@@ -11,6 +11,7 @@ export const PANEL_EVENTS = {
   PressedBack: {},
   PressedClose: {},
   PressedShowOnPage: {},
+  PressedStepThread: { delta: Schema.Literals([-1, 1]) },
   PressedNextUnread: { thread: Schema.String },
   // The open thread's notice of the news its cards hold back, by its press or key.
   PressedNews: { thread: Schema.String },
@@ -62,12 +63,14 @@ export const PANEL_EVENTS = {
   PressedUndo: { key: Schema.String },
   PressedChoice: { key: Schema.String, choiceKey: Schema.String },
   // The page's box: its words changed, a send, and its save key; the press at the
-  // field's end, and Open latest on the line over the row; and the open thread's reply
-  // box: a send, which the panel lands, and ↑ to the user's message `id`.
+  // field's end, one on the notice at the folded Leaf icon, and Open latest on the line
+  // over the row; and the open thread's reply box: a send, which the panel lands, and ↑
+  // to the user's message `id`.
   PageEdited: { value: Schema.String },
   PageSent: { raw: Schema.String, lands: Schema.Boolean },
   PressedSave: {},
   PressedFieldEnd: {},
+  PressedNotice: {},
   PressedReady: {},
   PressedWalkStop: { destination: Schema.String },
   ReplySent: { thread: Schema.String },
@@ -100,9 +103,8 @@ export class PanelActs extends Context.Service                                  
   "leaf/FloatingPanel.acts",
 ) {}
 /** The panel's view's channel for `service`, open for as long as the document's Layer
- *  stands: the panel's acts (`PanelActs`) and the page search's asks
- *  (select-mode.js, `PageSearchAsks`). The application provides each once, to the
- *  view that hears it and the owners that tell it alike (application.js). */
+ *  stands. The application provides it once, to the view that hears it and the owners
+ *  that tell it alike (application.js). */
 export const viewChannel =       (service                                  ) =>
   Layer.effect(
     service,

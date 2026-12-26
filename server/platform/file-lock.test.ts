@@ -15,8 +15,10 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { FileLock, LockTimeoutError, writeAllSync } from "./file-lock";
-import { LOCK_EX, LOCK_NB, Posix } from "./posix";
+import { FileLock, LockTimeoutError } from "./file-lock";
+import { writeAllSync } from "./fs-ops";
+import { LOCK_EX, LOCK_NB } from "./flock";
+import { Posix } from "./posix";
 
 const TestLayer = Layer.mergeAll(FileLock.layer, BunServices.layer);
 const CONTENDED = new Set([os.constants.errno.EWOULDBLOCK, os.constants.errno.EAGAIN]);
@@ -79,13 +81,10 @@ describe("FileLock", () => {
           assert.isTrue(yield* locks.probeHeld(lockPath));
 
           const waiter = yield* Effect.forkChild(
-            locks.withLock(
-              lockPath,
-              () =>
-                Effect.sync(() => {
-                  trace.push("waiter:enter");
-                }),
-              { pollInterval: "5 millis" },
+            locks.withLock(lockPath, () =>
+              Effect.sync(() => {
+                trace.push("waiter:enter");
+              }),
             ),
           );
 
@@ -140,9 +139,7 @@ describe("FileLock", () => {
 
           const waiterEntered = yield* Deferred.make<void>();
           const waiter = yield* Effect.forkChild(
-            locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined), {
-              pollInterval: "50 millis",
-            }),
+            locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined)),
           );
 
           yield* Deferred.await(waiterContended);
@@ -155,7 +152,10 @@ describe("FileLock", () => {
 
           yield* Deferred.succeed(releaseHolder, undefined);
           yield* Fiber.join(holder);
+          // The interrupted wait keeps its place in the kernel's queue and gives it up in turn.
+          yield* locks.withLock(lockPath, () => Effect.void);
           assert.isFalse(yield* locks.probeHeld(lockPath));
+          assert.isFalse(yield* Deferred.isDone(waiterEntered));
         }).pipe(Effect.scoped, Effect.provide(spyLayer));
       }),
   );
@@ -202,9 +202,7 @@ describe("FileLock", () => {
           // Start a waiter on the original inode and wait for EWOULDBLOCK on it.
           const waiterEntered = yield* Deferred.make<void>();
           const waiter = yield* Effect.forkChild(
-            locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined), {
-              pollInterval: "10 millis",
-            }),
+            locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined)),
           );
           yield* Deferred.await(firstContention);
 
@@ -262,7 +260,6 @@ describe("FileLock", () => {
           locks
             .withLock(lockPath, () => Effect.succeed("unexpected"), {
               deadline: "40 millis",
-              pollInterval: "5 millis",
             })
             .pipe(Effect.flip),
         );
@@ -324,9 +321,9 @@ describe("FileLock", () => {
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
-  it.live(
-    "follows a replaced path so waiters always enter on the currently named inode",
-    () =>
+  it.live.each(["removed", "replaced"] as const)(
+    "follows a %s path so waiters always enter on the currently named inode",
+    (mode) =>
       Effect.gen(function* () {
         const waiterContended = yield* Deferred.make<void>();
         const spyLayer = layerWithFlockSpy((_fd, op, err) => {
@@ -355,35 +352,57 @@ describe("FileLock", () => {
           yield* Deferred.await(holderReady);
 
           const waiter = yield* Effect.forkChild(
-            locks.withLock(
-              lockPath,
-              (lock) =>
-                Effect.gen(function* () {
-                  const named = yield* lock.stillNamed;
-                  const contended = yield* locks
-                    .takeLease(lockPath)
-                    .pipe(Effect.scoped);
-                  return { named, contendedIsNone: Option.isNone(contended) };
-                }),
-              { pollInterval: "5 millis" },
+            locks.withLock(lockPath, (lock) =>
+              Effect.gen(function* () {
+                const named = yield* lock.stillNamed;
+                const contended = yield* locks.takeLease(lockPath).pipe(Effect.scoped);
+                return { named, contendedIsNone: Option.isNone(contended) };
+              }),
             ),
           );
 
           // Wait deterministically for waiter to contend on the prior holder's inode.
           yield* Deferred.await(waiterContended);
-          // Replace the path while the prior holder still holds the old inode.
-          fs.renameSync(lockPath, path.join(dir, "former.lock"));
-          fs.writeFileSync(lockPath, "");
+          // Remove or replace the path while the prior holder still holds the old inode.
+          if (mode === "removed") {
+            fs.unlinkSync(lockPath);
+          } else {
+            fs.renameSync(lockPath, path.join(dir, "former.lock"));
+            fs.writeFileSync(lockPath, "");
+          }
           yield* Deferred.succeed(releaseHolder, undefined);
 
           yield* Fiber.join(holder);
           const result = yield* Fiber.join(waiter);
           assert.isTrue(result.named);
           assert.isTrue(result.contendedIsNone);
+          assert.isTrue(fs.existsSync(lockPath));
           assert.isFalse(yield* locks.probeHeld(lockPath));
         }).pipe(Effect.scoped, Effect.provide(spyLayer));
       }),
   );
+
+  it.live("takeLease follows a path replaced before it checks the name", () => {
+    let leasePath = "";
+    let replaced = false;
+    const spyLayer = layerWithFlockSpy((_fd, op) => {
+      if (replaced || op !== (LOCK_EX | LOCK_NB)) return;
+      replaced = true;
+      fs.renameSync(leasePath, `${leasePath}.former`);
+      fs.writeFileSync(leasePath, "");
+    });
+    return Effect.gen(function* () {
+      const locks = yield* FileLock;
+      const efs = yield* FileSystem.FileSystem;
+      const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lease-ren-" });
+      leasePath = path.join(dir, "lease");
+      const lease = yield* locks.takeLease(leasePath);
+      if (Option.isNone(lease)) assert.fail("expected lease after retry");
+      assert.isTrue(replaced);
+      assert.isTrue(yield* lease.value.stillNamed);
+      assert.isTrue(Option.isNone(yield* locks.takeLease(leasePath)));
+    }).pipe(Effect.scoped, Effect.provide(spyLayer));
+  });
 
   it.effect("writeAllSync loops until all bytes are written across short writes", () =>
     Effect.sync(() => {
@@ -479,21 +498,27 @@ describe("FileLock", () => {
         const leasePath = path.join(dir, "lease");
 
         const leaseScope = yield* Scope.make();
-        const lease = yield* locks.acquire(leasePath).pipe(Scope.provide(leaseScope));
+        const lock = yield* locks
+          .acquire(path.join(dir, "lock"))
+          .pipe(Scope.provide(leaseScope));
+        const lease = Option.getOrThrow(
+          yield* locks.takeLease(leasePath).pipe(Scope.provide(leaseScope)),
+        );
 
-        // Spawn a child inheriting `lease.fd` on fd3 that stays alive until killed.
+        // Spawn a child inheriting both on fd3 and fd4 that stays alive until killed.
         const child = yield* spawner.spawn(
           ChildProcess.make(process.execPath, ["-e", "await Bun.sleep(60000);"], {
             stdin: "ignore",
             stdout: "ignore",
             stderr: "ignore",
-            additionalFds: { fd3: lease.fd },
+            additionalFds: { fd3: lock.fd, fd4: lease.fd },
           }),
         );
 
         // Closing HeldLock calls flock(LOCK_UN) before close(fd): lock reads free
-        // immediately even while the child is still running with fd3 open!
+        // immediately even while the child is still running with both open!
         yield* Scope.close(leaseScope, Exit.void);
+        assert.isFalse(yield* locks.probeHeld(lock.path));
         assert.isFalse(yield* locks.probeHeld(leasePath));
         assert.isTrue(yield* child.isRunning);
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
@@ -585,7 +610,6 @@ describe("FileLock", () => {
         const timeoutErr = yield* locks
           .withLock(lockPath, () => Effect.void, {
             deadline: "40 millis",
-            pollInterval: "5 millis",
           })
           .pipe(Effect.flip);
         assert.instanceOf(timeoutErr, LockTimeoutError);
@@ -622,5 +646,73 @@ describe("FileLock", () => {
         );
         assert.strictEqual(afterUnlock.trim(), "FREE");
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
+  it.live("waits for a held lock once its copy of Leaf is gone", () => {
+    const RealWorker = globalThis.Worker;
+    return Effect.gen(function* () {
+      const locks = yield* FileLock;
+      const efs = yield* FileSystem.FileSystem;
+      const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-gone-" });
+      const lockPath = path.join(dir, "gone.lock");
+      const held = yield* Scope.make();
+      yield* locks.acquire(lockPath).pipe(Scope.provide(held));
+      const asked = yield* Deferred.make<void>();
+      globalThis.Worker = class extends RealWorker {
+        constructor() {
+          super(new URL("./gone.ts", import.meta.url).href);
+          Deferred.doneUnsafe(asked, Exit.void);
+        }
+      };
+      const waiter = yield* Effect.forkChild(
+        locks.withLock(lockPath, () => Effect.succeed("entered")),
+      );
+      yield* Deferred.await(asked);
+      yield* Scope.close(held, Exit.void);
+      assert.strictEqual(yield* Fiber.join(waiter), "entered");
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          globalThis.Worker = RealWorker;
+        }),
+      ),
+      Effect.scoped,
+      Effect.provide(TestLayer),
+    );
+  });
+
+  it.live("gets its turn among programs that hand the lock to one another", () =>
+    Effect.gen(function* () {
+      const locks = yield* FileLock;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const efs = yield* FileSystem.FileSystem;
+      const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-turn-" });
+      const lockPath = path.join(dir, "busy.lock");
+      const taker = [
+        "import fcntl, time",
+        `f = open(${JSON.stringify(lockPath)}, "a+b")`,
+        "for turn in range(20):",
+        "    fcntl.flock(f, fcntl.LOCK_EX)",
+        '    if turn == 2: print("BUSY", flush=True)',
+        "    time.sleep(0.05)",
+        "    fcntl.flock(f, fcntl.LOCK_UN)",
+        "    time.sleep(0.005)",
+      ].join("\n");
+      const takers = yield* Effect.forEach([0, 1, 2], () =>
+        spawner.spawn(ChildProcess.make("python3", ["-c", taker])),
+      );
+      for (const child of takers) {
+        yield* child.stdout.pipe(
+          Stream.decodeText(),
+          Stream.splitLines,
+          Stream.runHead,
+        );
+      }
+
+      for (let turn = 0; turn < 5; turn++) {
+        yield* locks.withLock(lockPath, () => Effect.void);
+      }
+      for (const child of takers) assert.isTrue(yield* child.isRunning);
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 });

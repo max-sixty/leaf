@@ -636,6 +636,50 @@ test("a list holds the height it fits as it is drawn, and the height it fits nex
   assert.equal(heldHeight(), 140);
 });
 
+// An overflowing list holds its uncapped content height so CSS max-height lets it expand
+// when the viewport grows (such as leaving split-screen or closing the keyboard), without
+// releasing the hold on height-only resizes; a resize that changes its width refits it.
+test("a clamped list holds its content height across height-only resizes and refits when its width changes", async (t) => {
+  await standingPanel();
+  t.after(() => standingPanel());
+  const view = document.createElement("div");
+  let width = 320;
+  let cap = 131;
+  let content = 480;
+  view.getBoundingClientRect = () =>
+    new DOMRect(0, 0, width, Math.min(heldHeight() ?? content, cap));
+  Object.defineProperties(view, {
+    clientHeight: { get: () => Math.min(heldHeight() ?? content, cap) },
+    offsetHeight: { get: () => Math.min(heldHeight() ?? content, cap) },
+    scrollHeight: { get: () => content },
+  });
+  pushRoute({ view: "menu" });
+  t.after(standView(panelNow().opening, "menu"));
+  const { box } = await standingBox(t, view);
+
+  box.before();
+  box.after(true);
+  assert.equal(heldHeight(), 480);
+
+  // Height-only resize (keyboard rise/dismiss, split-screen exit): keep the hold.
+  cap = 468;
+  window.dispatchEvent(new Event("resize"));
+  assert.equal(heldHeight(), 480);
+
+  // Resize while hidden (zero width): keep the hold rather than locking 0px.
+  width = 0;
+  window.dispatchEvent(new Event("resize"));
+  assert.equal(heldHeight(), 480);
+
+  // Width-changing resize (phone rotation, window narrow/widen): release and refit.
+  width = 540;
+  content = 320;
+  window.dispatchEvent(new Event("resize"));
+  assert.equal(heldHeight(), null);
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  assert.equal(heldHeight(), 320);
+});
+
 // A press in a thread's view is judged as the draw it causes commits, which the box
 // runs after each draw (box-motion.js, `judgePress`): where what it grows
 // stands below the press, the view holds the height it stood at. A press whose task

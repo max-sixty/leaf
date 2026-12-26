@@ -14,9 +14,10 @@
    switches stay same-document. Top-level pages write `?thread=` and strip any stale
    `#thread=`. As a
    view opens, closes or turns to another thread where the user stands, the entry the
-   user is on is renamed (`followOpenThread`), never added. Escape and the back
-   gesture put a view away by its close request (dom/keyboard/keyboard.ts), so they
-   rename the entry and never traverse. A route that travels to a thread names the entry
+   user is on is renamed (`followOpenThread`), never added. Escape puts a view away by
+   renaming the entry without traversing, and so does the back gesture
+   (dom/keyboard/keyboard.ts) except on a thread opened over a list, where no close
+   watcher is held so Back traverses to the entry before instead. A route that travels to a thread names the entry
    it adds the same way: the step is written once the view stands open, and the entry
    left keeps the name it had (records/history.js, `prepareEntry`). A seat's thread stands in
    its widget rather than in a view, so its entry names no thread. The composition
@@ -53,10 +54,10 @@
    browser put it, as a fragment's return doesn't (records/document-arrival.js):
    the thread opens where the page stands, with the user in it, so the next `t` goes
    on from it. Where the URL also names an
-   element, which places the page, the thread opens beside it without focus. So a widget
+   element, which places the page, the thread opens beside it without focus, moving
+   nothing. An element holding the thread's passage doesn't place the page, so a widget
    that names the view it opens in the fragment, as a view holder names the panel the
-   thread's passage stands in, leaves an address a reload or a copied link still reaches
-   the thread by.
+   passage stands in, leaves an address a copied link still reaches the thread by.
 
    A message's Copy link (messages.js) copies `messageLink`: the page's address naming
    the message, with no fragment, since a fragment left from an earlier step in the page
@@ -214,8 +215,8 @@ export function createThreadAddress({
   function arrive(intent: UserIntent, plan: ThreadArrival) {
     if (plan.kind === "none") return null;
     const { id } = plan;
-    const restored = plan.kind === "restored";
     const beside = plan.kind === "fresh" && plan.besideFragment;
+    const travel = plan.kind === "fresh" && !beside;
     return async () => {
       if (!intent()) return null;
       const thread = threadOrError(id);
@@ -225,8 +226,8 @@ export function createThreadAddress({
       return openPageThread(id, {
         part: reply ? "message" : "thread",
         focus: !beside,
-        travel: !restored && !beside,
-        ...(restored && { scroll: false }),
+        travel,
+        scroll: travel,
         history: false,
         intent,
       });

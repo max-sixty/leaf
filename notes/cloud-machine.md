@@ -24,8 +24,9 @@ session on the repository shares GitHub's runners.
   variables (`HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and the like) that its other tools
   need for the network. A new home asks for a theme and then whether to trust the
   folder, where the answer already chosen is "No, exit".
-- **Other repositories.** The network refuses every GitHub repository but Leaf's. GitLab's
-  projects, though not their job logs, and packages from PyPI and npm are open.
+- **Other repositories.** `git clone https://github.com/<owner>/<repo>` works for public
+  repositories, though `gh` reaches only Leaf's. GitLab's projects, though not their job
+  logs, and packages from PyPI and npm are open.
 - **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.

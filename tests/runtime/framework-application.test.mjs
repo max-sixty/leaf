@@ -21,7 +21,6 @@ const definition = (tag, spec) => ({
   origin: tag,
   unit: spec.unit,
   record: spec.record ?? null,
-  creates: null,
   decides: spec.decides ?? false,
   detail: spec.detail ?? null,
 });
@@ -871,8 +870,10 @@ test("a local send's workflow takes the served workflow's shape", () => {
   // A send is unsent once the server stops answering, though the user made it before.
   app.adopt(state(5));
   assert.equal(app.peek().effective.workflows[0].unsent, false);
-  app.setReach({ reach: "unreachable" });
-  assert.equal(app.peek().effective.workflows[0].unsent, true);
+  for (const reach of ["unreachable", "refused", "faulted", "broken"]) {
+    app.setReach({ reach });
+    assert.equal(app.peek().effective.workflows[0].unsent, true, reach);
+  }
   for (const event of [action("move"), { kind: "resolve", thread: "root" }]) {
     const other = setup();
     other.enqueue({ ...event, attempt: "other" }, "now");
@@ -1697,6 +1698,26 @@ test("a revision preserves pending delivery while replacing incompatible specula
   app.enqueue(newAttempt, "now");
   assert.equal(app.peek().effective.widgets.get("choice").state.decide.value, 7);
   assert.equal(app.peek().unresolved.length, 3);
+});
+
+test("a gesture taken back leaves Questions where its task came to need the user", () => {
+  const app = setup();
+  const { localId } = app.enqueue(
+    { kind: "comment", text: "Why seven?", revision: 1, attempt: "late" },
+    "now",
+  );
+  app.enqueue({ kind: "undo", undoes: localId, attempt: "undo" }, "now");
+  // The reading that logs the comment, before the log has its undo.
+  const reading = servedReading("work lists on both sides");
+  const { work_lists } = reading.browser.views["1"];
+  assert.ok(work_lists.questions.some(({ id }) => id === "e8"));
+  reading.events.find(({ id }) => id === "e8").attempt = "late";
+  assert.equal(app.adopt(reading), true);
+  const { questions } = app.peek().effective.work_lists;
+  assert.deepEqual(
+    questions.map(({ id }) => id),
+    work_lists.questions.map(({ id }) => id).filter((id) => id !== "e8"),
+  );
 });
 
 test("a pending undo keeps withdrawing its target once the log admits it under a revision", () => {

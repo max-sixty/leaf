@@ -1,4 +1,4 @@
-/* Compiled from threads_layout.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/threads/test_layout.py does inside the page. */
+/* Compiled from threads_layout.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/threads/layout.spec.ts does inside the page. */
 import {
   floatingPlacement,
   floatingUi,

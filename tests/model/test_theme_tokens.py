@@ -60,7 +60,7 @@ def declared(text: str) -> set[str]:
 def leaf_names() -> tuple[set[str], set[str]]:
     """Leaf's own names: each `--lf-` property Leaf's kernel code names, and each `lf-`
     class a sheet of Leaf's styles. Any other a package names is the package's own."""
-    kernel = sources(ASSETS, PLUGIN_ROOT / "src/leaf")
+    kernel = sources(ASSETS, PLUGIN_ROOT / "server/render/render-probes")
     properties = {
         name
         for source in kernel
@@ -186,7 +186,7 @@ def test_a_bundled_package_names_only_public_styling():
 
 def test_every_public_styling_name_is_used_by_leaf():
     """Every entry in `$public-styling` is actually used by Leaf (`browser/` or
-    `src/leaf/`), and `$public-styling.classes` does not duplicate kernel idiom classes
+    the render probes), and `$public-styling.classes` does not duplicate kernel idiom classes
     declared in `browser/registry.json`, so retired names do not rot in the contract."""
     properties, classes = leaf_names()
     public_props, public_cls = public_styling()

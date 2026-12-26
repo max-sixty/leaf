@@ -3,7 +3,6 @@
 import re
 
 import pytest
-from browser.widgets.test_tabs import ROOT_PARTS_PAGE, ROOT_TABS_PAGE
 from in_page import revealing
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -11,6 +10,7 @@ from render_harness import (
     consume_browser_errors,
     leaf_page,
     open_page,
+    rendered,
     resized,
     root_overflow,
     scroll_settled,
@@ -19,7 +19,10 @@ from render_harness import (
     wait_for_revision,
 )
 
-from leaf.source.render_probes import rendered
+from leaf_dev.example_data import named_source
+
+ROOT_TABS_PAGE = named_source("root-tabs")
+ROOT_PARTS_PAGE = named_source("root-parts")
 
 
 def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serve):

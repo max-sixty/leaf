@@ -9,13 +9,17 @@
      work under way, since progress is no news (held-news.ts); for a reply whose first
      line is in sight, however far it runs on, since the jump to the thread's end stands
      there (thread-view.ts, `jump`); or for a reply that was there as the box opened,
-     which Next unread leads to (thread-card.ts).
+     which Next unread leads to (thread-card.ts). It gives way to a rewrite it would
+     cover (`giveWay`).
    - A box at its end follows its end as replies and work arrive and grow, but never past
      a start the user has yet to read from. It keeps the start of the message above what
      arrived in sight. Where that start is already out of sight above, as when the user
      has read to the end of a long reply, it keeps the start of what arrived. A box that
      would pass that start stays where it is, and moves only to clear the message above
-     of New reply. The thread places what arrives once the box stands at its size
+     of New reply. So does a box in which the mouse rests on a control, such as Copy on
+     the last message, which the user may be about to press. While the user rewrites one of
+     the messages the box stays where it is. The thread places what arrives once the box
+     stands at its size
      (`settled`). Later growth, as when a picture in the last reply loads, is the box's to
      follow, and it asks first whether the thread holds it back (`placesEnd`).
    - A single turn arriving at the transcript's tail unfolds from collapsed height where
@@ -26,23 +30,22 @@
    once that draw has committed. It draws New reply as `awaits` says, and calls
    `awaitedDrawn` once it has. */
 import { nextRender } from "../../lib/frame-pass.js";
-import { focusDestination, focused } from "../../dom/focus.js";
+import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { keeps } from "../../lib/keeps.js";
-import {
-  stepTo,
-  SCROLL_SLACK,
-  scrollLimit,
-  scrollToEnd,
-  watchHeld,
-} from "../../dom/scrolling.js";
+import { stepTo, SCROLL_SLACK, scrollLimit, watchHeld } from "../../dom/scrolling.js";
 import { readerScrolls, setScroll } from "../../dom/arrivals.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
+import { underPointer } from "../../readings/user-place.js";
 import { scrollAxes } from "../../dom/element-axes.js";
-import { carried, showsContents } from "../../dom/geometry.js";
+import { carried, showsContents, stuckBox } from "../../dom/geometry.js";
 import { motionPlays, unfoldBlock, type HeightTransition } from "../../dom/motion.js";
+import { closestAcross, renderedUnder, under } from "../../lib/shadow-tree.js";
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
+import { PRESSES } from "../../dom/control-selectors.js";
+import { PRESS_FACE } from "../../dom/focus-box.js";
 import { wholeThread } from "./selectors.js";
+import { inRewrite } from "./message-edit.js";
 import { endThreadLanding } from "./reply-landing.js";
 import { transcriptMessage, type ChangeReading } from "./held-news.js";
 import { transcriptRowKey, transcriptRows, type TranscriptRow } from "./transcript.js";
@@ -93,6 +96,7 @@ export function threadAnswers({
   // the thread's order (`look`), and whether New reply stands for them.
   let unreached: readonly string[] = [];
   let stands = false;
+  const located = () => focused(readAtom);
   // The box watched for what brings those replies into sight.
   let watched: { scroller: HTMLElement; stop: () => void } | null = null;
   // How the box and the transcript stood as the latest draw began (`measure`): the box's
@@ -116,15 +120,14 @@ export function threadAnswers({
   const watch = (scroller: HTMLElement) => {
     if (watched?.scroller === scroller) return;
     stopWatching();
-    const leaving = () => void nextRender(look);
     scroller.addEventListener("scroll", look, { passive: true });
-    scroller.addEventListener("focusout", leaving);
+    const stopMoves = onCurrentLocation(() => void nextRender(look));
     const stopSizes = watchHeld(scroller, look);
     watched = {
       scroller,
       stop: () => {
         scroller.removeEventListener("scroll", look);
-        scroller.removeEventListener("focusout", leaving);
+        stopMoves();
         stopSizes();
       },
     };
@@ -138,7 +141,8 @@ export function threadAnswers({
     if (!words) return true;
     const line = Number.parseFloat(getComputedStyle(words).lineHeight);
     const awaited = node().querySelector(".lf-awaited")?.getBoundingClientRect();
-    const foot = awaited?.top ?? scroller.getBoundingClientRect().bottom;
+    const end = scroller.getBoundingClientRect().bottom;
+    const foot = Math.min(awaited?.top ?? end, end);
     return words.getBoundingClientRect().top + line <= foot;
   }
 
@@ -154,15 +158,38 @@ export function threadAnswers({
     const left = unreached.filter((key) => unread.has(key) && !inSight(key, scroller));
     // Focusing New reply can scroll the box to reveal it. That scroll must not take the
     // focused press away before its Enter.
-    const at = left.length ? null : focused(readAtom);
+    const at = left.length ? null : located();
     if (at?.matches(".lf-new-reply") && node().contains(at)) return;
     unreached = left;
     if (left.length) watch(scroller);
     else stopWatching();
+    giveWay(scroller);
     if (stands === left.length > 0) return;
     stands = !stands;
     nextRender(() => awaits(stands));
   }
+
+  // The box may have no room for New reply beside a message the user is rewriting, as
+  // where it holds the height of a one-line comment for them (panel/box-motion.js). New
+  // reply then waits in its place after the messages rather than over the words.
+  function giveWay(scroller: HTMLElement) {
+    const awaited = node().querySelector(".lf-awaited");
+    if (!awaited) return;
+    const end = scroller.getBoundingClientRect().bottom;
+    const foot = end - awaited.getBoundingClientRect().height + SCROLL_SLACK;
+    const on = rewritten()?.getBoundingClientRect();
+    const covers = on && on.top < end && on.bottom > foot;
+    keeps(awaited, "data-lf-gives-way", covers ? "" : null);
+  }
+
+  // The message the user is rewriting, whose words the box keeps where they are, whatever
+  // arrives under them.
+  const rewritten = () => {
+    const at = located();
+    return inRewrite(at) && renderedUnder(at, transcript())
+      ? closestAcross(at, ".lf-msg")
+      : null;
+  };
 
   // How far the box can scroll `message` up toward its top edge: to that edge's padding,
   // but no further than back to the box's start, since a first message pulls its band into
@@ -183,6 +210,16 @@ export function threadAnswers({
   const headInSight = (message: HTMLElement, scroller: HTMLElement) =>
     headroom(message, scroller) >= -SCROLL_SLACK;
 
+  // Whether a scroll of the box would move a control from under the resting pointer.
+  const aimedIn = (scroller: HTMLElement) => {
+    const control = underPointer();
+    return Boolean(
+      control?.matches(`${PRESSES}, ${PRESS_FACE}`) &&
+      under(control, scroller) &&
+      !stuckBox(control, scroller),
+    );
+  };
+
   // Places what arrived, where the box stands at its size, after layout and before the
   // frame is shown.
   function fit() {
@@ -202,11 +239,15 @@ export function threadAnswers({
     // wheels.
     const top = scroller.scrollTop;
     const places =
-      !stands && !readerScrolls(scroller) && stood.limit - top <= SCROLL_SLACK;
+      !stands &&
+      !rewritten() &&
+      !readerScrolls(scroller) &&
+      !aimedIn(scroller) &&
+      stood.limit - top <= SCROLL_SLACK;
     const next = above.nextElementSibling;
     const from =
       !headInSight(above, scroller) && next instanceof HTMLElement ? next : above;
-    if (places && fitsFrom(from, scroller)) scrollToEnd(scroller);
+    if (places && fitsFrom(from, scroller)) stepTo(scroller, scrollLimit(scroller));
     look();
     if (places) reveal = stands ? { above, top } : null;
   }

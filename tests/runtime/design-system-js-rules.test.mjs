@@ -86,7 +86,7 @@ test("kernel-selector-boundaries refuses package tags and coined classes in DOM 
   );
 });
 
-test("motion-plays keeps prefers-reduced-motion in dom/motion.ts and routes gates through motionPlays()", () => {
+test("motion-plays keeps prefers-reduced-motion in dom/motion.ts", () => {
   assert.deepEqual(
     ruleReports(motionPlaysRule, "function f() { if (!motionPlays()) return; }", {
       filename: runtimeFile,
@@ -96,15 +96,9 @@ test("motion-plays keeps prefers-reduced-motion in dom/motion.ts and routes gate
   assert.deepEqual(
     ruleReports(
       motionPlaysRule,
-      'const p = matchMedia("(prefers-reduced-motion: reduce)"); const r = reducedMotion();',
+      'const p = matchMedia("(prefers-reduced-motion: reduce)");',
       { filename: file("browser/runtime/dom/motion.js") },
     ),
-    [],
-  );
-  assert.deepEqual(
-    ruleReports(motionPlaysRule, "const state = { reduced_motion: reducedMotion() };", {
-      filename: file("browser/runtime/panel/inspection-view.js"),
-    }),
     [],
   );
   assert.equal(
@@ -113,12 +107,6 @@ test("motion-plays keeps prefers-reduced-motion in dom/motion.ts and routes gate
       'matchMedia("(prefers-reduced-motion: reduce)").matches;',
       { filename: runtimeFile },
     ).length,
-    1,
-  );
-  assert.equal(
-    ruleReports(motionPlaysRule, "function f() { if (reducedMotion()) return; }", {
-      filename: runtimeFile,
-    }).length,
     1,
   );
 });

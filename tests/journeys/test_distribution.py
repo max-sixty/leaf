@@ -80,9 +80,9 @@ def test_prepared_install_authors_custom_packages_and_exports_without_builds(
         '<form><label id="label">Label <input name="label" '
         'value="Prepared"></label><button>Use these settings</button></form>'
         "<p>Native initial drawing works.</p>"
-        "<lf-playground-output>Use "
+        "<output name='summary'>Use "
         '<output for="label"></output>.'
-        "</lf-playground-output></lf-playground></lf-group></main>",
+        "</output></lf-playground></lf-group></main>",
     )
     (page_dir / "index.html").write_text(source)
     leaf("page", "check", page_dir, "--render")
@@ -117,7 +117,7 @@ def test_prepared_install_authors_custom_packages_and_exports_without_builds(
         ).to_be_visible()
         playground = tab.locator("#prepared-playground")
         expect(playground.locator("input[name=label]")).to_have_value("Prepared")
-        expect(playground.locator("lf-playground-output")).to_contain_text(
+        expect(playground.locator("output[name=summary]")).to_contain_text(
             "Use Prepared."
         )
         choice = tab.locator("#flag-first .lf-pick")
@@ -135,21 +135,3 @@ def test_prepared_install_authors_custom_packages_and_exports_without_builds(
             # A stamped offline version is a read-only historical document.
             expect(choice).to_have_attribute("aria-disabled", "true")
             expect(choice).to_have_attribute("aria-checked", "true")
-    # Both source and prepared installations refuse the same private import.
-    (custom / "widgets/private.js").write_text(
-        'export { runtime } from "/runtime/state/context.js";\n'
-    )
-    for runtime in (ROOT, install):
-        refused = subprocess.run(
-            [str(runtime / "bin/leaf"), "package", "check", str(custom)],
-            cwd=tmp_path,
-            env=consumer_env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert refused.returncode != 0
-        assert (
-            "imports private kernel module '/runtime/state/context.js'"
-            in refused.stdout
-        )

@@ -43,15 +43,17 @@ from typing import NamedTuple
 
 import click
 
-from leaf.base.harness import IDENTITY_VARIABLES
-from leaf.base.harnesses.antigravity import AntigravityHarness
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-from leaf.base.harnesses.codex import CodexHarness
-from leaf.pages.render_check import browser as browser_model
-from leaf.pages.render_check import command as render_command_model
 from leaf_dev import LEAF_COMMAND, ROOT, ensure_typescript
 from leaf_dev.browser import shell_executable
 from leaf_dev.page_fixtures import refresh_composition
+from leaf_dev.page_io import (
+    ANTIGRAVITY,
+    BROWSER_EXECUTABLE_VAR,
+    CLAUDE_CODE,
+    CODEX,
+    IDENTITY_VARIABLES,
+    RENDER_VIEWPORT_VAR,
+)
 
 # The uv project names this package's `pyproject.toml` as a workspace member, so uv
 # needs that file to read the lock. The package itself stays out: the launcher never
@@ -79,29 +81,30 @@ PAYLOAD = (
     "pyproject.toml",
     "uv.lock",
     "dev/pyproject.toml",
-    "worker/pyproject.toml",
-    "worker/leaf_website",
+    "worker/server",
+    "worker/hosted-agent",
+    "worker/hosted-agent.md",
     "worker/codex-config.toml",
 )
 
 # The harnesses an arm's child runs, named as the shipped harness names itself.
-HARNESSES = (ClaudeCodeHarness.name, CodexHarness.name, AntigravityHarness.name)
+HARNESSES = (CLAUDE_CODE, CODEX, ANTIGRAVITY)
 
 # Pin authors and the simulated user separately from quality judges, so changing
 # the author under evaluation never changes who assesses its output.
 MODELS = {
-    ClaudeCodeHarness.name: "claude-opus-5-6",
-    CodexHarness.name: "gpt-6.2-sol",
-    AntigravityHarness.name: "gemini-4-neon-medium",
+    CLAUDE_CODE: "claude-opus-5-6",
+    CODEX: "gpt-6.2-sol",
+    ANTIGRAVITY: "gemini-4-neon-medium",
     "user": "gpt-6.2-sol",
     "user-antigravity": "gemini-4-neon-medium",
     # It answers only setup and the developer's turns, so a fast one does.
     "journey-session": "claude-sonnet-5-6",
 }
 JUDGE_MODELS = {
-    ClaudeCodeHarness.name: "claude-opus-5-6",
-    CodexHarness.name: "gpt-6.3-astra",
-    AntigravityHarness.name: "gemini-4-neon-high",
+    CLAUDE_CODE: "claude-opus-5-6",
+    CODEX: "gpt-6.3-astra",
+    ANTIGRAVITY: "gemini-4-neon-high",
 }
 
 # Official list rates ($/1M tokens) for API-equivalent eval cost accounting.
@@ -274,9 +277,9 @@ def environment(*, payload: Path | str | None = None, **extra: str) -> dict[str,
         )
         and (key == "PATH" or str(ROOT) not in value)
     }
-    if browser_model.VARIABLE not in env:
-        env[browser_model.VARIABLE] = shell_executable()
-    env.setdefault(render_command_model.PIN_VARIABLE, "fixed")
+    if BROWSER_EXECUTABLE_VAR not in env:
+        env[BROWSER_EXECUTABLE_VAR] = shell_executable()
+    env.setdefault(RENDER_VIEWPORT_VAR, "fixed")
     env.setdefault("UV_CACHE_DIR", str(Path.home() / ".cache/uv"))
     env.setdefault("UV_PYTHON", os.path.realpath(sys.executable))
     venv = os.environ.get("VIRTUAL_ENV")
@@ -331,10 +334,10 @@ def run_leaf(
 
 
 def arm_python(arm: Path, *, dev: Path | None = None) -> list[str]:
-    """The command that runs Python in `arm`'s own environment, the one its `bin/leaf`
-    syncs, so the arm's Leaf is what it imports: its interpreter, isolated from this
-    process's paths, or with `dev`, that `leaf_dev` tree laid over the environment by
-    `uv run`, for code that imports `leaf_dev` too, which a harness never installs."""
+    """The command that runs Python in `arm`'s own environment (`uv sync` in `build_arm`),
+    so the arm's Leaf is what it imports: its interpreter, isolated from this process's
+    paths, or with `dev`, that `leaf_dev` tree laid over the environment by `uv run`,
+    for code that imports `leaf_dev` too, which a harness never installs."""
     if dev is None:
         return [str(arm / ".venv/bin/python"), "-I"]
     return [
@@ -429,24 +432,20 @@ def arm_commit(ref: str | None) -> str:
 
 def build_arm(ref: str | None, dest: Path, *, paths: Iterable[str] = PAYLOAD) -> str:
     """Extract `paths` at `ref`, or as the working tree has it when `ref` is None,
-    into `dest`, replacing any earlier arm there, and build its environment; return
-    the commit, HEAD's for the working tree, resolved before anything is copied so a
-    ref or HEAD that moves during the build doesn't relabel it.
-
-    The Python an install runs, its payload's and its environment's, is compiled to
-    bytecode here, as a used install's already is. Without it, an arm's first server
-    compiles each module it imports while answering the page, and a timing counts
-    that compilation against the arm. The rest of a whole tree, such as its tests and
-    the preview worker, runs untimed if at all, so it compiles as it is imported."""
+    into `dest`, replacing any earlier arm there, verify its launcher, and provision
+    its Python environment where remaining eval callers import `leaf.*`; return the
+    commit, HEAD's for the working tree, resolved before anything is copied so a ref
+    or HEAD that moves during the build doesn't relabel it."""
     commit = arm_commit(ref)
     extract_payload(dest, None if ref is None else commit, paths=paths)
     with tempfile.TemporaryDirectory() as state:
         run_leaf(dest, Path(state), "--root", check=True)
-    installed = [dest / name for name in (".venv", *PAYLOAD) if (dest / name).exists()]
-    # Serial: `-j` needs a forkserver socket, which a sandboxed CI runner refuses.
-    subprocess.run(
-        [*arm_python(dest), "-m", "compileall", "-q", *installed], check=True
-    )
+    if (dest / "pyproject.toml").is_file() and (dest / "uv.lock").is_file():
+        subprocess.run(
+            ["uv", "sync", "--project", str(dest), "--frozen", "--no-dev", "--quiet"],
+            env=environment(),
+            check=True,
+        )
     return commit
 
 

@@ -89,7 +89,11 @@ import {
   keySequenceModel,
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
-import { AdvertisesKeys, ScopeBindings } from "../dom/keyboard/shown-keys.js";
+import {
+  AdvertisesKeys,
+  ScopeBindings,
+  UnderFinger,
+} from "../dom/keyboard/shown-keys.js";
 import { focusDestination, focused, focusLost } from "../dom/focus.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
@@ -102,7 +106,7 @@ import {
   isQuoteAlone,
   widgetDraft,
 } from "./drafts.js";
-import { StopPips, WalkStopsSchema } from "./walk-position.js";
+import { StopPips, WalkStopsSchema } from "./walk-pips.js";
 import {
   editorsForContext,
   registerDraftEditor,
@@ -257,8 +261,7 @@ const closeBox = (editor: Element, closed: boolean) => {
   closedBoxes.set(next);
 };
 /** Whether the box `field` takes no words now, read through `get`, as the panel's field
- *  while a mode stands: it asks `closed` rather than `readOnly`, which an upload in
- *  flight also sets on a box that `c` may still move to another passage. */
+ *  while a mode stands. */
 export const takesNoWords = (get: AtomRead, field: Element | null | undefined) =>
   Boolean(field && get(closedBoxes.atom).has(field));
 
@@ -326,8 +329,8 @@ export const CommentFieldProps = Schema.Struct({
   hintLead: Schema.optional(Schema.NullOr(HintWordsSchema)),
   // Walk pips or track drawn in `slot="start"` ahead of the placeholder text.
   pips: Schema.optional(Schema.NullOr(WalkStopsSchema)),
-  // What entering the box says beside its key, or the one press it offers at rest at
-  // its field's end; null where no key enters it at rest.
+  // What entering the box says, beside its key or alone under a finger, or the one press
+  // it offers at rest at its field's end; null where no key enters it at rest.
   enters: Schema.optional(
     Schema.NullOr(Schema.Union([Schema.String, RestPressSchema])),
   ),
@@ -365,7 +368,7 @@ export const CommentFieldProps = Schema.Struct({
   extraSendKeys: Schema.optional(Schema.Array(Schema.String)),
   // The drawing the draft holds beside its words, in the shelf (`shelf`).
   drawing: Schema.optional(Schema.NullOr(ShelfDrawing)),
-  // Whether the box stands in a thread, which Escape leaves it for.
+  // Whether the box stands in a thread, which Escape leaves it for where the user has keys.
   inThread: Schema.optional(Schema.Boolean),
   // Whether the user's own act in the box begins their writing there, as a thread's
   // reply's does (records/editor-sessions.js, `engage`).
@@ -670,22 +673,13 @@ const fieldServices = Layer.mergeAll(
               });
     }),
   ),
-  // The picture in the shelf is the paste's result, so only a listener is told the
-  // upload began.
   Upload.toLayer(
-    Effect.gen(function* () {
-      const notifications = yield* Notifications;
-      const sessions = yield* EditorSessions;
-      return ({ draft, pictures }) =>
-        Effect.promise(() => {
-          notifications.announce(
-            pictures.length === 1
-              ? "Adding image…"
-              : `Adding ${pictures.length} images…`,
-          );
-          return sessions.upload(draft, pictures);
-        });
-    }),
+    Effect.map(
+      EditorSessions,
+      (sessions) =>
+        ({ draft, pictures }) =>
+          Effect.promise(() => sessions.upload(draft, pictures)),
+    ),
   ),
 );
 const acting = (act: typeof Act.Type, props: CommentFieldProps, words = "") =>
@@ -780,6 +774,16 @@ const AttachEditor = Mount.makeStream(
                   sessions.engage(current.draft);
               },
               options,
+            );
+            // iOS sends a tap beside the box to it from the mousedown on.
+            editor.addEventListener(
+              "mousedown",
+              (event) => {
+                if (!current.closed) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+              },
+              { capture: true, signal },
             );
             // The field owns text editing; the box reserves Return for its send.
             editor.addEventListener(
@@ -1202,6 +1206,7 @@ const CommentFieldNoDeps = Html.component({
       select: (model) => ({ scope: model.scope }),
     },
     advertises: AdvertisesKeys,
+    finger: UnderFinger,
     atStart: {
       provider: CaretsAtStart,
       select: (model) => model.scope,
@@ -1312,8 +1317,8 @@ const CommentFieldNoDeps = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
-    const { draft: reading, session, error, place, shortcuts, advertises } = h.reads;
-    const { raw, paths } = shownDraft(props, reading);
+    const { session, error, place, shortcuts, advertises, finger } = h.reads;
+    const { raw, paths } = shownDraft(props, h.reads.draft);
     const holds = holdsWith(props, raw);
     const { phase, status, failure } = session.dictation;
     const writing = place.here || place.inBox || phase !== "idle";
@@ -1343,19 +1348,21 @@ const CommentFieldNoDeps = Html.component({
     const startPips = resting && props.pips ? props.pips : null;
     const carriesPips = props.pips !== undefined && !holds;
     const word = status || props.hint;
-    const entering = suffix && typeof offered === "string" ? offered : "";
+    const entering = typeof offered === "string" && (suffix || finger) ? offered : "";
     const keyed = [[word, entering].filter(Boolean).join(" · "), suffix]
       .filter(Boolean)
       .join(" ");
     const placeholder =
-      (suffix || rest) && !status
+      (suffix || rest || entering) && !status
         ? [keyed, pressText].filter(Boolean).join(" · ")
         : word;
     const parts = status ? null : (props.hintParts ?? null);
     const lead = status ? "" : (props.hintLead ?? "");
     const hint: HintProps = {
       rich: Boolean(
-        ((suffix || rest || startPips) && !status) || parts !== null || lead,
+        ((suffix || rest || entering || startPips) && !status) ||
+        parts !== null ||
+        lead,
       ),
       reflow: !carriesPips,
       lead,
@@ -1391,7 +1398,7 @@ const CommentFieldNoDeps = Html.component({
     const editor = TextField(h)
       .key("editor")
       .ref(EditorRef)
-      .readOnly(closed || uploading)
+      .readOnly(closed)
       .attrs(props.marks ?? {})
       .attr("name", props.name)
       .attr("data-lf-voice", props.marks?.["data-lf-voice"] ?? "leaf")
@@ -1478,7 +1485,9 @@ const CommentFieldNoDeps = Html.component({
               : null,
             keys: {
               box: boxKeys(props, scope, h.reads.atStart),
-              leaves: Boolean(props.inThread),
+              // A finger sees nothing change as the words let go of a caret whose
+              // keyboard has gone, so its back gesture takes the next step.
+              leaves: Boolean(props.inThread) && advertises,
             },
             hint: raw && !place.here ? place.hint : "",
             focusFace: ring === "box" ? "" : ring === "over" ? "over" : null,

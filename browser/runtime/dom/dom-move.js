@@ -18,7 +18,6 @@
  * inserting a fragment. */
 import { isElement } from "../lib/shadow-tree.js";
 import { holdFocus } from "./focus-holds.js";
-import { watchCurrentLocationIn } from "./focus.js";
 
 
 
@@ -39,9 +38,6 @@ export function move                (
 ) {
   if (node.parentNode === parent && (before === node || node.nextSibling === before))
     return node;
-  // A retained move can enter another shadow root without a focus event. Subscribe
-  // before placement, so connectedMoveCallback and the caller's next move are heard.
-  if (parent.isConnected) watchCurrentLocationIn(parent.getRootNode());
   if (
     parent.moveBefore &&
     node.getRootNode({ composed: true }) === parent.getRootNode({ composed: true })

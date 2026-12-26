@@ -3,11 +3,10 @@
 import json
 
 from interact_support import append_carried_log_record, append_command, stamp_version
+from leaf_support import activate_source, latest_revision
 from model.interact_contract import _stateful_page_declaration
 
 from leaf.agents import thread as thread_model
-from leaf.base import files as files_model
-from leaf.records import revisioning as revisioning_model
 
 
 def test_candidate_vocabulary_can_change_after_thread_widget_actions(page_dir):
@@ -16,7 +15,7 @@ def test_candidate_vocabulary_can_change_after_thread_widget_actions(page_dir):
     declaration = _stateful_page_declaration(page_dir, "lf-thread-local")
     authored.write_text(json.dumps({"lf-thread-local": declaration}))
     stamp_version(page_dir)
-    revision = files_model.latest_revision(page_dir)
+    revision = latest_revision(page_dir)
     append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "c1", "author": "user", "text": "Choose."},
@@ -41,7 +40,7 @@ def test_candidate_vocabulary_can_change_after_thread_widget_actions(page_dir):
     declaration["verbs"]["second"] = declaration["verbs"].pop("first")
     authored.write_text(json.dumps({"lf-thread-local": declaration}))
 
-    refused = revisioning_model.activate_source(page_dir)
+    refused = activate_source(page_dir)
 
     assert refused.error is None and refused.created
     assert revision is not None

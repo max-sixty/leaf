@@ -1,4 +1,4 @@
-/* Compiled from navigation_go_to.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_go_to.py does inside the page. */
+/* Compiled from navigation_go_to.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/navigation/go-to.spec.ts does inside the page. */
 import { keyReading, readAtom } from "/runtime/check-api.js";
 import { shadowStage } from "/runtime/widget-api.js";
 import { record, said } from "./commands_ran.js";

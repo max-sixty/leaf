@@ -25,9 +25,11 @@ it names the real control or gesture, seeds the state it needs and says what res
 inspect. An optional package's scenarios go on a page of their own, and full-page
 regression journeys that don't belong in the showcase under `tests/fixtures/pages/`.
 
-The corpus (`dev/leaf_dev/corpus.py`) composes all of these, and the suite fails when a
-widget, idiom, declared attribute or enum value of the shipped vocabulary appears on no
-corpus page. Where a content shape changes what a user sees, a page shows it too.
+The suite fails when a widget, idiom, declared attribute or enum value of the shipped
+vocabulary appears on none of these pages. Where a content shape changes what a user
+sees, a page shows it too. The corpus (`dev/leaf_dev/corpus.py`) composes them all on one
+page, but for those that need a document of their own (`whole_document`), such as a page
+that selects `ui` alone and draws the whole window.
 
 ## Companions
 
@@ -53,3 +55,9 @@ Images a page shows live under `examples/media/` in `max-sixty/leaf-assets`, nam
 content; every builder copies them in, and `uv run leaf-dev site media FILE...` adds
 one. Draw a before/after pair rather than capturing it: both images at one height and
 twice the width the shot gets, in the palette of the pairs already published.
+
+A page's typefaces, each beside its licence, and any other file of its own too large for
+the tree live at their path in `<stem>.page/` there too, and every builder adds them to
+the ones here. Data of more than about 400 KB lives under `examples/data/`, and the
+page's `.data.json` names it as an `asset` capture. Publish either with
+`leaf_dev.leaf_assets`'s `clone` and `publish`.

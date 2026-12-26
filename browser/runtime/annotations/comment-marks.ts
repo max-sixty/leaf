@@ -51,8 +51,13 @@ import {
 } from "/vendor/effect-ui.js";
 import { darkPreference, otherGround } from "../base/color-scheme.js";
 import { ringBox } from "../dom/focus-box.js";
-import { focused, onCurrentLocation, onPressTurn, visibleFocus } from "../dom/focus.js";
-import { onDocumentKeyboardFocus } from "../dom/focus-targets.js";
+import {
+  focused,
+  documentHoldsKeysAtom,
+  onCurrentLocation,
+  shownFocusAtom,
+  visibleFocus,
+} from "../dom/focus.js";
 import { onPress } from "../dom/press.js";
 import { overCharacter } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
@@ -85,7 +90,14 @@ import { pointedWords } from "./previews.js";
 import { closestAcross, holdingElement, shadowHost } from "../lib/shadow-tree.js";
 import { annotationsHiddenAtom } from "./annotation-layer.js";
 import { pageSourceDrawn } from "../state/page-source.js";
-import { type AtomRead, readAtom } from "../base/state-atom.js";
+import { afterScript } from "../base/rendering.js";
+import {
+  type AtomRead,
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../base/state-atom.js";
+import { LAYOUT } from "../lib/widget-events.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { eventSource, pointerAt, pressIsKeyboardActivation } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
@@ -93,10 +105,10 @@ import { ThreadActions } from "../records/thread/actions.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
-import { boxDraftAtom } from "./composing/box.js";
+import { boxDraftAtom, CommentBox } from "./composing/box.js";
+import { inkStands } from "./composing/drawing-ink.js";
 import { standingReactions } from "./margin-reactions.js";
 import { Margin } from "./overlay.js";
-import { commentOnTarget } from "./composing/box-acts.js";
 import { clicksPage } from "./composing/page-selection.js";
 import { designStands, designTarget } from "./design-mode.js";
 import {
@@ -139,19 +151,21 @@ type MarkReading = Readonly<{
 }>;
 
 // The parts an element target shows. One that shows none now, as one on a tab not
-// chosen, shows them once what hides it changes. The walk doesn't read every such
-// change (a tab's `hidden` is not among the attributes it reads), and it tells each
-// element holding a change it does read (`followDrawn`), so the reading follows every
-// holder of the target while it shows nothing, and reads again on any change the page
-// then makes.
+// chosen, shows them once what hides it changes. A widget says its layout changed before
+// its new view has drawn, so the reading asks again as that script ends (`laidOut`). The
+// walk tells each element holding a change it reads (`followDrawn`), so the reading
+// follows every holder of the target too while it shows nothing.
+const laidOut = invalidation();
 const shownTargetParts = (
   get: AtomRead,
   resolved: Parameters<typeof targetParts>[0],
 ) => {
   const parts = targetParts(resolved);
-  if (!parts.length)
+  if (!parts.length) {
+    get(laidOut);
     for (let at: Node | null = targetElement(resolved); at; at = readingParent(at))
       followDrawn(get, at);
+  }
   return parts;
 };
 
@@ -175,8 +189,9 @@ const markReadingAtom = Atom.make((get): MarkReading => {
     if (placement.status === "outdated" || thread.resolved) continue;
     if (targetElement(placement)) {
       remember(placement);
-      if (!thread.root.drawing) parts.set(thread.id, shownTargetParts(get, placement));
-    } else if (!thread.root.drawing && placement.kind === "passage")
+      if (!inkStands(get, thread))
+        parts.set(thread.id, shownTargetParts(get, placement));
+    } else if (!inkStands(get, thread) && placement.kind === "passage")
       passages.set(thread.id, {
         id: thread.id,
         ranges: placement.ranges ?? [],
@@ -453,7 +468,7 @@ const surfaceLayer = Layer.effect(
     // observer does not hear (base/page-paint.js) and whose cursor reaches only what it
     // holds. A class on `body` ran a margin pass at each change and restyled the whole
     // body. It stands only where a press opens the thread: a control or editing region
-    // keeps its own press there (composing/box-acts.js, the page's click), and so its
+    // keeps its own press there (composing/box.js, the page's click), and so its
     // own cursor.
     const hand: Surface["hand"] = (element) =>
       Effect.acquireRelease(
@@ -615,10 +630,13 @@ const surfaceLayer = Layer.effect(
         passive: true,
         signal,
       });
+      document.addEventListener(LAYOUT, () => afterScript(() => invalidate(laidOut)), {
+        signal,
+      });
       const stops = [
         onCurrentLocation(ask),
-        onDocumentKeyboardFocus(ask),
-        onPressTurn(ask),
+        registry.subscribe(shownFocusAtom, ask),
+        registry.subscribe(documentHoldsKeysAtom, ask),
         onPress(() => () => () => ask()),
       ];
       rereads.add(ask);
@@ -650,11 +668,12 @@ const surfaceLayer = Layer.effect(
     // come with), and the record would answer for wherever the pointer is parked, so that
     // one reads the event.
     const { threadActions } = yield* ThreadActions;
+    const comment = yield* CommentBox;
     const click = (event: MouseEvent) => {
       if (!clicksPage(event)) return;
       if (designStands()) {
         const target = designTarget(eventSource(event), margin);
-        if (target) commentOnTarget(target);
+        if (target) comment.commentOn(target);
         return;
       }
       const target = eventSource(event);

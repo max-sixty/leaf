@@ -125,6 +125,7 @@ def browser_thread(work, runs: Callable[[dict], bool]) -> list[dict]:
                     if key
                     not in (
                         "root",
+                        "places",
                         "turns",
                         "edits",
                         "closings",

@@ -4,7 +4,7 @@
     <title>How leaf.page works</title>
     <meta
       name="description"
-      content="How leaf.page serves published pages at the edge, keeps private comments and revisions readable while containers sleep, and runs Leaf's Python server and a hosted Codex agent when a visitor interacts."
+      content="How leaf.page serves published pages at the edge, keeps private comments and revisions readable while containers sleep, and runs Leaf's Bun/Effect server and a hosted Codex agent when a visitor interacts."
     />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   </head>
@@ -21,8 +21,8 @@
           leaf.page serves each product page and worked example as a published Leaf page
           from Cloudflare's edge. A visitor's comments, choices, and revisions belong to
           a private record that remains readable while its container sleeps. A comment
-          or action starts the same Python Leaf server an agent runs on its own machine,
-          and a hosted Codex agent in the container answers the visitor.
+          or action starts the same Bun/Effect Leaf server an agent runs on its own
+          machine, and a hosted Codex agent in the container answers the visitor.
         </p>
         <p id="lede-operations">
           This page explains the design. Deployment, credentials, and diagnostics are in
@@ -48,7 +48,7 @@ sequenceDiagram
   participant Browser as browser
   participant Worker
   participant Store as session Durable Object
-  participant Container as Python container
+  participant Container as Leaf container
   Browser-&gt;&gt;Worker: open a page
   Worker-&gt;&gt;Browser: published page
   Browser-&gt;&gt;Worker: comment
@@ -83,9 +83,9 @@ sequenceDiagram
           <h2>Private sessions</h2>
           <p id="sessions-activation" class="gist">
             The first mutation on a page routes it to the visitor’s private session
-            Durable Object and starts their Python container. While the container
-            sleeps, the Durable Object serves the saved private document, revisions, and
-            state directly without waking Python. A container sleeps once its visitor
+            Durable Object and starts their Leaf container. While the container sleeps,
+            the Durable Object serves the saved private document, revisions, and state
+            directly without waking the container. A container sleeps once its visitor
             has done nothing for ten minutes and its agent isn’t working, even with the
             page open in front of them.
           </p>
@@ -135,8 +135,8 @@ sequenceDiagram
                   <lf-gloss
                     ><span class="m-yes"><span class="site-sr-only">Yes</span></span
                     ><span popover
-                      >Requires Leaf’s Python server; on startup, Codex App Server and a
-                      warm-up <code>leaf</code> call run ahead of the first agent
+                      >Requires Leaf’s container server; on startup, Codex App Server
+                      and a warm-up <code>leaf</code> call run ahead of the first agent
                       turn.</span
                     ></lf-gloss
                   >
@@ -155,20 +155,20 @@ sequenceDiagram
               seven days after their last visit to any page they changed, and the
               Durable Object deletes the copy within two hours of that. The container
               runs
-              <code>leaf_website</code> over the same HTTP routes and event admission as
-              local Leaf, restoring each saved private page before appending to its
+              <code>worker/server</code> over the same HTTP routes and event admission
+              as local Leaf, restoring each saved private page before appending to its
               <code>events.jsonl</code>.
             </p>
             <p id="sessions-storage">
               On every change, the container persists canonical page files and matching
               HTTP responses together to the Durable Object before answering the
               browser. The Worker serves saved responses without interpreting the event
-              log; when Python resumes, it re-derives state from the restored document
-              and log.
+              log; when the container resumes, it re-derives state from the restored
+              document and log.
             </p>
             <p id="sessions-documents">
               Private revision resources live at immutable addresses under
-              <code>revisions/rN-&lt;hash&gt;/</code> so public bundles never substitute
+              <code>revisions/&lt;hash&gt;/</code> so public bundles never substitute
               for them. When an agent revision changes executable code, the browser
               reloads once onto the new module graph.
             </p>
@@ -193,7 +193,7 @@ sequenceDiagram
               Messages sent mid-turn enter via the installed Leaf plugin’s hooks (or
               start the next turn if missed). The agent follows
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/worker/leaf_website/hosted-agent.md"
+                href="https://github.com/max-sixty/leaf/blob/main/worker/hosted-agent.md"
                 ><code>hosted-agent.md</code></a
               >
               for what an answer to a visitor needs. Its scope is only the page

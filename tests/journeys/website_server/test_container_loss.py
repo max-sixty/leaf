@@ -14,10 +14,15 @@ from http.client import HTTPException
 
 import pytest
 from interact_support import STATED_TIMEOUT
-from process.website_server import get, post, write_manifest
-from process.website_server.test_saved_records import durable_page_store
+from journeys.website_server._support import (
+    durable_page_store,
+    get,
+    post,
+    write_manifest,
+)
 
-from leaf_website import server as website_server
+from leaf_dev import ROOT
+from leaf_dev.website import AGENT_START_PATH, SITE_MANIFEST, serve_site
 
 UPLOADED = "1" * 64
 
@@ -112,23 +117,20 @@ class Containers:
         site = root / "site"
         shutil.copytree(self.page_dir, site / "page")
         write_manifest(site, {"/example": ("page", "example")})
-        manifest = site / website_server.SITE_MANIFEST
+        manifest = site / SITE_MANIFEST
         manifest.write_text(
             json.dumps(
                 {**json.loads(manifest.read_text()), "release": self.stored["release"]}
             )
         )
         self.log = root / "container.log"
-        launch = (
-            "from leaf_website import server; harness = server.WebsiteCodexHarness; "
-            f"server.WebsiteCodexHarness = lambda: harness({str(self.codex)!r}); "
-            "server.main(['--port', '0'])"
-        )
+        path_env = f"{self.codex.parent}:{os.environ.get('PATH', '')}"
         with self.log.open("w") as output:
             container = self.spawn(
-                [sys.executable, "-c", launch],
+                [*serve_site(ROOT), "--port", "0"],
                 env=os.environ
                 | {
+                    "PATH": path_env,
                     "AGENT": agent,
                     "LEAF_PAGE_STORE_URL": self.store_url,
                     "LEAF_SITE_ROOT": str(site),
@@ -158,7 +160,7 @@ class Containers:
         )
         event = answer["event"]["id"]
         with suppress(OSError, HTTPException):
-            post(f"{self.page}{website_server.AGENT_START_PATH}", {"event": event})
+            post(f"{self.page}{AGENT_START_PATH}", {"event": event})
         return event
 
     def records(self, event: str) -> list[dict]:

@@ -289,7 +289,8 @@ def build_threads(
     effect replaces a closing answer without itself closing a thread. ``anchor`` is
     the thread's current page location, which the latest revision to move it or
     reply carrying one sets; the ``root`` keeps the anchor the thread opened on, which is
-    what the thread is about wherever a move has put it.
+    what the thread is about wherever a move has put it. ``places`` holds every anchor it
+    has had, each with the revision that set it, for `anchor_at`.
     A new reply resumes the thread; failure answers and progress leave its
     closure in force, and so does a message the agent sent `unannounced`
     into a thread the user resolved (`thread.post_reply`). A later resolution closes
@@ -407,7 +408,7 @@ def build_threads(
         # dropped. A thread whose opening comment was since taken back stands nowhere.
         for moved, anchor in e.get("moved", {}).items():
             if thread := threads.get(moved):
-                thread["anchor"] = anchor
+                _placed(thread, e, anchor)
         # An event the user withdrew settles nothing, whichever way it settled:
         # the log holds it and no reading of the log stands on it.
         if e["id"] in withdrawn and e["id"] not in standing:
@@ -423,6 +424,7 @@ def build_threads(
                 "root": message,
                 "title": e.get("title"),
                 "anchor": message.get("anchor"),
+                "places": [(0, message.get("anchor"))],
                 "msgs": [message],
                 "edits": [],
                 "turns": [],
@@ -476,7 +478,7 @@ def build_threads(
             if thread["title"] is None and "title" in e:
                 thread["title"] = e["title"]
             if "anchor" in e:
-                thread["anchor"] = e["anchor"]
+                _placed(thread, e, e["anchor"])
     for thread in threads.values():
         thread["resolved"] = closures.standing(thread)
         thread["answered_by"] = closures.answering(thread)
@@ -485,6 +487,17 @@ def build_threads(
         )
         thread["closings"] = closures.closings(thread)
     return threads
+
+
+def _placed(thread: dict, event: dict, anchor: dict | None) -> None:
+    thread["anchor"] = anchor
+    thread["places"].append((event.get("revision", 0), anchor))
+
+
+def anchor_at(thread: dict, revision: int) -> dict | None:
+    """Where a thread (`build_threads`) stands on `revision`: the last place no later
+    revision set."""
+    return next(at for since, at in reversed(thread["places"]) if since <= revision)
 
 
 def _resumes(reply: dict) -> bool:

@@ -1,4 +1,4 @@
-/* What tests/browser/navigation/test_key_scopes.py does inside the page: the keys it
+/* What tests/e2e/browser/navigation/key-scopes.spec.ts does inside the page: the keys it
    gives elements of its own (keyboard.ts, `giveKeys`) and what their presses ran, the
    native layers it opens, where it hears the user go and their focus show, the keys the
    page's own listeners answer, and the browser's own back. A run of most commands here

@@ -114,11 +114,9 @@ async function waitForSends(page: Page, count: number): Promise<void> {
 
 function draftSays(route: Route): string {
   const body = route.request().postDataJSON() as {
-    readonly expect: readonly string[];
     readonly record: { readonly text?: string };
   };
-  const words = body.record.text ?? "";
-  return body.expect.length > 1 ? `resent ${words}` : words;
+  return body.record.text ?? "";
 }
 
 async function land(route: Route): Promise<void> {
@@ -967,6 +965,48 @@ test("a lost save answer cannot bring cancelled words back", async ({
   await expect(field).toHaveJSProperty("value", latest);
 });
 
+for (const end of ["sent", "discarded"] as const) {
+  test(`${end} words stay out of their box after a save lost its answer`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(JOURNEY_V1);
+    await openPage(page, served.url);
+    const draft = end === "sent" ? "general" : "widget:edit:draft-ops";
+    if (end === "sent") await pageComment(page);
+    else {
+      await pressDraftControl(page, "edit", "draft-ops");
+      await page.locator("#draft-ops leaf-text").focus();
+    }
+    const hearAgain = await deafen(page);
+    const saved = Promise.withResolvers<void>();
+    let saves = 0;
+    const cut = await page.route("**/api/draft", async (route) => {
+      saves += 1;
+      if (saves === 1) await route.fetch();
+      await refuse(route);
+      saved.resolve();
+    });
+
+    await page.keyboard.insertText("Fit the");
+    await saved.promise;
+    expect((await draftsOnServer(page))[draft]?.text).toContain("Fit the");
+    await page.keyboard.insertText(" bracket.");
+    if (end === "sent") {
+      await page.keyboard.press("Enter");
+      await roundTrip(page);
+    } else await cancelDraft(page);
+
+    await cut.dispose();
+    await hearAgain();
+    await hideAndShow(page);
+    expect(await storedDraft(page, draft)).toBeNull();
+    if (end === "sent")
+      await expect(await pageComment(page)).toHaveJSProperty("value", "");
+    else await expect(page.locator("#draft-ops leaf-text")).toHaveCount(0);
+  });
+}
+
 test("the log taking an older attempt leaves a newer generation standing", async ({
   context,
   serve,
@@ -1150,6 +1190,7 @@ for (const boxKind of ["comment", "reply", "rewrite"] as const) {
     const words = "Fit the south bracket instead.";
     let contextName: string | null = null;
     let closed = false;
+    let leaving = false;
     const sawFirstTry = Promise.withResolvers<void>();
     const sawRetryAfterClose = Promise.withResolvers<void>();
     const sawResend = Promise.withResolvers<void>();
@@ -1157,11 +1198,10 @@ for (const boxKind of ["comment", "reply", "rewrite"] as const) {
     const routeHandle = await page.route("**/api/draft", async (route) => {
       const body = route.request().postDataJSON() as {
         readonly context: string;
-        readonly expect: readonly string[];
-        readonly record: { readonly attempt: string; readonly text?: string };
+        readonly record: { readonly text?: string };
       };
       if (body.record.text === words) {
-        if (body.expect.includes(body.record.attempt)) {
+        if (leaving) {
           sawResend.resolve();
         } else {
           contextName ??= body.context;
@@ -1188,6 +1228,7 @@ for (const boxKind of ["comment", "reply", "rewrite"] as const) {
       () => !dispatchEvent(new Event("beforeunload", { cancelable: true })),
     );
 
+    leaving = true;
     await page.evaluate(() => {
       dispatchEvent(new PageTransitionEvent("pagehide"));
     });
@@ -1219,12 +1260,13 @@ test("words typed while a write is out survive the page going away", async ({
   const restoreNews = await deafen(page);
   const words = "Fit the south bracket. Or the east.";
   const held: Route[] = [];
+  let leaving = false;
   const sawFirstOut = Promise.withResolvers<void>();
   const sawResend = Promise.withResolvers<void>();
   const draftRoute = await page.route("**/api/draft", (route) => {
     held.push(route);
     sawFirstOut.resolve();
-    if (draftSays(route) === `resent ${words}`) sawResend.resolve();
+    if (leaving && draftSays(route) === words) sawResend.resolve();
   });
 
   try {
@@ -1236,6 +1278,7 @@ test("words typed while a write is out survive the page going away", async ({
       record: { text: string };
     };
     expect(outJson.record.text).toBe("Fit the south bracket. O");
+    leaving = true;
     await refuse(out);
     await page.evaluate(() => {
       dispatchEvent(new PageTransitionEvent("pagehide"));
@@ -1247,6 +1290,37 @@ test("words typed while a write is out survive the page going away", async ({
     await draftRoute.dispose();
     await restoreNews();
   }
+});
+
+test("a save given up on stays out once the comment it was for is sent", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+  await pageComment(page);
+  const saves: Request[] = [];
+  const draftRoute = await page.route("**/api/draft", async (route) => {
+    saves.push(route.request());
+    if (saves.length === 1) await refuse(route);
+    else await route.continue();
+  });
+  await page.keyboard.insertText("Fit the s");
+  await expect.poll(() => saves.length).toBe(1);
+  await page.keyboard.insertText("outh bracket.");
+  expect(await storedDraftText(page, "general")).toBe("Fit the south bracket.");
+  await page.keyboard.press("Enter");
+  await roundTrip(page);
+
+  // The server takes the first save only now, as when its computer wakes.
+  const late = await page.request.post(saves[0]!.url(), {
+    headers: await saves[0]!.allHeaders(),
+    data: saves[0]!.postData()!,
+  });
+  expect(await late.json()).toMatchObject({ written: false, record: null });
+  expect(await draftsOnServer(page)).toEqual({});
+  await expect(await pageComment(page)).toHaveJSProperty("value", "");
+  await draftRoute.dispose();
 });
 
 test("words typed on a reload stand over the resend of the page it left", async ({

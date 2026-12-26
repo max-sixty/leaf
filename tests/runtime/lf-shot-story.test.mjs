@@ -5,7 +5,6 @@ import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
 import { Busy, Kept, ShowFailure } from "/runtime/effect-widget.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import { ThreadMark } from "/runtime/threads.js";
-import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
   evidenceOf,
@@ -189,7 +188,6 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     // In Scene, Busy stays in view while capture, active reading, or active mask is
     // waiting, and a refused pair reports through ShowFailure.
     const scene = Scene.start(Shot, props(undefined, "pixels"));
-    scene.shared(InKeyScope, false);
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     assert.equal(Scene.children(scene.view, Busy).length, 1);
@@ -219,7 +217,6 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     );
 
     const outlined = Scene.start(Shot, props({ outlines: true }));
-    outlined.shared(InKeyScope, false);
     outlined.shared(ScopeBindings, {});
     outlined.shared(AdvertisesKeys, true);
     assert.equal(Scene.children(outlined.view, Busy).length, 1);
@@ -371,7 +368,6 @@ test("readAttributes resolves optional before-label and after-label with default
 test("lf-shot seats ThreadMark in its toolbar when live on the page", () => {
   const start = (extra = {}) => {
     const scene = Scene.start(Shot, { ...props(), ...extra });
-    scene.shared(InKeyScope, false);
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     return scene;

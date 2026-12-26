@@ -40,9 +40,6 @@ const launchEnv = browserLaunchEnv();
 const chromiumLaunchOptions = launchEnv ? { env: launchEnv } : undefined;
 const firefoxUse = {
   browserName: "firefox" as const,
-  // The DOM snapshots a trace takes read layout as a page loads, which Firefox reports
-  // as the page's own forced layout.
-  trace: { mode: "retain-on-failure" as const, snapshots: false },
   launchOptions: {
     firefoxUserPrefs: { ...FIREFOX_PREFS },
     ...(launchEnv ? { env: launchEnv } : {}),
@@ -51,7 +48,7 @@ const firefoxUse = {
 
 export default defineConfig<LeafTestOptions>({
   testDir: "../tests/e2e",
-  outputDir: "../.tmp/playwright-results",
+  outputDir: "../.tmp/test-results/playwright",
   globalSetup: "../tests/e2e/harness/global-setup.ts",
   // Leave setup headroom above the handover progress budget so fixture startup
   // does not preempt a stalled handover's stage-specific diagnostic.
@@ -64,7 +61,13 @@ export default defineConfig<LeafTestOptions>({
     navigationTimeout: HANDOVER_DEADLINE_MS,
     viewport: { width: 1200, height: 900 },
     colorScheme: "light",
-    trace: "retain-on-failure",
+    // Recorded for every test and dropped where it passes, so it leaves out what costs
+    // CPU as a test runs: the screencast, and DOM snapshots, without which Playwright
+    // records no network either. A failure keeps the steps, console and source, beside
+    // its screenshot, page snapshot and each served page's log. For the network and a
+    // picture of each step, run the test again with `--trace on`, though in Firefox its
+    // snapshots force layout as a page loads, which the watches report.
+    trace: { mode: "retain-on-failure", snapshots: false, screenshots: false },
     screenshot: "only-on-failure",
     cpuThrottle,
   },

@@ -14,9 +14,11 @@
 
    Resolve moves the card on to the next open thread at its passage, the one after the
    resolved thread in the card's count ("1/3"), else the one before, and stands the user
-   on it, so the page never moves. Where its passage holds no other thread, the card
-   moves on to one on another passage of the same target, the one a keyboard arrival at
-   the target shows (`pickThreadEntryForTarget`); at a target with no other thread the
+   on it, so the page never moves, unless the next thread is on a part its widget has
+   yet to draw, as another minute of a replay: the user then travels to it, and the widget
+   draws that part. Where its passage holds no other thread, the card moves on to one on
+   another passage of the same target, the one a keyboard arrival at the target shows
+   (`pickThreadEntryForTarget`); at a target with no other thread the
    card closes, and a user who was in it is let go beside the target, as the card's
    Escape does, so nothing stands where the card stood. Landing that user on the target
    instead raised the empty comment box that rests beside a focused target
@@ -36,7 +38,7 @@
    its head line. The user chose this over keeping the frame it stood in, which holds ✓
    under a pointer resolving several threads in a row but takes a placement rule and a
    press hold of its own, and still moves ✓ on a card above its subject. */
-import { threadReading } from "../../features/margin-model.js";
+import { findThreadEntry, threadReading } from "../../features/margin-model.js";
 import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type {
   ThreadChoice as Choice,
@@ -93,6 +95,7 @@ export type CardTransition =
       readonly kind: "advance";
       readonly intent: CardIntent;
       readonly moved: boolean;
+      readonly travels: boolean;
       readonly landing: "none" | "card" | "opener";
     }
   | {
@@ -102,29 +105,6 @@ export type CardTransition =
     }
   | { readonly kind: "yield" }
   | { readonly kind: "close"; readonly landing: "none" | "target" };
-
-/** Matches an inventory thread item by its logged id, stable root key, or item id. */
-const matchesThread = (candidate: Item, idOrKey: string) =>
-  candidate.thread.id === idOrKey ||
-  candidate.thread.key === idOrKey ||
-  candidate.id === idOrKey;
-
-/** Finds the inventory row, thread choice, item, and index holding `idOrKey`. */
-export function findThreadEntry(
-  inventory: readonly Entry[],
-  idOrKey: string,
-): { entry: Entry; choice: Choice; item: Item; index: number } | null {
-  for (const entry of inventory) {
-    const choice = threadReading(entry);
-    if (!choice) continue;
-    const index = choice.items.findIndex((candidate) =>
-      matchesThread(candidate, idOrKey),
-    );
-    const item = index >= 0 ? choice.items[index] : undefined;
-    if (item) return { entry, choice, item, index };
-  }
-  return null;
-}
 
 /** Picks the margin row whose threads represent a target's thread ids: the row already
  *  shown if it still belongs to the target, otherwise the first unseated row holding any
@@ -311,6 +291,7 @@ export function decideCardTransition({
     kind: "advance",
     intent: advanced,
     moved,
+    travels: left === "travels",
     landing:
       posture === "in-card"
         ? "card"

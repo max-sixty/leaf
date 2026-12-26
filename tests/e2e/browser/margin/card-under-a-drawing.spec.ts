@@ -44,7 +44,15 @@ for (const { room, height, top } of [
       await page.mouse.down();
       await page.mouse.move(520, top + 200, { steps: 8 });
       await page.mouse.up();
-      await expect(page.locator(".lf-response-control")).toBeFocused();
+      const field = page.locator(".lf-response-control");
+      await expect(field).toBeVisible();
+      // A finger's next stroke would land on the keyboard, so its box waits for a tap.
+      if (touch) {
+        await rendered(page);
+        await expect(field).not.toBeFocused();
+        await field.tap();
+      }
+      await expect(field).toBeFocused();
       await page.keyboard.type("Hang it here");
       await page.locator(".lf-anchored-comment-box .lf-compose-submit").click();
       const card = page.locator(".lf-margin-preview");

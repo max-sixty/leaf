@@ -5,6 +5,7 @@ from collections import defaultdict
 import pytest
 from browser.threads import seated_reply
 from interact_support import append_carried_log_record
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import SEATED_QUESTION_PAGE
 from render_harness import (
@@ -22,7 +23,6 @@ from render_harness import (
     write,
 )
 
-from leaf.log import event_log as events_model
 from leaf.serving.drafts import DRAFTS
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -55,12 +55,24 @@ def seat_reply(page):
     )
 
 
+# Marks what a page asks for as it goes, which the page that replaces it doesn't.
+_MARK_LEAVING = """(() => {
+  const send = window.fetch.bind(window);
+  addEventListener("pagehide", () => {
+    window.fetch = (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set("X-Leaving", "1");
+      return send(input, { ...init, headers });
+    };
+  }, true);
+})()"""
+
+
 def _says(route):
     """What a held write of the page comment's draft says: its words, marked as a
-    page's resend as it goes where it names more generations than one."""
-    body = route.request.post_data_json
-    words = body["record"].get("text")
-    return f"resent {words}" if len(body["expect"]) > 1 else words
+    page's resend where the page made it as it went."""
+    words = route.request.post_data_json["record"].get("text")
+    return f"resent {words}" if route.request.headers.get("x-leaving") else words
 
 
 def _reload_while_writing(page, before_reload=lambda: None):
@@ -74,6 +86,8 @@ def _reload_while_writing(page, before_reload=lambda: None):
         writes.append(route)
         says[_says(route)].append(route)
 
+    page.evaluate(_MARK_LEAVING)
+    page.add_init_script(_MARK_LEAVING)
     page.route("**/api/draft", hold)
     page.route("**/api/drafts", lambda route: reads.append(route))
     page.keyboard.type("ept")
@@ -226,11 +240,7 @@ def test_a_closed_sender_cannot_append_its_accepted_attempt_twice(
     first.close()
     second_held.restore()
     told(second)
-    roots = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "reply"
-    ]
+    roots = [event for event in read_events(serve.page_dir) if event["kind"] == "reply"]
     assert len(roots) == 1
     assert roots[0]["text"] == raw
     assert roots[0]["attempt"]
@@ -242,8 +252,8 @@ def test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes(
     """The writes the page a reload replaced sent count as the reload's own past the
     server's first answer to the reload. Firefox's routes hold the resend that page
     sends as it goes, which Chromium's don't see, so this orders every write: the write
-    that was out lands, the server turns the reload's first write away over it, and the
-    resend lands before the reload's write of the words typed on arrival."""
+    that was out lands, the reload's first write goes over it, and the resend lands
+    before the reload's write of the words typed on arrival."""
     page = open_page(firefox_browser, serve(LONG_PAGE))
     _, says, reads = _reload_while_writing(page)
     holding(page, says["resent Kept"], 1, "the resend")

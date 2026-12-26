@@ -135,7 +135,6 @@ export class DocumentConfig extends Context.Service
 // ---------- unported module exports (until remaining chrome owners move onto DocumentConfig) ----------
 export const LIVE_ROOT = initialConfig.liveRoot;
 export const PAGE_ROOT = initialConfig.pageRoot;
-export const DELIVERY = initialConfig.delivery;
 export const SHARE_ROOT = initialConfig.shareRoot;
 export const pageUrl = initialConfig.pageUrl;
 export const annotationMode = initialConfig.annotationMode;
@@ -169,6 +168,7 @@ const seenPart = selectPart((root) => root.authoritative?.seen ?? null);
 const lastVisitPart = selectPart((root) => root.authoritative?.last_visit ?? null);
 const viewPart = selectPart((root) => root.effective.view);
 const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
+const undonePart = selectPart((root) => root.effective.undone);
 const unresolvedPart = selectPart((root) => root.unresolved);
 const livePart = selectPart((root) => root.document.live);
 const phasePart = selectPart((root) => root.effective.phase);
@@ -194,6 +194,7 @@ export const runtimeAtoms = Object.freeze({
   lastVisit: lastVisitPart.atom,
   view: viewPart.atom,
   undo: undoPart.atom,
+  undone: undonePart.atom,
   unresolved: unresolvedPart.atom,
   phase: phasePart.atom,
   document: documentPart.atom,

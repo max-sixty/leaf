@@ -21,12 +21,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import {
-  HELD_WIDGET,
-  HELD_WIDGET_MODULE,
-  QUESTION_PAGE,
-  SUGGESTION_PAGE,
-} from "../../harness/pages.ts";
+import { HELD_WIDGET, HELD_WIDGET_MODULE, QUESTION_PAGE } from "../../harness/pages.ts";
 import {
   leafPage,
   LONG_PAGE,
@@ -38,7 +33,6 @@ import {
   compose,
   holdRoutes,
   openPage,
-  panelControl,
   panelView,
   refuse,
   rendered,
@@ -67,6 +61,7 @@ test.use({ watchShifts: false });
 
 const PANEL = ".lf-floating-panel";
 const WAITING = "Leaf couldn't start. This page reloads when it can.";
+const STOPPED = "Leaf couldn't start. Reload to try again.";
 const FAILED_ENTRY_ERRORS = [
   "dynamically imported module",
   "ERR_INTERNET_DISCONNECTED",
@@ -388,7 +383,7 @@ async function recoverFromFailedEntry(
       await page.waitForFunction(() =>
         document.documentElement.hasAttribute("data-lf-startup-error"),
       );
-      await expect(page.getByText(WAITING)).toBeVisible();
+      await expect(page.getByText(STOPPED)).toBeVisible();
     }
   });
 }
@@ -712,7 +707,7 @@ test("visual comment controls wait for all charts and report invalid visual part
   });
 });
 
-test("post-body markup, inline document.write no-op, and unavailable inspection probes keep pages working", async ({
+test("post-body markup and inline document.write no-op keep pages working", async ({
   browser,
   serve,
 }) => {
@@ -754,36 +749,6 @@ test("post-body markup, inline document.write no-op, and unavailable inspection 
     await expect(page.locator("#written")).toHaveCount(0);
     await expect(page.locator(".lf-chrome").first()).toBeAttached();
     await consumeBrowserErrors(page, "asynchronously-loaded external script");
-  });
-
-  await test.step("unavailable inspection probes create no agent work", async () => {
-    const served = await serve(SUGGESTION_PAGE);
-    const page = await browser.newPage();
-    await page.route("**/probes/view.js", refuse);
-    await page.goto(served.url, { waitUntil: "load" });
-    await waitUntilReady(page);
-    const inspection = await panelControl(page, "inspection");
-    await Promise.all([
-      page.waitForEvent("requestfailed", (req) =>
-        req.url().endsWith("/probes/view.js"),
-      ),
-      inspection.click(),
-    ]);
-    const dialog = page.getByRole("dialog", { name: "About this page", exact: true });
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Layout probes unavailable");
-    await page.keyboard.press("Escape");
-    await expect(dialog).not.toBeVisible();
-    await sending(page, "the suggestion decision", () =>
-      page
-        .locator("[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]")
-        .click(),
-    );
-    await expect(page.locator("#sug-refill")).toHaveAttribute(
-      "data-lf-state",
-      "accept",
-    );
-    expect(await eventsOf(served, "error")).toEqual([]);
   });
 });
 
@@ -1065,7 +1030,6 @@ test("failed entry locks editing, preserves copyable carried words, and recovers
     await expect(notice).toHaveJSProperty("isContentEditable", false);
     await expect(page.locator("body")).toHaveJSProperty("isContentEditable", false);
     await page.unroute("**/runtime/base/rendering.js");
-    await page.unroute("**/registry.json");
     await Promise.all([
       page.waitForNavigation({ waitUntil: "commit" }),
       notice.getByRole("button", { name: "Reload" }).click(),

@@ -1,4 +1,4 @@
-/* Compiled from navigation_threads.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_threads.py does inside the page. */
+/* Compiled from navigation_threads.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/navigation/threads.spec.ts does inside the page. */
 import { readingBlock, walkOrigin } from "/runtime/check-api.js";
 import { askCommand } from "./keyboard.js";
 import { beforeLandingFrame } from "./landing.js";

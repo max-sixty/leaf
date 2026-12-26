@@ -23,14 +23,14 @@ page no state shows.
 
 from playwright.sync_api import Page
 
-from leaf.source.structure import AUTHORED_CLASSES
 from leaf_dev.in_page import frame_edges
+from leaf_dev.page_io import authored_classes
 from leaf_dev.rings import rings_drawn
 
 # The `lf-` classes an author may write, which mark the author's boxes rather than
 # Leaf's: the classes Leaf's idioms name (browser/AGENTS.md, "Leaf's elements wear only
 # Leaf's names").
-IDIOMS = sorted(AUTHORED_CLASSES)
+IDIOMS = sorted(authored_classes())
 
 
 def read(page, *, upgraded: bool = True) -> list[dict]:

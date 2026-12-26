@@ -11,6 +11,7 @@ import {
 } from "../../browser/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "../../browser/runtime/dom/keyboard/key-reading.js";
 import { selectableAttributes } from "../../browser/runtime/lib/controls.js";
+import "./page-inputs.mjs";
 
 // `element` carries the scope `name`, whose one command answers `keys`.
 function scoped(element, name, keys) {

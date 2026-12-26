@@ -8,6 +8,7 @@ from browser.threads import open_panel_thread
 from interact_support import (
     append_carried_log_record,
 )
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_widgets import (
@@ -17,30 +18,29 @@ from render_cases_widgets import (
 from render_harness import (
     ANCHOR_SOURCES,
     INLINE_PAGE,
+    evaluate_probe,
     leaf_page,
     open_page,
     panel_settled,
+    render_revision,
     resized,
     root_overflow,
     scroll_settled,
     sending,
     stamp_page,
     wait_for_revision,
+    wait_until_ready,
     wide_width,
     write,
 )
 
 from journeys import detached_threads, listed_threads
-from leaf.log import event_log as events_model
 from leaf.log import events as thread_model
 from leaf.log.events import logged_fragment
 from leaf.pages.hosting import TemporaryPageServer
-from leaf.pages.render_check import version as render_check_model
-from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.passages import enclosing_ids, page_passages
-from leaf.source.render_probes import evaluate_probe, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_css import KEPT_IN_VIEW
@@ -79,7 +79,7 @@ def test_sort_film_comment_restores_its_input_and_step(browser, serve):
     write(anchored_comment_box.locator("leaf-text"), "Why does this run start here?")
     anchored_comment_box.locator("leaf-text").press("Enter")
     expect(page.get_by_role("dialog", name=re.compile("Thread for"))).to_be_visible()
-    events = events_model.read_events(serve.page_dir)
+    events = read_events(serve.page_dir)
     assert next(event for event in events if event["kind"] == "comment")["anchor"] == {
         "element": "sort-film",
         "part": "moment:random:7:0",
@@ -156,7 +156,7 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
         assert events, f"{example.stem}: the shipped log is empty"
 
         page = open_page(browser, url)
-        logged = events_model.read_events(serve.page_dir)
+        logged = read_events(serve.page_dir)
         previous = set()
         for event in logged:
             references = [
@@ -348,7 +348,7 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
         if carried_ids:
             for thread_id in sorted(carried_threads):
                 open_panel_thread(page, thread_id)
-                found = render_probes_model.evaluate_probe(page, "clippedControls")
+                found = evaluate_probe(page, "clippedControls")
                 assert found == [], (
                     f"{example.stem}: with the panel open, a control is clipped: {found}"
                 )
@@ -576,7 +576,7 @@ def test_the_render_check_names_a_wide_widget_drawn_over_the_pages_own_margin(
         "#sprint { width: 1080px; max-inline-size: none; } "
         "</style></head>",
     )
-    failures = render_check_model.render_revision(browser, serve(source)).findings
+    failures = render_revision(browser, serve(source)).findings
 
     assert [
         f
@@ -605,7 +605,7 @@ def test_a_fixed_toc_spine_does_not_refuse_an_available_breakout(browser, serve)
         '<section id="two"><h2>Two</h2><p>More reading.</p></section>',
         layout="column",
     )
-    findings = render_check_model.render_revision(browser, serve(source)).findings
+    findings = render_revision(browser, serve(source)).findings
     over_margin = [f for f in findings if f.code == "over-margin"]
     assert over_margin == [], findings
 
@@ -642,7 +642,7 @@ def test_two_listener_keys_keep_both_tabs_authorized(browser, serve):
             first.keyboard.press("Control+Enter")
         assert any(
             event.get("text") == "Both tabs remain usable"
-            for event in events_model.read_events(serve.page_dir)
+            for event in read_events(serve.page_dir)
         )
         assert second.evaluate("() => fetch('/api/state').then(r => r.status)") == 200
 

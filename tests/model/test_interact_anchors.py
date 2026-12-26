@@ -954,6 +954,25 @@ def test_a_reply_names_the_threads_a_save_already_moved(page_dir):
     ]
 
 
+def test_a_reply_moves_a_thread_onto_words_outside_every_id(page_dir):
+    original = PAGE.replace(
+        "<main>", '<main><h1 id="plan-head">Plan</h1><p>Ships on Friday.</p>'
+    )
+    (page_dir / "index.html").write_text(original)
+    stamp_version(page_dir)
+    root = json.loads(
+        comment(page_dir, "--element", "plan-head", "--text", "When?").output
+    )
+    (page_dir / "index.html").write_text(original.replace("Friday", "Monday"))
+    placed = ["--quote", "Ships on Monday.", "--text", "Monday."]
+    assert command_notes("thread", "reply", page_dir, root["id"], *placed) == []
+    thread = build_threads(events_model.read_events(page_dir), {})[root["id"]]
+    assert (thread["anchor"]["element"], thread["anchor"]["quote"]) == (
+        None,
+        "Ships on Monday.",
+    )
+
+
 def test_the_agents_reply_places_a_thread_a_revision_moved(page_dir):
     """Only the agent knows what its rewrite did with a thread's words, so its reply
     in a thread a revision moved to its section is refused until it says where the

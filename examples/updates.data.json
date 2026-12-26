@@ -1,0 +1,8 @@
+{
+  "$captures": {
+    "updates": {
+      "asset": "data/updates.json",
+      "format": "json"
+    }
+  }
+}

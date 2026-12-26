@@ -12,7 +12,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import batchSchema from "../../src/leaf/log/interaction-batch.schema.json";
+import batchSchema from "../../server/records/interaction-batch.schema.json";
 import { sessionReference } from "./routing";
 
 // The fields every entry carries, which reach the record as the browser sent them.
@@ -27,7 +27,7 @@ const admittedFields = {
 };
 
 // The batch the local server admits too: `test/interactions.test.ts` holds this to
-// `interaction-batch.schema.json`, whose JSON Schema is the one Python reads.
+// `interaction-batch.schema.json`, whose JSON Schema the local server reads.
 export const interactionBatch = Schema.Struct({
   tab: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u)),
   entries: Schema.Array(

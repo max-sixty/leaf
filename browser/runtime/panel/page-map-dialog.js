@@ -1,63 +1,24 @@
-/* Compiled from page-map-dialog.ts by build/typescript.mjs; edit that file. */ /* The complete searchable Page Map dialog.
+/* Compiled from page-map-dialog.ts by build/typescript.mjs; edit that file. */ /* The Page Map: a searchable dialog of every annotation on the page, grouped by the
+   place each is about, which a compact cluster also opens for what it can't show.
 
-   The map reads the page's annotation inventory, each entry with the element it is
-   about (features/annotation-inventory.js, `annotationInventory`), as one sheet
-   (`sheetAtom`): the groups `marginMapGroups` derives, the words each group's passage
-   says, which the search matches, and what each thread's row names it. A sheet is read
-   only while a map stands open to draw it. An opening is state (`mapOpening`): the
-   entry to bring into view, the control that opened it, whether a finger did, the
-   place it opened on and the words its search starts on. The document's root draws
-   `PageMap` for each opening (document-root.js), a `<dialog>` that stands open while
-   it is drawn, as the command reference does (panel/page-keys/command-reference.js). It
-   draws everything inside it: the head with Close, the search, the groups and their
-   rows, and the line standing in their place. Its Model is what the user types into
-   the search. It filters the groups as the user types and keys each group and row by
-   its entry, so a refresh keeps the nodes it doesn't change and neither cancels a held
-   pointer nor moves focus. Scroll anchoring holds the first box the list shows where it
-   stands, and the map holds the row the user is on across each draw of new entries
-   (`HoldPlace`). Each row draws what it says
-   of its entry and of the receipt it shows as the margin's controls do
-   (features/contribution-controls.js, `entryAttributes`, `receiptAttributes`), a
-   contributed row with its contribution's question among its key scopes, and one Mount
-   on each row stands a contributed row among its contribution's map controls and plays
-   its receipt's arrival. Compact clusters use this same complete dialog for overflow.
+   The document's root draws `PageMap` for each opening (`mapOpening`), which
+   `PageMapDoor` records as the user asks for the map: the place it stands over, who to
+   hand back to, and where in the map they go (`landingOf`). A cluster's opening goes to
+   the row of what spilled; a finger's to the first row, since focusing the search would
+   raise a keyboard over the list; any other to the search.
 
-   As the map opens, it reads where the user stands, before the dialog takes focus
-   (`CaptureMap`), and draws once it has. Where the user goes then, and as they step
-   from the search into the rows, is the component's to say, with `HtmlCommand` on its
-   refs, which runs once the draw has committed, and each step of the walk over the rows
-   is a Command of its own that lands on the row it names (`LandOnRow`), so a step onto
-   the row the user stands on, as a second Home, lands them again. Every way out closes
-   the dialog by its draw and says where the user lands once that draw has committed
-   (records/dialog-opening.js, `handOn`). Escape, Close and the platform's close
-   request, such as Android's back, hand the user back to the control that opened the
-   map, else to where they stood, else to their reading position (`DismissMap`). A
-   row's press lands where its act takes the user, running the act its item carries
-   (`PressMapItem`), or, for a disclosure, unfolds within the map. The map belongs to
-   the place it opened on, so a navigation that moves the user elsewhere, as the
-   browser's Back, ends the opening as it commits, leaves the user to the navigation,
-   and keeps the words typed into the search for the next opening
-   (records/dialog-opening.js). The dialog's `close` event, whether the map closed it or
-   the browser did, ends the opening.
-
-   Up and Down walk its rows, Down or Enter in the search enters or opens the first
-   match, Up on the first row and `/` anywhere in the map return to the search, Escape
-   clears a live search before closing the dialog, and a row's Enter is its own press.
-   The view reports these keys as two scopes, the map's on its dialog and the search's
-   on its field (dom/keyboard/key-scopes.ts), and the modal claims every other key for
-   them; the rows they reach are the ones the search shows, read from the groups rather
-   than from the list as drawn, so nothing but the search hides a row. A
-   finger opens the map on its first row rather than in the search, since focusing the
-   search raises a soft keyboard over the list the finger came to tap. A disclosure's
-   deferred child arrival yields to newer input while its revealed choices stay
-   available. A focus a contribution asks for an entry whose row the map stands lands
-   once the draw that stands the row has committed (`LandAsked`,
-   features/contribution-controls.js), unless the user has acted since. */
+   The map reads one sheet (`sheetAtom`) and holds the row the user is on across each
+   change to it (`HoldPlace`). A row's press closes the map and runs its act, except a
+   disclosure's, which unfolds in place. Escape clears the search, then closes the map.
+   Every close hands the user on once its draw has committed (records/dialog-opening.ts);
+   a navigation ends the opening too, and keeps the search's words for the next one. */
 
 import {
   Atom,
+  AtomRegistry,
   Command as UiCommand,
   Component,
+  Context,
   Effect,
   Html,
   HtmlCommand,
@@ -70,16 +31,9 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  contents,
-  elementRef,
-  noop,
-  registered,
-  strictRef,
-} from "../lib/effect-helpers.js";
+import { elementRef, noop, registered, strictRef } from "../lib/effect-helpers.js";
 
 import { asReadingRegion } from "../readings/reading-regions.js";
-import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, saysWith } from "../readings/passages.js";
 import { handBack } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
@@ -92,6 +46,7 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ScopeKeys } from "../dom/keyboard/shown-keys.js";
 
 import { coarsePointer } from "../base/pointer.js";
+import { keepSelectionAcross } from "../records/history.js";
 import {
   landOn,
   listWalkPosition,
@@ -113,7 +68,6 @@ import {
   searchFieldView,
 } from "../lib/controls.js";
 import { tooltip } from "../lib/tooltip.js";
-import { retainUserIntent } from "../dom/user-intent.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import {
   AskedControlFocus,
@@ -122,10 +76,10 @@ import {
   landAsked,
   entryAttributes,
   receiptAttributes,
+  requestControlFocus,
   standContributionControl,
   syncAgentArrival,
 } from "../features/contribution-controls.js";
-import { documentRuntime } from "../base/effect-runtime.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { contributionItemKey, KINDS } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
@@ -139,6 +93,7 @@ import { Margin } from "../annotations/overlay.js";
 import { voicedNodes, wordsText } from "../base/voice.js";
 import {
   annotationInventory,
+
 
 
 
@@ -234,31 +189,24 @@ export const PageMapFocusedRow = UiAtom.share(focusedRowAtom, {
 // ---------------------------------------------------------------------------
 
 const ElementRefSchema = elementRef();
-// The first option a cluster's spill holds: a contribution's entry by its key and owner,
-// or a reading by its items' keys (features/annotation-inventory.js, `SpilledOption`).
-const SpilledSchema = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("contribution"),
-    key: Schema.String,
-    owner: Schema.String,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("reading"),
-    items: Schema.Array(Schema.String),
-  }),
-]);
-
-/** One opening of the map: the entry to bring into view and put the user on, by its
- *  key, the control that opened it (`invoker`), the first option of the cluster's spill
- *  it opened for (`spilled`), whether a finger opened it, the place it opened on, and
- *  the words its search starts on, with their selection. An opening a move ended
- *  (`ended`) keeps only the words typed into its search, for the next opening. */
+/** Where in the map an opening puts the user: on a row, by its key, in the search, or on
+ *  Close where a finger's map has no row, with the group to bring into view. */
+const LandingSchema = Schema.Struct({
+  group: Schema.NullOr(Schema.String),
+  to: Schema.Union([
+    Schema.Struct({ row: Schema.String }),
+    Schema.Literals(["search", "close"]),
+  ]),
+});
+/** One opening of the map: the entry it opened on, by its key, who dismissal hands the
+ *  user back to, where it puts them, the place it opened on, and the words its search
+ *  starts on, with their selection. One a move ended (`ended`) keeps only those words,
+ *  for the next opening. */
 const MapOpeningSchema = Schema.Struct({
   key: Schema.Number,
   entry: Schema.NullOr(Schema.String),
-  invoker: Schema.NullOr(ElementRefSchema),
-  spilled: Schema.NullOr(SpilledSchema),
-  coarse: Schema.Boolean,
+  returnTo: Schema.NullOr(ElementRefSchema),
+  landing: LandingSchema,
   place: EntryPlaceSchema,
   query: Schema.String,
   caret: Schema.NullOr(CaretSchema),
@@ -271,32 +219,53 @@ const MapOpeningSchema = Schema.Struct({
  *  from an opening that stands (document-root.js). */
 export const mapOpening = Atom.make                   (null).pipe(Atom.keepAlive);
 
-/** Open the map: on `entry`'s group, putting the user on its first row, or, for a
- *  cluster's spill, on the first option the spill holds (`spilled`); dismissal hands
- *  the user back to `invoker`, else to where they stand. An opening that names no entry
- *  starts on the words a move took from the last one's search, which could hide the
- *  group another names. */
-export function openPageMap(
-  entry               = null,
+const needle = (query        ) => query.trim().toLocaleLowerCase();
+const shows = (group       , query        ) => !query || group.search.includes(query);
+// The rows a walk or the search's keys land on: each pressable entry of the groups the
+// search shows, in the order the list draws them. A status is words beside the rows,
+// not a stop among them.
+const pressable = (action        ) =>
+  action.kind === "item" || action.record.behavior !== "status";
+const stopsOf = (groups                  , query        ) =>
+  groups.flatMap((group) =>
+    shows(group, query) ? group.actions.filter(pressable) : [],
+  );
+const stopKeys = (groups                  , query        ) =>
+  stopsOf(groups, query).map(({ key }) => key);
+
+/** Where an opening puts the user among `groups`: on the first option its cluster
+ *  spilled, else on the first row of its entry's group, else, from a finger, on the
+ *  first row the search shows. */
+export function landingOf(
+  groups                  ,
   {
-    invoker = null,
-    spilled = null,
-  }                                                               = {},
-) {
-  documentRuntime.registry.update(mapOpening, (current) => {
-    const left = current?.ended && !entry ? current : null;
-    return {
-      key: (current?.key ?? 0) + 1,
-      entry: entry?.key ?? null,
-      invoker,
-      spilled,
-      coarse: coarsePointer.matches,
-      place: placeHere(),
-      query: left?.query ?? "",
-      caret: left?.caret ?? null,
-      ended: false,
-    };
-  });
+    entry,
+    spilled,
+    coarse,
+    query,
+  }
+
+
+
+
+   ,
+)                            {
+  const group = groups.find(({ key }) => key === entry);
+  const holds = (action        ) =>
+    !spilled ||
+    (action.kind === "control"
+      ? spilled.kind === "contribution" &&
+        action.record.key === spilled.key &&
+        action.record.owner === spilled.owner
+      : spilled.kind === "reading" &&
+        spilled.items.includes(contributionItemKey(action.item)));
+  const row =
+    group?.actions.find(holds)?.key ??
+    (coarse ? stopKeys(groups, needle(query))[0] : undefined);
+  return {
+    group: group?.key ?? null,
+    to: row === undefined ? (coarse ? "close" : "search") : { row },
+  };
 }
 
 // The element the standing opening's entry is about.
@@ -306,11 +275,70 @@ const openTargetAtom = Atom.make((get) => {
   return get(annotationInventory.atom).targets.get(opening.entry) ?? null;
 });
 
-/** Whether `node` stands in the map, opened on the entry about `candidate`. */
-export const pageMapDialogContains = (candidate                , node             ) =>
-  candidate !== null &&
-  documentRuntime.registry.get(openTargetAtom) === candidate &&
-  Boolean(node && closestAcross(node, "dialog.lf-page-map-dialog"));
+export class PageMapDoor extends Context.Service
+
+
+
+
+
+
+
+
+
+
+ ()("leaf/PageMapDoor") {
+  static          layer = Layer.unwrap(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const read           = (atom) => registry.get(atom);
+      // What selects the user's words again, which holds page nodes, so it goes with
+      // the opening.
+      let reselect             = noop;
+      yield* registered(() =>
+        registry.subscribe(mapOpening, (opening) => {
+          if (!opening || opening.ended) reselect = noop;
+        }),
+      );
+      const door = Layer.succeed(PageMapDoor, {
+        open: (entry = null, { invoker = null, spilled = null } = {}) => {
+          const last = registry.get(mapOpening);
+          const { query, caret } =
+            last?.ended && !entry ? last : { query: "", caret: null };
+          const key = entry?.key ?? null;
+          reselect = keepSelectionAcross();
+          registry.set(mapOpening, {
+            key: (last?.key ?? 0) + 1,
+            entry: key,
+            returnTo: invoker ?? focused(read),
+            landing: landingOf(registry.get(sheetAtom).groups, {
+              entry: key,
+              spilled,
+              coarse: coarsePointer.matches,
+              query,
+            }),
+            place: placeHere(),
+            query,
+            caret,
+            ended: false,
+          });
+        },
+        contains: (candidate, node) =>
+          candidate !== null &&
+          registry.get(openTargetAtom) === candidate &&
+          Boolean(node && closestAcross(node, "dialog.lf-page-map-dialog")),
+      });
+      const dismiss = DismissMap.toLayer(
+        Effect.succeed(({ land }) =>
+          handOn(read, DialogRef, () => {
+            handBack(land);
+            reselect();
+          }),
+        ),
+      );
+      return Layer.merge(door, dismiss);
+    }),
+  );
+}
 
 // ---------------------------------------------------------------------------
 // The component
@@ -331,18 +359,11 @@ const EntrySchema = strictRef       (
 const PageMapProps = Schema.Struct({ opening: MapOpeningSchema });
 const PageMapModel = Schema.Struct({
   query: Schema.String,
-  // Whether the map has read where the user stood as it opened, which it draws after.
-  captured: Schema.Boolean,
-  // Where dismissal hands the user back: the control that opened the map, else where
-  // they stood.
-  returnTo: Schema.NullOr(ElementRefSchema),
   // Set once the map closes, so the dialog leaves the top layer in that draw.
   closing: Schema.Boolean,
 });
 
 const PageMapMessage = UiSchema.TaggedEnum({
-  // The map has read where the user stood, and draws.
-  Captured: { returnTo: Schema.NullOr(ElementRefSchema) },
   Searched: { query: Schema.String },
   ClearedSearch: {},
   FocusedSearch: {},
@@ -378,66 +399,12 @@ const SEARCH = searchFieldMarks("lf-page-map-search", {
   placeholder: "Find…",
 });
 
-const needle = (query        ) => query.trim().toLocaleLowerCase();
-const shows = (group       , query        ) => !query || group.search.includes(query);
-// The rows a walk or the search's keys land on: each pressable entry of the groups the
-// search shows, in the order the list draws them. A status is words beside the rows,
-// not a stop among them.
-const pressable = (action        ) =>
-  action.kind === "item" || action.record.behavior !== "status";
-const stopsOf = (groups                  , query        ) =>
-  groups.flatMap((group) =>
-    shows(group, query) ? group.actions.filter(pressable) : [],
-  );
-const stopKeys = (groups                  , query        ) =>
-  stopsOf(groups, query).map(({ key }) => key);
-// The row an opening on `entry` puts the user on: the first option of the spill it
-// opened for, else the group's first row.
-const openingRow = (
-  groups                  ,
-  entry               ,
-  spilled                      ,
-) => {
-  const group = entry === null ? undefined : groups.find((one) => one.key === entry);
-  const row = spilled
-    ? group?.actions.find(
-        (action) =>
-          (action.kind === "control" &&
-            spilled.kind === "contribution" &&
-            action.record.key === spilled.key &&
-            action.record.owner === spilled.owner) ||
-          (action.kind === "item" &&
-            spilled.kind === "reading" &&
-            spilled.items.includes(contributionItemKey(action.item))),
-      )
-    : group?.actions[0];
-  return { group: group?.key ?? null, row: row?.key ?? null };
-};
-
-/** Read where the user stands as the map opens, before the dialog takes focus: the
- *  control dismissal hands them back to, which a press names (`invoker`), else the node
- *  they stand on. A user working from the page stands on `body`, which is no place to
- *  hand back to: dismissal lands them where they read (dom/focus-layers.js, `handBack`). */
-export const CaptureMap = UiCommand.make(
-  "PageMap.capture",
-  { args: { invoker: Schema.NullOr(ElementRefSchema) } },
-  ({ invoker }) =>
-    Effect.sync(() => {
-      const at = focused(readAtom);
-      return PageMapMessage.Captured({
-        returnTo: invoker ?? (at && at !== document.body ? at : null),
-      });
-    }),
-);
-
 /** Hand the user back to `land`, else to their reading position, as the map closes
- *  (records/dialog-opening.js, `handOn`). */
-const DismissMap = UiCommand.make(
-  "PageMap.dismiss",
-  { args: { land: Schema.NullOr(ElementRefSchema) } },
-  ({ land }) =>
-    handOn(readAtom, DialogRef, () => handBack(land)).pipe(Effect.as(Component.noop)),
-);
+ *  (records/dialog-opening.js, `handOn`), with the words they had selected as it
+ *  opened. */
+class DismissMap extends UiCommand.Service            ()("PageMap.dismiss", {
+  args: { land: Schema.NullOr(ElementRefSchema) },
+}) {}
 
 /** Run a row's act on an item as the map closes: land the user on the margin's place
  *  for its entry, else on the exact element a location without one is about, and run
@@ -475,38 +442,26 @@ export const pressMapItemLayer = (act            ) =>
     ),
   );
 
-/** Press a contributed row. A disclosure that owns another contributed control unfolds
- *  within the map: the first press can then reveal the exact second action without
- *  closing the only surface where a spilled contribution is reachable. Any other press
- *  runs the contribution as the map closes, handing the user back to `returnTo`. */
+/** Press a contributed row: run its contribution as the map closes, handing the user back
+ *  to `returnTo`. A disclosure of other entries unfolds in the map, which may be the only
+ *  place they are reachable: the user stands on it, then, where the press opens it, on
+ *  the first it names once that row is drawn (`LandAsked`). */
 const PressMapControl = UiCommand.make(
   "PageMap.control",
   { args: { action: ActionSchema, returnTo: Schema.NullOr(ElementRefSchema) } },
   ({ action, returnTo }) =>
     Effect.gen(function* () {
       if (action.kind !== "control") return Component.noop;
-      const { offered, record } = action;
-      const control = contributionControl(offered.source(), record.key, "map");
+      const { key, relation } = action.record;
+      const source = action.offered.source();
+      const control = contributionControl(source, key, "map");
       if (!control) return Component.noop;
-      const relation = record.relation;
       if (relation?.kind === "entries") {
-        const refs = yield* Renderer.Refs;
-        const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
-        const currentIntent = retainUserIntent({
-          available: () => Boolean(dialog?.open),
-        });
-        offered.source().registration.activate(record.key, { origin: control });
-        nextRender(() => {
-          if (!currentIntent()) return;
-          const revealed = relation.keys
-            .map((key) => offered.source().registration.control(key, "map", true))
-            .find((candidate) => candidate?.checkVisibility());
-          focusDestination(revealed ?? control, "move");
-        });
-        return Component.noop;
-      }
-      yield* handOn(readAtom, DialogRef, () => handBack(returnTo));
-      offered.source().registration.activate(record.key, { origin: control });
+        focusDestination(control, "move");
+        if (!relation.expanded)
+          requestControlFocus(source, relation.keys[0] , "move", "map");
+      } else yield* handOn(readAtom, DialogRef, () => handBack(returnTo));
+      source.registration.activate(key, { origin: control });
       return Component.noop;
     }),
 );
@@ -878,43 +833,25 @@ export const PageMap = Html.component({
   },
 }).make({
   subscriptions: () => [HoldPlace],
-  // An opening starts on its words and reads where the user stands before drawing.
-  init: ($) =>
-    $.set({
-      query: $.props.opening.query,
-      captured: false,
-      returnTo: null,
-      closing: false,
-    }).run(CaptureMap.make({ invoker: $.props.opening.invoker })),
-  update: {
-    // Once read, the map draws, bringing the entry it opened on into view at once, so
-    // focus lands on a row in view: on the row the opening names, else on the first
-    // row for a finger, the search emptied, and in the search for anyone else.
-    Captured: ($, { returnTo }) => {
-      const { opening } = $.props;
-      const { groups } = $.reads.sheet;
-      const { group, row } = openingRow(groups, opening.entry, opening.spilled);
-      const to =
-        row ??
-        (opening.coarse
-          ? (stopsOf(groups, needle($.model.query))[0]?.key ?? null)
-          : null);
-      const shown = $.evolve({ captured: true, returnTo });
-      const placed = group
-        ? shown.run(
-            HtmlCommand.scrollIntoView(GroupRef.at(group), noop, {
-              block: "nearest",
-            }),
+  init: ($) => {
+    const { query, landing } = $.props.opening;
+    const { group, to } = landing;
+    const opened = $.set({ query, closing: false });
+    return (
+      group
+        ? opened.run(
+            HtmlCommand.scrollIntoView(GroupRef.at(group), noop, { block: "nearest" }),
           )
-        : shown;
-      return placed.run(
-        to
-          ? HtmlCommand.focus(RowRef.at(to), noop)
-          : opening.coarse
-            ? HtmlCommand.focus(CloseRef, noop)
-            : HtmlCommand.focus(SearchRef, noop),
-      );
-    },
+        : opened
+    ).run(
+      to === "search"
+        ? HtmlCommand.focus(SearchRef, noop)
+        : to === "close"
+          ? HtmlCommand.focus(CloseRef, noop)
+          : HtmlCommand.focus(RowRef.at(to.row), noop),
+    );
+  },
+  update: {
     Searched: ($, { query }) => $.evolve({ query }),
     ClearedSearch: ($) =>
       $.evolve({ query: "" }).run(HtmlCommand.focus(SearchRef, noop)),
@@ -942,7 +879,7 @@ export const PageMap = Html.component({
         .flatMap((group) => group.actions)
         .find((candidate) => candidate.key === key);
       if (!action) return $.model;
-      const { returnTo } = $.model;
+      const { returnTo } = $.props.opening;
       if (action.kind === "item")
         return $.evolve({ closing: true }).run(
           PressMapItem.make({
@@ -962,7 +899,9 @@ export const PageMap = Html.component({
     Dismissed: ($) =>
       $.model.closing
         ? $.model
-        : $.evolve({ closing: true }).run(DismissMap.make({ land: $.model.returnTo })),
+        : $.evolve({ closing: true }).run(
+            DismissMap.make({ land: $.props.opening.returnTo }),
+          ),
     // A refresh that takes away the row the user stands on, as one that turns an action
     // into a status, or moves it to a group the search's words don't match, hands them
     // to the search: the browser lets go of such a node's focus, and a modal dialog
@@ -982,7 +921,6 @@ export const PageMap = Html.component({
     Closed: ($) => $.emit(PageMapEvents.RequestedClose()),
   },
   view: (h, model) => {
-    if (!model.captured) return contents(h, []);
     const { sheet } = h.reads;
     const { groups } = sheet;
     const query = needle(model.query);

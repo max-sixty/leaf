@@ -1,0 +1,2 @@
+#!/bin/sh
+exec bun --no-install --no-env-file --config=/dev/null --tsconfig-override="$LEAF_INSTALL/server/vendor/tsconfig.json" "$LEAF_INSTALL/worker/server/answer-choice.ts" "$@"

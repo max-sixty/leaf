@@ -17,7 +17,8 @@ import { Errors, errorsAtom } from "../transport/errors.js";
 import { fitView } from "./box-motion.js";
 import { fieldWalk, pressReading } from "./field.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
-import { chooseGrouping, layOutAgentList } from "./question-walk.js";
+import { chooseGrouping, layOutAgentList } from "./question-groups.js";
+import { openAbout } from "./page-about.js";
 import { openCommandReference } from "./page-keys/command-reference.js";
 import { placeBefore } from "./page-place.js";
 import { TabId } from "./panel-events.js";
@@ -159,13 +160,7 @@ export const CopyDone = Command.make(
 export const RefuseCopy = Command.make(
   "FloatingPanel.copyRefused",
   {},
-  runs(() => {
-    putAwayThen(() => {
-      const inspection = pageControls().find((entry) => entry.key === "inspection");
-      if (!inspection?.press) throw new Error("Copy recovery requires page inspection");
-      inspection.press(null);
-    });
-  }),
+  runs(() => putAwayThen(openAbout)),
 );
 export const FindCommands = Command.make(
   "FloatingPanel.findCommands",
@@ -245,6 +240,11 @@ export class ShowNews extends Command.Service          ()("FloatingPanel.news", 
 /** The open thread's Show on page, or Show in message (thread.ts, `showOpenOnPage`). */
 export class ShowThreadOnPage extends Command.Service                  ()(
   "FloatingPanel.showOnPage",
+) {}
+/** Previous or Next on the open thread's head line (thread.ts, `stepThread`). */
+export class StepThread extends Command.Service            ()(
+  "FloatingPanel.stepThread",
+  { args: { delta: Schema.Literals([-1, 1]) } },
 ) {}
 /** The open thread's reply sent, whose turn the view lands at (thread.js,
  *  `replySent`). */
@@ -361,6 +361,10 @@ export const TakeLatest = Command.make(
   {},
   runs(showLatest),
 );
+/** A press on the folded Leaf icon's peek, which opens what its notice names. */
+export class OpenNotice extends Command.Service            ()(
+  "FloatingPanel.openNotice",
+) {}
 /** The press at the field's end (field.js, `pressEnd`). */
 export class PressFieldEnd extends Command.Service               ()(
   "FloatingPanel.fieldEnd",

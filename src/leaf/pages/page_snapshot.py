@@ -146,7 +146,7 @@ def capture_page_snapshot(
 
     `log` and `data` are the part of the page's log and stored data to freeze in
     place of all of them, which every reading of the capture folds from
-    (`exporting`, `render_check.messages`).
+    (`exporting`, `render_check.command.message_check`).
     """
     if artifact is not None and artifact.html != document.data:
         raise ValueError("preview artifact does not contain the checked document")

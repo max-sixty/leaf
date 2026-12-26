@@ -26,10 +26,9 @@ from typing import IO
 import click
 import psutil
 
-from leaf.base.harnesses.claude_code import claude_code_config
-from leaf.base.harnesses.codex import codex_home as host_codex_home
-from leaf.base.locations import PATH_LOCKS
 from leaf_dev.arms import environment
+from leaf_dev.page_io import PATH_LOCKS, claude_code_config
+from leaf_dev.page_io import codex_home as host_codex_home
 
 
 def codex_program() -> Path:

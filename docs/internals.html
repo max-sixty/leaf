@@ -128,7 +128,7 @@
         stroke-width: 2.5px;
       }
 
-      /* In the fork sequences, a grey ground groups Leaf's Python apart from what
+      /* In the fork sequences, a grey ground groups Leaf's server apart from what
          runs in Claude Code, with no outline that could read as a lifeline. */
       :is(#take-sequence, #turn-end-sequence) .pele-box rect {
         fill: var(--lf-rule);
@@ -226,7 +226,7 @@ flowchart TD
             </figure>
             <p id="architecture-vocabulary">
               The layer’s <a href="/extending/#keys">registry</a> gives agents, checks,
-              Python, and the browser a shared description of its elements and
+              the server, and the browser a shared description of its elements and
               capabilities. It declares valid markup and the meaning of widget actions;
               widget modules implement their behavior and presentation.
               <a href="#package-interface">Package interface</a> draws everything a
@@ -264,8 +264,8 @@ flowchart TD
                 <tr id="architecture-door">
                   <th scope="row">Leaf core</th>
                   <td>
-                    Python admits events, appends the log, and computes shared state.
-                    The
+                    The Bun/Effect server admits events, appends the log, and computes
+                    shared state. The
                     <a href="#browser-state">browser runtime</a> presents that state
                     with authored defaults and the tab’s pending gestures.
                   </td>
@@ -311,7 +311,7 @@ flowchart TD
             <p id="browser-and-server-lede">
               A page runs as two programs that share no memory: Leaf's
               <a href="#browser-state">browser runtime</a>, in each tab that shows the
-              page, and the page's server, a Python process. The server learns what the
+              page, and the page's server, a Bun process. The server learns what the
               user did only from what a browser sends it. A widget deals only with the
               runtime: the runtime hands the widget its <code>state</code> as a prop,
               and the widget records what the user did by issuing the Command
@@ -908,10 +908,11 @@ flowchart TD
                       or a developer's preview needs no watcher.
                     </li>
                     <li id="turn-end-renewal">
-                      <strong>A new version of Leaf can hold a turn open.</strong> When
-                      Leaf can't renew a page for that version, or the page's source
-                      fails its checks, the Stop hook names the fault and the turn
-                      continues.
+                      <strong>A new version of Leaf can break a page.</strong> When Leaf
+                      can't renew the page for that version, or the page's source fails
+                      its checks, Leaf names the fault to the agent: in Claude Code at
+                      the next prompt, and elsewhere from the Stop hook, which keeps the
+                      turn going.
                     </li>
                   </ul>
                 </details>
@@ -1197,6 +1198,17 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
+                        <strong>Say where a session works</strong><br />Name or list the
+                        Git worktrees and branches that hold a session’s work, or end a
+                        session its harness has stopped.
+                      </td>
+                      <td>
+                        <code>leaf session set</code><br /><code>leaf session list</code
+                        ><br /><code>leaf session end</code>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
                         <strong>Extend the vocabulary</strong><br />Create, validate,
                         install or list packages, or run one of a package’s scripts
                         through stdin and stdout.
@@ -1281,10 +1293,7 @@ flowchart TD
                   <tr>
                     <th scope="row">Codex</th>
                     <td>Hooks + adapter queue</td>
-                    <td>
-                      Hook injects inline and transcript shows it, or a queued turn
-                      reads it
-                    </td>
+                    <td>Hook injects inline, or a queued turn reads it</td>
                   </tr>
                   <tr>
                     <th scope="row">Antigravity</th>
@@ -1323,7 +1332,9 @@ flowchart TD
                   hook runs it after a compaction. Each prompt and each Stop also starts
                   a background hook, which runs <code>leaf hook --watch</code> and wakes
                   the session when an update arrives. A failing launcher pauses the
-                  module's hooks until <code>/reload-plugins</code>.
+                  module's hooks until a prompt's hook succeeds, a <code>leaf</code>
+                  command runs on a page or the user types
+                  <code>/reload-plugins</code>.
                 </p>
                 <p id="claude-activity">
                   Leaf reads Claude Code's session registry to tell whether a session is
@@ -1388,12 +1399,12 @@ flowchart TD
                     >Pi</a
                   >).
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/session-lifetime.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/session-lifetime.md"
                     >Session lifetime</a
                   >
                   owns the hooks and adapters behind them.
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/page-storage.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/storage/page-storage.md"
                     >Page storage</a
                   >
                   owns revisions and browser replacement.
@@ -1500,7 +1511,7 @@ flowchart TD
                   the protocol unchanged; the build refuses any schema change to a
                   logged event or
                   <code>layer.json</code> until the number moves (<a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/layer-registry.md#page-protocol"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/source/layer-registry.md#page-protocol"
                     >layer registry reference</a
                   >).
                 </p>
@@ -1512,7 +1523,7 @@ flowchart TD
                 </p>
                 <p id="leaf-copy-contract">
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/session-lifetime.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/agents/session-lifetime.md"
                     >Session lifetime</a
                   >
                   owns these rules, and
@@ -2072,13 +2083,13 @@ flowchart TD
                 <p id="harness-sources-list">
                   Runtime behavior lives under
                   <a
-                    href="https://github.com/max-sixty/leaf/tree/main/src/leaf/base/harnesses"
-                    ><code>src/leaf/base/harnesses/</code></a
+                    href="https://github.com/max-sixty/leaf/tree/main/server/agents/harnesses"
+                    ><code>server/agents/harnesses/</code></a
                   >
                   and
                   <a
-                    href="https://github.com/max-sixty/leaf/tree/main/src/leaf/agents/inference"
-                    ><code>src/leaf/agents/inference/</code></a
+                    href="https://github.com/max-sixty/leaf/tree/main/server/agents/inference"
+                    ><code>server/agents/inference/</code></a
                   >, with hook and sidecar wiring in
                   <a href="https://github.com/max-sixty/leaf/tree/main/hooks"
                     ><code>hooks/</code></a
@@ -2680,7 +2691,8 @@ flowchart TD
               <p id="data-fold-append">
                 Undo appends an event naming the action it withdraws, and both records
                 stay in the log. The rules live in the
-                <a href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
+                <a
+                  href="https://github.com/max-sixty/leaf/blob/main/server/records/events.md"
                   >events contract</a
                 >
                 and in the registry's definition of
@@ -2955,7 +2967,7 @@ flowchart TD
                 <lf-code id="captured-log">
                   <pre><code class="language-json">{"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": [], "words": ["After the canary is healthy"]},
- "answered": true, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
+ "says": "Answered “After the canary is healthy”", "answered": true, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
  "id": "f541943a",
  "meaning": {"scope": "page",
    "unit": "ship",
@@ -2964,7 +2976,6 @@ flowchart TD
      "decides": false,
      "unit": "widget",
      "record": {"kind": "attribute", "attr": "selected"},
-     "creates": null,
      "detail": {"type": "object",
        "properties": {"value": {"type": "array",
            "items": {"type": "string", "minLength": 1},
@@ -2979,7 +2990,7 @@ flowchart TD
  "attention": true, "ts": "2026-09-23T22:09:53-07:00", "seq": 2}
 {"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": ["ship-later"]},
- "answered": true, "attempt": "26e7a30143df35cda03ec8b7b164f2b6", "author": "user",
+ "says": "Chose “Later”", "answered": true, "attempt": "26e7a30143df35cda03ec8b7b164f2b6", "author": "user",
  "id": "0450d79c",
  "meaning": {"scope": "page",
    "unit": "ship",
@@ -2988,7 +2999,6 @@ flowchart TD
      "decides": false,
      "unit": "widget",
      "record": {"kind": "attribute", "attr": "selected"},
-     "creates": null,
      "detail": {"type": "object",
        "properties": {"value": {"type": "array",
            "items": {"type": "string", "minLength": 1},
@@ -3010,10 +3020,11 @@ flowchart TD
                   <lf-note at="1"
                     >The browser sent <code>kind</code>, <code>revision</code>,
                     <code>widget</code>, <code>verb</code>, <code>detail</code>,
-                    <code>answered</code>, the widget's word on whether its question is
-                    answered, and <code>attempt</code>, its retry key. Leaf added the
-                    remaining fields. <code>attention</code> records whether the agent
-                    must hear of the event, as it must of an answer.</lf-note
+                    <code>says</code>, the widget's name for what the user did, which
+                    Undo shows, <code>answered</code>, the widget's word on whether its
+                    question is answered, and <code>attempt</code>, its retry key. Leaf
+                    added the remaining fields. <code>attention</code> records whether
+                    the agent must hear of the event, as it must of an answer.</lf-note
                   >
                   <lf-note at="5"
                     >Leaf derives <code>meaning</code> and refuses a sender that
@@ -3025,7 +3036,7 @@ flowchart TD
                     and its allowed detail values so later revisions can tell whether
                     the decision still applies.</lf-note
                   >
-                  <lf-note at="23"
+                  <lf-note at="22"
                     >Leaf also records <code>facts</code>: what the version the user
                     acted on said and called each element the action names. History and
                     deliveries describe the action from here, so rewording an option
@@ -3035,12 +3046,12 @@ flowchart TD
                     >Leaf generates the eight-hex <code>id</code>; <code>seq</code> is
                     the record's line in the log.</lf-note
                   >
-                  <lf-note at="22"
+                  <lf-note at="21"
                     >The widget said this action answers its question, so it completes
                     the question. <code>null</code> means it closes no thread; a widget
                     with a <code>resolves</code> attribute would name one here.</lf-note
                   >
-                  <lf-note at="50"
+                  <lf-note at="48"
                     >An undo names the event to withdraw. Leaf excludes that event when
                     deriving state, and both records stay in the log.</lf-note
                   >
@@ -3104,7 +3115,7 @@ flowchart TD
                 Typed external data under <code>data/</code> is replaced in place rather
                 than logged, so the feed does not carry it. The events contract's
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md#following-the-log"
+                  href="https://github.com/max-sixty/leaf/blob/main/server/records/events.md#following-the-log"
                   >Following the log</a
                 >
                 gives the feed's whole contract.
@@ -3115,7 +3126,7 @@ flowchart TD
               <ul id="sources-list">
                 <li>
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/records/events.md"
                     >Events and threads</a
                   >: every event kind, undo, admission and <code>meaning</code>, and the
                   change feed.
@@ -3137,7 +3148,7 @@ flowchart TD
                 </li>
                 <li>
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/layer-registry.md"
+                    href="https://github.com/max-sixty/leaf/blob/main/server/source/layer-registry.md"
                     >Layer composition</a
                   >: how recorded actions read once the page's layer changes.
                 </li>
@@ -3334,13 +3345,14 @@ flowchart TD
               Outside a text box, <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac) withdraws
               the user's latest action at once, and the page goes to it if it was out of
               view. For about a second a tint marks what changed. A notice names the
-              action and its age, and stands until the user's next key, press or scroll.
-              Undoing a resolve reopens the thread and, in the tab that resolved it,
-              shows it again. Undoing a message or a rewrite puts its words back in the
-              box they were written in, as a draft to edit or send again. If the user's
-              newest gesture in the tab discarded a draft, <kbd>⌘Z</kbd> brings the
-              draft back. Each undo appends an event naming its target, so the
-              recomputed result survives reloads.
+              action and its age, and stands until the user's next key, press or scroll,
+              or for four seconds while Leaf is folded to its icon. Undoing a resolve
+              reopens the thread and, in the tab that resolved it, shows it again.
+              Undoing a message or a rewrite puts its words back in the box they were
+              written in, as a draft to edit or send again. If the user's newest gesture
+              in the tab discarded a draft, <kbd>⌘Z</kbd> brings the draft back. Each
+              undo appends an event naming its target, so the recomputed result survives
+              reloads.
             </p>
           </section></lf-tab
         ><lf-tab id="progress" label="Progress"
@@ -3502,10 +3514,11 @@ flowchart TD
                       <em>Not sent yet</em>
                     </th>
                     <td>
-                      The tab can’t reach the page’s server. The tab keeps the update
-                      and sends it once the server answers. If the tab closes first, the
-                      update’s words come back as an unsent draft, and an update without
-                      words is named as not sent when the page next opens.
+                      The tab can’t reach the page’s server, or the server couldn’t save
+                      the update. The tab keeps the update and sends it again until the
+                      server saves it. If the tab closes first, the update’s words come
+                      back as an unsent draft, and an update without words is named as
+                      not sent when the page next opens.
                     </td>
                   </tr>
                   <tr id="stages-ended">
@@ -3524,17 +3537,17 @@ flowchart TD
                       turn went quiet
                       <lf-gloss class="note-cue"
                         >Details<span popover
-                          >Also applies once no status or start arrives for 15 minutes,
-                          or once the agent moves to a later turn.</span
+                          >Also applies once no status or start arrives for 15
+                          minutes.</span
                         ></lf-gloss
                       >
                     </td>
                   </tr>
                   <tr id="stages-terminal">
-                    <th scope="row"><em>Waiting for you in the terminal</em></th>
+                    <th scope="row"><em>Waiting for you in Claude</em></th>
                     <td>
-                      Claude Code has paused the turn on an approval or question in the
-                      terminal.
+                      Claude Code or Codex has paused the turn on an approval or
+                      question in its own window.
                     </td>
                   </tr>
                   <tr id="stages-failed">
@@ -3595,10 +3608,10 @@ flowchart TD
                 <ul id="updates-facts">
                   <li id="updates-fact-turn">
                     <strong>The turn.</strong> An open turn counts as running until 15
-                    minutes pass without a prompt, a start or a handover of the page.
-                    Claude Code and Antigravity also report whether the session is busy
-                    and when an interruption ended its turn, and Claude Code reports a
-                    dialog open in the terminal.
+                    minutes pass without a prompt, a start, a handover of the page or,
+                    in Codex, a tool call. Claude Code and Antigravity also report
+                    whether the session is busy and when an interruption ended its turn,
+                    and Claude Code and Codex report a dialog open in their window.
                   </li>
                   <li id="updates-fact-watcher">
                     <strong>The watcher.</strong> The watch that Leaf’s hooks run
@@ -3649,7 +3662,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-steps">
-                    <th scope="row">Waiting for you in the terminal</th>
+                    <th scope="row">Waiting for you in Claude</th>
                     <td>
                       The harness is paused on an approval or input dialog in its own
                       window.
@@ -3681,16 +3694,14 @@ flowchart TD
                       stalled; comments stay saved for the next turn
                       <lf-gloss class="note-cue"
                         >Claude Code<span popover
-                          >The message Leaf sends when a comment arrives may wait in the
-                          terminal behind a prompt to accept it.</span
+                          >The message Leaf sends when a comment arrives may wait in its
+                          window behind a prompt to accept it.</span
                         ></lf-gloss
                       >
                     </td>
                   </tr>
                   <tr id="updates-reading-nudge">
-                    <th scope="row">
-                      Not answering — comment again or ask in the terminal
-                    </th>
+                    <th scope="row">Not answering — comment again or ask in Claude</th>
                     <td>
                       An update has stalled, and nothing takes input now. The next one
                       may wake the agent.
@@ -3709,7 +3720,9 @@ flowchart TD
                     <td>
                       The tab can’t reach the page’s server, because the session ended
                       or the network dropped. The tab keeps its changes and sends them
-                      once the server answers. On leaf.page it reads
+                      once the server answers. It reads <em>You’re offline</em> while
+                      the browser says it has no network and the page is on another
+                      machine, and on leaf.page
                       <em>Lost the connection — reconnecting</em>.
                     </td>
                   </tr>
@@ -3746,19 +3759,18 @@ flowchart TD
                     <td>
                       Open tasks: updates still owed a reply or
                       <code>leaf task status … done</code>, and the tasks the agent
-                      opened itself. The agent’s own read <em>Still to do</em>,
-                      <em>On it</em>, <em>Later</em>, or <em>Waiting on</em> what the
-                      agent named.
+                      opened itself. The agent’s own stand under <em>Running</em>,
+                      <em>Up next</em>, <em>Later</em> or <em>On hold</em>.
                     </td>
                   </tr>
                   <tr>
                     <td>Done</td>
                     <td>
-                      Each list’s finished records: answered or withdrawn questions and
-                      ended tasks. User decisions appear under Questions; answered
-                      conversations under the agent’s list. An answer on a page widget
-                      is listed once, under its question; the task it opened leaves no
-                      record.
+                      Each list’s finished records: answered questions, a widget’s
+                      withdrawn ones and ended tasks. User decisions appear under
+                      Questions; answered conversations under the agent’s list. An
+                      answer on a page widget is listed once, under its question; the
+                      task it opened leaves no record.
                     </td>
                   </tr>
                 </tbody>
@@ -3774,8 +3786,8 @@ flowchart TD
                 user’s answer on a page widget with
                 <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
                 thread question the user answered elsewhere, such as in chat, by
-                resolving its thread. Done history records the outcome, including
-                withdrawn questions and failed or dropped tasks.
+                resolving its thread, which leaves no record of the question in Done.
+                Done also records failed and dropped tasks.
               </p>
 
               <p id="progress-lists-thread">
@@ -3783,9 +3795,10 @@ flowchart TD
                 questions, and tasks. The page-wide lists collect that work across
                 threads and widgets. While a thread about a decision awaits the agent,
                 the agent’s list shows the thread’s unanswered update, and the decision
-                leaves Questions until it needs the user again. By naming a decision in
-                a task’s <code>--gates</code>, the agent also keeps it out of Questions
-                until that task ends.
+                leaves Questions until it needs the user again. A thread about one row
+                the deciding widget draws leaves the decision there. By naming a
+                decision in a task’s <code>--gates</code>, the agent also keeps it out
+                of Questions until that task ends.
               </p>
             </section>
             <section id="progress-map">
@@ -4134,9 +4147,9 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                   its element, or to Threads.
                 </p>
                 <p id="passage-refusals">
-                  Only the browser reads rendered widget words; Python checks the file
-                  only as advice and reports where the page will show the thread when
-                  the quote matches zero or several times.
+                  Only the browser reads rendered widget words; the server checks the
+                  file only as advice and reports where the page will show the thread
+                  when the quote matches zero or several times.
                 </p>
               </details>
             </section>
@@ -4678,12 +4691,12 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                 </p>
                 <lf-text-document
                   id="prompt-title-system"
-                  label="system prompt, src/leaf/agents/thread_titles.py and src/leaf/agents/inference/base.py"
+                  label="system prompt, server/agents/thread-titles.ts and server/agents/inference/types.ts"
                   data-prompt="title-system"
                 ></lf-text-document>
                 <lf-text-document
                   id="prompt-title-request"
-                  label="request: title_text, src/leaf/agents/thread_titles.py"
+                  label="request: titleText, server/agents/thread-titles.ts"
                   data-prompt="title-request"
                 ></lf-text-document>
               </details>
@@ -4793,19 +4806,19 @@ flowchart TD
             </figure>
             <details id="forks-instructions-details">
               <summary>
-                Why Python decides every fork and the hooks module only executes
+                Why Leaf’s server decides every fork and the hooks module only executes
               </summary>
               <p id="forks-instructions">
-                Leaf's Python decides when to fork, what to ask, and how to act on the
+                Leaf’s server decides when to fork, what to ask, and how to act on the
                 answer; the TypeScript hooks module only runs <code>$.model.fork</code>,
                 <code>$.agent.spawn</code> for the repair fork and
                 <code>$.model.complete</code>, and reports what it alone sees (running
                 tool calls, turn endings). It starts no repair fork in a permission mode
                 that would ask the user. Because Claude Code keeps its loaded module
-                until reload while a session may run a newer checkout’s Python, keeping
-                decisions in Python lets older modules carry out new rules for forks and
-                completions unchanged. The fork subagent is spawned directly by the main
-                thread via Claude Code’s Agent tool.
+                until reload while a session may run a newer checkout’s server, keeping
+                decisions in the server lets older modules carry out new rules for forks
+                and completions unchanged. The fork subagent is spawned directly by the
+                main thread via Claude Code’s Agent tool.
               </p>
             </details>
 
@@ -4874,7 +4887,7 @@ flowchart TD
                 </p>
                 <lf-text-document
                   id="prompt-summary-fork"
-                  label="prompt, src/leaf/agents/summary_fork.py"
+                  label="prompt, server/agents/summary-fork.ts"
                   data-prompt="summary"
                 ></lf-text-document>
               </details>
@@ -4950,9 +4963,9 @@ flowchart TD
                       <pre>
 sequenceDiagram
   accTitle: The main thread gives a message to a fork, which answers it
-  accDescr: Leaf's Python is the page server and the leaf hook processes; the hooks module, the line fork, the main thread and its fork subagent run in Claude Code. The user writes, and two things run side by side. For the line, leaf hook finds a round awaiting a line and asks the hooks module to report the thread, and the module reports it with the tool calls the main thread is running; leaf hook answers with a fork to make and its prompt, the module makes the line fork with $.model.fork, which answers with the progress message, and the module hands that answer to leaf hook, which posts the line. For the delivery, leaf hook gives the main thread the message at its next tool call, or at the prompt of a turn the watch wakes. The main thread starts the message with leaf task status and spawns a fork subagent with the Agent tool, which answers with leaf thread reply. As the fork's run ends, Claude Code tells the main thread. The user's next message goes the same way: a new line fork writes a line while leaf hook gives the message to the main thread, which starts it and passes it on to the fork with SendMessage. The fork answers, and Claude Code tells the main thread as its run ends.
+  accDescr: Leaf's server is the page server and the leaf hook processes; the hooks module, the line fork, the main thread and its fork subagent run in Claude Code. The user writes, and two things run side by side. For the line, leaf hook finds a round awaiting a line and asks the hooks module to report the thread, and the module reports it with the tool calls the main thread is running; leaf hook answers with a fork to make and its prompt, the module makes the line fork with $.model.fork, which answers with the progress message, and the module hands that answer to leaf hook, which posts the line. For the delivery, leaf hook gives the main thread the message at its next tool call, or at the prompt of a turn the watch wakes. The main thread starts the message with leaf task status and spawns a fork subagent with the Agent tool, which answers with leaf thread reply. As the fork's run ends, Claude Code tells the main thread. The user's next message goes the same way: a new line fork writes a line while leaf hook gives the message to the main thread, which starts it and passes it on to the fork with SendMessage. The fork answers, and Claude Code tells the main thread as its run ends.
   participant U as User
-  box Leaf's Python
+  box Leaf's server
     participant S as Page server
     participant H as leaf hook
   end
@@ -5120,7 +5133,7 @@ flowchart TD
                       label="Asks which comes last"
                     ></lf-event>
                   </lf-lane>
-                  <lf-lane label="Leaf's Python">
+                  <lf-lane label="Leaf's server">
                     <lf-event
                       id="journey-admit"
                       at="0"
@@ -5288,7 +5301,7 @@ flowchart TD
                   </p>
                   <lf-text-document
                     id="prompt-line-fork"
-                    label="line_prompt, src/leaf/agents/forks.py"
+                    label="linePrompt, server/agents/forks.ts"
                     data-prompt="line"
                   ></lf-text-document>
                 </details>
@@ -5328,7 +5341,7 @@ flowchart TD
                   </p>
                   <lf-text-document
                     id="prompt-delivery"
-                    label="inline_context, src/leaf/agents/delivery.py"
+                    label="inlineContext, server/agents/delivery.ts"
                     data-prompt="delivery"
                   ></lf-text-document>
                 </details>
@@ -5506,7 +5519,7 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                 session's pages against it. The check is experimental. Leaf sends the
                 fork its
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn-end-check.md"
+                  href="https://github.com/max-sixty/leaf/blob/main/server/agents/turn-end-check.md"
                   >turn-end check</a
                 >
                 with Leaf's rule for what goes in Questions, as the agent reads it, and
@@ -5541,9 +5554,9 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   <pre>
 sequenceDiagram
   accTitle: The turn-end check, from the turn's end to the main thread
-  accDescr: leaf hook is Leaf's Python; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's title and message, which the module hands to leaf hook, and leaf hook posts each ask in Questions as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote, each change it made and each finding the agent owes, and each waits for the main thread's next step.
+  accDescr: leaf hook is Leaf's server; the hooks module, the turn-end fork, the writer and the main thread run in Claude Code. The main thread ends a turn with a reply, and the hooks module tells leaf hook. leaf hook answers with a fork to make and the check's prompt, and the module makes the turn-end fork with $.model.fork, which answers in JSON with notes for each ask and with findings. The module hands that answer to leaf hook. Where the fork named asks, leaf hook answers with a completion to make from the notes. The module makes it with $.model.complete, and the writer answers with each ask's title and message, which the module hands to leaf hook, and leaf hook posts each ask in Questions as the agent's message. leaf hook swaps in any fix of a few stale words. It queues a line for the main thread for each record it wrote, each change it made and each finding the agent owes, and each waits for the main thread's next step.
   participant U as User
-  box Leaf's Python
+  box Leaf's server
     participant H as leaf hook
   end
   box In Claude Code
@@ -5572,7 +5585,7 @@ sequenceDiagram
                 </lf-diagram>
                 <figcaption id="turn-end-caption">
                   <strong>The turn-end check, in order.</strong>
-                  <code>leaf hook</code>, Leaf's Python, writes the fork's prompt and
+                  <code>leaf hook</code>, Leaf's server, writes the fork's prompt and
                   the writer's and acts on their answers; the hooks module makes the
                   fork and the writer's completion and hands back their answers, as it
                   does for the line fork. Dashed arrows are lines Leaf queues for the
@@ -5592,7 +5605,7 @@ sequenceDiagram
                 </p>
                 <lf-text-document
                   id="prompt-turn-end-check"
-                  label="fork_prompt, src/leaf/agents/turn_end_check.py"
+                  label="forkPrompt, server/agents/turn-end-check.ts"
                   preview="markdown"
                   data-prompt="turn-end"
                 ></lf-text-document>
@@ -5636,13 +5649,13 @@ sequenceDiagram
                 </p>
                 <lf-text-document
                   id="prompt-turn-end-writer-system"
-                  label="system prompt: WRITER and WRITING, src/leaf/agents/turn_end_check.py"
+                  label="system prompt: WRITER and WRITING, server/agents/turn-end-check.ts"
                   preview="markdown"
                   data-prompt="turn-end-writer-system"
                 ></lf-text-document>
                 <lf-text-document
                   id="prompt-turn-end-writer-request"
-                  label="request: writer, src/leaf/agents/turn_end_check.py"
+                  label="request: writerInstruction, server/agents/turn-end-check.ts"
                   preview="markdown"
                   data-prompt="turn-end-writer-request"
                 ></lf-text-document>
@@ -5681,7 +5694,7 @@ sequenceDiagram
                 </p>
                 <lf-text-document
                   id="prompt-repair"
-                  label="prompt, src/leaf/agents/page_repair.py"
+                  label="prompt, server/agents/page-repair.ts"
                   preview="markdown"
                   data-prompt="repair"
                 ></lf-text-document>
@@ -5724,14 +5737,14 @@ sequenceDiagram
                 <ul id="forks-sources-list">
                   <li id="source-forks">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/forks.py"
-                      ><code>src/leaf/agents/forks.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/forks.ts"
+                      ><code>server/agents/forks.ts</code></a
                     >: its header holds when a thread awaits a line and when the line
                     goes in, the decisions behind the line fork, and the user's choices
                     that the main thread judge every message and spawn the fork that
                     does its work, and that the line fork run beside the message's
                     delivery, each with the alternative and what it would cost;
-                    <code>line_prompt</code> writes the line fork's prompt.
+                    <code>linePrompt</code> writes the line fork's prompt.
                   </li>
                   <li id="source-harness">
                     <a
@@ -5742,20 +5755,20 @@ sequenceDiagram
                   </li>
                   <li id="source-summary-fork">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/summary_fork.py"
-                      ><code>src/leaf/agents/summary_fork.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/summary-fork.ts"
+                      ><code>server/agents/summary-fork.ts</code></a
                     >: the fork beside the line fork that summarizes a long thread.
                   </li>
                   <li id="source-work">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/records/work_state.py"
-                      ><code>src/leaf/records/work_state.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/records/activity.ts"
+                      ><code>server/records/activity.ts</code></a
                     >: the waiting messages a progress message of the agent's, such as
                     the line fork's, came after, which read On it (<code>lined</code>).
                   </li>
                   <li id="source-lifetime">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/session-lifetime.md#watchers"
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/session-lifetime.md#watchers"
                       >Session lifetime, “Watchers”</a
                     >: how a thread message reaches the main thread as any input does,
                     at its next tool call or at the prompt of a turn the watch wakes, as
@@ -5763,10 +5776,10 @@ sequenceDiagram
                   </li>
                   <li id="source-state">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/base/sessions.py"
-                      ><code>src/leaf/base/sessions.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/sessions.ts"
+                      ><code>server/agents/sessions.ts</code></a
                     >: the turn a <code>leaf</code> command acts in, the session's
-                    whoever ran it, a fork subagent included (<code>acting_turn</code>);
+                    whoever ran it, a fork subagent included (<code>actingTurn</code>);
                     <a
                       href="https://github.com/max-sixty/leaf/blob/main/hooks/claude-code.ts"
                       ><code>hooks/claude-code.ts</code></a
@@ -5775,43 +5788,43 @@ sequenceDiagram
                   </li>
                   <li id="source-turn-end-check-module">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn_end_check.py"
-                      ><code>src/leaf/agents/turn_end_check.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/turn-end-check.ts"
+                      ><code>server/agents/turn-end-check.ts</code></a
                     >: the turn-end check: its header holds what the check writes and
                     why, and the user's choices behind it, the writer among them;
-                    <code>fork_prompt</code> writes the fork's prompt and
-                    <code>writer</code> the writer's.
+                    <code>forkPrompt</code> writes the fork's prompt and
+                    <code>writerInstruction</code> the writer's.
                   </li>
                   <li id="source-page-repair">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/page_repair.py"
-                      ><code>src/leaf/agents/page_repair.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/page-repair.ts"
+                      ><code>server/agents/page-repair.ts</code></a
                     >: how Leaf changes the words of a page the check finds stale, in
                     place or through a repair fork, and tells the agent what changed.
                   </li>
                   <li id="source-agent-queue">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/agent_queue.py"
-                      ><code>src/leaf/agents/agent_queue.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/agent-queue.ts"
+                      ><code>server/agents/agent-queue.ts</code></a
                     >: the lines Leaf queues for the main thread's next step, such as
-                    the turn-end check's records and the summary fork's news, and which
-                    of them wake an idle session.
+                    the turn-end check's records and the summary fork's news. None of
+                    them wakes an idle session.
                   </li>
                   <li id="source-turn-end-check">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn-end-check.md"
-                      ><code>src/leaf/agents/turn-end-check.md</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/turn-end-check.md"
+                      ><code>server/agents/turn-end-check.md</code></a
                     >: what the turn-end check asks the fork.
                   </li>
                   <li id="source-instructions">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/instructions.py"
-                      ><code>src/leaf/agents/instructions.py</code></a
-                    >: the instructions Leaf's Python gives the hooks module and what
-                    the module reports back for each, which <code>cmd_fork</code> in
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/instructions.ts"
+                      ><code>server/agents/instructions.ts</code></a
+                    >: the instructions Leaf's server gives the hooks module and what
+                    the module reports back for each, which <code>cmdFork</code> in
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hooks.py"
-                      ><code>src/leaf/commands/hooks.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/hooks.ts"
+                      ><code>server/agents/hooks.ts</code></a
                     >
                     hands to the step that takes it.
                   </li>
@@ -5822,8 +5835,8 @@ sequenceDiagram
                     >
                     and
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/commands/hook_transport.py"
-                      ><code>src/leaf/commands/hook_transport.py</code></a
+                      href="https://github.com/max-sixty/leaf/blob/main/server/agents/hook-transport.ts"
+                      ><code>server/agents/hook-transport.ts</code></a
                     >: the module that makes the forks and completions and leaves a
                     subagent's calls alone, and the hooks that hand the main thread its
                     input with the queued lines.
@@ -6036,8 +6049,9 @@ sequenceDiagram
                 accepted page search. In Threads search, <kbd>↑</kbd> /
                 <kbd>↓</kbd> cycle matches while focus stays in the search input, and
                 <kbd>Enter</kbd> opens the selected match. Escape cancels page search
-                and restores the earlier focus; in Threads it clears the query, then
-                closes search. Editors keep letter shortcuts.
+                and restores the earlier focus and selection; in Threads it clears the
+                query, then closes search. Back returns from a match in another tab to
+                where the search began. Editors keep letter shortcuts.
               </p>
             </details>
           </section>
@@ -6115,9 +6129,9 @@ sequenceDiagram
                     <td>Threads has a text search</td>
                     <td>
                       The search matches thread names, quoted passages and messages,
-                      including resolved threads. Tab leaves the query box; arrow keys
-                      walk result rows and Enter opens one. The page’s t walk still
-                      visits open threads and unsent comments.
+                      including resolved threads. From the query box, arrow keys walk
+                      result rows and Enter opens one. The page’s t walk still visits
+                      open threads and unsent comments.
                     </td>
                   </tr>
                   <tr>
@@ -6200,9 +6214,9 @@ sequenceDiagram
                   <tr>
                     <td>Resolve a thread found by search</td>
                     <td>
-                      The search can show both open and resolved threads. Resolving a
-                      thread opened from that list still moves on to the open thread
-                      <kbd>t</kbd> would come to.
+                      The search can show both open and resolved threads. Resolving one
+                      read in the panel moves on to the open thread <kbd>t</kbd> would
+                      come to; a margin card moves on only at its passage.
                     </td>
                   </tr>
                   <tr>
@@ -6267,7 +6281,7 @@ sequenceDiagram
             <p id="navigation-history-rule">
               A navigation step that moves the page, or lands the user on an item they
               weren’t on, adds a return stop where they stood, even if the item was
-              already in view. So Back returns to the item they were on: after t then m,
+              already in view. So Back returns to the item they were on: after t then q,
               Back returns to the thread, and Back again to where they were reading
               before t. An open thread is named in the page’s address
               (<code>?thread=</code>), so Back, a reload or a copied link opens it
@@ -6284,7 +6298,7 @@ sequenceDiagram
                 </thead>
                 <tbody>
                   <tr>
-                    <td>t, m, or Page Map reaches a destination</td>
+                    <td>t, q, or Page Map reaches a destination</td>
                     <td>
                       A step that succeeds pushes an entry. One that lands where the
                       user already is, with the page still, adds none, and neither does
@@ -6739,8 +6753,9 @@ flowchart TD
             <div id="browser-revisions-install">
               <p>
                 A revision’s executable identity is its package selection, the page’s
-                own declarations and JavaScript modules, and its script elements. Each
-                install pairs the revision with its corresponding state.
+                own declarations and JavaScript modules, its script elements, and, where
+                it has a script, the data files the script may read. Each install pairs
+                the revision with its corresponding state.
               </p>
               <figure id="runtime-install-paths" class="diagram-figure">
                 <lf-diagram id="runtime-install-paths-diagram">
@@ -7318,8 +7333,7 @@ export default defineWidget("lf-verdict", Verdict);
                     ><code>defineWidget</code>, <code>drawRoot</code> and
                     <code>widgetProps</code> are Leaf’s, and so is
                     <code>RecordAction</code>, one of the Commands Leaf’s services carry
-                    out. The header of <code>effect-widget.js</code> lists them
-                    all.</lf-note
+                    out. <code>effect-widget.js</code> exports them all.</lf-note
                   >
                   <lf-note at="8"
                     ><code>pressAttributes</code> comes from Leaf’s library of shared

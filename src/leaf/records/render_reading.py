@@ -17,7 +17,7 @@ part, however it came there, among its findings (`anchor_capture.undrawn_threads
 The reading holds only while the page shows the revision and holds the data the reading
 read. Until a check or on-demand visual draw reads the page again, whole-page `page
 state` lists no parts while targeted `page state <page> <visual-id>` draws the page
-itself (`render_check.drawn_anchor`).
+itself (`server/render/drawn-anchor.ts`, via `render_check.command.drawn_visuals`).
 That happens after a data update, which changes no revision but can change what a visual
 draws, as clearing a trace's recording removes its rows. It happens too after a check of
 an older revision finishes after a newer one's and replaces its reading. A Leaf update
@@ -106,7 +106,7 @@ VISUALS = Record(
     "drawn-visuals",
     described(
         "The latest single-pass visual-parts reading of a page, by on-demand "
-        "`drawn_anchor.drawn_visuals`, in the state home's "
+        "`render_check.command.drawn_visuals` (`server/render/drawn-anchor.ts`), in the state home's "
         "`drawn-visuals/<page key>.json`. Disposable and separate from "
         "`render-reading` so caching visuals never marks a revision render-checked "
         "for `handover_pass`.",

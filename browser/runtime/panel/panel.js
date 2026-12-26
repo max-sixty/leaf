@@ -6,7 +6,7 @@
  * (presses.js), those that act on the panel's parts provided from them (`commands`);
  * the panel's work on its box runs as the box's
  * Mount (`PanelHost`), around each draw of the root among it (`bind`); and the page's
- * search is select mode's (annotations/composing/select-mode.js), whose state the view
+ * search is page search's (annotations/composing/page-search.js), whose state the view
  * reads and whose words it finds, so the panel takes no part in it. It
  * presents what other owners hold, so it reads their readings and calls their commands:
  * the status (page-status.js), the page's controls (`pageControls`,
@@ -130,9 +130,10 @@
  *   non-thread view, so bare `Comment…` stands alone over the page), or travel to a place
  *   on the page it would stand over once landed (`clearFor`) puts it away. In a thread,
  *   the first Escape leaves its reply field since the caret is the innermost thing open,
- *   and the second puts the view away; an `q` walk from a thread's view also clears it to
- *   show the next stop. One Escape puts away a thread opened over a list, such as Threads
- *   or Questions, as it does any other view; Back returns to that list, as the ‹ does.
+ *   and the second puts the view away. A `q` walk on to a stop the view leaves in sight
+ *   keeps it open, which the user chose. One Escape puts away a thread opened over a list,
+ *   such as Threads or Questions, as it does any other view; Back returns to that list, as
+ *   the ‹ does.
  *   The user chose this over Escape stepping back to Threads at the thread's row, with a
  *   second Escape putting the list away. A thread's view also goes when a route, such as
  *   the `t` walk, opens a thread's card on the page or takes the user into a comment's
@@ -172,14 +173,14 @@
  * its lists, keeps a second surface with its own opening, holding and fade beside the
  * views. Rejected with it: the tabbed view's tabs at that menu's foot, a menu of rows for
  * Questions and Threads, and a Leaf icon that folds the panel or opens Tasks. A row that
- * copies a text is one press in the menu wherever the page can copy (`canCopy`), and
- * says which session or Leaf the page runs only in About this page (base/page-controls.js,
- * the `about` group). Navigation conveniences such as Page Map, Resume writing, Restore
+ * copies a text is one press in the menu wherever the page can copy (`canCopy`);
+ * which session or Leaf the page runs stands only in About this page
+ * (page-about.js). Navigation conveniences such as Page Map, Resume writing, Restore
  * selection, and Align current item at top stand under Navigate on desktop and touch
  * alike (base/page-controls.js, the `navigate` group). The row's end shows the presses standing
  * there: external actions as clickable controls (`data-lf-control`, trial), with key
- * caps where keys apply, and `Comment…`/`Reply…` with `c` while `c` enters the field
- * (`pressReading`). The menu's rows carry every other key and `?` opens the full
+ * caps where keys apply, `Comment…`/`Reply…` with `c` while `c` enters the field
+ * (`pressReading`), and under a finger `Comment…` alone after the status. The menu's rows carry every other key and `?` opens the full
  * reference, which the user chose over a hint or two in the line over the field, to
  * keep the panel quietest. A row shows its key only where it runs from where focus
  * stands, as the row's end does, so no row shows one while the user types in the
@@ -266,7 +267,11 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { entersPanel, stood } from "../annotations/composing/box.js";
+import {
+  boxElement,
+
+  entersPanel,
+} from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
 
@@ -282,7 +287,7 @@ import {                     } from "../records/thread/thread-card.js";
 import { partCommands } from "../records/thread/message-part.js";
 import {                readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
-import { documentHoldsKeysAtom, drawn } from "../dom/focus-targets.js";
+import { drawn } from "../dom/focus-targets.js";
 import {
   FloatingPanel,
   FloatingPanelView,
@@ -310,6 +315,7 @@ import {
   putPanelAway,
   setPanelRest,
   turnPanelTab,
+  viewIsLaunched,
   viewIsQuiet,
   viewTitle,
 } from "./panel-nav.js";
@@ -347,6 +353,7 @@ import {
   LandOnReply,
   NextUnread,
   OpenThreadRow,
+  OpenNotice,
   PressFieldEnd,
   PressLeaf,
   PressPanelKey,
@@ -357,6 +364,7 @@ import {
   ShowItem,
   ShowNews,
   ShowThreadOnPage,
+  StepThread,
   ToggleGroup,
   UndoAnswer,
 } from "./presses.js";
@@ -372,11 +380,7 @@ import {
   setLeafHandlers,
   setLeafIconOpen,
 } from "./leaf-icon.js";
-import {
-  agentLayout,
-  chosenGrouping,
-
-} from "./question-walk.js";
+import { agentLayout, chosenGrouping } from "./question-groups.js";
 
 
 
@@ -392,23 +396,24 @@ import { wordsText } from "../base/voice.js";
 
 
 
+
 import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
-import { noticeWords } from "../transport/notifications.js";
+import { noticeReadingAtom, noticeWords } from "../transport/notifications.js";
 import {
   focusDestination,
-  getLastLocation,
+  lastPlace,
   onCurrentLocation,
   PRESS_FOCUSES,
+  documentHoldsKeysAtom,
 } from "../dom/focus.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
-import { claimReleaseClick, onPressAway, standsFor } from "../dom/press.js";
-import { holds } from "../lib/rect.js";
+import { onMenuPressAway, standsFor } from "../dom/press.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
+import { typingAtom } from "../dom/on-screen-keyboard.js";
 
 // A thread's row in Threads, which names the thread by its key.
-
 
 
 
@@ -472,11 +477,12 @@ const WatchLeafIcon = Mount.make(
 const modeOwnsExit = (search            ) => !search || search === "menu";
 
 function panelCore({
+  comment,
+  modes,
   threadActions,
   registerChromeThreadPresentation,
   read: { firstUnread },
   workListActions,
-  questions,
   withdraw,
   threadOpening,
   showElement,
@@ -486,8 +492,9 @@ function panelCore({
   messageCommands,
 }              ) {
   const menu = createMenu();
-  const threads = createThreads(resumeDraft);
+  const threads = createThreads(modes, resumeDraft);
   const thread = createPanelThread({
+    modes,
     threadActions,
     registerChromeThreadPresentation,
     threadOpening,
@@ -496,15 +503,16 @@ function panelCore({
     firstUnread,
   });
   const workLists = createWorkLists({
+    commentOn: comment.commentOn,
     workListActions,
     withdraw,
-    questions,
     hasPrimaryReader: thread.hasPrimaryReader,
   });
   const field = createField({
+    comment,
+    modes,
     threadActions,
     resumeDraft,
-    questionLeads: questions.leads,
     showThread: thread.showThread,
   });
   const panelCallbacks                 = {
@@ -563,6 +571,7 @@ function panelCore({
       // the row up (keys.js, the fold's row).
       corner: !anchored && !held && get(boxPointerAtom) === "corner",
       unfocused: !get(documentHoldsKeysAtom),
+      yields: get(typingElsewhereAtom),
       // The view's head line: the way back to the list it opened over, a ‹ alone that names
       // that list as its tooltip, and the view's name (`VIEWS`), with what the open thread
       // says and presses there (thread.js, `head`). Its Close stands there where the view
@@ -598,6 +607,7 @@ function panelCore({
     }         ;
   }
   const panelFocusedAtom = Atom.make((get) => inPanel(get));
+  const typingElsewhereAtom = Atom.make((get) => get(typingAtom) && !inPanel(get));
 
   const openCount = (get           = readAtom) =>
     listArrived("threads", get)
@@ -705,7 +715,11 @@ function panelCore({
     const notice = passing(get) ?? field.pageWaits(get);
     if (!notice) return null;
     const words = noticeWords(notice);
-    return { kind: "notice"         , words: Array.isArray(words) ? words : [words] };
+    return {
+      kind: "notice"         ,
+      words: Array.isArray(words) ? words : [words],
+      opens: get(noticeReadingAtom).opens !== null,
+    };
   }
   // Where the user goes, while the box stands (`bind`), and where they stood on the Leaf
   // icon (`focusedLeaf`).
@@ -723,7 +737,7 @@ function panelCore({
       ) {
         clearPanelRow();
       }
-      if (panelTop(read)?.thread && under(node, stood.peek()?.element)) closePanel();
+      if (panelTop(read)?.thread && under(node, boxElement(read))) closePanel();
       const inside = underPanel(node);
       const leaf = drawnPanelLeaf();
       const on = focusedLeaf.at;
@@ -748,9 +762,9 @@ function panelCore({
       }
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
-  // `onPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
+  // `onMenuPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
   const putAwayFrom = (host             , read          ) =>
-    onPressAway(
+    onMenuPressAway(
       (path) =>
         (panelTrail(read).length > 0 ||
           panelRow(read).bareAnchored ||
@@ -763,12 +777,13 @@ function panelCore({
           : read(panelAtom).draftShown
             ? showPageDraft(false)
             : setPanelRest("mark"),
+      () => viewIsLaunched(panelTop(read)),
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const leaf = createLeaf(field);
-  const keys = createPanelKeys(leaf, workLists, questions);
+  const keys = createPanelKeys(leaf, workLists);
   // Giving way to a page mode as it enters, unless the mode keeps an open view
-  // (dom/page-modes.js, `PageModeSurfaces`): an anchored panel rests at its mark, and the
+  // (dom/page-modes.js, `onYield`): an anchored panel rests at its mark, and the
   // views open go away.
   function yieldToMode() {
     if (isPanelAnchored()) restSeated("mark");
@@ -801,37 +816,7 @@ function panelCore({
       searchInput: shell                  ("input.lf-fp-search"),
     };
     const unstand = standNodes(at);
-    // Back can expose a menu command or the page itself. The browser counts
-    // clicks at mousedown. A continuation still aimed inside the old button
-    // can press that button again (Next match), never its replacement. Moving
-    // to a different target or starting a new run hands the pointer back.
-    let run                                                    = null;
-    const pressRun = (event            ) => {
-      const button =
-        event.button === 0 &&
-        event.target instanceof Element &&
-        host.contains(event.target)
-          ? event.target.closest("button")
-          : null;
-      if (
-        event.button === 0 &&
-        event.detail > 1 &&
-        run &&
-        button !== run.button.deref() &&
-        holds(run.box, event.clientX, event.clientY)
-      ) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        claimReleaseClick();
-        return;
-      }
-      run = button
-        ? { button: new WeakRef(button), box: button.getBoundingClientRect() }
-        : null;
-    };
     const listening = new AbortController();
-    const capture = { capture: true, signal: listening.signal };
-    document.addEventListener("mousedown", pressRun, capture);
     // A press that no part of the panel takes, as on its head or the field's padding,
     // leaves the user where they are, such as in a half-typed reply.
     const keepFocus = (event            ) => {
@@ -885,19 +870,23 @@ function panelCore({
       },
       // Once a draw has written: where the draw took the user's node away, they land on
       // the node its key (`data-lf-key`) marks now, else on the view the same opening
-      // still shows, else, where they left a thread's reply for no view, on the Leaf icon
+      // still shows, else, where they left a thread's reply for no view or were on the
+      // peek's button, on the Leaf icon
       // (dom/focus-holds.js, `holdFocus`), unless a control a widget in a message
       // contributes dropped them and its contribution places them
       // (features/contribution-controls.js, `contributionTakesUserFrom`); then the box
       // moves and judges the press in the view the draw shows (box-motion.js), and a card
       // On opened in a draw of a new reading fits (work-lists.js, `fitter`).
       after() {
-        const keep = contributionTakesUserFrom(getLastLocation()) ? null : keeping;
+        const keep = contributionTakesUserFrom(lastPlace().node) ? null : keeping;
         keeping = null;
         const { fresh, leavesReply } = drawing;
         void keep?.(
           () => (panelNow().opening === drawnOpening ? shownView() : null),
-          () => (leavesReply ? drawnPanelLeaf() : null),
+          () =>
+            leavesReply || lastPlace().node?.matches(".lf-fp-peek-press")
+              ? drawnPanelLeaf()
+              : null,
         );
         if (fresh) drawnOpening = panelNow().opening;
         box.after(fresh);
@@ -935,6 +924,13 @@ function panelCore({
         ),
         ShowNews.toLayer(({ thread: id }) => Effect.sync(() => thread.showNews(id))),
         ShowThreadOnPage.toLayer(() => Effect.sync(thread.showOpenOnPage)),
+        StepThread.toLayer(
+          Effect.gen(function* () {
+            const registry = yield* AtomRegistry.AtomRegistry;
+            return ({ delta }) =>
+              Effect.sync(() => thread.stepThread(delta, (atom) => registry.get(atom)));
+          }),
+        ),
         LandOnReply.toLayer(() => Effect.sync(thread.replySent)),
         ResumeDraft.toLayer(({ context }) =>
           Effect.sync(() => threads.resume(context)),
@@ -951,6 +947,13 @@ function panelCore({
         SavePage.toLayer(() => Effect.sync(field.savePage)),
         AskAgent.toLayer(({ words }) => Effect.sync(() => field.askAgent(words))),
         PressFieldEnd.toLayer(() => Effect.sync(field.pressEnd)),
+        OpenNotice.toLayer(
+          Effect.gen(function* () {
+            const registry = yield* AtomRegistry.AtomRegistry;
+            return () =>
+              Effect.sync(() => void registry.get(noticeReadingAtom).opens?.());
+          }),
+        ),
       ),
       settleThreads: threads.settle,
       thread: thread.card,
@@ -979,7 +982,7 @@ function panelCore({
     // Leaf icon, and nothing while a search's own ✕ stands there (`modeOwnsExit`). Read
     // from the dispatcher, as `modeSays` is, so it answers in the task that arms a mode,
     // before the row draws it. Go-to, itself a mode, leaves these controls out of its
-    // map (page-keys/go-to-sequence.js), since each would only end it.
+    // map (page-keys/go-to-targets.ts), since each would only end it.
     heldByMode: (element         ) =>
       modeSays(readAtom) !== null &&
       modeOwnsExit(panelSearch()) &&

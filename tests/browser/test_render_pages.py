@@ -5,9 +5,9 @@ import json
 import math
 import re
 import shutil
+from types import SimpleNamespace
 
 import pytest
-from click.testing import CliRunner
 from in_page import render_pages
 from interact_support import (
     WIDGET_FIXTURES,
@@ -16,6 +16,7 @@ from interact_support import (
     element_declaration,
     record_claim,
 )
+from leaf_support import NO_KEY, read_events, run_leaf
 from model_folds import CELLS
 from PIL import Image, ImageChops, ImageStat
 from playwright.sync_api import expect
@@ -52,6 +53,8 @@ from render_harness import (
     LONG_PAGE,
     REPLY_HOST_PAGE,
     TOKEN,
+    asked_again,
+    clocked,
     consume_browser_errors,
     expect_open_threads,
     expect_preview_words,
@@ -70,6 +73,7 @@ from render_harness import (
     panel_view,
     primed,
     refuse,
+    rendered,
     resized,
     root_overflow,
     scroll_settled,
@@ -77,16 +81,13 @@ from render_harness import (
     stamp_page,
     told,
     wait_for_revision,
+    wait_until_ready,
     wide_width,
     write,
 )
 
 from browser.threads import open_panel_thread
-from leaf.base import schema as schema_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
 from leaf.pages.render_check.scheme import console_finding
-from leaf.source.render_probes import asked_again, rendered, wait_until_ready
 from leaf.source.vocabulary import load_registry
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import current_location_ring, rings_drawn
@@ -152,6 +153,21 @@ def test_sort_film_readout_and_narration(browser, serve):
     )
     expect(note.locator("strong")).to_contain_text("≤")
     expect(note.locator("code")).to_have_text("buf")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_sort_film_hides_option_click_hint_on_touch(request, serve, engine):
+    """Coarse-pointer readers do not see the desktop Option/Alt-click hint."""
+    eng = request.getfixturevalue(engine)
+    url = serve(named_source("rust-sort"))
+    desktop = open_page(eng, url)
+    expect(desktop.locator("#sort-film .sort-moment-hint")).to_be_visible()
+    touch = open_page(
+        eng,
+        url,
+        context=eng.new_context(viewport={"width": 402, "height": 714}, has_touch=True),
+    )
+    expect(touch.locator("#sort-film .sort-moment-hint")).to_be_hidden()
 
 
 def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
@@ -393,6 +409,41 @@ def test_sort_film_fits_its_pane_where_the_panes_stand_side_by_side(browser, ser
     assert all(overrun <= 0 for overrun in overruns), overruns
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_sort_film_waits_while_the_source_is_read(request, serve, engine):
+    """Reading the source pane on a phone stops the off-screen film from starting on
+    its own, while staying on the film still plays it, even on a short screen."""
+    eng = request.getfixturevalue(engine)
+    url = serve(named_source("rust-sort"))
+
+    phone_browser = clocked(
+        SimpleNamespace(
+            new_context=lambda **kw: eng.new_context(
+                **{
+                    **kw,
+                    "viewport": {"width": 411, "height": 659},
+                    "reduced_motion": "no-preference",
+                }
+            )
+        ),
+        native_frames=True,
+    )
+    # Opened at the source rather than by its link: the film's autoplay delay runs in
+    # real time while the page loads, and a click after a slow load would follow it.
+    page = open_page(phone_browser, url + "#sort-source-pane")
+    scroll_settled(page)
+    page.clock.run_for(2500)
+    rendered(page)
+    expect(page.locator("#sort-film .sort-play")).to_have_text("Play")
+    expect(page.locator("#sort-film .sort-moment-count")).to_have_text("1")
+
+    # Control: staying on the film still plays it on a short phone screen.
+    watching = open_page(phone_browser, url)
+    watching.clock.run_for(2500)
+    rendered(watching)
+    expect(watching.locator("#sort-film .sort-play")).to_have_text("Pause")
+
+
 def test_ship_review_summary_is_addressable_and_baseline_aligned(browser, serve):
     example = named_source("ship-review")
     page = open_page(browser, serve(example))
@@ -492,25 +543,21 @@ def test_a_written_anchor_keeps_its_copy_when_the_page_grows_another(browser, se
     search takes the first copy, and a comment ends up on words nobody wrote it about."""
     url = serve(TWIN_V1)
     d = serve.page_dir
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "create",
-            str(d),
-            "--title",
-            "Version stamp",
-            # Both copies stand in this section, so only the neighbours tell them apart.
-            "--element",
-            "twin",
-            "--quote",
-            "The version stamp never lands",
-            "--text",
-            "capped where?",
-        ],
+    result = run_leaf(
+        "thread",
+        "create",
+        d,
+        "--title",
+        "Version stamp",
+        # Both copies stand in this section, so only the neighbours tell them apart.
+        "--element",
+        "twin",
+        "--quote",
+        "The version stamp never lands",
+        "--text",
+        "capped where?",
     )
-    assert result.exit_code == 0, result.output
-    anchor = json.loads(result.output)["anchor"]
+    anchor = json.loads(result.stdout)["anchor"]
     assert anchor["prefix"] and anchor["suffix"], (
         f"nothing stored to tell copies apart: {anchor}"
     )
@@ -545,31 +592,23 @@ def test_a_written_comment_keeps_its_originating_agent(browser, serve, monkeypat
     d = serve.page_dir
     monkeypatch.setenv("LEAF_SESSION_ID", "codex")
     monkeypatch.setenv("LEAF_AGENT", "Codex")
-    assert (
-        CliRunner()
-        .invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "create",
-                str(d),
-                "--title",
-                "Retry cap",
-                "--quote",
-                "Retries are capped at three",
-                "--text",
-                "is three right?",
-            ],
-        )
-        .exit_code
-        == 0
+    run_leaf(
+        "thread",
+        "create",
+        d,
+        "--title",
+        "Retry cap",
+        "--quote",
+        "Retries are capped at three",
+        "--text",
+        "is three right?",
     )
     record_claim(d, id="claude")
     page = open_page(browser, url)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
     # Counted as open, like any other thread.
     expect_open_threads(page, 1)
-    [root] = [e["id"] for e in events_model.read_events(d) if e["kind"] == "comment"]
+    [root] = [e["id"] for e in read_events(d) if e["kind"] == "comment"]
     thread = open_panel_thread(page, root)
     expect(thread.locator(".lf-msg[data-lf-author=agent]")).to_have_count(1)
     expect(
@@ -586,7 +625,7 @@ def test_a_written_comment_keeps_its_originating_agent(browser, serve, monkeypat
     with sending(page, "the resolve"):
         page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)").click()
 
-    kinds = [(e["kind"], e.get("author")) for e in events_model.read_events(d)]
+    kinds = [(e["kind"], e.get("author")) for e in read_events(d)]
     assert ("comment", "agent") in kinds
     assert ("reply", "user") in kinds and ("resolve", "user") in kinds
 
@@ -1155,6 +1194,43 @@ def test_show_each_run_lists_only_the_runs_of_its_statement(browser, serve):
     expect(names).to_have_text(["set order status"] * 15)
     log.get_by_role("combobox", name="Query").select_option("All queries")
     expect(names).to_have_count(100)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_orders_store_shards_keep_lag_sparklines_and_headers_under_zoom(
+    request, serve, engine
+):
+    """At 150% phone zoom (274px wide), the shards table puts each sparkline on its
+    own row so Replica lag never prints over Now and every sparkline stays readable."""
+    eng = request.getfixturevalue(engine)
+    page = open_page(
+        eng,
+        serve(named_source("orders-store")),
+        context=eng.new_context(viewport={"width": 274, "height": 538}),
+    )
+    measured = page.evaluate(
+        """() => {
+          const grid = document.querySelector('#sgrid');
+          const lag = grid.querySelector('.shead .c-lag').getBoundingClientRect();
+          const now = grid.querySelector('.shead .c-now').getBoundingClientRect();
+          const sparks = [...grid.querySelectorAll('.shard .spark')]
+            .map(el => Math.round(el.getBoundingClientRect().width));
+          const overlap =
+            lag.left < now.right && now.left < lag.right &&
+            lag.top < now.bottom && now.top < lag.bottom;
+          return {
+            overflow: grid.scrollWidth - grid.clientWidth,
+            lagWidth: Math.round(lag.width),
+            overlap,
+            sparks,
+          };
+        }"""
+    )
+    assert measured["overflow"] <= 0, measured
+    assert measured["lagWidth"] > 0 and not measured["overlap"], measured
+    assert len(measured["sparks"]) == 8 and all(w >= 120 for w in measured["sparks"]), (
+        measured
+    )
 
 
 def test_a_screenshot_margin_trace_paints_both_quiet_brackets(browser, serve):
@@ -2066,6 +2142,39 @@ def test_a_log_s_long_line_scrolls_inside_it_on_a_phone(browser, serve):
     assert root_overflow(page) == 0
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_payment_retry_unpins_result_card_in_short_viewports(request, serve, engine):
+    """In a landscape phone window, the result card scrolls with the page so the code
+    listing stays tappable; upright, it stays sticky."""
+    eng = request.getfixturevalue(engine)
+    url = serve(named_source("payment-retry"))
+
+    page = open_page(
+        eng, url, context=eng.new_context(viewport={"width": 839, "height": 316})
+    )
+    page.locator("#retry-pr-28").scroll_into_view_if_needed()
+    rendered(page)
+    assert page.evaluate(
+        """() => {
+          const line = document.querySelector('#retry-pr-28');
+          const r = line.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return hit !== null && line.contains(hit);
+        }"""
+    )
+
+    # Control: an upright phone still keeps the compact result card pinned at the top.
+    upright = open_page(
+        eng, url, context=eng.new_context(viewport={"width": 411, "height": 806})
+    )
+    upright.locator("#retry-pr-28").scroll_into_view_if_needed()
+    rendered(upright)
+    assert (
+        upright.locator(".retry-result").evaluate("el => getComputedStyle(el).position")
+        == "sticky"
+    )
+
+
 def test_a_table_caption_reads_at_its_tables_size_and_colour(browser, serve):
     """A caption names what its table covers, such as which case a table among
     several shows, so it reads at least at the size and in the colour of the cells
@@ -2219,7 +2328,7 @@ def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls
       </fieldset>
     <button>Use these settings</button></form>
     <div class="stage"><div id="pg-z3" class="lift-3">Authored z-index 3</div></div>
-    <lf-playground-output>Narrow output</lf-playground-output>
+    <output name="summary">Narrow output</output>
   </lf-playground>
 </lf-group>
 
@@ -3857,7 +3966,7 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     expect(page).to_have_url("https://elsewhere.test/")
 
     page.click("#guess")
-    expect(page.locator("body")).to_contain_text(schema_model.NO_KEY)
+    expect(page.locator("body")).to_contain_text(NO_KEY)
     consume_browser_errors(page, http_error_console(401))
     page.goto(f"{serve.servers[-1].origin}/")
     wait_until_ready(page)
@@ -3870,7 +3979,7 @@ def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):
     page = browser.new_page()
     page.goto(url.rsplit("?", 1)[0], wait_until="load")
 
-    assert schema_model.NO_KEY in page.locator("body").inner_text()
+    assert NO_KEY in page.locator("body").inner_text()
     # The refusal is the subject: a user without the key is answered 401.
     consume_browser_errors(page, http_error_console(401))
 

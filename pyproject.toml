@@ -35,12 +35,9 @@
 # waits and developer previews, avoiding repeated idle filesystem scans. 7.0 shares
 # one inotify instance across a process (`file_changes`).
 #
-# Playwright is a runtime dependency because the skill's own flow runs the
-# browser: `page check --render` gates every finished page and `version
-# export` copies one. Its wheel lands in each version's environment as links
-# into uv's shared cache, so the disk it takes is paid once per machine, not
-# per install. A `--with` overlay carries no console scripts, so it is not a
-# route to supplying it per dispatch.
+# Browser render checks, static exports, and screenshots now run on Bun via
+# `server/vendor/playwright-core.js`, so Playwright is a dependency of the browser tests
+# and `leaf-dev`, not of the runtime.
 
 [project]
 name = "leaf"
@@ -54,7 +51,6 @@ dependencies = [
   "linkify-it-py>=2",
   "markdown-it-py>=4",
   "mdit-py-plugins>=0.4",
-  "playwright>=1.64",
   "psutil>=6",
   "pywhatwgurl>=0.1.2",
   "referencing>=0.28.4",
@@ -104,8 +100,6 @@ dev = [
   "unidiff>=1",
   # The developer tooling package in `dev/`.
   "leaf-dev",
-  # The Python server behind leaf.page, in `worker/`.
-  "leaf-website",
   "ty>=0.0.94",
   "ruff>=0.17.3",
   "datamodel-code-generator>=0.87.0",
@@ -125,11 +119,10 @@ dev = [
 # lock's (and `uv run --script` on bundled `packages/*/scripts/*.py` walks up to
 # this file too), so an index without upload times would exclude every release.
 [tool.uv.workspace]
-members = ["dev", "worker"]
+members = ["dev"]
 
 [tool.uv.sources]
 leaf-dev = { workspace = true }
-leaf-website = { workspace = true }
 
 [tool.ruff]
 target-version = "py312"
@@ -165,7 +158,7 @@ preview = true
 explicit-preview-rules = true
 
 [tool.ruff.lint.isort]
-known-first-party = ["leaf", "leaf_dev", "leaf_website"]
+known-first-party = ["leaf", "leaf_dev"]
 
 # No code outside the CLI, the commands and the tests imports a `leaf-dev` command
 # module (dev/AGENTS.md).
@@ -179,9 +172,8 @@ known-first-party = ["leaf", "leaf_dev", "leaf_website"]
 "tests/**" = ["TID251"]
 
 [tool.ty.environment]
-# Match pytest's helper imports below, including tests/browser packages, and the
-# sibling a Fleet script imports, as Python finds it beside the script it runs.
-extra-paths = ["tests", "packages/fleet/scripts"]
+# Match pytest's helper imports below, including tests/browser packages.
+extra-paths = ["tests"]
 
 # The suite is round trips through a real browser rather than computation, so tests
 # shard independently: every test gets its own tmp_path, XDG homes, and server.
@@ -194,7 +186,7 @@ extra-paths = ["tests", "packages/fleet/scripts"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
-addopts = "-n 2 --dist loadgroup --regtest-consider-line-endings -p leaf_dev.commands.suite.profile -p leaf_dev.commands.suite._whole_run"
+addopts = "-n 2 --dist loadgroup --regtest-consider-line-endings -p leaf_dev.suite_profile -p leaf_dev.suite_whole_run"
 markers = [
   "network: requires external network access after development setup",
   "shifts_unsurveyed: its browser tests await a shift survey, so they do not reject unsolicited layout shifts",
@@ -207,7 +199,7 @@ markers = [
 # greenlet's stack, since Playwright's sync API waits in its event loop's thread while
 # the test's own stack, which names the call that blocked, sits in a greenlet. xdist
 # reports the test as crashed and starts another worker for the rest
-# (`leaf_dev.commands.suite._whole_run`). Without the timeout, a call with no
+# (`leaf_dev.suite_whole_run`). Without the timeout, a call with no
 # deadline of its own (`page.evaluate`, a new page, a lock) holds its worker until the
 # CI job's six-hour limit. Pytest cancels this timer when a test reports a failure,
 # so it does not bound that test's cleanup. CI also bounds the whole Python/profile
@@ -223,10 +215,11 @@ faulthandler_exit_on_timeout = true
 # protocol fixes. A new framework gets its pattern here; a definition only a
 # removed caller used gets deleted.
 [tool.vulture]
-paths = ["build", "dev", "evals", "hooks", "src", "packages", "skills", "tests", "worker"]
+paths = ["build", "dev", "evals", "hooks", "src", "packages", "skills", "tests"]
 # The callers build/typescript.mjs writes beside each in-page module bind every export,
-# those only another in-page module imports included.
-exclude = ["vendor/", "node_modules/", "*/in_page/[!_]*.py"]
+# those only another in-page module imports included, and only they name the class in
+# `in_page/__init__.py` that they are made of.
+exclude = ["vendor/", "node_modules/", "*/in_page/*.py"]
 min_confidence = 60
 ignore_decorators = [
   "@*.command",
@@ -240,6 +233,8 @@ ignore_names = [
   # pytest and its plugins
   "pytest_*",
   "pytestmark",
+  # side-effect pytest fixture in tests/conftest.py injected by parameter name
+  "sessionless",
   # Promptfoo's Python provider and assertion entry points are called by the external
   # runner.
   "call_api",
@@ -271,13 +266,17 @@ ignore_names = [
 ]
 
 [tool.typos.files]
-# Generated output retains its original text, and a planet its catalogue's name. Explicit
-# filenames need --force-exclude, which the pre-commit hook already supplies.
+# Generated output retains its original text, a planet its catalogue's name, a paper its
+# title, and a wedding guest or a sung line its own language. Explicit filenames need
+# --force-exclude, which the pre-commit hook already supplies.
 extend-exclude = [
   "browser/vendor/**",
   "packages/**/vendor/**",
   "server/vendor/**",
   "examples/data-explorer.data.json",
+  "examples/rehearsal.data.json",
+  "examples/screening.jsonl",
+  "examples/seating.data.json",
 ]
 
 [tool.typos.default]
@@ -302,6 +301,9 @@ udid = "udid"
 ue = "ue"
 # markdown-it's table row token, which an edit in build/vendor.mjs names.
 tro = "tro"
+# Two names in the example pages: Ines, and Boston's Savin Hill.
+ines = "ines"
+savin = "savin"
 
 [tool.typos.default.extend-identifiers]
 # typos splits the plural of PNG into `PN` + `Gs` and "corrects" it to ONGs.

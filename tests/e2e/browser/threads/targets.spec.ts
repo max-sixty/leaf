@@ -31,8 +31,10 @@ import {
   appendComment,
   expectClose,
   marginCard,
+  markerFor,
   optionsGroup,
   panelThread,
+  serveMonthItems,
   widgetFiles,
 } from "./support.ts";
 
@@ -759,4 +761,27 @@ test("a changed datum keeps its old words open when its label changes", async ({
   await expect(disclosure).toHaveAttribute("aria-expanded", "true");
   expect(await readRoom()).toEqual(opened);
   expect(opened.whole || opened.scrolls).toBe(true);
+});
+
+test("a card names the item it is about while its widget doesn't draw it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serveMonthItems(serve);
+  await openPage(page, served.url);
+  await page.getByRole("button", { name: "Pear in March" }).focus();
+  await page.keyboard.press("c");
+  await writeField(page.locator(".lf-response-control"), "Too early?");
+  await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
+  const [comment] = (await served.readEvents()).filter((e) => e.kind === "comment");
+  const said = marginCard(page, String(comment!["id"])).locator(".lf-quote-label");
+  await expect(marginCard(page, String(comment!["id"]))).toBeVisible();
+  await expect(said).toBeHidden();
+
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Month").fill("2");
+  await page.locator("#t").click();
+  await markerFor(page, "beds").first().click();
+  await expect(said).toHaveText("§ Pear in March");
+  await expect(said).toBeVisible();
 });

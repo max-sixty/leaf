@@ -1,4 +1,4 @@
-/* Compiled from threads_seated_threads.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/threads/test_seated_threads.py does inside the page. */
+/* Compiled from threads_seated_threads.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/threads/seated-threads.spec.ts does inside the page. */
 import { growthAfterIsSeen } from "/runtime/check-api.js";
 
 const frame = () => new Promise        (requestAnimationFrame);

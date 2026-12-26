@@ -15,8 +15,11 @@
      (records/history.js). A `?thread=` or `#thread=` URL opens without scrolling only when
      the entry holds no record (`thread.kind === "restored"`).
    - Fresh navigation: there is no entry record. A `?thread=` or `#thread=` URL travels to
-     the thread (`thread.kind === "fresh"`), opening beside any authored `#fragment` without
-     taking focus (`besideFragment`). A `#fragment` aims the page (`aimsFragment`). A
+     the thread (`thread.kind === "fresh"`). Beside a `#fragment`, the thread opens without
+     taking focus or moving the page (`besideFragment`), unless what the fragment names
+     holds the thread's passage, as the tab the address names does: the thread is then the
+     nearer place, and the page goes to it. Otherwise a `#fragment` aims the page
+     (`aimsFragment`). A
      `savedView` from a different revision places the page only when no fragment aimed
      it (`restoresSavedView`); a "Page updated" notice is shown only when the page shows
      a revision newer than any the tab has shown (`showsUpdatedNotice(currentRevision)`).
@@ -24,6 +27,7 @@
      receives default arrival focus (`landsAutofocus`).
    - A new comment's box opens only where the entry's record says the user was in it. An
      unsent comment is otherwise a stop of the thread walk and a row of Threads. */
+
 
 
 
@@ -107,7 +111,7 @@ export function resolveDocumentArrival(input                      )             
             id: input.threadId,
             besideFragment: input.hasFragmentTarget,
           };
-  const aimsFragment = fresh;
+  const aimsFragment = thread.kind === "fresh" ? thread.besideFragment : fresh;
   const showsUpdatedNotice = (currentRevision               ) =>
     !input.offline &&
     currentRevision !== null &&

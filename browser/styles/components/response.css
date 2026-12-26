@@ -118,6 +118,7 @@ leaf-composition-field,
 .lf-compose-placeholder > .lf-compose-placeholder-enters {
   flex: none;
   margin-inline-start: auto;
+  padding-inline-start: 0.75em;
 }
 .lf-compose-placeholder > .lf-compose-placeholder-enters:empty {
   display: none;
@@ -678,11 +679,13 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 }
 /* While a rewrite is open its thread offers no Resolve or Reopen: the row is the
    rewrite's, and saving reopens a resolved thread anyway. The control leaves the row, so
-   the controls after it shift over (the user's choice). */
+   the controls after it shift over (the user's choice). Its jumps go too: Save scrolls
+   under them, and a press there would leave the rewrite unsaved. */
 .lf-page-thread:has(.lf-msg-editor),
 .lf-fp-opened:has(.lf-msg-editor) {
   & .lf-resolve,
-  & .lf-reopen {
+  & .lf-reopen,
+  & .lf-thread-jump {
     display: none;
   }
   /* Here the thread's controls beside its first message's head hold only that control

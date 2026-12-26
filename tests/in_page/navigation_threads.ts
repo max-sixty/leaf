@@ -1,4 +1,4 @@
-/* What tests/browser/navigation/test_threads.py does inside the page. */
+/* What tests/e2e/browser/navigation/threads.spec.ts does inside the page. */
 import { readingBlock, walkOrigin } from "/runtime/check-api.js";
 import { askCommand } from "./keyboard.js";
 import { beforeLandingFrame } from "./landing.js";

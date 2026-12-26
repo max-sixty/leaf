@@ -684,6 +684,9 @@ export const WireSearch = Mount.make(
       const refs = yield* Renderer.Refs;
       const results = Option.getOrNull(yield* refs.lookup(ResultsRef));
       if (results) search.ariaControlsElements = [results];
+      // The property reads null once the row has left the page, while the attribute still
+      // names it.
+      let named: Element | null = null;
       yield* Stream.runForEach(changes, ({ selected, shown }) =>
         Effect.gen(function* () {
           published = { ids: shown, chosen: selected };
@@ -691,8 +694,7 @@ export const WireSearch = Mount.make(
           const row = selected
             ? Option.getOrNull(yield* refs.lookup(RowRef.at(selected)))
             : null;
-          if (search.ariaActiveDescendantElement !== row)
-            search.ariaActiveDescendantElement = row;
+          if (named !== row) search.ariaActiveDescendantElement = named = row;
         }),
       );
       return Component.noop;
@@ -1245,7 +1247,7 @@ export const commandReferenceDoors = Layer.effectDiscard(
   Effect.gen(function* () {
     const goTo = yield* GoToSequence;
     const beforeOpening = () => {
-      goTo.setGoToSequence(false);
+      goTo.rest();
       putAwayReactions(true);
     };
     // `?` answers through a modal and a scope that claims every key (`everywhere`), and

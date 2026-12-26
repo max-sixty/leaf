@@ -121,11 +121,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness, claude_code_config
 from leaf_dev import ROOT
 from leaf_dev.arms import MODELS, arm_python, environment, price_usage, run_leaf
 from leaf_dev.eval_cases import definition
 from leaf_dev.page_fixtures import ADMIT
+from leaf_dev.page_io import CLAUDE_CODE, claude_code_config
 from leaf_dev.reply_phases import transcript_records
 from leaf_dev.serving import build_source
 from leaf_dev.sessions import claude_child
@@ -134,7 +134,7 @@ from leaf_dev.traces import blocks, observed_sum, read_trace, trace_result
 DEFINITION = definition("fork_eval")
 CASES = DEFINITION["cases"]
 # A live fork resends the session's model; the replay takes the author model.
-MODEL = MODELS[ClaudeCodeHarness.name]
+MODEL = MODELS[CLAUDE_CODE]
 # The effort of the sessions a fork serves, which a fork that names none thinks at.
 SESSION_EFFORT = "xhigh"
 
@@ -252,12 +252,12 @@ def execute_scenario(
     payload: Path,
     work: Path,
     *,
-    harness: str = ClaudeCodeHarness.name,
+    harness: str = CLAUDE_CODE,
     condition: str = "leaf",
 ) -> dict:
     """Build the case's page and session with the arm's Leaf, fork the rendered
     conversation once, and score what the arm's Leaf took of the answer."""
-    if harness != ClaudeCodeHarness.name:
+    if harness != CLAUDE_CODE:
         raise ValueError("Leaf's conversation forks run only in Claude Code")
     work.mkdir(parents=True, exist_ok=True)
     session = str(uuid.uuid4())

@@ -1,13 +1,13 @@
 /** Draw Leaf's control faces onto the controls a page writes itself, and compose the
- * bundled themes' face sheets from the kernel's.
+ * bundled themes' face sheets, and the playground's, from the kernel's.
  *
  * Leaf's sheets need no build: layer composition and the serving runtime place each
- * `@import` of a file beside them inline (`leaf.source.package.Package.sheet`). The faces of
- * a page's own controls are a projection of Leaf's, generated here from the rules that
- * draw Leaf's own (`regions`, below), so an edit to one of those regions of
- * controls.css takes `pnpm run build:browser` to reach a page's controls, and
- * `pnpm run check:browser` fails until it has. `build/browser/build.mjs` writes and
- * checks these outputs with its own.
+ * `@import` of a file beside them inline (`expandCssSheet` in
+ * `server/source/layer-sheets.ts`). The faces of a page's own controls are a projection
+ * of Leaf's, generated here from the rules that draw Leaf's own (`regions`, below), so
+ * an edit to one of those regions of controls.css takes `pnpm run build:browser` to
+ * reach a page's controls, and `pnpm run check:browser` fails until it has.
+ * `build/browser/build.mjs` writes and checks these outputs with its own.
  */
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,8 +20,8 @@ const PAGE_CONTROL = ":not([data-lf-offer], .lf-chrome *)";
 
 /** Leaf's control faces, as a page's own controls wear them: a word is a button, the
  * commit a submit button, HTML's word for the action that commits a form, a choice a
- * label holding a radio or checkbox, and a field a text field or select. A symbol has
- * no page twin. */
+ * label holding a radio or checkbox, and a field a text field, text box or select. A
+ * symbol has no page twin. */
 const LEAF_ONTO_PAGE = {
   ".lf-btn": `button${PAGE_CONTROL}`,
   ".lf-icon-action": null,
@@ -30,6 +30,7 @@ const LEAF_ONTO_PAGE = {
   ".lf-ui": PAGE_CONTROL,
   input: "input",
   select: "select",
+  textarea: "textarea",
   option: "option",
 };
 
@@ -125,13 +126,16 @@ function partitionRegions(text, name, from) {
 }
 
 /** Package-scoped theme face sheets built from the canonical kernel component sheets so
- * each bundled theme package stays self-contained (`leaf.source.package.Package.sheet`
- * forbids cross-package `@import`) while sharing one maintained source per rule.
- * Theme scopes stop at `.lf-markdown-body` as well, whose face is Leaf's whatever the
- * theme (`DRAWN_TEXT`, `layer.py`), matching what a draft's editor draws. */
+ * each bundled theme package stays self-contained (`expandCssSheet` in
+ * `server/source/layer-sheets.ts` refuses an `@import` of another package's file) while
+ * sharing one maintained source per rule. Theme scopes stop at `.lf-markdown-body` as
+ * well, whose face is Leaf's whatever the theme (`DRAWN_TEXT`,
+ * `server/source/layer-sheets.ts`), matching what a draft's editor draws. */
 const PAGE_SCOPE = ":root, [data-lf-authored]:not(.lf-markdown-body)";
 const PROSE_SCOPE =
   ".reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)";
+/** A playground's form, whose fields wear the face on a page with no theme too. */
+const PLAYGROUND_SCOPE = "lf-playground[controls] > form";
 const THEME_LIMIT = ".lf-chrome, [data-lf-gen], .lf-markdown-body";
 
 export async function styleOutputs() {
@@ -184,6 +188,13 @@ export async function styleOutputs() {
     "packages/reading/vendor/reading-faces.css",
     Buffer.from(
       `${header}${scopedControls}@layer lf-reading-face {\n@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${inlineFace}\n${codeFace}\n${proseFace}\n}\n}\n`,
+    ),
+  );
+  const [[controls]] = styleEntries;
+  outputs.set(
+    "packages/playground/vendor/field-face.css",
+    Buffer.from(
+      `@layer lf-reading-face {\n@scope (${PLAYGROUND_SCOPE}) to (lf-playground) {\n${await regions(controls, ["Face: Field"])}\n}\n}\n`,
     ),
   );
   return outputs;

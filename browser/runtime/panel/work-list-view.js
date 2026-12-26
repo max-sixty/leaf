@@ -54,7 +54,15 @@ import {
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { questionScope } from "../state/work/source.js";
 
-import {            Component, Effect,            Mount } from "/vendor/effect-ui.js";
+import {
+
+  Component,
+  Effect,
+
+  Mount,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
@@ -334,37 +342,37 @@ const answersNodes =      (h                           , item              ) => 
   }
 };
 
-// Each open card holds the height it first stood at, its asked messages drawn, so
-// answering an option keeps everything below it still without feeding heights back into
-// panel props. Queued cards are measured together before any write so seating N cards
-// forces one layout pass instead of N, still in the frame that first draws them so
-// scroll anchoring above the viewport stays undisturbed.
-const pendingSeats = new Set             ();
-const flushCardSeats = () => {
-  const ready = [...pendingSeats]
-    .filter((card) => card.isConnected)
-    .map((card) => [card, elementBorderFrame(card).height]         );
-  pendingSeats.clear();
-  for (const [card, height] of ready) card.style.minHeight = `${height}px`;
-};
-
-export const HoldCardSeat = Mount.make(
-  "FloatingPanel.holdCardSeat",
-  {},
-  (card             )                                       =>
-    Effect.suspend(() => {
-      if (!pendingSeats.size) queueMicrotask(flushCardSeats);
-      pendingSeats.add(card);
-      return Effect.never.pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            pendingSeats.delete(card);
-            if (card.style.minHeight) card.style.minHeight = "";
-          }),
-        ),
-        Effect.as(Component.noop),
-      );
-    }),
+/** Holds each open card at the height it first stood at, so answering an option keeps
+ *  everything below it still. `open` names the cards drawn, so a card drawn anew is
+ *  measured. Every new card is read before any is written, in the frame that first draws
+ *  them. */
+export const HoldCardSeats = Mount.make(
+  "FloatingPanel.holdCardSeats",
+  { args: { open: Schema.Array(Schema.String) } },
+  (view             , _args, changes) => {
+    const held = new Set             ();
+    return Stream.runForEach(changes, () =>
+      Effect.sync(() => {
+        const cards = new Set(
+          view.querySelectorAll             (
+            ".lf-fp-work-item:is([data-lf-card], [data-lf-open])",
+          ),
+        );
+        for (const card of held) {
+          if (cards.has(card)) continue;
+          card.style.minHeight = "";
+          held.delete(card);
+        }
+        const heights = [...cards]
+          .filter((card) => !held.has(card))
+          .map((card) => [card, elementBorderFrame(card).height]         );
+        for (const [card, height] of heights) {
+          card.style.minHeight = `${height}px`;
+          held.add(card);
+        }
+      }),
+    ).pipe(Effect.as(Component.noop));
+  },
 );
 
 // The card of the stop the `q` walk reached, which the view brings into sight as it
@@ -374,17 +382,15 @@ export const HoldCardSeat = Mount.make(
 // they are, and a key pressed there acts at the stop rather than letting it go
 // (readings/user-place.js, `focusPlace`). A stop in sight is its own place, which a
 // reading keeps still (`holdUserPlace`).
-let walkedCard                 = null;
 const hidesStop = (node         ) =>
   node === focused(readAtom) && !typesText(node) && !seenRect(node, new Map());
-standsAt("*", (node) => (walkedCard && hidesStop(node) ? walkedCard : null));
 export const WalkedCard = Mount.make(
   "FloatingPanel.walkedCard",
   {},
   (part             ) =>
     Effect.suspend(() => {
       const card = part.closest(".lf-fp-work-item");
-      walkedCard = card;
+      const undo = standsAt("*", (node) => (hidesStop(node) ? card : null));
       if (card)
         scrollIntoView(card, { block: "nearest", within: card.closest(".lf-fp-view") });
       let unwatch                      = null;
@@ -402,7 +408,7 @@ export const WalkedCard = Mount.make(
           Effect.sync(() => {
             stop();
             unwatch?.();
-            if (walkedCard === card) walkedCard = null;
+            undo();
             paintProxyRing("work-list", null);
           }),
         ),
@@ -524,7 +530,6 @@ const workListItemView =      (
       );
     return place
       .ref(PanelRowSectionRef.at(`card:${key}`))
-      .onMount(HoldCardSeat())
       .attrs({
         "data-lf-walk-key": `card:${key}`,
         "data-lf-card": "",
@@ -605,7 +610,7 @@ const workListItemView =      (
             )
         : null,
     );
-  return item.opened ? section.onMount(HoldCardSeat()) : section;
+  return section;
 };
 
 export const questionWalkStops = (props                 )           => {
@@ -641,10 +646,18 @@ export const workListView =      (
     thread,
     messages,
   }));
+  const open = groups.flatMap((group) =>
+    group.folds && !group.open
+      ? []
+      : group.items.flatMap((item) =>
+          "steps" in item || !(item.card || item.opened) ? [] : [item.key],
+        ),
+  );
   const list = h.div.key("list").class("lf-fp-work-list lf-rows lf-rows-group");
   return h.div
     .key("work-list")
     .class("lf-fp-work")
+    .onMount(HoldCardSeats({ open }))
     .children(
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       // The list measures the news of the threads it draws parts of, while it draws any.

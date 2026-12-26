@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { byUser } from "./user-event.mjs";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Layer } from "/vendor/effect-ui.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { hearLayers, nativeLayers } from "/runtime/dom/layer-stack.js";
 import { selectionCollapsed } from "/runtime/dom/native-selection.js";
@@ -14,8 +14,9 @@ import {
   caretAtKey,
   fieldCaret,
   fieldMoved,
-  keyCaretsLayer,
+  fieldCaretsLayer,
 } from "/runtime/dom/focus-targets.js";
+import { currentLocationLayer } from "/runtime/dom/focus.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   KEY_SCOPE,
@@ -25,8 +26,8 @@ import {
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 
-// The root's reading of the carets as each key goes down.
-provideDocumentLayer(document, keyCaretsLayer);
+// The root's hearing of focus, and its reading of the carets as each key goes down.
+provideDocumentLayer(document, Layer.merge(currentLocationLayer, fieldCaretsLayer));
 
 const { registry } = documentRuntime;
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));

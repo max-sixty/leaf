@@ -1,6 +1,6 @@
-/* The diff's change colours: a row's fill and a changed word's mark. They stand on each
- * diff element rather than on :root, so they follow a token set around or on the diff,
- * and the diff's shadow renderer inherits them.
+/* The diff's change colours: a row's fill, a changed word's mark and the fill of the line
+ * the user is at. They stand on each diff element rather than on :root, so they follow a
+ * token set around or on the diff, and the diff's shadow renderer inherits them.
  *
  * Each mixes its status token into the code canvas, so its hue is the token's and its
  * lightness follows --lf-pre-bg, whatever a theme or page sets for either. The status
@@ -31,5 +31,15 @@
   --lf-code-del-mark: oklch(
     from color-mix(in oklch, var(--lf-danger) 30%, var(--lf-code-canvas)) l
       min(c * 3, 0.065) h
+  );
+  /* The highlight token's own lightness follows the page's paper, so this takes only its
+   * hue and chroma, at a lightness one step from the canvas toward the code's ink. */
+  --lf-code-at-fill: color-mix(
+    in oklch,
+    oklch(
+      from color-mix(in oklab, var(--lf-code-canvas) 95%, var(--lf-code-ink)) l none
+        none
+    ),
+    oklch(from var(--lf-hi-tint) none c h)
   );
 }

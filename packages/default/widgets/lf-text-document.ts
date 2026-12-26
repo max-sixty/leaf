@@ -1694,6 +1694,7 @@ export const TextDocument = Html.component({
             keys
               .control(keys.scope(h.pre), COPY_KEY)
               .ref(ListingPre)
+              .class("lf-text-document-source")
               .style({ "--lf-number-digits": digits(count) })
               .attrs({
                 tabindex: "0",
@@ -1706,6 +1707,7 @@ export const TextDocument = Html.component({
               .children(
                 h.code
                   .ref(ListingCodeRef)
+                  .class("lf-text-document-code")
                   .onMount(ListingMount({ listing, columns, tab, language }))
                   .children(runs),
               ),

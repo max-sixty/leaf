@@ -5,6 +5,7 @@ import re
 import pytest
 from in_page import anchors
 from interact_support import append_carried_log_record
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_layout import AIMED, DRAFT_MARK
 from render_cases_navigation import (
@@ -23,6 +24,7 @@ from render_harness import (
     mode_exit,
     open_page,
     panel_control,
+    rendered,
     resized,
     scroll_settled,
     selection_field,
@@ -31,8 +33,6 @@ from render_harness import (
 )
 
 from browser.threads import thread_row
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 
@@ -101,7 +101,7 @@ def test_short_inline_code_selection_offers_comment(browser, serve):
     with sending(page, "the short-code comment"):
         page.keyboard.press("ControlOrMeta+Enter")
 
-    event = events_model.read_events(serve.page_dir)[-1]
+    event = read_events(serve.page_dir)[-1]
     assert event["anchor"] == {
         "element": "code",
         "quote": "id",
@@ -197,7 +197,7 @@ def test_select_mode_reads_no_box_in_a_closed_tab(browser, serve):
 def test_select_mode_takes_a_margin_press_as_the_target_it_stands_by(browser, serve):
     """Over a suggestion's ✓ Accept, the picker comments on the change, as Alt does."""
     page = open_page(browser, serve(named_source("release-notes")))
-    before = len(events_model.read_events(serve.page_dir))
+    before = len(read_events(serve.page_dir))
     accept = page.locator(".lf-margin-cluster [data-lf-margin-entry-key=accept]").first
     accept.scroll_into_view_if_needed()
     accept.hover()
@@ -209,9 +209,7 @@ def test_select_mode_takes_a_margin_press_as_the_target_it_stands_by(browser, se
     expect(page.locator(".lf-response-control")).to_be_focused()
     assert page.evaluate(DRAFT_MARK) == promised
     assert not [
-        e
-        for e in events_model.read_events(serve.page_dir)[before:]
-        if e["kind"] == "action"
+        e for e in read_events(serve.page_dir)[before:] if e["kind"] == "action"
     ], "the picker's press accepted the suggestion"
 
 
@@ -667,9 +665,7 @@ def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
         submit = page.locator(".lf-anchored-comment-box .lf-compose-submit")
         submit.tap() if route == "touch" else submit.click()
     comments = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     assert [comment["anchor"] for comment in comments] == [
         {"element": "flow", "part": "node:S"}
@@ -1085,9 +1081,9 @@ def test_a_scroll_with_no_scrollend_still_refreshes_the_target_map(browser, serv
     with nothing to settle it the chips go on naming the scene the first frame left
     behind.
 
-    A hidden target is dropped from the paint either way; the codes are what say whether
-    the map was read again, because a fresh reading gives the survivors the head of the
-    alphabet.
+    A hidden target is dropped from the paint either way; the targets that came are what
+    say whether the map was read again, because only a fresh reading gives them a letter.
+    The survivors keep the letters the user has read.
 
     Before that, a letter the map does not hold is reported and costs the user nothing
     else: resetting instead would throw away the letters they had already typed right."""
@@ -1108,14 +1104,15 @@ def test_a_scroll_with_no_scrollend_still_refreshes_the_target_map(browser, serv
 
     page.evaluate(
         """() => {
-          document.querySelector('#t').style.display = 'none';
+          const heading = document.querySelector('#t');
+          heading.style.display = 'none';
+          heading.insertAdjacentHTML('afterend', '<p id="c1">Came.</p><p id="c2">Too.</p>');
           document.dispatchEvent(new Event('scroll'));
         }"""
     )
 
-    expect(hints).to_have_count(2)
-    expect(hints.nth(1)).to_have_attribute("data-lf-hint-code", "s")
-    assert page.evaluate(codes) == ["a", "s"]
+    expect(hints).to_have_count(4)
+    assert page.evaluate(codes)[2:] == ["s", "d"]
 
     page.keyboard.press("Escape")
     expect(hints).to_have_count(0)

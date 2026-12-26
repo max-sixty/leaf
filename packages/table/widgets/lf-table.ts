@@ -364,7 +364,7 @@ const Table = Html.component({
     const stop =
       [...list.filter(({ id }) => id === at), ...left, ...list].find(shows) ?? list[0];
 
-    // One answer's cell on one row, the whole of which takes the press.
+    // One answer on one row: a mark whose press covers its whole cell.
     const mark = (row: Row, answer: string) => {
       const proposed = row.proposal === answer;
       return h.td
@@ -372,7 +372,6 @@ const Table = Html.component({
         .class("lf-table-answer")
         .attr("data-lf-gen", "1")
         .attr("data-lf-answer", answer)
-        .on("click", TableMessage.Answered({ row: row.id, answer }))
         .children(
           h.span
             .attrs(offerAttributes("span", "lf-table-mark"))
@@ -381,6 +380,7 @@ const Table = Html.component({
             .attr("aria-label", `${answer}: ${row.name}${proposed ? ", proposed" : ""}`)
             .attr("aria-disabled", takes ? undefined : "true")
             .attr("data-lf-proposed", proposed ? "" : undefined)
+            .on("click", TableMessage.Answered({ row: row.id, answer }))
             .children(
               row.ruling === answer ? iconSvg(h, "check", "lf-table-check") : null,
               h.span.class("lf-table-word").children(answer),

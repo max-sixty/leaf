@@ -18,14 +18,14 @@
    - The words the author wrote in it stay in the document, undrawn: the age stands
      in a shadow root that has no slot, as a typeset formula stands over its LaTeX
      (readings/formulas.js). They are the page's words to every reader of its text, the file
-     Python reads and a comment's quote among them, so a quote across an age holds
+     the server reads and a comment's quote among them, so a quote across an age holds
      the time the author wrote and still finds its passage after the age has ticked,
      where a quote of the age would lose it at the next tick. An age pays what a
      formula pays for that: a thread's mark stands on the words round it and not on
      it, and Leaf's page search finds the written time and not the age. A served
      page draws the words until the runtime has defined the element. A file that runs no script can't keep an age, so a static
      export draws the words too, or the clock time where the author wrote none
-     (src/leaf/pages/static-export.js).
+     (server/pages/static-export.js).
    - It is an Effect UI component published as a custom element
      (`BrowserHost.defineElement`), each age a small root of its own in its shadow root,
      the one exception to one root per document. A mounted widget would make each age a

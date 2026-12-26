@@ -14,6 +14,7 @@ import {
   quickShortcutsAtom,
   spell,
   spokenBinding,
+  underFinger,
 } from "./bindings.js";
 import { KEY_SCOPE, keyLocation } from "./key-location.js";
 import {
@@ -134,6 +135,11 @@ export const AdvertisesKeys = UiAtom.share(
   Atom.make((get) => advertisesKeys(get)),
   { name: "AdvertisesKeys" },
 );
+/** Whether the user points with a finger. */
+export const UnderFinger = UiAtom.share(
+  Atom.make((get) => underFinger(get)),
+  { name: "UnderFinger" },
+);
 
 /** The keys a scope's elements show. `scope` names the scope on the element its commands
  *  work in; `control` says on an element which keys run `commands` there, or any of the
@@ -163,7 +169,7 @@ export const ScopeKeys = Html.component({
       keys,
       scope: p.part((element) => element.attr(KEY_SCOPE, p.props.scope)),
       // A control one command presses names it (`data-lf-command`), so Go-to's chip on
-      // the control wears that command's key (go-to-sequence.ts, `namedKey`).
+      // the control wears that command's key (go-to-targets.ts, `namedKey`).
       control: p.part((element, ...commands: string[]) => {
         const shown = commands.length ? commands : Object.keys(p.reads.bindings);
         return element

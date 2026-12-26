@@ -17,10 +17,10 @@ from render_harness import (
     open_page,
     panel_control,
     put_preview_away,
+    rendered,
     told,
 )
 
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 BOXES = """() => [...document.querySelectorAll(
@@ -168,8 +168,8 @@ WIDGET_WORDS = (
     ' value="quiet" checked> Quiet</label><label id="tone-bold">'
     '<input type="radio" name="tone" value="bold"> Bold</label></fieldset><button>Use these settings</button></form>'
     '<p id="pg-words">The candidate banner reads well.</p>'
-    "<lf-playground-output>Use"
-    ' <output for="tone"></output></lf-playground-output>'
+    "<output name='summary'>Use"
+    ' <output for="tone"></output></output>'
     "</lf-playground></lf-group>"
     + "<p>More words.</p>"
     * 4

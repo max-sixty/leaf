@@ -1,6 +1,7 @@
-/* Compiled from render_check.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_check.py and its journeys namesake do inside the
-   page. */
-import { readViewChecks } from "/probes/view.js";
+/* Compiled from render_check.ts by build/typescript.mjs; edit that file. */ /* What the render-check tests, in tests/e2e/browser/check/ and
+   tests/journeys/test_render_check.py, do inside the page. */
+import { geometryReading } from "/probes/layout.js";
+import { shrunkLabelReading } from "/probes/words.js";
 import {
   attachApplicationPresentation,
   capturePlace,
@@ -66,15 +67,14 @@ export function placeWords()         {
   return (place.textContent ?? "").trim().slice(0, 60);
 }
 
-/** What the reading of the user's view (`readViewChecks`, probes/view.js) says of the
- *  page: each box that arranges its own items, by its opening tag, a selector that finds
- *  it and its rows; how far the page runs past its scrollport and the regions that run
- *  past theirs; and the size under which a label counts as shrunk, with each drawing
- *  holding one, its shrunk labels, and the smallest of them by size and words. `unchanged`
- *  says whether the reading left the page alone: its markup, focus, selection and
- *  scroll, with no write even to the same value. */
-export function viewReading()
-
+/** What the render check's sample of the page's geometry (`geometryReading`,
+ *  probes/layout.js) says of it: each box that arranges its own items, by its opening
+ *  tag, a selector that finds it and its rows; how far the page runs past its
+ *  scrollport; and the size under which a label counts as shrunk, with each drawing
+ *  holding one, its shrunk labels, and the smallest of them by size and words.
+ *  `unchanged` says whether the reading left the page alone: its markup, focus,
+ *  selection and scroll, with no write even to the same value. */
+export function readGeometry()
 
 
 
@@ -102,16 +102,15 @@ export function viewReading()
     attributes: true,
     characterData: true,
   });
-  const { layout, checks } = readViewChecks([]);
+  const { arrangement, overflow, labels } = geometryReading([]);
   const mutations = observer.takeRecords().length;
   observer.disconnect();
   const after = standing();
   return {
-    arrangements: layout.arrangement.map(({ at, path, rows }) => ({ at, path, rows })),
-    overflow: checks.horizontal_overflow_px,
-    overflowingRegions: checks.overflowing_regions.map(({ at }) => at),
-    threshold: checks.shrunk_labels.threshold_px,
-    drawings: checks.shrunk_labels.drawings.map(({ at, labels, drawn, words }) => ({
+    arrangements: arrangement.map(({ at, path, rows }) => ({ at, path, rows })),
+    overflow,
+    threshold: labels.threshold_px,
+    drawings: labels.drawings.map(({ at, labels, drawn, words }) => ({
       at,
       labels,
       drawn: drawn ?? null,
@@ -121,7 +120,7 @@ export function viewReading()
   };
 }
 
-/** What the reading of the user's view (`readViewChecks`, probes/view.js) and the walk
+/** What the reading of shrunk labels (`shrunkLabelReading`, probes/words.js) and the walk
  *  of what the page draws (`drawnElements`, lib/shadow-tree.ts) ask the browser of
  *  content it skips: whether each box `boxes` names skips drawing what it holds, the
  *  ids of those the reading asks about anything below their children, and how many of
@@ -162,7 +161,7 @@ export function askedOfSkipped(
     return computed.call(window, subject, pseudo);
   };
   try {
-    readViewChecks([]);
+    shrunkLabelReading();
     const inside = held
       .filter((box) =>
         [...box.querySelectorAll(":scope > * *")].some((el) => asked.has(el)),
@@ -318,9 +317,19 @@ export function focusInThread()                          {
   return [...thread.querySelectorAll(SAY_BOX)].includes(at) ? "reply" : "card";
 }
 
+/** The thread the focus stands in, by its logged id and whether the page or the chrome
+ *  draws it, or null outside every thread. */
+export function focusedThread()                {
+  const at = focused(readAtom);
+  const thread = at && closestAcross(at, THREAD);
+  if (!thread) return null;
+  const by = thread.matches("[data-lf-thread-view]") ? "chrome" : "page";
+  return `${thread.getAttribute("data-lf-thread")} in the ${by}`;
+}
+
 /** Whether the render driver has marked a rendering turn it asked for presented by the
  *  time an IntersectionObserver that turn delivers to runs (`requestFrame`,
- *  `framePresented`, src/leaf/source/render-probes/driver.js). */
+ *  `framePresented`, server/render/render-probes/driver.js). */
 export function turnPresentedAtObserver()                   {
   const driver = globalThis.__leafRenderDriver;
   const turn = driver.requestFrame();

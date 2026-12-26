@@ -1,0 +1,8 @@
+{
+  "$captures": {
+    "papers": {
+      "asset": "data/screening.json",
+      "format": "json"
+    }
+  }
+}

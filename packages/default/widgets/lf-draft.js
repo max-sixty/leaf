@@ -16,7 +16,8 @@
  * on the bottom border under a finger (draft.css): Edit (a pencil, whose tooltip names the ⌘-click
  * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
- * so a stray back swipe sends a turn as a stray tap does (Max's decision). Both save only
+ * so a stray back swipe sends a turn as a stray tap does (Max's decision). The tick over
+ * an iPhone's keyboard is a press away too. All save only
  * words the user typed on this visit (`wrote`). Words kept from an earlier one, over
  * which the agent may have written since, stay in the open editor at a press away, for
  * Save to send. Words an undo took back wait for Resume writing, and Edit opens on what
@@ -39,7 +40,8 @@
  * or hovers are Subscriptions. One cohesive Mount on `<lf-draft>` (`HostDraft`) watches
  * the draft store, listens for prose/frame/editor events, keeps the closed editor's undo
  * history locally for reopening on the same words, folds back after a pointer
- * discard, and arms the corner toolbar once the pointer rests on it after typing. A
+ * discard, and brings the corner toolbar back once the pointer moves over the draft
+ * after typing. A
  * ref stays only where a Command looks one up.
  *
  * Rejected simpler alternatives (maintainer decision):
@@ -48,8 +50,8 @@
  *   document/window subscriptions (`keydown`, `keyup`, `blur`, `visibilitychange`) are
  *   required until CSS exposes modifier state.
  * - Dropping toolbar rest-arming (`lib/rest-arming.js`) or the pointer Discard height
- *   fold (~25 LOC) was rejected: the sticky toolbar sits inside line 1's corner, so
- *   hover dwell prevents clicks aimed at covered words from hitting Discard. Revisit
+ *   fold (~25 LOC) was rejected: the sticky toolbar sits inside line 1's corner, so the
+ *   dwell keeps a press made as the pointer starts to move from hitting Discard. Revisit
  *   rest-arming only if the toolbar moves outside the text box. */
 import {
   Atom,
@@ -77,6 +79,7 @@ import {
   draft,
   focusDestination,
   scrollIntoView,
+  onPress,
   onPressAway,
   pageLinks,
   sourceById,
@@ -109,6 +112,7 @@ import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { inlineFromHtml, inlineText } from "/runtime/lib/inline.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
+import { sentenceUnits, textUnits } from "/runtime/lib/text-alignment.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import {
   markdownBodyFragment,
@@ -343,7 +347,10 @@ const drawBody = (h                  , { saved, nodes }                        )
 //   hovering prose with the modifier arms Edit; links, controls and selections keep
 //   their own gestures (`aimedAt`).
 // - While editing, a press on the frame keeps focus in the editor, and the editor's
-//   `input` events save its words to the draft store and report them.
+//   `input` events save its words to the draft store and report them. The tick over an
+//   iPhone's keyboard sends no press, only the editor's focus going nowhere, which a
+//   press on the draft's own marks also does. Where focus went is read a task later, as
+//   Firefox names a frame that took it only then.
 // - One `draft(id, "edit").watch` switches between `{ resume }` at rest (reopening when
 //   a save in flight returns words, or via Resume writing) and `{ input: editor }` while
 //   editing (reporting `ClearedEdit` / `ChangedElsewhere`).
@@ -352,8 +359,9 @@ const drawBody = (h                  , { saved, nodes }                        )
 //   any caret), while opening on other words starts afresh.
 // - A discard by pointer folds the draft back from its height with the editor (`fold`)
 //   to its height without it, measured as that draw commits (`beforeCommit`).
-// - While typing hides the toolbar, `restArming` reveals and arms it once the pointer
-//   rests on the corner, so clicks aimed at covered words reach the editor.
+// - Typing hides the toolbar, and `restArming` brings it back a moment after the pointer
+//   next moves over the draft, so a press where the pointer already stood, as over the
+//   mark that opened the editor, reaches the words.
 const HostDraft = Mount.makeStream(
   "HostDraft",
   {
@@ -382,10 +390,9 @@ const HostDraft = Mount.makeStream(
         const controller = new AbortController();
         const { signal } = controller;
         const bodyOf = () => host.querySelector             (":scope > .lf-draft-body");
-        const arming = restArming(
-          () => host.querySelector(":scope > .lf-draft-tools"),
-          { arm: () => send(DraftMessage.KeptTools()) },
-        );
+        const arming = restArming(() => host, {
+          arm: () => send(DraftMessage.KeptTools()),
+        });
         const openAt = (
           event            ,
           body                    ,
@@ -486,6 +493,28 @@ const HostDraft = Mount.makeStream(
             if (kept?.text !== text)
               edit.save(text, { over: kept?.over ?? over, typed: true });
             send(DraftMessage.TypedInEditor({ text }));
+          },
+          { signal },
+        );
+        let pressed = false;
+        const stopPresses = onPress(() => {
+          pressed = true;
+          return () => () => {
+            pressed = false;
+          };
+        });
+        host.addEventListener(
+          "focusout",
+          (event) => {
+            if (pressed || event.relatedTarget || event.target !== editor) return;
+            setTimeout(() => {
+              if (
+                host.isConnected &&
+                document.hasFocus() &&
+                document.activeElement === document.body
+              )
+                send(DraftMessage.PressedAway());
+            });
           },
           { signal },
         );
@@ -599,6 +628,7 @@ const HostDraft = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
+            stopPresses();
             arming.reset();
             standing?.();
             folding?.cancel();
@@ -648,12 +678,11 @@ const keptEdit = (id        , saved        ) => {
   return null;
 };
 
-/** `own`, which began as `was`, with the paragraphs `now` changed, except those `own`
- *  changed too, which stand as `own` has them. Where `now` holds each of those word for
- *  word, they stand where `now` moved them. */
-export function mergeParagraphs(was        , own        , now        ) {
-  const parts = (text        ) => text.split(/(\n\s*\n)/);
-  const [base, edited, current] = [parts(was), parts(own), parts(now)];
+/** `own`, which began as `was`, with what `now` changed in it, except where `own` changed
+ *  the same words. Where `now` holds each paragraph `own` changed word for word, they
+ *  stand where `now` moved them. */
+export function mergeEdits(was        , own        , now        ) {
+  const [base, edited, current] = [paragraphs(was), paragraphs(own), paragraphs(now)];
   const keptOnce = (paragraph        ) =>
     [base, current].every(
       (text) => text.filter((part) => part === paragraph).length === 1,
@@ -663,6 +692,31 @@ export function mergeParagraphs(was        , own        , now        ) {
     base.every((part, at) => part === edited[at] || keptOnce(part))
   )
     return current.map((part) => edited[base.indexOf(part)] ?? part).join("");
+  return mergeBy([paragraphs, sentences, words], was, own, now);
+}
+
+
+const paragraphs        = (text) => text.split(/(\n\s*\n)/);
+// The space after a sentence is a part of its own, so a sentence keeps its words where
+// another comes after it.
+const sentences        = (text) =>
+  [...sentenceUnits.segment(text)].flatMap(({ segment }) =>
+    segment.split(/(\s+)$/).filter(Boolean),
+  );
+const words        = (text) =>
+  [...textUnits.segment(text)].map(({ segment }) => segment);
+
+// The two edits of `was` together, part by part. A part both changed merges by its own
+// parts, down to the words of a sentence. Two rewrites of a sentence make no sense
+// interleaved, so one where both changed the same words, or words side by side, stays
+// the user's.
+function mergeBy(
+  [split, ...finer]         ,
+  was        ,
+  own        ,
+  now        ,
+)         {
+  const base = split (was);
   const editsIn = (text          ) => {
     const edits                                                = [];
     let at = 0;
@@ -676,17 +730,36 @@ export function mergeParagraphs(was        , own        , now        ) {
     }
     return edits;
   };
-  const mine = editsIn(edited);
-  const theirs = editsIn(current).filter((edit) =>
-    mine.every(
-      ({ from, to, put }) =>
-        (to <= edit.from || edit.to <= from) &&
-        !(from === edit.from && to === edit.to && put.join() === edit.put.join()),
-    ),
-  );
-  for (const { from, to, put } of [...mine, ...theirs].sort(
-    (a, b) => b.from - a.from || b.to - a.to,
-  ))
+  const mine = editsIn(split (own));
+  const edits = [...mine];
+  for (const edit of editsIn(split (now))) {
+    const { from, to, put } = edit;
+    const same = mine.find((at) => at.from === from && at.to === to);
+    const apart = (end        , start        ) =>
+      finer.length ? end <= start : end < start;
+    if (!same && mine.every((at) => apart(at.to, from) || apart(to, at.from)))
+      edits.push(edit);
+    else if (same?.put.join() === put.join()) continue;
+    else if (!finer.length) return own;
+    else if (same)
+      same.put =
+        from === to
+          ? // Each part goes with the space beside it, and one both added stands once.
+            same.put.concat(
+              put.filter(
+                (part, at) => !same.put.includes(part.trim() ? part : put[at ^ 1] ),
+              ),
+            )
+          : [
+              mergeBy(
+                finer,
+                base.slice(from, to).join(""),
+                same.put.join(""),
+                put.join(""),
+              ),
+            ];
+  }
+  for (const { from, to, put } of edits.sort((a, b) => b.from - a.from || b.to - a.to))
     base.splice(from, to - from, ...put);
   return base.join("");
 }
@@ -695,7 +768,7 @@ export function mergeParagraphs(was        , own        , now        ) {
 // words since the ones the edit began from (`over`, kept beside it in the draft store).
 const wordsToSave = (id        , saved        ) => {
   const kept = unsentEdit(id);
-  return kept ? mergeParagraphs(kept.over ?? saved, kept.text, saved) : saved;
+  return kept ? mergeEdits(kept.over ?? saved, kept.text, saved) : saved;
 };
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.
@@ -1116,9 +1189,9 @@ export const Draft = Html.component({
     RestedTyping: ($) =>
       $.model.editing && $.model.typing ? $.evolve({ held: $.model.text }) : $,
     LeftEditor: ($) => ($.model.editing ? $.run(LeaveEditor.make()) : $),
-    // The tools appear and take presses once the user leaves the editor or rests the
-    // pointer on them, by which time the typing has rested, so Copy takes every word
-    // typed.
+    // The tools appear and take presses once the user leaves the editor or moves the
+    // pointer over the draft, by which time the typing has rested, so Copy takes every
+    // word typed.
     KeptTools: ($) =>
       $.model.typing
         ? $.evolve({

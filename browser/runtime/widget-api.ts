@@ -94,7 +94,7 @@ export { onPress, onPressAway } from "./dom/press.js";
 // holds by the rule every count and walk of them reads, with whether the region's
 // markup asks the user something.
 export { readWork } from "./records/work/place.js";
-export { comparisonChanges } from "./features/version.js";
+export { authoredPage, comparisonChanges } from "./features/version.js";
 export { answerWordsWith as answerWords } from "./records/questions/answer.js";
 // The comment box's field, on the draft Leaf keeps for a widget's verb (`draft`): it
 // tells the widget the words as they change and asks it to send them, and Leaf keeps
@@ -117,17 +117,22 @@ export { backgroundFlash, motion } from "./dom/motion.js";
 // `afterPresentation`'s callback may return work the widget has already started, which
 // it counts from its call.
 export { afterPresentation, whenNear } from "./readings/presentation.js";
-// Attach clipboard feedback to the button a widget drew for its current value.
+// Attach clipboard feedback to the button a widget drew for its current value. A function
+// reads the value from the pressed button, for words a page's script writes.
 export function PresentCopy({
   value,
   success,
   error,
 }: {
-  value: string;
+  value: string | ((button: HTMLButtonElement) => string);
   success: string;
   error: string;
 }) {
-  return presentCopy({ value, success, error });
+  return presentCopy({
+    ...(typeof value === "string" ? { value } : { beforeCopy: value }),
+    success,
+    error,
+  });
 }
 export { dressCode } from "./readings/code-dressing.js";
 export { readHistory } from "./state/semantic-state.js";

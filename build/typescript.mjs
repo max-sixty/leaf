@@ -63,7 +63,8 @@ const TEST_WIDGETS = ["tests/fixtures/widgets", "tests/fixtures/packages"];
 
 /** Every module file with `suffix` under the layer, the packages, the in-page code
  * and the suite's widgets, by its path from `directory`, sorted. The bundles in a
- * root's `vendor/` and the type check's `browser/types/` hold none. */
+ * root's `vendor/` and the type check's `browser/types/` hold none, and Bun runs a
+ * package's `scripts/` as written. */
 async function modulesEndingWith(suffix, directory) {
   const modules = [];
   const pageCode = [...IN_PAGE, ...TEST_WIDGETS].filter((base) =>
@@ -77,6 +78,7 @@ async function modulesEndingWith(suffix, directory) {
       if (
         name.endsWith(suffix) &&
         !name.startsWith(`${base}/vendor/`) &&
+        !name.startsWith(`${base}/scripts/`) &&
         !name.startsWith("browser/types/")
       )
         modules.push(name);

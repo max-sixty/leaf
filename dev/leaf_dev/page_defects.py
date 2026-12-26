@@ -21,10 +21,10 @@ import json
 import tempfile
 from pathlib import Path
 
-from leaf.base.harnesses.codex import CodexHarness
 from leaf_dev.browser import WINDOWS
 from leaf_dev.eval_cases import definition
 from leaf_dev.eval_pages import judge_pages
+from leaf_dev.page_io import CODEX
 from leaf_dev.sandbox import scratch
 from leaf_dev.sessions import run_agent
 from leaf_dev.traces import token_usage, trace_result, trace_summary
@@ -46,7 +46,7 @@ def match(
     metadata: dict,
     evidence: Path,
     *,
-    harness: str = CodexHarness.name,
+    harness: str = CODEX,
     model: str | None = None,
 ) -> tuple[dict, dict]:
     """Set each defect beside what the final and in-session checks reported, with
@@ -84,7 +84,7 @@ def get_assert(output: str, context: dict) -> dict:
             f"No authored page to inspect at {work / 'page' / 'index.html'}"
         )
     config = context.get("config") or {}
-    judge_harness = config.get("harness") or CodexHarness.name
+    judge_harness = config.get("harness") or CODEX
     judge_model = config.get("model")
     evidence = Path(tempfile.mkdtemp(prefix="defects-", dir=work))
     judged = judge_pages(

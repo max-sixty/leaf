@@ -16,7 +16,7 @@ A website delivery enters its turn as a `leaf_delivery` tool output
 `clientUserMessageId`.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from leaf.agents.delivery import (
@@ -35,7 +35,6 @@ from leaf.base.leases import serving_locked
 from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.sessions import session_record, start_session_turn
 from leaf.records.transaction import (
-    ClaimTransition,
     PageTransaction,
     held_pages,
     reading_page,
@@ -91,12 +90,9 @@ def start_app_server_delivery(send, thread_id: str, payload: dict) -> dict:
 
 @dataclass(frozen=True)
 class PreparedDelivery:
-    """One delivery and its claim transition for rollback."""
+    """One prepared Codex delivery payload."""
 
     payload: dict
-    claim_transition: ClaimTransition | None = field(
-        default=None, compare=False, repr=False
-    )
 
 
 def needs_turn(
@@ -190,7 +186,7 @@ def prepare_codex_delivery(page_dir: Path, harness: Harness) -> PreparedDelivery
             if not batch:
                 raise RuntimeError("the page has no Leaf input to deliver")
             payload = record_delivery([batch_data(page_dir, page, batch)])
-            return PreparedDelivery(payload, transition)
+            return PreparedDelivery(payload)
     except BaseException:
         restore_page_claim(page_dir, transition)
         raise

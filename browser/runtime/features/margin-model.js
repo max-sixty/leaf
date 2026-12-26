@@ -341,6 +341,29 @@ export const primaryReading =                  (entry              ) =>
   railChoices(entry)[0] ?? null;
 export const threadReading =                  (entry              ) =>
   readingChoices(entry).find((choice) => choice.kind === "comment") ?? null;
+
+// Matches an inventory thread item by its logged id, stable root key, or item id.
+const matchesThread = (candidate            , idOrKey        ) =>
+  candidate.thread.id === idOrKey ||
+  candidate.thread.key === idOrKey ||
+  candidate.id === idOrKey;
+
+/** Finds the margin row, thread choice, item, and index holding `idOrKey`. */
+export function findThreadEntry                     (
+  inventory              ,
+  idOrKey        ,
+)                                                                             {
+  for (const entry of inventory) {
+    const choice = threadReading(entry);
+    if (!choice) continue;
+    const index = choice.items.findIndex((candidate) =>
+      matchesThread(candidate, idOrKey),
+    );
+    const item = index >= 0 ? choice.items[index] : undefined;
+    if (item) return { entry, choice, item, index };
+  }
+  return null;
+}
 const secondaryReadings =                  (
   entry              ,
   primaryControl                   ,
@@ -451,7 +474,7 @@ const withDraft = (line              , draft         )               => {
 // (`workflowWord`); and its line, the thread's word wherever no such receipt says it,
 // else how many of its messages the user has not read, with Draft appended while a
 // reply or edit the user put away waits. A stalled receipt, or one waiting on a dialog
-// in the terminal, paints no progress (`progressFace`), so the line says its word.
+// in the agent's window, paints no progress (`progressFace`), so the line says its word.
 export function threadMarks(thread              , agent        , hasDraft         ) {
   const leading = threadLeading(thread, agent);
   const onUser = leading?.turn === "user";

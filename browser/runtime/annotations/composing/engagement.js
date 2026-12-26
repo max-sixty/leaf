@@ -1,4 +1,4 @@
-/* Compiled from engagement.ts by build/typescript.mjs; edit that file. */ /* User gestures and drafts that a document replacement would discard, as one reading
+/* Compiled from engagement.ts by build/typescript.mjs; edit that file. */ /* User gestures and drafts that a document replacement would cut short, as one reading
    (`midComposition`): a revision's admission reads it through the root's
    `RevisionHost`, and while it holds, the state feed follows it to install the revision
    as it ends (features/version.js). */
@@ -64,6 +64,8 @@ export function midComposition(
   return Boolean(
     ((on || anchors.length > 0) && !keptPassages) ||
     pageModeStands(get, "select-mode") ||
+    pageModeStands(get, "page-search") ||
+    pageModeStands(get, "capture-area") ||
     dragHeld(get) ||
     replyDraftsHold(get, intact) ||
     (active !== null &&

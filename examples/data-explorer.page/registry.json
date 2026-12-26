@@ -1,10 +1,18 @@
 {
   "lf-planet-explorer": {
-    "description": "Every planet of a `planet-catalogue` source, narrowed by filters that count what each would leave: ranges picked on their histograms, the star's color, how the planet was found and its name. A comment on a row names the planet as its `datum`. One on the planets showing names them by the filters that leave them, such as `size=0.8..1.25&star=red,orange&found=2020..` (a range's open end is left empty), or `all`; `page/planets.js` defines the fields and reads a spelling (`parse`, `read`). A link to `#<id>:<datum>` brings back those filters or that row. What the element holds is the frame that stands while the explorer loads.",
+    "description": "Every planet of a `planet-catalogue` source, narrowed by filters that count what each would leave: ranges picked on their histograms, the star's color, how the planet was found and its name. The reader changes only those filters: what the chart draws and colors its dots by is set here, in `x`, `y` and `color`, with no control for it on the page. The chart draws a dot for every planet and has no bars; the Star color and Found by lists beside it draw a bar for each group. A comment on a row names the planet as its `datum`. One on the planets showing names them by the filters that leave them, such as `size=0.8..1.25&star=red,orange&found=2020..` (a range's open end is left empty), or `all`; `page/planets.js` defines the fields and reads a spelling (`parse`, `read`). A link to `#<id>:<datum>` brings back those filters or that row. What the element holds is the frame that stands while the explorer loads.",
     "attributes": {
       "properties": {
         "source": {
           "type": "string"
+        },
+        "x": {
+          "description": "What the chart draws the planets by from left to right: `light`, the sunlight each gets, which is the default, or `size`, `distance`, `orbit` or `found`, the year it was found. The axis takes that range’s name, unit and scale. Setting this to `size` and leaving `y` out swaps the two axes.",
+          "enum": ["light", "size", "distance", "orbit", "found"]
+        },
+        "y": {
+          "description": "What the chart draws the planets by from bottom to top: `size`, which is the default, or any other value of `x`. Setting this to `light` and leaving `x` out swaps the two axes. Both axes set to the same value draw one straight line.",
+          "enum": ["light", "size", "distance", "orbit", "found"]
         },
         "color": {
           "description": "What the chart’s dots are colored by: `star`, the star’s color, which is the default, or `how`, the way the planet was found. The Star color list or the Found by list beside the chart then says what each color means.",

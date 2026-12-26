@@ -198,7 +198,7 @@ export type PageThreadsReading = ThreadCollection & {
 
 export type RegionThreadsReading = ThreadCollection & {
   readonly places: ReadonlyMap<string, Element>;
-  readonly outdated: ReadonlySet<string>;
+  readonly datums: ReadonlyMap<string, string>;
   readonly composing: ActiveComposition | null;
   readonly commentable: boolean;
 };

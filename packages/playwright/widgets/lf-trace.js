@@ -491,7 +491,7 @@ function visit($        , index        , travel         ) {
     : step;
 }
 
-const Drags = Schema.Literals(["none", "mouse", "sideways", "any"]);
+const Drags = Schema.Literals(["none", "mouse", "any"]);
 const ImageCanvas = Mount.makeStream(
   "TraceImageCanvas",
   { args: { drags: Drags } },
@@ -536,9 +536,8 @@ const ImageCanvas = Mount.makeStream(
         if (!last || !event.buttons) return drop(event);
         if (!dragging) {
           const [across, down] = [Math.abs(x - last.x), Math.abs(y - last.y)];
-          const scrolls = drags === "mouse" || (drags === "sideways" && down > across);
-          if ((pointerType === "touch" && scrolls) || Math.hypot(across, down) < 3)
-            return;
+          const scrolls = pointerType === "touch" && drags === "mouse";
+          if (scrolls || Math.hypot(across, down) < 3) return;
           dragging = true;
         }
         canvas.setPointerCapture(pointerId);
@@ -1035,13 +1034,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }         ) {
   ];
 }
 const dragsOf = (model       , quoted         ) =>
-  quoted || !model.viewed
-    ? "none"
-    : model.playing
-      ? "mouse"
-      : model.image
-        ? "any"
-        : "sideways";
+  quoted || !model.viewed ? "none" : model.playing || !model.image ? "mouse" : "any";
 
 function drawDetails({ h, props, model, reading, stand, origin }         ) {
   const { scope, position, point, saved } = stand;

@@ -455,6 +455,10 @@ test("a pin level with a code line stands at the block's edge, or left of a cont
 test("a held pin keeps its seat, and one that no longer fits its bounds is seated again", () => {
   const held = box(200, 300, 244, 344);
   assert.deepEqual(seatOf(pin({ held, cover: [held] })).get("card").rect, held);
+  // The page reads the held rect off the row, as a DOMRect whose sides are getters.
+  const { left, top, right, bottom } = held;
+  const read = new DOMRect(left, top, right - left, bottom - top);
+  assert.deepEqual(seatOf(pin({ held: read, cover: [held] })).get("card").rect, held);
   const narrowed = seatOf(pin({ held: box(380, 100, 424, 144) })).get("card");
   assert.deepEqual(narrowed.rect, corner);
 });

@@ -606,6 +606,30 @@ def test_a_comment_on_a_pi_page_is_named_as_it_arrives(page_dir):
     ) == ("openai-codex/gpt-6.1-sol", 0.00048, 400, 100, 8)
 
 
+def test_a_comment_that_quotes_no_words_is_titled_with_the_page_in_view(page_dir):
+    """A comment on a chart's bar quotes nothing, and “Why is the 13th the worst day?”
+    alone is titled as if about superstition, so its request names the page. A comment
+    on a passage has its subject there."""
+
+    def asked(anchor):
+        comment = append_carried_log_record(
+            page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "text": "Why is the 13th the worst day?",
+                "anchor": anchor,
+            },
+        )
+        request = thread_titles.title_request(page_dir, comment["id"])
+        assert request is not None
+        return request[1]
+
+    stamp(page_dir)
+    assert "<page>\nt\n</page>" in asked({"element": "daily"})
+    assert "<page>" not in asked({"element": None, "quote": "Export runs nightly"})
+
+
 def test_a_title_request_that_outlives_its_session_writes_no_title(claimed):
     """A request still waiting on the model when its session ends finishes after
     that, as a session no longer holding the page: it writes no title, and the

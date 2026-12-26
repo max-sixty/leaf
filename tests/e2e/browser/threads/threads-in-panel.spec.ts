@@ -16,6 +16,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   compose,
+  marginsLaidOut,
   openPage,
   panelTab,
   panelView,
@@ -32,6 +33,7 @@ import {
   appendComment,
   appendEdit,
   marginCard,
+  markerFor,
   PANEL_NEWS,
   PANEL_REPLY,
   panelThread,
@@ -844,3 +846,102 @@ test("an answer a seat draws out of sight leaves the panel's New reply", async (
   expect(start).toBeGreaterThanOrEqual(ground);
   await expect(page.locator(PANEL_REPLY)).toBeFocused();
 });
+
+test(
+  "a stacked badge on a phone opens in the panel with Leaf's thread switcher",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, browserName, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Stacked threads on a phone",
+        '<h1>Sync bug</h1><p id="shared">The spinner stalls one time in 40 under load.</p>' +
+          '<p id="solo">A separate note about the retry limit.</p>',
+      ),
+    );
+    const first = appendComment(served, "First thread.", {
+      title: "Spinner frequency",
+      anchor: { element: "shared", quote: "one time in 40" },
+    });
+    const second = appendComment(served, "Second thread.", {
+      title: "Spinner timeout",
+      anchor: { element: "shared", quote: "one time in 40" },
+    });
+    const solo = appendComment(served, "Only thread here.", {
+      title: "Retry limit",
+      anchor: { element: "solo", quote: "retry limit" },
+    });
+
+    const context = await browser.newContext({
+      viewport: { width: 411, height: 806 },
+      hasTouch: true,
+      ...(browserName === "firefox" ? {} : { isMobile: true }),
+    });
+    try {
+      const page = await context.newPage();
+      await openPage(page, served.url);
+      await marginsLaidOut(page);
+
+      const panel = page.locator(PANEL);
+      const position = panel.locator(".lf-margin-preview-position");
+      const previous = panel.getByRole("button", {
+        name: "Previous thread",
+        exact: true,
+      });
+      const next = panel.getByRole("button", { name: "Next thread", exact: true });
+
+      await test.step("portrait phone badge opens first thread with 1/2 and Next shows the second", async () => {
+        const badge = markerFor(page, "shared");
+        await expect(badge).toContainText("2");
+        await badge.tap();
+
+        await expect(panelThread(page, first)).toBeVisible();
+        await expect(page.locator(".lf-margin-preview")).toBeHidden();
+        await expect(position).toHaveText("1/2");
+        await expect(previous).toBeDisabled();
+        await expect(next).toBeEnabled();
+
+        await next.tap();
+        await expect(panelThread(page, second)).toBeVisible();
+        await expect(position).toHaveText("2/2");
+        await expect(previous).toBeEnabled();
+        await expect(next).toBeDisabled();
+
+        await previous.tap();
+        await expect(panelThread(page, first)).toBeVisible();
+        await expect(position).toHaveText("1/2");
+        await panel.getByRole("button", { name: "Close", exact: true }).tap();
+        await expect(panelThread(page, first)).toHaveCount(0);
+      });
+
+      await test.step("single-thread badge opens without a switcher", async () => {
+        await markerFor(page, "solo").tap();
+        await expect(panelThread(page, solo)).toBeVisible();
+        await expect(panel.locator(".lf-margin-preview-nav")).toHaveCount(0);
+        await panel.getByRole("button", { name: "Close", exact: true }).tap();
+        await expect(panelThread(page, solo)).toHaveCount(0);
+      });
+
+      await test.step("wide window stays in the panel when stepping a thread the user put there", async () => {
+        await resized(page, 1280, 800);
+        await marginsLaidOut(page);
+
+        await markerFor(page, "shared").tap();
+        await expect(marginCard(page, first)).toBeVisible();
+        await noPanelThread(page);
+        await expect(
+          page.locator(".lf-margin-preview .lf-margin-preview-position"),
+        ).toHaveText("1/2");
+
+        await openInPanelBtn(page).tap();
+        await expect(panelThread(page, first)).toBeVisible();
+        await expect(position).toHaveText("1/2");
+        await next.tap();
+        await expect(panelThread(page, second)).toBeVisible();
+        await expect(page.locator(".lf-margin-preview")).toBeHidden();
+        await expect(position).toHaveText("2/2");
+      });
+    } finally {
+      await context.close();
+    }
+  },
+);

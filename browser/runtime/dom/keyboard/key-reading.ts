@@ -20,8 +20,10 @@
 
    A nearer scope keeps a key it declares even while the command behind it is
    unavailable, so a letter never changes its meaning to an outer command's as a control
-   disables; the browser keeps its own answer to that press. Scopes side by side at the
-   page's level keep only the keys they would answer.
+   disables; the browser keeps its own answer to that press. A `pending` command is Leaf's
+   to answer once what it waits for lands, so its key meanwhile does nothing, the
+   browser's answer included. Scopes side by side at the page's level keep only the keys
+   they would answer.
 
    Escape closes one step rather than naming a command, so it passes a step that is
    unavailable. After the user's own scopes it takes the surfaces standing `open` beside
@@ -53,6 +55,9 @@ export const KeyRow = Schema.Struct({
   // Escape's last step, which is Leaf's only where nothing else took the key: letting go
   // of a control of the page's, whose popup may hear Escape on the window (keyboard.ts).
   last: Schema.optional(Schema.Boolean),
+  // Escape takes this step by key alone, leaving a platform close request (Android's
+  // back gesture) to the browser so Back traverses history instead of closing the view.
+  keyOnly: Schema.optional(Schema.Boolean),
   // The browser answers the same press too, as Tab goes on from a list the command closes.
   native: Schema.optional(Schema.Boolean),
   // It takes the user somewhere (key-scopes.ts, `sayRan`).
@@ -66,8 +71,8 @@ export const KeyRow = Schema.Struct({
   // In a scope that claims every key, it runs for any key no row of the scope binds,
   // other than a modifier alone or a key the focused control answers itself (keyboard.ts,
   // `KeyListener`). A printed key runs nothing else, and its press names the key, as Go-to
-  // says that no target answers the letter. Any other key keeps the browser's answer, as
-  // ⌘C copies, and its press names no binding.
+  // says that no target answers the letter. Enter runs nothing else either, and any other
+  // key keeps the browser's answer, as ⌘C copies; the press of neither names a binding.
   misses: Schema.optional(Schema.Boolean),
   // The words of its row among the page's controls, which the menu lists for a finger
   // that no key reaches (panel/page-keys/touch-controls.ts), and the part of the menu it
@@ -182,7 +187,9 @@ export function checkedScope(scope: KeyScope): KeyScope {
     );
   for (const row of scope.rows) {
     if (!COMMAND_ID.test(row.command))
-      throw new Error(`leaf: ${where} names ${row.command}, which is not a command id`);
+      throw new Error(
+        `leaf: ${where} names ${row.command}, which is not a command id, such as panel.close`,
+      );
     if (commands.has(row.command))
       throw new Error(`leaf: ${where} declares ${row.command} twice`);
     commands.add(row.command);
@@ -193,7 +200,7 @@ export function checkedScope(scope: KeyScope): KeyScope {
         `leaf: ${row.command} takes misses in a scope that claims no key`,
       );
     for (const key of row.keys) {
-      const canonical = canonicalBinding(key);
+      const canonical = canonicalBinding(key, row.command);
       if (key !== canonical)
         throw new Error(
           `leaf: ${row.command} binds ${key}; write the canonical ${canonical}`,
@@ -285,9 +292,12 @@ export type KeyCommand = typeof KeyCommand.Type;
 export const KeyReading = Schema.Struct({
   // Each key that runs a command here, and the command.
   bindings: Schema.Array(KeyBinding),
+  // The keys of commands still waiting, which do nothing and the browser never answers.
+  waits: Schema.Array(Schema.String),
   // What `?` lists, innermost scope first.
   commands: Schema.Array(KeyCommand),
-  // What Escape and a close request do next, or null where they are the browser's.
+  // What a close request does next, or null where it is the browser's (including an
+  // Escape step marked `keyOnly`).
   closes: Schema.NullOr(KeyAddress),
   // What a key no binding runs asks for, where a scope claims every key (`KeyRow`).
   misses: Schema.NullOr(KeyAddress),
@@ -469,6 +479,7 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
   // The command each key runs, and each key a nearer scope keeps from outer ones.
   const runs = new Map<string, Offer>();
   const kept = new Set<string>();
+  const waits: string[] = [];
   // Each command a key of it reaches, innermost first, and whether the page offers it at
   // its own place (`side`).
   const offered: { offer: Offer; keys: readonly string[]; side: boolean }[] = [];
@@ -501,6 +512,7 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
       );
       for (const binding of reaches) {
         if (row.does === "runs") runs.set(binding, offer);
+        if (row.does === "pending") waits.push(binding);
         if (
           row.does === "runs" ||
           row.does === "pending" ||
@@ -542,6 +554,7 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
       ...[...runs].map(([binding, offer]) => bound(binding, offer)),
       ...(closes ? [bound("Escape", closes)] : []),
     ],
+    waits,
     // A command is listed where a key of it works, where the printed keys are off or it
     // has none, and only for the innermost scope that offers it. At the page's own place,
     // a scope about what the user is on lists before the page's untitled one, and a row the
@@ -573,7 +586,7 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
           },
         ];
       }),
-    closes: closes && addressOf(closes),
+    closes: closes && !closes.row.keyOnly ? addressOf(closes) : null,
     misses: misses && addressOf(misses),
     mode:
       held?.mode && exit

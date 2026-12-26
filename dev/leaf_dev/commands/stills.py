@@ -85,7 +85,6 @@ from PIL import Image
 from playwright.sync_api import Page, expect
 from selenium.webdriver.remote.webdriver import WebDriver
 
-from leaf.base.schema import DEFAULT_PACKAGE
 from leaf.source.render_probes import open_render_context, open_render_page
 from leaf.source.runtime_selection import read_runtime
 from leaf_dev import ROOT, gallery, geometry
@@ -106,6 +105,7 @@ from leaf_dev.browser import (
     tab_options,
 )
 from leaf_dev.example_data import named_source
+from leaf_dev.page_io import DEFAULT_PACKAGE
 from leaf_dev.states import STATES, State
 from leaf_dev.visits import Visit, said, visits
 

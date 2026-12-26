@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
+import { undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -86,10 +87,17 @@ for (const by of ["ask", "place"])
       );
       expect(sent?.["verb"]).toBe(by);
 
-      if (by !== "place") return;
-      await page.keyboard.press("Escape");
-      await page.locator("#t").click();
-      await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
+      // In the box the send emptied, ⌘Z takes the send back.
+      await undo(page);
+      await holds("Prune it", "Fell it");
+
+      // And from the page, in the tab as it stands after a reload.
+      await oak.click();
+      await sending(page, "the note again", () => page.keyboard.press("Enter"));
+      await holds("", "Fell it");
+      await page.reload();
+      await openPage(page, served.url);
+      await undo(page);
       await holds("Prune it", "Fell it");
     },
   );

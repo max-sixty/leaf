@@ -1,15 +1,12 @@
 """Render, shot, and browser-gate command tests."""
 
 import hashlib
-import json
 import os
 import re
 import subprocess
-from contextlib import nullcontext
 
 import pytest
-from conftest import LEAF_COMMAND
-from in_page import render_check, render_commands
+from in_page import render_commands
 from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -25,26 +22,26 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     consume_browser_errors,
+    evaluate_probe,
     holding,
     leaf_page,
     open_page,
     opened_tab,
-    primed,
     refuse,
+    rendered,
     resized,
     scroll_settled,
     select,
     stamp_page,
     told,
+    wait_until_ready,
 )
 
 from browser.threads import open_panel_thread
 from leaf.pages.render_check import browser as browser_model
 from leaf.pages.render_check import command as render_command_model
 from leaf.pages.validation.command import check_page
-from leaf.source import render_probes as render_probes_model
 from leaf_dev.browser import PANEL_THREAD, devtools
-from leaf_dev.in_page import route_modules
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -111,45 +108,6 @@ def restate(page_dir, page, source, attributes, *, wait=True):
     return updated
 
 
-def test_a_driver_that_never_starts_is_reported_rather_than_raised(serve, tmp_path):
-    """Driver startup failures become an unavailable render check, before a reader runs."""
-    serve(LONG_PAGE)
-    d = serve.page_dir
-    silent = tmp_path / "not-a-node"
-    silent.write_text("#!/bin/sh\nexit 1\n")
-    silent.chmod(0o755)
-    lacking = "node: error while loading shared libraries: libatomic.so.1"
-    unlinked = tmp_path / "node-without-its-library"
-    unlinked.write_text(f"#!/bin/sh\necho '{lacking}' >&2\nexit 127\n")
-    unlinked.chmod(0o755)
-    missing = tmp_path / "no-node-here"
-
-    def answered(result, reason):
-        assert result.returncode == 0, result.stdout + result.stderr
-        report = json.loads(result.stdout)
-        assert report["status"] == 0
-        assert report["browser"]["asked"] == ["page code", "render check"]
-        assert report["browser"]["ran"] == []
-        [said] = [f["text"] for f in report["findings"] if f["code"] == "no-browser"]
-        assert said.startswith("Playwright's driver did not start: ")
-        assert f"{reason}. The browser checks did not run" in said
-
-    def ran(node, *command):
-        return subprocess.run(
-            [*LEAF_COMMAND, *command],
-            capture_output=True,
-            text=True,
-            check=False,
-            env=os.environ | {"PLAYWRIGHT_NODEJS_PATH": str(node)},
-        )
-
-    ended = "Connection closed while reading from the driver"
-    answered(ran(silent, "page", "check", str(d), "--render"), ended)
-    answered(ran(unlinked, "page", "check", str(d), "--render"), lacking)
-    gone = f"[Errno 2] No such file or directory: '{missing}'"
-    answered(ran(missing, "page", "check", str(d), "--render"), gone)
-
-
 UNLINKED = {
     "description": "A widget whose module imports a name the imported module lacks.",
     "attributes": {
@@ -161,47 +119,20 @@ UNLINKED = {
     "content": "empty",
     "example": '<lf-unlinked id="example"></lf-unlinked>',
 }
-# The same module, imported only once a reader outside the page first asks how ready
-# it is (`render_check.readiness_asked`), so the page declares it cannot start after
-# the gate has seen the runtime start. The page routes the in-page modules before it
-# navigates (`primed(browser, route_modules)`).
-LATE_MODULE = f"""
-await {render_check.readiness_asked.on_load()};
-await import('./lf-unlinked-import.js');
-"""
 
 
-@pytest.mark.parametrize("declared", ["at-import", "once-read"])
-def test_a_render_check_names_the_import_a_package_module_fails_to_link(
-    browser, serve, monkeypatch, declared
-):
+def test_a_render_check_names_the_import_a_package_module_fails_to_link(serve):
     """A package widget's module that imports a name the imported module doesn't
     export fails to link, so its widget fails in its seat while the rest of the page
     starts. `page check --render` fails on one finding that names the widget and one that
     says where the import is. Both quote the browser's message naming the module and the
-    name, and are the same whichever of the gate's waits reads the page's declaration,
-    since either may."""
-    widgets = (
-        {"lf-unlinked.js": UNLINKED_MODULE}
-        if declared == "at-import"
-        else {
-            "lf-unlinked.js": LATE_MODULE,
-            "lf-unlinked-import.js": UNLINKED_MODULE,
-        }
-    )
+    name."""
     serve(
         leaf_page("Unlinked", '<lf-unlinked id="unlinked"></lf-unlinked>'),
         packages=(),
         layer_registry={"lf-unlinked": UNLINKED},
-        layer_widgets=widgets,
+        layer_widgets={"lf-unlinked.js": UNLINKED_MODULE},
     )
-    gate = primed(browser.unwatched, route_modules)
-    monkeypatch.setattr(
-        render_command_model,
-        "starting_browser",
-        lambda engine: nullcontext(lambda read: (read(gate), "the suite's browser")),
-    )
-    # Screens open a context of their own, which this browser doesn't lend.
     report, _ = check_page(serve.page_dir, render=True, screens=False)
     assert report["status"] == 1, report
     failures = [f["text"] for f in report["findings"] if f["severity"] == "error"]
@@ -251,9 +182,11 @@ def test_a_check_ends_its_browser_at_once_and_leaves_nothing_of_it(
 
     if fails:
         with pytest.raises(ValueError, match="the reading failed"):
-            render_command_model.run_in_browser(read)
+            with render_command_model.starting_browser() as run:
+                run(read)
     else:
-        assert render_command_model.run_in_browser(read)[0] == "read"
+        with render_command_model.starting_browser() as run:
+            assert run(read)[0] == "read"
     # Each helper goes once it finds its browser gone.
     wait_for(running, lambda left: not left, failure="a browser process stayed")
     assert list(socket_dir.iterdir()) == []
@@ -281,7 +214,7 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
     shot = page.locator("lf-shot")
 
     def assert_source_words():
-        render_probes_model.rendered(page)
+        rendered(page)
         reading = render_commands.source_words(shot)
         assert len(reading["visible"]) == 2
         assert reading["whole"] == " ".join(
@@ -536,7 +469,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
             # the runtime lands the arrival clear of the panel in the next frame.
             page.keyboard.press("Tab")
             expect(link).to_be_focused()
-            render_probes_model.rendered(page)
+            rendered(page)
             before = shot.bounding_box()
             box = link.bounding_box()
             page.keyboard.press("Enter")
@@ -575,7 +508,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     # New words leave the chosen view and the focused control where they were.
     view = shot.get_by_role("radio", name="Pair", exact=True)
     view.focus()
-    render_probes_model.rendered(page)
+    rendered(page)
     focused = view.element_handle()
     place = view.bounding_box()
     restate(serve.page_dir, page, source, {"alt": "the updated rail"})
@@ -885,7 +818,7 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
     peer, failing = sources["failed-focus"]
     route_of(peer).continue_()
     image_loaded(page, peer)
-    render_probes_model.rendered(page, facts=("updatesSettled",))
+    rendered(page, facts=("updatesSettled",))
     boxes = """shots => Object.fromEntries(shots.map(shot => [shot.id,
       [shot, ...shot.querySelectorAll('.lf-shotframe')].map(node => {
         const box = node.getBoundingClientRect();
@@ -920,7 +853,7 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
         if not route.request.url.endswith((peer, failing)):
             route.continue_()
     page.unroute("**/media/*.png")
-    render_probes_model.wait_until_ready(page)
+    wait_until_ready(page)
     expect(held_view).to_be_focused()
     expect(shots.locator(".lf-shotframe").first).to_be_visible()
     expect(page.locator("#held-focus .lf-shotframe img").first).to_have_js_property(
@@ -1146,7 +1079,7 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
     )
     holding(page, held, 1, "the new pair's after image")
     image_loaded(page, stale_src[0])
-    render_probes_model.rendered(page, facts=("updatesSettled",))
+    rendered(page, facts=("updatesSettled",))
     assert shown() == first
     # Replaced again, `after` first, so that no capture asks for the held image again.
     source = restate(
@@ -1155,11 +1088,11 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
         source,
         {"after": SHOT_SRC["after"], "before": SHOT_SRC["before"]},
     )
-    render_probes_model.rendered(page, facts=("updatesSettled",))
+    rendered(page, facts=("updatesSettled",))
     box = shot.bounding_box()
     held.pop().continue_()
     image_loaded(page, stale_src[1])
-    render_probes_model.rendered(page)
+    rendered(page)
     assert shown() == first
     assert shot.bounding_box() == box
 
@@ -1196,7 +1129,7 @@ def test_a_shot_skips_outline_analysis_until_outlines_are_toggled_on(browser, se
         "--lf-shot-pixels", re.compile(r"^url\(")
     )
     shot_a.get_by_role("radio", name="Pair", exact=True).click()
-    render_probes_model.rendered(page)
+    rendered(page)
     expect(shot_a.locator(".lf-shotdiff")).to_have_count(0)
     expect(shot_b.locator(".lf-shotdiff")).to_have_count(0)
     assert shot_a.locator(".lf-shotstage").get_attribute("aria-description") is None
@@ -1293,7 +1226,7 @@ def test_a_shot_opens_outlined_where_its_author_asks_until_the_reader_turns_it_o
     outlines.uncheck()
     expect(asked.locator(".lf-shotdiff")).to_have_count(0)
     page.reload()
-    render_probes_model.wait_until_ready(page)
+    wait_until_ready(page)
     expect(asked.locator(".lf-shotframe img").first).to_be_visible()
     expect(asked.locator(".lf-shotdiff")).to_have_count(0)
 
@@ -1952,7 +1885,7 @@ def test_the_gate_passes_collapsed_words_that_overlap_when_visible(browser, serv
     collapsed = page.locator("#collapsed")
     collapsed.evaluate("node => node.removeAttribute('hidden')")
     expect(collapsed.locator("p").first).to_be_visible()
-    visible = render_probes_model.evaluate_probe(page, "coveredWords")
+    visible = evaluate_probe(page, "coveredWords")
     assert any(
         {found["words"], found["covered"]}
         == {"First hidden line", "Second hidden line"}
@@ -1963,7 +1896,7 @@ def test_the_gate_passes_collapsed_words_that_overlap_when_visible(browser, serv
     collapsed.evaluate("node => node.setAttribute('hidden', 'until-found')")
     expect(collapsed.locator("p").first).to_be_hidden()
 
-    assert render_probes_model.evaluate_probe(page, "coveredWords") == []
+    assert evaluate_probe(page, "coveredWords") == []
 
 
 def test_the_gate_passes_words_set_close_or_drawn_as_generated_content(browser, serve):
@@ -2010,7 +1943,7 @@ def test_the_gate_passes_words_set_close_or_drawn_as_generated_content(browser, 
         )
     )
     page = open_page(browser, url)
-    found = render_probes_model.evaluate_probe(page, "coveredWords")
+    found = evaluate_probe(page, "coveredWords")
 
     assert (
         page.locator(".numeral").evaluate(
@@ -2076,10 +2009,8 @@ def test_the_gate_passes_a_page_that_carries_a_comment(browser, serve):
           document.body.append(float);
         }"""
     )
-    held = render_probes_model.evaluate_probe(page, "coveredWords")
-    reported = render_probes_model.evaluate_probe(
-        page, "coveredWords", {"holdFloating": False}
-    )
+    held = evaluate_probe(page, "coveredWords")
+    reported = evaluate_probe(page, "coveredWords", {"holdFloating": False})
     page.close()
     assert held == []
     assert any(

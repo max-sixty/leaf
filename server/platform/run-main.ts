@@ -31,6 +31,7 @@ export class SignalExit extends Context.Service<
       signals: ReadonlyArray<TerminationSignal>,
       code: number,
     ) => Effect.Effect<void>;
+    readonly receivedSignal: Effect.Effect<TerminationSignal | undefined>;
   }
 >()("leaf/server/platform/SignalExit") {}
 
@@ -39,6 +40,7 @@ export const runMain = <E, A>(
   options?: { readonly disableErrorReporting?: boolean | undefined },
 ): void => {
   const overrides = new Map<TerminationSignal, number>();
+  let receivedSignal: TerminationSignal | undefined = undefined;
 
   const signalExitLayer = Layer.succeed(
     SignalExit,
@@ -49,11 +51,11 @@ export const runMain = <E, A>(
             overrides.set(signal, code);
           }
         }),
+      receivedSignal: Effect.sync(() => receivedSignal),
     }),
   );
 
   const runner = Runtime.makeRunMain(({ fiber, teardown }) => {
-    let receivedSignal: TerminationSignal | undefined = undefined;
     const listeners = new Map<TerminationSignal, () => void>();
 
     const removeListeners = () => {

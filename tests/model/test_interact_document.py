@@ -3017,13 +3017,24 @@ DIFF_PATCH_CASES = json.loads(
     ids=lambda case: case["id"],
 )
 def test_the_manifest_reads_the_diff_patch_table(case):
-    """A patch lf-diff accepts has two readers in two languages: the widget parses a
-    patch text in the browser, and `patch_manifest.py` builds the file manifest from a
-    Git patch. Both read the paths of each `files` row of `diff_patch_cases.json`
-    alike; `test_render_anchors.py` reads it for the widget, which alone refuses the
+    """A patch lf-diff accepts has two readers: the widget parses a patch text in the
+    browser, and `patch_manifest.ts` builds the file manifest from a Git patch. Both
+    read the paths of each `files` row of `diff_patch_cases.json` alike;
+    `tests/journeys/test_render_anchors.py` reads it for the widget, which alone refuses the
     rest."""
     files = patch_manifest(case["patch"])["files"]
     assert [file["path"] for file in files] == case["files"]
+
+
+def test_the_manifest_keeps_a_line_that_holds_another_line_separator():
+    """Git ends a line at a line feed alone, so a carriage return or U+2028 inside a
+    changed line starts no header, whatever follows it."""
+    held = (
+        "-a\rdiff --git a/no b/no\r+++ b/no\u2028rename to no\u2029GIT binary patch\u2028\n"
+        "+b\n"
+    )
+    patch = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n" + held
+    assert patch_manifest(patch) == {"files": [{"path": "a.txt", "patch": patch}]}
 
 
 def test_data_set_reads_a_structured_value_from_a_file(page_dir, tmp_path):
@@ -4015,8 +4026,8 @@ def test_a_state_read_walks_an_unchanged_revision_once(page_dir, monkeypatch):
 
 
 def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
-    """What an act names is recorded as it is admitted, so history, a delivery, `leaf
-    page state` and the undo offer describe it in the words the user acted on, a long
+    """What an act names is recorded as it is admitted, so history, a delivery and
+    `leaf page state` describe it in the words the user acted on, a long
     option by an excerpt and what they typed whole, without the version they acted on:
     taking its files away changes none of them."""
     long = " ".join(f"reason{n}" for n in range(200))
@@ -4087,7 +4098,6 @@ def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
         browser = served["browser"]
         return {
             "history": browser["history"],
-            "undo": browser["views"]["2"]["undo"],
             "delivered": batch,
             "state": state["state"],
             "thread": thread["thread"],
@@ -4101,7 +4111,6 @@ def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
     assert delivered["names"] == {**words, "flag": "Flag first"}
     assert delivered["words"] == [own]
     answer = {"form": "answer", "chosen": ["Flag first", excerpt, own]}
-    assert before["undo"][0]["action"] == answer
     assert before["history"][0]["action"] == answer
     assert {
         e["verb"]: (e["says"], e.get("words"), e["detail"]) for e in before["state"]
@@ -4674,7 +4683,6 @@ def test_a_pick_of_an_option_the_user_added_reads_as_their_words(page_dir):
         "meaning": {
             **{key: field for key, field in meaning.items() if key != "answer"},
             "unit": own,
-            "creates": "lf-option",
             "state": {**picked["meaning"]["state"], "unit": "option", "record": None},
         },
     }
@@ -5037,7 +5045,7 @@ def test_native_git_file_operations_survive_capture_without_invented_hunks(
 
 
 def test_the_diff_script_runs_git_whatever_the_users_settings_print(tmp_path):
-    """Given `git diff`'s arguments, `patch_manifest.py` builds one manifest under each
+    """Given `git diff`'s arguments, `patch_manifest.ts` builds one manifest under each
     setting that changes what a piped `git diff` prints. It takes a comparison whose exit
     status reports differences, and passes on Git's own refusal."""
     repository = tmp_path / "configured"
@@ -5061,7 +5069,7 @@ def test_the_diff_script_runs_git_whatever_the_users_settings_print(tmp_path):
         key, _, value = (setting or "").partition("=")
         chosen = {"GIT_CONFIG_KEY_0": key, "GIT_CONFIG_VALUE_0": value}
         return subprocess.run(
-            [*LEAF_COMMAND, "package", "run", "diff", "patch_manifest.py", *args],
+            [*LEAF_COMMAND, "package", "run", "diff", "patch_manifest.ts", *args],
             cwd=repository,
             env={**os.environ, **({"GIT_CONFIG_COUNT": "1"} | chosen if key else {})},
             input=patch,
@@ -5102,10 +5110,45 @@ def test_the_diff_script_runs_git_whatever_the_users_settings_print(tmp_path):
         assert "diff --git" in unread.stderr, piped
 
 
+@pytest.mark.parametrize("git", ["absent", "lost-an-object"])
+def test_a_piped_patch_needs_no_preimage_git_cannot_give(tmp_path, git):
+    """With no `git` to ask, or with one that loses an object between its two answers, a
+    file goes without `before` and the others keep theirs."""
+    binaries = tmp_path / "bin"
+    binaries.mkdir()
+    bun = shutil.which("bun", path=f"{os.environ['PATH']}:{Path.home()}/.bun/bin")
+    (binaries / "bun").symlink_to(bun)
+    if git == "lost-an-object":
+        (binaries / "git").write_text(
+            "#!/bin/sh\n"
+            'case "$2" in\n'
+            "--batch-check) printf 'aaaaaaa blob 4\\nbbbbbbb blob 4\\n' ;;\n"
+            "--batch) printf 'aaaaaaa missing\\nbbbbbbb blob 4\\nold\\n\\n' ;;\n"
+            "esac\n"
+        )
+        (binaries / "git").chmod(0o755)
+    patch = "".join(
+        f"diff --git a/{name} b/{name}\nindex {oid}..ccccccc 100644\n"
+        f"--- a/{name}\n+++ b/{name}\n@@ -1 +1 @@\n-old\n+new\n"
+        for name, oid in (("lost.txt", "aaaaaaa"), ("kept.txt", "bbbbbbb"))
+    )
+    ran = subprocess.run(
+        [*LEAF_COMMAND, "package", "run", "diff", "patch_manifest.ts"],
+        cwd=tmp_path,
+        env={**os.environ, "HOME": str(tmp_path), "PATH": str(binaries)},
+        input=patch,
+        text=True,
+        capture_output=True,
+    )
+    assert ran.returncode == 0, ran.stderr
+    before = [file.get("before") for file in json.loads(ran.stdout)["files"]]
+    assert before == [None, None if git == "absent" else "old\n"]
+
+
 def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(
     page_dir, tmp_path
 ):
-    """When run in the repository that produced a patch, `patch_manifest.py` attaches
+    """When run in the repository that produced a patch, `patch_manifest.ts` attaches
     each modified, renamed-with-edits, or copied-with-edits textual file's preimage as
     `before`, and omits it for one-sided, metadata-only, binary, replacement, non-UTF-8,
     and oversized blobs, or when run outside the repo."""
@@ -5159,7 +5202,7 @@ def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(
 
     def run_manifest(cwd):
         proc = subprocess.run(
-            [*LEAF_COMMAND, "package", "run", "diff", "patch_manifest.py"],
+            [*LEAF_COMMAND, "package", "run", "diff", "patch_manifest.ts"],
             cwd=cwd,
             input=patch,
             text=True,

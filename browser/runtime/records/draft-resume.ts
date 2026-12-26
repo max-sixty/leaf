@@ -15,7 +15,7 @@ import { focusDestination } from "../dom/focus.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { agentHas, namedIn, type TypedWords } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { leavePageModes } from "../dom/page-modes.js";
+import type { PageModesService } from "../dom/page-modes.js";
 import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
@@ -133,8 +133,10 @@ function promoteSavedPageDraft(ctx: string, selection: Caret | null): boolean {
 // where the user stands (`travel: false`), as a press on its passage's margin marker
 // does (thread/destination.js).
 export function createWritingResume({
+  modes,
   arriveEditor,
 }: {
+  modes: PageModesService;
   arriveEditor: (
     resolve: () => EditorDestination | null | undefined,
     options: {
@@ -233,7 +235,7 @@ export function createWritingResume({
     // panel, is no fault of the revision shown.
     refuse(target);
   };
-  // The thread walk's way onto a draft it names by context (panel/navigation.js): its
+  // The thread walk's way onto a draft it names by context (panel/thread-walk.js): its
   // destination opens on its own record (its box on the page, or its row in Threads when
   // no box stands for it) and stands the user on its frame rather than in an editor
   // (`standsOnDraft`), so a walk key goes on walking and `c` or Enter acts on the draft.
@@ -279,7 +281,7 @@ export function createWritingResume({
         (row, _scope, binding) => {
           if (row.does !== "runs") return;
           sayRan(row, binding);
-          leavePageModes();
+          modes.leaveAll();
           void resume();
         },
       ),

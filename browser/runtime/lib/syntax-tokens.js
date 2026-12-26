@@ -154,7 +154,7 @@ export async function syntaxNow(lang        ) {
 // their theme colour without font style (browser/browser-support.md, "Font style in
 // syntax highlights"). A token whose colour is no `--lf-*` variable, or that has none,
 // returns null. Priority -1 ranks under comment, pending and search marks
-// (`comment-marks.js`, `select-mode.js`), and above background-only washes
+// (`comment-marks.js`, `page-search.js`), and above background-only washes
 // (`lf-mark-lit`, `lf-suggestion.js`) so WebKit keeps syntax ink on top of those washes.
 export function tokenHighlight(
   style                    ,

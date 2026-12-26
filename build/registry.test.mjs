@@ -3,13 +3,13 @@
  * Runtime modules read what they can from the kernel registry itself
  * (`runtime/state/kernel-facts.js`), but a stylesheet's selector, the inline prepaint, a
  * package's own module (`references/extending-leaf.md`), a render check's probe and
- * the markup Python writes can only spell a name out. Each test here holds those spellings to their other
+ * the markup the server writes can only spell a name out. Each test here holds those spellings to their other
  * side:
  *
  * - each `$marks` attribute is still spelled somewhere, and no source spells another
  *   `data-lf-` name formed from its fact's name, which is what a renamed attribute
  *   leaves behind;
- * - each `data-lf-` attribute Python writes into a page or reads off one is one the
+ * - each `data-lf-` attribute the server writes into a page or reads off one is one the
  *   browser spells too, so renaming it on either side alone fails here. A name two
  *   browser sources read, such as the served script's `data-lf-layer`, still passes
  *   while one of them keeps it: the check knows names, not which reader needs one;
@@ -29,10 +29,10 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-// The `data-lf-` names Python writes only for itself: the inlined annotation
+// The `data-lf-` names the server writes only for itself: the inlined annotation
 // sheet is named for the suite to find, and a static export's CSS reads what a script
 // would have shown it from the marks its drawing writes (`static-export.js`).
-const PYTHON_ONLY = new Set([
+const SERVER_ONLY = new Set([
   "data-lf-annotation-theme",
   "data-lf-defined",
   "data-lf-highlight",
@@ -49,7 +49,9 @@ const tracked = (...patterns) =>
   execFileSync("git", ["ls-files", ...patterns], { cwd: root, encoding: "utf8" })
     .split("\n")
     .filter((file) => file && !file.includes("/vendor/"));
-const python = tracked("src/*.py", "src/*.js");
+const server = tracked("server/*.ts", "server/*.js").filter(
+  (file) => !file.endsWith(".test.ts"),
+);
 const browser = tracked(
   "browser/*.css",
   "browser/*.js",
@@ -77,7 +79,7 @@ async function spelledNames(files) {
 
 test("hand-written sources spell each mark as `$marks` paints it", async () => {
   const { description: _, ...marks } = registry.$marks;
-  const spelled = await spelledNames([...python, ...browser]);
+  const spelled = await spelledNames([...server, ...browser]);
   for (const [key, { attribute }] of Object.entries(marks)) {
     assert.ok(
       spelled.has(attribute),
@@ -92,17 +94,17 @@ test("hand-written sources spell each mark as `$marks` paints it", async () => {
   }
 });
 
-test("the browser spells each `data-lf-` attribute Python spells", async () => {
+test("the browser spells each `data-lf-` attribute the server spells", async () => {
   const browserNames = await spelledNames(browser);
-  const unread = [...(await spelledNames(python))].filter(
-    ([name]) => !browserNames.has(name) && !PYTHON_ONLY.has(name),
+  const unread = [...(await spelledNames(server))].filter(
+    ([name]) => !browserNames.has(name) && !SERVER_ONLY.has(name),
   );
   assert.deepEqual(
     unread.map(([name, files]) => `${name} (${[...new Set(files)].join(", ")})`),
     [],
     "no browser source spells these",
   );
-  for (const name of PYTHON_ONLY)
+  for (const name of SERVER_ONLY)
     assert.ok(!browserNames.has(name), `the browser reads ${name}; drop it here`);
 });
 

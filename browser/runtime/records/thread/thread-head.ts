@@ -1,5 +1,6 @@
-/* A thread's resolution, held news and next unread reply. The card and floating
-   panel place these controls on their own head lines, from the thread actually shown. */
+/* A thread's resolution, held news, sibling-thread steps and next unread reply. The card
+   and floating panel place these controls on their own head lines, from the thread
+   actually shown. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { ariaKeys, spell } from "../../dom/keyboard/bindings.js";
 import { KeyScopeAddress } from "../../dom/keyboard/key-reading.js";
@@ -77,7 +78,7 @@ export const Resolution = Html.component({
           .attr("data-lf-disc", "")
           .attr("data-lf-tone", reopen ? "positive" : "ink")
           // The command its press runs, so Go-to's chip on it wears that command's key
-          // (go-to-sequence.ts, `namedKey`) and a click says it ran (keyboard.ts).
+          // (go-to-targets.ts, `namedKey`) and a click says it ran (keyboard.ts).
           .attr("data-lf-command", command)
           .attr("aria-keyshortcuts", ariaKeys([...PRESS, ...keys]))
           .on("click", ResolutionEvents.Pressed()),
@@ -102,3 +103,46 @@ export const nextUnreadView = <M>(
           .on("click", pressed)
           .children(iconSvg(h, "down", "lf-action-icon"), "Next unread"),
       );
+
+// Previous, the thread's place (`1/2`) and Next when two or more threads share one
+// margin entry. Stable keys keep the step buttons' DOM nodes across steps.
+export const threadNavView = <M>(
+  h: Html.H<M>,
+  place: { readonly index: number; readonly count: number } | null | undefined,
+  step: (delta: -1 | 1) => M,
+) =>
+  place && place.count >= 2
+    ? h.span
+        .key("nav")
+        .class("lf-margin-preview-nav")
+        .children(
+          actionPress(
+            h,
+            "symbol",
+            "lf-margin-preview-step",
+            "Previous thread",
+            { action: "previous", key: "previous" },
+            (press) =>
+              press
+                .attr("data-lf-carry", "previous")
+                .attr("disabled", place.index === 0 ? "" : undefined)
+                .on("click", step(-1)),
+          ),
+          h.span
+            .key("position")
+            .class("lf-margin-preview-position")
+            .children(`${place.index + 1}/${place.count}`),
+          actionPress(
+            h,
+            "symbol",
+            "lf-margin-preview-step",
+            "Next thread",
+            { action: "next", key: "next" },
+            (press) =>
+              press
+                .attr("data-lf-carry", "next")
+                .attr("disabled", place.index === place.count - 1 ? "" : undefined)
+                .on("click", step(1)),
+          ),
+        )
+    : null;

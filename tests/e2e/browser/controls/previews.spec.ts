@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import type { Locator, Page } from "playwright/test";
 import type * as ControlsPreviews from "../../../in_page/controls_previews.ts";
+import type * as Focus from "../../../in_page/focus.ts";
 import { openPanelThread, openQuestions, PANEL_THREAD } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -20,13 +21,16 @@ import {
   told,
 } from "../../harness/waits.ts";
 
+import { CHIPS } from "../navigation/helpers.ts";
+
 const controlsPreviews = inPage<typeof ControlsPreviews>(
   "tests/in_page/controls_previews.js",
 );
 
+const focus = inPage<typeof Focus>("tests/in_page/focus.js");
+
 const NAME = `${PREVIEW} .lf-preview-word`;
 const CARD = ".lf-margin-preview:not([hidden])";
-const CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]";
 
 const PASSAGE =
   "Nothing is lost, and the edits stay queued, but the user sees a spinner until " +
@@ -668,7 +672,7 @@ test("Go-to hints reach page and message times while activity rows show time on 
   const target = page.locator("#feed .lf-activity-target").first();
   await expect(target).toBeVisible();
   await page.mouse.move(2, 2);
-  await page.locator("body").focus();
+  await focus.call("releaseFocus", page);
 
   await page.keyboard.press("g");
   const ages = page.locator(`${CHIPS}[data-lf-go-to-kind="Time"]`);
@@ -684,7 +688,7 @@ test("Go-to hints reach page and message times while activity rows show time on 
   const messageTime = page.locator(`${PANEL_THREAD} .lf-msg-meta > time`).first();
   await expect(messageTime).toBeVisible();
   await page.mouse.move(2, 2);
-  await page.locator("body").focus();
+  await focus.call("releaseFocus", page);
   await page.keyboard.press("g");
   await expect(ages).toHaveCount(2);
   const nearCode = await messageTime.evaluate((time) => {

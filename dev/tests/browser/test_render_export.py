@@ -115,8 +115,8 @@ def test_every_tab_follows_a_runtime_edit(browser, watched_preview):
             page = browser.new_page()
             documents = requested_documents(page)
 
-            # Every load fails until the replacement, the one document recovery asks
-            # the same server for included, so the tab waits on the server.
+            # The server is unreachable until the replacement, so the tab stays on its
+            # first load and polls for the replacement server.
             def interrupt_resource(route):
                 if replaced:
                     route.continue_()
@@ -124,6 +124,8 @@ def test_every_tab_follows_a_runtime_edit(browser, watched_preview):
                     route.abort()
 
             page.route("**/" + resource, interrupt_resource)
+            if resource != "registry.json":
+                page.route("**/registry.json", interrupt_resource)
             restarts.enter_context(restarting(page))
             page.goto(url, wait_until="load")
             status = page.get_by_text(
@@ -133,11 +135,11 @@ def test_every_tab_follows_a_runtime_edit(browser, watched_preview):
             pages[resource] = (page, status, documents, len(documents))
         # A changed layer replaces the server. An invalid input is now refused
         # before that replacement, so change a valid theme to test recovery.
-        replaced.append(True)
         edit_sheet(runtime / "packages" / "reading" / "theme.css")
         expect(open_tab.locator("html")).to_have_css(
             "--runtime-edit", "1", timeout=HANDOVER_DEADLINE_MS
         )
+        replaced.append(True)
         for page, status, _, _ in pages.values():
             expect(page.locator("body")).to_have_attribute(
                 "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS

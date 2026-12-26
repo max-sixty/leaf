@@ -29,13 +29,11 @@ import subprocess
 import time
 from pathlib import Path
 
-from leaf.pages.render_check import browser as browser_model
-from leaf.pages.render_check import command as render_command_model
-from leaf.serving.media import media_name
 from leaf_dev.arms import arm_python, environment, instruction_context, run_leaf
 from leaf_dev.browser import shell_executable
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, stage_task_files
 from leaf_dev.eval_pages import Run, capture_phase, is_leaf
+from leaf_dev.page_io import BROWSER_EXECUTABLE_VAR, RENDER_VIEWPORT_VAR, media_name
 from leaf_dev.sandbox import child_home, child_state, sandboxed_browser, scratch
 from leaf_dev.sessions import run_agent
 from leaf_dev.traces import (
@@ -225,8 +223,8 @@ def execute(
                 env={
                     "PATH": environment(payload=payload if leaf else None)["PATH"],
                     "XDG_STATE_HOME": str(state),
-                    browser_model.VARIABLE: browser,
-                    render_command_model.PIN_VARIABLE: "",
+                    BROWSER_EXECUTABLE_VAR: browser,
+                    RENDER_VIEWPORT_VAR: "",
                 },
                 harness=harness,
             )

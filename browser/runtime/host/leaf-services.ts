@@ -14,20 +14,21 @@ import { Command, type Context, Effect, Layer, Schema } from "/vendor/effect-ui.
 import { CommandDispatch, PageNavigation } from "./app-services.js";
 import { ThreadActions } from "../records/thread/actions.js";
 import { documentContextFor } from "../base/document-context.js";
-import { readFile, saveFile } from "./file-api.js";
-import { fetchConnection } from "./http-api.js";
-import { generate } from "./llm-api.js";
+import { fileRequestError } from "./file-api.js";
 import { Notifications } from "../transport/notifications.js";
+import { RequestError, ServerClient } from "../transport/server-client.js";
 import { keyLocation } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { sendDraft } from "../records/draft-delivery.js";
-import { loadDraft, widgetDraft } from "../records/drafts.js";
+import { actionAttempt, loadDraft, widgetDraft } from "../records/drafts.js";
 import { unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
-import { offlineInteractive } from "../state/context.js";
+import { offlineInteractive, serverReachable } from "../state/context.js";
 import { registry } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
+import type { Wrote } from "../records/pending/dispatch.js";
+import type { ServedFileSnapshot } from "../../types/contract.js";
 import { exceptionError } from "../lib/exception.js";
 
 /** What became of a recorded gesture. */
@@ -48,8 +49,9 @@ const BoundFile = Schema.Struct({
  *  Leaf sends it as that generation while the draft still holds it, and otherwise
  *  sends nothing, so words written since stay unsent. The box reads empty while it is
  *  on its way, a refusal gives the words back, the log taking it settles the draft in
- *  every tab, and taking the action back gives back the words its verb declares. An
- *  action without an attempt gives back those it leaves out of the user's answer. */
+ *  every tab, and taking the action back gives back the words its verb declares, or
+ *  where it declares none, the draft's, in the tab that sent them. An action without an
+ *  attempt gives back those it leaves out of the user's answer. */
 export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAction", {
   args: {
     verb: Schema.String,
@@ -219,8 +221,6 @@ export type LeafServices =
 type ThreadActionsShape = Context.Service.Shape<typeof ThreadActions>;
 type DispatchShape = Context.Service.Shape<typeof CommandDispatch>;
 type Anchor = NonNullable<Parameters<ThreadActionsShape["startThread"]>[0]["anchor"]>;
-/** The JSON Schema a generation's response matches. */
-type GenerationSchema = Parameters<typeof generate>[0]["schema"];
 
 /** Send what `sent` sends, and wait for what became of it: Leaf's answer is a promise
  *  of the admitted event, or of null where the server refused it, and none where Leaf
@@ -231,10 +231,6 @@ const delivered = (sent: () => Promise<unknown> | null | undefined) =>
     if (!answer) return "unrecorded" as const;
     return (await answer) ? ("admitted" as const) : ("refused" as const);
   });
-
-/** What `asked` answers, or why it gave no answer. */
-const requested = <A>(asked: () => Promise<A>) =>
-  Effect.tryPromise({ try: asked, catch: exceptionError });
 
 /** Open a thread, at its reply box or one of its messages where asked, for a widget or
  *  for the chrome (annotations/comment-notes.js). */
@@ -248,6 +244,105 @@ export const openThreadLayer = OpenThread.toLayer(
           message !== undefined ? { message } : { part: part ?? "thread" },
         );
       });
+  }),
+);
+
+/** Why a host request could not be made or found no bound file. */
+class HostRequestError extends Schema.TaggedError<
+  HostRequestError,
+  { readonly brand: unique symbol }
+>()("HostRequestError", { message: Schema.String }) {}
+
+const postJson = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+const hostRequestLayers = Layer.unwrap(
+  Effect.map(ServerClient, (client) => {
+    const liveRequest = <T>(
+      path: string,
+      init: RequestInit,
+      what: string,
+      offlineMessage: string,
+      onError: (error: unknown) => Error = exceptionError,
+    ): Effect.Effect<T, Error> =>
+      Effect.suspend(() =>
+        serverReachable()
+          ? client
+              .requestJsonEffect<T>(client.pageUrl(path), init, what)
+              .pipe(Effect.mapError(onError))
+          : Effect.fail(new HostRequestError({ message: offlineMessage })),
+      );
+    const fileRequest = <T>(binding: string, options?: RequestInit) =>
+      liveRequest<T>(
+        `api/files/${encodeURIComponent(binding)}`,
+        { cache: "no-store", ...options },
+        "file",
+        "File editing is available in live pages.",
+        fileRequestError,
+      );
+    return Layer.mergeAll(
+      // One generation against the host's model, independent of page state and data. The
+      // server owns credentials and request validation; a failed request is never retried
+      // here, since it may already have incurred a charge.
+      Generate.toLayer(({ input, instructions, schema }) =>
+        liveRequest<typeof Generate.success.Type>(
+          "api/llm",
+          postJson({
+            input,
+            ...(instructions !== undefined && { instructions }),
+            schema,
+          }),
+          "LLM generation",
+          "LLM generation is available in live pages.",
+        ),
+      ),
+      // A page names an explicit host grant; credentials and HTTP policy stay there.
+      // Fetching neither changes page state nor retries a failed request.
+      FetchFromConnection.toLayer(({ connection, path }) =>
+        liveRequest<typeof FetchFromConnection.success.Type>(
+          `api/connections/${encodeURIComponent(connection)}`,
+          postJson({ path }),
+          "HTTP connection",
+          "HTTP connections are available in live pages.",
+        ),
+      ),
+      // The server answers a binding the page lacks as no file, keeping the console clean
+      // for a designed state; the editor still shows it as unavailable.
+      ReadFile.toLayer(({ binding }) =>
+        fileRequest<ServedFileSnapshot | null>(binding).pipe(
+          Effect.filterOrFail(
+            (file): file is ServedFileSnapshot => file !== null,
+            () =>
+              new HostRequestError({
+                message: `No file is bound as '${binding}'. Run \`leaf file bind\` to choose one.`,
+              }),
+          ),
+        ),
+      ),
+      // Resolves the saved file, or a refusal in the server's own words, which wrote
+      // nothing, with the newer file where the file had moved on from `revision`. It fails
+      // where the page can't write, and where no such answer came, when the save may have
+      // reached the file. A server fault (5xx) is no such answer: the server may have
+      // written the file and then failed, as a host that keeps the page elsewhere does when
+      // its store refuses the commit.
+      SaveFile.toLayer(({ binding, revision, text }) =>
+        fileRequest<ServedFileSnapshot>(binding, postJson({ revision, text })).pipe(
+          // `fileRequestError` passes on a `RequestError` only where the server said why.
+          Effect.catchIf(
+            (error): error is RequestError =>
+              error instanceof RequestError && error.status < 500,
+            (error) =>
+              Effect.succeed({
+                refused: error.message,
+                current: error.current ?? null,
+              }),
+          ),
+        ),
+      ),
+    );
   }),
 );
 
@@ -279,22 +374,7 @@ const sharedServicesLayer = Layer.mergeAll(
     }),
   ),
   openThreadLayer,
-  Generate.toLayer(({ input, instructions, schema }) =>
-    requested(() =>
-      generate({
-        input,
-        ...(instructions !== undefined && { instructions }),
-        schema: schema as GenerationSchema,
-      }),
-    ),
-  ),
-  FetchFromConnection.toLayer(({ connection, path }) =>
-    requested(() => fetchConnection(connection, path)),
-  ),
-  ReadFile.toLayer(({ binding }) => requested(() => readFile(binding))),
-  SaveFile.toLayer(({ binding, revision, text }) =>
-    requested(() => saveFile(binding, { revision, text })),
-  ),
+  hostRequestLayers,
 );
 
 /** Build a `Layer` providing Leaf's services for the widget `identity` names, and the
@@ -306,7 +386,7 @@ export const leafServicesLayer = (
 ): Layer.Layer<
   LeafServices | PressMark,
   never,
-  Notifications | ThreadActions | CommandDispatch | PageNavigation
+  Notifications | ThreadActions | CommandDispatch | PageNavigation | ServerClient
 > =>
   Layer.mergeAll(
     sharedServicesLayer,
@@ -383,17 +463,17 @@ export const leafServicesLayer = (
       Effect.gen(function* () {
         const commandDispatch = yield* CommandDispatch;
         return (action) => {
-          const dispatch = () => {
+          const dispatch = (sent?: { attempt: string | undefined; wrote: Wrote }) => {
             if (!identity.id) return null;
             return commandDispatch.recordWidgetAction(
               identity,
-              stripUndefined(action) as Parameters<
+              stripUndefined({ ...action, ...sent }) as Parameters<
                 DispatchShape["recordWidgetAction"]
               >[1],
             );
           };
           const { attempt } = action;
-          if (attempt === undefined) return delivered(dispatch);
+          if (attempt === undefined) return delivered(() => dispatch());
           // The send claims the generation only while the draft still holds it; after a
           // refusal, the words it gives back are that generation again.
           return Effect.promise(async () => {
@@ -402,14 +482,23 @@ export const leafServicesLayer = (
             // Words that begin a new unit, as a launch's do, were written before it had a
             // name, so they stand in the verb's own draft.
             const own = widgetDraft(identity.id, action.verb);
-            const holding = (draft: string) => loadDraft(draft)?.attempt === attempt;
+            const holding = (draft: string, generation = attempt) =>
+              loadDraft(draft)?.attempt === generation;
             const ctx = holding(own)
               ? own
               : widgetDraft(identity.id, action.verb, unitOf(verb, action.detail));
-            const holds = () => holding(ctx);
+            const sent = holding(ctx) ? actionAttempt(ctx) : attempt;
+            const holds = () => holding(ctx, sent);
+            const send = () => {
+              const { text = "", payload } = loadDraft(ctx) ?? {};
+              // As JSON, which the tab keeps it as (`state/storage.js`).
+              const kept = payload && (JSON.parse(JSON.stringify(payload)) as object);
+              const wrote = { ctx, text, ...(kept && { payload: kept }) };
+              return dispatch({ attempt: sent, wrote });
+            };
             // Words beside a record are composed apart from the next ones, as a
             // message's are (draft-delivery.js, `sendDraft`).
-            if (await sendDraft(ctx, holds, dispatch, Boolean(verb?.words)))
+            if (await sendDraft(ctx, holds, send, Boolean(verb?.words)))
               return "admitted" as const;
             return holds() ? ("refused" as const) : ("unrecorded" as const);
           });
@@ -467,7 +556,11 @@ export const leafServices =
           Layer.provide(
             Layer.succeedContext(
               documentContextFor<
-                Notifications | ThreadActions | CommandDispatch | PageNavigation
+                | Notifications
+                | ThreadActions
+                | CommandDispatch
+                | PageNavigation
+                | ServerClient
               >(element.ownerDocument),
             ),
           ),

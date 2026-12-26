@@ -18,20 +18,22 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from leaf.agents.delivery import opened_input_ids
-from leaf.base.event_reader import read_events
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.sessions import turn_open
-from leaf.base.state import record_name
-from leaf.log.observation_log import read_observations
-from leaf.log.thread_context import thread_names
 from leaf.records.transaction import requires_agent_attention
 from leaf.source.anchor_capture import capture_anchor
-from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT
 from leaf_dev.arms import arm_python, environment, run_leaf
 from leaf_dev.eval_cases import definition
 from leaf_dev.leaf_assets import pinned_assets
+from leaf_dev.page_io import (
+    CLAUDE_CODE,
+    kinds_declaring,
+    read_events,
+    read_observations,
+    record_name,
+    thread_names,
+)
 from leaf_dev.sandbox import child_home, child_state, scratch
 from leaf_dev.serving import PageClient, pages, read_page_state
 from leaf_dev.sessions import TURN_LIMIT, LiveChild, LiveSession
@@ -80,7 +82,7 @@ class Run:
     case: str
     payload: Path
     dir: Path
-    harness: str = ClaudeCodeHarness.name
+    harness: str = CLAUDE_CODE
 
     @property
     def state(self) -> Path:
@@ -883,7 +885,7 @@ def execute_scenario(
     payload: Path,
     work: Path,
     *,
-    harness: str = ClaudeCodeHarness.name,
+    harness: str = CLAUDE_CODE,
     condition: str = "leaf",
 ) -> dict:
     """One Promptfoo provider call owns all phases, live rounds, and evidence.

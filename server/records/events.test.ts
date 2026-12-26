@@ -6,6 +6,7 @@ import {
   initialTailState,
   LogGoneError,
   parseEvents,
+  readEvents,
   readTail,
 } from "./events";
 
@@ -61,11 +62,11 @@ describe("records/events", () => {
     assert.isFalse("context" in parsed[0]!);
     assert.strictEqual(parsed[0]!.seq, 1);
     assert.strictEqual(parsed[0]!.text, "hello \u2028 world");
-    assert.deepStrictEqual(parsed[0]!.extra_field, { nested: [1, 2] });
+    assert.deepStrictEqual(Reflect.get(parsed[0]!, "extra_field"), { nested: [1, 2] });
     // Torn/array lines at seq 2..4 are skipped, preserving seq 5 for the fifth physical line.
     assert.strictEqual(parsed[1]!.seq, 5);
     assert.strictEqual(parsed[1]!.kind, "future-kernel-kind");
-    assert.deepStrictEqual(parsed[1]!.payload, { version: 99 });
+    assert.deepStrictEqual(Reflect.get(parsed[1]!, "payload"), { version: 99 });
   });
 
   it("advances Tail incrementally, defers partial lines, skips --after, and detects replacement or truncation", () => {
@@ -202,6 +203,48 @@ describe("records/events", () => {
         assert.isTrue(PlatformError.isPlatformError(permErr));
         if (PlatformError.isPlatformError(permErr)) {
           assert.strictEqual(permErr.reason._tag, "PermissionDenied");
+        }
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "serializes concurrent readEvents calls per path without duplicating appended events",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-read-events-race-",
+        });
+        const logPath = pathService.join(dir, "events.jsonl");
+
+        yield* fs.writeFileString(
+          logPath,
+          '{"id":"e1","kind":"comment","text":"one"}\n',
+        );
+        const initial = yield* readEvents(dir);
+        assert.deepStrictEqual(
+          initial.map((e) => e.id),
+          ["e1"],
+        );
+
+        for (let step = 2; step <= 6; step += 1) {
+          yield* fs.writeFileString(
+            logPath,
+            `${JSON.stringify({ id: `e${step}`, kind: "comment", text: `n${step}` })}\n`,
+            { flag: "a" },
+          );
+          const expectedIds = Array.from({ length: step }, (_, i) => `e${i + 1}`);
+          const concurrent = yield* Effect.all(
+            Array.from({ length: 8 }, () => readEvents(dir)),
+            { concurrency: "unbounded" },
+          );
+          for (const batch of concurrent) {
+            assert.deepStrictEqual(
+              batch.map((e) => e.id),
+              expectedIds,
+            );
+          }
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

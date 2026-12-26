@@ -1060,7 +1060,7 @@ export function newStop()                           {
 // `color-mix` resolves into a different space than a plain token does, so the ring's
 // `rgb(...)` and the shadow's `color(srgb ...)` are the same colour written two ways and
 // each needs the browser to say so.
-export function seenStop()                                              {
+export function seenStop()                                                         {
   const e = deepFocus();
   if (!e) return null;
   const { ringInk, mixed } = ringSwatch();
@@ -1079,7 +1079,7 @@ export function seenStop()                                              {
   // from an authored contour is that the layer's focus rules draw the token.
   // Which rule drew a box's ring is the protocol's answer (`seen_stop`), so the boxes that
   // need it are left for it and returned beside what to say if none of them does.
-  const carriers                      = [];
+  const carriers                                = [];
   const overlaid = (el         ) => {
     const cs = getComputedStyle(el, "::after");
     if (cs.content !== "none" && ringed(cs)) carriers.push([el, "after"]);
@@ -1109,10 +1109,14 @@ export function seenStop()                                              {
       ringed(getComputedStyle(box))
     )
       carriers.push([box, null]);
-  // Tabs draw focus on their label inside the larger hit target.
+  // Tabs draw focus on their label inside the larger hit target, and a drawing's part on
+  // the contour of a shape in it.
   for (const child of e.querySelectorAll("*"))
     if (child.checkVisibility({ visibilityProperty: true, opacityProperty: true })) {
-      if (ringed(getComputedStyle(child))) carriers.push([child, null]);
+      const style = getComputedStyle(child);
+      if (ringed(style)) carriers.push([child, null]);
+      else if (child instanceof SVGGeometryElement && style.stroke === ringInk)
+        carriers.push([child, null, "stroke"]);
       overlaid(child);
     }
   for (let el = renderedParent(e); el; el = renderedParent(el)) {
@@ -1135,5 +1139,8 @@ export function seenStop()                                              {
     cs.boxShadow +
     "]";
   stash(carriers.map(([el]) => el));
-  return { lost, carriers: carriers.map(([, pseudo]) => pseudo) };
+  return {
+    lost,
+    carriers: carriers.map(([, pseudo, carrier = "outline"]) => [pseudo, carrier]),
+  };
 }

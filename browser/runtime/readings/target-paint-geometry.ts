@@ -545,7 +545,7 @@ export const standMount = (
 export const drawStands = <Msg, R = never>(
   h: Html.H<Msg>,
   homes: readonly PaintHome[],
-  box: (key: string) => View.Child<Msg, R> | null,
+  box: (key: string) => View.Content<Msg, R> | null,
   Stand: ReturnType<typeof paintHomes>["Stand"],
 ) =>
   homes.map((home) => {

@@ -325,10 +325,15 @@ const ChartSurface = Mount.makeStream(
         );
         node.addEventListener("pointerleave", leave, { signal });
         node.addEventListener("pointerdown", () => void (pressed = true), { signal });
+        const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
+        const followZoom = () => node.toggleAttribute("data-lf-zoomed", zoomed());
+        window.visualViewport?.addEventListener("resize", followZoom, { signal });
+        followZoom();
         const touched = (event              ) => {
           if (event.pointerType !== "touch" || !drawing) return;
           const on =
-            (event.type === "pointermove" || event.type === "pointerup") &&
+            (event.type === "pointerup" ||
+              (event.type === "pointermove" && !zoomed())) &&
             event.target instanceof Node &&
             drawing.nodes.svg.contains(event.target);
           select(on ? drawing.hit(event.clientX, event.clientY) : null, "kept");

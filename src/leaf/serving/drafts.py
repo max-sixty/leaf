@@ -8,18 +8,17 @@ tells them of the log (the `drafts` of `news.py`'s events, then `/api/drafts`). 
 are neither events nor state: nothing here enters the log, a reading of the page or
 what the agent reads, because sending is when the user says them.
 
-A record is a generation with the attempt an edit minted, its text, and any payload.
-A held reply carries its own attempt (`heldAttempt`). A send carries the draft's
-attempt into the log. Each write names the
-generations it may replace (`expect`), and the store takes it only over one of those or
-over none: a tab whose words another tab or device has since replaced hears the current
-record back rather than overwriting it, and writes over it a generation holding its
-words and the tab's (`browser/runtime/records/drafts.js`, `adopt`). A write names more than one
-where it can't know which the store holds, as a page going away does after leaving
-cancelled an earlier write of its own that the store may already have taken. A send or
-a Cancel settles a generation, which removes it (`{attempt, settled}` names the one to
-remove), so the store holds only what the user is writing; words a tab types over a
-generation settled elsewhere start the draft again, since they are the user's newer
+A record is a generation with the attempt an edit minted, its text, and any payload. A
+held reply carries its own attempt (`heldAttempt`). A send carries the draft's attempt
+into the log. Each write names the generations it may replace (`expect`), and the store
+takes it only over one of those or over none: a tab whose words another tab or device
+has since replaced hears the current record back rather than overwriting it, and writes
+over it a generation holding its words and the tab's
+(`browser/runtime/records/drafts.js`, `adopt`). A write names more than one where it
+can't know which the store holds, as after a write of its own whose answer was lost. A
+send or a Cancel settles a generation, which removes it (`{attempt, settled}` names the
+one to remove), so the store holds only what the user is writing; words a tab types over
+a generation settled elsewhere start the draft again, since they are the user's newer
 words.
 
 The store remembers the generations it put away without a send for its lifetime.
@@ -138,6 +137,7 @@ _WRITE = {
     "properties": {
         "context": {"type": "string", "minLength": 1},
         "expect": {"type": "array", "items": _ATTEMPT},
+        "unanswered": {"type": "array", "items": _ATTEMPT},
         "record": {
             "anyOf": [
                 {**_ACTIVE, "additionalProperties": False},
@@ -239,7 +239,8 @@ def write_draft(page_dir: Path, payload: dict) -> dict:
     ValueError for a write of the wrong shape."""
     if error := schema_error(_WRITE, payload):
         raise ValueError(f"invalid draft: {error}")
-    context, expect, record = payload["context"], payload["expect"], payload["record"]
+    context, record = payload["context"], payload["record"]
+    expect = [*payload["expect"], *payload.get("unanswered", [])]
     attempt = record["attempt"]
     admitted = bool(admitted_attempts(page_dir, [attempt]))
     if admitted and not record.get("settled"):

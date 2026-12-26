@@ -158,7 +158,7 @@
         "../runtime/*"
       ],
       "/probes/*": [
-        "../../src/leaf/source/render-probes/*"
+        "../../server/render/render-probes/*"
       ]
     }
   }

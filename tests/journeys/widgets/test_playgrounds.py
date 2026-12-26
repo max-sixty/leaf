@@ -4,12 +4,8 @@ import io
 import json
 
 import pytest
-from browser.widgets.test_playgrounds import (
-    FILTERS_PAGE,
-    _field_values,
-    playground_values,
-)
 from interact_support import wait_for
+from leaf_support import read_events
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
 from render_harness import (
@@ -32,14 +28,56 @@ from render_harness import (
     tab_onto,
     told,
     undo,
+    wait_until_ready,
 )
 
 from browser.widgets import PLAYGROUND_PAGE
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import wait_until_ready
+from journeys import _field_values
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+FILTERS_PAGE = leaf_page(
+    "query configuration",
+    """
+<lf-group id="query-ask" label="Choose the alert query"><h1 id="query-ask-h">Choose the alert query</h1>
+<lf-playground id="query-config" controls="top">
+  <form>
+  <button id="preset-checkout-stream" commandfor="query-config" command="--set" value="stream=checkout">Checkout stream</button>
+
+  <fieldset id="stream"><legend>Event stream</legend><label id="stream-checkout"><input type="radio" name="stream" value="checkout" checked /> Checkout</label><label id="stream-billing"><input type="radio" name="stream" value="billing" /> Billing</label></fieldset>
+  <input type="hidden" name="filters" value='{"region":"eu-west-1"}' />
+  <div id="query-editor"><label for="region-filter">Region filter</label><input id="region-filter" type="text" form=""></div>
+  <button type="reset">Reset</button><button>Use these settings</button></form>
+  <p>Preview</p>
+  <output name="summary"><span id="task"></span></output>
+</lf-playground></lf-group>
+<script type="module">
+  const form = document.querySelector("#query-config form");
+  const editor = document.getElementById("region-filter");
+  const say = (node, words) => {
+    if (node.textContent !== words) node.textContent = words;
+  };
+  function draw() {
+    const { region } = JSON.parse(form.elements.filters.value);
+    if (editor.value !== region) editor.value = region;
+    say(
+      document.getElementById("task"),
+      `Implement ${form.elements.stream.value} alerts for region ${region}.`,
+    );
+  }
+  editor.addEventListener("input", () => {
+    const { filters } = form.elements;
+    filters.value = JSON.stringify({ region: editor.value });
+    filters.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  // The editor's own event bubbles through the form ahead of the field's.
+  form.addEventListener("input", ({ target }) => target !== editor && draw());
+  draw();
+</script>
+""",
+)
 
 
 def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
@@ -56,7 +94,7 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
     def titles():
         return [
             event["detail"]["values"]["title"]
-            for event in events_model.read_events(serve.page_dir)
+            for event in read_events(serve.page_dir)
             if event.get("verb") == "tune"
         ]
 
@@ -82,13 +120,13 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
         failure="the edit made while the page started was never recorded",
     )
 
-    values = {**playground_values(page), "radius": 40}
+    values = {**_field_values(page.locator("#card-playground")), "radius": 40}
     response = post_event(
         page,
         url.rsplit("/versions/", 1)[0] + "/api/event",
         data={
             "kind": "action",
-            "revision": events_model.read_events(serve.page_dir)[-1]["revision"],
+            "revision": read_events(serve.page_dir)[-1]["revision"],
             "widget": "card-playground",
             "verb": "tune",
             "detail": {"values": values},
@@ -137,7 +175,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
     submit = playground.locator("[data-lf-playground-submit]")
     field = page.get_by_role("textbox", name="Region filter")
     field.fill("us-east-1")
-    expect(playground.locator("lf-playground-output")).to_have_text(
+    expect(playground.locator("output[name=summary]")).to_have_text(
         "Implement checkout alerts for region us-east-1."
     )
     field.press("ArrowLeft")
@@ -158,7 +196,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
         "filters": {"region": "eu-north-1"},
     }
 
-    playground.get_by_role("button", name="Undo preset").click()
+    playground.get_by_role("button", name="Undo", exact=True).click()
     expect(billing).to_be_checked()
     expect(field).to_have_value("eu-north-1")
     playground.get_by_role("button", name="Reset", exact=True).click()
@@ -195,7 +233,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
     round_trip(page)
     choice = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event.get("widget") == "query-config" and event.get("verb") == "choose"
     )
     assert choice["detail"]["values"] == {
@@ -360,7 +398,7 @@ def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_p
       </select>
     <button>Use these settings</button></form>
     <p>Active: <output for="persist"></output></p>
-    <lf-playground-output>Use <output for="persist"></output>.</lf-playground-output>
+    <output name="summary">Use <output for="persist"></output>.</output>
   </lf-playground>
 </lf-group>""",
     )
@@ -460,14 +498,14 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
         <details><summary>Open preview</summary><p>Preview details</p></details>
       </div>
     </fieldset>
-  <lf-playground-output>Build the <output for="format"></output>.</lf-playground-output>
+  <output name="summary">Build the <output for="format"></output>.</output>
 </lf-playground></lf-group>""",
     )
     page = open_page(browser, serve(source))
     playground = page.locator("#candidates")
     strip = page.locator("#format-strip-input")
     preview = page.locator("#preview-title")
-    before = len(events_model.read_events(serve.page_dir))
+    before = len(read_events(serve.page_dir))
     page.get_by_text("Open preview", exact=True).click()
     expect(page.get_by_text("Preview details", exact=True)).to_be_visible()
     preview.fill("Release complete")
@@ -481,7 +519,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     round_trip(page)
     assert [
         (event["verb"], event["detail"]["values"])
-        for event in events_model.read_events(serve.page_dir)[before:]
+        for event in read_events(serve.page_dir)[before:]
     ] == [("tune", {"format": "strip"})]
     page.reload()
     wait_until_ready(page)
@@ -495,11 +533,11 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     page.keyboard.press("ArrowRight")
     with sending(page, "the selected candidate"):
         page.get_by_role("button", name="Use these settings").click()
-    choice = events_model.read_events(serve.page_dir)[-1]
+    choice = read_events(serve.page_dir)[-1]
     assert choice["detail"] == {
         "values": {"radius": 10, "format": "strip"},
         "changed": ["format"],
-        "instruction": "Build the strip.",
+        "says": {"summary": "Build the strip."},
     }
     quoted = source.replace(
         '<lf-playground id="candidates" controls="top">',

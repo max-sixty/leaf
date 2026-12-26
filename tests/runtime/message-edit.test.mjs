@@ -160,20 +160,20 @@ test("⌘Z takes a discard back while it is the newest gesture", async (t) => {
   await discard("last", "  The last discarded rewrite\nwith its spacing.  ");
   const ctx = rewriteContext("last");
   assert.equal(takes().message, "Edit discarded");
-  assert.equal(takes().press?.command, "history.undo");
+  assert.equal(takes().press?.command(readAtom), "history.undo");
 
   // An older gesture taken back by another route leaves the discard the newest.
   applicationState.adopt(reading([]));
-  assert.equal(takes().press?.command, "history.undo");
+  assert.equal(takes().press?.command(readAtom), "history.undo");
 
   // A newer gesture, here another tab's, takes ⌘Z from it, and the notice keeps its
   // words without a press. Once that gesture is taken back, the discard is the newest
   // again.
   applicationState.adopt(reading(["newer"]));
   assert.equal(takes().message, "Edit discarded");
-  assert.equal(takes().press?.command, null);
+  assert.equal(takes().press?.command(readAtom), null);
   applicationState.adopt(reading([]));
-  assert.equal(takes().press?.command, "history.undo");
+  assert.equal(takes().press?.command(readAtom), "history.undo");
 
   // Words written since stay, after the ones coming back.
   saveDraft(ctx, "A newer draft");
@@ -205,9 +205,9 @@ test("a discard made while no undo list is held is ordered once the list arrives
   applicationState.identify(2);
   await discard("between", "Discarded between versions");
   applicationState.identify(1);
-  assert.equal(takes().press?.command, "history.undo");
+  assert.equal(takes().press?.command(readAtom), "history.undo");
   applicationState.adopt(reading(["later", "older"]));
-  assert.equal(takes().press?.command, null);
+  assert.equal(takes().press?.command(readAtom), null);
   applicationState.adopt(reading(["older"]));
   await undo.undoLast();
   clearDraft(rewriteContext("between"));
@@ -304,5 +304,27 @@ test("an unchanged rewrite survives surface release while focused and closes whe
   } finally {
     input.remove();
     editing.closeRewrite(id, { discard: true });
+  }
+});
+
+test("a rewrite edited back to its message's words gives way when another rewrite opens", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const said = "Fit the north bracket.";
+  const ownerOf = (id) => readAtom(editing.RewriteOwner.family(id));
+  try {
+    editing.openRewrite("first", "surface", "thread-1");
+    editing.saveRewrite("first", `${said}!`, said, "rev-1");
+    editing.openRewrite("second", "surface", "thread-1");
+    assert.equal(ownerOf("first")?.owner, "surface", "changed rewrite stays open");
+    editing.closeRewrite("second", { discard: true });
+
+    editing.saveRewrite("first", said, said, "rev-1");
+    assert.equal(loadDraft(rewriteContext("first")), null);
+    editing.openRewrite("second", "surface", "thread-1");
+    assert.equal(ownerOf("first"), null, "reverted rewrite gives way");
+    assert.equal(ownerOf("second")?.owner, "surface");
+  } finally {
+    editing.closeRewrite("first", { discard: true });
+    editing.closeRewrite("second", { discard: true });
   }
 });

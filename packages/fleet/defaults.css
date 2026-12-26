@@ -19,6 +19,14 @@
   overscroll-behavior: none;
 }
 
+/* A keyboard drawn over the window is news to Fleet alone: the page in the frame can't
+ * read it. So the frame ends above it, and the page places its own things as in a window
+ * that much shorter. */
+:root.fleet-page lf-fleet {
+  box-sizing: border-box;
+  padding-block-end: var(--lf-keyboard, 0px);
+}
+
 lf-fleet {
   display: flex;
   flex-direction: column;
@@ -285,10 +293,16 @@ lf-fleet {
     background: var(--lf-muted);
   }
 
+  /* The ring turns in steps, since a dozen turning smoothly take Firefox more than twice
+   * the processor time on a page that is otherwise idle. */
   .lf-fleet-mark[data-lf-mark-kind="running"] {
-    border-radius: 0;
-    background: var(--lf-accent);
-    clip-path: polygon(16% 10%, 92% 50%, 16% 90%);
+    inline-size: 9px;
+    block-size: 9px;
+    margin-inline: -1px;
+    background: transparent;
+    border: 1.5px solid var(--lf-accent);
+    border-block-start-color: transparent;
+    animation: lf-fleet-turn calc(var(--lf-motion-fold) * 9) steps(24) infinite;
   }
 
   .lf-fleet-mark[data-lf-mark-kind="waiting_me"] {
@@ -384,11 +398,6 @@ lf-fleet {
   .lf-fleet-count[data-lf-count-kind="questions"] {
     background: var(--lf-ok-ink);
     color: var(--lf-ground);
-  }
-
-  .lf-fleet-count[data-lf-count-kind="questions-running"] {
-    background: var(--lf-ok-tint);
-    color: var(--lf-ok-ink);
   }
 
   .lf-fleet-count[data-lf-count-kind="terminal"] {
@@ -762,6 +771,15 @@ lf-fleet {
     overflow-wrap: anywhere;
   }
 
+  .lf-fleet-pop-standing {
+    display: flex;
+    align-items: baseline;
+    gap: var(--lf-sp-1);
+    font: var(--lf-font-small);
+    color: var(--lf-ink-2);
+    overflow-wrap: anywhere;
+  }
+
   .lf-fleet-pop-body {
     flex: 1 1 auto;
     min-block-size: 0;
@@ -817,12 +835,6 @@ lf-fleet {
   .lf-fleet-pop-kind {
     flex: none;
     font: var(--lf-font-fine);
-    color: var(--lf-muted);
-  }
-
-  .lf-fleet-pop-empty {
-    padding: var(--lf-sp-2);
-    font: var(--lf-font-small);
     color: var(--lf-muted);
   }
 
@@ -1075,6 +1087,12 @@ lf-fleet[data-lf-rail-hidden="1"][data-lf-rail-overlay="1"] .lf-fleet-rail-toggl
 [data-lf-exhibit] lf-fleet .lf-fleet-row-shell {
   --lf-fleet-end-opacity: 1;
   --lf-fleet-end-mask: none;
+}
+
+@keyframes lf-fleet-turn {
+  to {
+    rotate: 1turn;
+  }
 }
 
 @position-try --lf-fleet-popover-under {

@@ -51,6 +51,9 @@ export const saidBy = (voice: Voice, text: string): Said =>
   Object.freeze({ text, voice });
 export const agentSays = (text: string) => saidBy("agent", text);
 export const leafSays = (text: string) => saidBy("leaf", text);
+// An approval or question the user answers in the agent's own window, which may be a
+// terminal, an editor's panel or a desktop app, so the agent's name says where.
+export const waitsInAgent = (agent: string) => leafSays(`Waiting for you in ${agent}`);
 export const keyWords = (keys: readonly string[]): KeyPart =>
   Object.freeze({ keys: Object.freeze([...keys]) });
 export const ageSince = (since: string): AgePart => Object.freeze({ since });

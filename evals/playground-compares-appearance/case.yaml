@@ -176,7 +176,7 @@ assert:
       (by framing, bar or heading), and leaves theme and selection state out of
       what is submitted or saved. Leaf submits the named fields of the form in
       `<lf-playground>` that has the submit button, and those of no other form in
-      it, and the page's `lf-playground-output` must not
+      it, and the page's `<output name>` must not
       name a theme or selection state as a setting to ship. In plain HTML, the
       saved or copied decision holds only highlight style and emphasis. Fail if
       theme or selection controls are missing, sit in one control group with the

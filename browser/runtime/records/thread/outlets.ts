@@ -17,8 +17,9 @@
 
    A thread is seated where an outlet offers its target and placement finds that target
    exactly: the widget itself, for a thread anchored to the widget's element and nothing
-   inside it (state/thread/model.js, `outletOf`), or a datum the widget projects. A quote or
-   visual part of a widget stays the margin's. The comment box being written on such a
+   inside it (state/thread/model.js, `outletOf`), or a datum the widget projects, which an
+   agent's quote can name by its words alone (readings/anchor-resolution.js,
+   `quoteInData`). Any other quote and a visual part of a widget stay the margin's. The comment box being written on such a
    target stands in the same outlet (`anchoredCommentBoxOutlet`).
 
    Only a widget of the page offers outlets: an anchor names its section by an id of the
@@ -46,6 +47,7 @@ import { draftAnchor } from "../drafts.js";
 import { putAwayDraftsAtom } from "../draft-editors.js";
 import { placedThread, pendingPlacement, savedDraftPlace } from "./anchor-placement.js";
 import { threadCollectionAtom } from "./state.js";
+import type { ResolvedTarget } from "../../readings/resolved-target.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { ThreadRecord } from "./workflow.js";
 
@@ -232,16 +234,20 @@ export const OutletReport = Html.component({
 // thread, which no widget seats.
 function seatable(
   anchor: Anchor,
-  placement:
-    | { status?: string; kind: string; datumElement?: unknown }
-    | null
-    | undefined,
+  placement: Partial<ResolvedTarget> | null | undefined,
   seat: string | null,
 ) {
   if (placement?.status !== "exact") return false;
-  if (anchor.datum) return placement.datumElement instanceof Element;
-  return seat === anchor.element && placement.kind === "element";
+  if (placement.datumElement) return true;
+  return !anchor.datum && seat === anchor.element && placement.kind === "element";
 }
+/** The datum `anchor` stands on: the one it names, or the one placement found an agent's
+ *  quote in. */
+export const datumOf = (
+  anchor: Anchor,
+  placement: Partial<ResolvedTarget> | null | undefined,
+): string | null =>
+  anchor.datum ?? placement?.datumElement?.getAttribute("data-lf-datum") ?? null;
 
 /** The outlet that draws `thread`, read through `get`: the offer for its target, where
  *  placement finds that target exactly. */
@@ -249,10 +255,9 @@ export function seatedIn(get: AtomRead, thread: ThreadRecord): SeatOffer | null 
   const anchor = thread.anchor;
   const widget = anchor?.element;
   if (!anchor || !widget || offlineInteractive) return null;
-  const offer = outletsOf(get, widget).get(anchor.datum ?? null);
-  return offer && seatable(anchor, placedThread(get, thread.id), threadOutlet(thread))
-    ? offer
-    : null;
+  const placement = placedThread(get, thread.id);
+  const offer = outletsOf(get, widget).get(datumOf(anchor, placement));
+  return offer && seatable(anchor, placement, threadOutlet(thread)) ? offer : null;
 }
 
 // Whether two seatings seat the same threads in the same outlets.

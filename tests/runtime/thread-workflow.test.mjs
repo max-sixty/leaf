@@ -18,7 +18,7 @@ import {
 } from "../../browser/runtime/state/thread/model.js";
 import { isTurnEvent, turnMessage } from "../../browser/runtime/state/pending/model.js";
 import { threadReading } from "../../browser/runtime/records/thread/thread-card.js";
-import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
+import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
 
 // The user's turns, which `events.exchange` and `events.turn_message` read off the log
 // by the same cases (`tests/turn_cases.json`).
@@ -132,12 +132,12 @@ test("workflow words say each step of an input and why it is stalled", () => {
   assert.deepEqual(said(workflow("ended", stalled("stopped"))), ["Stopped", "leaf"]);
   assert.deepEqual(said(workflow("stale", stalled("quiet"))), ["Gone quiet", "leaf"]);
   assert.deepEqual(said(workflow("dialog", TERMINAL)), [
-    "Waiting for you in the terminal",
+    "Waiting for you in Claude",
     "leaf",
   ]);
   // So does an update still on its way, which the same dialog keeps from the agent.
   assert.deepEqual(said(workflow("behind-it", { ...SENT, reason: "terminal" })), [
-    "Waiting for you in the terminal",
+    "Waiting for you in Claude",
     "leaf",
   ]);
   // A harness that gave up hands the update back unanswered.
@@ -452,9 +452,9 @@ test("a thread an open own task holds waits on the agent in the task's words", (
     text: "Gone quiet",
     voice: "leaf",
   });
-  // A terminal dialog or handed-back reason uses Leaf's reason word too.
+  // A dialog in the agent's window or handed-back reason uses Leaf's reason word too.
   assert.deepEqual(leading(ownTask({ state: "running", reason: "terminal" })).word, {
-    text: "Waiting for you in the terminal",
+    text: "Waiting for you in Claude",
     voice: "leaf",
   });
   assert.deepEqual(leading(ownTask({ state: "waiting", reason: "handed_back" })).word, {
@@ -591,26 +591,61 @@ test("a pending reply shows on its message and leaves whose turn it is to the lo
   assert.equal(record.leading, resend);
 });
 
-test("a message being taken back stands as it was, marked, until the log answers", () => {
-  // Whether it keeps its place as Deleted or leaves with its thread is the log's to say,
-  // whatever stands on it (tests/gesture_cases.json holds the reading), so the press
-  // marks the message, or the message whose rewrite it takes back, and changes nothing.
-  for (const [name, undoes] of [
-    ["rewritten twice", "e3"],
-    ["a reply answered", "e3"],
-    ["a reaction answered", "e3"],
+test("a gesture taken back before the log had it leaves its thread as it was", () => {
+  const asked = { id: "root", kind: "comment", author: "user", text: "A", ts: "then" };
+  const closed = { id: "closed", kind: "resolve", author: "user" };
+  const sent = { author: "user", ts: "now", attempt: "sent" };
+  const reply = { ...sent, kind: "reply", parent: "root", text: "B" };
+  const edit = { ...sent, kind: "edit", message: "root", text: "B" };
+  const resolve = { ...sent, kind: "resolve", thread: "root" };
+  const open = servedThread([asked]);
+  const resolved = servedThread([asked], { resolved: closed });
+  const drawn = (threads) =>
+    threads.map(({ msgs, resolved }) => ({ msgs, resolved: resolved?.id ?? null }));
+
+  for (const [thread, event] of [
+    [resolved, reply],
+    [open, edit],
+    [resolved, { ...resolve, kind: "reopen" }],
+    [open, resolve],
+    [open, { ...sent, kind: "comment", text: "C" }],
   ]) {
-    const [served] = servedReading(name).threads;
-    const [pressed] = foldThreads([served], [{ kind: "undo", undoes }]);
+    const closing = thread.resolved && { thread: "root", resolved: thread.resolved };
+    const folded = foldThreads(
+      [thread],
+      [{ ...event, id: "pending:sent" }],
+      undoing("pending:sent", { unsent: true, closing }),
+    );
+    assert.deepEqual(drawn(folded), drawn([thread]), event.kind);
+  }
+
+  // The same once a reading holds the gesture and not yet its undo. A thread closed again
+  // since keeps its newer closing.
+  const later = { ...closed, id: "later" };
+  const closing = { thread: "root", resolved: closed };
+  for (const [now, expected] of [
+    [null, "closed"],
+    [later, "later"],
+  ]) {
+    const logged = servedThread([asked, { ...reply, id: "e2" }], { resolved: now });
     assert.deepEqual(
-      pressed.msgs.map(({ withdrawing, ...message }) => [
-        message,
-        Boolean(withdrawing),
-      ]),
-      served.msgs.map((message) => [
-        message,
-        message.id === undoes || message.edited?.id === undoes,
-      ]),
+      drawn(foldThreads([logged], [], undoing("e2", { unsent: true, closing }))),
+      [{ msgs: [asked], resolved: expected }],
+    );
+  }
+});
+
+test("a logged message being taken back stands as it was, marked, until the log answers", () => {
+  // Whether it keeps its place as Deleted or leaves with its thread is the log's to say,
+  // whatever stands on it (tests/gesture_cases.json holds the reading).
+  for (const name of ["a reply answered", "a reaction answered"]) {
+    const [served] = servedReading(name).threads;
+    const [pressed] = foldThreads([served], [], undoing("e3"));
+    assert.deepEqual(
+      pressed.msgs,
+      served.msgs.map((message) =>
+        message.id === "e3" ? { ...message, withdrawing: true } : message,
+      ),
       name,
     );
   }
@@ -624,10 +659,9 @@ test("a message being taken back stands as it was, marked, until the log answers
     descriptors: new Map(),
     messageBodies: new Map(),
   };
-  /** @param {import("../../browser/types/domain.js").ThreadGesture[]} gestures */
-  const inForce = (gestures) => {
+  const inForce = (undone) => {
     const [record] = readThreadRecords(
-      foldThreads([answered], gestures),
+      foldThreads([answered], [], undone),
       reacting,
       new Map(),
       [],
@@ -638,14 +672,53 @@ test("a message being taken back stands as it was, marked, until the log answers
       reactionsAt([record], () => true).map(({ id }) => id),
     ];
   };
-  assert.deepEqual(inForce([]), [["👍"], ["e1"]]);
-  assert.deepEqual(
-    inForce([
-      { kind: "undo", undoes: "e3", attempt: "a1" },
-      { kind: "undo", undoes: "e1", attempt: "a2" },
-    ]),
-    [[], []],
-  );
+  assert.deepEqual(inForce(new Map()), [["👍"], ["e1"]]);
+  assert.deepEqual(inForce(new Map([...undoing("e3"), ...undoing("e1")])), [[], []]);
+});
+
+test("a rewrite taken back gives its message the rewrite before it", () => {
+  const edit = (id, seq, text) => ({
+    id,
+    seq,
+    ts: id,
+    kind: "edit",
+    message: "root",
+    text,
+  });
+  const events = [
+    { id: "root", kind: "comment", text: "A" },
+    edit("e2", 2, "B"),
+    edit("e3", 3, "C"),
+  ];
+  const root = {
+    id: "root",
+    kind: "comment",
+    author: "user",
+    text: "C",
+    content_version: "e3",
+    edited: { id: "e3", seq: 3, ts: "e3", was: "B" },
+  };
+  const left = (gestures, undone) => {
+    const [{ msgs }] = foldThreads([servedThread([root])], gestures, undone, events);
+    const { text, content_version, edited } = msgs[0];
+    return [text, content_version, edited?.id, edited?.was];
+  };
+  const sent = { ...edit("pending:x", undefined, "D"), author: "user" };
+  assert.deepEqual(left([sent], undoing("pending:x", { unsent: true })), [
+    "C",
+    "e3",
+    "e3",
+    "B",
+  ]);
+  assert.deepEqual(left([], undoing("e3")), ["B", "e2", "e2", "A"]);
+  assert.deepEqual(left([], new Map([...undoing("e3"), ...undoing("e2")])), [
+    "A",
+    "root",
+    undefined,
+    undefined,
+  ]);
+  // A rewrite sent since is over the words the undo leaves.
+  assert.deepEqual(left([sent], undoing("e3")), ["D", "pending:x", "pending:x", "B"]);
 });
 
 test("a local rewrite shows on its message and reopens a resolved thread", () => {
@@ -721,7 +794,6 @@ test("pending thread gestures fold in the order the user made them, as the log w
   };
   const reply = { ...rewrite, id: "pending:reply", kind: "reply", parent: "question" };
   const keep = { ...reply, id: "pending:keep", text: undefined, emoji: "👍" };
-  const undo = { id: "pending:undo", kind: "undo", author: "user", undoes: "kept" };
   const resolve = {
     kind: "resolve",
     thread: "root",
@@ -736,7 +808,7 @@ test("pending thread gestures fold in the order the user made them, as the log w
 
   // Whose turn the thread is stays as the server read it, whatever the user sends,
   // until the log answers.
-  for (const gesture of [reply, rewrite, keep, undo, resolve, reopen])
+  for (const gesture of [reply, rewrite, keep, resolve, reopen])
     assert.equal(fold({ leading: asks }, gesture).leading, asks, gesture.id);
   // A resolve after a turn resolves the thread the turn reopened, and a turn after a
   // resolve reopens it, while a reaction leaves it closed. The resolve is drawn with its
@@ -749,8 +821,15 @@ test("pending thread gestures fold in the order the user made them, as the log w
   assert.equal(fold(resolved, reopen).resolved, null);
   // Taking back the resolve that closed the thread reopens it; taking back anything
   // else leaves it closed.
-  assert.equal(fold(resolved, { ...undo, undoes: "closed" }).resolved, null);
-  assert.deepEqual(fold(resolved, undo).resolved, resolved.resolved);
+  const takingBack = (id) =>
+    foldThreads(
+      [servedThread([asked, question], { ...resolved, leading: asks })],
+      [],
+      undoing(id),
+    )[0];
+  assert.equal(takingBack("closed").resolved, null);
+  assert.deepEqual(takingBack("root").resolved, resolved.resolved);
+  assert.equal(takingBack("root").leading, asks);
 });
 
 test("a thread widget keeps its exact workflow in the message and thread", () => {

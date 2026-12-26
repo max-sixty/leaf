@@ -3,11 +3,14 @@ diff, the call-tree diff of a change, or a set of worktree snapshots.
 
 ## A patch review
 
-`lf-diff` has its own file listing. When directory hierarchy helps the reader navigate
-the patch, select `file-tree` too; its author instructions describe the navigator and
-selected-file composition. A small flat patch can use `lf-diff`'s listing alone. For
-Markdown documents whose line diff is noisy from hard-wrapping or table re-padding, use
-`lf-prose-diff` with `before` and `after` or `for` instead.
+A review lets its reader check each finding where they read it. Under a finding, show the
+lines that prove it and no more, from every file they are in, in an `lf-diff` holding
+only those hunks, with an `lf-diff-note` on the line that matters. Put the whole patch
+last, `collapsed`.
+
+Select `file-tree` too when directory hierarchy helps the reader navigate; its author
+instructions describe the pair. For Markdown whose line diff is noisy from hard-wrapping
+or table re-padding, use `lf-prose-diff` with `before` and `after` or `for` instead.
 
 ## Supplying a patch
 
@@ -24,7 +27,7 @@ rather than the whole patch, and it includes modified files' preimages for expan
 hidden lines:
 
 ```bash
-leaf package run diff patch_manifest.py <base>...<head> | leaf data set <page> review-patch
+leaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> review-patch
 ```
 
 Given no arguments, the script reads a patch from elsewhere, such as `gh pr diff`, on

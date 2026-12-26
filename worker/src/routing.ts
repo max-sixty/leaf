@@ -1,5 +1,6 @@
 /** Request routing for the public Leaf pages. */
 
+import { SAMPLE_POLICY, sampleCorsHeaders } from "../../server/serving/http-policy";
 import type { Env } from "./index";
 
 export const SESSION_COOKIE = "__Host-leaf-page";
@@ -54,8 +55,8 @@ export interface SiteManifest {
    * deploy that keeps both keeps a visitor's page, and one that moves either starts them
    * on the published page. Container replacement keeps the same record. */
   scope: string;
-  /** The `format` of the drafts record this release's Leaf keeps (`DRAFTS` in
-   * `src/leaf/serving/drafts.py`), which keys a page's drafts store (`storage.ts`). */
+  /** The `format` of the drafts record this release's Leaf keeps (`DRAFTS_RECORD` in
+   * `server/serving/drafts.ts`), which keys a page's drafts store (`storage.ts`). */
   drafts_format: string;
   routes: PageRoutes;
   /** Keyed by public root: `/` or `/segment(/segment)*`. */
@@ -144,12 +145,6 @@ export function sampleObjectId(inside: string): string | null {
   return SAMPLE_ROUTE.exec(inside)?.[1] ?? null;
 }
 
-/** `SAMPLE_POLICY` in `src/leaf/serving/http_security.py`: a sample keeps an origin of
- * its own however it is opened. */
-export const SAMPLE_POLICY =
-  "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox " +
-  "allow-modals allow-downloads allow-pointer-lock";
-
 const SAMPLE_ANSWER = new Set([
   "accept-ranges",
   "cache-control",
@@ -177,19 +172,6 @@ export function sampleHeaders(requestHeaders: Headers, answered: Headers): Heade
     if (name.startsWith("leaf-") || SAMPLE_ANSWER.has(name))
       headers.append(name, value);
   return headers;
-}
-
-/** CORS headers allowing an opaque sample frame to read every HTTP result
- * (`sample_cors_headers` in `src/leaf/serving/http_security.py`). */
-export function sampleCorsHeaders(requestHeaders: Headers): Record<string, string> {
-  return {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
-    "Access-Control-Allow-Headers":
-      requestHeaders.get("Access-Control-Request-Headers") ?? "*",
-    "Access-Control-Expose-Headers": "*",
-    "Referrer-Policy": "no-referrer",
-  };
 }
 
 export const RECORD_SCOPE = "Leaf-Record-Scope";

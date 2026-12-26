@@ -71,13 +71,13 @@
 
 
 import { box, commentSeatAtom } from "../composing/box.js";
+import { inkStands } from "../composing/drawing-ink.js";
 import { marksFor } from "../comment-marks.js";
 import { placeComment } from "./composing/floating-response.js";
 import { CARD_SCOPE, createMarginCard,                       } from "./margin-card.js";
 import { floatingEditorFollows } from "./floating.js";
 import {
   decideCardTransition,
-  findThreadEntry,
   pickThreadEntryForTarget,
 
 
@@ -119,6 +119,7 @@ import {
 } from "../../features/contribution-controls.js";
 import {
   entryEngaged,
+  findThreadEntry,
   markedOutletOf,
   primaryReading,
   railOnlyRow,
@@ -136,7 +137,7 @@ import {
   focused,
   currentLocationIn,
 } from "../../dom/focus.js";
-import { onPressAway } from "../../dom/press.js";
+import { onMenuPressAway, onPressAway } from "../../dom/press.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
@@ -153,7 +154,7 @@ import {
 } from "../../lib/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
-
+import { blurFocused,                       } from "../../dom/focus-targets.js";
 import {
   addressedFocus,
   standsIn,
@@ -818,8 +819,10 @@ export function createMarginProjection({
   // A generated reading control has one exact meaning even when its target holds other
   // readings behind More: its marker's primary reading, or its option's own, in its
   // entry as the inventory holds it now, which the row registers again only once the
-  // rail draws it. Contributed action controls stand for no reading.
-  function marginEntryReading(control                ) {
+  // rail draws it. Contributed action controls stand for no reading, and neither does the
+  // group of options, which holds the user while the reactions stand (margin-rail.js).
+  function marginEntryReading(node                ) {
+    const control = closestAcross(node, ".lf-margin-entry");
     const row = rowOf(control);
     if (!row || !control) return null;
     const { key } = contributionEntryRecord(control);
@@ -929,7 +932,7 @@ export function createMarginProjection({
     const drawingOnly =
       entry?.items.length &&
       entry.items.every(
-        (item) => item.kind === "comment" && Boolean(item.thread?.root.drawing),
+        (item) => item.kind === "comment" && item.thread && inkStands(get, item.thread),
       );
     // So does the thread the user is in, where the comment marks mark it: its words lit,
     // or its element's contour (annotations/comment-marks.js). A card whose thread
@@ -1039,16 +1042,17 @@ export function createMarginProjection({
     return positioned;
   }
 
-  // A press on a marker puts away the card it already shows, or opens the thread through
-  // the shared destination owner (records/thread/destination.js). Where a card can stand
-  // under the user's current choice, `reader: "card"` opens the card directly (so a
-  // page-embedded primary reader such as Feed does not hijack a press on a margin marker)
-  // while synchronously dismissing any standing primary thread view and preserving
-  // last-resort fallback; otherwise the thread opens through the panel route. A card the
-  // press opened registers its thread's landing, so a card placed off screen is brought
-  // back and later fits keep it in view (records/thread/reply-landing.js,
-  // `keepThreadLanding`). Only this press registers it: a card a passage or a pointed row
-  // opens stays with its passage as the page scrolls.
+  // A press on a marker puts away the card it already shows beside it, or opens the
+  // thread there through the shared destination owner (records/thread/destination.js).
+  // Where a card can stand under the user's current choice, `reader: "card"` opens the
+  // card directly (so a page-embedded primary reader such as Feed does not hijack a
+  // press on a margin marker) while synchronously dismissing any standing primary
+  // thread view and preserving last-resort fallback; otherwise the thread opens through
+  // the panel route. A card the press opened registers its thread's landing, so a card
+  // placed off screen is brought back and later fits keep it in view
+  // (records/thread/reply-landing.js, `keepThreadLanding`). Only this press registers
+  // it: a card a passage or a pointed row opens stays with its passage as the page
+  // scrolls.
   // A marker may stand for its thread's part rather than by it: by what a widget gives
   // in place of a part it hasn't drawn (readings/anchor-resolution.js, `standsIn`). A press
   // on it asks for the part, so the thread opens by travel, which has the widget draw
@@ -1057,7 +1061,11 @@ export function createMarginProjection({
   function togglePinned(entry       , choice              , button         ) {
     const id = threadIdOf(choice);
     const selected = card.selection(readAtom);
-    if (selected?.entry.key === entry.key && card.opener(readAtom) === button) {
+    if (
+      selected?.entry.key === entry.key &&
+      card.opener(readAtom) === button &&
+      (card.standsBy() ?? entry.key) === entry.key
+    ) {
       closePreview();
       return;
     }
@@ -1439,7 +1447,7 @@ export function createMarginProjection({
   // The thread the margin control holding `node` opens, its option's or the one its
   // marker's press opens, or null: none for an action beside it.
   const marginThread = (node                ) => {
-    const reading = marginEntryReading(closestAcross(node, ".lf-margin-entry"));
+    const reading = marginEntryReading(node);
     return reading?.kind === "comment" ? threadIdOf(reading) : null;
   };
   // Only a widget's own placement takes the thread's page position. The same card DOM
@@ -1542,7 +1550,7 @@ export function createMarginProjection({
   // A control a draw took away while it held focus, as a card's Edit gives way to the
   // rewrite it opens, is no place the user went: Firefox and WebKit leave it focused
   // without a word, and where the user went is read once focus lands, or as a drop a
-  // task later (dom/focus.js, `readDeparture`).
+  // task later (dom/focus.js, `onCurrentLocation`).
   //
   // A card holding the reply the user is writing stays wherever focus goes: Tab walks
   // the page without ending that writing (records/thread/replies.js, `replyIsEditing`),
@@ -1809,7 +1817,7 @@ export function createMarginProjection({
             prev: prevIntent,
             posture: prevPosture,
             inventory: nextInventory,
-            targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
+            targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget, true) : [],
             seated: readAtom(seatedThreadsAtom),
             leave: (inCard, next) =>
               leaveMargin(readAtom, prevIntent.threadKey, inCard, next),
@@ -1853,6 +1861,8 @@ export function createMarginProjection({
               postBatch = () => {
                 if (decision.moved)
                   retirePreviewDisclosure(prevIntent, decision.intent.entryKey);
+                if (decision.kind === "advance" && decision.travels)
+                  void openPageThread(decision.intent.threadKey);
                 if (decision.landing === "opener") {
                   const nextEntry = entryNamed(decision.intent.entryKey);
                   if (nextEntry && entryMarkOutlet(nextEntry)) {
@@ -2023,7 +2033,7 @@ export function createMarginProjection({
         // puts it away.
         yield* registered(() => onPressAway(pressedAway, () => closePreview()));
         yield* registered(() =>
-          onPressAway(
+          onMenuPressAway(
             (path) => {
               const element = unfolded();
               return (
@@ -2032,7 +2042,16 @@ export function createMarginProjection({
                 !path.some(inRetainedContext)
               );
             },
-            () => setOptionsOpen(null, false),
+            () => {
+              // A touch that only folds the row moves no focus, and a row holding the user
+              // keeps its unfolded seat (margin-layout.js, `letGo`).
+              if (unfolded()?.matches(":focus-within")) blurFocused();
+              setOptionsOpen(null, false);
+            },
+            () => {
+              const key = registry.get(optionsOpen.atom);
+              return key !== null && !previewOpen() && registry.get(foldedAt(key));
+            },
           ),
         );
       }),

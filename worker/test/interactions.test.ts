@@ -2,7 +2,7 @@ import * as JsonSchema from "effect/JsonSchema";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
-import batchSchema from "../../src/leaf/log/interaction-batch.schema.json";
+import batchSchema from "../../server/records/interaction-batch.schema.json";
 import { interactionBatch } from "../src/interactions";
 
 // Annotations say what a field means and constrain nothing either door checks.

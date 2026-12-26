@@ -35,13 +35,13 @@ runtime tests with `pnpm run test:runtime [file]`, and TypeScript Playwright tes
 `pnpm run test:e2e --project=browser|journeys|browser-firefox|firefox-main|webkit-main [file]`.
 
 A test's directory is its tier, the boundary it crosses (`TIERS` in `conftest.py`), with
-a per-test budget on CI's runner (`BUDGETS` in `leaf_dev/commands/suite/profile.py`):
+a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.ts`):
 
 - `model/` and `process/`: one tier, under 3 s, every run, split by subject. `process/`
   tests what a server or subprocess itself does; `model/` holds the rest, and its tests
   may still start a subprocess or a server.
 - `smoke/`: the browser journeys both landing gates keep, every run.
-- `browser/`: a browser, its pages and gestures; under 8 s, each push to main.
+- `browser/`: a browser, its pages and gestures; under 8 s, every four hours on `main`.
 - `journeys/`: tests over budget, or needing the external network and marked
   `network`; daily and on dispatch.
 
@@ -50,8 +50,9 @@ and `process/` by its subject. Put new browser and journey tests in
 `tests/e2e/browser/` or `tests/e2e/journeys/` rather than Python `tests/browser/` or
 `tests/journeys/` (which hold only existing unmigrated tests until `#10097` retires
 them), tagging a Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }`
-or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it on every push to
-`main` and changed-file pull request. Move a test earlier by making it cheaper.
+or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it every four hours
+on `main` and on a pull request that changes its file. Move a test earlier by making it
+cheaper.
 
 Broad discovery runs the first tier, `--run-main` adds `browser/` and `--run-nightly`
 every tier; both landing gates add the later-tier tests whose own source the change
@@ -87,10 +88,10 @@ deploy, `leaf-dev site verify website-worker`) run on a pull request and in
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it
-doesn't cause, such as one main's latest finished run also shows (a newer push cancels
-main's waiting run; confirm by running the test on main by node id), blocks nothing and
-needs no rerun: name it in the pull request as inherited, check that someone is fixing
-it (`/developing-leaf`, "Land a change"), and land through the pull request, since
+doesn't cause, such as one main's latest finished run also shows (`gh run list -w
+main-suite`; confirm by running the test on main by node id), blocks nothing and needs
+no rerun: name it in the pull request as inherited, check that someone is fixing it
+(`/developing-leaf`, "Land a change"), and land through the pull request, since
 `wt merge` refuses on any failure.
 
 Both gates leave most of `browser/` and `journeys/` to main's own runs. The maintainer
@@ -108,9 +109,11 @@ one where none does.
   `tests/served.mjs`); a result that depends on a primitive Node and Chrome implement
   differently, such as `Intl.Segmenter`, is tested in the browser.
 - Where the product already answers a question, use its answer (`root_overflow`,
-  `stored_draft`, `event_reader.read_events`); read the page through its public entries
+  `stored_draft`, `bin/leaf page events`); read the page through its public entries
   (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
-  a library module by its served path, never a private source path.
+  a library module by its served path, never a private source path. Read `events.jsonl`
+  and CLI commands in Python tests through `tests/leaf_support.py` rather than importing
+  `src/leaf/` internals.
 - What stays still for the user as something changes is a case of the matrix in
   `journeys/test_page_holds_still.py`: a place the user can be, a change that can
   arrive, or a move the maintainer chose. A separate test covers only what those cases
@@ -135,7 +138,7 @@ reading.
 
 ### One page for the cases that can share it
 
-Opening a page until it is ready takes close to half of a push run's browser time, so a
+Opening a page until it is ready takes close to half of main's browser time, so a
 test's cases that can share a page run on it as subtests, which `suite_profile` budgets
 per case.
 
@@ -237,7 +240,7 @@ so that change reaches what is measured: an assertion that nothing moved spans a
 transition that would move without the rule. When a size transition can run in both
 directions, test both growing and shrinking, since the two directions expose different
 faults (such as unclipped overflow while growing, or a size cap clamping the first frame
-while shrinking). `test_page_fixture_renders` runs every corpus page through the render
+while shrinking). `test_page_fixture_renders` runs every authored page through the render
 check and its journeys, so a new widget or page needs no case of its own, and a new
 surface or typed box joins a journey by its keys or route. A sweep over controls pins
 the ids or count it walks, before and after any reload, and asserts that the set is

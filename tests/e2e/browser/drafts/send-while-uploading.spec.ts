@@ -234,6 +234,46 @@ test("picture alone sends as upload lands", async ({ page, serve }) => {
   await expectAddedWithPicture(served, 0, "");
 });
 
+for (const [box, words] of [
+  ["comment", null],
+  ["comment", WORDS],
+  ["page", null],
+] as const) {
+  test(`words typed after a paste go with its picture (${box}, ${words ? "after words" : "empty"})`, async ({
+    page,
+    serve,
+  }) => {
+    const { served, field } = await openBox(page, serve, box);
+    const upload = await startUpload(page, field, words);
+    await page.keyboard.type(" and wraps again");
+    await page.keyboard.press("Enter");
+    await sending(page, "the message", () => upload.land());
+    await expectAddedWithPicture(served, 0, `${words ?? ""} and wraps again\n\n`);
+    await consumeBrowserErrors(page, sendSideEffects);
+  });
+}
+
+for (const words of [null, WORDS]) {
+  test(`words typed after a pending send wait for the next press (${words ? "after words" : "empty"})`, async ({
+    page,
+    serve,
+  }) => {
+    const { served, field } = await openBox(page, serve, "comment");
+    const upload = await startUpload(page, field, words);
+    await page.keyboard.press("Enter");
+    await expect(upload.send).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.type(" and wraps again");
+    await expect(upload.send).not.toHaveAttribute("aria-busy", "true");
+    await upload.land();
+    await expect(page.locator(".lf-compose-media-item")).toHaveCount(1);
+    await expect(field).toHaveJSProperty("value", `${words ?? ""} and wraps again`);
+    await roundTrip(page);
+    expect(await userMessages(served)).toEqual([]);
+    await sending(page, "the message", () => page.keyboard.press("Enter"));
+    await expectAddedWithPicture(served, 0, `${words ?? ""} and wraps again\n\n`);
+  });
+}
+
 test("failed upload keeps words, reports error, and allows resending alone", async ({
   page,
   serve,

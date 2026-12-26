@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
-import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
+import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
 import { drawRoot } from "/runtime/effect-widget.js";
+import "./page-inputs.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
@@ -17,6 +18,11 @@ const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
 const { threadRouter } = await import("./thread-router.mjs");
 const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
+
+// A step to a thread records the place left, which reads the page's words.
+provideDocumentLayer(document, coreServicesLayer);
+document.elementsFromPoint = () => [];
 
 test("Thread destinations without a page preview retain canonical targets and shadow-held identity", async () => {
   const owner = document.createElement("div");
@@ -259,7 +265,7 @@ test("a resolved thread keeps reactions on agent messages and stays resolved whe
     "pending:down",
   );
 
-  const [taken] = foldThreads([thread], [{ kind: "undo", undoes: "liked" }]);
+  const [taken] = foldThreads([thread], [], undoing("liked"));
   assert.deepEqual(taken.resolved, resolved);
   assert.equal(
     readThreadRecords([taken], reacting, new Map(), [])[0].msgs[1].reactions?.choices[0]
@@ -1461,7 +1467,7 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
   );
 });
 
-test("news answers only a user turn that still stands", async () => {
+test("news answers what the agent owes the thread or the user's last words", async () => {
   const { threadChange } = await import("/runtime/records/thread/held-news.js");
   const root = {
     id: "question",
@@ -1475,17 +1481,38 @@ test("news answers only a user turn that still stands", async () => {
     author: "user",
     body: "And this?",
   };
-  const reading = (messages, words, kind = "update") => ({
+  const reading = (messages, words, task = {}) => ({
     messages,
-    source: { msgs: messages, tasks: [{ source: { kind }, next_actor: "agent" }] },
+    source: {
+      msgs: messages,
+      tasks: [
+        { id: "followup", source: { kind: "update" }, next_actor: "agent", ...task },
+      ],
+    },
     summaries: [],
     working: { words },
   });
   const before = reading([root, turn], "Working");
   assert.equal(threadChange(before, reading([root, turn], "More work")).answers, true);
-  // Work the agent put on its own list is no answer the user waits for.
-  const own = reading([root, turn], "Working", "task");
-  assert.equal(threadChange(own, reading([root, turn], "More work")).answers, false);
+  // Work the agent put on its own list is no answer the user waits for, and a reply is
+  // where the user spoke last.
+  const own = { id: "own", source: { kind: "task" } };
+  const answers = (before, after, ended = {}) =>
+    threadChange(
+      reading(before, "Working", own),
+      reading(after, "More work", { ...own, ...ended }),
+    ).answers;
+  const reply = { id: "reply", key: "reply", author: "agent", body: "It's built." };
+  assert.equal(answers([root, turn], [root, turn]), false);
+  assert.equal(answers([root, turn], [root, turn, reply]), true);
+  const told = { id: "told", key: "told", author: "agent", body: "Done." };
+  assert.equal(answers([root, turn, told], [root, turn, told, reply]), false);
+  // Work a reply in the thread promised is, once a reply or the task's end answers it.
+  const promise = { id: "own", key: "own", author: "agent", body: "I'll build it." };
+  const said = [root, turn, promise];
+  assert.equal(answers(said, said), false);
+  assert.equal(answers(said, [...said, reply]), true);
+  assert.equal(answers(said, said, { next_actor: null }), true);
   // Undo removes the interjection while work on the original question continues.
   assert.equal(threadChange(before, reading([root], "More work")).answers, false);
 });
@@ -1566,7 +1593,7 @@ test("every surface drawing an authored message receives its shared SourceNodes"
   assert.equal(authoredMessage(model).sourceNodes, prepared.sourceNodes);
 });
 
-test("a pending edit does not reuse the stale captured body.text, and a pending undo of one keeps it", () => {
+test("a pending edit does not reuse the stale captured body.text, nor a pending undo of one", () => {
   const root = {
     id: "m1",
     seq: 1,
@@ -1616,13 +1643,9 @@ test("a pending edit does not reuse the stale captured body.text, and a pending 
   const [edited] = readThreadRecords(withPendingEdit, doc, new Map(), []);
   assert.equal(edited.root.body.text, "New pending words");
 
-  // A pending undo of the admitted edit leaves the words it stands at, captured, until
-  // the log's answer brings the prior version.
-  const withPendingUndo = foldThreads(
-    [served],
-    [{ kind: "undo", author: "user", attempt: "a2", undoes: "e1" }],
-  );
+  // A pending undo of the admitted edit gives the words under it.
+  const withPendingUndo = foldThreads([served], [], undoing("e1"));
   const [undone] = readThreadRecords(withPendingUndo, doc, new Map(), []);
-  assert.equal(undone.root.body.text, "Edited server words");
-  assert.equal(undone.root.withdrawing, true);
+  assert.equal(undone.root.body.text, "Original words");
+  assert.equal(undone.root.edited, undefined);
 });

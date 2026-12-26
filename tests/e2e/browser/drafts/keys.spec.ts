@@ -12,8 +12,10 @@ import {
   compareWith,
   compose,
   draftControl,
+  holdMatching,
   openPage,
   panelView,
+  rendered,
   roundTrip,
   scrollSettled,
   sending,
@@ -375,3 +377,55 @@ test("the page has one door to a comparison", async ({ page, serve }) => {
   await compareWith(page);
   await expect(page.locator("#p3")).toHaveAttribute("data-lf-ins-block", "");
 });
+
+// The browser's own undo reaches the last field typed in from anywhere on the page.
+test(
+  "Undo pressed again while the last is being sent takes the setting before, then nothing typed",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Policy",
+        '<h1>Policy</h1><lf-playground id="retry" label="Which policy?"><form>' +
+          '<label id="f-name">Name<input name="name"></label>' +
+          '<label id="f-tries">Tries<input type="range" name="tries" min="1" max="9" value="5"></label>' +
+          '<label id="f-waits">Waits<input type="range" name="waits" min="1" max="9" value="5"></label>' +
+          "<footer><button>Send</button></footer></form></lf-playground>" +
+          '<input id="aside" aria-label="Aside">',
+      ),
+    );
+    await openPage(page, served.url);
+    const field = (name: string) => page.locator(`[name=${name}]`);
+    const undo = () => page.keyboard.press("ControlOrMeta+z");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    await field("name").focus();
+    await page.keyboard.type("night");
+    for (const name of ["tries", "waits"])
+      await sending(page, name, async () => {
+        await field(name).focus();
+        await page.keyboard.press("ArrowRight");
+      });
+    await page.locator("#aside").focus();
+    await page.keyboard.type("typed");
+    await send.focus();
+    const undos = await holdMatching(page, (request) =>
+      Boolean(request.postData()?.includes('"undo"')),
+    );
+    for (const [name, was] of [
+      ["waits", "5"],
+      ["tries", "5"],
+      ["name", ""],
+    ] as const) {
+      await undo();
+      await expect(field(name)).toHaveValue(was);
+    }
+    await undo();
+    await rendered(page);
+    await expect(send).toBeFocused();
+    await expect(page.locator("#aside")).toHaveValue("typed");
+    await undos.release();
+    await roundTrip(page);
+    for (const name of ["waits", "tries"]) await expect(field(name)).toHaveValue("5");
+    await expect(field("name")).toHaveValue("");
+  },
+);

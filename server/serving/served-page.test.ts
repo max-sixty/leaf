@@ -1,0 +1,501 @@
+/**
+ * Unit tests for `server/serving/served-page.ts` (`neededRevisions`,
+ * `buildServedReading`, `buildBrowserState`, `browserDocument`, `servedEvent`,
+ * `tabEvents`).
+ */
+import { Result } from "effect";
+import { describe, expect, it } from "vitest";
+import type { PagePresence } from "../agents/presence";
+import { workState } from "../records/activity";
+import { admitEvents, createMemoryPageView } from "../records/admission";
+import { type EventRecord, toEventRecord } from "../records/events";
+import { pageReading } from "../records/projection";
+import { sampleEvents } from "../records/threads";
+import { parseSourceDocument } from "../source/html";
+import { createSourceReading } from "../source/reading";
+import { type ComposedRegistry, EMPTY_COMPOSED_REGISTRY } from "../source/registry";
+import type { LoadedRevision } from "../source/revisions";
+import {
+  browserDocument,
+  buildBrowserState,
+  buildServedReading,
+  neededRevisions,
+  servedEvent,
+  tabEvents,
+} from "./served-page";
+
+const NOW = "2026-06-01T12:00:00+00:00";
+
+const CHOICE_REGISTRY: ComposedRegistry = {
+  ...EMPTY_COMPOSED_REGISTRY,
+  "lf-choice": {
+    content: "empty",
+    attributes: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        label: { type: "string" },
+        picked: { type: "string", enum: ["a", "b"] },
+      },
+    },
+    awaits: { value: "pick" },
+    verbs: {
+      pick: {
+        unit: "widget",
+        record: { kind: "value", attr: "picked" },
+      },
+    },
+  },
+};
+
+const OPTIONS_REGISTRY: ComposedRegistry = {
+  ...EMPTY_COMPOSED_REGISTRY,
+  "lf-options": {
+    content: "members",
+    attributes: { type: "object", properties: { id: { type: "string" } } },
+    awaits: { value: "choose" },
+    verbs: {
+      choose: {
+        unit: "widget",
+        record: { kind: "attribute", attr: "selected" },
+        detail: {
+          type: "object",
+          properties: { value: { type: "array", items: { type: "string" } } },
+          required: ["value"],
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  "lf-option": {
+    owners: ["lf-options"],
+    content: "prose",
+    attributes: { type: "object", properties: { id: { type: "string" } } },
+  },
+};
+
+const IDLE_PRESENCE: PagePresence = {
+  handover: {},
+  listening: false,
+  unanswered_wake: null,
+  session_alive: null,
+  live_turn: null,
+  session_name: null,
+  input_wakes: false,
+  cursor: 0,
+  user_unacknowledged: 0,
+  agent: "Agent",
+  claim_session: null,
+  turn: null,
+  turn_closed: null,
+  turn_opened: null,
+  session_began: null,
+  claimed_at: null,
+  turn_takes_input: false,
+  session_cwd: null,
+};
+
+const page = (alpha: string, rest = "") =>
+  parseSourceDocument(`<main>${alpha}<p id="gamma">Gamma</p>${rest}</main>`);
+const ALPHA = '<p id="alpha">Alpha</p>';
+const BETA = '<p id="alpha">Beta</p>';
+
+const live = (revision: number): EventRecord => ({
+  kind: "activation",
+  id: `act${revision}`,
+  seq: revision,
+  ts: NOW,
+  author: "page",
+  attention: false,
+  revision,
+  activation: `r${revision}-0123456789abcdef`,
+});
+
+/** The log of `documents`, each live in turn, and a drawing sent from `revision`. */
+const drawnFrom = (
+  documents: ReadonlyArray<ReturnType<typeof page>>,
+  revision: number,
+  element = "alpha",
+): ReadonlyArray<EventRecord> => {
+  const activations = documents.map((_, at) => live(at + 1));
+  const admitted = admitEvents(
+    createMemoryPageView({
+      revisions: new Map(
+        documents.map((document, at) => [
+          at + 1,
+          createSourceReading(document, CHOICE_REGISTRY),
+        ]),
+      ),
+    }),
+    activations,
+    [
+      {
+        kind: "comment",
+        id: "d1",
+        author: "user",
+        revision,
+        anchor: { element },
+        drawing: {
+          strokes: [
+            [
+              [0, 0],
+              [40, 0],
+            ],
+          ],
+          box: [200, 20],
+          viewport: [1200, 800],
+          scheme: "light",
+        },
+      },
+    ],
+    { now: NOW },
+  );
+  if (Result.isFailure(admitted)) throw admitted.failure;
+  return [...activations, ...admitted.success];
+};
+
+/** What each view of `documents` serves as the drawing's `drawn_on`. */
+const drawnOnEach = (
+  documents: ReadonlyArray<ReturnType<typeof page>>,
+  events: ReadonlyArray<EventRecord>,
+) => {
+  const revisions = new Map(
+    documents.map((document, at) => [
+      at + 1,
+      {
+        reading: createSourceReading(document, CHOICE_REGISTRY),
+        artifact: { resources: new Map() },
+      },
+    ]),
+  );
+  const newest = documents.length;
+  const work = workState(
+    "/tmp/page",
+    events,
+    revisions.get(newest)!.reading,
+    newest,
+    IDLE_PRESENCE,
+    NOW,
+  );
+  const { views } = buildBrowserState(
+    revisions,
+    events,
+    newest,
+    new Set(revisions.keys()),
+    work,
+  );
+  return Object.values(views).map((view) => view.thread.threads[0]?.drawn_on);
+};
+
+describe("a thread's drawing", () => {
+  it("shows on each version that writes its element as it was", () => {
+    const documents = [
+      page(BETA),
+      page(ALPHA),
+      page("", ALPHA),
+      page(BETA),
+      page(""),
+      page(ALPHA),
+    ];
+    const seen = { url: "/revisions/r2-0123456789abcdef.html", version: null };
+    expect(drawnOnEach(documents, drawnFrom(documents, 2))).toEqual([
+      ...[seen, null, null],
+      ...[seen, seen, null],
+    ]);
+  });
+
+  it("shows on a version that only lays its element's source out again", () => {
+    const documents = [
+      page('<ul id="alpha"><li>One  <b>two</b></li><li>Three</li></ul>'),
+      page(
+        '<ul id="alpha">\n  <li>\n    One\n    <b>two</b>\n  </li>\n  <li>Three</li>\n</ul>',
+      ),
+      page('<ul id="alpha"><li>One <b>two</b></li><li>Four</li></ul>'),
+    ];
+    expect(drawnOnEach(documents, drawnFrom(documents, 1))).toEqual([
+      null,
+      null,
+      { url: "/revisions/r1-0123456789abcdef.html", version: null },
+    ]);
+  });
+
+  it("goes from a code block once a line in it moves", () => {
+    const code = (body: string) =>
+      page(`<figure id="alpha">\n  <pre>${body}</pre>\n</figure>`);
+    const documents = [
+      code("a\n  b"),
+      page('<figure id="alpha"><pre>a\n  b</pre></figure>'),
+      code("a\n\n  b"),
+      code("a\nb"),
+    ];
+    const gone = { url: "/revisions/r1-0123456789abcdef.html", version: null };
+    expect(drawnOnEach(documents, drawnFrom(documents, 1))).toEqual([
+      null,
+      null,
+      gone,
+      gone,
+    ]);
+  });
+
+  it("sent after its element changed shows only where it was drawn", () => {
+    const documents = [page(ALPHA), page(BETA)];
+    expect(drawnOnEach(documents, drawnFrom(documents, 1))).toEqual([
+      null,
+      { url: "/revisions/r1-0123456789abcdef.html", version: null },
+    ]);
+  });
+
+  it("stays on an element the page doesn't author", () => {
+    const documents = [page(ALPHA), page(BETA)];
+    const events = drawnFrom(documents, 1, "made-by-a-script");
+    expect(drawnOnEach(documents, events)).toEqual([null, null]);
+  });
+
+  it("copied into a sample shows only on the element it was drawn on", () => {
+    const parent = page(ALPHA);
+    const copied = sampleEvents(parent, drawnFrom([parent], 1), new Set(["d1"]));
+    const events = [live(1), ...copied.map((event) => toEventRecord(event, 2))];
+    expect(drawnOnEach([page(ALPHA)], events)).toEqual([null]);
+    expect(drawnOnEach([page(BETA)], events)).not.toEqual([null]);
+  });
+});
+
+describe("server/serving/served-page", () => {
+  it("computes neededRevisions and builds a complete ServedReading with zero unsafe casts", () => {
+    const html =
+      '<main><p id="p1">Intro text</p><lf-choice id="q1" label="Pick one"></lf-choice></main>';
+    const doc = parseSourceDocument(html);
+    const r1Reading = createSourceReading(doc, CHOICE_REGISTRY);
+    const view = createMemoryPageView({
+      revisions: new Map([[1, createSourceReading(doc, CHOICE_REGISTRY)]]),
+    });
+
+    const activation: EventRecord = {
+      kind: "activation",
+      id: "act1",
+      seq: 1,
+      ts: NOW,
+      author: "page",
+      attention: false,
+      revision: 1,
+      activation: "r1-0123456789abcdef",
+    };
+
+    const admitted = admitEvents(
+      view,
+      [activation],
+      [
+        {
+          kind: "action",
+          id: "a1",
+          author: "user",
+          revision: 1,
+          widget: "q1",
+          verb: "pick",
+          detail: { value: "a" },
+          answered: true,
+          attempt: "attempt-000000000001",
+          says: "Picked “a”",
+        },
+        {
+          kind: "comment",
+          id: "c1",
+          author: "user",
+          revision: 1,
+          text: "Looks good",
+          anchor: { element: "p1" },
+          attempt: "attempt-000000000002",
+        },
+        {
+          kind: "seen",
+          id: "s1",
+          author: "user",
+          revision: 1,
+        },
+      ],
+      { now: NOW },
+    );
+    expect(Result.isSuccess(admitted)).toBe(true);
+    const events = [
+      activation,
+      ...(Result.isSuccess(admitted) ? admitted.success : []),
+    ];
+
+    expect(neededRevisions(events, 1)).toEqual([1]);
+
+    const work = workState("/tmp/page", events, r1Reading, 1, IDLE_PRESENCE, NOW);
+    const r1Loaded: LoadedRevision = {
+      revision: 1,
+      name: "r1-0123456789abcdef",
+      activatedAt: NOW,
+      htmlRelPath: "revisions/r1.html",
+      executable: "r1-exec",
+      artifact: {
+        html: new TextEncoder().encode(html),
+        resources: new Map(),
+        packages: ["default"],
+        hasLayerPackages: true,
+        manifestBytes: new Uint8Array(),
+        digest: "sha256:0123456789abcdef",
+      },
+      reading: r1Reading,
+    };
+
+    const state = buildServedReading({
+      now: NOW,
+      taken: 1780315200,
+      activeRevision: 1,
+      events,
+      allRevisions: new Set([1]),
+      revisions: new Map([[1, r1Loaded]]),
+      work,
+      data: { version: "empty", sources: {} },
+      files: { doc: { path: "/tmp/doc.md", label: "doc.md" } },
+      presence: IDLE_PRESENCE,
+    });
+
+    expect(state.active?.revision).toBe(1);
+    expect(state.seen?.revision).toBe(1);
+    expect(state.last_visit).toBeNull();
+    expect(state.files).toEqual({ doc: { label: "doc.md" } });
+    expect(state.browser).not.toBeNull();
+
+    const r1View = state.browser!.views["1"]!;
+    expect(r1View.basis).toEqual({ revision: 1, through_seq: 4 });
+    expect(r1View.document.projection.actions).toEqual(["a1"]);
+    expect(r1View.questions).toHaveLength(1);
+    expect(r1View.questions[0]?.answered).toBe(true);
+    expect(r1View.thread.threads).toHaveLength(1);
+    expect(r1View.thread.threads[0]?.id).toBe("c1");
+    expect(r1View.undo[0]?.newest).toBe(true);
+    expect(r1View.undo[0]?.event.id).toBe("c1");
+    expect(r1View.undo.find((u) => u.event.id === "a1")?.event).toMatchObject({
+      says: "Picked “a”",
+    });
+
+    // History includes comment + action (newest first), excluding activation + seen.
+    expect(state.browser!.history.map((h) => h.id)).toEqual(["c1", "a1"]);
+
+    // tabEvents strips facts and keeps widget actions + user attempts.
+    const tab = tabEvents(events);
+    expect(tab.map((e) => e.id)).toEqual(["a1", "c1"]);
+    expect("facts" in servedEvent(events[1]!)).toBe(false);
+
+    // browserDocument and buildBrowserState project revision views directly.
+    const docView = browserDocument(pageReading(r1Reading, events, 1));
+    expect(docView).toEqual(r1View.document);
+    const directBrowser = buildBrowserState(
+      new Map([[1, r1Loaded]]),
+      events,
+      1,
+      new Set([1]),
+      work,
+    );
+    expect(directBrowser).toEqual(state.browser);
+  });
+
+  it.each([[["felt"]], [["cedar", "felt"]]])(
+    "leaves Undo nothing of picks %j once a revision restates the last",
+    (picks) => {
+      const roof = (felt = "", steel = "") =>
+        parseSourceDocument(
+          `<main><lf-options id="roof"><lf-option id="felt"${felt}>Felt</lf-option><lf-option id="cedar">Cedar</lf-option><lf-option id="steel"${steel}>Steel</lf-option></lf-options></main>`,
+        );
+      const documents = [roof(), roof(" restated", " selected")];
+      const view = createMemoryPageView({
+        revisions: new Map(
+          documents.map((document, at) => [
+            at + 1,
+            createSourceReading(document, OPTIONS_REGISTRY),
+          ]),
+        ),
+      });
+      const reading = createSourceReading(documents[1]!, OPTIONS_REGISTRY);
+      const activation = (revision: number, seq: number): EventRecord => ({
+        kind: "activation",
+        id: `r${revision}`,
+        seq,
+        ts: NOW,
+        author: "page",
+        attention: false,
+        revision,
+        activation: `r${revision}-0123456789abcdef`,
+        ...(revision === 2 ? { restated: ["felt"] } : {}),
+      });
+      const log: Array<EventRecord> = [activation(1, 1)];
+      const user = (event: Readonly<Record<string, unknown>>) => {
+        const admitted = admitEvents(
+          view,
+          log,
+          [{ author: "user", answered: true, ...event }],
+          { now: NOW },
+        );
+        if (Result.isFailure(admitted)) throw admitted.failure;
+        log.push(...admitted.success);
+      };
+      const pick = (value: string, revision: number, id = value) =>
+        user({
+          kind: "action",
+          id,
+          revision,
+          widget: "roof",
+          verb: "choose",
+          detail: { value: [value] },
+        });
+      const reads = () => {
+        const work = workState("/tmp/page", log, reading, 2, IDLE_PRESENCE, NOW);
+        const { views } = buildBrowserState(
+          new Map([[2, { reading, artifact: { resources: new Map() } }]]),
+          log,
+          2,
+          new Set([2]),
+          work,
+        );
+        const { document, undo, questions } = views["2"]!;
+        return {
+          standing: document.projection.actions,
+          undo: undo.map(({ event }) => event.id),
+          answer: questions[0]?.answer?.value,
+        };
+      };
+
+      for (const value of picks) pick(value, 1);
+      log.push(activation(2, log.length + 1));
+      const markup = { standing: [], undo: [], answer: ["steel"] };
+      expect(reads()).toEqual(markup);
+      // An undo sent from a tab that hadn't seen the revision.
+      user({ kind: "undo", id: "crossing", undoes: "felt" });
+      expect(reads()).toEqual(markup);
+
+      pick("cedar", 2, "later");
+      expect(reads()).toEqual({
+        standing: ["later"],
+        undo: ["later"],
+        answer: ["cedar"],
+      });
+      user({ kind: "undo", id: "back", undoes: "later" });
+      expect(reads()).toEqual(markup);
+    },
+  );
+
+  it("handles pre-revision-1 pages cleanly with browser: null", () => {
+    expect(neededRevisions([], null)).toEqual([]);
+    const work = workState("/tmp/empty", [], null, null, IDLE_PRESENCE, NOW);
+    const state = buildServedReading({
+      now: NOW,
+      taken: 1780315200,
+      activeRevision: null,
+      events: [],
+      allRevisions: new Set(),
+      revisions: new Map(),
+      work,
+      data: { version: "empty", sources: {} },
+      files: {},
+      presence: IDLE_PRESENCE,
+    });
+
+    expect(state.browser).toBeNull();
+    expect(state.active).toBeNull();
+    expect(state.events).toEqual([]);
+  });
+});

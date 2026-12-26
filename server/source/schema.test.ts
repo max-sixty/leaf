@@ -6,6 +6,8 @@ import {
   dereferenceSchema,
   type JsonSchema,
   type JsonSchemaObject,
+  jsonValidationErrors,
+  jsonValidator,
   mapSubschemas,
   SchemaError,
   type SchemaPathSegment,
@@ -206,6 +208,39 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         const: { title: "keep" },
       });
     });
+  });
+
+  it("says what each form of a `oneOf`, and each `not`, refused", () => {
+    const complaint = (schema: JsonSchema, instance: unknown) =>
+      jsonValidator(schema)(instance)?.message;
+    const form = (kind: string, needs: string) => ({
+      type: "object",
+      properties: { kind: { const: kind }, [needs]: { type: "string" } },
+      required: ["kind", needs],
+      additionalProperties: false,
+    });
+    const forms = { items: { oneOf: [form("a", "x"), form("b", "y")] } };
+    assert.strictEqual(
+      complaint(forms, [{ kind: "a" }]),
+      'None of the allowed forms fits: /0 Instance does not have required property "x"; or /0/kind "a" does not match "b".',
+    );
+    assert.strictEqual(
+      complaint(forms, [{ kind: "c" }]),
+      'None of the allowed forms fits: /0/kind "c" does not match "a"; or /0/kind "c" does not match "b".',
+    );
+    const requires = [{ required: ["text"] }, { required: ["emoji"] }];
+    assert.strictEqual(
+      complaint({ oneOf: requires }, { text: "x", emoji: "y" }),
+      `Instance does not match exactly one subschema (2 matches): ${JSON.stringify(requires)}`,
+    );
+    assert.strictEqual(
+      complaint({ not: requires[0]! }, { text: "x" }),
+      'Instance matched "not" schema: {"required":["text"]}',
+    );
+    assert.strictEqual(
+      complaint({ properties: { text: false } }, { text: "x" }),
+      "This field is not allowed here.",
+    );
   });
 
   describe("4. Full real Leaf repository corpus (0 false rejections)", () => {
@@ -647,6 +682,46 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       const modeErr = deref.validateSubschema(modeSchema, "bad");
       assert.isNotNull(modeErr);
       assert.strictEqual(modeErr!.keyword, "enum");
+      assert.strictEqual(modeErr!.message, '"bad" is not one of ["ok", "warn"]');
+
+      // Enum failures at nested paths name the offending value in both single and multi-error paths.
+      const nestedEnumSchema: JsonSchemaObject = {
+        type: "object",
+        properties: {
+          mode: { enum: ["slider", "pixels"] },
+        },
+        required: ["mode"],
+      };
+      const singleEnumErr = jsonValidator(nestedEnumSchema)({ mode: "pair" });
+      assert.isNotNull(singleEnumErr);
+      assert.strictEqual(singleEnumErr!.keyword, "enum");
+      assert.deepStrictEqual(singleEnumErr!.path, ["mode"]);
+      assert.strictEqual(
+        singleEnumErr!.message,
+        '"pair" is not one of ["slider", "pixels"]',
+      );
+
+      const attributes: JsonSchemaObject = {
+        type: "object",
+        properties: {
+          "data-height": { type: "string", pattern: "^[1-9][0-9]*$" },
+          multiple: { type: "boolean" },
+        },
+      };
+      assert.deepStrictEqual(
+        jsonValidationErrors(attributes, {
+          "data-height": "220px",
+          multiple: "false",
+        }).map(({ message }) => message),
+        ['"220px" does not match ^[1-9][0-9]*$', '"false" is not of type "boolean"'],
+      );
+
+      const multiEnumErrs = jsonValidationErrors(nestedEnumSchema, { mode: "pair" });
+      assert.strictEqual(multiEnumErrs.length, 1);
+      assert.strictEqual(
+        multiEnumErrs[0]!.message,
+        '"pair" is not one of ["slider", "pixels"]',
+      );
     });
   });
 

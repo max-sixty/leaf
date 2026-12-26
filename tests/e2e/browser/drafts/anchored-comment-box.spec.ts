@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import type * as DraftsAnchoredCommentBox from "../../../in_page/drafts_anchored_comment_box.ts";
+import type * as Focus from "../../../in_page/focus.ts";
 import {
   openDevtools,
   openThreads,
@@ -34,6 +35,7 @@ import {
   sending,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { anchoredComment } from "../navigation/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
@@ -44,6 +46,7 @@ import {
   draftsOnServer,
   expectPanelSays,
   fieldPress,
+  MARGIN_EDITOR_ROOTS,
   openNavigateMenu,
   openSeatBox,
   pasteImage,
@@ -59,6 +62,7 @@ import {
 
 test.use({ watchShifts: false });
 
+const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const draftsAnchoredCommentBox = inPage<typeof DraftsAnchoredCommentBox>(
   "tests/in_page/drafts_anchored_comment_box.js",
 );
@@ -70,15 +74,6 @@ const SAMPLE_PNG_HASH = crypto
   .update(SAMPLE_PNG)
   .digest("hex")
   .slice(0, 16);
-
-const MARGIN_EDITOR_ROOTS = `
-window.marginEditorRoots = new WeakMap();
-const attach = Element.prototype.attachShadow;
-Element.prototype.attachShadow = function(options) {
-  const root = attach.call(this, options);
-  if (this.localName === 'leaf-text') window.marginEditorRoots.set(this, root);
-  return root;
-};`;
 
 interface UploadFocusWindow extends Window {
   uploadFocus?: Element | null;
@@ -441,16 +436,61 @@ test("the page settles only once the uploaded picture stands in the shelf", asyn
   expect(await shelf.getAttribute("src")).toContain("/media/");
 });
 
-test("a box takes no words while its picture uploads", async ({ page, serve }) => {
+test("a picture that finishes uploading joins the words typed since its paste", async ({
+  page,
+  serve,
+}) => {
   const { box, held, uploadRoute } = await pictureUploading(page, serve);
   await expect(box).toBeFocused();
-  await page.keyboard.type("Early");
-  await expect(box).toHaveJSProperty("value", "");
+  await page.keyboard.type("Ely");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
   await uploadRoute.continue();
   await held.release();
   await expect(box).not.toHaveAttribute("aria-busy", "true");
-  await page.keyboard.type("Later");
-  await expect(box).toHaveJSProperty("value", "Later");
+  await expect(page.locator(".lf-compose-media img")).toHaveCount(1);
+  await page.keyboard.type("ar");
+  await expect(box).toHaveJSProperty("value", "Early");
+});
+
+/** `t` on from a draft closes its box; the picture joins the draft, which `t` finds
+ *  again with it. */
+test("a picture still uploading joins a draft the thread walk passed", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, {
+    events: [anchoredComment("p1", "Paragraph 1.")],
+  });
+  const held = await holdMatching(page, () => true, "**/api/media");
+  await openPage(page, served.url);
+  await composeWith(page, "#p3", "Kept");
+  await dispatchPaste(page.locator(BOX), SAMPLE_PNG);
+  const uploadRoute = await held.next();
+  const draft = page.locator("#lf-anchored-comment-box-draft .lf-compose-field");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.locator("h1").click();
+  await page.keyboard.press("t");
+  await page.keyboard.press("t");
+  await expect(draft).toBeFocused();
+  await page.keyboard.press("t");
+  await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
+  await expect(draft).toHaveCount(0);
+  await uploadRoute.continue();
+  await held.release();
+  await expect
+    .poll(
+      async () =>
+        Object.values(await draftsOnServer(page)).some((kept) =>
+          kept?.text?.includes("![Attached image]"),
+        ),
+      { message: "the picture never reached its draft" },
+    )
+    .toBe(true);
+  await page.keyboard.press("t");
+  await expect(draft).toBeFocused();
+  await expect(page.locator(".lf-compose-media img")).toHaveCount(1);
 });
 
 test("pictures uploading for two passages each join their own comment", async ({
@@ -512,20 +552,20 @@ for (const [label, through] of [
     await compose(page, "#p3");
     await expect(box).toHaveJSProperty("value", "Kept");
     await expect(box).toHaveAttribute("aria-busy", "true");
-    await page.keyboard.type("Early");
-    await expect(box).toHaveJSProperty("value", "Kept");
+    await page.keyboard.insertText(" early");
+    await expect(box).toHaveJSProperty("value", "Kept early");
     await uploadRoute.continue();
     await held.release();
     const shelf = page.locator(".lf-compose-media img");
     await expect(shelf).toHaveCount(1);
     await expect(box).not.toHaveAttribute("aria-busy", "true");
     await page.keyboard.insertText(" words");
-    await expect(box).toHaveJSProperty("value", "Kept words");
+    await expect(box).toHaveJSProperty("value", "Kept early words");
     await page.keyboard.press("ControlOrMeta+z");
-    await expect(box).toHaveJSProperty("value", "Kept");
+    await expect(box).toHaveJSProperty("value", "Kept early");
     await page.keyboard.press("ControlOrMeta+z");
     await expect(shelf).toHaveCount(0);
-    await expect(box).toHaveJSProperty("value", "Kept");
+    await expect(box).toHaveJSProperty("value", "Kept early");
   });
 }
 
@@ -626,16 +666,17 @@ test("a pasted image is a whole draft and leaves with the send that took it", as
   expect((await served.readEvents()).at(-1)!["text"]).toBe(typed);
 });
 
-test("a suggestion nobody changed leaves the passage free for a comment across every exit", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  await openPage(page, served.url);
-  const field = page.locator(BOX);
-  const p3Words = ((await page.locator("#p3").textContent()) ?? "").trim();
+for (const leave of ["comment", "escape", "press away", "other words"] as const) {
+  test(`a suggestion nobody changed leaves the passage free for a comment (${leave})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(LONG_PAGE);
+    await openPage(page, served.url);
+    const field = page.locator(BOX);
+    const p3Words = ((await page.locator("#p3").textContent()) ?? "").trim();
+    expect(p3Words).not.toBe("");
 
-  for (const leave of ["comment", "escape", "press away", "other words"] as const) {
     await compose(page, "#p3");
     await suggest(page);
     await expect(field).toHaveJSProperty("value", p3Words);
@@ -670,10 +711,8 @@ test("a suggestion nobody changed leaves the passage free for a comment across e
     expect((await page.locator(".lf-live").textContent()) ?? "").not.toContain(
       "Draft kept",
     );
-    await page.keyboard.press("Escape");
-    await expect(field).toBeHidden();
-  }
-});
+  });
+}
 
 test("a suggestion holding the user's words is kept", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
@@ -925,7 +964,7 @@ for (const hiddenTab of [false, true] as const) {
     await expect(edit).toBeFocused();
     await edit.press("ControlOrMeta+a");
     await edit.press("Backspace");
-    await edit.blur();
+    await page.locator("#fold > summary").focus();
     if (hiddenTab) {
       await page.getByRole("tab", { name: "Reading", exact: true }).focus();
       await page.keyboard.press("Enter");
@@ -1038,7 +1077,7 @@ test("resume writing returns to an answer being written", async ({ page, serve }
   await openPage(page, served.url);
   const field = page.locator("#jobs .lf-options-write leaf-text");
   await writeField(field, "An answer of mine.");
-  await page.locator("body").focus();
+  await focusInPage.call("releaseFocus", page);
   await press(page, "g", "i");
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", "An answer of mine.");
@@ -1155,6 +1194,30 @@ for (const keyboard of ["desktop", "touch", "android"] as const) {
     expect(comments.map((event) => event["text"])).toEqual([exact]);
   });
 }
+
+test("letters typed on returning to a box on Android stay in order", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "Android's text input (EditContext) is Chromium's",
+  );
+  const served = await serve(LONG_PAGE);
+  const page = await openPage(
+    await browser.newPage({ ...devices["Pixel 7"] }),
+    served.url,
+  );
+  const editor = await pageComment(page);
+  await page.keyboard.type("Which days?");
+  await expect(editor).toHaveJSProperty("value", "Which days?");
+  await editor.evaluate((box) => (box as HTMLElement).blur());
+  await rendered(page);
+  await editor.evaluate((box) => (box as HTMLElement).focus());
+  await page.keyboard.type(" And nights?");
+  await expect(editor).toHaveJSProperty("value", "Which days? And nights?");
+});
 
 test("a placeholder keeps its label whole and off its actions", async ({
   browser,

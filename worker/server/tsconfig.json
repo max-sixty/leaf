@@ -1,0 +1,42 @@
+{
+  "extends": "../../server/tsconfig.json",
+  "compilerOptions": {
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": {
+          "unstableApiUsage": "off",
+          "experimentalApiUsage": "off",
+          "globalDate": "error",
+          "globalDateInEffect": "error",
+          "globalTimers": "error",
+          "globalTimersInEffect": "error",
+          "nodeBuiltinImport": "error",
+          "processEnv": "error",
+          "processEnvInEffect": "error",
+          "runEffectInsideEffect": "error"
+        },
+        "overrides": [
+          {
+            "include": ["../../server/platform/**/*.ts"],
+            "options": {
+              "diagnosticSeverity": {
+                "nodeBuiltinImport": "off"
+              }
+            }
+          },
+          {
+            "include": ["stalls-worker.ts"],
+            "options": {
+              "diagnosticSeverity": {
+                "nodeBuiltinImport": "off",
+                "globalTimers": "off"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "include": ["**/*.ts"]
+}

@@ -207,7 +207,7 @@ def message_static_findings(
     registry: dict,
     own: Callable[[], Iterable[Finding]] = tuple,
 ) -> list[Finding]:
-    """What a message's markup says on its own, which `render_check.messages.message_check`
+    """What a message's markup says on its own, which `render_check.command.message_check`
     asks before it draws one, with the `own` checks `message_markup_findings` adds.
 
     Where Markdown broke up HTML the author wrote, the other checks would judge that

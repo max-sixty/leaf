@@ -111,7 +111,7 @@ test("clicking a playground control drops the sample frame ring and a key restor
       <button id="child-button" type="button">The current location</button>
     </template>
   </lf-sample>
-  <lf-playground-output>Use the <output for="ring"></output> ring.</lf-playground-output>
+  <output name="summary">Use the <output for="ring"></output> ring.</output>
 </lf-playground>
 </lf-group>
 `,
@@ -124,7 +124,7 @@ test("clicking a playground control drops the sample frame ring and a key restor
   await childButton.focus();
   await page.keyboard.press("Shift");
   await expect(frame).toHaveCSS("outline-style", "solid");
-  await page.getByRole("radio", { name: "Thick", exact: true }).click();
+  await page.getByText("Thick", { exact: true }).click();
   await expect(childButton).toBeFocused();
   await expect(frame).toHaveCSS("outline-style", "none");
   await page.keyboard.press("Shift");

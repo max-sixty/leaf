@@ -7,7 +7,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
@@ -16,14 +15,24 @@ from interact_support import (
     checked_package,
     wait_for,
 )
+from leaf_support import read_events, run_leaf
 from model_folds import leaf_page
 from playwright.sync_api import expect
-from render_harness import ROOT
+from render_harness import ROOT, wait_until_ready
 
-from leaf.commands import cli as cli_model
-from leaf.log import event_log
-from leaf.pages.render_check.widget_quality import widget_findings
-from leaf.source.render_probes import wait_until_ready
+from leaf.pages.render_check.command import widget_quality
+
+
+def widget_findings(browser, package, composition):
+    engine = (
+        "firefox"
+        if getattr(getattr(browser, "browser_type", None), "name", None) == "firefox"
+        else "chromium"
+    )
+    return list(
+        widget_quality(package, composition, screens=False, engine=engine).findings
+    )
+
 
 DELETION = (WIDGET_FIXTURES / "reasonless-deletion.js").read_text()
 LEAVING = (WIDGET_FIXTURES / "page-leaving-controls.js").read_text()
@@ -41,9 +50,9 @@ INITIAL_DRAWING_PAGE = """
     </fieldset>
   <button>Use these settings</button></form>
   <p id="drawing-words">The actual preview, with its own words.</p>
-  <lf-playground-output>Build <output for="title"></output> with
+  <output name="summary">Build <output for="title"></output> with
     <output for="radius"></output>px corners and
-    <output for="tone"></output> emphasis.</lf-playground-output>
+    <output for="tone"></output> emphasis.</output>
 </lf-playground></lf-group>
 <lf-margin-entry-gallery id="faces-one"></lf-margin-entry-gallery>
 <lf-margin-entry-gallery id="faces-two"></lf-margin-entry-gallery>
@@ -154,7 +163,7 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
         )
         expect(page.locator("#drawing input")).to_have_count(5)
         expect(page.get_by_role("textbox", name="Title")).to_have_value(title)
-        expect(page.locator("lf-playground-output")).to_contain_text(title)
+        expect(page.locator("output[name=summary]")).to_contain_text(title)
         # Each of the page's two galleries draws its own projection, under ids of its
         # own.
         for id in ("faces-one", "faces-two"):
@@ -176,7 +185,7 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
     wait_for(
         lambda: [
             event["detail"]["values"]
-            for event in event_log.read_events(serve.page_dir)
+            for event in read_events(serve.page_dir)
             if event.get("verb") == "tune"
         ],
         lambda tunes: tunes and tunes[-1].get("tone") == "bold",
@@ -192,11 +201,7 @@ def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(
     """What `package init --widget` writes is right as written, for each tag named:
     the render check draws every starter's example and finds nothing to advise."""
     package = tmp_path / "package"
-    made = CliRunner().invoke(
-        cli_model.cli,
-        ["package", "init", str(package), "--widget", "lf-one", "--widget", "lf-two"],
-    )
-    assert made.exit_code == 0, made.output
+    run_leaf("package", "init", package, "--widget", "lf-one", "--widget", "lf-two")
     assert widget_findings(browser.unwatched, *checked_package(package)) == []
 
 
@@ -212,13 +217,19 @@ def test_package_render_check_fails_a_control_that_throws_when_pressed(
     leaves it in place, so the deletion's finding before it stands and the starters'
     presses after it run."""
     package = tmp_path / "package"
-    made = CliRunner().invoke(
-        cli_model.cli,
-        ["package", "init", str(package)]
-        + ["--widget", "lf-deletion", "--widget", "lf-leaving"]
-        + ["--widget", "lf-verdict", "--widget", "lf-sound"],
+    run_leaf(
+        "package",
+        "init",
+        package,
+        "--widget",
+        "lf-deletion",
+        "--widget",
+        "lf-leaving",
+        "--widget",
+        "lf-verdict",
+        "--widget",
+        "lf-sound",
     )
-    assert made.exit_code == 0, made.output
     verdict = package / "widgets/lf-verdict.js"
     verdict.write_text(
         verdict.read_text().replace("RecordAction.make(", "RecordAction.record(")

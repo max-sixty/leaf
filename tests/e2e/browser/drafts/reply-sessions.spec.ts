@@ -39,10 +39,13 @@ import {
   markerFor,
   PANEL_REPLY,
   panelThread,
+  SEAT_DIFF,
 } from "../threads/support.ts";
 import {
   anchoredEvents,
   dispatchPaste,
+  FAKE_RECOGNITION,
+  type FakeRecognizerWindow,
   lineKey,
   press,
   readCaret,
@@ -59,9 +62,6 @@ const draftsReplySessions = inPage<typeof DraftsReplySessions>(
 );
 
 const PANEL = ".lf-floating-panel";
-const SEAT_DIFF =
-  "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n" +
-  '@@ -1 +1 @@\n-return "old"\n+return "new"\n';
 
 const BUTTONS_AROUND_A_THREAD = leafPage(
   "A thread between buttons",
@@ -69,25 +69,6 @@ const BUTTONS_AROUND_A_THREAD = leafPage(
     '<p id="open">Two layers close onto the control that opened them.</p>' +
     '<p><button id="after">After</button></p>',
 );
-
-const FAKE_RECOGNITION = `
-window.lfRecognizers = [];
-window.SpeechRecognition = class {
-  constructor() { this.aborted = false; window.lfRecognizers.push(this); }
-  start() { setTimeout(() => this.onstart?.()); }
-  stop() { setTimeout(() => this.onend?.()); }
-  abort() { this.aborted = true; }
-};
-`;
-
-interface FakeRecognizerWindow extends Window {
-  lfRecognizers: {
-    aborted: boolean;
-    onresult?: (event: {
-      results: readonly (readonly { readonly transcript: string }[])[];
-    }) => void;
-  }[];
-}
 
 const resolveByAgent = (served: ServedPage, thread: string) =>
   served.postEvent({

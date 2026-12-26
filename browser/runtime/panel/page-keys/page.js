@@ -11,9 +11,12 @@
    question or a control of the page's, which waits for the page's own listeners
    (`last`), since a popup of the page's may close on the same Escape and keep focus on its
    trigger; back to the page from Leaf's chrome; and, in a live sample or an embedded page
-   with nothing held, back to the containing page. What is open nearer, a box, a mode, the
-   panel, the selection, a native layer, closes first by the order the keyboard reads every
-   Escape in, so this step reads none of them.
+   with nothing held, back to the containing page. That step only moves focus, which a user
+   without a keyboard can't see, so Android's back passes it over (`keyOnly`). A finger's
+   press puts the user nowhere they would step back from, so after one Android's back
+   leaves the page (`fingerLed`).
+   What is open nearer, a box, a mode, the panel, the selection, a native layer, closes
+   first by the order the keyboard reads every Escape in, so this step reads none of them.
 
    The chrome draws `PageKeys` (document-root.ts), which reports them from the state that
    says where the user is and hears each press as a view does. */
@@ -32,7 +35,7 @@ import { inSample } from "../../base/sample-port.js";
 import { embedParentOrigin, notifyParent } from "../../base/embed-host.js";
 import { TellHost } from "../../host/sample-child.js";
 import { letGo, release } from "../../dom/focus-layers.js";
-import { focused } from "../../dom/focus.js";
+import { fingerLed, focused } from "../../dom/focus.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
 import { heldThread } from "../../records/thread/focus.js";
 import { readAtom,               } from "../../base/state-atom.js";
@@ -78,13 +81,14 @@ const BACK_TO_PAGE = "navigation.page";
 const HOST_RETURN = "navigation.return";
 const escapeAt = (get          )                => {
   const on = focused(get, document);
-  if (!on || on === document.body)
+  if (!on || on === document.body || fingerLed(get))
     return inSample || embedParentOrigin(get)
       ? {
           command: HOST_RETURN,
           title: "return to containing page",
           keys: ["Escape"],
           does: "runs",
+          keyOnly: true,
         }
       : null;
   if (inChrome(on))

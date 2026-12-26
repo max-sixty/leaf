@@ -18,6 +18,7 @@ import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
+import "./page-inputs.mjs";
 
 /** The script running now ends, and what it queued runs. */
 export const settled = () => new Promise((resolve) => setTimeout(resolve, 0));

@@ -4,17 +4,8 @@ from base64 import b64encode
 
 import pytest
 from browser.threads import open_panel_thread
-from browser.widgets.test_code_and_documents import (
-    HOLD_QUEUE,
-    LONG_RULES,
-    ROW_CHANGES,
-    ROW_COLOURS,
-    ROWS,
-    SHOW_ALL_RULES,
-    closed_documents,
-    drawn_numbers,
-)
 from interact_support import append_carried_log_record
+from leaf_support import read_events, set_data
 from playwright.sync_api import expect
 from render_cases_navigation import source_revision
 from render_harness import (
@@ -23,19 +14,142 @@ from render_harness import (
     held_frames,
     leaf_page,
     open_page,
+    rendered,
     resized,
     scroll_settled,
     select_words,
     sending,
     told,
+    wait_until_ready,
     write,
 )
 
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+ROWS = "#log .lf-text-document-run > *"
+LONG_RULES = "\n\n".join(f"Paragraph {n} of the quoted rules." for n in range(1, 41))
+SHOW_ALL_RULES = f"Show all {len(LONG_RULES.splitlines())} lines"
+
+# Closed tabs' documents draw once the page has presented, one a task after a
+# zero-delay timeout (lf-text-document.js, `drawLater`). Stretching those timeouts from
+# presentation on holds each document's draw back long enough to act while the queue
+# runs.
+HOLD_QUEUE = """(() => {
+  const timeout = window.setTimeout;
+  window.setTimeout = (fn, ms, ...rest) => timeout(fn,
+    !ms && window.holdQueue && String(fn).includes('[native code]') ? window.holdQueue : ms,
+    ...rest);
+  new MutationObserver(() => {
+    if (document.body?.hasAttribute('data-lf-presented') && window.holdQueue === undefined)
+      window.holdQueue = 2000;
+  }).observe(document, {attributes: true, subtree: true,
+                        attributeFilter: ['data-lf-presented']});
+})()"""
+
+ROW_CHANGES = """() => {
+  const code = document.querySelector('#log code');
+  if (!window.rowChanges) {
+    window.rowRecords = [];
+    new MutationObserver((records) => rowRecords.push(...records))
+      .observe(code, {childList: true, characterData: true, subtree: true});
+    window.rowChanges = () => {
+      const changes = {edited: new Set(), added: 0, removed: 0, runs: new Set()};
+      for (const record of rowRecords.splice(0)) {
+        if (record.target.parentElement === code) {
+          changes.added += record.addedNodes.length;
+          changes.removed += record.removedNodes.length;
+          changes.runs.add(record.target);
+        } else if (record.target !== code) {
+          const row = record.target.nodeType === Node.ELEMENT_NODE
+            ? record.target : record.target.parentElement;
+          if (row?.isConnected) changes.edited.add(row.textContent);
+        }
+      }
+      return {...changes, edited: [...changes.edited], runs: changes.runs.size};
+    };
+  }
+  return window.rowChanges();
+}"""
+
+ROW_COLOURS = """() => {
+  const rows = [...document.querySelectorAll('#log .lf-text-document-run > *')].slice(250, 263);
+  const found = rows.map(() => []);
+  for (const [name, highlight] of CSS.highlights)
+    for (const range of highlight) {
+      const at = rows.indexOf(range.startContainer.parentElement);
+      if (at >= 0) found[at].push([name, range.startOffset, range.endOffset]);
+    }
+  return found.map((row) => row.sort((a, b) => a[1] - b[1]));
+}"""
+
+
+def closed_documents(serve, count):
+    """A page of `count` tabs, each a document bound to its own source of distinct
+    lines; Doc 0's tab is open."""
+    tabs = "".join(
+        f'<lf-tab id="tab-{at}" label="Doc {at}"><lf-text-document id="doc-{at}" '
+        f'source="text-{at}"></lf-text-document></lf-tab>'
+        for at in range(count)
+    )
+    url = serve(
+        leaf_page("Documents", f'<lf-tabs id="docs" list="side">{tabs}</lf-tabs>')
+    )
+    for at in range(count):
+        lines = "".join(f"line {line} of document {at}\n" for line in range(40))
+        set_data(serve.page_dir, f"text-{at}", lines)
+    return url
+
+
+def drawn_numbers(page, document):
+    """The number each drawn row of the text document `document` shows, as
+    [(line, text)], read off Chromium's layout tree, since script can't read the text a
+    counter draws. A row the browser skips draws no number and is left out."""
+    snapshot = devtools(page).send(
+        "DOMSnapshot.captureSnapshot", {"computedStyles": []}
+    )
+    strings = snapshot["strings"]
+    nodes = snapshot["documents"][0]["nodes"]
+    layout = snapshot["documents"][0]["layout"]
+    parents = nodes["parentIndex"]
+    names = [strings[name] for name in nodes["nodeName"]]
+    attributes = [
+        {
+            strings[key]: strings[value]
+            for key, value in zip(pairs[::2], pairs[1::2], strict=True)
+        }
+        for pairs in nodes["attributes"]
+    ]
+
+    def within(node):
+        while node >= 0:
+            if attributes[node].get("id") == document:
+                return True
+            node = parents[node]
+        return False
+
+    runs = {
+        node
+        for node, held in enumerate(attributes)
+        if "lf-text-document-run" in held.get("class", "").split() and within(node)
+    }
+    rows = [
+        node
+        for node, parent in enumerate(parents)
+        if parent in runs and names[node] == "DIV"
+    ]
+    line = {node: at + 1 for at, node in enumerate(rows)}
+    drawn = {
+        node: strings[text]
+        for node, text in zip(layout["nodeIndex"], layout["text"], strict=True)
+        if text >= 0
+    }
+    return [
+        (line[parents[node]], drawn[node])
+        for node in drawn
+        if names[node] == "::before" and parents[node] in line
+    ]
 
 
 def test_a_closed_tab_s_document_marks_its_data_while_later_ones_wait(browser, serve):
@@ -92,7 +206,7 @@ def test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole(
             "</lf-text-document>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", text)
+    set_data(serve.page_dir, "log-text", text)
     page = open_page(request.getfixturevalue(engine), url)
     assert page.locator("#log code").text_content() == text
     expect(page.locator("#log .lf-text-document-run")).to_have_count(8)
@@ -230,9 +344,7 @@ def test_travel_to_a_comment_past_a_document_s_bound_scrolls_to_it(browser, serv
     with sending(page, "the comment on a late paragraph"):
         page.keyboard.press("ControlOrMeta+Enter")
     told(page)
-    root = next(
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
-    )
+    root = next(e for e in read_events(serve.page_dir) if e["kind"] == "comment")
     page.close()
     page = open_page(browser, url)
     document = page.locator("#rules")
@@ -276,7 +388,7 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
             "</lf-text-document>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(lines) + "\n")
+    set_data(serve.page_dir, "log-text", "\n".join(lines) + "\n")
     page = open_page(browser, url)
     expect(page.locator("#log .lf-text-document-run")).to_have_count(8)
     page.evaluate(ROW_CHANGES)
@@ -295,7 +407,7 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
         (removed, {"edited": [], "added": 0, "removed": 1, "runs": 1}),
         (grown, {"edited": [], "added": 100, "removed": 0, "runs": 1}),
     ):
-        page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(text) + "\n")
+        set_data(serve.page_dir, "log-text", "\n".join(text) + "\n")
         told(page)
         rendered(page)
         assert page.locator("#log code").text_content() == "\n".join(text) + "\n"
@@ -303,7 +415,7 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
     # A run filled to twice its rows splits, and the text stays whole.
     runs = page.locator("#log .lf-text-document-run").count()
     split = [*grown[:600], *[f"split {at}" for at in range(200)], *grown[600:]]
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(split) + "\n")
+    set_data(serve.page_dir, "log-text", "\n".join(split) + "\n")
     told(page)
     rendered(page)
     assert page.locator("#log code").text_content() == "\n".join(split) + "\n"
@@ -321,7 +433,7 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
     # Past the walk's cap: a line added at the top and every line indented.
     page.evaluate(ROW_CHANGES)
     indented = ["# added", *(f"    {line}" for line in split)]
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(indented) + "\n")
+    set_data(serve.page_dir, "log-text", "\n".join(indented) + "\n")
     told(page)
     rendered(page)
     assert page.locator("#log code").text_content() == "\n".join(indented) + "\n"
@@ -330,9 +442,7 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
     # Past the cap again with every line in its place, so each run keeps its first
     # line and first row: the rows still count their places.
     reindented = [f"  {line}" for line in indented]
-    page_data_model.cmd_data_set(
-        serve.page_dir, "log-text", "\n".join(reindented) + "\n"
-    )
+    set_data(serve.page_dir, "log-text", "\n".join(reindented) + "\n")
     told(page)
     rendered(page)
     page.locator(ROWS).nth(1000).evaluate(
@@ -358,7 +468,7 @@ def test_a_split_run_colours_from_its_own_grammar_state(browser, serve):
             "</lf-text-document>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(lines) + "\n")
+    set_data(serve.page_dir, "log-text", "\n".join(lines) + "\n")
     page = open_page(browser, url)
     # 122 lines in the second run, which grows to 250 rows, with a string over lines
     # 250 to 260.
@@ -373,7 +483,7 @@ def test_a_split_run_colours_from_its_own_grammar_state(browser, serve):
         for at in range(140, 262)
     ]
     grown = [*lines[:140], *block, *lines[140:]]
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(grown) + "\n")
+    set_data(serve.page_dir, "log-text", "\n".join(grown) + "\n")
     told(page)
     rendered(page)
     page.locator(ROWS).nth(258).evaluate("row => row.scrollIntoView({block: 'center'})")
@@ -382,7 +492,7 @@ def test_a_split_run_colours_from_its_own_grammar_state(browser, serve):
     # Ten lines added below the split point: the run splits at line 256, and the new
     # text's first change, at line 328, falls in its second part.
     split = [*grown[:328], *(f"added_{at} = {at}" for at in range(10)), *grown[328:]]
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(split) + "\n")
+    set_data(serve.page_dir, "log-text", "\n".join(split) + "\n")
     told(page)
     rendered(page)
     fresh = open_page(browser, url)

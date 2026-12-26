@@ -423,6 +423,7 @@ export interface JsLintOptions {
   readonly isPackage?: boolean;
   readonly isBoundEndWidget?: boolean;
   readonly allowFocus?: boolean;
+  readonly allowReveal?: boolean;
   readonly allowScrollAssign?: boolean;
   readonly allowRenderingGlobals?: boolean;
   readonly onlyRules?: ReadonlySet<string>;
@@ -473,6 +474,7 @@ export const lintJs = (
   const {
     allowFocus = false,
     allowRenderingGlobals = false,
+    allowReveal = false,
     allowScrollAssign = false,
     isBoundEndWidget = false,
     isPackage = true,
@@ -623,6 +625,7 @@ export const lintJs = (
       // the native DOM method.
       if (propName === "scrollIntoView" || propName === "scrollIntoViewIfNeeded") {
         if (
+          !allowReveal &&
           !(
             propName === "scrollIntoView" &&
             objName !== undefined &&

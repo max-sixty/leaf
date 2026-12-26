@@ -1,0 +1,8 @@
+{
+  "$captures": {
+    "shore": {
+      "asset": "data/low-water.json",
+      "format": "json"
+    }
+  }
+}

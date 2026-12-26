@@ -27,8 +27,10 @@
    the stamp has released. A fault before the stamp is the startup's, which leaves the
    page its readable fallback; one after it is the landing's, reported as presentation's
    own. */
+import { CommentBox } from "./annotations/composing/box.js";
 import { raiseSelection } from "./annotations/composing/page-selection.js";
-import { restoreDesignMode } from "./annotations/design-mode.js";
+import { enterDesignMode, designModeKept } from "./annotations/design-mode.js";
+import { PageModes } from "./dom/page-modes.js";
 import {
   Atom,
   AtomRegistry,
@@ -44,7 +46,7 @@ import { cancelRender, nextFrame } from "./lib/frame-pass.js";
 import { releaseFocus } from "./dom/focus-layers.js";
 import { focusDestination, focused } from "./dom/focus.js";
 import { drawn } from "./dom/focus-targets.js";
-import { watchOnScreenKeyboard } from "./dom/on-screen-keyboard.js";
+import { onScreenKeyboardLayer } from "./dom/on-screen-keyboard.js";
 import { drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
@@ -152,6 +154,8 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
       const { floatingPanel, questionArrival, writingResume, threadDestinations } =
         yield* Application;
       const margin = yield* Margin;
+      const comment = yield* CommentBox;
+      const modes = yield* PageModes;
 
       // A page declared failed is its readable fallback from then on and never presents,
       // though an answer arrives. A page whose module staged words it cannot read
@@ -171,7 +175,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         const navigationKind = readNavigationKind();
         const arrivalUrl = new URL(location.href);
 
-        if (!offlineInteractive) restoreDesignMode();
+        if (!offlineInteractive && designModeKept()) enterDesignMode(modes);
         // The entry's `?thread=` (records/thread/address.js).
         // The thread view standing open: the open thread where the floating panel or a
         // margin card draws it (records/thread/destination.js, `drawnAtom`).
@@ -258,14 +262,14 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         // Any sticky page header is measured before widget modules fetch, so workspace
         // views fill the exact remaining viewport height from first paint.
         readDocumentHeaders();
+        watchRootHeaders();
         // The page's scripts run over the page Leaf drew (records/leaf-root.js), and the
         // values a reload carried go onto the controls they drew.
         yield* Effect.promise(() => runHeadScripts(scripts));
         reapplyCarry?.();
         watchNativeContent();
         watchMediaImages();
-        watchRootHeaders();
-        watchOnScreenKeyboard();
+        yield* Layer.build(onScreenKeyboardLayer);
         // The page as its scripts leave it, every widget they changed drawn.
         yield* Effect.promise(() => whenApplicationPresented());
         // Read native document layout and subscribe annotations to its later changes.
@@ -292,7 +296,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         yield* Effect.promise(() => whenApplicationPresented());
         refuseBareText();
         markPageUpgraded();
-        raiseSelection();
+        raiseSelection(comment);
         return { arrival, landFragment, landArrival, restoration, arriving };
       });
 

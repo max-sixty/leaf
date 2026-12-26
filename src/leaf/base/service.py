@@ -304,7 +304,7 @@ PREVIEW = Record(
         "What a developer preview shows in browser chrome, as `leaf-dev preview` "
         "writes it to the page directory's `preview.json`.",
         read_json(
-            Path(__file__).parents[1] / "serving" / "served_state" / "state.schema.json"
+            Path(__file__).parents[3] / "server" / "serving" / "state.schema.json"
         )["$defs"]["Reading"]["properties"]["preview"],
     ),
     since=13,

@@ -5,8 +5,9 @@
  * `build.mjs` moves it forward after each build `protocolBreaks` finds nothing in. At
  * the same protocol, every event record and `$events.ownership` stays as it was, apart
  * from its annotations, and the kinds stay the same, since a Leaf skips a kind it
- * doesn't know. A `state.Record` changes its schema, apart from its annotations, only
- * by moving its `since` up, whatever the protocol.
+ * doesn't know. A `defineRecord` record (`server/storage/records.ts`) changes its
+ * schema, apart from its annotations, only by moving its `since` up, whatever the
+ * protocol.
  *
  * Equality, rather than a field-by-field comparison of what each side accepts, costs
  * a bump or a `since` move for an added optional field; Leaf spends no code on
@@ -16,7 +17,7 @@
  *
  * What a page sends, the `verbs` its layer declares and the served state are
  * not among them: the Leaf serving a page also supplies its runtime and composes its
- * layer (`runtime_selection.py`), so no older reader or sender meets them.
+ * layer (`server/serving/runtime.ts`), so no older reader or sender meets them.
  */
 import { isDeepStrictEqual } from "node:util";
 import { ANNOTATIONS } from "./contract-types.mjs";

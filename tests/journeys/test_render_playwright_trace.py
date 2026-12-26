@@ -9,23 +9,24 @@ from pathlib import Path
 import pytest
 from browser.threads import open_panel_thread
 from in_page import commands_ran, landing
+from leaf_support import export_page, read_events, set_data
 from playwright.sync_api import expect
 from render_harness import (
     PREVIEW,
+    SERVED_TIMEOUT_MS,
     held_frames,
     holding,
     leaf_page,
     open_page,
+    rendered,
     resized,
     scroll_settled,
     sending,
     told,
+    wait_until_ready,
 )
 
-from leaf.log import event_log as events_model
-from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
 from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import example_media
@@ -81,7 +82,7 @@ def trace_page(serve, body, *, recording):
         packages=("playwright",),
         media=media,
     )
-    page_data_model.cmd_data_set(serve.page_dir, "recording", recording)
+    set_data(serve.page_dir, "recording", recording)
     return url
 
 
@@ -298,7 +299,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     url = empty_player(serve)
     directory = serve.page_dir
     record = imported(browser, serve, tmp_path, journey, width=390, height=293)
-    page_data_model.cmd_data_set(directory, "recording", record)
+    set_data(directory, "recording", record)
     user = open_page(browser, url)
     resized(user, 1440, 900)
     widget = user.locator("#journey")
@@ -384,11 +385,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     user.keyboard.press("i")
     with sending(user, "a comment on the saved API control"):
         user.keyboard.press("Enter")
-    comments = [
-        event
-        for event in events_model.read_events(directory)
-        if event["kind"] == "comment"
-    ]
+    comments = [event for event in read_events(directory) if event["kind"] == "comment"]
     assert comments[0]["anchor"]["part"] == element
     user.keyboard.press("Escape")
     switch(widget, "Page 2")
@@ -424,6 +421,8 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     expect(picture).to_have_attribute("data-lf-datum", frame)
 
     unknown = [stream | {"monotonicTime": None} for stream in record["streams"]]
+    # Switches to `leaf_support.set_data` once `lf-trace` stops shifting axis ticks on
+    # live `data set` news after `press("t")`'s 2-frame gesture window closes.
     page_data_model.cmd_data_set(directory, "recording", record | {"streams": unknown})
     told(user)
     expect(
@@ -456,7 +455,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     user.keyboard.insert_text("Keep this mark on this exact image.")
     with sending(user, "an image drawing comment"):
         user.keyboard.press("ControlOrMeta+Enter")
-    drawing = events_model.read_events(directory)[-1]
+    drawing = read_events(directory)[-1]
     assert drawing["kind"] == "comment" and drawing["drawing"]
     assert drawing["anchor"]["part"] == frame
     posted = user.locator(f'.lf-drawing-posted[data-lf-thread="{drawing["id"]}"]')
@@ -476,9 +475,9 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     assert next_box["height"] == pytest.approx(44, abs=0.5)
     user.close()
 
-    page_data_model.cmd_data_set(directory, "recording", record)
+    set_data(directory, "recording", record)
     exported = tmp_path / "recording.html"
-    exporting_model.cmd_export(directory, exported, None, runtime=True)
+    export_page(directory, exported)
     offline = browser.new_page()
     offline.goto(exported.as_uri(), wait_until="load")
     wait_until_ready(offline)
@@ -522,7 +521,7 @@ def test_trace_opens_on_evidence_and_keeps_stops_that_hold_none(
     def opened(**changes):
         for page in pages:
             page.close()
-        page_data_model.cmd_data_set(serve.page_dir, "recording", record | changes)
+        set_data(serve.page_dir, "recording", record | changes)
         pages[:] = [open_page(browser, url)]
         return pages[0].locator("#journey")
 
@@ -683,6 +682,7 @@ def test_trace_playback_stops_for_what_the_user_does_on_the_recording(
         user.evaluate("scrollTo(0, 0)")
         pixels.press("Space")
         user.wait_for_function("scrollY > 0")
+        scroll_settled(user)
         timeline.press("Home")
         act(play)
     pixels.scroll_into_view_if_needed()
@@ -1414,6 +1414,14 @@ def test_trace_pointer_drag_pans_and_touch_pinch_zooms_without_jump(browser, ser
                 "touchPoints": [{"x": x, "y": y, "id": id} for id, x, y in points],
             },
         )
+
+    # A finger's swipe leaves a picture that shows whole where it is, since the next
+    # scroll from it would move the picture and not the page.
+    for dx in range(0, 121, 20):
+        touch("touchMove" if dx else "touchStart", (1, x + dx, y))
+    touch("touchEnd")
+    rendered(phone)
+    assert picture.bounding_box() == first
 
     for half in (40, 50, 60, 70, 80):
         kind = "touchStart" if half == 40 else "touchMove"

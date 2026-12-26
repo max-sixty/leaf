@@ -292,6 +292,11 @@ export function actionPress<Msg, R = never>(
     name: name ?? (symbol ? drawn.elementAttrs["aria-label"] : undefined),
   });
 }
+/** The panel a selected tab at or around `node` shows. */
+export const selectedPanel = (node: Element | null | undefined) =>
+  node?.closest('[role="tab"][aria-selected="true"]')?.ariaControlsElements?.[0] ??
+  null;
+
 type SelectableRole = "button" | "tab";
 
 // A selectable offer's marks as attributes, for a span a view builds itself, such as an
@@ -300,10 +305,10 @@ type SelectableRole = "button" | "tab";
 // `selectableAttributes("button", className, "row")`.
 //
 // Some page words also act as controls: a tab name, a chosen mark, or the title of a
-// settled decision. Chromium and Firefox begin a selection inside a button styled
-// `user-select: text`, but WebKit, so Safari and every iOS browser, begins none inside a
-// form control whatever its style (browser/browser-support.md, "Selecting words inside a
-// button in WebKit"), so those few controls deliberately remain spans, focusable, with
+// settled decision. A mouse begins a selection inside a button styled
+// `user-select: text` in Chromium and Firefox, but not in WebKit, whatever the style
+// (browser/browser-support.md, "Selecting words inside a button by mouse in WebKit"), so
+// those few controls deliberately remain spans, focusable, with
 // the role. One with a button's role takes a button's Enter and Space below
 // (`ROLE_BUTTON_OFFER`), with Leaf or without, and any other role's widget, such as a
 // tab's, supplies its own keys. Keeping this constructor separate makes selectable

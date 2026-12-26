@@ -6,11 +6,10 @@ from pathlib import Path
 
 import click
 
-from leaf.base.schema import MEDIA_DIR
-from leaf.serving.media import require_media_type, write_media
 from leaf_dev import ROOT
 from leaf_dev.leaf_assets import clone, publish
 from leaf_dev.page_fixtures import DEFAULT_PACKAGES
+from leaf_dev.page_io import MEDIA_DIR, require_media_type, write_media
 
 
 @click.command("media")

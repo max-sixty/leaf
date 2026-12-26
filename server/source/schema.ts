@@ -21,6 +21,7 @@ import {
   Validator as CfValidator,
 } from "@cfworker/json-schema";
 import { Predicate } from "effect";
+import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import draft202012Meta from "./draft2020-12-meta.json";
 
 export type JsonSchemaObject = Record<string, unknown>;
@@ -33,11 +34,19 @@ export interface SchemaValidationError {
   readonly message: string;
 }
 
-export interface SchemaReading {
+export type SchemaReading = {
   readonly keyword: string;
   readonly path: ReadonlyArray<SchemaPathSegment>;
   readonly reason: string;
+};
+
+export interface SchemaComplaint {
+  readonly field: string;
+  readonly rule: string;
+  readonly error: string;
 }
+
+export type JsonSchemaValidator = (instance: unknown) => SchemaValidationError | null;
 
 export interface DereferencedSchema {
   readonly root: JsonSchema;
@@ -45,6 +54,14 @@ export interface DereferencedSchema {
     subschema: JsonSchema,
     instance: unknown,
   ) => SchemaValidationError | null;
+}
+
+/** Raised when a recursive JSON Schema reference overflows validation depth. */
+export class SchemaRecursionError extends Error {
+  constructor(message = "recursive schema reference did not terminate") {
+    super(message);
+    this.name = "SchemaRecursionError";
+  }
 }
 
 /**
@@ -246,13 +263,19 @@ function isFalseSentinel(unit: OutputUnit): boolean {
   return unit.keyword === "false" && unit.keywordLocation === unit.instanceLocation;
 }
 
+/** Where a form of a `oneOf`/`anyOf` says which values name it, as `kind` does. */
+const NAMING_KEYWORD = /^\d+(?:\/\$ref)?\/properties\/[^/]+\/(?:const|enum)$/;
+
+/** A chosen unit; a failed `oneOf`/`anyOf` carries what each of its forms refused. */
+type ChosenUnit = OutputUnit & { readonly forms?: ReadonlyArray<ChosenUnit> };
+
 /**
  * Pick the first substantive validation unit from `@cfworker/json-schema`'s
  * trace: unwrap container keywords, collapse closing `false` sentinels, keep
  * `minContains` ahead of its non-matching `contains` items, and descend into a
- * `oneOf`/`anyOf` only when a single branch matches the instance's type.
+ * `oneOf`/`anyOf`, taking the forms that match the instance's type before the rest.
  */
-function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
+function selectErrorUnit(units: ReadonlyArray<OutputUnit>): ChosenUnit | null {
   for (let i = 0; i < units.length; i++) {
     const unit = units[i]!;
     const next = units[i + 1];
@@ -374,13 +397,17 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
               entry.instanceLocation === unit.instanceLocation,
           ),
       );
-      if (typeMatched.length === 1) {
-        const inner = selectErrorUnit(typeMatched[0]!);
-        if (inner !== null) {
-          return inner;
-        }
-      }
-      return unit;
+      const forms = (
+        typeMatched.length > 0 ? typeMatched : [...branches.values()]
+      ).flatMap(
+        (branch) =>
+          branch.find((entry) =>
+            NAMING_KEYWORD.test(entry.keywordLocation.slice(prefix.length)),
+          ) ??
+          selectErrorUnit(branch) ??
+          [],
+      );
+      return forms.length === 1 ? forms[0]! : { ...unit, forms };
     }
 
     return unit;
@@ -388,7 +415,28 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
   return null;
 }
 
-// --- Validator (`dereferenceSchema`) ---
+export const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
+  const events: Record<string, JsonSchemaObject> = {};
+  for (const [kind, contract] of Object.entries(defaultKernelRegistry.$events.kinds)) {
+    const openRecord: JsonSchemaObject = { $id: `leaf:event/${kind}` };
+    for (const [key, value] of Object.entries(contract.record)) {
+      if (key !== "additionalProperties") openRecord[key] = value;
+    }
+    events[`leaf:event/${kind}`] = openRecord;
+  }
+  return events;
+})();
+
+/** Return `schema` with every `leaf:event/<kind>` reference resolvable under `$defs`. */
+export function withLeafResources(schema: JsonSchemaObject): JsonSchemaObject {
+  const existingDefs = Predicate.isObject(schema["$defs"]) ? schema["$defs"] : {};
+  return {
+    ...schema,
+    $defs: { ...existingDefs, ...LEAF_RESOURCES },
+  };
+}
+
+// --- Validator (`jsonValidator`, `jsonValidationErrors`, `dereferenceSchema`) ---
 
 function isResolutionError(error: unknown): error is Error {
   return (
@@ -406,6 +454,9 @@ function runValidate(
     const result = run();
     return result.valid ? [] : result.errors;
   } catch (error) {
+    if (error instanceof RangeError) {
+      throw new SchemaRecursionError(error.message);
+    }
     if (isResolutionError(error)) {
       const keyword = error.message.startsWith("Unresolved $dynamicRef")
         ? "$dynamicRef"
@@ -423,18 +474,203 @@ function runValidate(
   }
 }
 
+const ENUM_ERROR_PREFIX = "Instance does not match any of ";
+
+function valueAtPath(
+  instance: unknown,
+  path: ReadonlyArray<SchemaPathSegment>,
+): unknown {
+  let cursor: unknown = instance;
+  for (const seg of path) {
+    if (cursor === null || typeof cursor !== "object") return undefined;
+    cursor = Array.isArray(cursor)
+      ? cursor[seg as number]
+      : (cursor as Record<string, unknown>)[String(seg)];
+  }
+  return cursor;
+}
+
+function formatUnitMessage(
+  unit: ChosenUnit,
+  path: ReadonlyArray<SchemaPathSegment>,
+  instance: unknown,
+  schema: unknown,
+): string {
+  const value = valueAtPath(instance, path);
+  const rendered = JSON.stringify(value) ?? String(value);
+  if (
+    unit.keyword === "enum" &&
+    unit.error.startsWith(ENUM_ERROR_PREFIX) &&
+    unit.error.endsWith(".")
+  ) {
+    const allowedRaw = unit.error.slice(ENUM_ERROR_PREFIX.length, -1);
+    let allowed = allowedRaw;
+    try {
+      const parsed: unknown = JSON.parse(allowedRaw);
+      if (Array.isArray(parsed)) {
+        allowed = `[${parsed.map((item) => JSON.stringify(item)).join(", ")}]`;
+      }
+    } catch {
+      // Keep raw list if @cfworker produced a non-JSON fragment.
+    }
+    return `${rendered} is not one of ${allowed}`;
+  }
+  if (unit.forms !== undefined && unit.forms.length > 0) {
+    const refusals = unit.forms.map((form) => {
+      const { field, error } = formatComplaint(
+        toValidationError(form, instance, schema),
+      );
+      return `${field} ${error.replace(/\.$/, "")}`.trim();
+    });
+    return `None of the allowed forms fits: ${[...new Set(refusals)].join("; or ")}.`;
+  }
+  if (unit.keyword === "not" || unit.keyword === "oneOf") {
+    const refused = valueAtPath(
+      schema,
+      decodeInstancePath(unit.keywordLocation, schema),
+    );
+    return refused === undefined
+      ? unit.error
+      : `${unit.error.slice(0, -1)}: ${JSON.stringify(refused)}`;
+  }
+  if (unit.keyword === "false") return "This field is not allowed here.";
+  if (Predicate.isObject(value) || Array.isArray(value)) return unit.error;
+  if (unit.keyword === "type") {
+    const types = unit.error.slice(unit.error.indexOf("Expected ") + 9, -1);
+    return `${rendered} is not of type ${types}`;
+  }
+  if (unit.keyword === "pattern") {
+    const pattern = valueAtPath(
+      schema,
+      decodeInstancePath(unit.keywordLocation, schema),
+    );
+    return `${rendered} does not match ${pattern ?? "its pattern"}`;
+  }
+  return unit.error.replace(/^(?:Instance|String) /, `${rendered} `);
+}
+
+function toValidationError(
+  unit: ChosenUnit,
+  instance: unknown,
+  schema: unknown,
+): SchemaValidationError {
+  const path = decodeInstancePath(unit.instanceLocation, instance);
+  return {
+    keyword: unit.keyword,
+    path,
+    message: formatUnitMessage(unit, path, instance, schema),
+  };
+}
+
 function firstValidationError(
   raw: ReadonlyArray<OutputUnit>,
   instance: unknown,
+  schema: unknown,
 ): SchemaValidationError | null {
   const chosen = selectErrorUnit(raw);
-  return chosen === null
-    ? null
-    : {
-        keyword: chosen.keyword,
-        path: decodeInstancePath(chosen.instanceLocation, instance),
-        message: chosen.error,
-      };
+  return chosen === null ? null : toValidationError(chosen, instance, schema);
+}
+
+/**
+ * Collect every independent validation failure of `instance` against `schema`
+ * in deterministic message order (used for widget attribute diagnostics).
+ */
+export function jsonValidationErrors(
+  schema: JsonSchema,
+  instance: unknown,
+): ReadonlyArray<SchemaValidationError> {
+  const cloned = structuredClone(schema) as CfSchema | boolean;
+  let cfValidator: CfValidator;
+  try {
+    cfValidator = new CfValidator(cloned, "2020-12", false);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return [{ keyword: "$ref", path: [], message }];
+  }
+  const raw = runValidate(() => cfValidator.validate(instance));
+  if (raw.length === 0) return [];
+  const chosen: Array<SchemaValidationError> = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < raw.length; i++) {
+    const unit = raw[i]!;
+    const next = raw[i + 1];
+    if (CLOSING_KEYWORDS.has(unit.keyword)) {
+      if (
+        next !== undefined &&
+        isFalseSentinel(next) &&
+        isChildLocation(unit.instanceLocation, next.instanceLocation)
+      ) {
+        const err = toValidationError(unit, instance, schema);
+        const key = `${err.keyword}\0${err.path.join("/")}\0${err.message}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          chosen.push(err);
+        }
+        i++;
+      }
+      continue;
+    }
+    if (
+      WRAPPER_KEYWORDS.has(unit.keyword) &&
+      !(
+        (unit.keyword === "$ref" || unit.keyword === "$dynamicRef") &&
+        unit.error !== "A subschema had errors."
+      )
+    ) {
+      continue;
+    }
+    if (unit.keyword === "anyOf" || unit.keyword === "oneOf") {
+      const picked = selectErrorUnit(raw.slice(i));
+      if (picked !== null) {
+        const err = toValidationError(picked, instance, schema);
+        const key = `${err.keyword}\0${err.path.join("/")}\0${err.message}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          chosen.push(err);
+        }
+      }
+      const prefix = `${unit.keywordLocation}/`;
+      while (
+        i + 1 < raw.length &&
+        (raw[i + 1]!.keywordLocation.startsWith(prefix) ||
+          (isFalseSentinel(raw[i + 1]!) &&
+            isSameOrChildLocation(unit.instanceLocation, raw[i + 1]!.instanceLocation)))
+      ) {
+        i++;
+      }
+      continue;
+    }
+    const err = toValidationError(unit, instance, schema);
+    const key = `${err.keyword}\0${err.path.join("/")}\0${err.message}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      chosen.push(err);
+    }
+  }
+  return chosen.sort((a, b) =>
+    a.message < b.message ? -1 : a.message > b.message ? 1 : 0,
+  );
+}
+
+/**
+ * Build an offline Draft 2020-12 JSON Schema validator over a cloned copy of
+ * `schema`, catching dereference/resolution errors cleanly at the schema boundary.
+ */
+export function jsonValidator(schema: JsonSchema): JsonSchemaValidator {
+  const cloned = structuredClone(schema) as CfSchema | boolean;
+  let cfValidator: CfValidator;
+  try {
+    cfValidator = new CfValidator(cloned, "2020-12", false);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return () => ({ keyword: "$ref", path: [], message });
+  }
+  return (instance) =>
+    firstValidationError(
+      runValidate(() => cfValidator.validate(instance)),
+      instance,
+      schema,
+    );
 }
 
 /**
@@ -467,6 +703,7 @@ export function dereferenceSchema(schema: JsonSchema): DereferencedSchema {
           ),
         ),
         instance,
+        subschema,
       ),
   };
 }
@@ -480,6 +717,31 @@ export function schemaReading(
     path: [...error.path],
     reason: error.message,
   };
+}
+
+export function formatComplaint(error: SchemaValidationError): SchemaComplaint {
+  const field = error.path
+    .map((part) => `/${String(part).replace(/~/g, "~0").replace(/\//g, "~1")}`)
+    .join("");
+  return {
+    field,
+    rule: error.keyword,
+    error: error.message,
+  };
+}
+
+/** First deterministic complaint for `instance` against `schema`, or `null` when valid. */
+export function schemaComplaint(
+  schema: JsonSchema,
+  instance: unknown,
+): SchemaComplaint | null {
+  const error = jsonValidator(schema)(instance);
+  return error === null ? null : formatComplaint(error);
+}
+
+/** First deterministic error string for `instance` against `schema`, or `null` when valid. */
+export function schemaError(schema: JsonSchema, instance: unknown): string | null {
+  return jsonValidator(schema)(instance)?.message ?? null;
 }
 
 // --- Draft 2020-12 meta-schema validation (`checkSchema`) ---
@@ -499,6 +761,7 @@ const META_VALIDATOR = (() => {
     firstValidationError(
       runValidate(() => cf.validate(instance)),
       instance,
+      rootMeta,
     );
 })();
 

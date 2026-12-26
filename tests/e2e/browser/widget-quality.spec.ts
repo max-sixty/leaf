@@ -54,9 +54,9 @@ const INITIAL_DRAWING_PAGE = `
     </fieldset>
   <button>Use these settings</button></form>
   <p id="drawing-words">The actual preview, with its own words.</p>
-  <lf-playground-output>Build <output for="title"></output> with
+  <output name="summary">Build <output for="title"></output> with
     <output for="radius"></output>px corners and
-    <output for="tone"></output> emphasis.</lf-playground-output>
+    <output for="tone"></output> emphasis.</output>
 </lf-playground></lf-group>
 <lf-margin-entry-gallery id="faces-one"></lf-margin-entry-gallery>
 <lf-margin-entry-gallery id="faces-two"></lf-margin-entry-gallery>
@@ -212,7 +212,7 @@ test("an export reveals its widgets and releases readable failure fallback", asy
     await expect(page.locator(`#${id}`)).toBeVisible();
   }
   await expect(page.locator("#drawing input")).toHaveCount(5);
-  await expect(page.locator("#drawing lf-playground-output")).toContainText(
+  await expect(page.locator("#drawing output[name=summary]")).toContainText(
     "Field note",
   );
   for (const id of ["faces-one", "faces-two"]) {

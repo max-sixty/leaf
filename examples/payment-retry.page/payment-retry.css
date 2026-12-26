@@ -481,13 +481,16 @@ label.retry-line {
     grid-template-areas: "result" "code" "after";
     row-gap: 12px;
   }
-  /* The slips stay in view while the reader picks lines further down. */
-  .retry-result {
-    position: sticky;
-    top: var(--lf-top);
-    z-index: 1;
-    padding-block: 8px;
-    background: var(--lf-paper);
+  @media screen and (height >= 30rem) {
+    /* The slips stay in view while the reader picks lines further down, where the
+       window is tall enough to leave the code readable below them. */
+    .retry-result {
+      position: sticky;
+      top: var(--lf-top);
+      z-index: 1;
+      padding-block: 8px;
+      background: var(--lf-paper);
+    }
   }
 }
 @container retry-runs (width < 34rem) {

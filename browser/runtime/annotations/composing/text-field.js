@@ -186,6 +186,7 @@ import { keeps } from "../../lib/keeps.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
+import { holdPage } from "../../dom/on-screen-keyboard.js";
 import { marksSheet } from "../../base/stylesheets.js";
 import { overlapsAcross } from "../../lib/rect.js";
 
@@ -249,7 +250,7 @@ sheet.replaceSync(`
   .lf-field-placeholder-plain { display: block; }
   :host(:not(:state(placeholder-shown))) .lf-field-placeholder,
   .lf-field:has(> .lf-field-rest[placeholder]:not(:placeholder-shown))
-    > .lf-field-placeholder { visibility: hidden; }
+    > .lf-field-placeholder { display: none; }
   .lf-field-rest::placeholder { color: transparent; }
   /* The box's own controls at the placeholder's start or end take the pointer where they
      read, so while one stands the placeholder stands over the empty line; the rest of it
@@ -259,6 +260,7 @@ sheet.replaceSync(`
   .lf-field-start::slotted(*),
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(slot-held)) .lf-field-placeholder { z-index: 1; }
+  :host(:state(slot-held)) .lf-field { overflow: visible; }
   /* The trailing action's room, on every line. */
   .lf-field { padding-inline-end: var(--lf-field-end-room); }
   /* A draft wears the sent message's faces, or where it stands in place, the reading
@@ -714,6 +716,11 @@ class LeafText extends HTMLElement {
       this.#rest.addEventListener(type, (event) => this.#typeAtRest(event));
     this.#rest.addEventListener("keydown", (event) => {
       if (event.key === "Enter") this.#shiftedReturn = event.shiftKey;
+    });
+    // However the focus came: a call, a press, or Safari's own as a finger lands.
+    this.#frame.addEventListener("focusin", (event) => {
+      if (!this.#frame.contains(event.relatedTarget               ))
+        holdPage(this, this.#view?.contentDOM ?? this.#rest);
     });
     this.#frame.append(this.#placeholderLayer, this.#rest);
     this.#root.append(this.#frame);

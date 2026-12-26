@@ -188,7 +188,7 @@ export function offerKeyedRelations(): void {
             icon: "more",
             label: "Open colon",
             behavior: "disclosure",
-            relation: { kind: "entries", keys: ["a:b"], expanded: true },
+            relation: { kind: "entries", keys: ["a:b"], expanded: false },
           },
           { key: "a:b", icon: "dot", label: "Colon target" },
           {
@@ -196,7 +196,7 @@ export function offerKeyedRelations(): void {
             icon: "more",
             label: "Open slash",
             behavior: "disclosure",
-            relation: { kind: "entries", keys: ["a/b"], expanded: true },
+            relation: { kind: "entries", keys: ["a/b"], expanded: false },
           },
           { key: "a/b", icon: "dot", label: "Slash target" },
         ],
@@ -357,8 +357,9 @@ export function offerCaptures(count: number): void {
 }
 
 let expanded = false;
+let deferred: (() => void) | null = null;
 
-const standDisclosure = () =>
+const standDisclosure = (later: boolean): unknown =>
   standAt(
     "disclosure",
     { target: byId("target") },
@@ -376,14 +377,26 @@ const standDisclosure = () =>
     },
     {
       pressed: () => {
-        expanded = true;
-        standDisclosure();
+        const turn = () => {
+          expanded = !expanded;
+          standDisclosure(later);
+        };
+        if (later) deferred = turn;
+        else turn();
       },
     },
   );
 
-/** On `#target`, "Expand choices", whose press reveals "Revealed choice" beside it. */
-export function offerDisclosure(): void {
+/** On `#target`, "Expand choices", whose press reveals "Revealed choice" beside it, or
+ *  takes it away again: in the press, or, with `later`, at `settleDisclosure`. */
+export function offerDisclosure(later: boolean): void {
   expanded = false;
-  standDisclosure();
+  deferred = null;
+  standDisclosure(later);
+}
+
+/** Does what the press on a `later` disclosure put off. */
+export function settleDisclosure(): void {
+  deferred?.();
+  deferred = null;
 }

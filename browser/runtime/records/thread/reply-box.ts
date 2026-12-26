@@ -34,7 +34,7 @@ import {
   type CommentFieldProps,
 } from "../comment-field.js";
 import { HintWordsSchema } from "../field-frame.js";
-import { WalkStopsSchema } from "../walk-position.js";
+import { WalkStopsSchema } from "../walk-pips.js";
 
 // ---------------------------------------------------------------------------
 // The reply box

@@ -18,8 +18,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw
 
-from leaf.base.schema import MEDIA_DIR
-from leaf.serving.media import write_media
+from leaf_dev.page_io import MEDIA_DIR, write_media
 
 
 def media(directory: Path, data: bytes) -> str:

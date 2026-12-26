@@ -105,7 +105,6 @@ export const pageInspectCommand = resultCommand(
       const pageDir = yield* resolvePageDir(page);
       return yield* inspectPage(pageDir, Option.getOrUndefined(revision)).pipe(
         Effect.provide(FileLock.layer),
-        Effect.catchTag("PosixError", Effect.die),
       );
     }),
 ).pipe(Command.withDescription("Count a page's words and list its CSS and scripts."));

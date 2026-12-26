@@ -380,7 +380,7 @@ def data_version(sources: dict) -> str:
                 reading["contract"],
                 reading.get("revision"),
                 reading.get("run"),
-                reading.get("error"),
+                "error" if "error" in reading else None,
                 "value" in reading,
             ]
             for source, reading in sources.items()

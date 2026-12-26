@@ -298,8 +298,8 @@ def event_clauses(entry: dict, registry: dict | None) -> list[dict]:
     leaves the event unexplained; it never substitutes instructions from a different
     layer. What each case of each kind receives from the shipped layer,
     clause by clause, is snapshotted in
-    `tests/model/interact_contract/_regtest_outputs/`, by
-    `test_each_case_of_an_event_is_told_what_the_snapshot_shows`."""
+    `server/agents/__snapshots__/layer-contract.test.ts.snap`
+    (`server/agents/layer-contract.test.ts`)."""
     from leaf.source.registry.schema import json_validator
 
     declared = (registry or {}).get("$events", {})
@@ -658,8 +658,6 @@ def state_definition(
             "origin": origin,
             "unit": spec["unit"],
             "record": recorded(spec),
-            # A Leaf at this protocol drops an action recorded without it.
-            "creates": None,
             "decides": decides(spec),
             "detail": _semantic_schema(
                 detail_schema(entry, spec, attrs=attrs, registry=registry)
@@ -696,6 +694,16 @@ def event_spec(entry: dict, event: dict) -> dict | None:
     if spec is None or verb_writer(spec) != verb_writers()[event["kind"]]:
         return None
     return spec
+
+
+def asks_agent(registry: dict | None, event: dict) -> bool:
+    """Whether the verb an admitted event names declares `attention` in `registry`, so
+    using it asks the agent to act, as handing over a plan does. False for an event that
+    names no verb, such as an undo."""
+    if "state" not in event.get("meaning", {}):
+        return False
+    declaration = (registry or {}).get(event["meaning"]["state"]["origin"], {})
+    return bool((event_spec(declaration, event) or {}).get("attention"))
 
 
 def retirement_slots(registry: dict) -> dict:

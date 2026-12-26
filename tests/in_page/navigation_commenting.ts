@@ -1,4 +1,4 @@
-/* What tests/browser/navigation/test_commenting.py does inside the page: the scrolls
+/* What tests/e2e/browser/navigation/commenting.spec.ts does inside the page: the scrolls
    it reads the anchored comment box through. */
 import { scrollGesture } from "./scrolling.js";
 

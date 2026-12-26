@@ -3,7 +3,7 @@ thread's markup, draws.
 
 A Promptfoo `python` assertion for short authoring cases. It reads the executor's
 final `page check --render` on the saved page, which runs the page and opens every
-thread whose messages carry markup (`render_check/readings.thread_findings`), and
+thread whose messages carry markup (`server/render/readings.ts` `threadFindings`), and
 counts the findings that say a widget or the page's code failed rather than how the
 page lays out. It also reads each `page check` the author ran, in order, for the
 same findings, so a run tells what the author wrote that failed to draw, whether a
@@ -20,9 +20,9 @@ import json
 import re
 from pathlib import Path
 
-from leaf.base.event_reader import read_events
 from leaf.log.events import logged_fragment
 from leaf_dev.authoring_eval import leaf_command
+from leaf_dev.page_io import read_events
 
 # The findings that say something failed to run or draw, as opposed to the geometry
 # and wording readings: what the runtime posts as the page's `error` (a widget

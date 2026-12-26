@@ -17,6 +17,7 @@ from interact_support import (
     refused_on,
     working,
 )
+from leaf_support import read_events
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -61,6 +62,7 @@ from render_harness import (
     open_page,
     panel_control,
     regions_side_by_side,
+    rendered,
     resized,
     rgb_pixels,
     root_overflow,
@@ -72,6 +74,7 @@ from render_harness import (
     suggestion_control,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
@@ -79,7 +82,6 @@ from browser.threads import open_panel_thread
 from leaf.agents import delivery as delivery_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -737,7 +739,7 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
         # its words off its edge at the column the group reserves, so one that opens on
         # the edge hangs out of the column its own neighbours share.
         #
-        # Here rather than in the render check, on the line src/leaf/validation.md draws: a
+        # Here rather than in the render check, on the line server/source/validation.md draws: a
         # property caused by a particular page belongs to the gate, which must report it
         # to that page's author, and one identical for every valid page belongs to the
         # suite. A live group is leaf's own theme — no authored page can make it
@@ -1924,9 +1926,9 @@ def test_working_the_evidence_in_an_option_is_not_a_pick(browser, serve):
     expect(page.locator(".lf-response-control")).not_to_be_focused()
     assert not option.evaluate(picked), "selecting the option's evidence answered it"
 
-    assert [
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
-    ] == [], "the user working the evidence sent Claude a decision they never made"
+    assert [e for e in read_events(serve.page_dir) if e["kind"] == "action"] == [], (
+        "the user working the evidence sent Claude a decision they never made"
+    )
 
     # And the option's own words still answer it, which is what the card is for.
     page.keyboard.press("Escape")
@@ -1938,7 +1940,7 @@ def test_working_the_evidence_in_an_option_is_not_a_pick(browser, serve):
     round_trip(page)
     assert [
         e["detail"]["value"]
-        for e in events_model.read_events(serve.page_dir)
+        for e in read_events(serve.page_dir)
         if e["kind"] == "action"
     ] == [["ro-column"]]
 
@@ -2044,7 +2046,7 @@ def test_a_press_on_a_mark_in_an_options_selected_words_opens_its_thread(
     round_trip(page)
     assert [
         e["detail"]["value"]
-        for e in events_model.read_events(serve.page_dir)
+        for e in read_events(serve.page_dir)
         if e["kind"] == "action"
     ] == [["rt-stop"]], "a gesture on the option's words sent a pick"
 
@@ -2148,7 +2150,7 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     round_trip(page)
     assert [
         e["detail"]["value"]
-        for e in events_model.read_events(serve.page_dir)
+        for e in read_events(serve.page_dir)
         if e["kind"] == "action"
     ] == [["wh-night"]], "the press on the option's digit picked it other than once"
 
@@ -2235,7 +2237,7 @@ def take_in(page, d, kind="action", **failure):
     gives up on it with `failure`."""
     sent = [
         event
-        for event in events_model.read_events(d)
+        for event in read_events(d)
         if event["kind"] == kind and event["author"] == "user"
     ]
     with transaction_model.PageTransaction(d) as transaction:
@@ -2454,9 +2456,7 @@ def test_a_user_goes_on_from_the_option_whose_words_they_clicked(
         with sending(page, "comment"):
             page.keyboard.press("Enter")
         *_, note = [
-            event
-            for event in events_model.read_events(serve.page_dir)
-            if event["kind"] == "comment"
+            event for event in read_events(serve.page_dir) if event["kind"] == "comment"
         ]
         assert note["anchor"] == {"element": option}
 
@@ -2509,7 +2509,7 @@ def test_a_drag_that_selects_no_words_keeps_the_answer(engine, request, serve):
     round_trip(page)
     assert [
         event["detail"]["value"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "action"
     ] == [["card-memory"]]
 
@@ -2728,7 +2728,7 @@ def test_done_after_a_changed_pick_sends_it(browser, serve):
     done = page.locator("#jobs .lf-done")
 
     def answers():
-        events = events_model.read_events(serve.page_dir)
+        events = read_events(serve.page_dir)
         assert not [event for event in events if event["kind"] == "undo"]
         return [
             sorted(e["detail"]["value"]) for e in events if e.get("verb") == "answer"
@@ -2781,7 +2781,7 @@ def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):
     expect(done).to_have_attribute("aria-pressed", "false")
     expect(done).to_have_accessible_name("Done")
     expect_questions_answered(page, "0/3")
-    events = events_model.read_events(serve.page_dir)
+    events = read_events(serve.page_dir)
     answers = [event for event in events if event.get("verb") == "answer"]
     assert [event["detail"] for event in answers] == [{"value": [], "words": []}]
     assert [event["undoes"] for event in events if event["kind"] == "undo"] == [
@@ -2826,7 +2826,7 @@ def test_a_pick_states_the_whole_set(browser, serve):
     round_trip(page)
     picks = [
         (e["widget"], e["detail"])
-        for e in events_model.read_events(serve.page_dir)
+        for e in read_events(serve.page_dir)
         if e.get("verb") == "choose"
     ]
     assert picks == [
@@ -2890,7 +2890,7 @@ def test_a_send_waits_for_the_send_before_it(browser, serve):
     round_trip(page)
     assert [
         e["detail"]["value"]
-        for e in events_model.read_events(serve.page_dir)
+        for e in read_events(serve.page_dir)
         if e.get("verb") == "choose"
     ] == [["br-steel"], ["br-cedar"]]
 
@@ -2944,9 +2944,7 @@ def test_an_answer_carrying_an_older_pick_cannot_undo_a_newer_one(browser, serve
     round_trip(page)
     # A pick records a set (an `attribute` record), whose order the page keeps none of.
     assert [
-        set(e["detail"]["value"])
-        for e in events_model.read_events(d)
-        if e.get("widget") == "jobs"
+        set(e["detail"]["value"]) for e in read_events(d) if e.get("widget") == "jobs"
     ] == [
         {"job-mounts"},
         {"job-mounts", "job-camera"},
@@ -2998,7 +2996,7 @@ def test_local_work_chrome_does_not_take_its_holder_gesture(browser, serve, tmp_
 
     picks = [
         (e["widget"], e["detail"])
-        for e in events_model.read_events(serve.page_dir)
+        for e in read_events(serve.page_dir)
         if e["kind"] == "action"
     ]
     assert picks == [("jobs", {"value": ["job-heater"]})], picks
@@ -3228,7 +3226,7 @@ def test_a_sample_in_a_reply_is_quoted_there_too(browser, serve):
     with sending(page, "the live group's pick"):
         page.locator("#rp-memory").click()
         page.locator("#rp-stage").click()
-    actions = [e for e in events_model.read_events(d) if e["kind"] == "action"]
+    actions = [e for e in read_events(d) if e["kind"] == "action"]
     assert [(e["widget"], e["detail"]) for e in actions] == [
         ("rp-live", {"value": ["rp-stage"]})
     ]
@@ -3605,7 +3603,7 @@ def user_actions(serve):
     """What the log holds of the user's: each event's kind, or its verb and detail."""
     return [
         (event["verb"], event["detail"]) if event["kind"] == "action" else event["kind"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["author"] == "user"
     ]
 
@@ -3739,20 +3737,20 @@ def test_a_dragged_double_press_picks_nothing_while_an_earlier_pick_is_on_its_wa
     assert user_actions(serve)[-1] == "undo"
 
 
-def test_undo_waits_while_an_older_pick_is_on_its_way(browser, serve):
-    """⌘Z takes nothing while an older pick than the newest is still on its way to the
-    log, since that pick may change which gesture is the user's newest."""
+def test_undo_takes_the_newest_pick_while_an_older_is_on_its_way(browser, serve):
+    """⌘Z takes the newest pick back at once while an older one is still on its way."""
     page = open_page(browser, serve(TWO_QUESTIONS_PAGE))
     with hold_routes(page, "**/api/event") as held:
         page.locator("#first-b > [part~=mark]").click()
         holding(page, held, 1, "the older pick")
         page.locator("#later-a > [part~=mark]").click()
         page.keyboard.press("ControlOrMeta+z")
-        assert picked_options(page, "later") == "a"
+        expect(page.locator("#later-a")).not_to_have_attribute("selected", "")
+        assert picked_options(page, "first") == "b"
     round_trip(page)
     assert picked_options(page, "first") == "b"
-    assert picked_options(page, "later") == "a"
-    assert "undo" not in user_actions(serve)
+    expect(page.locator("#later-a")).not_to_have_attribute("selected", "")
+    assert user_actions(serve).count("undo") == 1
 
 
 def test_a_double_click_on_a_shown_pick_leaves_its_question_asked(browser, serve):

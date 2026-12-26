@@ -18,11 +18,6 @@ async function listsOver(/** @type {"user" | "agent"} */ tab) {
   pushRoute({ view: "work-list" });
   selectWorkListTab(tab);
   const workLists = createWorkLists({
-    questions: {
-      groupingWith: () => "type",
-      arrivesAtWith: () => null,
-      placeWith: () => "",
-    },
     hasPrimaryReader: () => false,
     tellView: () => {},
   });
@@ -30,7 +25,7 @@ async function listsOver(/** @type {"user" | "agent"} */ tab) {
 }
 
 test("the Summary's last finished item follows its widget's words as a revision changes them", async (t) => {
-  const { agentLayout } = await import("/runtime/panel/question-walk.js");
+  const { agentLayout } = await import("/runtime/panel/question-groups.js");
   documentRuntime.registry.set(agentLayout, "summary");
   t.after(() => documentRuntime.registry.set(agentLayout, "list"));
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
@@ -97,7 +92,7 @@ test("the Summary's last finished item follows its widget's words as a revision 
 });
 
 test("folding Done in Tasks closes an open Done card but leaves an open Running card open", async (t) => {
-  const { agentLayout } = await import("/runtime/panel/question-walk.js");
+  const { agentLayout } = await import("/runtime/panel/question-groups.js");
   documentRuntime.registry.set(agentLayout, "list");
   const running = {
     id: "run-1",

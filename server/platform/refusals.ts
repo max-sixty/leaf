@@ -1,19 +1,145 @@
-/** Canonical Leaf refusal contract and stdout/stderr separation check. */
-import { Config, Effect, Option, Schema } from "effect";
-import { stdoutStderrApart } from "./fs-ops";
+/**
+ * Canonical Leaf refusal contract, shared `StructuredFinding` shape, and
+ * shared string/timestamp formatting helpers.
+ *
+ * Whether a finding refuses is decided by its code, once, beside its words: it refuses
+ * only where its entry names the guarantee it keeps (`keeps`), and is advice otherwise.
+ * The maintainer chose this, following `skills/leaf/SOUL.md`, "Let the agent decide":
+ * Leaf refuses only input that would break a guarantee whatever the agent meant, so a
+ * new check advises until its author names one. Choosing the severity where a check
+ * builds its finding, as a later change may be tempted to, lets a check refuse by
+ * default without saying what it protects, and lets one code refuse at one door and
+ * advise at another.
+ */
+import {
+  Clock,
+  Config,
+  DateTime,
+  Effect,
+  Option,
+  PlatformError,
+  Predicate,
+  Schema,
+} from "effect";
+import { errorCode, stdoutStderrApart, systemErrorMessage } from "./fs-ops";
 
 export const SourceFindingSchema = Schema.Struct({
   code: Schema.String,
   severity: Schema.Literals(["error", "advice"]),
   at: Schema.optionalKey(Schema.String),
+  widths: Schema.optionalKey(Schema.Tuple([Schema.Int, Schema.Int])),
+  samples: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
   values: Schema.Record(Schema.String, Schema.Unknown),
   text: Schema.String,
 }).annotate({ identifier: "SourceFinding" });
 export type SourceFinding = typeof SourceFindingSchema.Type;
 
+export const StructuredFindingSchema = Schema.Struct({
+  code: Schema.String,
+  severity: Schema.Literals(["error", "advice"]),
+  refuses: Schema.Boolean,
+  at: Schema.optionalKey(Schema.String),
+  values: Schema.Record(Schema.String, Schema.Unknown),
+  samples: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
+  said: Schema.String,
+  keeps: Schema.optionalKey(Schema.String),
+  text: Schema.String,
+}).annotate({ identifier: "StructuredFinding" });
+
+export type StructuredFinding = typeof StructuredFindingSchema.Type;
+
+export const toStructuredFinding = (
+  finding: SourceFinding | StructuredFinding,
+): StructuredFinding =>
+  "refuses" in finding
+    ? finding
+    : {
+        ...finding,
+        refuses: finding.severity === "error",
+        said: finding.text,
+      };
+
+export const formatFindingText = (said: string, keeps?: string): string =>
+  keeps !== undefined ? `${said} (refused so that ${keeps})` : said;
+
+export const findingToJson = (
+  finding: StructuredFinding | SourceFinding,
+  options?: { readonly text?: boolean },
+): Record<string, unknown> & { readonly code: string } => {
+  const out: Record<string, unknown> & { readonly code: string } = {
+    code: finding.code,
+    severity: finding.severity,
+  };
+  if (finding.at !== undefined && finding.at.length > 0) out["at"] = finding.at;
+  if ("widths" in finding && finding.widths !== undefined) {
+    out["widths"] = [...finding.widths];
+  }
+  if (
+    "samples" in finding &&
+    finding.samples !== undefined &&
+    finding.samples.length > 0
+  ) {
+    out["samples"] = [...finding.samples];
+  }
+  if (finding.values !== undefined && Object.keys(finding.values).length > 0) {
+    out["values"] = finding.values;
+  }
+  if (options?.text) out["text"] = finding.text;
+  return out;
+};
+
+/** Single-quoted display helper for ids, names, and expressions in diagnostics. */
+export const formatQuoted = (value: string): string => {
+  if (value.includes("'") && !value.includes('"')) return JSON.stringify(value);
+  const escaped = value
+    .replaceAll("\\", "\\\\")
+    .replaceAll("'", "\\'")
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r")
+    .replaceAll("\t", "\\t");
+  return `'${escaped}'`;
+};
+
+/** Format an epoch-millisecond timestamp in the host's local timezone with offset. */
+export const formatLocalIsoFromMs = (epochMs: number): string => {
+  const moment = DateTime.makeUnsafe(epochMs);
+  const minutesBehind = DateTime.toDateUtc(moment).getTimezoneOffset();
+  return DateTime.formatIsoOffset(
+    DateTime.setZoneOffset(moment, -minutesBehind * 60_000),
+  );
+};
+
+/** Current wall-clock time formatted in the host's local timezone with offset. */
+export const localNowIso: Effect.Effect<string> = Effect.map(
+  Clock.currentTimeMillis,
+  formatLocalIsoFromMs,
+);
+
+/** What failed, for a person or agent: the file and the system's reason, or the error with its cause. */
+export const errorMessage = (error: unknown): string => {
+  if (PlatformError.isPlatformError(error)) {
+    const { reason } = error;
+    const words = systemErrorMessage(error);
+    return "pathOrDescriptor" in reason && Predicate.isString(reason.pathOrDescriptor)
+      ? `${reason.pathOrDescriptor}: ${words}`
+      : words;
+  }
+  if (!(error instanceof Error)) return String(error);
+  const base =
+    error.message.length > 0
+      ? error.message
+      : error instanceof AggregateError
+        ? error.errors.map(errorMessage).filter(Boolean).join("; ") ||
+          errorCode(error) ||
+          error.name
+        : errorCode(error) || error.name;
+  const cause = error.cause === undefined ? "" : errorMessage(error.cause);
+  return base.includes(cause) ? base : `${base}: ${cause}`;
+};
+
 export interface RefusalJson {
   readonly error: string;
-  readonly findings: ReadonlyArray<unknown>;
+  readonly findings: ReadonlyArray<Record<string, unknown>>;
   readonly usage?: string | undefined;
 }
 
@@ -22,7 +148,9 @@ export class RefusedError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("RefusedError", {
   reason: Schema.String,
-  findings: Schema.optional(Schema.Array(SourceFindingSchema)),
+  findings: Schema.optional(
+    Schema.Array(Schema.Union([StructuredFindingSchema, SourceFindingSchema])),
+  ),
   exitCode: Schema.optional(Schema.Int),
   cause: Schema.optional(Schema.Defect()),
 }) {
@@ -30,6 +158,9 @@ export class RefusedError extends Schema.TaggedError<
     return this.reason;
   }
 }
+
+export const asRefusal = (err: Error): RefusedError =>
+  err instanceof RefusedError ? err : new RefusedError({ reason: errorMessage(err) });
 
 /**
  * Quiet non-zero process exit for a command whose output already carried the
@@ -44,10 +175,7 @@ export class ExitStatusError extends Schema.TaggedError<
 
 export const toRefusalJson = (refusal: RefusedError): RefusalJson => ({
   error: refusal.reason,
-  findings: (refusal.findings ?? []).map(({ text: _, values, ...finding }) => ({
-    ...finding,
-    ...(Object.keys(values).length > 0 ? { values } : {}),
-  })),
+  findings: (refusal.findings ?? []).map((f) => findingToJson(f, { text: false })),
 });
 
 /**

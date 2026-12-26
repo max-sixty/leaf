@@ -1,6 +1,6 @@
 ---
 name: leaf
-description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, and for input from a Leaf page.
+description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, for input from a Leaf page, and when they come back to work an earlier session put on a page.
 allowed-tools:
   - Bash(leaf --help)
   - Bash(leaf --root)
@@ -55,6 +55,12 @@ Develop the work with the user on a live web page.
 With no subject in `$ARGUMENTS`, continue the work already under discussion. For input
 Leaf delivers from an existing page, start at **Respond to input**, using that page.
 
+When the user comes back to work that an earlier session put on a page, or asks about
+something they wrote there, run `leaf server start <page>` before anything else;
+`leaf page list` finds the page. It stopped with that session, and what they have sent
+from their open tab since then reaches you a few seconds after it is served again, and
+not before.
+
 $ARGUMENTS
 
 ## Goals
@@ -106,6 +112,17 @@ chat open item or a `needs input:` line mentions it
 For work that runs past the current turn (background work, external waits, or multi-step
 work that continues after the user answers), record it with tasks
 (`references/conversation-loop.md`, "When to write").
+
+A review of code gives the user the change to read while you work out what you think of
+it, since the project's own checks take minutes. First put the change itself on the
+page: what it sets out to do, its diff with the parts that matter first, and which checks
+your verdict waits for. Say that you have no verdict yet. Run `leaf page check`, serve
+the page, send its URL in one short line (`references/handoff.md`, "Hand over the page")
+and open a task for the checks. Then, in the same turn, read and test as you would have
+anyway. When a check ends or you've confirmed a finding, put it on the page before you
+start on the next; a check that you stopped early confirms no pass.
+Give your verdict, and ask for any decision it leaves to the user, once the last result
+is in.
 
 Keep the page's directory where it lasts, since it holds the user's comments and
 decisions: the system deletes old files under `/tmp` and `$TMPDIR`. Pages usually live at
@@ -193,13 +210,13 @@ or is done with a question, work lands or your understanding changes, reread the
 page and bring all of it up to date in that revision, rather than amending the
 sentences that mention the change: open work and open questions fill the column,
 answered questions become settled records, and finished work shrinks to
-its outcome out of the way.
-Keep open only the material a reader arriving now needs for the work as it now
-stands, however true the rest remains, and show each result on something that still
-exists. Material about something since removed goes, and earlier context the current
-work still rests on is collapsed (`references/authoring-revisions.md`, "Keep the
-current page current"). Stamp
-checkpoints and end the page as `references/page-checkpoints.md` says.
+its outcome out of the way (`references/authoring-revisions.md`, "Keep the current page
+current").
+Work the user agreed to opens on that agreement: each decision in a line, theirs and any
+of yours they might have made differently, with their reason where they went against your
+advice. When something turns out different from it, say there what was agreed, what is
+true instead, what you changed and what still stands.
+Stamp checkpoints and end the page as `references/page-checkpoints.md` says.
 
 ## Stay responsive
 
@@ -293,6 +310,6 @@ summary from before a compaction, doesn't carry its rules.
 
 - `references/serving-pages.md`: for `--export`, an unreachable URL or `--host`, a
   persistent page, whether an operation changes a page's URL, a page a Leaf update or
-  protocol change broke, or resuming another session's page.
+  protocol change broke, or taking up another session's page.
 - `references/extending-leaf.md`: when writing a custom widget, page script helper,
   theme, or package.

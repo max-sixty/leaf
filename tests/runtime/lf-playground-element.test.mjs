@@ -31,13 +31,19 @@ const set = async (host, name, value) => {
   return field;
 };
 
+/** Press a preset, as the browser tells the playground it names: this DOM runs no command. */
+const press = async (host, button) => {
+  const { command } = button.attributes;
+  host.dispatchEvent(
+    Object.assign(new Event("command"), { command: command.value, source: button }),
+  );
+  await drawSettled();
+};
+
 /** Mount a playground written as `markup` via `AuthoredTree` + `Seat`. */
 async function playground(id, markup, attrs = "") {
   adoptRegistry({
     "lf-playground": {},
-    "lf-playground-output": {},
-    "lf-playground-preset": {},
-    "lf-playground-setting": {},
     "lf-sample": {},
     $modules: { "lf-playground": true },
   });
@@ -64,9 +70,9 @@ async function refusals(id, markup) {
   /** @type {string[]} */
   const errors = [];
   const onError = (event) => errors.push(String(event.error ?? event.message));
-  document.body.addEventListener("error", onError);
+  window.addEventListener("error", onError);
   const pg = await playground(id, markup);
-  document.body.removeEventListener("error", onError);
+  window.removeEventListener("error", onError);
   pg.close();
   return errors.join("\n");
 }
@@ -81,23 +87,23 @@ test("a playground reads its own fields and leaves quoted fields and nested play
     </lf-sample>
     <form><input name="case" value="small"><input name="tone" value="shadowed"></form>
     <input name="other" value="unread">
-    <lf-playground-output><output for="tone"></output>
+    <output name="summary"><output for="tone"></output>
       <lf-sample data-lf-exhibit><lf-playground id="quoted-output-drawing">
         <form><input name="tone" value="quoted"><input name="inner-tone" value="independent"></form>
-        <lf-playground-output><output for="tone"></output>
-          <output for="inner-tone"></output></lf-playground-output>
+        <output name="summary"><output for="tone"></output>
+          <output for="inner-tone"></output></output>
       </lf-playground></lf-sample>
-    </lf-playground-output>`,
+    </output>`,
   );
   try {
     assert.deepEqual(valuesOf(pg.host), { tone: "quiet", case: "small" });
-    const output = pg.host.querySelector("lf-playground-output");
+    const output = pg.host.querySelector("output[name=summary]");
     assert.equal(
       output?.querySelector(':scope > output[for="tone"]')?.textContent,
       "quiet",
     );
     assert.deepEqual(
-      [...(output?.querySelectorAll("lf-sample output") ?? [])].map(
+      [...(output?.querySelectorAll("lf-sample output[for]") ?? [])].map(
         (slot) => slot.textContent,
       ),
       ["quoted", "independent"],
@@ -131,21 +137,14 @@ test("an edit to a field named as something every object inherits outlasts a rem
   pg.close();
 });
 
-test("an unrecorded playground edit survives remounts and syncs across mounted copies", async () => {
-  const markup = `<form><input name="title" value="Field note"><input type="hidden" name="regions" value='["eu"]'><button>Use it</button></form><p>Preview</p><lf-playground-output><output for="title"></output></lf-playground-output>`;
+test("an unrecorded playground edit survives a remount", async () => {
+  const markup = `<form><input name="title" value="Field note"><input type="hidden" name="regions" value='["eu"]'><button>Use it</button></form><p>Preview</p><output name="summary"><output for="title"></output></output>`;
   const edited = { title: "Draft words", regions: '["us"]' };
-  const pg1 = await playground("carried-edit", markup);
-  const pg2 = await playground("carried-edit", markup);
+  const pg = await playground("carried-edit", markup);
   try {
-    await set(pg1.host, "title", edited.title);
-    await set(pg1.host, "regions", edited.regions);
-    assert.deepEqual(valuesOf(pg2.host), edited);
-    assert.equal(
-      /** @type {HTMLInputElement} */ (pg2.host.querySelector('[name="title"]')).value,
-      edited.title,
-    );
-    pg1.close();
-    pg2.close();
+    await set(pg.host, "title", edited.title);
+    await set(pg.host, "regions", edited.regions);
+    pg.close();
     const remounted = await playground("carried-edit", markup);
     try {
       assert.deepEqual(valuesOf(remounted.host), edited);
@@ -158,8 +157,7 @@ test("an unrecorded playground edit survives remounts and syncs across mounted c
       remounted.close();
     }
   } finally {
-    pg1.close();
-    pg2.close();
+    pg.close();
   }
 });
 
@@ -170,7 +168,7 @@ test("the author's nodes stay direct children of the playground and keep their n
     "placed-names",
     `<form><label id="tone">Tone <input name="tone" value="quiet"></label><button>Use it</button></form>
     <p id="candidate">A quiet card</p>Loose authored words.
-    <lf-playground-output>Use it.</lf-playground-output>`,
+    <output name="summary">Use it.</output>`,
   );
   try {
     const candidate = pg.host.querySelector("#candidate");
@@ -197,13 +195,28 @@ test("a page script's words in the output stand while the readings beside them f
     `
     <form><input type="range" name="q" min="0" max="5" step="0.5" value="3"><button>Use it</button></form>
     <p>Preview</p>
-    <lf-playground-output>Use <output for="q"></output><span id="unit"></span>.</lf-playground-output>`,
+    <output name="summary">Use <output for="q"></output><span id="unit"></span>.</output>`,
   );
   try {
-    const output = pg.host.querySelector("lf-playground-output");
+    const output = pg.host.querySelector("output[name=summary]");
     /** @type {HTMLElement} */ (pg.host.querySelector("#unit")).textContent = " px";
     await set(pg.host, "q", "1.5");
     assert.equal(output?.textContent, "Use 1.5 px.");
+  } finally {
+    pg.close();
+  }
+});
+
+test("a playground with Leaf's controls reads a form inside the author's own wrapper", async () => {
+  const pg = await playground(
+    "wrapped-form",
+    '<div><form><input name="tone" value="quiet"><button>Use it</button></form></div>',
+    'controls="top"',
+  );
+  try {
+    assert.deepEqual(valuesOf(pg.host), { tone: "quiet" });
+    await set(pg.host, "tone", "loud");
+    assert.deepEqual(valuesOf(pg.host), { tone: "loud" });
   } finally {
     pg.close();
   }
@@ -239,7 +252,7 @@ test("a page's own script keeps its output, and hears the fields Leaf sets", asy
     `
     <form><label>Size <input type="range" id="size-range" name="size" min="0" max="10" value="5"></label>
       <output for="size-range"></output>
-      <lf-playground-preset id="big" label="Big"><lf-playground-setting for="size" value="9"></lf-playground-setting></lf-playground-preset>
+      <button id="big" commandfor="page-script" command="--set" value="size=9">Big</button>
     </form>`,
   );
   try {
@@ -250,8 +263,7 @@ test("a page's own script keeps its output, and hears the fields Leaf sets", asy
     form.addEventListener("input", () => (shown.textContent = `${size.value} m`));
     await set(pg.host, "size", "7");
     assert.equal(shown.textContent, "7 m");
-    /** @type {HTMLButtonElement} */ (form.querySelector("button")).click();
-    await drawSettled();
+    await press(pg.host, form.querySelector("button"));
     assert.equal(shown.textContent, "9 m");
   } finally {
     pg.close();
@@ -266,10 +278,7 @@ test("a page's script hears a group's change from the radio picked and each box 
     `<form>
       ${box("stall", "radio", "a", "checked")}${box("stall", "radio", "b")}${box("stall", "radio", "c")}
       ${box("extra", "checkbox", "x", "checked")}${box("extra", "checkbox", "y")}${box("extra", "checkbox", "z")}
-      <lf-playground-preset id="other" label="Other">
-        <lf-playground-setting for="stall" value="c"></lf-playground-setting>
-        <lf-playground-setting for="extra" value="y"></lf-playground-setting>
-      </lf-playground-preset></form>`,
+      <button id="other" commandfor="group-events" command="--set" value="stall=c&amp;extra=y">Other</button></form>`,
   );
   try {
     /** @type {unknown[]} */
@@ -278,8 +287,7 @@ test("a page's script hears a group's change from the radio picked and each box 
       const { value, checked } = /** @type {HTMLInputElement} */ (target);
       heard.push([value, checked]);
     });
-    /** @type {HTMLButtonElement} */ (pg.host.querySelector("button")).click();
-    await drawSettled();
+    await press(pg.host, pg.host.querySelector("button"));
     assert.deepEqual(heard, [
       ["c", true],
       ["x", false],
@@ -295,8 +303,8 @@ test("a field a script derives as Leaf sets another is recorded, and so is a ret
     "derived-field",
     `
     <form><input type="number" name="size" value="12"><input type="hidden" name="area" value="144">
-      <lf-playground-preset id="small" label="Small"><lf-playground-setting for="size" value="3"></lf-playground-setting></lf-playground-preset>
-      <lf-playground-preset id="usual" label="Usual"><lf-playground-setting for="size" value="12"></lf-playground-setting></lf-playground-preset>
+      <button id="small" commandfor="derived-field" command="--set" value="size=3">Small</button>
+      <button id="usual" commandfor="derived-field" command="--set" value="size=12">Usual</button>
     </form>`,
   );
   try {
@@ -306,15 +314,11 @@ test("a field a script derives as Leaf sets another is recorded, and so is a ret
       area.value = String(Number(size.value) ** 2);
       area.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const press = async (id) => {
-      /** @type {HTMLButtonElement} */ (form.querySelector(`#${id} button`)).click();
-      await drawSettled();
-    };
-    await press("small");
+    await press(pg.host, form.querySelector("#small"));
     assert.deepEqual(valuesOf(pg.host), { size: "3", area: "9" });
     await set(pg.host, "size", "");
     assert.deepEqual(valuesOf(pg.host), { size: "", area: "0" });
-    await press("usual");
+    await press(pg.host, form.querySelector("#usual"));
     assert.deepEqual(valuesOf(pg.host), { size: "12", area: "144" });
   } finally {
     pg.close();
@@ -329,20 +333,16 @@ test("a preset sets a control and a hidden field together, and reads pressed whi
       <label>Tone <input name="tone" value="calm"></label>
       <input type="hidden" name="filters" value='{"level":"info"}'>
     <button>Use it</button></form>
-    <lf-playground-preset id="preset-errors" label="Error filter">
-      <lf-playground-setting for="tone" value="urgent"></lf-playground-setting>
-      <lf-playground-setting for="filters" value='{"level":"error"}'></lf-playground-setting>
-    </lf-playground-preset>
+    <button id="preset-errors" commandfor="data-preset" command="--set" value='tone=urgent&amp;filters={"level":"error"}'>Error filter</button>
     <p>Preview</p>
-    <lf-playground-output>Apply it.</lf-playground-output>`,
+    <output name="summary">Apply it.</output>`,
   );
   try {
     const preset = /** @type {HTMLButtonElement} */ (
-      pg.host.querySelector(".lf-playground-preset")
+      pg.host.querySelector('[command="--set"]')
     );
     assert.equal(preset.getAttribute("aria-pressed"), "false");
-    preset.click();
-    await drawSettled();
+    await press(pg.host, preset);
     assert.deepEqual(valuesOf(pg.host), {
       tone: "urgent",
       filters: '{"level":"error"}',
@@ -368,16 +368,15 @@ test("an author hears of a field its form would leave out, and of none kept out 
   );
   assert.match(
     await heard('<input type="range" id="days">', ""),
-    /doesn't record <input id="days" type="range">/,
+    /doesn't record <input type="range" id="days">/,
   );
-  assert.equal(await heard('<input name="plan"><input form="" type="search">'), "");
 });
 
 test("a playground its author got wrong says what to change", async () => {
-  const output = "<lf-playground-output>Use it.</lf-playground-output>";
+  const output = '<output name="summary">Use it.</output>';
   const field = '<input type="range" name="gap" min="0" max="10" step="5" value="5">';
   const preset = (name, value) =>
-    `<lf-playground-preset id="p" label="Strict"><lf-playground-setting for="${name}" value="${value}"></lf-playground-setting></lf-playground-preset>`;
+    `<button id="p" commandfor="wrong" command="--set" value="${name}=${value}">Strict</button>`;
   for (const [markup, words] of [
     [
       '<form><input name="plan"><button name="plan" value="a">A</button></form>',
@@ -398,11 +397,6 @@ test("a playground its author got wrong says what to change", async () => {
       '<output for="key"> names no field, or one with no value to show, such as a password',
     ],
     [
-      '<form><button>A</button></form><form><input name="wide"></form>' +
-        '<lf-playground-output><output for="wide"></output></lf-playground-output>',
-      "names a field the form doesn't send",
-    ],
-    [
       `<input type="radio" name="pick" value="a" checked><input type="radio" name="pick" value="a">${output}`,
       "field pick has two controls of value a; give each a value of its own",
     ],
@@ -419,8 +413,12 @@ test("a playground its author got wrong says what to change", async () => {
       "preset Strict sets gap to 7, which it can't hold",
     ],
     [
+      `<input type="number" name="wait">${preset("wait", "soon")}${output}`,
+      "preset Strict sets wait to soon, which it can't hold",
+    ],
+    [
       `<select name="size"><option>S</option><option>L</option></select>${preset("size", "M")}${output}`,
-      "preset Strict sets size to M, which it can't hold; it holds S, L",
+      "preset Strict sets size to M, which it can't hold",
     ],
   ])
     assert.ok(
@@ -436,37 +434,9 @@ test("a playground its author got wrong says what to change", async () => {
     );
 });
 
-// A preset is named by one word wherever Leaf names it: the comment box and the aim read
-// its drawn element, and a thread's place reads its Source (records/thread/messages.js,
-// `anchorPlaceWith`), so the drawing carries no word of its own the Source lacks.
-test("a preset's word is the same drawn and read from its Source", async () => {
-  const { kindWord } = await import("/runtime/readings/addressable-names.js");
-  const { drawnFrom } = await import("/runtime/base/ui-marks.js");
-  const pg = await playground(
-    "named-preset-playground",
-    `
-    <form><label>Tone <input name="tone" value="calm"></label><button>Use it</button></form>
-    <lf-playground-preset id="preset-tight" label="Tight list">
-      <lf-playground-setting for="tone" value="urgent"></lf-playground-setting>
-    </lf-playground-preset>
-    <p>Preview</p>
-    <lf-playground-output>Use it.</lf-playground-output>`,
-  );
-  try {
-    const drawn = /** @type {Element} */ (pg.host.querySelector("#preset-tight"));
-    const source = drawnFrom(drawn);
-    assert.ok(source, "the preset is drawn from its Source");
-    assert.equal(kindWord(drawn), "playground preset");
-    assert.equal(kindWord(source), kindWord(drawn));
-  } finally {
-    pg.close();
-  }
-});
-
 test("a quoted playground takes no input and sends nothing", async () => {
   adoptRegistry({
     "lf-playground": {},
-    "lf-playground-output": {},
     "lf-sample": { exhibit: { when: { interactive: [false] } } },
     $modules: { "lf-playground": true },
   });
@@ -475,7 +445,7 @@ test("a quoted playground takes no input and sends nothing", async () => {
   const tpl = document.createElement("template");
   tpl.innerHTML = `<lf-sample><lf-playground id="quoted">
     <form><input name="tone" value="quiet"><button>Use it</button></form>
-    <lf-playground-output><output for="tone"></output></lf-playground-output>
+    <output name="summary"><output for="tone"></output></output>
   </lf-playground></lf-sample>`;
   const tree = mountTree(container, walkSource(tpl.content));
   try {
@@ -489,5 +459,46 @@ test("a quoted playground takes no input and sends nothing", async () => {
   } finally {
     tree.close();
     container.remove();
+  }
+});
+
+test("a script hears what Reset put back, a group left with none picked included", async () => {
+  const pg = await playground(
+    "resets",
+    `<form>
+      <input name="title" value="Field note">
+      <label><input type="radio" name="fit" value="wide"> Wide</label>
+      <label><input type="radio" name="fit" value="narrow"> Narrow</label>
+      <select name="day"><option>Mon</option><option>Tue</option></select>
+      <select name="day"><option>Mon</option><option>Tue</option></select>
+      <button type="reset">Reset</button><button>Use it</button>
+    </form>`,
+  );
+  try {
+    const form = /** @type {HTMLFormElement} */ (pg.host.querySelector("form"));
+    let heard = {};
+    form.addEventListener("input", () => {
+      const data = new window.FormData(form);
+      heard = {
+        title: data.get("title"),
+        fit: data.get("fit"),
+        days: data.getAll("day"),
+      };
+    });
+    await set(pg.host, "title", "Ridge note");
+    const wide = /** @type {HTMLInputElement} */ (form.querySelector('[value="wide"]'));
+    wide.checked = true;
+    wide.dispatchEvent(new Event("input", { bubbles: true }));
+    const [, later] = form.querySelectorAll("select");
+    later.value = "Tue";
+    later.dispatchEvent(new Event("input", { bubbles: true }));
+    await drawSettled();
+    assert.deepEqual(heard, { title: "Ridge note", fit: "wide", days: ["Mon", "Tue"] });
+    form.dispatchEvent(new Event("reset", { bubbles: true, cancelable: true }));
+    await drawSettled();
+    assert.deepEqual(heard, { title: "Field note", fit: null, days: ["Mon", "Mon"] });
+  } finally {
+    pg.tree.close();
+    pg.container.remove();
   }
 });

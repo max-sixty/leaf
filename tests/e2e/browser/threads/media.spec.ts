@@ -7,6 +7,7 @@ import type { Browser, Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
+  openDevtools,
   pageComment,
   PANEL_THREAD,
   panelField,
@@ -20,19 +21,15 @@ import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import {
   addressCode,
-  goToVersions,
   oneFrame,
   openPage,
-  panelControl,
-  panelSettled,
-  pressVisible,
   rendered,
   resized,
   scrollSettled,
   sending,
   told,
 } from "../../harness/waits.ts";
-import { appendComment, widgetFiles } from "./support.ts";
+import { appendComment, drawOver, openCaptureArea, widgetFiles } from "./support.ts";
 
 test.use({ watchShifts: false });
 
@@ -200,28 +197,6 @@ async function pasteSolid(
   await expect(field).not.toHaveAttribute("aria-busy", "true");
 }
 
-async function drawOver(page: Page, target: Locator): Promise<void> {
-  await target.scrollIntoViewIfNeeded();
-  const box = (await target.boundingBox())!;
-  const pts = [
-    [0.22, 0.62],
-    [0.5, 0.25],
-    [0.78, 0.62],
-  ].map(
-    ([x, y]) =>
-      [
-        Math.round(box.x + box.width * x!),
-        Math.round(box.y + box.height * y!),
-      ] as const,
-  );
-  await page.mouse.move(...pts[0]!);
-  await page.keyboard.press("w");
-  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
-  await page.mouse.down();
-  for (const pt of pts.slice(1)) await page.mouse.move(...pt, { steps: 8 });
-  await page.mouse.up();
-}
-
 const openSized = async (
   browser: Browser,
   url: string,
@@ -253,22 +228,6 @@ async function openCapturePage(browser: Browser, serve: ServeFixture) {
   await scrollSettled(page);
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
   return page;
-}
-
-async function openCaptureArea(page: Page, nested = false): Promise<Locator> {
-  if (nested) {
-    await goToVersions(page);
-    await page.keyboard.press("Escape");
-  }
-  await pressVisible(
-    page,
-    await panelControl(page, "command:capture.area.open", "annotate"),
-  );
-  const surface = page.getByRole("region", { name: "Capture area", exact: true });
-  await expect(surface).toBeVisible();
-  await expect(surface.locator(".lf-region-selection")).toBeHidden();
-  await panelSettled(page, false);
-  return surface;
 }
 
 async function openReplyDraft(
@@ -316,6 +275,93 @@ for (const editor of ["comment", "reply"] as const) {
     }
   });
 }
+
+test("a pasted image's tile draws at its picture's size after a garbage collection", async ({
+  page,
+  serve,
+}) => {
+  const cdp = await openDevtools(page);
+  // Each picture the upload decodes off the page waits for the test once decoded,
+  // which collects garbage in that gap before the shelf draws the picture.
+  await page.addInitScript(() => {
+    const decode = HTMLImageElement.prototype.decode;
+    const waiting: (() => void)[] = [];
+    Object.assign(window, { decodesWaiting: waiting });
+    HTMLImageElement.prototype.decode = function () {
+      const decoding = decode.call(this);
+      if (this.isConnected) return decoding;
+      return decoding.then(() => new Promise<void>((done) => waiting.push(done)));
+    };
+  });
+  await openPage(page, (await serve(LONG_PAGE)).url);
+  await page.evaluate(() => {
+    const sizes: number[][] = [];
+    Object.assign(window, { tileSizes: sizes });
+    const read = () => {
+      const tile = document.querySelector(
+        ".lf-fp-field .lf-compose-media-item > .lf-compose-media-open",
+      );
+      if (tile) {
+        const { width, height } = tile.getBoundingClientRect();
+        const last = sizes.at(-1);
+        if (!last || last[0] !== width || last[1] !== height)
+          sizes.push([width, height]);
+      }
+      requestAnimationFrame(read);
+    };
+    requestAnimationFrame(read);
+  });
+  const field = panelField(page);
+  await field.click();
+  await field.evaluate((target, encoded) => {
+    const bytes = Uint8Array.from(atob(encoded), (ch) => ch.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], "pasted.png", { type: "image/png" }));
+    const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: transfer });
+    target.dispatchEvent(paste);
+  }, examplePng(SAMPLE_PNG).toString("base64"));
+  // The pasted file's picture, then the page's copy of it, which a tile drawn without
+  // the decoded picture would fetch again: that fetch waits for two frames to pass.
+  const refetched: string[] = [];
+  cdp.on("Fetch.requestPaused", ({ requestId }) => refetched.push(requestId));
+  for (const source of ["file", "media"]) {
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as { decodesWaiting: unknown[] }).decodesWaiting.length,
+        ),
+      )
+      .toBeGreaterThan(0);
+    if (source === "media")
+      await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*/media/*.png" }] });
+    await cdp.send("HeapProfiler.collectGarbage");
+    await page.evaluate(() =>
+      (window as unknown as { decodesWaiting: (() => void)[] }).decodesWaiting
+        .splice(0)
+        .forEach((done) => done()),
+    );
+  }
+  await expect(field).not.toHaveAttribute("aria-busy", "true");
+  await oneFrame(page);
+  await oneFrame(page);
+  for (const requestId of refetched)
+    await cdp.send("Fetch.continueRequest", { requestId });
+  await cdp.send("Fetch.disable");
+  const image = page.locator(".lf-fp-field .lf-compose-media img");
+  await expect(image).toHaveAttribute("src", /\/media\//);
+  await rendered(page);
+  const sizes = await page.evaluate(
+    () => (window as unknown as { tileSizes: number[][] }).tileSizes,
+  );
+  const natural = await image.evaluate((img: HTMLImageElement) => [
+    img.naturalWidth,
+    img.naturalHeight,
+  ]);
+  expect(sizes).toHaveLength(1);
+  expect(sizes[0]![0]! / sizes[0]![1]!).toBeCloseTo(natural[0]! / natural[1]!, 1);
+});
 
 test("undo takes back a reply's picture or its removal and keeps its words", async ({
   page,
@@ -1096,16 +1142,16 @@ test("a capture of no target opens its comment in view and Escape puts it away",
   await expect(field).toHaveCount(0);
 });
 
-test("a capture that fails to draw stands for another drag", async ({
-  browser,
-  serve,
-}) => {
+test("a capture that fails to draw says so and closes", async ({ browser, serve }) => {
   const page = await openCapturePage(browser, serve);
   await page.route("**/snapdom.esm.js", (r) =>
     r.fulfill({ contentType: "text/javascript", body: RENDERER_FAILING_ONCE }),
   );
   const target = (await page.locator("#capture-target").boundingBox())!;
   const [left, top] = [Math.trunc(target.x) + 10, Math.trunc(target.y) + 10];
+  const from = page.locator("#capture-copy");
+  await from.evaluate((copy) => copy.setAttribute("tabindex", "0"));
+  await from.focus();
   const surface = await openCaptureArea(page);
   const drag = async () => {
     await dragMouse(page, left, top, left + 200, top + 120, 4);
@@ -1113,13 +1159,14 @@ test("a capture that fails to draw stands for another drag", async ({
   };
 
   await drag();
-  await expect(surface.locator(".lf-region-status")).toHaveText(
-    "Not captured — the renderer failed",
-  );
-  await expect(surface).toBeVisible();
-  await expect(surface).not.toHaveAttribute("aria-busy", "true");
+  await expect(
+    page.getByText("Not captured — the renderer failed").first(),
+  ).toBeVisible();
+  await expect(surface).toBeHidden();
+  await expect(from).toBeFocused();
   await expect(page.locator(".lf-compose-media-item")).toHaveCount(0);
 
+  await openCaptureArea(page);
   await attachOn(page, drag);
   await expect(surface).toBeHidden();
   const attachment = page.locator(".lf-compose-media-item img");
@@ -1238,56 +1285,51 @@ test("a capture attaches to the box an error stood over", async ({ page, serve }
   await expect(cover).toBeHidden();
 });
 
-for (const change of ["resize", "revision"] as const) {
-  test(`capture area anchors the page as it stands at confirmation (${change})`, async ({
-    browser,
-    serve,
-  }) => {
-    const source = leafPage(
-      "Capture after the page changes",
-      '<h1>Capture current content</h1><section id="capture-first" class="capture-zone">First area</section>' +
-        '<section id="capture-second" class="capture-zone">Second area</section>',
-      {
-        head:
-          "<style>.capture-zone{position:fixed;top:240px;width:180px;height:120px;background:rgb(10,150,30)}" +
-          "#capture-first,#capture-revised{left:100px}#capture-second{left:650px}" +
-          "@media (max-width:1000px){#capture-first{left:650px}#capture-second{left:100px}}</style>",
-      },
-    );
-    const served = await serve(source);
-    const page = await openSized(browser, served.baseUrl, 1200, 900);
-    const surface = await openCaptureArea(page);
-    let expected: string;
-    if (change === "resize") {
-      await resized(page, 900, 900);
-      expected = "capture-second";
-    } else {
-      await served.publish(
-        2,
-        source.replace('id="capture-first"', 'id="capture-revised"'),
-        "Replace the first capture area",
-      );
-      await told(page);
-      expected = "capture-revised";
-    }
-    await expect(surface).toBeVisible();
-    const target = (await page.locator(`#${expected}`).boundingBox())!;
-    await dragMouse(page, target.x + 20, target.y + 20, target.x + 100, target.y + 80);
-    await attachOn(page, () => page.mouse.up());
-    await expect(surface).toBeHidden();
-    await expect(page.locator(".lf-compose-media-item img")).toBeVisible();
-    const field = page.locator(".lf-anchored-comment-box leaf-text");
-    await expect(field).toBeFocused();
-    await sending(page, "the capture of the current page target", () =>
-      field.press("ControlOrMeta+Enter"),
-    );
-    const comment = (await served.readEvents()).at(-1);
-    expect(comment?.kind).toBe("comment");
-    expect((comment?.["anchor"] as { element?: string } | undefined)?.element).toBe(
-      expected,
-    );
-  });
-}
+test("capture area anchors the page as it stands at confirmation", async ({
+  browser,
+  serve,
+}) => {
+  const source = leafPage(
+    "Capture after the page changes",
+    '<h1>Capture current content</h1><section id="capture-first" class="capture-zone">First area</section>' +
+      '<section id="capture-second" class="capture-zone">Second area</section>',
+    {
+      head:
+        "<style>.capture-zone{position:fixed;top:240px;width:180px;height:120px;background:rgb(10,150,30)}" +
+        "#capture-first{left:100px}#capture-second{left:650px}" +
+        "@media (max-width:1000px){#capture-first{left:650px}#capture-second{left:100px}}</style>",
+    },
+  );
+  const served = await serve(source);
+  const page = await openSized(browser, served.baseUrl, 1200, 900);
+  const surface = await openCaptureArea(page);
+  await resized(page, 900, 900);
+  await served.publish(
+    2,
+    source.replace('id="capture-first"', 'id="capture-revised"'),
+    "Replace the first capture area",
+  );
+  await told(page);
+  // The version waits until the capture is over.
+  await expect(page.locator("#capture-revised")).toHaveCount(0);
+  await expect(surface).toBeVisible();
+  const target = (await page.locator("#capture-second").boundingBox())!;
+  await dragMouse(page, target.x + 20, target.y + 20, target.x + 100, target.y + 80);
+  await attachOn(page, () => page.mouse.up());
+  await expect(surface).toBeHidden();
+  await expect(page.locator(".lf-compose-media-item img")).toBeVisible();
+  const field = page.locator(".lf-anchored-comment-box leaf-text");
+  await expect(field).toBeFocused();
+  await sending(page, "the capture of the current page target", () =>
+    field.press("ControlOrMeta+Enter"),
+  );
+  const comment = (await served.readEvents()).at(-1);
+  expect(comment?.kind).toBe("comment");
+  expect((comment?.["anchor"] as { element?: string } | undefined)?.element).toBe(
+    "capture-second",
+  );
+  await expect(page.locator("#capture-revised")).toBeVisible();
+});
 
 test("capture in Design keeps the exact repeated control", async ({ page, serve }) => {
   const rows = ["api", "web", "worker"]
@@ -1442,6 +1484,63 @@ test(
     await page.keyboard.press("Escape");
     await commentFromViewer();
     expect((await storedDrafts(page))[`reply:${thread}`]?.text).toBe(words);
+  },
+);
+
+test(
+  "a finger zooms an open image, comments on it, and closes it by a tap beside it",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Viewer taps",
+        `<h1>Viewer taps</h1><p><img id="shot" src="${SHOT_SRC.before}" width="300" height="150" alt="First"></p>` +
+          `<p><button id="under" style="width: 100%; height: 600px">Under the viewer</button></p>`,
+      ),
+      { files: shotFiles() },
+    );
+    const page = await openSized(browser, served.url, 390, 844, { hasTouch: true });
+    const viewer = viewerOf(page);
+    const zoom = viewer.locator(".lf-media-viewer-zoom");
+    await page.locator("#shot").tap();
+    const image = viewer.locator("img.pswp__img");
+    await expect(image).toBeVisible();
+    await image.tap();
+    await expect(zoom).toHaveText("Fit");
+    await zoom.tap();
+    await expect(zoom).toHaveText("100%");
+    const beside = async () => {
+      const { x, y, height } = (await image.boundingBox())!;
+      await page.touchscreen.tap(x + 20, y + height + 60);
+    };
+    await beside();
+    await expect(viewer).toBeHidden();
+    await page.locator("#shot").tap();
+    await expect(image).toBeVisible();
+    const pressed = page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          document
+            .querySelector("#under")!
+            .addEventListener("click", () => resolve("under"));
+          document
+            .querySelector(".lf-media-viewer")!
+            .addEventListener("close", () => setTimeout(resolve, 500, "nothing"));
+        }),
+    );
+    await beside();
+    await beside();
+    await expect(viewer).toBeHidden();
+    expect(await pressed).toBe("nothing");
+
+    await page.locator("#shot").tap();
+    await btn(viewer, "Comment on the image").tap();
+    await expect(viewer).toBeHidden();
+    await expect(page.locator("leaf-text:focus")).toBeVisible();
+    await page.keyboard.type("Too dark");
+    expect((await storedDrafts(page))['comment:[["element","shot"]]']?.text).toBe(
+      "Too dark",
+    );
   },
 );
 

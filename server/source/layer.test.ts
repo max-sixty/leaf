@@ -1,13 +1,18 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Path } from "effect";
-import { EVENTS_FILE } from "../storage/files";
+import { type SourceFinding } from "../platform/refusals";
+import { EVENTS_FILE, pluginRoot } from "../storage/files";
+import { type SourceDocument, parseSourceDocument } from "./html";
 import {
   cmdReference,
   composedInstructions,
   composePageFromSnapshots,
+  isRunningLeaf,
   LAYER_FILE,
   layerWidgets,
+  packageStamp,
+  payloadProvenance,
   readLayerPackages,
   readLayerRecord,
   readPackage,
@@ -15,7 +20,12 @@ import {
   resolvePackages,
 } from "./layer";
 import { composeLayerFiles } from "./layer-sheets";
-import { KERNEL_PROTOCOL, MODULES, type RegistryObject } from "./registry";
+import {
+  KERNEL_PROTOCOL,
+  MODULES,
+  type RegistryObject,
+  declarationAdvice,
+} from "./registry";
 
 const writeJson = (fs: FileSystem.FileSystem, filePath: string, value: unknown) =>
   fs.writeFileString(filePath, JSON.stringify(value));
@@ -34,17 +44,18 @@ const makeMinimalPage = Effect.fnUntraced(function* (
   });
 });
 
-const stripRegistryOrigin = (
-  finding: Record<string, unknown>,
-): Record<string, unknown> => {
-  const values = finding["values"] as Record<string, unknown> | undefined;
-  if (values === undefined) return finding;
+const stripRegistryOrigin = (finding: SourceFinding): Record<string, unknown> => {
+  const values = finding.values as Record<string, unknown> | undefined;
   const rest: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(values)) {
-    if (k !== "registry") rest[k] = v;
+  if (values !== undefined) {
+    for (const [k, v] of Object.entries(values)) {
+      if (k !== "registry") rest[k] = v;
+    }
   }
   return {
-    ...finding,
+    code: finding.code,
+    severity: finding.severity,
+    ...(finding.at !== undefined ? { at: finding.at } : {}),
     ...(Object.keys(rest).length > 0 ? { values: rest } : {}),
   };
 };
@@ -82,10 +93,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const dupErr = yield* readLayerRecord(dir).pipe(Effect.flip);
         assert.strictEqual(dupErr._tag, "RefusedError");
         if (dupErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (dupErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "layer-unavailable",
-          );
+          assert.strictEqual(dupErr.findings?.[0]?.code, "layer-unavailable");
           assert.include(dupErr.reason, "unique");
         }
 
@@ -99,10 +107,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         if (newerErr._tag === "RefusedError") {
           assert.include(newerErr.reason, "Use a newer Leaf");
           assert.notInclude(newerErr.reason, "leaf page init");
-          assert.strictEqual(
-            (newerErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "newer-layer",
-          );
+          assert.strictEqual(newerErr.findings?.[0]?.code, "newer-layer");
         }
 
         // Lower protocol -> foreign-layer with recorded protocol number
@@ -114,10 +119,10 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         assert.strictEqual(foreignErr._tag, "RefusedError");
         if (foreignErr._tag === "RefusedError") {
           assert.include(foreignErr.reason, "page protocol 36");
-          const f = foreignErr.findings?.[0] as Record<string, unknown>;
-          assert.strictEqual(f?.["code"], "foreign-layer");
+          const f = foreignErr.findings?.[0];
+          assert.strictEqual(f?.code, "foreign-layer");
           assert.strictEqual(
-            (f?.["values"] as Record<string, unknown>)?.["recorded"],
+            (f?.values as Record<string, unknown> | undefined)?.["recorded"],
             36,
           );
         }
@@ -127,10 +132,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const corruptErr = yield* readLayerRecord(dir).pipe(Effect.flip);
         assert.strictEqual(corruptErr._tag, "RefusedError");
         if (corruptErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (corruptErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "layer-unavailable",
-          );
+          assert.strictEqual(corruptErr.findings?.[0]?.code, "layer-unavailable");
           assert.include(corruptErr.reason, "is not a JSON record");
         }
 
@@ -142,10 +144,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const badPkgsErr = yield* readLayerRecord(dir).pipe(Effect.flip);
         assert.strictEqual(badPkgsErr._tag, "RefusedError");
         if (badPkgsErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (badPkgsErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "layer-unavailable",
-          );
+          assert.strictEqual(badPkgsErr.findings?.[0]?.code, "layer-unavailable");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -413,9 +412,9 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           if (pkgErr._tag === "RefusedError" && pageErr._tag === "RefusedError") {
             assert.strictEqual(pkgErr.findings?.length, 1, testCase.name);
             assert.strictEqual(pageErr.findings?.length, 1, testCase.name);
-            const pkgFinding = pkgErr.findings![0] as Record<string, unknown>;
-            const pageFinding = pageErr.findings![0] as Record<string, unknown>;
-            assert.strictEqual(pkgFinding["code"], testCase.code, testCase.name);
+            const pkgFinding = pkgErr.findings![0]!;
+            const pageFinding = pageErr.findings![0]!;
+            assert.strictEqual(pkgFinding.code, testCase.code, testCase.name);
             assert.deepStrictEqual(
               { ...stripRegistryOrigin(pkgFinding), text: "" },
               { ...stripRegistryOrigin(pageFinding), text: "" },
@@ -451,10 +450,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const badPkgRefErr = yield* cmdReference(refPkgPage).pipe(Effect.flip);
         assert.strictEqual(badPkgRefErr._tag, "RefusedError");
         if (badPkgRefErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (badPkgRefErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "predicate-schema",
-          );
+          assert.strictEqual(badPkgRefErr.findings?.[0]?.code, "predicate-schema");
         }
 
         const refLocalPage = pathService.join(tmp, "page-ref-local");
@@ -474,10 +470,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const badLocalRefErr = yield* cmdReference(refLocalPage).pipe(Effect.flip);
         assert.strictEqual(badLocalRefErr._tag, "RefusedError");
         if (badLocalRefErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (badLocalRefErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "predicate-schema",
-          );
+          assert.strictEqual(badLocalRefErr.findings?.[0]?.code, "predicate-schema");
         }
 
         // Package recording `tone: true` succeeds with tone enum in `$states`;
@@ -522,10 +515,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const badToneErr = yield* cmdReference(tonePage).pipe(Effect.flip);
         assert.strictEqual(badToneErr._tag, "RefusedError");
         if (badToneErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (badToneErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "predicate-schema",
-          );
+          assert.strictEqual(badToneErr.findings?.[0]?.code, "predicate-schema");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -650,10 +640,10 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const unnamedErr = yield* cmdReference(pageDir).pipe(Effect.flip);
         assert.strictEqual(unnamedErr._tag, "RefusedError");
         if (unnamedErr._tag === "RefusedError") {
-          const finding = unnamedErr.findings?.[0] as Record<string, unknown>;
-          assert.strictEqual(finding["code"], "unnamed-module");
+          const finding = unnamedErr.findings?.[0]!;
+          assert.strictEqual(finding.code, "unnamed-module");
           assert.deepStrictEqual(
-            (finding["values"] as Record<string, unknown>)["modules"],
+            (finding.values as Record<string, unknown>)["modules"],
             ["page/widgets/lf-typo.js"],
           );
         }
@@ -667,10 +657,10 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const brokenPageErr = yield* cmdReference(pageDir).pipe(Effect.flip);
         assert.strictEqual(brokenPageErr._tag, "RefusedError");
         if (brokenPageErr._tag === "RefusedError") {
-          const finding = brokenPageErr.findings?.[0] as Record<string, unknown>;
-          assert.strictEqual(finding["code"], "registry-json");
+          const finding = brokenPageErr.findings?.[0]!;
+          assert.strictEqual(finding.code, "registry-json");
           assert.strictEqual(
-            (finding["values"] as Record<string, unknown>)["registry"],
+            (finding.values as Record<string, unknown>)["registry"],
             pathService.join(pageDir, "page", "registry.json"),
           );
         }
@@ -697,11 +687,272 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const unavailErr = yield* cmdReference(pageDir).pipe(Effect.flip);
         assert.strictEqual(unavailErr._tag, "RefusedError");
         if (unavailErr._tag === "RefusedError") {
-          assert.strictEqual(
-            (unavailErr.findings?.[0] as Record<string, unknown>)?.["code"],
-            "layer-unavailable",
-          );
+          assert.strictEqual(unavailErr.findings?.[0]?.code, "layer-unavailable");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("restamps a selected package when any sheet it draws with changes", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-stamp-" });
+      const kit = pathService.join(pageDir, "kit");
+      yield* fs.makeDirectory(pathService.join(kit, "styles"), { recursive: true });
+      yield* fs.writeFileString(pathService.join(kit, "registry.json"), "{}");
+      const stamps = [yield* packageStamp(["./kit"], pageDir)];
+      for (const sheet of ["defaults.css", "overrides.css", "styles/part.css"]) {
+        yield* fs.writeFileString(pathService.join(kit, sheet), "p { color: teal; }");
+        stamps.push(yield* packageStamp(["./kit"], pageDir));
+      }
+      assert.strictEqual(new Set(stamps).size, stamps.length);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("restamps a selected name when a package is installed under it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-stamp-" });
+      const state = pathService.join(pageDir, "state");
+      const names = pathService.join(state, "leaf", "packages", "names");
+      const snapshot = pathService.join(pageDir, "snapshot");
+      yield* fs.makeDirectory(snapshot);
+      yield* fs.makeDirectory(names, { recursive: true });
+      const stamp = packageStamp(["diff", "table"], pageDir).pipe(
+        Effect.provide(
+          ConfigProvider.layer(ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: state })),
+        ),
+      );
+
+      const shipped = yield* stamp;
+      yield* fs.symlink(snapshot, pathService.join(names, "table"));
+      const installed = yield* stamp;
+      yield* fs.writeFileString(pathService.join(snapshot, "defaults.css"), "p {}");
+      const edited = yield* stamp;
+      yield* fs.remove(snapshot, { recursive: true });
+      const lost = yield* stamp;
+      assert.strictEqual(new Set([shipped, installed, edited, lost]).size, 4);
+
+      yield* fs.remove(pathService.join(names, "table"));
+      assert.strictEqual(yield* stamp, shipped);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  // An agent that keeps its pages in Leaf's checkout commits one while its server runs.
+  it.live("takes two commits for one Leaf until its code differs", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const checkout = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-commits-" }),
+      );
+      const git = (...args: ReadonlyArray<string>) => {
+        const user = ["-c", "user.name=a", "-c", "user.email=a@b"];
+        const ran = Bun.spawnSync(["git", "-C", checkout, ...user, ...args]);
+        assert.isTrue(ran.success, ran.stderr.toString());
+        return ran.stdout.toString().trim();
+      };
+      const committed = Effect.fnUntraced(function* (name: string) {
+        const file = pathService.join(checkout, name);
+        yield* fs.makeDirectory(pathService.dirname(file), { recursive: true });
+        yield* fs.writeFileString(file, name);
+        git("add", ".");
+        git("commit", "-qm", name);
+        return git("rev-parse", "--short=12", "HEAD");
+      });
+      git("init", "-q");
+      const running = yield* committed("server/main.ts").pipe(
+        Effect.map((commit) => ({ path: checkout, commit })),
+      );
+      const same: Array<boolean> = [];
+      for (const name of [
+        "useful/plan.html",
+        "server/source/layer.test.ts",
+        "browser/leaf.js",
+      ]) {
+        yield* committed(name);
+        same.push(yield* isRunningLeaf(running, checkout));
+      }
+      assert.deepStrictEqual(same, [true, true, false]);
+      const unknown = { ...running, commit: "0123456789ab" };
+      assert.isFalse(yield* isRunningLeaf(unknown, checkout));
+
+      // An install without `.git` in that checkout, whose commits aren't its own.
+      const install = pathService.join(checkout, "install");
+      yield* fs.makeDirectory(install);
+      yield* fs.writeFileString(
+        pathService.join(install, "leaf-distribution.json"),
+        JSON.stringify({ producer: { commit: git("rev-parse", "HEAD") } }),
+      );
+      const replaced = { path: install, commit: running.commit };
+      assert.isFalse(yield* isRunningLeaf(replaced, install));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("reads payload provenance from server/source/archived.txt without .git", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-archive-prov-" });
+      const sourceDir = pathService.join(root, "server", "source");
+      yield* fs.makeDirectory(sourceDir, { recursive: true });
+      yield* fs.writeFileString(pathService.join(sourceDir, "layer.ts"), "// stub\n");
+      yield* fs.writeFileString(
+        pathService.join(sourceDir, "archived.txt"),
+        "4cb17dc60870abcdef1234567890abcdef123456 2026-12-25T08:00:00-08:00\n",
+      );
+      assert.deepStrictEqual(yield* payloadProvenance({ root }), {
+        commit: "4cb17dc60870",
+        committed: "2026-12-25T08:00:00-08:00",
+        dirty: false,
+      });
+
+      // Unsubstituted export-subst template falls back to server/source/layer.ts ctime.
+      yield* fs.writeFileString(
+        pathService.join(sourceDir, "archived.txt"),
+        "$Format:%H %cI$\n",
+      );
+      const fallback = yield* payloadProvenance({ root });
+      assert.isUndefined(fallback.commit);
+      assert.strictEqual(fallback.dirty, false);
+      assert.isString(fallback.installed);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  /** The packages every example page draws on, composed as one layer. */
+  const shipped = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const root = yield* pluginRoot();
+    const read = (file: string) => fs.readFileString(pathService.join(root, file));
+    const packageNames = JSON.parse(
+      yield* read("examples/layer.json"),
+    ) as ReadonlyArray<string>;
+    const { registry } = yield* composePageFromSnapshots({
+      packages: yield* readLayerPackages({ packages: packageNames }, root),
+      packageNames,
+      pageRegistryPath: pathService.join(root, "examples/page/registry.json"),
+      pageWidgets: [],
+      layerPath: pathService.join(root, "examples/layer.json"),
+    });
+    return { root, read, registry: registry as Record<string, RegistryObject> };
+  });
+  const files = (root: string, patterns: ReadonlyArray<string>) =>
+    patterns.flatMap((pattern) => [...new Bun.Glob(pattern).scanSync(root)]);
+  const widgets = (declared: Readonly<Record<string, unknown>>) =>
+    Object.keys(declared).filter((tag) => tag.startsWith("lf-"));
+
+  it.live("checks each shipped widget's example alone, and has no title for it", () =>
+    Effect.gen(function* () {
+      const { registry } = yield* shipped;
+      const tags = widgets(registry);
+      assert.isTrue(tags.some((tag) => "example" in registry[tag]!));
+      assert.deepStrictEqual(declarationAdvice(registry, registry, "shipped"), []);
+      assert.deepStrictEqual(
+        tags.filter((tag) => "title" in registry[tag]!),
+        [],
+      );
+      const example = (tag: string) => ({
+        ...registry[tag]!,
+        example: `<${tag} id="shared"><pre>one/file.py</pre></${tag}>`,
+      });
+      const shared = { "lf-diff": example("lf-diff"), "lf-code": example("lf-code") };
+      assert.deepStrictEqual(
+        declarationAdvice(shared, { ...registry, ...shared }, "shared ids"),
+        [],
+      );
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "shows each shipped widget in an example, and names the gallery's in it",
+    () =>
+      Effect.gen(function* () {
+        const { read, registry, root } = yield* shipped;
+        const authoredTags = (doc: SourceDocument): ReadonlyArray<string> => [
+          ...doc.lfElements.map(({ tag }) => tag),
+          ...doc.samples.flatMap((sample) => authoredTags(sample.document)),
+        ];
+        const held = new Set<string>();
+        for (const page of files(root, [
+          "examples/*.html",
+          "examples/developer/*.html",
+          "tests/fixtures/pages/*.html",
+        ])) {
+          // The corpus is made from the others, so it can only repeat them.
+          if (page === "examples/corpus.html") continue;
+          for (const tag of authoredTags(parseSourceDocument(yield* read(page)))) {
+            held.add(tag);
+          }
+        }
+        assert.deepStrictEqual(
+          widgets(registry).filter((tag) => !held.has(tag)),
+          [],
+        );
+
+        const gallery = yield* read("examples/developer/feature-gallery.html");
+        const shown = authoredTags(parseSourceDocument(gallery));
+        const defaults = widgets(
+          JSON.parse(yield* read("packages/default/registry.json")),
+        );
+        assert.isNotEmpty(defaults);
+        assert.deepStrictEqual(
+          defaults.filter((tag) => !shown.includes(tag)),
+          [],
+        );
+
+        // Each feature's eyebrow lists code names, one for each element it shows but not
+        // for what the gallery draws its features in.
+        const own = JSON.parse(
+          yield* read("examples/developer/feature-gallery.page/registry.json"),
+        ) as Record<string, { readonly exhibit?: unknown }>;
+        const apparatus = Object.keys(own).filter((tag) => own[tag]!.exhibit);
+        const eyebrows = [
+          ...gallery.matchAll(/<p class="bg-feature-elements">([\s\S]*?)<\/p>/g),
+        ].map(([, names]) => names!.split("·").map((name) => name.trim()));
+        for (const names of eyebrows) {
+          for (const name of names) assert.match(name, /^[a-z][a-z0-9-]*$/);
+          assert.strictEqual(new Set(names).size, names.length, names.join());
+        }
+        const indexed = new Set(eyebrows.flat());
+        assert.isNotEmpty(apparatus);
+        assert.deepStrictEqual(
+          apparatus.filter((tag) => indexed.has(tag)),
+          [],
+        );
+        const drawn = [...gallery.matchAll(/<(lf-[a-z0-9-]+)[\s>]/g)].map(
+          ([, tag]) => tag!,
+        );
+        assert.deepStrictEqual(
+          drawn.filter((tag) => !apparatus.includes(tag) && !indexed.has(tag)),
+          [],
+        );
+      }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live("puts every optional package in some example's layer, by its name", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { read, root } = yield* shipped;
+      const covered = new Set<string>();
+      for (const manifest of files(root, [
+        "examples/{layer,*.layer}.json",
+        "examples/developer/*.layer.json",
+      ])) {
+        const names = JSON.parse(yield* read(manifest)) as ReadonlyArray<string>;
+        assert.isNotEmpty(names, manifest);
+        assert.isFalse(names.includes("ui") && names.includes("reading"), manifest);
+        assert.deepStrictEqual(
+          yield* resolvePackages(names, root),
+          names.map((name) => `${root}/packages/${name}`),
+        );
+        for (const name of names) covered.add(name);
+      }
+      const bundled = (yield* fs.readDirectoryEntries(`${root}/packages`))
+        .filter(({ name, type }) => type === "Directory" && name !== "default")
+        .map(({ name }) => name);
+      assert.deepStrictEqual([...covered].sort(), bundled.sort());
+    }).pipe(Effect.provide(BunServices.layer)),
   );
 });

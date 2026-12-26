@@ -131,12 +131,18 @@ th.lf-table-answer {
   inset-inline-start: 50%;
   translate: -50%;
 }
-/* A mark's disc stands level with its row's first line, and the cell around it takes the
- * press too, however many lines the row runs to. */
+/* A mark's disc stands level with its row's first line, and its press covers the cell,
+ * however many lines the row runs to. */
 .lf-table-answer[data-lf-answer] {
-  cursor: pointer;
+  position: relative;
+}
+.lf-table-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 .lf-table-mark {
+  cursor: pointer;
   display: inline-grid;
   grid-template-columns: var(--lf-table-disc);
   justify-content: center;
@@ -181,7 +187,7 @@ tr[data-lf-row="changed"] > .lf-table-answer {
   lf-table > table > tbody > tr[data-lf-row]:hover {
     background: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   }
-  .lf-table-answer:hover > .lf-table-mark:not([aria-disabled="true"])::before {
+  .lf-table-mark:hover:not([aria-disabled="true"])::before {
     border-color: var(--lf-ok);
   }
 }

@@ -3,6 +3,8 @@
  */
 import { Effect, Layer } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { LiveServingLayer } from "../serving-layer";
+import { cmdPackageCheckRender } from "../pages/page-check";
 import {
   cmdPackageCheck,
   cmdPackageInit,
@@ -17,7 +19,6 @@ import {
 import { passthroughArgs, printsItself } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { RefusedError } from "../platform/refusals";
 import { StateHome } from "../storage/state-home";
 
 const packageListCommand = resultCommand("list", {}, PackageListResultSchema, () =>
@@ -45,10 +46,7 @@ const packageInitCommand = resultCommand(
   },
   PackageInitResultSchema,
   ({ packagePath, widgets }) =>
-    cmdPackageInit(packagePath, widgets).pipe(
-      Effect.provide(FileLock.layer),
-      Effect.catchTag("PosixError", Effect.die),
-    ),
+    cmdPackageInit(packagePath, widgets).pipe(Effect.provide(FileLock.layer)),
 ).pipe(
   Command.withDescription(
     "Create a package's registry.json and defaults.css, keeping any file that exists. " +
@@ -73,14 +71,9 @@ const packageCheckCommand = resultCommand(
   },
   PackageCheckResultSchema,
   ({ packagePath, render }) =>
-    Effect.gen(function* () {
-      if (render) {
-        return yield* new RefusedError({
-          reason: "run `leaf package check --render` through `bin/leaf`",
-        });
-      }
-      return yield* cmdPackageCheck(packagePath);
-    }),
+    render
+      ? cmdPackageCheckRender(packagePath).pipe(Effect.provide(LiveServingLayer))
+      : cmdPackageCheck(packagePath),
   { exitCode: (report) => report.status },
 ).pipe(
   Command.withDescription(
@@ -103,7 +96,6 @@ const packageInstallCommand = resultCommand(
   ({ source }) =>
     cmdPackageInstall(source).pipe(
       Effect.provide(Layer.merge(FileLock.layer, StateHome.layer)),
-      Effect.catchTag("PosixError", Effect.die),
     ),
 ).pipe(
   Command.withDescription(
@@ -136,7 +128,8 @@ const packageRunCommand = Command.make(
   passthroughArgs,
   Command.withDescription(
     "Run SCRIPT from PACKAGE's scripts/ with ARGS. PACKAGE is a bundled or installed " +
-      "package's name. The script has this command's stdin, stdout and exit status, and " +
+      "package's name. A .ts script runs on Leaf's own Bun, and a .py one needs uv. The " +
+      "script has this command's stdin, stdout and exit status, and " +
       "LEAF_BIN in its environment is this Leaf's launcher.",
   ),
   Command.withShortDescription("Run one of a package's scripts."),

@@ -148,7 +148,7 @@ def cmd_page_state(
             ):
                 undrawn_revision = context.active["revision"]
     if undrawn_revision is not None:
-        from leaf.pages.render_check.drawn_anchor import (
+        from leaf.pages.render_check.command import (
             drawn_visuals as draw_page_visuals,
         )
 

@@ -113,8 +113,8 @@ def leaf_resources() -> dict[str, dict]:
     Each event record is left open, so that a schema adding fields to one, as a
     served message or a delivered event does, closes it again with
     `unevaluatedProperties` or leaves it open. The served state and the delivery
-    envelope refer to these, and the browser build types the same references
-    (`build/browser/contract-types.mjs`)."""
+    envelope refer to these; the browser build reads the same references from
+    `server/source/schema.ts` (`build/browser/contract-types.mjs`)."""
     from leaf.base.schema import VERB_SCHEMA
     from leaf.source.registry.kernel import kernel_event_kinds
 

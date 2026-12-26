@@ -53,9 +53,6 @@ import click
 import yaml
 from click.core import ParameterSource
 
-from leaf.base.harnesses.antigravity import AntigravityHarness
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness, claude_code_config
-from leaf.base.harnesses.codex import CodexHarness
 from leaf_dev import ROOT, state_home
 from leaf_dev.antigravity_judge import antigravity_judge
 from leaf_dev.arms import (
@@ -72,6 +69,7 @@ from leaf_dev.arms import (
 from leaf_dev.browser import WINDOWS
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition
 from leaf_dev.eval_records import run_samples
+from leaf_dev.page_io import ANTIGRAVITY, CLAUDE_CODE, CODEX, claude_code_config
 from leaf_dev.regrade import DEFINITION as REGRADE
 from leaf_dev.regrade import REPLAY, judgment
 from leaf_dev.screenshot_judge import screenshot_judge
@@ -180,7 +178,7 @@ def workflow_provider(
     screenshots: Path,
     viewports: tuple[str, ...],
     model: str | None = None,
-    user_harness: str = CodexHarness.name,
+    user_harness: str = CODEX,
     *,
     judge_harness: str | None = None,
 ) -> dict:
@@ -223,15 +221,11 @@ def _uses_author_harness(test: dict) -> bool:
 
 
 def _agent_judge_harness(judge_harness: str | None) -> str:
-    return judge_harness or CodexHarness.name
+    return judge_harness or CODEX
 
 
 def _text_judge_harness(harnesses: set[str], judge_harness: str | None) -> str:
-    return judge_harness or (
-        CodexHarness.name
-        if harnesses == {CodexHarness.name}
-        else ClaudeCodeHarness.name
-    )
+    return judge_harness or (CODEX if harnesses == {CODEX} else CLAUDE_CODE)
 
 
 def _default_judge_harness(
@@ -240,9 +234,7 @@ def _default_judge_harness(
     """Resolve the run-wide judge harness once (`antigravity` on Antigravity-only runs)."""
     if explicit is not None:
         return explicit
-    return (
-        AntigravityHarness.name if set(harnesses) == {AntigravityHarness.name} else None
-    )
+    return ANTIGRAVITY if set(harnesses) == {ANTIGRAVITY} else None
 
 
 def _agent_judge(
@@ -253,13 +245,13 @@ def _agent_judge(
     judge_model: str | None = None,
 ) -> dict:
     effective = _agent_judge_harness(judge_harness)
-    if effective == AntigravityHarness.name:
+    if effective == ANTIGRAVITY:
         return antigravity_judge(screenshots, model=judge_model, output_schema=VERDICT)
-    if effective == ClaudeCodeHarness.name:
+    if effective == CLAUDE_CODE:
         return {
             "id": "anthropic:claude-agent-sdk",
             "config": {
-                "model": judge_model or JUDGE_MODELS[ClaudeCodeHarness.name],
+                "model": judge_model or JUDGE_MODELS[CLAUDE_CODE],
                 "apiKeyRequired": False,
                 "persist_session": False,
                 "working_dir": str(screenshots),
@@ -363,11 +355,7 @@ def prepare(
     # Judged screenshots sit apart from the rest of the evidence, for the judge.
     screenshots = samples.with_name("screenshots")
     effective_judge = _default_judge_harness(harnesses, judge_harness)
-    user_harness = (
-        AntigravityHarness.name
-        if set(harnesses) == {AntigravityHarness.name}
-        else CodexHarness.name
-    )
+    user_harness = ANTIGRAVITY if set(harnesses) == {ANTIGRAVITY} else CODEX
     judge = cache(
         lambda: _agent_judge(
             screenshots,
@@ -519,9 +507,9 @@ def promptfoo_config(
 ) -> dict:
     """A Promptfoo config of these columns and tests, with the pinned text judge."""
     effective = _text_judge_harness(harnesses, judge_harness)
-    if effective == AntigravityHarness.name:
+    if effective == ANTIGRAVITY:
         text_judge = antigravity_judge(None, model=judge_model, output_schema=VERDICT)
-    elif effective == CodexHarness.name:
+    elif effective == CODEX:
         text_judge = screenshot_judge(None, scratch / "text-judge-login")
         text_judge["config"]["output_schema"] = VERDICT
         if judge_model:
@@ -530,7 +518,7 @@ def promptfoo_config(
         text_judge = {
             "id": "anthropic:claude-agent-sdk",
             "config": {
-                "model": judge_model or JUDGE_MODELS[ClaudeCodeHarness.name],
+                "model": judge_model or JUDGE_MODELS[CLAUDE_CODE],
                 "apiKeyRequired": False,
                 "persist_session": False,
                 "output_format": {"type": "json_schema", "schema": VERDICT},

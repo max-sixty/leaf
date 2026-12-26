@@ -105,6 +105,7 @@ import {
   threadChange,
   ThreadPlaces,
   transcriptFoot,
+  transcriptMessage,
   transcriptNewsMoves,
   type ShownThread,
   type ThreadChange,
@@ -112,10 +113,11 @@ import {
 import { watchHeldParts } from "./message-part.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
-import { openWalkedRewrite, threadRewrites } from "./message-edit.js";
+import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit.js";
 import { changeResolution, landResolution, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
+  landAnswer,
   landSend,
   pinnedReply,
   scrollThreadIntoView,
@@ -160,7 +162,7 @@ const sourceAtom = Atom.family((key: string) =>
       reading: get(threadReadingAtom(key)),
       quote: get(quoteAtom(key)),
       // The question the user in a card standing apart from the words is in: the one
-      // the thread asks, else the one holding the place it is about (thread-keys.ts).
+      // the thread asks, else the open one holding the place it is about (thread-keys.ts).
       held: threadQuestion(get, record),
     };
   }).pipe(Atom.withEquality(sameFields)),
@@ -618,6 +620,13 @@ const CardWork = Mount.makeStream(
                   landed = sent.n;
                   if (currentLocationIn(readAtom, node)) landSend(node, sent.foot);
                 }
+                if (!boxed(next)) {
+                  const said = model.messages.filter(({ progress }) => !progress);
+                  const last = said.findLastIndex(({ author }) => author === "user");
+                  const answer = said[last + 1];
+                  if (answer)
+                    landAnswer(node, transcriptMessage(transcript()!, answer.key));
+                }
                 if (panel) {
                   panel.drawn(key);
                   settle();
@@ -688,12 +697,19 @@ const CardWork = Mount.makeStream(
             );
             // Heard from the card's start, so no placement lands unheard, and in the task
             // it lands in.
-            if (floating && surface)
+            if (floating && surface) {
               yield* registered(() =>
                 registry.subscribe(surface.placement, (placed) => {
                   if (placed) settle();
                 }),
               );
+              // What waited for a rewrite in the card's thread shows once it is over.
+              yield* registered(() =>
+                registry.subscribe(rewritingAtom(key), (open) => {
+                  if (!open) remeasure();
+                }),
+              );
+            }
             // Each reading as it comes, before the draw that shows it, against what the
             // card draws now. A reading that comes before the card has drawn the places'
             // last decision is measured against a drawing they no longer show, so they

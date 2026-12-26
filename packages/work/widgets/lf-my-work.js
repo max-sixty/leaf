@@ -139,6 +139,7 @@ const MyWork = Html.component({
         waiting.length
           ? h.details
               .key("waiting")
+              .class("lf-work-fold")
               .attr("data-lf-open-key", "waiting")
               .children(
                 h.summary
@@ -164,6 +165,7 @@ const MyWork = Html.component({
         finished.length
           ? h.details
               .key("done")
+              .class("lf-work-fold")
               .attr("data-lf-open-key", "done")
               .children(
                 h.summary

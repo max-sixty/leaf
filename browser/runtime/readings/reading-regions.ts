@@ -42,8 +42,9 @@
    scroller but rewraps, which moves its words under the reader just the same. Each
    region's host is watched for size, and a region whose scroller is no longer the one
    last seen, or whose width is not, is announced to watchers as a `shift`, after the new
-   geometry exists. A viewport height change shifts every shown region, including
-   flowing bodies whose own size stays the same while their visible band shrinks. The
+   geometry exists. A window that changes only its height, as Safari does under a finger
+   when its bar folds, rewraps no words, so it shifts only a region holding focus whose
+   control a shorter window can cut off, and not while a scroll takes it somewhere. The
    page is watched the same way and shifts with no region: its width, and the top of its
    landing band, which the chrome moves when the window's width gives it another row.
    Continuity owners record the user's place continuously and restore it on a shift;
@@ -73,7 +74,7 @@
    domain. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
-import { stageOf } from "../dom/arrivals.js";
+import { browserScrolls, stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { landingBand, nearObserver, shownRect } from "../dom/geometry.js";
 import { userScrollport } from "../lib/scroll-range.js";
@@ -96,7 +97,6 @@ import { authoredScope, focusInPage, inPage, pageDocument } from "./passages.js"
 import { deepFocus } from "../dom/focus-targets.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import { onLanding, onLetGo } from "../dom/focus-layers.js";
-import { pressing } from "../dom/press.js";
 
 export type ReadingRegion = {
   id: string;
@@ -298,9 +298,6 @@ export const readingRegionFor = (node: Node | null | undefined) => {
 // surface is no part of the document it lands in.
 let recentRegionId: string | null = null;
 let pageRegionId: string | null = null;
-// Chrome can focus body between pointerdown on unfocusable words and pointerup.
-// That focus belongs to the same press while it is down (dom/press.js, `pressing`);
-// pointerdown has already named its place.
 const readingInputReaders: Set<(node: Node) => void> = new Set();
 export const onReadingInput = (read: (node: Node) => void) => {
   readingInputReaders.add(read);
@@ -319,17 +316,13 @@ let actedOn: WeakRef<Element> | null = null;
 onLetGo((from) => {
   actedOn = new WeakRef(from);
 });
-const actedAt = (at: Element, arriving: boolean) => {
+const actedAt = (at: Element) => {
   chosenRegionId = null;
   const region = readingRegionFor(at);
   if (region) {
     recentRegionId = region.id;
     if (inPage(region.host)) pageRegionId = region.id;
-  } else if (
-    inPage(at) &&
-    !(arriving && at === document.body && pressing()?.released === false)
-  )
-    recentRegionId = pageRegionId = null;
+  } else if (inPage(at)) recentRegionId = pageRegionId = null;
   else return;
   actedOn = new WeakRef(at);
 };
@@ -339,7 +332,7 @@ for (const type of ["pointerdown", "wheel", "touchstart", "click"])
     (event) => {
       const at = event.composedPath()[0];
       if (!(at instanceof Element)) return;
-      if (type !== "click") actedAt(at, false);
+      if (type !== "click") actedAt(at);
       else if (event.isTrusted && event instanceof MouseEvent && event.button === 0)
         readingInput(at);
     },
@@ -347,11 +340,11 @@ for (const type of ["pointerdown", "wheel", "touchstart", "click"])
   );
 // An arrival, by whatever route, a move inside a widget's shadow tree included.
 onCurrentLocation((node) => {
-  if (node) actedAt(node, true);
+  if (node) actedAt(node);
 });
 // A landing in the document, which leaves the user at nothing (dom/focus-layers.js,
-// `landAtReading`), puts them back in the region of the block it lands on.
-onLanding((at) => actedAt(at, true));
+// `landAtReading` and `releaseFocus`), puts them back in the region of the block it lands on.
+onLanding(actedAt);
 export const recentReadingRegion = () => readingRegion(recentRegionId);
 // A region hidden from layout — a closed panel's list or a pane in a tab not shown —
 // and a closing dialog, though it still draws as it fades, are not where the user reads.
@@ -360,12 +353,12 @@ const shown = (region: ReadingRegion | undefined) =>
   region?.host.checkVisibility() && !region.host.closest(CLOSED_DIALOG)
     ? region
     : undefined;
-// A region the reading keys chose for the user (panel/navigation.js, `regionForStep`) is the
-// one they acted in, as a wheel there makes it, so a walk goes on from it. It stays the
+// A region the reading keys chose for the user (panel/reading-steps.js, `regionForStep`) is
+// the one they acted in, as a wheel there makes it, so a walk goes on from it. It stays the
 // keys' choice rather than the user's until the user next acts, which the keys read to
 // keep the page ahead of it.
 export const chooseReadingRegion = (region: ReadingRegion) => {
-  actedAt(region.host, false);
+  actedAt(region.host);
   chosenRegionId = region.id;
   actedOn = null;
 };
@@ -594,12 +587,13 @@ export function regionsSettled(at: Iterable<Node | null | undefined> = []) {
 // host, as a pane's overflow turning off at a breakpoint, is announced with the layout
 // that came with it. A region that changed scroller has every region its body draws read
 // with it, since those take their scroller from it, and one handoff is announced as one
-// shift. Every shown region is read again where the window's height changed, which
-// shifts them all. A hidden region keeps what was last seen of it and is compared again
+// shift. Every shown region is read again where the window's height changed, which can
+// hand one over too. A hidden region keeps what was last seen of it and is compared again
 // once it shows. Read on the observer's delivery, which follows layout; nothing here
 // writes a box it observes.
 function measureRegions(asked: readonly RegionRegistration[] | null) {
   const viewportChanged = viewportHeight !== innerHeight;
+  const focus = innerHeight < viewportHeight ? deepFocus() : null;
   viewportHeight = innerHeight;
   const shifted: RegionShift[] = [];
   const read = new Set<RegionRegistration>();
@@ -616,7 +610,8 @@ function measureRegions(asked: readonly RegionRegistration[] | null) {
     const handed = region.scroller !== null && region.scroller !== scroller;
     if (
       region.scroller
-        ? viewportChanged || !asSeen(region, scroller, width)
+        ? !asSeen(region, scroller, width) ||
+          (focus && renderedUnder(focus, region.body) && !browserScrolls(scroller))
         : region.away && !away && scroller === region.body
     )
       shifted.push({

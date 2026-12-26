@@ -33,9 +33,19 @@ from in_page import thread_reading
 # navigation waits on. tests/AGENTS.md, "Waits".
 from interact_support import (
     composed_sheet,
-    running_http_server,
     stored_file,
     wait_for,
+)
+from leaf_support import (
+    LAYER_FILE,
+    kernel_protocol,
+    latest_revision,
+    layer_packages,
+    layer_record,
+    list_revisions,
+    read_events,
+    revision_name,
+    version_revisions,
 )
 from PIL import Image
 from playwright.sync_api import expect
@@ -56,34 +66,30 @@ from render_harness import (
     open_threads,
     page_comment,
     panel_menu,
+    render_revision,
+    rendered,
     resized,
     root_overflow,
     select,
     sending,
+    start_near_work,
     take_browser_errors,
+    wait_until_ready,
     write,
 )
 
 from journeys import expect_showing
-from leaf.base import files as files_model
 from leaf.base import schema as schema_model
-from leaf.base.event_reader import read_events
-from leaf.base.state import kernel_protocol
 from leaf.log.events import build_threads
 from leaf.pages import hosting as hosting_model
-from leaf.pages.render_check import version as render_check_model
 from leaf.records.transaction import acknowledged
 from leaf.serving.drafts import DRAFTS
-from leaf.serving.http_assets import resource_response
 from leaf.source import data as data_model
 from leaf.source import file_bindings
-from leaf.source import render_probes as render_probes_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source.layer import selected_layer
 from leaf.source.passages import enclosing_ids
-from leaf.source.registry.storage import layer_packages, layer_record
-from leaf.source.render_probes import rendered, wait_until_ready
-from leaf.source.revision_artifact import Resource, read_artifact
+from leaf.source.revision_artifact import read_artifact
 from leaf.source.structure import SourceDocument
 from leaf_dev.browser import (
     PANEL_THREAD,
@@ -104,9 +110,15 @@ from leaf_dev.example_data import (
 from leaf_dev.in_page import threads_in_panel
 from leaf_dev.leaf_assets import pinned_assets
 from leaf_dev.page_fixtures import authored_markup, read_event_lines, source_packages
-from leaf_dev.website import asset_site
-from leaf_website import HOSTED_PACKAGE
-from leaf_website import server as website_server
+from leaf_dev.website import (
+    HOSTED_PACKAGE,
+    SITE_MANIFEST,
+    asset_site,
+    logged,
+    ready_origin,
+    serve_site,
+    serving,
+)
 
 ROOT = Path(__file__).parents[2]
 
@@ -187,78 +199,24 @@ def site(tmp_path_factory):
     return out
 
 
-class ReleasedAssetEndpoint(website_server.WebsitePageEndpoint):
-    """The container adapter with the edge's release namespace in front of it.
-
-    One public origin is two servers in production: `worker/src/index.ts` answers
-    `/_leaf-release/<release>/<key>/…` out of the build's sibling asset tree and
-    hands every other route to this adapter, inside the user's own container.
-    A sample captures that release namespace as its asset root, so a child page
-    this adapter serves names dependencies only the edge holds; a fixture standing
-    the adapter up alone serves a document whose runtime nothing answers for.
-
-    The rewrite is `releaseAssetRoute`'s: the key after the release names the page,
-    and what follows it is that page's own published path under the asset tree. The
-    delivery headers are `stampDelivery`'s, which the runtime's probes read.
-    """
-
-    def __init__(self, request, server, *, asset_tree: Path, **bound) -> None:
-        super().__init__(request, server, **bound)
-        self.asset_tree = asset_tree
-
-    def _select_page(self):
-        released = self._released_asset()
-        return released if released is not None else super()._select_page()
-
-    def _released_asset(self):
-        for public_root, page in self.pages.items():
-            prefix = f"{page['assets']}/"
-            if not self.path.startswith(prefix):
-                continue
-            root = "" if public_root == "/" else public_root
-            file = (
-                self.asset_tree / root.lstrip("/") / self.path[len(prefix) :]
-            ).resolve()
-            if not file.is_relative_to(self.asset_tree) or not file.is_file():
-                return self.not_found()
-            response = resource_response(
-                Resource(file.read_bytes(), schema_model.CONTENT_TYPES[file.suffix])
-            )
-            layer = page["layer"]
-            assert isinstance(layer, str)
-            assert self.release is not None
-            response.headers.update(
-                {
-                    "Access-Control-Allow-Origin": "*",
-                    "Access-Control-Allow-Headers": "*",
-                    "Access-Control-Expose-Headers": "*",
-                    "Leaf-Layer": layer,
-                    "Leaf-Release": self.release,
-                }
-            )
-            return response
-        return None
-
-
-def released_site_endpoint(session_site: Path, asset_tree: Path):
-    """The adapter's own binding, plus the asset tree the edge would answer from."""
-    bound = website_server.site_endpoint(session_site)
-    return functools.partial(
-        ReleasedAssetEndpoint, asset_tree=asset_tree.resolve(), **bound.keywords
-    )
-
-
 @pytest.fixture(name="hosted", scope="module")
 def hosted(site, tmp_path_factory):
     """One user's private copy, matching the container boundary in production."""
-    session_site = tmp_path_factory.mktemp("website-session") / "site"
+    root = tmp_path_factory.mktemp("website-session")
+    session_site = root / "site"
     shutil.copytree(site, session_site)
-    httpd = hosting_model.LeafHTTPServer(
-        ("127.0.0.1", 0),
-        released_site_endpoint(session_site, asset_site(site)),
-    )
-    with running_http_server(httpd):
-        yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    log = root / "website.log"
+    with (
+        logged(log) as output,
+        serving(
+            [*serve_site(ROOT), "--port", "0", "--site-root", str(session_site)],
+            output,
+            lambda: ready_origin(log, "container_http_ready", "/health"),
+            30,
+            cwd=ROOT,
+        ) as origin,
+    ):
+        yield origin
 
 
 @pytest.fixture(name="served_example")
@@ -267,21 +225,26 @@ def served_example(site, tmp_path):
     session_site = tmp_path / "site"
     examples = session_site / "examples"
     examples.mkdir(parents=True)
-    manifest = session_site / website_server.SITE_MANIFEST
+    manifest = session_site / SITE_MANIFEST
     manifest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(site / website_server.SITE_MANIFEST, manifest)
-    httpd = hosting_model.LeafHTTPServer(
-        ("127.0.0.1", 0),
-        released_site_endpoint(session_site, asset_site(site)),
-    )
-    origin = f"http://127.0.0.1:{httpd.server_address[1]}"
+    shutil.copy2(site / SITE_MANIFEST, manifest)
+    log = tmp_path / "website.log"
+    with (
+        logged(log) as output,
+        serving(
+            [*serve_site(ROOT), "--port", "0", "--site-root", str(session_site)],
+            output,
+            lambda: ready_origin(log, "container_http_ready", "/health"),
+            30,
+            cwd=ROOT,
+        ) as origin,
+    ):
 
-    def serve(name):
-        page_dir = examples / name
-        shutil.copytree(site / "examples" / name, page_dir)
-        return page_dir, f"{origin}/examples/{name}/"
+        def serve(name):
+            page_dir = examples / name
+            shutil.copytree(site / "examples" / name, page_dir)
+            return page_dir, f"{origin}/examples/{name}/"
 
-    with running_http_server(httpd):
         yield serve
 
 
@@ -289,9 +252,9 @@ media_url = site_build.media_url
 
 
 def active_revision_directory(page_dir):
-    revision = files_model.latest_revision(page_dir)
+    revision = latest_revision(page_dir)
     assert revision is not None, f"{page_dir} has no published revision"
-    return Path("revisions") / files_model.revision_name(page_dir, revision)
+    return Path("revisions") / revision_name(page_dir, revision)
 
 
 def opened(page, url):
@@ -326,7 +289,7 @@ def test_published_product_page_renders(site, browser, name):
     product = site_build.product_page(site, f"{name}.html")
     with hosting_model.TemporaryPageServer(product) as server:
         url = f"{server.origin}/versions/v1.html?t={server.token}"
-        failures = render_check_model.render_revision(browser, url).failures
+        failures = render_revision(browser, url).failures
     assert failures == [], "\n".join(map(str, failures))
 
 
@@ -366,6 +329,8 @@ def test_published_examples_keep_the_site_theme_out_of_their_layer(site, monkeyp
 
 
 def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
+    """The site's first two routes stand above it on a phone, where it moves down by their
+    height, and take no room in a wider window."""
     source = named_source("wt-merge")
     normal = open_page(browser, serve(source))
     published = open_page(browser, f"{hosted}/examples/wt-merge/")
@@ -374,9 +339,12 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
         .map(selector => {
           const node = document.querySelector(selector);
           const box = node.getBoundingClientRect();
+          const routes = document.querySelector('body > .example-nav');
+          const above = innerWidth < 704 && node.closest('main') && routes
+            ? routes.getBoundingClientRect().height : 0;
           const style = getComputedStyle(node);
           return [selector, {
-            box: [box.x, box.y, box.width, box.height],
+            box: [box.x, box.y - above, box.width, box.height].map(px => px.toFixed(2)),
             padding: style.padding,
             font: style.fontFamily,
           }];
@@ -389,6 +357,34 @@ def test_published_example_has_the_normal_leaf_layout(hosted, browser, serve):
             resized(page, width, 900)
             rendered(page)
         assert published.evaluate(layout) == normal.evaluate(layout)
+        routes = published.locator("body > .example-nav a:visible")
+        expect(routes).to_have_text(["leaf", "Examples"])
+
+
+@pytest.mark.parametrize("width", (390, 1280))
+def test_an_example_leads_to_the_front_page_and_to_its_own_card(hosted, browser, width):
+    """The gallery is long, and an app's own browser has no Back. The links cover none of
+    the example's controls."""
+    page = browser.new_page(viewport={"width": width, "height": 664})
+    example = "/examples/notification-playground/"
+    for name, route, arrives_at in (
+        ("leaf", "/", "h1"),
+        (
+            "Examples",
+            "/examples/#example-notification-playground",
+            f'a[href="{example}"]',
+        ),
+    ):
+        page.goto(f"{hosted}{example}")
+        wait_until_ready(page)
+        routes = page.locator("body > .example-nav")
+        foot = routes.evaluate("(node) => node.getBoundingClientRect().bottom")
+        comment = page.locator("#notification-ask .lf-group-comment")
+        assert comment.bounding_box()["y"] >= foot
+        routes.get_by_role("link", name=name, exact=True).click()
+        page.wait_for_url(f"{hosted}{route}")
+        wait_until_ready(page)
+        expect(page.locator(arrives_at)).to_be_in_viewport()
 
 
 def test_product_pages_are_published_as_complete_page_records(site):
@@ -399,13 +395,13 @@ def test_product_pages_are_published_as_complete_page_records(site):
         page = site_build.product_page(site, source.name)
         expected = authored_markup(source)
         assert (page / "index.html").read_text() == expected, source.name
-        for name in (schema_model.LAYER_FILE, "events.jsonl"):
+        for name in (LAYER_FILE, "events.jsonl"):
             assert (page / name).is_file(), f"{source.name}: no {name}"
         # The layer and runtime are the serving Leaf's, which the release publishes
         # beside each revision rather than the page holding them
         # (`runtime_selection`).
         assert list((page / "revisions").iterdir()), f"{source.name}: no revisions"
-        revision_2 = files_model.latest_revision(page)
+        revision_2 = latest_revision(page)
         assert revision_2 is not None
         artifact = read_artifact(page, revision_2)
         for path, resource in artifact.resources.items():
@@ -494,23 +490,20 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
 
     gallery_page = site / "examples" / "feature-gallery"
     gallery = manifest["pages"]["/examples/feature-gallery"]
-    revisions = files_model.list_revisions(gallery_page)
+    revisions = list_revisions(gallery_page)
     assert set(gallery["states"]) == {str(revision) for revision in revisions}
     # The revision files the release publishes, beside which a visitor's record saved
-    # under an earlier release may hold others (`leaf_website.storage`), the protocol
+    # under an earlier release may hold others (`worker/server/storage.ts`), the protocol
     # that keys the record (`worker/src/index.ts`) and the drafts format that keys its
     # drafts stores (`worker/src/storage.ts`).
     assert gallery["revisions"] == [
-        files_model.revision_name(gallery_page, revision) for revision in revisions
+        revision_name(gallery_page, revision) for revision in revisions
     ]
     for name in gallery["revisions"]:
         assert (assets / "examples" / "feature-gallery" / "revisions" / name).is_dir()
     assert manifest["scope"].startswith(f"{kernel_protocol()}.")
     assert manifest["drafts_format"] == DRAFTS.format
-    assert (
-        gallery["state"]
-        == gallery["states"][str(files_model.latest_revision(gallery_page))]
-    )
+    assert gallery["state"] == gallery["states"][str(latest_revision(gallery_page))]
     for revision, state_path in gallery["states"].items():
         state = json.loads((assets / state_path.lstrip("/")).read_text())
         assert revision in state["browser"]["views"]
@@ -561,8 +554,8 @@ def test_a_crawler_is_given_one_page_per_route(site):
             # A card falls back to the page's own words, so a stale title here is
             # what a shared link would show.
             assert (
-                f'property="og:title" content="{html_module.escape(page["title"])}"'
-                in head
+                f'property="og:title" content="{page["title"]}"'
+                in html_module.unescape(head)
             ), document
         if page["kind"] == "product":
             # Whoever draws the card draws it at 1.91:1 and centre-crops whatever it
@@ -623,21 +616,26 @@ def test_the_edge_shell_is_the_document_and_runtime_the_leaf_server_serves(
 
 
 def test_every_published_page_keeps_its_canonical_page_record(site):
-    """Static routes are derived beside, rather than replacing, Leaf's page record."""
+    """Static routes are derived beside, rather than replacing, Leaf's page record,
+    whose every version is the authored one opened by the site's routes."""
     for source in published_pages():
         page_dir = site / "examples" / source.stem
         versions = example_versions(source)
         events = read_events(page_dir)
-        mappings = files_model.version_revisions(events)
+        mappings = version_revisions(events)
         operations = data_operations(source)
         contracts = data_model.read_contracts(page_dir)
 
-        assert (page_dir / "index.html").read_bytes() == versions[-1].read_bytes()
+        published = [
+            site_build.with_site_nav(source.stem, authored.read_text())
+            for authored in versions
+        ]
+        assert (page_dir / "index.html").read_text() == published[-1]
         assert list(mappings) == list(range(1, len(versions) + 1))
         for number, authored in enumerate(versions, start=1):
             revision = artifact_model.revision_path(page_dir, mappings[number])
-            assert revision.read_bytes() == authored.read_bytes(), (
-                f"{authored.name} changed while it was published"
+            assert revision.read_text() == published[number - 1], (
+                f"{authored.name} changed otherwise than by the site's routes"
             )
 
         seed = source.with_suffix(".jsonl")
@@ -666,7 +664,7 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
             )
             assert json.loads(stored.read_text())["value"] == operation["value"]
 
-        for name in ("events.jsonl", schema_model.LAYER_FILE):
+        for name in ("events.jsonl", LAYER_FILE):
             assert (page_dir / name).is_file(), f"{source.name}: no {name}"
         assert (layer_packages(page_dir) or [])[-1:] == [
             f"./{schema_model.PACKAGES_DIR}/{Path(HOSTED_PACKAGE).name}"
@@ -688,7 +686,7 @@ def test_a_website_example_keeps_its_version_identity_and_history(
     name = "live-progress"
     page_dir, url = served_example(name)
     events = read_events(page_dir)
-    mappings = files_model.version_revisions(events)
+    mappings = version_revisions(events)
     versions = [
         {
             "version": version,
@@ -891,13 +889,14 @@ def test_a_document_on_a_dead_release_asks_for_one_replacement(served_example, b
     go and get another document. Where what answers is a copy of the same one — an edge
     or intermediary cache, a user offline — asking again lands on that same copy, and
     the page asked for it as fast as the network could carry it. The count is the
-    assertion: one replacement, then the probe's own cadence.
+    assertion: one replacement, then no further probe rounds.
     """
     _, url = served_example("triage-board")
     page = browser.new_page()
+    page.clock.install()
     documents = []
-    # The probe rounds the replacement document makes. Each one that answers 404 is a
-    # round that would ask for another document if recovery looped.
+    # The probe rounds the replacement document makes. Recovery stops asking once the
+    # marked replacement also fails.
     rounds = []
 
     def answer(route):
@@ -917,16 +916,16 @@ def test_a_document_on_a_dead_release_asks_for_one_replacement(served_example, b
     page.route(url, answer)
     page.route(url + "?*", answer)
     page.goto(url, wait_until="load")
-    banner = page.get_by_text("Leaf couldn't start. This page reloads when it can.")
+    banner = page.get_by_text("Leaf couldn't start. Reload to try again.")
     expect(banner).to_be_visible()
-    holding(page, rounds, 3, "three probe rounds from the replacement document")
+    for _ in range(3):
+        page.clock.run_for(1000)
+    assert rounds == [], rounds
     assert len(documents) == 2, documents
     assert "_leaf-recovered" in documents[1], documents
     # The mark is the runtime's own and does not stay in front of the user.
     assert "_leaf-recovered" not in page.evaluate("location.href")
     expect(banner).to_be_visible()
-    # The failed-release probe keeps requesting while the page is open. End that
-    # source of deliberate 404s before accounting for its browser reports.
     page.close()
     consume_browser_errors(
         page,
@@ -1090,7 +1089,7 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
 
         for page in pages:
             stack.enter_context(hold_routes(page))
-        revision = files_model.latest_revision(page_dir)
+        revision = latest_revision(page_dir)
         assert revision is not None
         version_url = f"{url}versions/v{revision}.html"
         for page, address in zip(
@@ -1362,7 +1361,7 @@ def test_every_published_page_stands_as_a_live_page(served_example, browser):
             expect(samples).to_have_count(3)
             # A sample starts its page as it nears the window, and these stand in a
             # shut tab.
-            render_probes_model.start_near_work(page)
+            start_near_work(page)
             for sample in samples.all():
                 expect(sample).to_have_attribute("data-lf-load-state", "ready")
         if source.stem in framed:

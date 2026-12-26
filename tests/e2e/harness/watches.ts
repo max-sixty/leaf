@@ -27,7 +27,7 @@ const WRITE_WATCH_PATH = path.join(REPO_ROOT, "tests", "write_watch.js");
 const INPUT_WORK_WATCH_PATH = path.join(REPO_ROOT, "tests", "input_work_watch.js");
 const WATCH_RUNTIME_PATH = path.join(REPO_ROOT, "tests", "in_page", "watch_runtime.js");
 const TSCONFIG_PATHS = path.join(REPO_ROOT, "browser", "types", "tsconfig.paths.json");
-const PROBE_ROOT = path.join(REPO_ROOT, "src", "leaf", "source", "render-probes");
+const PROBE_ROOT = path.join(REPO_ROOT, "server", "render", "render-probes");
 export const DRIVER_SOURCE_PATH = path.join(PROBE_ROOT, "driver.js");
 const WINDOW_ERRORS_SOURCE_PATH = path.join(PROBE_ROOT, "init.js");
 
@@ -39,8 +39,6 @@ const FORCED_LAYOUT =
   '[JavaScript Warning: "Layout was forced before the page was fully loaded';
 const REORDERED_MICROTASKS =
   '[JavaScript Warning: "The execution of microtasks on this page was reordered';
-const UNRECOGNIZED_INTERACTIVE_WIDGET =
-  'Viewport argument key "interactive-widget" not recognized and ignored.';
 const SAMPLE_PATH = /\/api\/samples\/[0-9a-f]{32}/;
 const NOT_NETWORK_FAILURES = new Set(["NS_BINDING_ABORTED", "NS_ERROR_ABORT"]);
 
@@ -146,7 +144,6 @@ function consoleFinding(message: ConsoleMessage): BrowserProblem | null {
   if (kind === "warning" && text.startsWith(FORCED_LAYOUT) && inSampleOrSrcdoc(url)) {
     return null;
   }
-  if (kind === "error" && text === UNRECOGNIZED_INTERACTIVE_WIDGET) return null;
   if (kind === "warning") {
     return { code: "console-warning", at: "", values: { text, url } };
   }

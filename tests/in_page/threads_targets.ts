@@ -1,4 +1,4 @@
-/* What tests/browser/threads/test_targets.py reads inside the page. */
+/* What tests/e2e/browser/threads/targets.spec.ts reads inside the page. */
 import { readAtom, resolveAnchor, shownParts } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
 

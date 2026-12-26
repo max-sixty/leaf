@@ -36,7 +36,6 @@ updates:
     ignore:
       - dependency-name: leaf
       - dependency-name: leaf-dev
-      - dependency-name: leaf-website
     groups:
       dependencies:
         patterns: ["*"]

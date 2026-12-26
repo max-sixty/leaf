@@ -24,8 +24,9 @@ what they need for their next move? For what waits on the user, look at the firs
 its evidence. After a fix, reopen only the captures it could change.
 
 Try controls on a copy of the page (`SKILL.md`, "Check and review"), adding `--port` with
-a free port once the page itself has been served. Leaf's Python environment includes
-Playwright (`"$(leaf --root)/.venv/bin/python" -I`). A visible served page holds a request
+a free port once the page itself has been served. Leaf ships `playwright-core` under
+`$(leaf --root)/server/vendor/` for Bun scripts run with
+`--tsconfig-override="$(leaf --root)/server/vendor/tsconfig.json"`. A visible served page holds a request
 open for its updates, so a `networkidle` wait times out; wait for the element you are
 checking instead.
 
@@ -38,11 +39,10 @@ If a gate in `browser.asked` is missing from `browser.ran`, or you can't see the
 captures, review the HTML and `leaf page state <page>` and tell the user what went
 unchecked.
 
-## Page diagnostics
+## Page inventory
 
 `leaf page inspect <page>` counts the page's CSS, scripts and words, or an earlier
-revision's with `--revision N`. In the user's browser, **About this page** in the Leaf
-menu shows the same page as it is open there, and **Copy diagnostics** copies the report.
+revision's with `--revision N`.
 
 ## Stamp checkpoints
 

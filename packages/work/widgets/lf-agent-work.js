@@ -151,6 +151,7 @@ const AgentWork = Html.component({
           results.length > 1
             ? h.details
                 .key("earlier")
+                .class("lf-work-fold")
                 .attr("data-lf-open-key", "earlier")
                 .children(
                   h.summary

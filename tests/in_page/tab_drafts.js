@@ -9,7 +9,7 @@ import {
 
 /** Whether this tab has sent the page's server every word it holds. */
 export function allSent()          {
-  return draftsWaiting() === 0;
+  return draftsWaiting().length === 0;
 }
 
 /** Whether this tab holds `text` as the words of the draft at `context`, null for

@@ -252,6 +252,11 @@ for (const doc of DOCS_WITH_TOC) {
     expect(
       linked.flatMap((t) => t.filter((r) => !r.linked).map((r) => r.label)),
     ).toEqual([]);
+    if (doc.stem === "website") {
+      await resized(page, 390, 844);
+      const brand = await boxOf(page.locator("nav.sitenav .brand"));
+      expect(Math.min(brand.width, brand.height)).toBeGreaterThanOrEqual(24);
+    }
   });
 }
 
@@ -686,6 +691,14 @@ test(
     }
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(14);
     expect(Math.max(...heights)).toBeLessThan(mapBox.height);
+    // Firefox draws every frame while an animation runs on a scroller's timeline, even
+    // over a scroller that stands still.
+    const scrollDriven = await page.evaluate(
+      () =>
+        document.getAnimations().filter((a) => a.timeline instanceof ScrollTimeline)
+          .length,
+    );
+    expect(scrollDriven).toBe(0);
 
     await scrolled(page, 0);
     await page.locator("#grows").evaluate((n: HTMLElement) => {

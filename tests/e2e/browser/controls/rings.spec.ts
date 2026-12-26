@@ -107,15 +107,16 @@ test(
     await code.evaluate((node) => {
       node.id = "diff-viewport";
     });
+    const rows = page.locator("#patch .lf-diff-line > [data-line]");
+    const pressed = rows.nth(1);
     await code.click({ position: { x: 150, y: 25 } });
-    await expect(code).toBeFocused();
+    await expect(pressed).toBeFocused();
     await rendered(page);
     expect(await ringsDrawn(page)).toEqual([]);
 
-    // Command enters a reading row with a lent stop and solid ring, surviving comment Escape.
-    const row = page.locator("#patch .lf-diff-line > [data-line]").first();
-    await expect(row).not.toHaveAttribute("tabindex", /.*/);
-    await page.keyboard.press("]");
+    // Command enters a reading row with a solid ring, surviving comment Escape.
+    const row = rows.first();
+    await page.keyboard.press("[");
     await expect(row).toBeFocused();
     await rendered(page);
     expect(await row.evaluate((n) => getComputedStyle(n).outlineStyle)).toBe("solid");
@@ -127,8 +128,7 @@ test(
     expect(await row.evaluate((n) => getComputedStyle(n).outlineStyle)).toBe("solid");
 
     await code.click({ position: { x: 150, y: 25 } });
-    await expect(code).toBeFocused();
-    await page.keyboard.press("Tab");
+    await expect(pressed).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(code).toBeFocused();
     await rendered(page);

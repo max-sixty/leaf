@@ -560,9 +560,7 @@ def delivery_prelude(
 
     Authors can supply their own viewport. Otherwise every delivery starts at the
     device width, so a phone uses responsive layout instead of a scaled desktop page.
-    Edge-to-edge layout lets the chrome use the device's safe-area insets, and
-    ``interactive-widget=resizes-content`` requests layout resizing above the
-    on-screen keyboard on supporting browsers.
+    Edge-to-edge layout lets the chrome use the device's safe-area insets.
     """
     viewport = (
         ""
@@ -574,10 +572,7 @@ def delivery_prelude(
             "meta",
             {
                 "name": "viewport",
-                "content": (
-                    "width=device-width, initial-scale=1, viewport-fit=cover, "
-                    "interactive-widget=resizes-content"
-                ),
+                "content": "width=device-width, initial-scale=1, viewport-fit=cover",
             },
         )
     )

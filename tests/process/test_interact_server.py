@@ -1074,14 +1074,33 @@ def test_document_startup_and_media_ranges_do_not_read_whole_recordings(
             reads.append(len(result))
             return result
 
+    # Starlette opens a served file with `os.open` and reads it through the
+    # descriptor, so a descriptor counts as media when `os.open` gave it out for one.
+    original_os_open = os.open
+    media_descriptors = set()
+
+    def is_media(file):
+        return isinstance(file, (str, bytes, os.PathLike)) and (
+            Path(os.fsdecode(file)).suffix == ".mp4"
+        )
+
+    def observe_descriptor(file, *args, **kwargs):
+        descriptor = original_os_open(file, *args, **kwargs)
+        if is_media(file):
+            media_descriptors.add(descriptor)
+        else:
+            media_descriptors.discard(descriptor)
+        return descriptor
+
     def observe(file, *args, **kwargs):
         stream = original_open(file, *args, **kwargs)
         return (
             ObservedFile(stream)
-            if isinstance(file, (str, os.PathLike)) and Path(file).suffix == ".mp4"
+            if is_media(file) or (isinstance(file, int) and file in media_descriptors)
             else stream
         )
 
+    monkeypatch.setattr(os, "open", observe_descriptor)
     monkeypatch.setattr(builtins, "open", observe)
     monkeypatch.setattr(io, "open", observe)
     assert fetch(server)[0] == 200
@@ -1275,7 +1294,7 @@ def test_a_datum_comment_names_the_source_revision_its_section_displayed(
 
 def test_every_state_answer_holds_the_served_state_schema(server, page_dir):
     """`/api/state`, the state an event's answer carries and `/api/view` hold
-    `served_state/state.schema.json`: before the page has a revision, whose `active`
+    `server/serving/state.schema.json`: before the page has a revision, whose `active`
     and `browser` are null, and once it has one, with a neighbor beside it, a claim
     on it, a thread and a published version."""
     index = page_dir / "index.html"
@@ -2377,9 +2396,7 @@ def test_browser_state_is_the_same_snapshot_as_an_accepted_action(server, page_d
 
 
 def test_undo_candidate_names_the_prior_durable_winner(server, page_dir):
-    """The DOM need not re-fold the log to know a prior action will reappear, and
-    the head ⌘Z takes says what it did in its document's words, which no other
-    entry pays for."""
+    """The DOM need not re-fold the log to know a prior action will reappear."""
     version = page_dir / "index.html"
     version.write_text(
         version.read_text().replace(
@@ -2416,9 +2433,7 @@ def test_undo_candidate_names_the_prior_durable_winner(server, page_dir):
     latest, prior = json.loads(body)["state"]["browser"]["views"]["1"]["undo"][:2]
     assert latest["event"]["id"] == json.loads(body)["event"]["id"]
     assert latest["event"]["detail"] == {"value": ["delivery-later"]}
-    assert latest["action"] == {"form": "choice", "chosen": ["Later"]}
     assert prior["event"]["detail"] == {"value": ["delivery-now"]}
-    assert "action" not in prior
 
 
 def test_undo_candidates_keep_only_user_gestures_in_force():
@@ -4398,28 +4413,39 @@ def test_page_check_releases_the_page_while_its_frozen_browser_runs(
     """A slow read-only check neither blocks writers nor incorporates their changes."""
     from leaf.agents import thread as thread_model
     from leaf.pages.render_check import command as browser_command
-    from leaf.pages.render_check.version import RenderReading
     from leaf.pages.validation.command import cmd_check
 
     started, release = threading.Event(), threading.Event()
 
-    def held_browser(browser, url, **kwargs):
-        state_url = urllib.parse.urlsplit(url)._replace(path="/api/state").geturl()
+    def held_run(payload):
+        state_url = (
+            urllib.parse.urlsplit(payload["url"])._replace(path="/api/state").geturl()
+        )
         status, before = fetch(state_url, token=None)
         assert status == 200
         started.set()
         assert release.wait(COMPOSITE_TIMEOUT)
         assert fetch(state_url, token=None) == (200, before)
-        return RenderReading([], [])
+        return {
+            "ok": True,
+            "browser": "held browser",
+            "page_code": [],
+            "render": {
+                "findings": [],
+                "arrangement": [],
+                "complete": True,
+                "visuals": {},
+                "has_questions": False,
+            },
+            "screens": None,
+        }
 
     monkeypatch.setattr(browser_command, "browser_check", browser_check)
     monkeypatch.setattr(
         browser_command,
-        "starting_browser",
-        lambda engine: nullcontext(lambda read: (read(None), "held browser")),
+        "starting_render_check",
+        lambda engine: nullcontext(held_run),
     )
-    monkeypatch.setattr(browser_command, "render_revision", held_browser)
-    monkeypatch.setattr(browser_command, "save_screens", lambda *args, **_: None)
     with ThreadPoolExecutor(2) as pool:
         checking = pool.submit(cmd_check, page_dir, render=True)
         try:
@@ -5310,6 +5336,28 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         )
         assert status == 200
         assert json.loads(state_body)["data"]["sources"]["links"]["value"] == links
+
+        # Reload without a key behind a proxy that strips its prefix (`/triage`).
+        status, _, _ = request(
+            "GET",
+            f"{own}/",
+            headers={
+                **proxied,
+                "Accept": "text/html",
+                "Cookie": f"{secure_name}={TOKEN}",
+            },
+        )
+        assert status == 200
+        status, _, _ = request(
+            "GET",
+            f"/triage{own}/",
+            headers={
+                **proxied,
+                "Accept": "text/html",
+                "Cookie": f"{secure_name}={TOKEN}",
+            },
+        )
+        assert status == 401
 
         # Direct `:port` traffic on the same server stays unprefixed and uses the
         # non-Secure base cookie name so direct HTTP tabs on the same host keep working.

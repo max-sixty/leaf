@@ -30,11 +30,12 @@
 // as they pass and before the page reads them, as a store of the same kind: words this
 // document wrote that the server holds no longer, under a draft another document
 // changed or sent, are that edit's to have put away. A write arriving after
-// they left is later input, which redeems nothing. A close watcher's close, such as Android's back
-// gesture makes, puts words away only where the page's storage still holds them, as Leaf's
-// drafts do for kept words and for saved ones until the log accepts them: back may close an editor but
-// never throw its words away (dom/keyboard/keyboard.js, `CloseRequests`), whether a gesture or a
-// script asked for the close. What only moves the user around the words does
+// they left is later input, which redeems nothing. A close watcher's close or a same-document
+// history traversal, such as Android's back gesture makes, puts words away only where the
+// page's storage still holds them, as Leaf's drafts do for kept words and for saved ones
+// until the log accepts them: back may close an editor or step back to a list but never throw
+// its words away (dom/keyboard/keyboard.js, `CloseRequests`), whether a gesture or a script
+// asked for the close. What only moves the user around the words does
 // not count: a key whose typing applied or was cancelled,
 // a modifier, the caret keys unless the field edits with one, Tab unless the page takes it, the page's scroll keys, and a press on the field itself. A wheel,
 // a scroll, a resize, a timer and the server's news are none of them either. Words gone
@@ -62,7 +63,7 @@
 // task after the whole callback and its microtasks: a later listener can cancel it,
 // and another input cannot claim it.
 // The watch keeps its own frame function, so its observation never owns page work.
-export function watchWords({ onBeforeEdit }) {
+export function watchWords({ onBeforeEdit, draftWaits }) {
   const { frame, later: task, listen } = window.lfWatchPlatform;
   const text = (field) =>
     typeof field.value === "string" ? field.value : (field.textContent ?? "");
@@ -369,9 +370,11 @@ export function watchWords({ onBeforeEdit }) {
       },
     );
   };
-  // Words a server holds, or a write of them still out, which it may yet take; a
-  // write it failed or turned away keeps nothing.
+  // Words a server holds, or a write of them still out, which it may yet take, or
+  // words the page writes once the draft's write before them is answered; a write it
+  // failed or turned away keeps nothing.
   const stored = (words) => {
+    if (draftWaits(words)) return true;
     if ([...draftsHeld.values()].some((held) => held?.text === words)) return true;
     if ([...draftsOut.values()].some((out) => [...out.values()].includes(words)))
       return true;
@@ -449,7 +452,7 @@ export function watchWords({ onBeforeEdit }) {
         !editingKeys.has(event)
       );
     if (event.type === "storage") return true;
-    if (event.type === "close") return stored(words);
+    if (event.type === "close" || event.type === "navigate") return stored(words);
     return (
       [
         "pointerdown",

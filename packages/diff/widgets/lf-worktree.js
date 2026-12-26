@@ -257,7 +257,11 @@ export const Worktree = Html.component({
               .class("lf-worktree-path")
               .attr("data-lf-gen", "1")
               .attr("data-lf-said", "")
-              .children(h.span.children("Worktree"), " ", h.code.children(path)),
+              .children(
+                h.span.children("Worktree"),
+                " ",
+                h.code.class("lf-worktree-dir").children(path),
+              ),
             DiffSummaryScope(h, {
               key: "diffs",
               props: {},

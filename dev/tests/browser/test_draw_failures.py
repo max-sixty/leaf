@@ -18,12 +18,10 @@ PAGE = """<!doctype html>
 <h1 id="control-h">Control page</h1>
 <lf-playground id="pg" controls="top">
   <form>
-  <lf-playground-preset id="preset-wide" label="Wide">
-    <lf-playground-setting for="radius" value="40"></lf-playground-setting>
-  </lf-playground-preset>
+  <button id="preset-wide" commandfor="pg" command="--set" value="radius=40">Wide</button>
 <label id="radius">Corner radius <input type="range" name="radius" min="0" max="24" value="12"></label><button>Use these settings</button></form>
   <p>Preview</p>
-  <lf-playground-output>Radius {radius}</lf-playground-output>
+  <output name="summary">Radius {radius}</output>
 </lf-playground>
 </lf-group>
 </main>

@@ -4,14 +4,15 @@ re-vendor."""
 
 import json
 import os
+import signal
 import socket
 import subprocess
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 
 import pytest
-from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
     STATED_TIMEOUT,
@@ -25,25 +26,29 @@ from interact_support import (
     page_packages,
     read_record,
     serve_page,
+    server_processes,
     stamp_version,
     start_server_command,
     wait_for,
     woken,
     write_record,
 )
+from leaf_support import (
+    latest_revision,
+    layer_record,
+    lock_is_held,
+    read_events,
+    run_leaf,
+    write_json,
+)
 
 from leaf.agents import presence as presence_model
-from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
-from leaf.source.registry.storage import layer_record
 from leaf_dev.page_fixtures import package_selection_args
 
 
@@ -122,7 +127,7 @@ def test_page_init_restarts_a_served_page_under_the_sessions_wait(
         {
             "kind": "comment",
             "author": "user",
-            "revision": files_model.latest_revision(page_dir),
+            "revision": latest_revision(page_dir),
             "text": "still there?",
         },
     )
@@ -154,24 +159,24 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
     elif service == "orphaned":
         sessions_model.end_session("other")
 
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "init", *_another_selection(page_dir), str(page_dir)]
+    result = run_leaf(
+        "page", "init", *_another_selection(page_dir), page_dir, check=False
     )
 
     layer_4 = layer_record(page_dir)
     assert layer_4 is not None
     revendored = layer_4 != layer_3
     if service != "orphaned":
-        assert result.exit_code == 1
-        assert "is held by session other" in result.output
+        assert result.returncode == 1
+        assert "is held by session other" in (result.stdout + result.stderr)
         assert bool(server_model.running_server(page_dir)) == (service == "foreign")
         assert not revendored
         return
-    assert result.exit_code == 0, result.output
+    assert result.returncode == 0, result.stdout + result.stderr
     assert revendored
     assert server_model.running_server(page_dir) is None
     assert read_record(page_dir / "service.json")["enabled"]
-    assert "stays down" in result.output
+    assert "stays down" in (result.stdout + result.stderr)
 
 
 @pytest.mark.parametrize("lifetime", ["persistent", "session"])
@@ -223,16 +228,9 @@ def test_init_restarts_a_served_page_onto_the_replacement_contract(
     project_layer = page_dir.parent / ".leaf"
     project_layer.mkdir()
     (project_layer / "overrides.css").write_text(":root { --lf-accent: red; }\n")
-    revendored = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
-            str(page_dir),
-        ],
+    run_leaf(
+        "page", "init", *package_selection_args((*page_packages(), "./.leaf")), page_dir
     )
-    assert revendored.exit_code == 0, revendored.output
     layer_5 = layer_record(page_dir)
     assert layer_5 is not None
     assert layer_5["packages"][-1] == "./package-copies/.leaf"
@@ -250,7 +248,7 @@ def test_init_restarts_a_served_page_onto_the_replacement_contract(
     assert status == 200, body
     # The replacement's first read activated the re-vendored revision, which
     # names its place in the log; the retried comment was the one already taken.
-    events = events_model.read_events(page_dir)
+    events = read_events(page_dir)
     assert [event["kind"] for event in events] == ["version", "comment", "activation"]
     assert events[1]["attempt"] == comment["attempt"]
     assert events[2]["revision"] == 2
@@ -309,7 +307,6 @@ def test_a_refused_revendor_leaves_the_running_server_alone(page_dir):
                     "origin": "lf-draft",
                     "unit": "widget",
                     "record": None,
-                    "creates": None,
                     "decides": True,
                     "detail": True,
                 },
@@ -358,7 +355,7 @@ def test_a_desktop_app_sessions_server_lives_as_long_as_the_app_session(
     )
     record.parent.mkdir(parents=True)
     app = {"cliSessionId": "app-session", "isArchived": False}
-    cleanup_model.write_json(record, app)
+    write_json(record, app)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "app-session")
     monkeypatch.setenv("CLAUDE_CODE_HOST_SESSION_ID", "local_one")
     monkeypatch.setenv("CLAUDE_PID", str(dead_pid))
@@ -378,9 +375,9 @@ def test_a_desktop_app_sessions_server_lives_as_long_as_the_app_session(
     )
     assert service_model.claim_is_active(service_model.page_claim(page_dir))
 
-    cleanup_model.write_json(record, {**app, "cliSessionId": "after-clear"})
+    write_json(record, {**app, "cliSessionId": "after-clear"})
     assert not service_model.claim_is_active(service_model.page_claim(page_dir))
-    cleanup_model.write_json(record, {**app, "isArchived": True})
+    write_json(record, {**app, "isArchived": True})
     assert reaper_retires(page_dir, monkeypatch)
     wait_for(
         lambda: server_model.running_server(page_dir),
@@ -590,6 +587,91 @@ def test_a_persistent_server_outlives_a_session_that_picks_the_page_up(
     server.wait(timeout=STATED_TIMEOUT)
 
 
+_HARNESS_STAND_IN = """
+import json, os, subprocess, sys
+
+import psutil
+
+lifetime, ended, page, *leaf = sys.argv[1:]
+os.environ.update(CLAUDE_CODE_SESSION_ID="ending", CLAUDE_PID=str(os.getpid()))
+start = [*leaf, "server", "start", "--lifetime", lifetime, page]
+subprocess.run(start, check=True, stdout=subprocess.DEVNULL)
+subprocess.run([*leaf, "page", "claim", page], check=True, stdout=subprocess.DEVNULL)
+watch = subprocess.Popen(
+    [*leaf, "hook", "--harness", "claude-code", "--watch"],
+    stdin=subprocess.PIPE,
+    process_group=0,
+)
+watch.stdin.write(
+    json.dumps({"hook_event_name": "Stop", "session_id": "ending"}).encode()
+)
+watch.stdin.close()
+print("watching", flush=True)
+sys.stdin.read()
+descended = [psutil.Process(watch.pid), *psutil.Process(watch.pid).children(recursive=True)]
+stopped = [
+    process
+    for process in descended
+    if ended == "descendants" or os.getpgid(process.pid) == watch.pid
+]
+for process in stopped:
+    process.terminate()
+psutil.wait_procs(stopped)
+"""
+
+
+@pytest.mark.parametrize("ended", ["group", "descendants"])
+@pytest.mark.parametrize("lifetime", ["persistent", "session"])
+def test_a_restarted_server_keeps_its_lifetime_as_the_harness_ends_its_watch(
+    page_dir, spawn, lifetime, ended
+):
+    """The session's background watch restarts a server that died. As the session
+    ends, its harness stops the watch, by its process group or with every process
+    descended from it, and that reaches no server the watch started: a persistent one
+    stays up, and a session one retires because its session has ended."""
+    session = spawn(
+        [
+            *(sys.executable, "-c", _HARNESS_STAND_IN),
+            *(lifetime, ended, str(page_dir), *LEAF_COMMAND),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    assert session.stdout.readline() == "watching\n"
+    wait_for(
+        lambda: leases_model.wait_is_live(page_dir, "ending"),
+        bool,
+        failure="the session's watch never started",
+    )
+    first = server_model.running_server(page_dir)
+    assert first is not None
+    [server] = server_processes(page_dir)
+    server.send_signal(signal.SIGTERM)
+    restarted = wait_for(
+        lambda: server_model.running_server(page_dir),
+        lambda running: running and running["server_id"] != first["server_id"],
+        failure="the watch never restarted the server",
+    )
+
+    session.communicate(timeout=STATED_TIMEOUT)
+
+    if lifetime == "persistent":
+        assert server_model.running_server(page_dir) == restarted
+    else:
+        wait_for(
+            lambda: leases_model.lock_is_held(page_dir / "server.lock"),
+            lambda held: not held,
+            failure="a session server outlived its session",
+        )
+    exits = [
+        (record["status"], record["reason"])
+        for line in (page_dir / "observations.jsonl").read_text().splitlines()
+        if (record := json.loads(line)).get("type") == "server_exit"
+    ]
+    assert exits == [(143, "signal")] + [(0, "orphaned")] * (lifetime == "session")
+
+
 def test_a_background_jobs_server_lives_as_long_as_the_job(
     page_dir, tmp_path, monkeypatch, dead_pid
 ):
@@ -601,7 +683,7 @@ def test_a_background_jobs_server_lives_as_long_as_the_job(
     is deleted — which takes the record and may leave the directory."""
     job = tmp_path / "job"
     job.mkdir()
-    cleanup_model.write_json(job / "state.json", {"sessionId": "bg-job"})
+    write_json(job / "state.json", {"sessionId": "bg-job"})
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bg-job")
     monkeypatch.setenv("CLAUDE_PID", str(dead_pid))
     monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
@@ -639,7 +721,7 @@ def test_a_server_exits_when_its_session_is_hard_killed(
     server.wait(timeout=STATED_TIMEOUT)
     assert server.returncode == 0, server.stderr.read()
     assert read_record(page_dir / "service.json")["enabled"] is True
-    assert not leases_model.lock_is_held(page_dir / "server.lock")
+    assert not lock_is_held(page_dir / "server.lock")
 
 
 @pytest.mark.parametrize(
@@ -747,7 +829,7 @@ def test_server_stop_reports_a_server_that_exits_as_soon_as_it_is_disabled(
         write_service(directory, value)
         if not value["enabled"]:
             wait_for(
-                lambda: leases_model.lock_is_held(page_dir / "server.lock"),
+                lambda: lock_is_held(page_dir / "server.lock"),
                 lambda held: not held,
                 failure="server did not release its lease after stop",
             )

@@ -37,8 +37,6 @@ import click
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
 
-from leaf.base.harnesses.antigravity import AntigravityHarness
-from leaf.base.harnesses.codex import CodexHarness
 from leaf_dev.arms import MODELS, environment
 from leaf_dev.browser import (
     PANEL,
@@ -51,6 +49,7 @@ from leaf_dev.browser import (
 )
 from leaf_dev.eval_cases import definition
 from leaf_dev.in_page import drawn_quotes
+from leaf_dev.page_io import ANTIGRAVITY, CODEX
 from leaf_dev.sandbox import scratch
 from leaf_dev.serving import PageClient
 from leaf_dev.sessions import run_agent
@@ -259,7 +258,7 @@ def decide(
     evidence: Path,
     *,
     window: Window,
-    harness: str = CodexHarness.name,
+    harness: str = CODEX,
 ) -> dict:
     """Have the user agent make the decision `task` on the page at `url`, in a
     tab in `window`. Return what it reported (`made`, `copied`, `notes`), what the
@@ -325,7 +324,7 @@ def decide(
                 dirs=[Path(sockets)],
                 model=(
                     MODELS["user-antigravity"]
-                    if harness == AntigravityHarness.name
+                    if harness == ANTIGRAVITY
                     else MODELS["user"]
                 ),
                 limit=DECIDING_LIMIT,

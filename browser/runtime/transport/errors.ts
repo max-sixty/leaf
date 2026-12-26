@@ -43,14 +43,10 @@
    it aloud, as panel/page-status.js does a change of status. News and acknowledgements stay
    notices (notifications.js); an error is never one.
 
-   Each error keeps the revision the page showed and the stack it was raised from
-   (`revision`, `stack`), so whoever is handed a copy of it starts from the source and
-   the code that raised it, however the page has moved on since (panel/errors-list.js,
-   `report`).
-   The tab's trace records it among the gestures that led to it (interaction-log.js). */
+   The tab's trace records each error, with the stack it was raised from, among the
+   gestures that led to it (interaction-log.js). */
 import { Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
-import { runtime } from "../state/context.js";
 import { InteractionLog } from "./interaction-log.js";
 import { Notifications } from "./notifications.js";
 import type { NoticePress } from "./notifications.js";
@@ -62,9 +58,8 @@ export type RaisedError = Readonly<{
   draft: string | null;
   away: ErrorAway | null;
   press: NoticePress | null;
+  line: boolean;
   at: number;
-  revision: number | null;
-  stack: string;
   passed: boolean;
   seen: boolean;
 }>;
@@ -79,6 +74,8 @@ export type RaiseErrorOptions = {
   away?: ErrorAway | null;
   announce?: boolean;
   press?: NoticePress | null;
+  /** Said on a line over the panel's field (`lineError`) rather than in it. */
+  line?: boolean;
 };
 
 export type ErrorsService = Readonly<{
@@ -105,6 +102,11 @@ export const errorsAtom = errors.atom;
 // Whether `error` is about the field that writes the draft `draft`, or about its words.
 const about = (error: RaisedError, draft: string | null | undefined) =>
   draft != null && (error.subject === draft || error.draft === draft);
+
+/** The newest error the panel says on a line over its field, whatever the field holds or
+ *  says, until the user passes it: one naming what they did that was never sent. */
+export const lineError = (get: AtomRead) =>
+  get(errors.atom).find(({ passed, line }) => line && !passed) ?? null;
 
 /** What `error` says and offers: its own, or with what it adds where it is about a draft
  *  no box on screen holds (`away`). */
@@ -146,6 +148,7 @@ function createErrorsService({
     press: NoticePress | null = null,
     draft: string | null = null,
     away: ErrorAway | null = null,
+    line = false,
   ): ErrorHandle {
     const id = ++raised;
     if (say && !unsaid.length)
@@ -157,10 +160,7 @@ function createErrorsService({
       unsaid = [];
     }
     if (say) unsaid.push(message);
-    // Firefox ends a stack with a line break, which would open a blank line after it
-    // wherever the stack is joined to other text, as a copied error is.
-    const stack = (new Error(message).stack ?? "").trimEnd();
-    record("error", { message, stack });
+    record("error", { message, stack: new Error(message).stack ?? "" });
     publish([
       Object.freeze({
         id,
@@ -169,9 +169,8 @@ function createErrorsService({
         draft,
         away,
         press,
+        line,
         at: Date.now(),
-        revision: runtime.currentRevision ?? null,
-        stack,
         passed: false,
         seen: false,
       }),
@@ -190,9 +189,10 @@ function createErrorsService({
       away = null,
       announce: speak = true,
       press = null,
+      line = false,
     }: RaiseErrorOptions = {},
   ) {
-    return raise(message, subject, speak, null, press, draft, away);
+    return raise(message, subject, speak, null, press, draft, away, line);
   }
 
   function passErrorsFn(ids: readonly number[]) {

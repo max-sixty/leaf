@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   openThreads,
+  overPlainHttp,
   pageComment,
   panelField,
   writeField,
@@ -26,7 +27,7 @@ import {
   told,
   waitUntilReady,
 } from "../harness/waits.ts";
-import { consumeBrowserErrors } from "../harness/watches.ts";
+import { consumeBrowserErrors, drainBrowserErrors } from "../harness/watches.ts";
 import { claimPage } from "./margin/helpers.ts";
 import { expectPanelSays } from "./projection/helpers.ts";
 import { pagePath, setVisibility } from "./startup/helpers.ts";
@@ -93,6 +94,38 @@ test("a page hears again when its server comes back", async ({
   await openThreads(page);
   await expect(page.locator(".lf-fp-thread", { hasText: "Back." })).toHaveCount(1);
   await consumeBrowserErrors(page, { chromiumOnly: true, text: "net::ERR" });
+});
+
+test("a page on another machine says when the tab itself is offline", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, { lifetime: "persistent" });
+  await claimPage(served.pageDir, isolatedSession.env);
+  const { context, url } = await overPlainHttp(browser, served.url);
+  try {
+    const page = await openPage(await context.newPage(), url);
+    const status = page.locator(".lf-fp-leaf");
+    const port = Number(new URL(served.baseUrl).port);
+    await context.setOffline(true);
+    await served.stop();
+    await expect(status).toHaveAttribute("aria-label", /You’re offline/);
+
+    // Back on the network with the server still gone, it's the page that is offline.
+    await context.setOffline(false);
+    await expect(status).toHaveAttribute(
+      "aria-label",
+      /Page offline — ask Claude for it/,
+    );
+
+    await serve.restartAt(served.pageDir, port);
+    await expect(status).not.toHaveAttribute("aria-label", /offline/);
+    await page.close();
+    drainBrowserErrors(page, { chromiumOnly: true, text: "net::ERR" });
+  } finally {
+    await context.close();
+  }
 });
 
 test("a tab keeps its words from another page served at its address", async ({

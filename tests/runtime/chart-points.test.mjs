@@ -55,12 +55,12 @@ test("a point shows Plot's rows in their original order and format", () => {
     stack.series.map((run) => run.map(said)),
     [
       [
-        { name: "kind features", detail: ["hours 21", "week w1"] },
-        { name: "kind features", detail: ["hours 18", "week w2"] },
+        { name: "features", detail: ["hours 21", "week w1"] },
+        { name: "features", detail: ["hours 18", "week w2"] },
       ],
       [
-        { name: "kind fixes", detail: ["hours 9", "week w1"] },
-        { name: "kind fixes", detail: ["hours 14", "week w2"] },
+        { name: "fixes", detail: ["hours 9", "week w1"] },
+        { name: "fixes", detail: ["hours 14", "week w2"] },
       ],
     ],
   );
@@ -84,17 +84,17 @@ test("a point shows Plot's rows in their original order and format", () => {
     [
       [
         {
-          name: "team backend",
+          name: "backend",
           detail: ["week 2026-05-04", "hours to first review 31"],
         },
         {
-          name: "team backend",
+          name: "backend",
           detail: ["week 2026-05-11", "hours to first review 26"],
         },
       ],
       [
         {
-          name: "team frontend",
+          name: "frontend",
           detail: ["week 2026-06-01T14:00Z", "hours to first review 8,412"],
         },
       ],
@@ -553,7 +553,7 @@ test("a tip's format and a mark's own channels say what Plot's tip would", () =>
   );
   assert.deepEqual(said(kind.points[0] ?? null), {
     name: "x 1",
-    detail: ["y 2", "kind fix"],
+    detail: ["y 2", "fix"],
   });
   assert.deepEqual(said(shape.points[0] ?? null), { name: "x 1", detail: ["y 2"] });
   // A format given alone is the title's.
@@ -725,6 +725,19 @@ test("a datum's name is one token of its values that finds it in the next drawin
   assert.equal(datumOf(heavy), "0;body%20mass=3;x=1;y=2");
   assert.equal(datumPoint(named, datumOf(heavy)), heavy);
   assert.equal(datumWords(datumOf(heavy)), "body mass 3, x 1, y 2");
+  // A titled point goes by its title, as its tooltip does.
+  const titled = read({
+    marks: [
+      Plot.barY([{ day: "Sat", sum: 910 }], {
+        x: "day",
+        y: "sum",
+        title: (d) => `${d.day}\n$${d.sum}`,
+      }),
+    ],
+  });
+  const [saturday] = titled.points;
+  assert.ok(saturday);
+  assert.equal(datumWords(datumOf(saturday)), "Sat, $910");
   const bins = read({
     marks: [
       Plot.rectY(
@@ -944,6 +957,119 @@ test("crossing series lands at the nearest position along the plot's axis", () =
   });
   const from = reading.series[0][1];
   const across = cross(reading, from, 1);
-  assert.deepEqual(lines(across), ["kind fixes", "hours 14", "week w2"]);
+  assert.deepEqual(lines(across), ["fixes", "hours 14", "week w2"]);
   assert.equal(cross(reading, across, 0), from);
+});
+
+test("a point leaves out how its mark is painted unless a column says it", () => {
+  const painted = (/** @type {any} */ size) =>
+    lines(
+      read({
+        marks: [
+          Plot.text([{ ...HOURS[0], size: 12 }], {
+            x: "week",
+            y: "hours",
+            text: "kind",
+            fontSize: size,
+            rotate: () => 30,
+            tip: true,
+          }),
+        ],
+      }).points[0] ?? null,
+    );
+  assert.deepEqual(
+    painted(() => 12),
+    ["week w1", "hours 21", "kind features"],
+  );
+  assert.deepEqual(painted("size"), [
+    "week w1",
+    "hours 21",
+    "size 12",
+    "kind features",
+  ]);
+});
+
+test("a chart refuses an interval over dates written as strings, whatever else it draws", () => {
+  const draw = (/** @type {any[]} */ ...marks) =>
+    Plot.plot({ x: { type: "utc" }, marks });
+  const days = [
+    { day: "2026-03-02", n: 3 },
+    { day: "2026-03-03", n: 5 },
+  ];
+  const line = Plot.line(days, { x: "day", y: "n" });
+  const by = { x: "day", y: "n", interval: "day" };
+  for (const mark of [Plot.rectY(days, by), Plot.dotY(days, by)])
+    assert.throws(
+      () => draw(line, mark),
+      /an interval reads "2026-03-02", a string where it takes a date/,
+    );
+
+  assert.throws(
+    () =>
+      Plot.plot({
+        x: { interval: "day" },
+        marks: [Plot.barY(days, { x: "day", y: "n" })],
+      }),
+    /an interval reads "2026-03-02"/,
+  );
+
+  draw(line, Plot.rectY(days, { ...by, x: (/** @type {any} */ d) => new Date(d.day) }));
+  draw(Plot.rectY([{ day: null, n: 3 }], by));
+  Plot.plot({
+    marks: [Plot.rectY([{ week: "2", n: 3 }], { x: "week", y: "n", interval: 1 })],
+  });
+});
+
+// Plot sorts an axis of names by spelling, which stands April before January and draws
+// a line through the months doubling back (build/vendor.mjs, `plot`).
+test("names stand along an axis in the order the data gives them", () => {
+  /** @param {any[]} values @param {string} scale */
+  const domain = (values, scale) =>
+    /** @type {any} */ (
+      drawn({
+        marks: [
+          Plot.dot(
+            values.map((name, count) => ({ name, count })),
+            { x: scale === "x" ? "name" : "count", fill: "name", y: "count" },
+          ),
+        ],
+        x: scale === "x" ? { type: "point" } : {},
+        color: { type: "categorical" },
+      }).svg
+    ).scale(scale).domain;
+  assert.deepEqual(domain(["Jan", "Feb", "Apr", "Jan"], "x"), ["Jan", "Feb", "Apr"]);
+  assert.deepEqual(domain(["Under 18", "18–64", "65+"], "x"), [
+    "Under 18",
+    "18–64",
+    "65+",
+  ]);
+  // Numbers and dates have an order of their own, however the rows run.
+  assert.deepEqual(domain(["2015", "2016", "2014"], "x"), ["2014", "2015", "2016"]);
+  assert.deepEqual(domain([2015, 2016, 2014], "x"), [2014, 2015, 2016]);
+  assert.deepEqual(domain(["2015-02", "2014-11"], "x"), ["2014-11", "2015-02"]);
+  // A name keeps one color across a page's charts, whatever order each lists it in.
+  assert.deepEqual(domain(["dogs", "cats"], "color"), ["cats", "dogs"]);
+});
+
+// A row with no name still has its place: a bar the chart left out would go unsaid.
+test("rows with no name stand after the names", () => {
+  for (const missing of [null, undefined, NaN]) {
+    const rows = [
+      { name: missing, n: 2 },
+      { name: "b", n: 1 },
+      { name: "a", n: 3 },
+    ];
+    /** @type {[string, any][]} */
+    const charts = [
+      ["x", Plot.barY(rows, { x: "name", y: "n" })],
+      ["y", Plot.barX(rows, { y: "name", x: "n" })],
+      ["fx", Plot.barY(rows, { fx: "name", y: "n" })],
+      ["fy", Plot.barX(rows, { fy: "name", x: "n" })],
+    ];
+    for (const [scale, mark] of charts) {
+      const svg = /** @type {any} */ (drawn({ marks: [mark] }).svg);
+      assert.deepEqual(svg.scale(scale).domain, ["b", "a", missing], scale);
+      assert.equal(svg.querySelectorAll("[aria-label=bar] rect").length, 3, scale);
+    }
+  }
 });

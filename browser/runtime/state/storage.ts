@@ -13,6 +13,7 @@ import {
   AsyncResult,
   Atom,
   Effect,
+  Equal,
   KeyValueStore,
   Layer,
   Option,
@@ -248,7 +249,7 @@ export const pageEntry = <S extends Schema.ConstraintCodec<unknown, unknown>>(
 /** The JSON value the tab keeps for the page under `key` until the tab closes, or
  *  undefined where it keeps none (`tabEntry`). A value is kept as `JSON.stringify`
  *  writes it, so a field that holds `undefined` is no field, and one that holds `null`
- *  holds it. It lives as long as the entry it wraps, so a key keeps one entry and one
+ *  holds it, and one that says what the tab already keeps is no write. It lives as long as the entry it wraps, so a key keeps one entry and one
  *  `storage` listener. */
 export const tabValue = Atom.family(
   (key: string): Atom.Writable<Schema.Json | undefined, unknown> => {
@@ -259,11 +260,11 @@ export const tabValue = Atom.family(
     });
     return Atom.writable(
       (get) => get(kept),
-      (ctx, value: unknown) =>
-        ctx.set(
-          kept,
-          value === undefined ? undefined : JSON.parse(JSON.stringify(value)),
-        ),
+      (ctx, value: unknown) => {
+        const next =
+          value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+        if (!Equal.equals(ctx.get(kept), next)) ctx.set(kept, next);
+      },
     ).pipe(Atom.keepAlive);
   },
 );

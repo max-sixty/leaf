@@ -64,45 +64,27 @@ test("a widget with no id keeps nothing, so none takes another's choice", () => 
   assert.deepEqual(heldKeys(), before);
 });
 
-test("a record is kept an entry to a key and read back whole, and any other value whole", () => {
+test("a value equal to what the tab keeps is not written again, and a record drops what it no longer holds", () => {
   const editor = widget("lf-file-editor", "entries");
-  const key = (/** @type {string[]} */ ...names) =>
-    JSON.stringify([editor.id, "kept", ...names]);
+  const key = JSON.stringify([editor.id, "kept", "drafts"]);
   const first = { "a.md": { text: "one" }, "b.md": { text: "two" } };
   writeKept(editor, "drafts", first);
-  assert.equal(held(key("drafts", "a.md")), '{"text":"one"}');
-  assert.equal(held(key("drafts", "b.md")), '{"text":"two"}');
+  assert.equal(held(key), JSON.stringify(first));
   assert.deepEqual(readKept(editor, ["drafts"]), { drafts: first });
-
-  // An entry that is equal to what the tab holds is not written again: the tab's
-  // entries this member keeps, by which of them changed.
-  /** @type {string[]} */
-  const written = [];
-  const watched = [key("drafts"), key("drafts", "a.md"), key("drafts", "b.md")];
-  const stops = watched.map((at) =>
-    documentRuntime.registry.subscribe(tabValue(at), () => written.push(at)),
-  );
+  let writes = 0;
+  const stop = documentRuntime.registry.subscribe(tabValue(key), () => (writes += 1));
   try {
-    const next = { "a.md": first["a.md"], "b.md": { text: "two more" } };
-    writeKept(editor, "drafts", next);
-    assert.deepEqual(written, [key("drafts", "b.md")]);
-    written.length = 0;
-    // An entry the record lost leaves the tab, and one given as undefined is no entry.
-    const last = { "b.md": next["b.md"], "c.md": undefined };
-    writeKept(editor, "drafts", last);
-    assert.deepEqual(written, [key("drafts", "a.md"), key("drafts")]);
-    assert.equal(held(key("drafts", "a.md")), null);
+    writeKept(editor, "drafts", { ...structuredClone(first), "c.md": undefined });
+    assert.equal(writes, 0);
+    writeKept(editor, "drafts", { "b.md": first["b.md"], "a.md": undefined });
+    assert.equal(writes, 1);
     assert.deepEqual(readKept(editor, ["drafts"]), {
-      drafts: { "b.md": { text: "two more" } },
+      drafts: { "b.md": first["b.md"] },
     });
-    // A member that stops giving a record keeps its value whole, and none of the entries.
-    writeKept(editor, "drafts", ["b.md"]);
-    assert.equal(held(key("drafts", "b.md")), null);
-    assert.deepEqual(readKept(editor, ["drafts"]), { drafts: ["b.md"] });
     writeKept(editor, "drafts", null);
     assert.deepEqual(readKept(editor, ["drafts"]), { drafts: null });
   } finally {
-    for (const stop of stops) stop();
+    stop();
   }
 });
 

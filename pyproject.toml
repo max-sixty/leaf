@@ -233,6 +233,8 @@ ignore_names = [
   # pytest and its plugins
   "pytest_*",
   "pytestmark",
+  # side-effect pytest fixture in tests/conftest.py injected by parameter name
+  "sessionless",
   # Promptfoo's Python provider and assertion entry points are called by the external
   # runner.
   "call_api",

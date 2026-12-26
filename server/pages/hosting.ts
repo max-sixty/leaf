@@ -54,7 +54,7 @@ import { RefusedError, errorMessage } from "../platform/refusals";
 import { SignalExit, signalExitCode } from "../platform/run-main";
 import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
-import { answerCommand, workLists } from "../records/activity";
+import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
@@ -529,7 +529,7 @@ export const cmdClose = Effect.fn("hosting.cmdClose")(function* (
       const { work } = yield* presence.readWork(canonicalDir, events);
       const acked = acknowledged(events);
       const unacked = unacknowledged(events, acked);
-      const owed = work.answers.filter((item) => item.seq <= acked && !item.queued);
+      const owed = blockingAnswers(work);
       const ownTasks = work.durable.log.openOwnTasks;
 
       if (unacked.length > 0) {
@@ -610,9 +610,7 @@ export const cmdRelease = Effect.fn("hosting.cmdRelease")(function* (
           const { work } = yield* presence.readWork(canonicalDir, events);
           const acked = acknowledged(events);
           const unackedCount = unacknowledged(events, acked).length;
-          const owedCount = work.answers.filter(
-            (item) => item.seq <= acked && !item.queued,
-          ).length;
+          const owedCount = blockingAnswers(work).length;
           const tasksCount = work.durable.log.openOwnTasks.length;
           if (unackedCount > 0 || owedCount > 0 || tasksCount > 0) {
             leftBehind = {

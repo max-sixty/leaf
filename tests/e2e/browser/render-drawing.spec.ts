@@ -6,6 +6,7 @@ import { type Browser, devices, type Locator, type Page } from "playwright/test"
 import type * as RenderDrawing from "../../in_page/render_drawing.ts";
 import {
   centre,
+  modeExit,
   openDevtools,
   openPanelThread,
   openThreads,
@@ -16,6 +17,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
+import { TARGETS_PAGE } from "../harness/pages.ts";
 import {
   leafPage,
   LONG_PAGE,
@@ -45,7 +47,7 @@ import {
   solidPng,
 } from "./drafts/helpers.ts";
 import { expectNear } from "./margin/helpers.ts";
-import { PANEL, TARGETS_PAGE } from "./navigation/helpers.ts";
+import { PANEL } from "./navigation/helpers.ts";
 import { THREAD_DIFF_PAGE } from "./threads/support.ts";
 import { boxOf } from "./widgets/helpers.ts";
 
@@ -164,7 +166,6 @@ const expectDrawMode = (page: Page, on = true) =>
     ? expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "")
     : expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
 
-const modeExit = (page: Page) => page.locator(".lf-fp-row > .lf-fp-exit");
 const sendDrawing = (page: Page, what: string) =>
   sending(page, what, () => page.keyboard.press("ControlOrMeta+Enter"));
 // Firefox delivers a pointer at whole CSS pixels, dropping any fraction.

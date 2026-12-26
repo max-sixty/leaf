@@ -8,6 +8,7 @@
  * `robots.txt`, `sitemap.xml`, and `_leaf/site.json`, then verified by `checkLinks`.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { Console, Effect } from "effect";
 import { CliError, Command, Flag } from "effect/cli";
@@ -783,6 +784,12 @@ export const checkLinks = Effect.fn("site.build.checkLinks")(function* (out: str
   }
 });
 
+/** Run `work` across pages, one to a core: each page reads and writes only its own directory. */
+const eachPage = <T, A, E, R>(
+  pages: Iterable<T>,
+  work: (page: T) => Effect.Effect<A, E, R>,
+) => Effect.forEach(pages, work, { concurrency: os.availableParallelism() });
+
 /** Materialize the public edge asset tree from the prepared private pages in `out`. */
 const publishLiveShells = Effect.fn("site.build.publishLiveShells")(function* (
   out: string,
@@ -799,10 +806,75 @@ const publishLiveShells = Effect.fn("site.build.publishLiveShells")(function* (
   const release = (yield* readEnv("LEAF_SITE_RELEASE")) ?? hasher.digest("hex");
   const assets = assetSite(out);
   fs.rmSync(assets, { recursive: true, force: true });
-  fs.mkdirSync(assets, { recursive: true });
+  fs.mkdirSync(path.join(assets, "_leaf", "state"), { recursive: true });
 
   const storeFormat = fs.readFileSync(STORE_FORMAT, "utf8").trim();
-  const manifestPages: Record<string, Record<string, unknown>> = {};
+  const entries = yield* eachPage(pages.entries(), ([pageRoot, pageDir]) =>
+    Effect.gen(function* () {
+      const destination = path.join(
+        assets,
+        ...pageRoot.replace(/^\/+/, "").split("/").filter(Boolean),
+      );
+      const key =
+        pageRoot === ""
+          ? "root"
+          : pageRoot.replace(/^\/+|\/+$/g, "").replaceAll("/", "--");
+      const assetRoot = `/_leaf-release/${release}/${key}`;
+      const kind = pageRoot.startsWith("/examples/") ? "example" : "product";
+
+      const events = yield* readEvents(pageDir).pipe(Effect.mapError(asUserError));
+      const revisions = [...revisionEvents(events).entries()];
+      const states: Record<string, string> = {};
+      const readings = new Map<number, unknown>();
+      let lastStatePath = "";
+      let lastLayerIdentity = "";
+
+      for (const [revision] of revisions) {
+        const statePath = `/_leaf/state/${key}--r${revision}.json`;
+        const state = yield* initialState(pageDir, release, revision).pipe(
+          Effect.mapError(asUserError),
+        );
+        readings.set(revision, state);
+        const stateFile = path.join(
+          assets,
+          ...statePath.replace(/^\/+/, "").split("/"),
+        );
+        fs.writeFileSync(stateFile, JSON.stringify(state), "utf8");
+        states[String(revision)] = statePath;
+        lastStatePath = statePath;
+        lastLayerIdentity = state.layer.identity;
+      }
+
+      const [title, description] = yield* documentMetadata(
+        path.join(pageDir, "index.html"),
+      );
+      const image = images[pageRoot] ?? images[""]!;
+      const entry = {
+        directory: toPosix(path.relative(out, pageDir)),
+        assets: assetRoot,
+        kind,
+        layer: lastLayerIdentity,
+        state: lastStatePath,
+        states,
+        revisions: revisions.map(([, ev]) => String(ev["activation"] ?? "")),
+        title,
+        description,
+        image,
+      };
+      yield* writeLiveShell({
+        pageDir,
+        destination,
+        readings,
+        pageRoot,
+        releaseId: release,
+        assetRoot,
+        head: siteMetadata(pageRoot, { title, description, image }),
+      }).pipe(Effect.mapError(asUserError));
+      return [pageRoot || "/", entry] as const;
+    }),
+  );
+
+  const manifestPages = Object.fromEntries(entries);
   const manifest = {
     release,
     scope: `${KERNEL_PROTOCOL}.${storeFormat}`,
@@ -814,66 +886,6 @@ const publishLiveShells = Effect.fn("site.build.publishLiveShells")(function* (
     },
     pages: manifestPages,
   };
-
-  for (const [pageRoot, pageDir] of pages) {
-    const destination = path.join(
-      assets,
-      ...pageRoot.replace(/^\/+/, "").split("/").filter(Boolean),
-    );
-    const key =
-      pageRoot === ""
-        ? "root"
-        : pageRoot.replace(/^\/+|\/+$/g, "").replaceAll("/", "--");
-    const assetRoot = `/_leaf-release/${release}/${key}`;
-    const kind = pageRoot.startsWith("/examples/") ? "example" : "product";
-
-    const events = yield* readEvents(pageDir).pipe(Effect.mapError(asUserError));
-    const revisions = [...revisionEvents(events).entries()];
-    const states: Record<string, string> = {};
-    const readings = new Map<number, unknown>();
-    let lastStatePath = "";
-    let lastLayerIdentity = "";
-
-    for (const [revision] of revisions) {
-      const statePath = `/_leaf/state/${key}--r${revision}.json`;
-      const state = yield* initialState(pageDir, release, revision).pipe(
-        Effect.mapError(asUserError),
-      );
-      readings.set(revision, state);
-      const stateFile = path.join(assets, ...statePath.replace(/^\/+/, "").split("/"));
-      fs.mkdirSync(path.dirname(stateFile), { recursive: true });
-      fs.writeFileSync(stateFile, JSON.stringify(state), "utf8");
-      states[String(revision)] = statePath;
-      lastStatePath = statePath;
-      lastLayerIdentity = state.layer.identity;
-    }
-
-    const [title, description] = yield* documentMetadata(
-      path.join(pageDir, "index.html"),
-    );
-    const image = images[pageRoot] ?? images[""]!;
-    manifestPages[pageRoot || "/"] = {
-      directory: toPosix(path.relative(out, pageDir)),
-      assets: assetRoot,
-      kind,
-      layer: lastLayerIdentity,
-      state: lastStatePath,
-      states,
-      revisions: revisions.map(([, ev]) => String(ev["activation"] ?? "")),
-      title,
-      description,
-      image,
-    };
-    yield* writeLiveShell({
-      pageDir,
-      destination,
-      readings,
-      pageRoot,
-      releaseId: release,
-      assetRoot,
-      head: siteMetadata(pageRoot, { title, description, image }),
-    }).pipe(Effect.mapError(asUserError));
-  }
 
   writeCrawlerDirectives(assets, Object.keys(manifestPages).sort());
   const manifestText = `${JSON.stringify(sortJsonValue(manifest), null, 2)}\n`;
@@ -898,34 +910,47 @@ export const publishPages = Effect.fn("site.build.publishPages")(function* (
 ) {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
-  const pages = new Map<string, string>();
 
+  const products = options.includeProducts ? productSources() : [];
+  const composed = yield* composeProductDocs(products, assets);
+  const workItems: ReadonlyArray<{
+    readonly source: string;
+    readonly product: boolean;
+  }> = [
+    ...products.map((source) => ({ source, product: true })),
+    ...(options.sources ?? publishedSources()).map((source) => ({
+      source,
+      product: false,
+    })),
+  ];
+
+  const entries = yield* eachPage(workItems, ({ source, product }) =>
+    Effect.gen(function* () {
+      if (product) {
+        const target = productPage(out, path.basename(source));
+        const root = productRoute(source).replace(/\/+$/, "");
+        yield* prepareSitePage({
+          source,
+          target,
+          run,
+          assets,
+          composedProduct: composed.get(source)!,
+        });
+        yield* run(["page", "check", target]);
+        return [root, target] as const;
+      }
+      const stem = path.parse(source).name;
+      const target = path.join(out, "examples", stem);
+      yield* prepareSitePage({ source, target, run, assets });
+      yield* Console.log(`  ${stem}`);
+      return [`/examples/${stem}`, target] as const;
+    }),
+  );
+
+  const pages = new Map(entries);
   if (options.includeProducts) {
-    const products = productSources();
-    const composed = yield* composeProductDocs(products, assets);
-    for (const source of products) {
-      const target = productPage(out, path.basename(source));
-      const root = productRoute(source).replace(/\/+$/, "");
-      yield* prepareSitePage({
-        source,
-        target,
-        run,
-        assets,
-        composedProduct: composed.get(source)!,
-      });
-      pages.set(root, target);
-      yield* run(["page", "check", target]);
-    }
     // Only the site metadata names this image, so the fixture didn't import it.
     yield* run(["page", "media", pages.get("")!, path.join(assets, SOCIAL_CARD)]);
-  }
-
-  for (const source of options.sources ?? publishedSources()) {
-    const stem = path.parse(source).name;
-    const target = path.join(out, "examples", stem);
-    yield* prepareSitePage({ source, target, run, assets });
-    pages.set(`/examples/${stem}`, target);
-    yield* Console.log(`  ${stem}`);
   }
   yield* publishLiveShells(out, pages, socialImages(assets, options.sources));
 });

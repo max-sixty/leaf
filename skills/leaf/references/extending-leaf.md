@@ -153,6 +153,11 @@ rest in the tab.
 | Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                         |
 | How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`         |
 
+With no signal, what `RecordAction` sends waits in the open page and goes once the
+signal is back. If the tab closes first, the page's next opening sends it only where its
+verb is `unsent`, and otherwise tells the user that it wasn't sent. What a failed
+`SaveFile` would have written isn't kept.
+
 `Kept` needs four parts, and where one is missing the state is lost on reload, with no
 finding: an `id` on the element, the name in `defineWidget`'s `kept` option,
 `$.run(Kept.set({ id, name, scope: $.props.scope }, value))` in `update` at each change,

@@ -167,6 +167,19 @@ export interface TailStore {
   ) => Json;
 }
 
+/** `state` without the data that the tab already holds. */
+export const withoutHeldData = (
+  state: Json,
+  heldDataVersion: string | undefined,
+): Json => {
+  const data = state["data"];
+  return heldDataVersion !== undefined &&
+    isJsonObject(data) &&
+    data["version"] === heldDataVersion
+    ? { ...state, data: { version: heldDataVersion } }
+    : state;
+};
+
 /** Create one `TailStore` holding at most `REMEMBERED` readings. */
 export const makeTailStore = (): TailStore => {
   const readings = new Map<string, { throughSeq: number; reading: Json }>();
@@ -206,12 +219,7 @@ export const makeTailStore = (): TailStore => {
           };
         }
       }
-      const data = whole["data"];
-      return heldDataVersion !== undefined &&
-        isJsonObject(data) &&
-        data["version"] === heldDataVersion
-        ? { ...whole, data: { version: heldDataVersion } }
-        : whole;
+      return withoutHeldData(whole, heldDataVersion);
     },
   };
 };

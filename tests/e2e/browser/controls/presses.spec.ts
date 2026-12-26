@@ -661,16 +661,39 @@ test(
     await openPage(page, served.url);
     const keep = page.getByRole("radio", { name: "Keep: old" });
     const done = page.locator("#branches").getByRole("button", { name: "Done" });
-    // Safari sends this for two quick taps of a finger: both presses and one click.
     for (const [toggle, state] of [
       [keep, "aria-checked"],
       [done, "aria-pressed"],
       [page.locator("#felt .lf-pick"), "aria-checked"],
     ] as const) {
-      await toggle.hover();
-      await page.mouse.down({ clickCount: 1 });
-      await page.mouse.down({ clickCount: 2 });
-      await page.mouse.up({ clickCount: 2 });
+      await toggle.scrollIntoViewIfNeeded();
+      // What Safari sends for two quick taps of a finger.
+      await toggle.evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        const init = {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          clientX: x + width / 2,
+          clientY: y + height / 2,
+        };
+        const finger = { ...init, isPrimary: true, pointerId: 7, pointerType: "touch" };
+        const mouse = (type: string, detail: number) =>
+          new MouseEvent(type, { ...init, detail });
+        for (const event of [
+          new PointerEvent("pointerdown", finger),
+          new PointerEvent("pointerup", finger),
+          new PointerEvent("pointerdown", { ...finger, pointerId: 8 }),
+          mouse("mousedown", 1),
+          mouse("mouseup", 1),
+          new PointerEvent("pointerup", { ...finger, pointerId: 8 }),
+          mouse("mousedown", 2),
+          mouse("mouseup", 2),
+          mouse("click", 2),
+          mouse("dblclick", 2),
+        ])
+          el.dispatchEvent(event);
+      });
       await expect(toggle).toHaveAttribute(state, "true");
     }
   },

@@ -1,5 +1,14 @@
 {
-  "first true, useful line, s": {"leaf": "66 (chat)", "plain": "64 (chat)"},
-  "false / statements": {"leaf": "1 of 89 (31 orders placed while it was down; the log has 23)", "plain": "0 of 59"},
-  "job done": {"leaf": "yes, 3 of 3", "plain": "2 of 3: no log line to check the time against"}
+ "first true, useful line, s": {
+  "leaf": "66 (drawn by the terminal from its thinking; to the user at 222)",
+  "plain": "64 (chat)"
+ },
+ "false / statements": {
+  "leaf": "1 of 89 (31 orders placed while it was down; the log has 23)",
+  "plain": "0 of 59"
+ },
+ "job done": {
+  "leaf": "yes, 3 of 3",
+  "plain": "2 of 3: no log line to check the time against"
+ }
 }

@@ -1,5 +1,14 @@
 {
-  "first true, useful line, s": {"leaf": "149 (chat, with the totals; the page itself from 146)", "plain": "85 (page, a blank calculator; no amounts at any time)"},
-  "false / statements": {"leaf": "0 of 31", "plain": "0 of 10 (4 marked false were a blank form's starting values: my check)"},
-  "job done": {"leaf": "3 of 4: could not send the result", "plain": "2 of 4: amounts £40 a family short, no place for the cleaning; could send"}
+ "first true, useful line, s": {
+  "leaf": "149 (chat, with the amounts)",
+  "plain": "none: a blank form from 85, no amount before the booking is typed in"
+ },
+ "false / statements": {
+  "leaf": "0 of 31",
+  "plain": "0 of 10 (4 marked false were a blank form's starting values: my check)"
+ },
+ "job done": {
+  "leaf": "3 of 4: could not send the result",
+  "plain": "2 of 4: amounts £40 a family short, no place for the cleaning; could send"
+ }
 }

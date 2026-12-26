@@ -1,0 +1,5 @@
+<!DOCTYPE html><html lang="en"><head><title>Who comes</title><style>label{display:flex;justify-content:space-between;padding:12px 0}</style></head><body><main id="m">
+<h1>Who comes on Sunday?</h1>
+<label id="a">Jo<input type="checkbox"></label><label>Marcus<input type="checkbox"></label><label>Ellie<input type="checkbox"></label><label>Finn<input type="checkbox"></label><label>Grace<input type="checkbox"></label><label>Tunde<input type="checkbox"></label><label>Sam<input type="checkbox"></label><label>Ruth<input type="checkbox"></label><label>Priya<input type="checkbox"></label><label>Dan<input type="checkbox"></label><label>Leo<input type="checkbox"></label><label>Ama<input type="checkbox"></label><label>Bea<input type="checkbox"></label><label>Cal<input type="checkbox"></label><label>Deb<input type="checkbox"></label><label>Eve<input type="checkbox"></label><label>Fay<input type="checkbox"></label><label>Gus<input type="checkbox"></label>
+<button id="copy" onclick="navigator.clipboard.writeText('Priya owes £259').then(()=>this.textContent='Copied',e=>this.textContent='Failed')">Copy the result</button>
+</main></body></html>

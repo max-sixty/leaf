@@ -1,6 +1,6 @@
 {
  "leaf": {
-  "first true, useful line, s": "149 (chat, with the totals; the page itself from 146)",
+  "first true, useful line, s": "149 (chat, with the amounts)",
   "page could be opened, s": 145.6,
   "stopped, s": 149,
   "dollars": 0.83,
@@ -13,7 +13,7 @@
   "readers": 0
  },
  "plain": {
-  "first true, useful line, s": "85 (page, a blank calculator; no amounts at any time)",
+  "first true, useful line, s": "none: a blank form from 85, no amount before the booking is typed in",
   "page could be opened, s": 84.9,
   "stopped, s": 111,
   "dollars": 0.44,

@@ -32,7 +32,7 @@ import {
 import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
 import { noteObservation } from "../records/observations";
-import type { OwnTaskRecord } from "../records/tasks-workflows";
+import type { OwnTaskRecord } from "../records/tasks";
 import {
   type PageTransactionHandle,
   withPageTransaction,

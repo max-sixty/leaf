@@ -96,7 +96,7 @@ listing that this page's own server publishes (`serving/listing-publisher.ts`).
 An update is one input the user hands over, such as a message or an answer on a widget.
 Each has a **workflow**, which says how far its delivery has got, and may open a
 **task**, which says who must act on it next. The agent also opens tasks of its own
-(both in `records/tasks-workflows.ts`). A task stays owed across turns and session
+(in `records/workflows.ts` and `records/tasks.ts`). A task stays owed across turns and session
 endings. An answer settles one that an update opened, and a terminal `task_status` ends
 one of the agent's own.
 

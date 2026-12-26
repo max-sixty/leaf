@@ -1,7 +1,7 @@
 # The `leaf-dev` package
 
 `leaf_dev` is Leaf's developer tooling: the code the suite and the eval harnesses share,
-and the `leaf-dev` commands built on it. Nothing in `src/` imports `leaf_dev`.
+and the `leaf-dev` commands built on it.
 
 Keep developer tools cheap to change: let a failed local run show what needs fixing
 rather than defending an experiment like a product, and leave to Promptfoo what it
@@ -27,7 +27,9 @@ A command is named for what it examines, so the code a new tool needs may sit in
 command whose name doesn't suggest it, or in a shared module (page directories in
 `dev/ts/lib/page-fixtures.ts` and `page_fixtures.py`, the browser in
 `dev/ts/lib/browser.ts` and `browser.py`, subprocesses in `dev/ts/lib/process.ts`,
-arms in `arms.py`, a Leaf page of captures in `gallery.py`). Before writing a mechanism,
+arms in `dev/ts/lib/arms.ts` and `arms.py`, visits and catalogue states in
+`dev/ts/lib/visits.ts`, `dev/ts/lib/states/`, `visits.py`, and `states.py`, a Leaf page
+of captures in `gallery.py`). Before writing a mechanism,
 search `dev/`, `evals/` and `server/` by
 the calls it has to make (the widget whose markup it writes, the library it draws or
 measures with) rather than by name, and move what you find into a module both tools

@@ -5,12 +5,12 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { Console, Effect } from "effect";
+import { Console, Effect, Option } from "effect";
 import { Command } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { escapeHtml } from "../../../../server/source/html.ts";
 import {
-  callInPage,
+  inPage,
   launchHeadlessShell,
   linuxFontEnv,
   loadPage,
@@ -18,6 +18,7 @@ import {
   takeScreenshot,
 } from "../../lib/browser.ts";
 import { runDirectory } from "../../lib/cli.ts";
+import type * as PinReadingMod from "../../../leaf_dev/in_page/pin_reading.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   type Arm,
@@ -47,6 +48,8 @@ import {
   unaccepted,
   VIEWPORTS,
 } from "./pin-cases.ts";
+
+const pinReading = inPage<typeof PinReadingMod>("dev/leaf_dev/in_page/pin_reading.js");
 
 const REPORT = path.join(REPO_ROOT, ".tmp", "pins", "report");
 const SCALE = 2;
@@ -188,10 +191,9 @@ const captureArm = Effect.fn(function* (
         });
         yield* loadPage(page, served.url);
         for (const item of CASES) {
-          const reading = yield* callInPage<PinReading>(
-            page,
-            "dev/leaf_dev/in_page/pin_reading.js",
+          const reading: PinReading = yield* pinReading.call(
             "read",
+            page,
             anchors(item),
           );
           const shotBytes = yield* takeScreenshot(page);
@@ -215,7 +217,7 @@ export const pinsCommand = Command.make(
   Effect.fn(function* ({ base }) {
     const fontEnv = yield* linuxFontEnv;
     const { outDir, scratch } = yield* runDirectory(REPO_ROOT, "pins");
-    const arms = yield* chooseArms(base, scratch);
+    const arms = yield* chooseArms(Option.getOrUndefined(base), scratch);
     const browser = yield* launchHeadlessShell(fontEnv);
     const editPng = yield* openPngEditor(browser);
     const htmlSource = source();

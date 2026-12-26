@@ -42,7 +42,7 @@ import {
   threadStructure,
   threadWidgets,
 } from "../records/threads";
-import { answerRef } from "../records/tasks-workflows";
+import { answerRef } from "../records/tasks";
 import { withPageTransaction } from "../records/transaction";
 import { ServingRuntime } from "../serving/runtime";
 import { NoopWakeLayer } from "../serving/serving-test-helpers";

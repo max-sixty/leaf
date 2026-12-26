@@ -197,7 +197,6 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             if (hasGit) return false;
           }
           const refusal = yield* provide(writeRefusal(canonical)).pipe(
-            Effect.catchTag("RefusedError", () => Effect.succeed(null)),
             Effect.orElseSucceed(() => null),
           );
           return refusal === null;

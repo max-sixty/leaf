@@ -13,7 +13,7 @@
  * (server/records/questions.ts). */
 
 /** A task on the agent, which an update opened or the agent opened itself
- * (server/records/tasks-workflows.ts). */
+ * (server/records/tasks.ts). */
 
 
 /** Whether a record is a task, on the agent's side, rather than a question

@@ -40,6 +40,7 @@ import {
 import {
   consumeBrowserErrors,
   httpErrorConsole,
+  takeBrowserErrors,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
@@ -1524,6 +1525,41 @@ for (const subject of ["letter", "comment"] as const) {
     await consumeBrowserErrors(phone, httpErrorConsole(400));
   });
 }
+
+test("a letter typed on one device outlasts an edit another took back offline", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(JOURNEY_V1);
+  const laptop = await openPage(await browser.newPage(), served.url);
+  const phone = await openPage(await browser.newPage(), served.url);
+  const context = "widget:edit:draft-ops";
+  const box = async (page: Page) => {
+    await draftControl(page, "edit", "draft-ops").click();
+    return page.locator("#draft-ops leaf-text");
+  };
+
+  await laptop.context().setOffline(true);
+  const typing = await box(phone);
+  await writeField(typing, "Typed on the phone.");
+  expect(await storedDraftText(phone, context)).toBe("Typed on the phone.");
+  await writeField(await box(laptop), "Taken back on the laptop.");
+  await pressDraftControl(laptop, "save", "draft-ops");
+  const letter = laptop.locator("#draft-ops .lf-draft-body");
+  await expect(letter).toHaveText("Taken back on the laptop.");
+  await laptop.keyboard.press("ControlOrMeta+z");
+  await expect(letter).not.toHaveText("Taken back on the laptop.");
+  await laptop.context().setOffline(false);
+
+  const both = "Typed on the phone.\n\nTaken back on the laptop.";
+  await heardDraft(phone, context, both);
+  await expect(typing).toHaveJSProperty("value", both);
+  await expect(typing).toBeFocused();
+  await phone.keyboard.press("Escape");
+  await expect(typing).toHaveCount(0);
+  await expect(await box(phone)).toHaveJSProperty("value", both);
+  takeBrowserErrors(laptop);
+});
 
 test("a tab gives its words to a store that replaced its own", async ({
   page,

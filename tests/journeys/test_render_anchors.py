@@ -950,6 +950,10 @@ diff --git a/README.md b/README.md
             "element": "patch",
             "datum": new_key,
             "source": "review-patch",
+            "shown": {
+                "label": "app.py · new line 2",
+                "says": 'return f"tok:{request.token.id}"',
+            },
         },
         {
             "element": "patch",
@@ -958,6 +962,7 @@ diff --git a/README.md b/README.md
             "quote": "request.token.id",
             "prefix": 'return f"tok:{',
             "suffix": '}"',
+            "shown": {"label": "app.py · new line 2"},
         },
     ]
     second = open_panel_thread(page, comments[1]["id"])

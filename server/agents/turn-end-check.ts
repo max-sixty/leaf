@@ -266,7 +266,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
 
   const questionWords = (q: QuestionRecord): string => {
     const said = q.source.kind === "message" ? edited.get(q.message!) : undefined;
-    return collapse(said || (q.prompt.text ?? "")).slice(0, 300);
+    return [...collapse(said || (q.prompt.text ?? ""))].slice(0, 300).join("");
   };
 
   const describeQuestion = (q: QuestionRecord): string => {

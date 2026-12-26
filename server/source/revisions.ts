@@ -52,6 +52,7 @@ import {
   HTML_NAME_RE,
   LAYER_FILE,
   composePageFromSnapshots,
+  orLayerUnavailable,
   packageStamp,
   readLayerPackages,
 } from "./layer";
@@ -741,7 +742,6 @@ export const revisionWritten = Effect.fn("revisions.revisionWritten")(function* 
   yield* notePath(pathService.join(pageDir, LAYER_FILE));
   const pageFiles = yield* walkDirectoryFiles(pathService.join(pageDir, "page"), {
     includeDotfiles: false,
-    regularFilesOnly: true,
   }).pipe(Effect.orElseSucceed(() => [] as const));
   for (const entry of pageFiles) {
     yield* notePath(entry.fullPath);
@@ -1150,7 +1150,7 @@ const composeVocabulary = Effect.fn("revisions.composeVocabulary")(function* (
     pageRegistryPath: "page/registry.json",
     pageWidgets: JSON.parse(key.widgets) as ReadonlyArray<string>,
     layerPath: LAYER_FILE,
-  });
+  }).pipe(orLayerUnavailable);
 });
 
 class RevisionCacheKey extends Data.Class<{
@@ -1182,6 +1182,34 @@ export interface RevisionCacheService {
     FileSystem.FileSystem | Path.Path
   >;
 }
+
+/**
+ * Look up `key` in `cache`, invalidating failed entries. On `RefusedError`
+ * (e.g. a package removed under a running server), return the last cached entry
+ * matching `sameTarget(cachedKey, key)` so open tabs stay readable and writable
+ * while valid package replacements still refresh immediately.
+ */
+export const cacheGetOrLast = <K, A, E, R>(
+  cache: Cache.Cache<K, A, E, R>,
+  key: K,
+  sameTarget: (cachedKey: K, requestedKey: K) => boolean,
+): Effect.Effect<A, E, R> =>
+  Cache.get(cache, key).pipe(
+    Effect.tapError(() => Cache.invalidate(cache, key)),
+    Effect.catchIf(
+      (err): err is Extract<E, RefusedError> => err instanceof RefusedError,
+      (err) =>
+        Cache.entries(cache).pipe(
+          Effect.flatMap((entries) => {
+            let match: A | undefined;
+            for (const [cachedKey, value] of entries) {
+              if (sameTarget(cachedKey, key)) match = value;
+            }
+            return match !== undefined ? Effect.succeed(match) : Effect.fail(err);
+          }),
+        ),
+    ),
+  );
 
 /**
  * Scoped Effect `Cache` for parsed revisions and their composed vocabularies,
@@ -1222,8 +1250,14 @@ export class RevisionCache extends Context.Service<
           declarations,
           widgets: JSON.stringify(widgets),
         });
-        return yield* Cache.get(vocabularies, key).pipe(
-          Effect.tapError(() => Cache.invalidate(vocabularies, key)),
+        return yield* cacheGetOrLast(
+          vocabularies,
+          key,
+          (a, b) =>
+            a.pageDir === b.pageDir &&
+            a.packages === b.packages &&
+            a.declarations === b.declarations &&
+            a.widgets === b.widgets,
         );
       });
 

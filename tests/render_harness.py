@@ -129,10 +129,12 @@ from leaf_dev.browser import (
     on_tab,
     open_menu,
     panel_view,
-    scroll_settled,
     slow_cpu,
     threads_tab,
     unfold_row,
+)
+from leaf_dev.browser import (
+    scroll_settled as scroll_settled,
 )
 from leaf_dev.example_data import WORKED_EXAMPLES, authored_sources, named_source
 from leaf_dev.in_page import (
@@ -148,7 +150,6 @@ from leaf_dev.page_fixtures import (
     read_fixture,
     record_run_context,
 )
-from leaf_dev.panel_paint import ink_box
 
 ROOT = Path(__file__).parent.parent
 WRITE_WATCH_SOURCE = Path(__file__).with_name("write_watch.js")
@@ -3422,19 +3423,6 @@ def command_reference_rows(page, heading):
     return page.locator(f'[role=group][aria-labelledby="{heading_id}"]')
 
 
-# The page shell's box on screen: where the document's room starts and ends. The runtime
-# reads the same edge as `shellRight` (dom/geometry.js). This is the suite's one spelling of it, read off the DOM
-# rather than through that function, so a test comparing it with a region's box compares
-# two independent readings. An expression, so a larger evaluate can embed it and take it in
-# the same pass as what it is compared against.
-SHELL_BOX = """(() => {
-  const b = document.body;
-  const left = b.getBoundingClientRect().left;
-  return { left, right: left + b.clientWidth, width: b.clientWidth,
-           centre: left + b.clientWidth / 2 };
-})()"""
-
-
 # A Range over `words` in an element's text, which may stand in several text nodes, as a
 # code block's boxed lines and colour tokens hold it: the first run, or the last where
 # `last` is true. A function, so a larger evaluate can embed it as `(WORDS_RANGE)(el, w)`.
@@ -3653,43 +3641,6 @@ def resized(page, width, height):
     one_frame(page)
 
 
-@contextmanager
-def compositor_trace(page, categories=()):
-    """Record the frames Chrome's compositor draws while the block runs.
-
-    Yields the trace's event list, complete once the block exits; its `Screenshot`
-    events are the frames the window showed. Reading rectangles after a scroll forces
-    layout and conceals a frame painted out of step, so a claim about what a scroll
-    paints reads these frames instead. Waiting for the trace pumps CDP delivery
-    without reading the page or forcing its layout."""
-    cdp = devtools(page)
-    events, complete = [], []
-    cdp.on("Tracing.dataCollected", lambda data: events.extend(data["value"]))
-    cdp.on("Tracing.tracingComplete", lambda _: complete.append(True))
-    # Only the named categories: Chrome otherwise adds its default ones, whose forced
-    # layout events alone, from the suite's own watchers, can outlast the wait.
-    cdp.send(
-        "Tracing.start",
-        {
-            "traceConfig": {
-                "includedCategories": [
-                    "disabled-by-default-devtools.screenshot",
-                    *categories,
-                ],
-                "excludedCategories": ["*"],
-            },
-            "transferMode": "ReportEvents",
-        },
-    )
-    yield events
-    cdp.send("Tracing.end")
-    wait_for(
-        lambda: (cdp.send("Tracing.getCategories"), bool(complete))[1],
-        bool,
-        failure="Chrome never completed the compositor screenshot trace",
-    )
-
-
 def restyle_counts(page, act) -> list[int]:
     """The elements each style pass restyled while `act` ran (`render_passes`), so a
     test bounds a change's restyle by its reach rather than its time."""
@@ -3706,80 +3657,6 @@ def rgb_pixels(image: Image.Image) -> Iterable[tuple[int, int, int]]:
     """Read an RGB image's pixels with its mode reflected in their channel type."""
     assert image.mode == "RGB"
     return cast(Iterable[tuple[int, int, int]], image.get_flattened_data())
-
-
-def frame_image(event):
-    """A compositor `Screenshot` trace event's frame, as an RGB image."""
-    return Image.open(io.BytesIO(base64.b64decode(event["args"]["snapshot"]))).convert(
-        "RGB"
-    )
-
-
-# A frame test paints its subject in this red and the surface that must follow it in
-# this green, colours nothing else on the page uses.
-SUBJECT_MARK = "#ff0044"
-FOLLOWER_MARK = "#00cc44"
-
-
-def marked_tops(image):
-    """The topmost rows of `image` painted in `SUBJECT_MARK` and in `FOLLOWER_MARK`,
-    each None where the frame shows none. Downsampled frames blend the marks' edges,
-    so each matches a wide window of channels around its colour (`ink_box`)."""
-    windows = (((180, 256), (-1, 60), (-1, 130)), ((-1, 60), (130, 256), (-1, 130)))
-    boxes = [ink_box(image, window) for window in windows]
-    return tuple(None if box is None else box[1] for box in boxes)
-
-
-def assert_follows_in_every_frame(page, scroller):
-    """Wheel `scroller` down and back, under the pointer, and require every frame the
-    compositor draws meanwhile to show the follower (`FOLLOWER_MARK`) at one offset from
-    its subject (`SUBJECT_MARK`).
-
-    A box the browser carries through the scroll paints in step with it. A scroll-driven
-    layer carries the same motion but has painted a frame early or late on Linux under
-    load, and reading rectangles after the scroll forces layout and hides that frame,
-    so this reads the compositor's own frames."""
-    width = page.viewport_size["width"]
-    with compositor_trace(page) as events:
-        for delta in (40, 40, -40, -40):
-            page.mouse.wheel(0, delta)
-            scroll_settled(page, scroller)
-    readings, frames = [], []
-    for event in events:
-        if event["name"] != "Screenshot":
-            continue
-        image = frame_image(event)
-        scale = width / image.width
-        subject, follower = marked_tops(image)
-        assert subject is not None and follower is not None, (
-            saved_frame(image, len(frames)),
-            readings,
-        )
-        readings.append((subject * scale, follower * scale, scale))
-        frames.append(image)
-    assert len({subject for subject, _, _ in readings}) >= 3, (
-        "the scroller never scrolled",
-        readings,
-    )
-    offset = readings[0][1] - readings[0][0]
-    # Chrome downsamples trace frames, so two samples allow the blended edges.
-    stray = [
-        n
-        for n, (subject, follower, scale) in enumerate(readings)
-        if abs(follower - subject - offset) > 2 * scale
-    ]
-    assert not stray, (saved_frame(frames[stray[0]], stray[0]), readings)
-
-
-def saved_frame(image, n: int) -> str:
-    """Save frame `n` of a compositor trace, which a check rejected, beside the failing
-    test's pictures (`_picture_pages`), and return where. The picture taken as the test
-    fails shows the window after the trace, not the frame the check read."""
-    test = os.environ["PYTEST_CURRENT_TEST"].rsplit(" ", 1)[0]
-    path = ROOT / ".tmp/test-results/screens" / f"{_picture_name(test)}-frame-{n}.png"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(path)
-    return f"frame {n}: {path.relative_to(ROOT)}"
 
 
 def root_overflow(page) -> float:

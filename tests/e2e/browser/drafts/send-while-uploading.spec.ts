@@ -267,6 +267,7 @@ for (const words of [null, WORDS]) {
     await upload.land();
     await expect(page.locator(".lf-compose-media-item")).toHaveCount(1);
     await expect(field).toHaveJSProperty("value", `${words ?? ""} and wraps again`);
+    await expect(field).not.toHaveAttribute("aria-busy", "true");
     await roundTrip(page);
     expect(await userMessages(served)).toEqual([]);
     await sending(page, "the message", () => page.keyboard.press("Enter"));

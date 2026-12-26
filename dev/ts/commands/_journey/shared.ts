@@ -408,7 +408,7 @@ const successfulReplies = (
   responds: string,
 ): Array<Record<string, unknown>> => {
   const replies: Array<Record<string, unknown>> = [];
-  for (const thread of buildThreads(events, new Map()).values()) {
+  for (const thread of buildThreads(events, { within: new Map() }).values()) {
     const folded = new Map<string, Record<string, unknown>>(
       thread.msgs.map((m) => [m.id, m as unknown as Record<string, unknown>]),
     );
@@ -431,7 +431,8 @@ export const deploymentAnswer = (
 export const titleOf = (
   events: ReadonlyArray<EventRecord>,
   thread: string,
-): string | null => buildThreads(events, new Map()).get(thread)?.title ?? null;
+): string | null =>
+  buildThreads(events, { within: new Map() }).get(thread)?.title ?? null;
 
 export interface TurnReading {
   readonly state: Readonly<Record<string, unknown>>;
@@ -2593,7 +2594,7 @@ export abstract class Terminal implements TerminalView {
         }
       }
       const events = yield* readPageEvents(pageDir);
-      const thread = buildThreads(events, new Map()).get(comment);
+      const thread = buildThreads(events, { within: new Map() }).get(comment);
       const said = (thread?.msgs ?? []).filter((m) => m.author === "agent");
       const active = asRecord((yield* user.end.state)["active"]);
       const detail = [

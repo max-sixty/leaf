@@ -546,7 +546,7 @@ const testChoicesGatingAndReopening = Effect.fnUntraced(function* ({
   );
   yield* (yield* Thread).cmdComment(
     p4,
-    'Which store?\n\n<lf-options id="store"><lf-option id="store-a" label="A">A</lf-option></lf-options>',
+    `Which store? ${"🏬".repeat(300)}\n\n<lf-options id="store"><lf-option id="store-a" label="A">A</lf-option></lf-options>`,
     { question: true, title: "Store" },
   );
   const p4Prompt = (yield* askTurnEnd()).prompt;
@@ -554,7 +554,7 @@ const testChoicesGatingAndReopening = Effect.fnUntraced(function* ({
     p4Prompt,
     '\n- decision in the agent\'s message in "Next steps": Which cache should we use?\n',
   );
-  assert.include(p4Prompt, "Which store?");
+  assert.include(p4Prompt, `Which store? ${"🏬".repeat(287)}\n`);
 
   const p4Reading = yield* (yield* Presence).readWork(p4, yield* readEvents(p4));
   const widgetEvents: ReadonlyArray<EventRecord> = [

@@ -57,6 +57,8 @@ export default {
     "server/**/*.test.ts",
     ".config/vitest.server.config.ts",
     "dev/ts/main.ts",
+    "dev/ts/panel-paint.ts",
+    "dev/ts/lib/arm-records.ts",
     "dev/ts/**/*.test.ts",
     "dev/ts/bench-server.ts",
     "dev/ts/server-bridge.ts",
@@ -66,6 +68,7 @@ export default {
     "hooks/*.ts",
     "hooks/scripts/*.ts",
     "packages/*/scripts/*.ts",
+    ".claude/skills/developing-leaf/scripts/*.ts",
     // Ambient declarations, which nothing imports.
     "browser/types/{markdown-it-task-lists,markdown-source,native-modules,runtime-globals,vendor-assets,widgets}.ts",
     "sidecars/*/{main.mjs,app.js}",

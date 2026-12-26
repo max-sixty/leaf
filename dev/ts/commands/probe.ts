@@ -3,31 +3,65 @@
  *
  * SOURCE is a page name, an authored `.html` path built fresh and served by a snapshot
  * of this working tree, or any http(s) URL. `--state NAME` opens a state of
- * `dev/leaf_dev/states.py`. `--base[=REF]` adds the merge base or REF before `head`.
+ * `dev/ts/lib/states/`. `--base[=REF]` adds the merge base or REF before `head`.
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { Console, Effect, FileSystem, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { runDirectory, userError } from "../lib/cli.ts";
+import type * as Playwright from "playwright-core";
 import {
   armCommit,
+  type Arms,
   authoredFlag,
-  engineFlag,
+  chooseArms,
   optionalBaseFlag,
-  runPythonProbe,
+} from "../lib/arms.ts";
+import {
+  asBrowserFn,
+  chosenWindow,
+  evalExpression,
+  parseWindow,
   schemeFlag,
   touchFlag,
   viewportFlag,
-} from "../lib/py-states.ts";
+  visitEngineFlag,
+  WINDOWS,
+} from "../lib/browser.ts";
+import { runDirectory, tryAsync, userError } from "../lib/cli.ts";
+import { namedSource } from "../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { makeState, stateByName } from "../lib/states/index.ts";
+import {
+  type DriveContext,
+  formatTraceback,
+  isIosTab,
+  launchVisitBrowser,
+  said,
+  screenshotTab,
+  type State,
+  visitArms,
+  VisitsLayer,
+  type VisitStep,
+} from "../lib/visits.ts";
 
 const OUT = path.join(REPO_ROOT, ".tmp", "probe");
-const STEP_VERBS = ["press", "type", "click", "focus"];
+const FRAMES_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "frames.js");
+const ANIMATIONS_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "animations.js");
+const STEP_VERBS = ["press", "type", "click", "focus"] as const;
+
+const BEGIN_FRAMES = `(expression) => {
+  let read = null;
+  try { const v = (0, eval)(\`(\${expression})\`); if (typeof v === "function") read = v; }
+  catch (e) { if (e instanceof SyntaxError) throw e; }
+  read ??= () => (0, eval)(\`(\${expression})\`);
+  lfFrames.begin(() => { try { return read(); } catch (e) { return { error: String(e) }; } });
+}`;
 
 export interface ParsedStep {
   readonly raw: string;
-  readonly verb: "press" | "type" | "click" | "focus";
+  readonly verb: (typeof STEP_VERBS)[number];
   readonly arg: string;
 }
 
@@ -35,7 +69,7 @@ export const parseStep = (raw: string): ParsedStep | null => {
   const idx = raw.indexOf(":");
   const verb = idx > 0 ? raw.slice(0, idx) : "";
   const arg = idx > 0 ? raw.slice(idx + 1) : "";
-  return STEP_VERBS.includes(verb) && arg
+  return (STEP_VERBS as ReadonlyArray<string>).includes(verb) && arg
     ? { raw, verb: verb as ParsedStep["verb"], arg }
     : null;
 };
@@ -47,6 +81,44 @@ export const isHttpUrl = (raw: string): boolean => {
   );
 };
 
+const runStepVerb = async (page: Playwright.Page, step: ParsedStep): Promise<void> => {
+  switch (step.verb) {
+    case "press":
+      await page.keyboard.press(step.arg);
+      return;
+    case "type":
+      await page.keyboard.type(step.arg);
+      return;
+    case "click":
+      await page.locator(step.arg).first().click();
+      return;
+    case "focus":
+      await page.locator(step.arg).first().focus();
+      return;
+  }
+};
+
+type JourneyFn = (
+  page: Playwright.Page,
+  expect: DriveContext["expect"],
+) => Promise<unknown> | unknown;
+
+const loadJourney = Effect.fn("probe.loadJourney")(function* (filePath: string) {
+  const resolved = path.resolve(filePath);
+  if (resolved.endsWith(".py")) {
+    return yield* userError(
+      `--journey expects a TypeScript or JavaScript module exporting run(page, expect), not Python file ${filePath}`,
+    );
+  }
+  const mod = (yield* tryAsync(() => import(pathToFileURL(resolved).href))) as {
+    readonly run?: unknown;
+  };
+  if (typeof mod.run !== "function") {
+    return yield* userError("the journey must define run(page)");
+  }
+  return mod.run as JourneyFn;
+});
+
 export default Command.make(
   "probe",
   {
@@ -54,9 +126,7 @@ export default Command.make(
     stateName: Flag.String("state").pipe(
       Flag.optional,
       Flag.withMetavar("NAME"),
-      Flag.withDescription(
-        "Open a state of dev/leaf_dev/states.py in place of SOURCE.",
-      ),
+      Flag.withDescription("Open a state of dev/ts/lib/states/ in place of SOURCE."),
     ),
     authored: authoredFlag,
     rawSteps: Flag.String("do").pipe(
@@ -95,7 +165,7 @@ export default Command.make(
     journey: Flag.File("journey", { mustExist: true }).pipe(
       Flag.optional,
       Flag.withDescription(
-        "Python file defining run(page); run after --do steps. Its return is JSON and is the arm's `result`, as --js's value is; the two are exclusive.",
+        "TypeScript or JavaScript module exporting run(page, expect); run after --do steps. Its return is JSON and is the arm's `result`, as --js's value is; the two are exclusive.",
       ),
     ),
     recordDir: Flag.Directory("record").pipe(
@@ -113,7 +183,7 @@ export default Command.make(
     viewport: viewportFlag,
     scheme: schemeFlag,
     touch: touchFlag,
-    engine: engineFlag,
+    engine: visitEngineFlag,
     throttle: Flag.Finite("cpu-throttle").pipe(
       Flag.optional,
       Flag.withDescription(
@@ -132,8 +202,9 @@ export default Command.make(
       );
     }
     const throttle = Option.getOrUndefined(args.throttle);
-    if (throttle !== undefined && throttle < 1)
+    if (throttle !== undefined && throttle < 1) {
       return yield* userError("--cpu-throttle must be at least 1");
+    }
     if (throttle !== undefined && args.engine !== "chromium") {
       return yield* userError(
         `--cpu-throttle needs Chromium's CDP, not ${args.engine}`,
@@ -166,6 +237,85 @@ export default Command.make(
       );
     }
 
+    const vpRaw = Option.getOrUndefined(args.viewport);
+    const parsedViewport = vpRaw !== undefined ? yield* parseWindow(vpRaw) : null;
+    const stateName = Option.getOrUndefined(args.stateName);
+
+    let state: State;
+    let source: string;
+    if (stateName !== undefined) {
+      state = yield* stateByName(stateName);
+      source = yield* namedSource(state.source);
+    } else {
+      source = isUrl
+        ? rawSource!
+        : rawSource!.endsWith(".html")
+          ? path.resolve(rawSource!)
+          : yield* namedSource(rawSource!);
+      state = makeState(source, source);
+    }
+
+    const window = chosenWindow(
+      stateName !== undefined ? state.window : WINDOWS.macbook,
+      parsedViewport,
+      Option.getOrUndefined(args.touch),
+    );
+
+    const journeyPath = Option.getOrUndefined(args.journey);
+    const journeyRun =
+      journeyPath !== undefined ? yield* loadJourney(journeyPath) : undefined;
+
+    let steps: Array<VisitStep> = parsedSteps.map((step) => ({
+      label: step.raw,
+      run: (page) => runStepVerb(page, step),
+    }));
+
+    if (args.animations) {
+      const animJs = readFileSync(ANIMATIONS_SCRIPT, "utf8");
+      steps = [
+        {
+          label: "animations",
+          run: async (page) => {
+            await page.evaluate(animJs);
+            await page.evaluate("lfAnimations.begin()");
+          },
+        },
+        ...steps.map((step) => ({
+          label: step.label,
+          run: async (page: Playwright.Page, ctx: DriveContext) => {
+            await page.evaluate(
+              asBrowserFn("name => globalThis.lfAnimations?.step(name)"),
+              step.label,
+            );
+            return step.run(page, ctx);
+          },
+        })),
+      ];
+      if (journeyRun !== undefined) {
+        steps.push({
+          label: "animations:journey",
+          run: async (page) => {
+            await page.evaluate("globalThis.lfAnimations?.step('journey')");
+          },
+        });
+      }
+    }
+
+    const frameExpression = Option.getOrUndefined(args.frameExpression);
+    if (frameExpression !== undefined) {
+      const framesJs = readFileSync(FRAMES_SCRIPT, "utf8");
+      steps = [
+        {
+          label: "frames",
+          run: async (page) => {
+            await page.evaluate(framesJs);
+            await page.evaluate(asBrowserFn(BEGIN_FRAMES), frameExpression);
+          },
+        },
+        ...steps,
+      ];
+    }
+
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(OUT, { recursive: true });
     let evidenceDir: string | undefined;
@@ -176,53 +326,84 @@ export default Command.make(
       });
     if (args.shot) yield* ensureEvidenceDir();
 
+    const expression = Option.getOrUndefined(args.expression);
+    const resolvedRecordDir = recordDir ? path.resolve(recordDir) : null;
+
     const failed = yield* Effect.scoped(
       Effect.gen(function* () {
         const built = yield* fs.makeTempDirectoryScoped({ directory: OUT });
-        const results = yield* runPythonProbe({
-          source: rawSource ?? null,
-          isUrl,
-          stateName: Option.getOrNull(args.stateName),
-          base: baseOpt ?? null,
-          built,
-          viewport: Option.getOrNull(args.viewport),
-          touch: Option.getOrNull(args.touch),
+        const arms: Arms = isUrl
+          ? { head: { directory: REPO_ROOT, commit: yield* armCommit(null) } }
+          : yield* chooseArms(baseOpt, built);
+        const browser = yield* launchVisitBrowser(args.engine, args.scheme);
+
+        const visited = yield* visitArms(browser, arms, state, source, built, {
+          window,
           scheme: args.scheme,
-          engine: args.engine,
           motion: Option.getOrElse(args.motion, () => "no-preference" as const),
           log: logPath ? path.resolve(logPath) : null,
           authored: args.authored,
-          steps: parsedSteps,
-          js: Option.getOrNull(args.expression),
-          frames: Option.getOrNull(args.frameExpression),
-          animations: args.animations,
-          shots: evidenceDir ?? null,
-          journey: Option.getOrNull(Option.map(args.journey, (p) => path.resolve(p))),
-          recordDir: recordDir ? path.resolve(recordDir) : null,
+          steps,
+          ...(journeyRun !== undefined
+            ? { run: (page, ctx) => Promise.resolve(journeyRun(page, ctx.expect)) }
+            : {}),
+          recordDir: resolvedRecordDir,
           throttle: throttle ?? null,
+          isUrl,
+          read: (arm, visit) =>
+            Effect.gen(function* () {
+              const tab = visit.page!;
+              const evalTab = <A = unknown>(expr: string) =>
+                isIosTab(tab) ? tab.evaluate<A>(expr) : evalExpression<A>(tab, expr);
+              if (frameExpression !== undefined) {
+                visit.doing = "frames";
+                visit.reading["frames"] = yield* evalTab(
+                  "() => globalThis.lfFrames?.end() ?? []",
+                );
+              }
+              if (args.animations) {
+                visit.doing = "animations";
+                visit.reading["animations"] = yield* evalTab(
+                  "() => globalThis.lfAnimations?.end() ?? []",
+                );
+              }
+              if (expression !== undefined) {
+                visit.doing = "js";
+                visit.reading["result"] = yield* evalTab(expression);
+              }
+              if (evidenceDir !== undefined) {
+                visit.doing = "shot";
+                const shotPath = path.join(evidenceDir, `${arm}.png`);
+                visit.reading["shot"] = shotPath;
+                writeFileSync(shotPath, yield* screenshotTab(tab));
+              }
+            }),
         });
+
         let anyFailed = false;
-        for (const row of results) {
-          const reading = { ...row.reading };
-          if (row.traceback !== null) {
+        for (const visit of visited) {
+          const reading: Record<string, unknown> = { ...visit.reading };
+          if (visit.error !== null) {
             anyFailed = true;
+            reading["failed"] = `${visit.doing}: ${said(visit.error)}`;
             const tbPath = path.join(
               yield* ensureEvidenceDir(),
-              `${row.arm}-error.txt`,
+              `${visit.arm}-error.txt`,
             );
-            writeFileSync(tbPath, row.traceback, "utf8");
+            writeFileSync(tbPath, formatTraceback(visit.error), "utf8");
             reading["traceback"] = tbPath;
           }
           yield* Console.log(
-            JSON.stringify({ arm: row.arm, commit: row.commit, ...reading }),
+            JSON.stringify({ arm: visit.arm, commit: visit.commit, ...reading }),
           );
         }
         return anyFailed;
       }),
-    );
+    ).pipe(Effect.provide(VisitsLayer));
 
-    if (failed)
+    if (failed) {
       return yield* userError("probe failed; see the arm's reading and recording");
+    }
   }),
 ).pipe(
   Command.withDescription(

@@ -562,6 +562,8 @@ test("ideas shortlist survives revision and can reopen", async ({ browser, serve
   await expect(page.locator("#idea-shared-filters")).toHaveAttribute("selected", "");
   await expect(page.locator("#idea-csv-export")).toHaveAttribute("selected", "");
 
+  // A tap elsewhere, so that this one on Done isn't the second of a double tap.
+  await page.locator("h1").tap();
   await done.tap();
   await roundTrip(page);
   await expectQuestionsAnswered(page, "0/1");

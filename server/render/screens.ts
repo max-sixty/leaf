@@ -68,7 +68,7 @@ interface ScreenDomElement {
   scrollIntoView(options?: { readonly block?: string }): void;
 }
 
-type ScreenBrowserGlobal = typeof globalThis & {
+interface ScreenBrowserGlobal {
   readonly window: {
     scrollTo(x: number, y: number): void;
   };
@@ -79,13 +79,13 @@ type ScreenBrowserGlobal = typeof globalThis & {
     querySelectorAll(selector: string): Iterable<ScreenDomElement>;
   };
   getComputedStyle(element: ScreenDomElement): { readonly colorScheme: string };
-};
+}
 
 const currentQuestionFn = (): {
   readonly question: boolean;
   readonly id: string;
 } | null => {
-  const doc = (globalThis as ScreenBrowserGlobal).document;
+  const doc = (globalThis as unknown as ScreenBrowserGlobal).document;
   const item = [...doc.querySelectorAll("[data-lf-question]")].find(
     (el) => !el.parentElement?.closest("[data-lf-question]"),
   )?.id;
@@ -101,20 +101,22 @@ const currentQuestionFn = (): {
 };
 
 const scrollToSelectorFn = (selector: string): boolean => {
-  const found = (globalThis as ScreenBrowserGlobal).document.querySelector(selector);
+  const found = (globalThis as unknown as ScreenBrowserGlobal).document.querySelector(
+    selector,
+  );
   found?.scrollIntoView({ block: "start" });
   return Boolean(found);
 };
 
 const scrollHeightFn = (): number =>
-  (globalThis as ScreenBrowserGlobal).document.documentElement.scrollHeight;
+  (globalThis as unknown as ScreenBrowserGlobal).document.documentElement.scrollHeight;
 
 const scrollToTopFn = (top: number): void => {
-  (globalThis as ScreenBrowserGlobal).window.scrollTo(0, top);
+  (globalThis as unknown as ScreenBrowserGlobal).window.scrollTo(0, top);
 };
 
 const colorSchemesFn = (): ReadonlyArray<string> => {
-  const g = globalThis as ScreenBrowserGlobal;
+  const g = globalThis as unknown as ScreenBrowserGlobal;
   return g.getComputedStyle(g.document.documentElement).colorScheme.split(/\s+/);
 };
 

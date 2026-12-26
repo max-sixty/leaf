@@ -257,7 +257,7 @@ test("an item lands in the Done of the list it left, newest first", () => {
   const { done } = published(app);
   const owners = Object.fromEntries(done.map((item) => [item.id, item.owner]));
   // The answered question leaves Questions, and the ended own task Tasks. The comment
-  // the agent answered by opening a task stays owed through it (`workflows.py`).
+  // the agent answered by opening a task stays owed through it.
   assert.deepEqual(owners, { "widget:ship": "user", e4: "agent" });
   const times = done.map((item) => Date.parse(itemEnding(item).ended));
   assert.ok(times.every(Number.isFinite));

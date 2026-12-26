@@ -372,13 +372,16 @@ const recordOf = (
   return rest               ;
 };
 // Two copies of a draft's words as one: the longer, where one holds the other once
-// both are trimmed, else the server's, a blank line, then this document's.
-const bothWords = (theirs         = "", mine         = "") =>
-  theirs.trim().includes(mine.trim())
-    ? theirs
-    : mine.trim().includes(theirs.trim())
-      ? mine
-      : `${theirs}\n\n${mine}`;
+// both are trimmed, or this document's where only the space around them differs, as after
+// a space just typed; else the paragraphs of the server's that this document's lacks, a
+// blank line, then this document's.
+const bothWords = (theirs         = "", mine         = "") => {
+  if (mine.trim().includes(theirs.trim())) return mine;
+  if (theirs.trim().includes(mine.trim())) return theirs;
+  const own = mine.split("\n\n");
+  const lacks = (part        ) => !own.some((each) => each.startsWith(part.trim()));
+  return [...theirs.split("\n\n").filter(lacks), mine].join("\n\n");
+};
 export const draftDrawing = (payload               ) =>
   isAnchoredCommentBoxDraft(payload) ? payload.drawing : null;
 const replacing = (record                     ) => ({
@@ -386,16 +389,19 @@ const replacing = (record                     ) => ({
   drawing: draftDrawing(record?.payload),
 });
 
-// Keep the local passage and mode. Undo and a refused send bring back independent
-// work, so neither drawing started from the other. Competing saves can also erase
-// the shared drawing when the other copy left it alone.
+// What a draft keeps beside its words is its widget's or box's to name, so the joined
+// draft keeps each field either copy holds, this document's where both do: a letter's mark
+// that the user typed its words, or a launch's repository. A comment keeps the local
+// passage and mode. Undo and a refused send bring back independent work, so neither
+// drawing started from the other. Competing saves can also erase the shared drawing when
+// the other copy left it alone.
 export function joinedDraftPayload(
   mine                          ,
   theirs                          ,
   before                      = null,
 ) {
   if (!mine) return theirs;
-  if (!isAnchoredCommentBoxDraft(mine)) return mine;
+  if (!isAnchoredCommentBoxDraft(mine)) return { ...theirs, ...mine };
   const other = draftDrawing(theirs);
   const takeOther =
     alike(mine.drawing, before) || (!mine.drawing && !alike(other, before));
@@ -404,8 +410,9 @@ export function joinedDraftPayload(
 
 // Keep unsaved work unless this document is sending it, in which case the log
 // may already hold it. The other words never held it, so a refusal gives it back beside
-// them (`Sending`'s `apart`). Only words and ink warrant a new generation. Metadata
-// such as the time each tab touched the draft must never start another write.
+// them (`Sending`'s `apart`). Only words, ink and a field the other copy lacks
+// warrant a new generation. Metadata both hold, such as the time each tab touched the
+// draft, must never start another write.
 function adopt(
   ctx        ,
   record                    ,
@@ -437,7 +444,8 @@ function adopt(
     if (
       text !== record.text ||
       held !== (record.held ?? "") ||
-      !alike(draftDrawing(payload), draftDrawing(record.payload))
+      !alike(draftDrawing(payload), draftDrawing(record.payload)) ||
+      Object.keys(payload ?? {}).some((key) => !(key in (record.payload ?? {})))
     ) {
       const joined = createDraftRecord(ctx, text, payload, held || null);
       if ([mine, record].some(({ attempt }) => cameBack.has(attempt)))

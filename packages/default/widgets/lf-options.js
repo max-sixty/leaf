@@ -999,7 +999,7 @@ const ShowChoice = Mount.makeStream(
           const aimed = aimedAt(event, option);
           const own = ownAnswers(host).indexOf(option);
           if (own >= 0) {
-            if (aimed !== mark || event.detail > 1) return;
+            if (aimed !== mark) return;
             event.preventDefault();
             say(OptionsMessage.PressedOwn({ index: own }));
             return;

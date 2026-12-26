@@ -5070,6 +5070,36 @@ test("a preset gives back what it replaced, and is undone as soon as it is press
   await expect(early).toHaveAttribute("aria-pressed", "false");
 });
 
+test("a preset pressed again leaves what another one set", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Look",
+      `<h1>Look</h1><lf-playground id="look" label="Which look?"><form>
+<button id="flat" commandfor="look" command="--set" value="radius=0">Flat</button>
+<button id="all" commandfor="look" command="--set" value="design=">Show all</button>
+<label>Radius <input type="number" name="radius" value="12"></label>
+<label><input type="radio" name="design" value="a"> Design A</label>
+<label><input type="radio" name="design" value="b"> Design B</label>
+<button>Use it</button></form></lf-playground>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const radius = page.getByRole("spinbutton", { name: "Radius" });
+  const design = page.getByRole("radio", { name: "Design B" });
+  const all = page.getByRole("button", { name: "Show all" });
+  await design.click();
+  await page.getByRole("button", { name: "Flat" }).click();
+  await all.click();
+  await expect(design).not.toBeChecked();
+  await pastADoublePress(page);
+  await all.click();
+  await expect(design).toBeChecked();
+  await expect(radius).toHaveValue("0");
+  await page.getByRole("button", { name: "Flat" }).click();
+  await expect(radius).toHaveValue("12");
+  await expect(design).toBeChecked();
+});
+
 // An agent answers a press in the page, and on a phone everything else after the buttons is
 // under the settings or a window further down.
 test("on a phone, words after the button stay in view with it", async ({

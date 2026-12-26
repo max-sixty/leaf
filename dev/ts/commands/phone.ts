@@ -78,7 +78,9 @@ export default Command.make(
       Argument.withDefault("iphone"),
     ),
     ios: Flag.String("ios").pipe(
-      Flag.withDescription("The iPhone's iOS, as in 27.2, for one older than the newest."),
+      Flag.withDescription(
+        "The iPhone's iOS, as in 27.2, for one older than the newest.",
+      ),
       Flag.withDefault(""),
     ),
   },

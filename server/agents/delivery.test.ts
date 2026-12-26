@@ -884,6 +884,20 @@ describe("what the user changed beside an open question", () => {
     ),
   );
 
+  it.live("hands only the Done over once a tick it was told of is sent with it", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        yield* p.tick;
+        yield* p.done;
+        yield* p.heard;
+        const reopened = yield* p.tick;
+        assert.deepStrictEqual(yield* p.heard, [reopened]);
+        const done = yield* p.done;
+        assert.deepStrictEqual(yield* p.heard, [done]);
+      }),
+    ),
+  );
+
   // An agent never told of the later pick has nothing left to do; one that was may have
   // acted on it.
   for (const [told, before, after] of [

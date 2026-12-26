@@ -330,6 +330,11 @@ export const shownFocusAtom = Atom.make((get) => {
 export const shownFocus = (get          ) => get(shownFocusAtom);
 export const visibleFocus = () => shownFocus(readAtom);
 
+/** Whether focus has gone into a frame here. The window's `blur` tells it, as an iPhone's
+ *  browser leaves `activeElement` on what had focus here before the tap. */
+const inFrame = createStateAtom(false);
+export const inFrameAtom = inFrame.atom;
+
 /** Whether keys reach this document: it holds focus, and no frame inside it does. */
 export const documentHoldsKeys = () =>
   document.hasFocus() && deepFocus()?.localName !== "iframe";
@@ -717,6 +722,8 @@ export const currentLocationLayer = Layer.effectDiscard(
         if (event.target !== event.currentTarget) return;
         const how =
           placing?.cause ?? (read(latestInput.atom) === "tab" ? "step" : null);
+        // The window going to the back leaves focus where it was.
+        if (document.hasFocus()) inFrame.set(true);
         invalidate(focusMoved);
         setTimeout(() => {
           invalidate(focusMoved);
@@ -729,6 +736,7 @@ export const currentLocationLayer = Layer.effectDiscard(
       "focus",
       (event) => {
         if (event.target !== event.currentTarget) return;
+        inFrame.set(false);
         invalidate(focusMoved);
         // Focus can come back from a frame to nothing.
         setTimeout(lookAgain);

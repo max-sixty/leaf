@@ -381,6 +381,9 @@ class Play(Troubles):
         d.key("ControlOrMeta+z")
         self.undos += 1
         self.forget()
+        for entry in self.typed.values():
+            if entry["device"] == d.name and entry["state"] == "draft":
+                entry["undone"] = True
         self.say(d.name, "presses undo")
         self.count_as("undo")
 

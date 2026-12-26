@@ -70,7 +70,7 @@ def cause(h, word, entry):
         return f"{trouble} as {entry['moment'] == 'open' and 'the box had just opened' or 'they typed'}"
     if entry["state"] == "sent" and device.js("mx.said.some((x) => x.startsWith('Not saved'))"):
         return "its save was refused"
-    if entry["ending"] == "leave, undo":
+    if entry["ending"] == "leave, undo" or entry.get("undone"):
         return "undo pressed outside the box"
     if entry["ending"] == "leave, keys":
         return f"keys pressed after leaving the box, in {entry['engine']}"

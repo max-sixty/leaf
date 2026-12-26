@@ -10,7 +10,7 @@ import {
   Path,
   PlatformError,
 } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
+import { DeadHttpLayer } from "./test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
@@ -21,20 +21,6 @@ import { claimantMatches, Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions } from "./sessions";
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
 
 const makeLayer = (
   env: Record<string, string | undefined>,

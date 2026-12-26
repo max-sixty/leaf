@@ -233,7 +233,7 @@ later replies and revisions don't change it, and every consumer reads the stamp 
   error, and a render reading that holds a failure.
 - The user's other input has it when its verb declares `attention: true`, or when it
   changes a question, an owed answer, work the agent has in hand or that work's inputs
-  (`attentionReading` in `tasks-workflows.ts`).
+  (`attentionReading` in `workflows.ts`).
 - An `undo` has it whenever the event it withdraws did, since the agent may have been
   told of that event. The withdrawn event itself is no longer input (`unacknowledged`).
   It also has it when it withdraws an action the user sent on a widget whose data was
@@ -435,8 +435,9 @@ reply that reopens the thread doesn't bring them back. A `reopen`, or an undo of
 resolve, brings them back, except that the agent's `reopen` doesn't bring back a
 question that the user's `resolve` ended.
 
-`questions.ts` owns when a question is open and who moves next, and `tasks-workflows.ts`
-the same for work the agent owes. Its `WorkReading` folds both once for every surface.
+`questions.ts` owns when a question is open and who moves next, and `tasks.ts`,
+`goals.ts`, and `workflows.ts` own work the agent owes. `workflows.ts`'s `WorkReading`
+folds them once for every surface.
 
 ### Reactions
 

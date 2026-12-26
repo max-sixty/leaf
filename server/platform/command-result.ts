@@ -227,10 +227,7 @@ export const noteFindings = (
           return;
         }
         for (const f of findings) {
-          yield* writeFdLine(2, jsonlLine(findingToJson(f))).pipe(
-            Effect.catchTag("BrokenPipeError", () => Effect.void),
-            Effect.ignore,
-          );
+          yield* writeFdLine(2, jsonlLine(findingToJson(f))).pipe(Effect.ignore);
         }
       });
 

@@ -353,10 +353,10 @@ const initOrReinitUnlocked = Effect.fn("vendoring.initOrReinit")(function* (
 
   if (!(yield* initialized(canonicalDir))) {
     const plan = yield* planPage(canonicalDir, selected, true);
-    yield* claims.remove(canonicalDir).pipe(Effect.ignore);
-    yield* clearConnections(canonicalDir).pipe(Effect.ignore);
-    yield* clearBindings(canonicalDir).pipe(Effect.ignore);
-    yield* clearRenderReading(canonicalDir).pipe(Effect.ignore);
+    yield* claims.remove(canonicalDir);
+    yield* clearConnections(canonicalDir);
+    yield* clearBindings(canonicalDir);
+    yield* clearRenderReading(canonicalDir);
     yield* writePlanRecord(canonicalDir, plan);
     yield* startLog(canonicalDir);
     return { plan, errors: [] };

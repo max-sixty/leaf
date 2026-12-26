@@ -1132,10 +1132,11 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
   it("times an answer by when its data was read, so an older one never looks newer", async () => {
     const read = Deferred.makeUnsafe<void>();
-    const secondArrived = Deferred.makeUnsafe<void>();
+    const secondAtTurn = Deferred.makeUnsafe<void>();
     const goOn = Deferred.makeUnsafe<void>();
     let holding = false;
     let awaitingSecond = false;
+    let secondEnteredData = false;
     let reader = -1;
     let looks = 0;
     const slow = Layer.effect(
@@ -1143,18 +1144,19 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
       Effect.map(FileSystem.FileSystem, (fs) =>
         FileSystem.make({
           ...fs,
-          realPath: (target) =>
+          readDirectory: (target, options) =>
             Effect.withFiber((fiber) => {
               if (
-                awaitingSecond &&
+                Deferred.isDoneUnsafe(secondAtTurn) &&
                 fiber.id !== reader &&
-                target.endsWith("/notes.md")
+                target.endsWith("/data")
               ) {
-                awaitingSecond = false;
-                return Deferred.succeed(secondArrived, undefined).pipe(
-                  Effect.andThen(fs.realPath(target)),
-                );
+                secondEnteredData = true;
               }
+              return fs.readDirectory(target, options);
+            }),
+          realPath: (target) =>
+            Effect.withFiber((fiber) => {
               if (holding && target.endsWith("/notes.md")) {
                 looks = fiber.id === reader ? looks + 1 : 1;
                 reader = fiber.id;
@@ -1171,6 +1173,26 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ),
     );
+    const trackTurnEntry = Layer.effect(
+      ServingRuntime,
+      Effect.map(ServingRuntime, (rt) => ({
+        ...rt,
+        executing: (artifact, dir) =>
+          Effect.withFiber((fiber) =>
+            rt
+              .executing(artifact, dir)
+              .pipe(
+                Effect.tap(() =>
+                  awaitingSecond && fiber.id !== reader
+                    ? Effect.sync(() => void (awaitingSecond = false)).pipe(
+                        Effect.andThen(Deferred.succeed(secondAtTurn, undefined)),
+                      )
+                    : Effect.void,
+                ),
+              ),
+          ),
+      })),
+    ).pipe(Layer.provide(ServingRuntime.layer));
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1207,9 +1229,14 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* Deferred.await(read);
           yield* fs.writeFileString(notes, "After, and longer\n");
           const second = yield* Effect.forkChild(state);
-          yield* Deferred.await(secondArrived);
-          // Where readings took no turns, the second answers while the first is held.
-          yield* Fiber.await(second).pipe(Effect.timeoutOption("300 millis"));
+          yield* Deferred.await(secondAtTurn);
+          // Between `runtime.executing` and `readData`, the only gate is `dataTurn`.
+          // If readings took no turns, `second` enters `readData` before yielding;
+          // wait for it to finish so `taken` also inverts deterministically.
+          yield* Effect.yieldNow;
+          if (secondEnteredData) {
+            yield* Fiber.await(second);
+          }
           yield* Deferred.succeed(goOn, undefined);
           const older = yield* Fiber.join(first);
           const newer = yield* Fiber.join(second);
@@ -1219,7 +1246,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+          Layer.mergeAll(trackTurnEntry, NoopWakeLayer).pipe(
             Layer.provideMerge(LiveAgentsLayer),
             Layer.provideMerge(slow),
             Layer.provideMerge(BunServices.layer),

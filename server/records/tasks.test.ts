@@ -1,7 +1,7 @@
 /**
  * Behavioral contract tests for own tasks, update tasks, goals, gates, starts,
  * handovers, message questions, work lists, owed-answer rules, and lock-ordered
- * claims (`server/records/tasks-workflows.ts`, `activity.ts`, `admission.ts`,
+ * claims (`server/records/tasks.ts`, `goals.ts`, `workflows.ts`, `activity.ts`, `admission.ts`,
  * `server/commands/task.ts`, `server/commands/thread.ts`, `server/agents/`).
  */
 import { BunServices } from "@effect/platform-bun";
@@ -66,7 +66,7 @@ import { type EventRecord, readEvents, readPageLog } from "./events";
 import { checkSource } from "./source-checks";
 import { cmdStamp } from "./stamping";
 import { answered, isOpen } from "./standing";
-import { TaskReading, answerRef } from "./tasks-workflows";
+import { TaskReading, answerRef } from "./tasks";
 import { withPageTransaction } from "./transaction";
 
 const PAGE_GROUP = '<lf-options id="plan-choice" settled>';

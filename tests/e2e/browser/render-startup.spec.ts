@@ -4,6 +4,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import type { Route } from "playwright/test";
 import {
   openThreads,
   overPlainHttp,
@@ -23,6 +24,7 @@ import {
   compareWith,
   openPage,
   panelView,
+  refuse,
   roundTrip,
   told,
   waitUntilReady,
@@ -95,6 +97,55 @@ test("a page hears again when its server comes back", async ({
   await expect(page.locator(".lf-fp-thread", { hasText: "Back." })).toHaveCount(1);
   await consumeBrowserErrors(page, { chromiumOnly: true, text: "net::ERR" });
 });
+
+test(
+  "a page that owes a reload onto an updated Leaf outlasts its server and reloads once it is back",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ isolatedSession, page, serve }) => {
+    const served = await serve(LONG_PAGE, { lifetime: "persistent" });
+    await claimPage(served.pageDir, isolatedSession.env);
+    await openPage(page, served.url);
+    const box = await pageComment(page);
+    await page.keyboard.type("Words begun before the update");
+    const opened = await page.evaluate(() => performance.timeOrigin);
+
+    // Every answer names another runtime until the page loads again.
+    let updated = true;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest()) updated = false;
+    });
+    const anotherLeaf = async (route: Route) => {
+      if (!updated) return route.fallback();
+      const response = await route.fetch().catch(() => null);
+      if (!response) return refuse(route);
+      return route.fulfill({
+        response,
+        headers: { ...response.headers(), "Leaf-Runtime": "0123456789abcdef" },
+      });
+    };
+    await page.route(/\/api\/state|\/registry\.json$/, anotherLeaf);
+    await served.postEvent({ kind: "comment", revision: 1, text: "Wake." });
+    const ready = page.locator(".lf-fp-ready");
+    await expect(ready).toContainText("Leaf updated");
+
+    const port = Number(new URL(served.baseUrl).port);
+    await served.stop();
+    await page.keyboard.press("Escape");
+    await expect(ready).toHaveCount(0);
+    await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
+      "aria-label",
+      /Page offline/,
+    );
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
+
+    const reloaded = page.waitForEvent("load");
+    await serve.restartAt(served.pageDir, port);
+    await reloaded;
+    await waitUntilReady(page);
+    await expect(box).toHaveJSProperty("value", "Words begun before the update");
+    drainBrowserErrors(page, "net::ERR", "Could not connect");
+  },
+);
 
 test("a page on another machine says when the tab itself is offline", async ({
   browser,

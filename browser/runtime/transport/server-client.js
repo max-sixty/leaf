@@ -21,7 +21,9 @@
    stopped (`dom/focus.js`, `midUse`), unless they take it from the floating panel, which says it waits
    (`reloadOwedAtom`). It
    waits too while anything they did is still being sent, since the reload would drop it,
-   and runs once neither holds (`onceIdle`). A server updated under the page, or a package
+   and runs once neither holds (`onceIdle`), if the server still has a document to give
+   (`documentServed`): where it has gone, the page stays as it is, offline, and owes the
+   reload again when another delivery next answers. A server updated under the page, or a package
    installed under its server, still takes the page's gestures, draft writes and pasted
    images. Its answer still says what became of each, so that much is read whichever
    delivery it comes from, and the state beside a gesture's outcome (`EventAnswer`) and
@@ -427,6 +429,17 @@ function createServerClient({
       ),
       Effect.timeout(ANSWER_TIMEOUT_MS),
     );
+  // Whether the server has a document to give in place of this one. A reload without one
+  // leaves the user the browser's own error page.
+  const documentServed = Effect.suspend(() =>
+    executeHttp(location.href, { cache: "no-store" }, (response) =>
+      Effect.succeed(response.ok),
+    ),
+  ).pipe(
+    whileAnsweringFn,
+    Effect.provideService(HttpClient.HttpClient, httpClient),
+    Effect.orElseSucceed(() => false),
+  );
   const reportedReasons = new WeakSet();
   const reportedPrimitives = new Set();
   const reportedErrors = new Set();
@@ -446,8 +459,11 @@ function createServerClient({
     owedReload.set("waiting");
     tooSoon.set(wait > 0);
     if (wait > 0) setTimeout(() => tooSoon.set(false), wait);
-    onceIdle(() => {
+    onceIdle(documentServed, (served) => {
       owedReload.set(null);
+      // The next answer from another delivery owes the reload again.
+      layerReloading = served;
+      if (!served) return;
       notify("Leaf updated — reloading");
       reloadDocumentFn();
     });
@@ -856,13 +872,16 @@ export class ServerClient extends Context.Service                               
         // recent, or they have taken the reload, and nothing they did is still being
         // sent, or at once where none of these holds, read as each move is delivered,
         // once the script that made it has ended, so focus a script passes through on
-        // its way to another editor ends nothing.
-        onceIdle: (act) =>
+        // its way to another editor ends nothing. It acts on what `ask` answers then,
+        // and asks again if the user went back to something meanwhile.
+        onceIdle: (ask, act) =>
           runOnceIdle(
             Atom.toStream(busy).pipe(
               Stream.filter(() => !registry.get(busy)),
-              Stream.runHead,
-              Effect.andThen(Effect.sync(act)),
+              Stream.mapEffect(() => ask),
+              Stream.filter(() => !registry.get(busy)),
+              Stream.take(1),
+              Stream.runForEach((answer) => Effect.sync(() => act(answer))),
               Effect.provideService(AtomRegistry.AtomRegistry, registry),
             ),
           ),

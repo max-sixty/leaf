@@ -1,0 +1,258 @@
+London’s firefighters rescued about 290 cats a year up to 2020, costing around £110,000 a year
+
+The number held steady for a decade, then rose in 2020 and was still high when this list ends, in May 2021. It can’t tell you what has happened since.
+
+Decided: the leaflet money goes to Newham, Haringey and Lambeth, the three boroughs with the most cat rescues in the list, starting in March. new
+
+Rescues a year
+293
+on average, 2016–2020. The latest full year, 2020, had 338.
+Cost a year
+£112,000
+on average, 2016–2020. In 2020 it was £136,000.
+Going up?
+Not until 2020
+Then up 26% on 2019, the most in any year listed.
+Rescues were flat for eleven years, then jumped
+
+From 2009 to 2019 the yearly count moved between 258 and 313 with no upward trend. In 2020 it reached 338.
+
+Cat rescues each year
+
+2009
+2010
+2011
+2012
+2013
+2014
+2015
+2016
+2017
+2018
+2019
+2020
+263
+297
+309
+305
+313
+298
+263
+297
+258
+305
+269
+338
+
+The list has only the first five months of 2021, so the fair comparison is January to May in every year. On that basis 2021 was the busiest start of all: 151 rescues, against 122 in 2020 and 103 in 2019.
+
+Cat rescues, January to May only
+
+2009
+2010
+2011
+2012
+2013
+2014
+2015
+2016
+2017
+2018
+2019
+2020
+2021
+97
+124
+131
+120
+123
+107
+91
+108
+112
+108
+103
+122
+151
+
+The list doesn’t say why. The rise overlaps with the pandemic, so it may have been temporary.
+
+The cost rose mainly because the hourly rate did
+
+Between 2010 and 2019 rescues fell 9%, yet the yearly cost rose 12%. Over the same years the Brigade’s hourly rate went from £260 to £339. In 2020 more rescues pushed the cost up as well.
+
+Estimated cost each year, £ thousands
+
+2009
+2010
+2011
+2012
+2013
+2014
+2015
+2016
+2017
+2018
+2019
+2020
+77
+89
+89
+86
+98
+100
+87
+113
+99
+113
+100
+136
+
+About nine in ten rescues are costed at a single hour of one crew’s time, which was £346 by the end of 2020. The average that year was £403, because a few take much longer.
+
+These are the Brigade’s “notional” costs: hours spent multiplied by a standard rate. They value the crew’s time. They are not bills sent to owners, or money that would be saved if the calls stopped. Inflation has not been taken out.
+
+Spring is when rescues climb
+
+An average February has 16 cat rescues and an average April has 29. Numbers stay near or above that until September, with the peak in July. Leaflets starting in March will land ahead of the busy months.
+
+Average cat rescues per month, 2009–2020
+
+Jan
+Feb
+Mar
+Apr
+May
+Jun
+Jul
+Aug
+Sep
+Oct
+Nov
+Dec
+17
+16
+22
+29
+28
+29
+34
+32
+28
+23
+15
+19
+Newham and Haringey have had the most rescues
+
+Newham had 178 cat rescues and Haringey 176 over the whole list. Lambeth, Southwark and Hackney come next, and these five boroughs account for 23% of the total. Newham and Haringey also lead if you count only 2016 to 2020. Lambeth is sixth on that count, with 59 rescues, two behind third-placed Hackney.
+
+Cat rescues by borough, January 2009 to May 2021
+
+Newham
+Haringey
+Lambeth
+Southwark
+Hackney
+Croydon
+Lewisham
+Tower Hamlets
+Enfield
+Greenwich
+Camden
+Wandsworth
+Islington
+Ealing
+Barnet
+Waltham Forest
+Bromley
+Redbridge
+Kensington and Chelsea
+Westminster
+Brent
+Hammersmith and Fulham
+Barking and Dagenham
+Hounslow
+Hillingdon
+Richmond upon Thames
+Bexley
+Sutton
+Havering
+Merton
+Harrow
+Kingston upon Thames
+178
+176
+167
+160
+154
+152
+148
+144
+139
+127
+126
+126
+125
+122
+119
+117
+108
+108
+105
+104
+102
+99
+98
+91
+83
+82
+81
+77
+70
+66
+56
+55
+
+These are plain counts. A borough with more people or more cats will tend to have more rescues, so a high number doesn’t mean a cat there is more likely to need one. The chart leaves out one rescue in 2016 with no borough recorded. The City of London has none in the list.
+
+Wording the figures support
+“In 2020, London’s firefighters were called to 338 cats in trouble. That’s almost one a day.”
+“Cat rescues in London nearly double between February and April.”
+“London Fire Brigade put a notional cost of about £136,000 on the cat call-outs it attended in 2020, based on crew hours at its standard hourly rate.” new
+“A typical cat rescue takes an hour of a fire crew’s time, valued at about £350.”
+
+The £350 is the 2020–21 rate, so check the current one before printing it. For the 2020 cost, avoid “cats cost the Brigade £136,000”, which sounds like extra money spent. Keep the year in, and avoid “cat rescues are rising” or “this year” unless a newer list confirms it.
+
+What was counted
+
+All 3,666 entries marked as a cat in animal_rescues.csv, from 1 January 2009 to 31 May 2021, including 17 typed “cat” in lower case. Each entry is one call-out, so a call to several cats counts once, and the list doesn’t record whether the cat was saved. Nineteen entries have no cost and are left out of the cost figures, which lowers any year’s total by very little.
+
+Figures for every year
+Year	Rescues	Of which Jan–May	Cost	Average cost	Top hourly rate
+2009	263	97	£76,945	£295	£260
+2010	297	124	£88,920	£299	£260
+2011	309	131	£89,440	£289	£260
+2012	305	120	£86,320	£287	£260
+2013	313	123	£97,780	£313	£290
+2014	298	107	£100,300	£340	£295
+2015	263	91	£86,574	£330	£298
+2016	297	108	£113,482	£382	£326
+2017	258	112	£98,898	£385	£328
+2018	305	108	£112,607	£374	£333
+2019	269	103	£99,669	£372	£339
+2020	338	122	£135,827	£403	£346
+2021 (Jan–May)	151	151	£58,626	£391	£352
+Claude awaits
+Claude awaits
+Comment…
+c
+Respond to chart · Rescues were flat for eleven years, then jumped
+Respond to x axis
+Respond to chart · Rescues were flat for eleven years, then jumped
+Respond to x axis
+Respond to chart · The cost rose mainly because the hourly rate did
+Respond to x axis
+Respond to chart · Spring is when rescues climb
+Respond to x axis
+Respond to chart · Newham and Haringey have had the most rescues
+Respond to y axis

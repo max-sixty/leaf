@@ -111,10 +111,7 @@ interface PageLayerInfo {
 }
 
 /** What one reading of the page starts from (`withMoment`). */
-interface PageMoment extends Pick<
-  ActivatedPageContext,
-  "activation" | "activeReading"
-> {
+interface PageMoment extends Pick<ActivatedPageContext, "activation"> {
   readonly events: ReadonlyArray<EventRecord>;
   readonly files: string;
 }
@@ -220,18 +217,13 @@ const loadNeededRevisions = Effect.fnUntraced(function* (
   cache: Context.Service.Shape<typeof RevisionCache>,
   events: ReadonlyArray<EventRecord>,
   revisionsToLoad: ReadonlyArray<number>,
-  activeReading: LoadedRevision | null,
 ): Effect.fn.Return<
   Map<number, LoadedRevision>,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const loaded = new Map<number, LoadedRevision>();
-  if (activeReading !== null) {
-    loaded.set(activeReading.revision, activeReading);
-  }
   for (const rev of revisionsToLoad) {
-    if (loaded.has(rev)) continue;
     loaded.set(rev, yield* cache.load(pageDir, rev, events));
   }
   return loaded;
@@ -321,6 +313,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const pageChangeBus = yield* PubSub.sliding<void>(1);
   const draftsBus = yield* PubSub.sliding<void>(1);
   const dataTurn = yield* Semaphore.make(1);
+  let last = 0; // when the last answer was taken, in ms
 
   const loadEvents = provideAll(readEvents(canonicalDir));
   const loadDrafts = provideAll(readDrafts(canonicalDir));
@@ -537,7 +530,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
               moment: {
                 events: ctx.tx.events,
                 activation: ctx.activation,
-                activeReading: ctx.activeReading,
               },
             })),
           { held: held ?? undefined },
@@ -549,7 +541,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
 
   /** Shared base reading assembly reused by `stateFor` and `pageListing`. */
   const readBaseReading = (
-    { events, activation, activeReading, files }: PageMoment,
+    { events, activation, files }: PageMoment,
     viewRevision: number | undefined,
   ) =>
     Effect.gen(function* () {
@@ -570,7 +562,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         revisionCache,
         events,
         wanted,
-        activeReading,
       );
       const activeLoaded =
         activeRev !== null ? (loadedRevs.get(activeRev) ?? null) : null;
@@ -633,26 +624,24 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
                   .registry
             : EMPTY_COMPOSED_REGISTRY;
         // A tab orders its data by `taken` (`acceptData`), so readings of it take turns.
-        const { data, filesMap, taken } = yield* dataTurn.withPermits(1)(
+        const taking = yield* dataTurn.withPermits(1)(
           Effect.gen(function* () {
             return {
               data: yield* readData(canonicalDir, activeRegistry),
-              filesMap: yield* grantedFiles(canonicalDir),
-              taken: (yield* Clock.currentTimeMillis) / 1000,
+              files: yield* grantedFiles(canonicalDir),
+              taken: (last = Math.max(last + 1, yield* Clock.currentTimeMillis)) / 1000,
             };
           }),
         );
 
         const reading = buildServedReading({
+          ...taking,
           now: base.now,
-          taken,
           activeRevision: base.activeRev,
           events: base.events,
           allRevisions: base.allRevs,
           revisions: base.loadedRevs,
           work: base.work,
-          data,
-          files: filesMap,
           presence: base.present,
           preview,
           publication: options.publication,

@@ -94,7 +94,7 @@ dev = [
   # The YAML snapshots `interact_support.yaml_document` writes.
   "pyyaml>=6",
   # Reads bundled package scripts' declared dependencies, to hold them to the
-  # dependency policy (`test_interact_layer.py`).
+  # dependency policy (`server/pages/packages.test.ts`).
   "packaging>=22",
   # Reads the example review's captured patch by line (`test_product_page.py`).
   "unidiff>=1",

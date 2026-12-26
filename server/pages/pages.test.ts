@@ -10,31 +10,58 @@ import { BunServices } from "@effect/platform-bun";
 import {
   Clock,
   ConfigProvider,
+  Deferred,
   Duration,
   Effect,
+  Exit,
+  Fiber,
   FileSystem,
   Layer,
   Option,
   Path,
+  PlatformError,
+  Ref,
   Schedule,
-  type Scope,
+  Scope,
 } from "effect";
 import { Base64 } from "effect/encoding";
+import { ChildProcessSpawner } from "effect/process";
 import { describe, expect, it, vi } from "vitest";
 import { Claims } from "../agents/claims";
-import { LiveAgentsLayer } from "../agents/live-layer";
+import { Hooks } from "../agents/hooks";
+import { runMainCli } from "../commands/cli-test-helpers";
+import { cmdPageState } from "../commands/page-state";
 import { serverCommand } from "../commands/server";
+import { LiveLayer } from "../live-layer";
+import { AdviceCollector } from "../platform/command-result";
+import { FileLock } from "../platform/file-lock";
 import * as fsOps from "../platform/fs-ops";
 import { Leases } from "../platform/leases";
+import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
+import { writeRefusal } from "../records/admission";
 import { type EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
+import { judgePage, startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
 import { HandoverRunner, WakeNotifier } from "../serving/services";
 import { parseSourceDocument } from "../source/html";
-import { isRunningLeaf, payloadProvenance, readLayerRecord } from "../source/layer";
-import { EVENTS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
+import {
+  LAYER_FILE,
+  cmdReference,
+  isRunningLeaf,
+  payloadProvenance,
+  readLayerPackages,
+  readLayerPackagesRaw,
+  readLayerRecord,
+  readPageCandidate,
+  resolvePackages,
+  writeLayerRecord,
+} from "../source/layer";
+import { composeLayerFiles, composeLayerRegistry } from "../source/layer-sheets";
+import { KERNEL_PROTOCOL, MODULES, type RegistryObject } from "../source/registry";
+import { EVENTS_FILE, PACKAGES_DIR, canonicalPath, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   StaticExportBrowser,
@@ -46,12 +73,16 @@ import {
 } from "./exporting";
 import {
   cmdStop,
+  handoffPage,
   hideFromGit,
   resolveServiceLifetime,
   startManagedPageServer,
   startTemporaryPageServer,
   withRestartingServer,
 } from "./hosting";
+import { cmdPackageCheck } from "./packages";
+import { cmdPageCheck } from "./page-check";
+import { capturePageSnapshot } from "./snapshot";
 import { pageUnreadable } from "../source/revisions";
 import { cmdInit, refuseUnreadable } from "./vendoring";
 
@@ -84,11 +115,30 @@ const UnavailableExportBrowserLayer = Layer.succeed(StaticExportBrowser, {
     ),
 });
 
+const writeFiles = Effect.fnUntraced(function* (
+  root: string,
+  files: Readonly<Record<string, string | Uint8Array>>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  for (const [rel, body] of Object.entries(files)) {
+    const dest = pathService.join(root, rel);
+    yield* fs.makeDirectory(pathService.dirname(dest), { recursive: true });
+    if (typeof body === "string") yield* fs.writeFileString(dest, body);
+    else yield* fs.writeFile(dest, body);
+  }
+});
+
+const relPkg = (pathService: Path.Path, dir: string) => {
+  const r = pathService.relative(process.cwd(), dir);
+  return r.startsWith(".") ? r : `./${r}`;
+};
+
 const makePagesLayer = (
   browserLayer = UnavailableExportBrowserLayer,
   env?: Readonly<Record<string, string>>,
 ) => {
-  const agents = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
+  const agents = LiveLayer.pipe(Layer.provideMerge(BunServices.layer));
   const base =
     env === undefined
       ? agents
@@ -672,6 +722,965 @@ describe("server/pages/hosting", () => {
         );
         expect(refused.message).toContain("held by session sess-b");
         expect((yield* readLayerRecord(canonDir))?.packages).toEqual([]);
+      }),
+    ));
+
+  it("keeps .leaf/ pages out of git status while preserving sibling user files", () =>
+    inOwnHome((temp) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const repo = pathService.join(temp, "repo");
+        yield* fs.makeDirectory(repo);
+        const initGit = Bun.spawnSync(["git", "init", "-q", repo]);
+        expect(initGit.success).toBe(true);
+        const status = () => {
+          const ran = Bun.spawnSync([
+            "git",
+            "-C",
+            repo,
+            "status",
+            "--porcelain",
+            "-uall",
+          ]);
+          expect(ran.success).toBe(true);
+          return ran.stdout.toString();
+        };
+        const pages = pathService.join(repo, ".leaf");
+        yield* cmdInit(pathService.join(pages, "plan"));
+        yield* fs.makeDirectory(pathService.join(pages, "review"), { recursive: true });
+        yield* fs.writeFileString(
+          pathService.join(pages, "review", "index.html"),
+          "<h1>Review</h1>",
+        );
+        yield* cmdInit(pathService.join(pages, "review"));
+        expect(status()).toBe("");
+
+        yield* cmdInit(pathService.join(temp, "moved"));
+        yield* fs.rename(
+          pathService.join(temp, "moved"),
+          pathService.join(pages, "moved"),
+        );
+        yield* handoffPage(pathService.join(pages, "moved"));
+        expect(status()).toBe("");
+
+        yield* fs.writeFileString(
+          pathService.join(pages, "notes.md"),
+          "The user's own\n",
+        );
+        expect(status()).toBe("?? .leaf/notes.md\n");
+      }),
+    ));
+
+  it("renews older-Leaf layer records keeping packages, and refuses newer-Leaf records across every command without rewriting", () =>
+    inOwnHome((temp) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const env = { XDG_STATE_HOME: `${temp}/state` };
+        const page = pathService.join(temp, "page");
+        yield* cmdInit(page, { selected: ["reading", "diff"] });
+        yield* fs.writeFileString(pathService.join(page, "index.html"), BASIC_HTML);
+        yield* activateSource(page);
+        const layerPath = pathService.join(page, LAYER_FILE);
+        const original = yield* readLayerRecord(page);
+        expect(original).toEqual({ packages: ["reading", "diff"] });
+
+        // Older shape with extra fields -> writeRefusal says foreign-layer(36), `page init` renews keeping packages.
+        yield* fs.writeFileString(
+          layerPath,
+          JSON.stringify({
+            format: "leaf-layer/36",
+            packages: original!.packages,
+            theme: { name: "reading", source: "default" },
+            generation: "old-token",
+            protocol: 53,
+          }),
+        );
+        const foreign = yield* writeRefusal(page);
+        expect(foreign?.code).toBe("foreign-layer");
+        expect(foreign?.values["recorded"]).toBe(36);
+
+        yield* cmdInit(page);
+        expect(yield* writeRefusal(page)).toBeNull();
+        expect(yield* readLayerRecord(page)).toEqual(original);
+
+        // Newer shape with moved `packages` -> writeRefusal & every command refuse without rewriting.
+        yield* fs.writeFileString(
+          layerPath,
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+            selection: { packages: original!.packages },
+          }),
+        );
+        const recordedBytes = yield* fs.readFile(layerPath);
+        const newer = yield* writeRefusal(page);
+        expect(newer?.code).toBe("newer-layer");
+        for (const cmd of ["check", "init", "state", "reference"] as const) {
+          const res = yield* runMainCli(["page", cmd, page], { env });
+          expect(res.exitCode, cmd).not.toBe(0);
+          const out = res.stdout + res.stderr;
+          expect(out, cmd).toContain("Use a newer Leaf");
+          expect(out, cmd).not.toContain("leaf page init");
+          expect(yield* fs.readFile(layerPath)).toEqual(recordedBytes);
+        }
+      }),
+    ));
+
+  it("preserves page-owned files & identical-init mtimes, opens preview away from project cwd, and composes vocabulary without stylesheets on read/hooks", () =>
+    inOwnHome((temp) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const rel = (dir: string) => {
+          const r = pathService.relative(process.cwd(), dir);
+          return r.startsWith(".") ? r : `./${r}`;
+        };
+
+        // 1. Page-owned `page/` contribution survives init and re-init untouched.
+        const authoredPage = pathService.join(temp, "authored");
+        const authoredFiles = {
+          "registry.json": JSON.stringify({
+            "lf-local": {
+              description: "Local.",
+              attributes: { properties: {} },
+              content: "empty",
+            },
+          }),
+          "widgets/lf-local.js": "export function upgrade() {}\n",
+          "controller.js": "export const mode = 'authored';\n",
+          "theme.css": ".authored { color: rebeccapurple; }\n",
+          "config.json": '{"title": "Authored configuration"}\n',
+        };
+        for (const [name, content] of Object.entries(authoredFiles)) {
+          const dest = pathService.join(authoredPage, "page", name);
+          yield* fs.makeDirectory(pathService.dirname(dest), { recursive: true });
+          yield* fs.writeFileString(dest, content);
+        }
+        yield* cmdInit(authoredPage);
+        const runtime = yield* ServingRuntime;
+        const id1 = (yield* runtime.layerMetadata(authoredPage, [])).identity;
+        yield* cmdInit(authoredPage);
+        expect((yield* runtime.layerMetadata(authoredPage, [])).identity).toBe(id1);
+        for (const [name, content] of Object.entries(authoredFiles)) {
+          expect(
+            yield* fs.readFileString(pathService.join(authoredPage, "page", name)),
+          ).toBe(content);
+        }
+        const layerOnlyReg = yield* composeLayerRegistry(
+          yield* readLayerPackages({ packages: [] }, authoredPage),
+        );
+        expect("lf-local" in layerOnlyReg).toBe(false);
+        const cand = yield* readPageCandidate(authoredPage);
+        expect((cand!.registry[MODULES] as Record<string, string>)["lf-local"]).toBe(
+          "page/widgets/lf-local.js",
+        );
+
+        // 2. Identical re-init preserves every file's bytes, mtime, and layer identity.
+        const stable = pathService.join(temp, "stable");
+        yield* cmdInit(stable);
+        const snapStats = Effect.fnUntraced(function* () {
+          const entries = (yield* fs.glob("**/*", { root: stable })).sort();
+          const out: Array<readonly [string, Uint8Array, number | null]> = [];
+          for (const entry of entries) {
+            const full = pathService.join(stable, entry);
+            const info = yield* fs.stat(full);
+            if (info.type !== "File") continue;
+            out.push([
+              entry,
+              yield* fs.readFile(full),
+              Option.isSome(info.mtime) ? info.mtime.value.getTime() : null,
+            ]);
+          }
+          return out;
+        });
+        const beforeStable = yield* snapStats();
+        expect(yield* cmdInit(stable, { dryRun: true })).toEqual({
+          page: yield* canonicalPath(stable),
+          changed: false,
+        });
+        yield* cmdInit(stable);
+        expect(yield* snapStats()).toEqual(beforeStable);
+
+        // 3. Preview server opens away from the project directory whose relative package was copied.
+        const project = pathService.join(temp, "project");
+        const localPkg = pathService.join(project, ".leaf");
+        yield* fs.makeDirectory(localPkg, { recursive: true });
+        yield* fs.writeFileString(
+          pathService.join(localPkg, "overrides.css"),
+          ":root { --test-accent: red }\n",
+        );
+        const previewPage = pathService.join(project, "page");
+        yield* cmdInit(previewPage, { selected: [rel(localPkg)] });
+        yield* fs.writeFileString(
+          pathService.join(previewPage, "index.html"),
+          BASIC_HTML,
+        );
+        const elsewhere = pathService.join(temp, "elsewhere");
+        yield* fs.makeDirectory(elsewhere);
+        const badResolve = yield* resolvePackages(["./.leaf"], elsewhere).pipe(
+          Effect.flip,
+        );
+        expect(badResolve._tag).toBe("RefusedError");
+        const snap = yield* capturePageSnapshot(
+          previewPage,
+          parseSourceDocument(BASIC_HTML),
+          1,
+          { url: "/" },
+        );
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const srv = yield* startPageServer({
+              mode: "preview",
+              snapshot: snap.sourceInput,
+            });
+            expect(srv.url.startsWith("http://127.0.0.1:")).toBe(true);
+          }),
+        );
+
+        // 4. Hooks and `page state` read vocabulary without composing broken stylesheets;
+        //    a package whose stylesheet or registry stops composing is refused by `page check` & `judgePage`.
+        const notes = pathService.join(temp, "notes");
+        yield* fs.makeDirectory(pathService.join(notes, "widgets"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(pathService.join(notes, "registry.json"), "{}");
+        yield* fs.writeFileString(
+          pathService.join(notes, "defaults.css"),
+          ".note { color: teal; }\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(notes, "widgets", "helper.js"),
+          "export const x = 1;\n",
+        );
+
+        for (const testCase of [
+          {
+            id: "sheet",
+            file: "defaults.css",
+            contents: ".note { color: red } }\n",
+            named: "defaults.css syntax error",
+          },
+          {
+            id: "registry",
+            file: "registry.json",
+            contents: '{".note": {"description": "A note."}}\n',
+            named: "names no widget",
+          },
+        ] as const) {
+          const p = pathService.join(temp, `broken-${testCase.id}`);
+          yield* cmdInit(p, { selected: [rel(notes)] });
+          yield* fs.writeFileString(pathService.join(p, "index.html"), BASIC_HTML);
+          yield* activateSource(p);
+          yield* fs.writeFileString(
+            pathService.join(p, PACKAGES_DIR, "notes", testCase.file),
+            testCase.contents,
+          );
+
+          // Hooks + `page state` still succeed on the already-activated page.
+          if (testCase.id === "sheet") {
+            const claims = yield* Claims;
+            const canonP = yield* canonicalPath(p);
+            yield* claims.publish(
+              canonP,
+              yield* claims.prepare(
+                { name: "claude-code", session: "vocab-s1", agent: "Claude" },
+                canonP,
+                temp,
+              ),
+            );
+            const hooks = yield* Hooks;
+            yield* hooks.dispatchHook("claude-code", {
+              hook_event_name: "UserPromptSubmit",
+              session_id: "vocab-s1",
+              prompt: "go",
+            });
+            yield* hooks.dispatchHook("claude-code", {
+              hook_event_name: "Stop",
+              session_id: "vocab-s1",
+            });
+          }
+          const state = yield* cmdPageState(p);
+          expect("active" in state && state.active?.revision).toBe(1);
+
+          // `page check` refuses with `layer-unavailable` naming the error and repair command.
+          const checked = yield* cmdPageCheck(p);
+          expect(checked.status).toBe(1);
+          expect(checked.findings).toHaveLength(1);
+          expect(checked.findings[0]!.code).toBe("layer-unavailable");
+          expect(checked.findings[0]!.text).toContain(testCase.named);
+          expect(checked.findings[0]!.text).toContain("leaf page init --package");
+
+          // `judgePage` (used by `server start`) refuses with `layer-unavailable`.
+          const judged = yield* judgePage(p).pipe(Effect.flip);
+          expect(judged._tag).toBe("RefusedError");
+          if (judged._tag === "RefusedError") {
+            expect(judged.findings?.[0]?.code).toBe("layer-unavailable");
+            expect(judged.reason).toContain(testCase.named);
+          }
+        }
+      }),
+    ));
+
+  it("enforces package merge semantics, precedence, theme order, cardinality, PR brief contract, and project-own packages/ isolation", () =>
+    inOwnHome((temp) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const env = { XDG_STATE_HOME: `${temp}/state` };
+        const rel = (dir: string) => relPkg(pathService, dir);
+        const utf8 = new TextDecoder();
+        const themeOf = (page: string) =>
+          Effect.gen(function* () {
+            const rec = (yield* readLayerRecord(page))!;
+            const files = yield* composeLayerFiles(yield* readLayerPackages(rec, page));
+            return utf8.decode(files.get("/theme.css")!.data);
+          });
+
+        // 1. Registry merges by complete element entry, facts by member, and $reactions whole.
+        const userPkg = pathService.join(temp, "user-pkg");
+        const projPkg = pathService.join(temp, "proj-pkg");
+        yield* writeFiles(userPkg, {
+          "registry.json": JSON.stringify({
+            "lf-local": {
+              description: "user shape",
+              attributes: { properties: { "user-only": { type: "string" } } },
+              content: "empty",
+            },
+          }),
+        });
+        yield* writeFiles(projPkg, {
+          "registry.json": JSON.stringify({
+            "lf-local": {
+              description: "project shape",
+              attributes: { properties: { "project-only": { type: "string" } } },
+              content: "empty",
+            },
+            "lf-project-only": {
+              description: "project-only shape",
+              attributes: { properties: {} },
+              content: "empty",
+            },
+            $languages: { paths: { svelte: "javascript" } },
+            $reactions: { emoji: ["🙂", "👍"] },
+          }),
+        });
+        const mergedPage = pathService.join(temp, "merged");
+        yield* cmdInit(mergedPage, { selected: [rel(userPkg), rel(projPkg)] });
+        const mergedReg = (yield* readPageCandidate(mergedPage))!.registry;
+        const localProps = (
+          (mergedReg["lf-local"] as RegistryObject)["attributes"] as RegistryObject
+        )["properties"] as RegistryObject;
+        expect("project-only" in localProps).toBe(true);
+        expect("user-only" in localProps).toBe(false);
+        expect("lf-project-only" in mergedReg && "lf-options" in mergedReg).toBe(true);
+        expect(mergedReg.$languages.paths["svelte"]).toBe("javascript");
+        expect(Object.keys(mergedReg.$languages.paths).length).toBeGreaterThan(5);
+        expect(mergedReg.$reactions.emoji).toEqual(["🙂", "👍"]);
+
+        // 2. Explicit package order sets registry, file, and theme precedence.
+        for (const name of ["first", "second"] as const) {
+          yield* writeFiles(pathService.join(temp, name), {
+            "registry.json": JSON.stringify({
+              "lf-shared": {
+                description: name,
+                attributes: { properties: {} },
+                content: "empty",
+              },
+            }),
+            "overrides.css": `:root { --package-${name}: 1; }\n`,
+            "widgets/shared.js": `// ${name}\n`,
+          });
+        }
+        const orderedPage = pathService.join(temp, "ordered");
+        yield* cmdInit(orderedPage, {
+          selected: [
+            rel(pathService.join(temp, "first")),
+            rel(pathService.join(temp, "second")),
+          ],
+        });
+        const ordCand = (yield* readPageCandidate(orderedPage))!;
+        expect(ordCand.registry.$layer.packages).toEqual([
+          "./package-copies/first",
+          "./package-copies/second",
+        ]);
+        expect((ordCand.registry["lf-shared"] as RegistryObject)["description"]).toBe(
+          "second",
+        );
+        const ordFiles = yield* composeLayerFiles(ordCand.packages);
+        expect(utf8.decode(ordFiles.get("/widgets/shared.js")!.data)).toBe(
+          "// second\n",
+        );
+        const ordTheme = utf8.decode(ordFiles.get("/theme.css")!.data);
+        expect(ordTheme.indexOf("--package-first")).toBeLessThan(
+          ordTheme.indexOf("--package-second"),
+        );
+
+        // 3. Themes compose in listed order and none composes when omitted.
+        const dense = pathService.join(temp, "dense");
+        yield* writeFiles(dense, { "theme.css": ":root { --lf-accent: #814b07; }\n" });
+        const paper = "--lf-paper: light-dark(";
+        const accent = "--lf-accent: #814b07";
+        const nonePage = pathService.join(temp, "theme-none");
+        expect((yield* cmdInit(nonePage)).packages).toEqual([]);
+        expect(yield* themeOf(nonePage)).not.toContain(paper);
+        const builtOn = pathService.join(temp, "theme-built-on");
+        expect(
+          (yield* cmdInit(builtOn, { selected: ["reading", rel(dense)] })).packages,
+        ).toEqual(["reading", "./package-copies/dense"]);
+        const builtTheme = yield* themeOf(builtOn);
+        expect(builtTheme.indexOf(paper)).toBeLessThan(builtTheme.indexOf(accent));
+        const replaced = pathService.join(temp, "theme-only-dense");
+        expect((yield* cmdInit(replaced, { selected: [rel(dense)] })).packages).toEqual(
+          ["./package-copies/dense"],
+        );
+        const repTheme = yield* themeOf(replaced);
+        expect(repTheme).toContain(accent);
+        expect(repTheme).not.toContain(paper);
+
+        // 4. Page standing inside a project leaves the project's own `packages/` untouched.
+        const projRoot = pathService.join(temp, "own-project");
+        const ownFiles = {
+          "packages/notes/registry.json": "{}\n",
+          "packages/notes/README.md": "Two months of work.\n",
+          "packages/notes/src/index.ts": "export const mine = 1;\n",
+        };
+        yield* writeFiles(projRoot, ownFiles);
+        const sharedNotes = pathService.join(projRoot, "shared", "notes");
+        for (const color of ["red", "blue"] as const) {
+          yield* writeFiles(sharedNotes, { "theme.css": `p { color: ${color}; }\n` });
+          yield* cmdInit(projRoot, { selected: [rel(sharedNotes)] });
+          expect(yield* themeOf(projRoot)).toContain(`color: ${color}`);
+        }
+        for (const [f, body] of Object.entries(ownFiles)) {
+          expect(yield* fs.readFileString(pathService.join(projRoot, f))).toBe(body);
+        }
+
+        // 5. Single-widget + theme-only cardinality & $instructions composition.
+        const solo = pathService.join(temp, "solo");
+        const night = pathService.join(temp, "night");
+        yield* writeFiles(solo, {
+          "registry.json": JSON.stringify({
+            "lf-solo": {
+              description: "Solo.",
+              attributes: { properties: {} },
+              content: "empty",
+            },
+          }),
+          "defaults.css": "lf-solo { --lf-block-frame: 1; }\n",
+          "widgets/lf-solo.js":
+            'import { ready } from "./ready.js";\nexport const run = (el) => ready(el);\n',
+          "widgets/ready.js":
+            "export const ready = (el) => { el.dataset.ready = '1'; };\n",
+          "vendor/solo.json": '{"accent":"plum"}\n',
+          "instructions/author.md": "Use one solo.\n",
+          "instructions/worker.md": "Report the result.\n",
+        });
+        yield* writeFiles(night, {
+          "overrides.css": ":root { --solo-night: 1; }\n",
+          "instructions/author.md": "Use after dusk.\n",
+          "instructions/reviewer.md": "Check the contrast.\n",
+        });
+        const cardPage = pathService.join(temp, "cardinality");
+        yield* cmdInit(cardPage, { selected: [rel(solo), rel(night)] });
+        const cardCand = (yield* readPageCandidate(cardPage))!;
+        const cardFiles = yield* composeLayerFiles(cardCand.packages);
+        expect("lf-solo" in cardCand.registry).toBe(true);
+        expect(cardFiles.has("/widgets/lf-solo.js")).toBe(true);
+        expect(cardFiles.has("/widgets/ready.js")).toBe(true);
+        expect(cardFiles.has("/vendor/solo.json")).toBe(true);
+        const cardTheme = utf8.decode(cardFiles.get("/theme.css")!.data);
+        expect(cardTheme.indexOf("lf-solo { --lf-block-frame: 1; }")).toBeLessThan(
+          cardTheme.indexOf(":root { --solo-night: 1; }"),
+        );
+        expect((yield* cmdReference(cardPage)).$instructions).toEqual({
+          author: { solo: "Use one solo.\n", night: "Use after dusk.\n" },
+          reviewer: { night: "Check the contrast.\n" },
+          worker: { solo: "Report the result.\n" },
+        });
+        yield* cmdInit(cardPage);
+        expect((yield* readLayerRecord(cardPage))?.packages).toEqual([
+          "./package-copies/solo",
+          "./package-copies/night",
+        ]);
+
+        // 6. Bundled name wins over same-named local dir; `./diagram` selects local; `default` is redundant.
+        const nameScope = pathService.join(temp, "name-scope");
+        yield* writeFiles(pathService.join(nameScope, "diagram"), {
+          "registry.json": JSON.stringify({
+            "lf-local": {
+              description: "Local.",
+              attributes: { properties: {} },
+              content: "empty",
+            },
+          }),
+        });
+        const bundledPage = pathService.join(nameScope, "bundled");
+        const localPage = pathService.join(nameScope, "local");
+        expect(
+          (yield* runMainCli(["page", "init", "--package", "diagram", bundledPage], {
+            cwd: nameScope,
+            env,
+          })).exitCode,
+        ).toBe(0);
+        expect(
+          (yield* runMainCli(["page", "init", "--package", "./diagram", localPage], {
+            cwd: nameScope,
+            env,
+          })).exitCode,
+        ).toBe(0);
+        const bReg = (yield* readPageCandidate(bundledPage))!.registry;
+        const lReg = (yield* readPageCandidate(localPage))!.registry;
+        expect("lf-diagram" in bReg && !("lf-local" in bReg)).toBe(true);
+        expect(bReg.$layer.packages).toEqual(["diagram"]);
+        expect("lf-local" in lReg && !("lf-diagram" in lReg)).toBe(true);
+        expect(lReg.$layer.packages).toEqual(["./package-copies/diagram"]);
+
+        // 7. Page-owned `examples/pr-walkthrough.page` composes its `pull-request` contract cleanly.
+        const prPkg = pathService.join(
+          yield* pluginRoot(),
+          "examples",
+          "pr-walkthrough.page",
+        );
+        expect((yield* cmdPackageCheck(prPkg)).status).toBe(0);
+        const prPage = pathService.join(temp, "review");
+        yield* cmdInit(prPage, { selected: [rel(prPkg)] });
+        const prCand = (yield* readPageCandidate(prPage))!;
+        const prFiles = yield* composeLayerFiles(prCand.packages);
+        expect(prCand.registry.$layer.packages).toEqual([
+          "./package-copies/pr-walkthrough.page",
+        ]);
+        expect((prCand.registry["lf-pr-brief"] as RegistryObject)["inputs"]).toEqual({
+          request: { contract: "pull-request", source: "source", property: "value" },
+        });
+        expect("pull-request" in prCand.registry.$data.contracts).toBe(true);
+        expect(prFiles.has("/widgets/lf-pr-brief.js")).toBe(true);
+        expect("lf-call-diff" in prCand.registry).toBe(false);
+        expect(prFiles.has("/widgets/lf-call-diff.js")).toBe(false);
+      }),
+    ));
+
+  it("refuses invalid package init inputs atomically without modifying pages, precreated dirs, or packages", () =>
+    inOwnHome((temp) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const env = { XDG_STATE_HOME: `${temp}/state` };
+        const rel = (dir: string) => relPkg(pathService, dir);
+        const snapshotTree = Effect.fnUntraced(function* (root: string) {
+          const out: Record<string, Uint8Array> = {};
+          for (const entry of (yield* fs.glob("**/*", { root })).sort()) {
+            const full = pathService.join(root, entry);
+            if ((yield* fs.stat(full)).type === "File") {
+              out[entry] = yield* fs.readFile(full);
+            }
+          }
+          return out;
+        });
+
+        // 1. Re-init refuses non-UTF-8 CSS and bad CSS syntax leaving page untouched.
+        const existing = pathService.join(temp, "existing");
+        yield* cmdInit(existing);
+        const beforeExisting = yield* snapshotTree(existing);
+        const badUtf8Pkg = pathService.join(temp, "bad-utf8");
+        const badCssPkg = pathService.join(temp, "bad-css");
+        yield* writeFiles(badUtf8Pkg, { "overrides.css": Uint8Array.of(0xff) });
+        yield* writeFiles(badCssPkg, { "overrides.css": ".bad { color: red; } }\n" });
+        for (const [pkg, expectedMsg] of [
+          [badUtf8Pkg, "overrides.css must be UTF-8"],
+          [badCssPkg, "overrides.css syntax error"],
+        ] as const) {
+          const err = yield* cmdInit(existing, { selected: [rel(pkg)] }).pipe(
+            Effect.flip,
+          );
+          expect(err.message).toContain(expectedMsg);
+          expect(yield* snapshotTree(existing)).toEqual(beforeExisting);
+        }
+
+        // Precreated empty directory stays empty on rejected init & on `server stop`.
+        const prepared = pathService.join(temp, "prepared page");
+        yield* fs.makeDirectory(prepared);
+        expect(
+          (yield* cmdInit(prepared, { selected: [rel(badCssPkg)] }).pipe(Effect.flip))
+            .message,
+        ).toContain("overrides.css syntax error");
+        expect(yield* fs.readDirectory(prepared)).toEqual([]);
+        const stopUninit = yield* runMainCli(["server", "stop", prepared], { env });
+        expect(stopUninit.exitCode).not.toBe(0);
+        expect(JSON.parse(stopUninit.stdout).error).toContain(
+          "is not an initialized page",
+        );
+        expect(yield* fs.readDirectory(prepared)).toEqual([]);
+
+        // Non-UTF-8 instructions refused on re-init leaving layer.json intact; noncanonical audience leaves page uncreated.
+        const instrPkg = pathService.join(temp, "instr-pkg");
+        yield* writeFiles(instrPkg, { "instructions/author.md": "# Project\n" });
+        const instrPage = pathService.join(temp, "instr-page");
+        yield* cmdInit(instrPage, { selected: [rel(instrPkg)] });
+        const beforeLayer = yield* fs.readFile(pathService.join(instrPage, LAYER_FILE));
+        yield* writeFiles(instrPkg, { "instructions/author.md": Uint8Array.of(0xff) });
+        expect(
+          (yield* cmdInit(instrPage, { selected: [rel(instrPkg)] }).pipe(Effect.flip))
+            .message,
+        ).toContain("instructions/author.md must be UTF-8");
+        expect(yield* fs.readFile(pathService.join(instrPage, LAYER_FILE))).toEqual(
+          beforeLayer,
+        );
+
+        const badAudPkg = pathService.join(temp, "bad-aud");
+        yield* writeFiles(badAudPkg, { "instructions/Project Lead.md": "Use it.\n" });
+        const uncreatedAud = pathService.join(temp, "uncreated-aud");
+        expect(
+          (yield* cmdInit(uncreatedAud, { selected: [rel(badAudPkg)] }).pipe(
+            Effect.flip,
+          )).message,
+        ).toContain("must be named <audience>.md");
+        expect(yield* fs.exists(uncreatedAud)).toBe(false);
+
+        // Refuses overwriting package itself or writing inside a package subdir.
+        const targetPkg = pathService.join(temp, "target-pkg");
+        yield* writeFiles(targetPkg, {
+          "registry.json": "{}\n",
+          "widgets/helper.js": "// keep\n",
+        });
+        const beforePkg = yield* snapshotTree(targetPkg);
+        for (const dest of [targetPkg, pathService.join(targetPkg, "widgets")]) {
+          const err = yield* cmdInit(dest, { selected: [rel(targetPkg)] }).pipe(
+            Effect.flip,
+          );
+          expect(err.message).toContain("inside package");
+          expect(yield* snapshotTree(targetPkg)).toEqual(beforePkg);
+        }
+
+        // Refuses all 6 wrong-kind package paths.
+        for (const [entry, asDir] of [
+          ["overrides.css", true],
+          ["defaults.css", true],
+          ["registry.json", true],
+          ["instructions", false],
+          ["widgets", false],
+          ["vendor", false],
+        ] as const) {
+          const wrongPkg = pathService.join(temp, `wrong-${entry}`);
+          yield* fs.makeDirectory(wrongPkg);
+          const badPath = pathService.join(wrongPkg, entry);
+          if (asDir) yield* fs.makeDirectory(badPath);
+          else yield* fs.writeFileString(badPath, "not a directory");
+          const err = yield* cmdInit(pathService.join(temp, `wrong-page-${entry}`), {
+            selected: [rel(wrongPkg)],
+          }).pipe(Effect.flip);
+          expect(err.message).toContain(badPath);
+        }
+
+        // Deduplicates repeated local path package, accepts redundant `default`, refuses bare unknown name & absolute path.
+        const soloDir = pathService.join(temp, "solo-dup");
+        yield* fs.makeDirectory(soloDir);
+        const dupPage = pathService.join(temp, "dup-local");
+        yield* cmdInit(dupPage, { selected: [rel(soloDir), rel(soloDir)] });
+        expect((yield* readLayerRecord(dupPage))?.packages).toEqual([
+          "./package-copies/solo-dup",
+        ]);
+        const defPage = pathService.join(temp, "default-pkg");
+        yield* cmdInit(defPage, { selected: ["default"] });
+        expect("lf-options" in (yield* readPageCandidate(defPage))!.registry).toBe(
+          true,
+        );
+
+        const unknownPage = pathService.join(temp, "unknown-page");
+        const bareRes = yield* runMainCli(
+          ["page", "init", "--package", "solo-dup", unknownPage],
+          { cwd: temp, env },
+        );
+        expect(bareRes.exitCode).toBe(1);
+        const bareErr = JSON.parse(bareRes.stdout).error as string;
+        expect(bareErr).toContain("unknown package 'solo-dup'");
+        expect(bareErr).toContain("`leaf package list`");
+        expect(bareErr).toContain("use './solo-dup'");
+        expect(yield* fs.exists(unknownPage)).toBe(false);
+
+        const absPage = pathService.join(temp, "abs-page");
+        const absErr = yield* cmdInit(absPage, { selected: [soloDir] }).pipe(
+          Effect.flip,
+        );
+        expect(absErr.message).toContain(
+          "use a bundled name, explicit project-relative path, or ~ path",
+        );
+        expect(absErr.message).toContain("does not publish a machine path");
+        expect(yield* fs.exists(absPage)).toBe(false);
+
+        // Failed fresh layer.json write does not create events.jsonl.
+        const interrupted = pathService.join(temp, "interrupted-page");
+        const failLayerFs = Layer.succeed(FileSystem.FileSystem, {
+          ...fs,
+          rename: (from, to) =>
+            to.endsWith(LAYER_FILE)
+              ? Effect.fail(
+                  new RefusedError({ reason: "layer commit failed" }) as never,
+                )
+              : fs.rename(from, to),
+        });
+        const failRes = yield* cmdInit(interrupted).pipe(
+          Effect.provide(failLayerFs),
+          Effect.result,
+        );
+        expect(failRes._tag).toBe("Failure");
+        expect(yield* fs.exists(pathService.join(interrupted, EVENTS_FILE))).toBe(
+          false,
+        );
+      }),
+    ));
+
+  it("serializes concurrent fresh page init, keeps deleted claimed pages unminted on Stop, and reports exact dropped-packages findings", () =>
+    inOwnHome((temp) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const fileLock = yield* FileLock;
+
+        // 1. Concurrent fresh `cmdInit` serializes creation on the directory lock.
+        const racePage = pathService.join(temp, "race-page");
+        yield* fs.makeDirectory(racePage);
+        const canonRace = yield* canonicalPath(racePage);
+        const firstInLock = yield* Deferred.make<void>();
+        const secondWaiting = yield* Deferred.make<void>();
+        const releaseFirst = yield* Deferred.make<void>();
+        let lockCalls = 0;
+        let freshWrites = 0;
+
+        const tracedLock = Layer.succeed(FileLock, {
+          ...fileLock,
+          withLock: (filePath, use, options) => {
+            if (filePath !== canonRace || !options?.directory) {
+              return fileLock.withLock(filePath, use, options);
+            }
+            const callNum = ++lockCalls;
+            const checkFresh = () =>
+              fs.exists(pathService.join(canonRace, EVENTS_FILE)).pipe(
+                Effect.orDie,
+                Effect.map((exists) => {
+                  if (!exists) freshWrites += 1;
+                }),
+              );
+            if (callNum === 1) {
+              return fileLock.withLock(
+                filePath,
+                (lock) =>
+                  Effect.gen(function* () {
+                    yield* Deferred.succeed(firstInLock, undefined);
+                    yield* Deferred.await(releaseFirst);
+                    yield* checkFresh();
+                    return yield* use(lock);
+                  }),
+                options,
+              );
+            }
+            return Effect.gen(function* () {
+              yield* Deferred.succeed(secondWaiting, undefined);
+              return yield* fileLock.withLock(
+                filePath,
+                (lock) =>
+                  Effect.gen(function* () {
+                    yield* checkFresh();
+                    return yield* use(lock);
+                  }),
+                options,
+              );
+            });
+          },
+        });
+
+        const f1 = yield* Effect.forkChild(
+          cmdInit(racePage).pipe(Effect.provide(tracedLock)),
+        );
+        yield* Deferred.await(firstInLock);
+        const f2 = yield* Effect.forkChild(
+          cmdInit(racePage).pipe(Effect.provide(tracedLock)),
+        );
+        yield* Deferred.await(secondWaiting);
+        expect(yield* fs.exists(pathService.join(canonRace, EVENTS_FILE))).toBe(false);
+        yield* Deferred.succeed(releaseFirst, undefined);
+        yield* Fiber.join(f1);
+        yield* Fiber.join(f2);
+        expect(freshWrites).toBe(1);
+        expect(yield* fs.exists(pathService.join(canonRace, EVENTS_FILE))).toBe(true);
+
+        // 2. Stop hook does not mint events.jsonl in a deleted claimed page's recreated folder.
+        const deletedPage = pathService.join(temp, "deleted");
+        yield* cmdInit(deletedPage);
+        const canonDeleted = yield* canonicalPath(deletedPage);
+        const claims = yield* Claims;
+        yield* claims.publish(
+          canonDeleted,
+          yield* claims.prepare(
+            { name: "claude-code", session: "stale-session", agent: "Claude" },
+            canonDeleted,
+            temp,
+          ),
+        );
+        yield* fs.remove(canonDeleted, { recursive: true });
+        yield* fs.makeDirectory(canonDeleted);
+        const hooks = yield* Hooks;
+        yield* hooks.dispatchHook("claude-code", {
+          hook_event_name: "Stop",
+          session_id: "stale-session",
+        });
+        expect(yield* fs.readDirectory(canonDeleted)).toEqual([]);
+
+        // 3. Re-init reports `dropped-packages` (simple, lock-contended, and when server restart fails).
+        const collectNotes = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
+          Effect.gen(function* () {
+            const ref = yield* Ref.make<{
+              readonly notes: ReadonlyArray<StructuredFinding>;
+            }>({
+              notes: [],
+            });
+            const value = yield* eff.pipe(
+              Effect.provideService(AdviceCollector, Option.some(ref)),
+            );
+            return { value, notes: (yield* Ref.get(ref)).notes };
+          });
+
+        const dropPage = pathService.join(temp, "drop-page");
+        const initWithNotes = (selected: ReadonlyArray<string>) =>
+          collectNotes(cmdInit(dropPage, { selected }));
+
+        expect(
+          (yield* initWithNotes(["reading", "diagram"])).notes.filter(
+            (n) => n.code === "dropped-packages",
+          ),
+        ).toEqual([]);
+        const drop1 = (yield* initWithNotes(["diagram"])).notes.filter(
+          (n) => n.code === "dropped-packages",
+        );
+        expect(drop1.map((n) => n.values["packages"])).toEqual([["reading"]]);
+        expect(
+          (yield* initWithNotes(["diagram"])).notes.filter(
+            (n) => n.code === "dropped-packages",
+          ),
+        ).toEqual([]);
+
+        // While re-init waits on the page lock, another writer replaces `layer.json` with `["diagram", "diff"]`.
+        yield* cmdInit(dropPage, { selected: ["reading", "diagram"] });
+        const canonDrop = yield* canonicalPath(dropPage);
+        const contended = yield* Deferred.make<void>();
+        const contendedLayer = Layer.succeed(FileLock, {
+          ...fileLock,
+          withLock: (filePath, use, options) =>
+            filePath === canonDrop && options?.directory
+              ? Deferred.succeed(contended, undefined).pipe(
+                  Effect.andThen(fileLock.withLock(filePath, use, options)),
+                )
+              : fileLock.withLock(filePath, use, options),
+        });
+        const holdScope = yield* Scope.make();
+        yield* fileLock
+          .acquire(canonDrop, { directory: true })
+          .pipe(Scope.provide(holdScope));
+        const racing = yield* Effect.forkChild(
+          collectNotes(cmdInit(dropPage, { selected: ["diagram"] })).pipe(
+            Effect.provide(contendedLayer),
+          ),
+        );
+        yield* Deferred.await(contended);
+        yield* writeLayerRecord(canonDrop, { packages: ["diagram", "diff"] });
+        yield* Scope.close(holdScope, Exit.void);
+        const raced = yield* Fiber.join(racing);
+        expect(raced.value.packages).toEqual(["diagram"]);
+        expect(
+          raced.notes
+            .filter((n) => n.code === "dropped-packages")
+            .map((n) => n.values["packages"]),
+        ).toEqual([["diff"]]);
+
+        // Re-init whose server fails to restart still names what its written selection dropped.
+        const restartPage = pathService.join(temp, "restart-drop");
+        yield* cmdInit(restartPage, { selected: ["reading", "diagram"] });
+        yield* fs.writeFileString(
+          pathService.join(restartPage, "index.html"),
+          BASIC_HTML,
+        );
+        const canonRestart = yield* canonicalPath(restartPage);
+        const pageServices = yield* PageServices;
+        yield* pageServices.writeService(canonRestart, {
+          host: "127.0.0.1",
+          bind: "127.0.0.1",
+          port: 49152,
+          enabled: true,
+          lifetime: "persistent",
+          runtime: { path: yield* pluginRoot(), protocol: KERNEL_PROTOCOL },
+          serverId: "dead-previous",
+        });
+        const failingSpawner = Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make(() =>
+            Effect.fail(
+              PlatformError.systemError({
+                _tag: "Unknown",
+                module: "ChildProcess",
+                method: "spawn",
+                pathOrDescriptor: "leaf",
+                description: "bind failed",
+              }),
+            ),
+          ),
+        );
+        const restartResult = yield* collectNotes(
+          cmdInit(restartPage, { selected: ["diagram"] }),
+        ).pipe(Effect.provide(failingSpawner));
+        expect(yield* readLayerPackagesRaw(canonRestart)).toEqual(["diagram"]);
+        const reviveNotes = restartResult.notes.filter(
+          (n) => n.code === "revive-refused",
+        );
+        expect(reviveNotes).toHaveLength(1);
+        expect(String(reviveNotes[0]!.values["error"])).toContain("bind failed");
+        expect(
+          restartResult.notes
+            .filter((n) => n.code === "dropped-packages")
+            .map((n) => n.values["packages"]),
+        ).toEqual([["reading"]]);
+      }),
+    ));
+
+  it("delivers config.toml instructions as user_instructions on cmdInit & handoffPage only when set and refuses invalid configs before creating a page", () =>
+    inOwnHome((temp) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const configPath = pathService.join(temp, "config", "leaf", "config.toml");
+        const page = pathService.join(temp, "cfg-page");
+
+        expect("user_instructions" in (yield* cmdInit(page))).toBe(false);
+        expect("user_instructions" in (yield* handoffPage(page))).toBe(false);
+
+        yield* fs.makeDirectory(pathService.dirname(configPath), { recursive: true });
+        yield* fs.writeFileString(configPath, "instructions = '''  \n  '''\n");
+        expect("user_instructions" in (yield* cmdInit(page))).toBe(false);
+        expect("user_instructions" in (yield* handoffPage(page))).toBe(false);
+
+        yield* fs.writeFileString(
+          configPath,
+          "instructions = '''\n  Load the leaf-preferences skill.\nPrefer ui.\n'''\n" +
+            'instruction = "typo"\n' +
+            'future_list = ["a"]\n' +
+            "\n[future]\nx = 1\n",
+        );
+        const expected = "Load the leaf-preferences skill.\nPrefer ui.";
+        expect((yield* cmdInit(page)).user_instructions).toBe(expected);
+        expect((yield* handoffPage(page)).user_instructions).toBe(expected);
+
+        const uncreated = pathService.join(temp, "never-made");
+        for (const [invalid, pattern] of [
+          [
+            "instructions = 123\n",
+            /config\.toml: instructions takes a string, not 123/,
+          ],
+          ["instructions = [\n", /config\.toml:/],
+        ] as const) {
+          yield* fs.writeFileString(configPath, invalid);
+          const err = yield* cmdInit(uncreated).pipe(Effect.flip);
+          expect(err.message).toMatch(pattern);
+          expect(yield* fs.exists(uncreated)).toBe(false);
+        }
       }),
     ));
 });

@@ -8,6 +8,7 @@ import {
   starterWidgetModule,
   starterWidgetStyles,
 } from "../pages/packages";
+import { homeDir } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL } from "../source/registry";
 import { launcher, pluginRoot } from "../storage/files";
 import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
@@ -87,10 +88,23 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
         }>;
       };
       const byName0 = new Map(listed0.packages.map((p) => [p.name, p]));
+      assert.isTrue(byName0.has("reading"));
       assert.strictEqual(byName0.get("default")?.always, true);
       assert.strictEqual(byName0.get("default")?.installed, false);
       assert.include(byName0.get("default")!.entries, "lf-options");
       assert.include(byName0.get("default")!.contracts, "text-document");
+      assert.deepStrictEqual(
+        listed0.packages
+          .filter((p) => p.name !== "default" && p.always)
+          .map((p) => p.name),
+        [],
+      );
+      assert.deepStrictEqual(
+        listed0.packages
+          .filter((p) => !p.always && p.description.length === 0)
+          .map((p) => p.name),
+        [],
+      );
       assert.isTrue(byName0.has("inbox"));
 
       // 2. `package init` creates starter files and deduplicates `--widget`.
@@ -208,7 +222,7 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
       assert.strictEqual(echoed.stdin, "piped-body");
       assert.strictEqual(echoed.leaf_bin, yield* launcher());
 
-      // 5. `package run` routes refusals to stderr (`printsItself`).
+      // 5. `package run` routes refusals (missing script & unknown package) to stderr (`printsItself`).
       const missingScript = yield* runMainCli(
         ["package", "run", "team-kit", "nope.py"],
         { env },
@@ -218,6 +232,16 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
       assert.include(
         JSON.parse(missingScript.stderr.trim()).error,
         "no script 'nope.py'",
+      );
+
+      const unknownPkg = yield* runMainCli(["package", "run", "team-kits", "echo.py"], {
+        env,
+      });
+      assert.strictEqual(unknownPkg.exitCode, 1);
+      assert.strictEqual(unknownPkg.stdout, "");
+      assert.include(
+        JSON.parse(unknownPkg.stderr.trim()).error,
+        "unknown package 'team-kits'",
       );
 
       // 6. `package run` propagates non-zero script exit codes cleanly.
@@ -232,6 +256,44 @@ describe("commands/package (CLI end-to-end, resultCommand help, passthrough, sta
       });
       assert.strictEqual(failRun.exitCode, 7);
       assert.strictEqual(failRun.stdout.trim(), "out-before-exit");
+
+      // 6b. Installed snapshot runs standalone after source deletion, and `bin/leaf` finds
+      //     uv in ~/.local/bin and bun in ~/.bun/bin when PATH omits both.
+      yield* fs.remove(kit, { recursive: true });
+      const uvBin =
+        Bun.which("uv") ??
+        Bun.which("uv", { PATH: pathService.join(homeDir(), ".local", "bin") });
+      assert.isNotNull(uvBin);
+      const uvCache = (yield* runProcess(uvBin!, ["cache", "dir"])).stdout.trim();
+      const fakeHome = pathService.join(tmp, "tool-home");
+      for (const [rel, target] of [
+        [".local/bin/uv", uvBin!],
+        [".bun/bin/bun", process.execPath],
+      ] as const) {
+        const link = pathService.join(fakeHome, rel);
+        yield* fs.makeDirectory(pathService.dirname(link), { recursive: true });
+        yield* fs.symlink(target, link);
+      }
+      const outsidePathRun = yield* runProcess(
+        yield* launcher(),
+        ["package", "run", "team-kit", "echo.py", "--label", "x y"],
+        {
+          env: {
+            ...env,
+            UV: undefined,
+            HOME: fakeHome,
+            PATH: "/usr/bin:/bin",
+            UV_CACHE_DIR: uvCache,
+          },
+          stdin: "one\ntwo\n",
+        },
+      );
+      assert.strictEqual(outsidePathRun.exitCode, 0, outsidePathRun.stderr);
+      assert.deepStrictEqual(JSON.parse(outsidePathRun.stdout.trim()), {
+        argv: ["--label", "x y"],
+        stdin: "one\ntwo\n",
+        leaf_bin: yield* launcher(),
+      });
 
       // 7. Without `uv`, a TypeScript script runs, and a Python one says how to get it.
       const bin = pathService.join(tmp, "bin");

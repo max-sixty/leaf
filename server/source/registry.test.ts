@@ -1298,5 +1298,73 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
       }
     });
+
+    it("stamps every DECLARED_WORDS attribute enum on real composed widgets and validates widget instructions", () => {
+      const composed = expectOk(
+        composeRegistry({
+          layerDeclarations: BASE_LAYER_DECLARATIONS,
+          packageNames: ["default"],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "registry.json",
+        }),
+      );
+      const declaredWords = [["tone", "$tones"]] as const;
+      const checked = new Set<string>();
+      for (const [attr, fact] of declaredWords) {
+        const expectedNames = (composed.registry[fact] as RegistryObject)["names"];
+        for (const [name, entry] of Object.entries(composed.registry)) {
+          if (!name.startsWith("lf-") || typeof entry !== "object" || entry === null) {
+            continue;
+          }
+          const props = (
+            (entry as RegistryObject)["attributes"] as RegistryObject | undefined
+          )?.["properties"] as RegistryObject | undefined;
+          if (props === undefined || !(attr in props)) continue;
+          assert.deepStrictEqual(
+            (props[attr] as RegistryObject)["enum"],
+            expectedNames,
+            `${name}.${attr}`,
+          );
+          checked.add(attr);
+        }
+      }
+      assert.deepStrictEqual(checked, new Set(declaredWords.map(([attr]) => attr)));
+
+      const baseDecl = {
+        description: "Instruction test.",
+        attributes: { properties: {} },
+        content: "empty",
+      };
+      for (const [key, value] of [
+        ["instructions", ""],
+        ["instructions", " \n\t"],
+        ["instructions", { author: "Use this." }],
+        ["x-guidance", { author: "Use this." }],
+      ] as const) {
+        const res = composeRegistry({
+          layerDeclarations: BASE_LAYER_DECLARATIONS,
+          pageDeclarations: { "lf-instruction-test": { ...baseDecl, [key]: value } },
+          packageNames: ["default"],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "registry.json",
+        });
+        assert.isTrue(Result.isFailure(res), `${key}=${JSON.stringify(value)}`);
+        if (Result.isFailure(res)) {
+          assert.strictEqual(res.failure[0]?.code, "invalid-declaration");
+          assert.strictEqual(res.failure[0]?.at, "<lf-instruction-test>");
+        }
+      }
+      expectOk(
+        composeRegistry({
+          layerDeclarations: BASE_LAYER_DECLARATIONS,
+          pageDeclarations: {
+            "lf-instruction-test": { ...baseDecl, instructions: "Use this." },
+          },
+          packageNames: ["default"],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "registry.json",
+        }),
+      );
+    });
   });
 });

@@ -1,8 +1,11 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Path } from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import { FileLock } from "../platform/file-lock";
 import { type SourceFinding } from "../platform/refusals";
-import { EVENTS_FILE } from "../storage/files";
+import { activateSource } from "../records/activation";
+import { EVENTS_FILE, pluginRoot } from "../storage/files";
+import { RevisionCache } from "./revisions";
 import {
   cmdReference,
   composedInstructions,
@@ -781,6 +784,218 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
       assert.isUndefined(fallback.commit);
       assert.strictEqual(fallback.dirty, false);
       assert.isString(fallback.installed);
+
+      // Real `git archive HEAD server/source` substitutes archived.txt matching checkout.
+      const repoRoot = yield* pluginRoot();
+      const archived = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-git-archive-",
+      });
+      const archive = Bun.spawnSync([
+        "git",
+        "-C",
+        repoRoot,
+        "archive",
+        "HEAD",
+        "server/source",
+      ]);
+      assert.isTrue(archive.success, archive.stderr.toString());
+      const extracted = Bun.spawnSync(["tar", "-x", "-C", archived], {
+        stdin: archive.stdout,
+      });
+      assert.isTrue(extracted.success, extracted.stderr.toString());
+      const checkout = yield* payloadProvenance({ root: repoRoot });
+      assert.deepStrictEqual(yield* payloadProvenance({ root: archived }), {
+        ...checkout,
+        dirty: false,
+      });
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "payloadProvenance ignores enclosing repos, leaves git index & fsmonitor alone, reads Codex & Claude cache installs",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const tmp = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-prov-git-" }),
+        );
+        const git = (repo: string, ...args: ReadonlyArray<string>) => {
+          const ran = Bun.spawnSync(["git", "-C", repo, ...args]);
+          assert.isTrue(ran.success, ran.stderr.toString());
+          return ran.stdout.toString().trim();
+        };
+        const commitFile = Effect.fnUntraced(function* (
+          repo: string,
+          rel: string,
+          body: string,
+        ) {
+          yield* fs.writeFileString(pathService.join(repo, rel), body);
+          git(repo, "add", rel);
+          git(
+            repo,
+            "-c",
+            "user.name=Leaf Test",
+            "-c",
+            "user.email=leaf@example.test",
+            "commit",
+            "-qm",
+            rel,
+          );
+        });
+
+        // 1. An enclosing repo is not the payload.
+        const outer = pathService.join(tmp, "outer");
+        const plugin = pathService.join(outer, "installed", "leaf");
+        yield* fs.makeDirectory(pathService.join(plugin, "server", "source"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(plugin, "server", "source", "layer.ts"),
+          "// installed\n",
+        );
+        git(outer, "init", "-q");
+        yield* commitFile(outer, "tracked", "outer\n");
+        const nonGit = yield* payloadProvenance({ root: plugin });
+        assert.isUndefined(nonGit.commit);
+        assert.strictEqual(nonGit.dirty, false);
+        assert.isString(nonGit.installed);
+
+        // 2. Own git repo: reads clean/dirty without touching .git/index or invoking core.fsmonitor.
+        const repo = pathService.join(tmp, "repo");
+        yield* fs.makeDirectory(repo);
+        git(repo, "init", "-q");
+        yield* commitFile(repo, "payload", "first\n");
+        const indexPath = pathService.join(repo, ".git", "index");
+        const indexBefore = (yield* fs.stat(indexPath)).mtime;
+        const monitor = pathService.join(tmp, "fsmonitor");
+        yield* fs.writeFileString(
+          monitor,
+          '#!/bin/sh\n: > "$0.invoked"\nprintf "token\\0"\n',
+        );
+        yield* fs.chmod(monitor, 0o755);
+        git(repo, "config", "core.fsmonitor", monitor);
+
+        const head = git(repo, "rev-parse", "--short=12", "HEAD");
+        const committed = git(repo, "show", "--no-patch", "--format=%cI", "HEAD");
+        const clean = { path: repo, commit: head, committed, dirty: false };
+        assert.deepStrictEqual(
+          yield* payloadProvenance({ includePath: true, root: repo }),
+          clean,
+        );
+
+        yield* fs.writeFileString(pathService.join(repo, "payload"), "changed\n");
+        assert.deepStrictEqual(
+          yield* payloadProvenance({ includePath: true, root: repo }),
+          { ...clean, dirty: true },
+        );
+        assert.deepStrictEqual((yield* fs.stat(indexPath)).mtime, indexBefore);
+        assert.isFalse(yield* fs.exists(`${monitor}.invoked`));
+
+        // 3. Codex marketplace clone reads clean despite stripped/added files.
+        const codex = pathService.join(
+          tmp,
+          ".codex",
+          "plugins",
+          "cache",
+          "leaf",
+          "leaf",
+          "local",
+        );
+        yield* fs.makeDirectory(pathService.dirname(codex), { recursive: true });
+        yield* fs.rename(repo, codex);
+        yield* fs.remove(pathService.join(codex, "payload"));
+        yield* fs.writeFileString(
+          pathService.join(codex, ".codex-marketplace-install.json"),
+          "{}\n",
+        );
+        assert.deepStrictEqual(
+          yield* payloadProvenance({ includePath: true, root: codex }),
+          { ...clean, path: codex },
+        );
+
+        // 4. Claude Code versioned cache reads commit from own folder, ignoring newer siblings.
+        const commit = "4cb17dc60870";
+        const claudeCache = pathService.join(
+          tmp,
+          ".claude",
+          "plugins",
+          "cache",
+          "leaf",
+          "leaf",
+          commit,
+        );
+        yield* fs.makeDirectory(pathService.join(claudeCache, "server", "source"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(claudeCache, "server", "source", "layer.ts"),
+          "// cached\n",
+        );
+        yield* fs.makeDirectory(
+          pathService.join(pathService.dirname(claudeCache), "ffffffffffff"),
+        );
+        const cachedProv = yield* payloadProvenance({
+          includePath: true,
+          root: claudeCache,
+        });
+        assert.strictEqual(cachedProv.path, claudeCache);
+        assert.strictEqual(cachedProv.commit, commit);
+        assert.strictEqual(cachedProv.dirty, false);
+        assert.isString(cachedProv.installed);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "cmdReference returns empty $instructions on bare pages and reads candidate page/registry.json edits newer than active revision",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ref-live-" });
+
+        // Bare page (`packages: []`) has empty $instructions.
+        const bare = pathService.join(tmp, "bare");
+        yield* makeMinimalPage(bare, []);
+        assert.deepStrictEqual((yield* cmdReference(bare)).$instructions, {});
+
+        // Page selecting instructed package + active revision + newer candidate page/registry.json.
+        const pkg = pathService.join(tmp, "instructed");
+        yield* fs.makeDirectory(pkg);
+        yield* writeJson(fs, pathService.join(pkg, "registry.json"), {
+          "lf-instruction-owner": {
+            description: "Owner.",
+            attributes: { properties: {} },
+            content: "empty",
+            instructions: "Original contract.",
+          },
+        });
+        const page = pathService.join(tmp, "page");
+        yield* makeMinimalPage(page, ["../instructed"]);
+        const originalHtml =
+          '<!doctype html><html lang="en"><head><title>Instructions</title></head><body><main><p id="intro">Minimal.</p></main></body></html>';
+        const indexPath = pathService.join(page, "index.html");
+        yield* fs.writeFileString(indexPath, originalHtml);
+        const act = yield* activateSource(page).pipe(
+          Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)),
+        );
+        assert.isNull(act.error);
+
+        yield* fs.makeDirectory(pathService.join(page, "page"), { recursive: true });
+        yield* writeJson(fs, pathService.join(page, "page", "registry.json"), {
+          "lf-instruction-owner": {
+            description: "Owner.",
+            attributes: { properties: {} },
+            content: "empty",
+            instructions: "Use the new candidate contract.",
+          },
+        });
+        const ref = yield* cmdReference(page);
+        assert.strictEqual(
+          (ref["lf-instruction-owner"] as RegistryObject)["instructions"],
+          "Use the new candidate contract.",
+        );
+        assert.strictEqual(yield* fs.readFileString(indexPath), originalHtml);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

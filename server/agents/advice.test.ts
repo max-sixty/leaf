@@ -288,6 +288,30 @@ describe("agents/advice", () => {
             ["another-leaf-serving"],
           );
           assert.include(findings![0]!.text, `leaf server start ${page}`);
+          assert.include(findings![0]!.text, "0123456789ab");
+
+          // Same commit at a different checkout path also notes `another-leaf-serving`.
+          yield* SERVICE.write(file, {
+            ...service,
+            runtime: {
+              ...service.runtime,
+              path: pathService.join(page, "..", "another-checkout"),
+            },
+          });
+          const elsewhere = yield* run("page", "check", page);
+          assert.deepStrictEqual(
+            elsewhere.findings!.map(({ code }) => code),
+            ["another-leaf-serving"],
+          );
+          assert.include(elsewhere.findings![0]!.text, "another-checkout");
+
+          // A stopped server (`serverId: ""`) draws no note even with another commit.
+          yield* SERVICE.write(file, {
+            ...service,
+            serverId: "",
+            runtime: { ...service.runtime, commit: "0123456789ab" },
+          });
+          assert.deepStrictEqual(heard(yield* run("page", "check", page)), []);
         }),
       ),
     300_000,

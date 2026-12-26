@@ -45,7 +45,7 @@
    faces are therefore stated page-side (the margin entries in controls.css; .lf-key-badge,
    .lf-ui, .lf-btn and the aim floor in shadow.css, which also reaches
    widget trees). What stays here is paint the runtime lays over the page, which has to
-   beat page and widget alike, and the `box-sizing` reset. test_interact_layer.py holds
+   beat page and widget alike, and the `box-sizing` reset. server/source/runtime-styles.test.ts holds
    that no selector is dressed for one property both here and page-side. */
 .lf-ui {
   box-sizing: border-box;

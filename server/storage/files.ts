@@ -103,12 +103,8 @@ export const recordSince = (name: string): number | undefined => {
   return match === null ? undefined : Number.parseInt(match[2]!, 10);
 };
 
-/**
- * Filenames in a page directory owned solely by Leaf (`schema.PAGE_WRITTEN`).
- * A symbolic link under any of these names (including shaped `@<since>` forms)
- * is refused so Leaf never writes outside the page directory.
- */
-const PAGE_WRITTEN: ReadonlySet<string> = new Set([
+/** Page-directory files owned solely by Leaf (`src/leaf/page-storage.md`). */
+export const PAGE_STATE_FILES = [
   "layer.json",
   EVENTS_FILE,
   OBSERVATIONS_FILE,
@@ -121,11 +117,26 @@ const PAGE_WRITTEN: ReadonlySet<string> = new Set([
   "service.json",
   "server.lock",
   "preview.json",
+] as const;
+
+/** Page-directory folders owned by a page (`src/leaf/page-storage.md`). */
+export const PAGE_OWNED_DIRS = [
+  "page",
   "revisions",
   "media",
   "data",
   "package-copies",
   OBSERVATIONS_ARCHIVE_DIR,
+] as const;
+
+/**
+ * Filenames in a page directory owned solely by Leaf (`schema.PAGE_WRITTEN`).
+ * A symbolic link under any of these names (including shaped `@<since>` forms)
+ * is refused so Leaf never writes outside the page directory.
+ */
+const PAGE_WRITTEN: ReadonlySet<string> = new Set([
+  ...PAGE_STATE_FILES,
+  ...PAGE_OWNED_DIRS.filter((name) => name !== "page"),
 ]);
 
 /** Path to this Leaf install's `bin/leaf` launcher. */
@@ -229,10 +240,29 @@ export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const staged = yield* Effect.forEach(
+  const resolvedWrites = yield* Effect.forEach(
     writes,
-    Effect.fnUntraced(function* ({ data, mode, path }) {
-      const target = yield* canonicalPath(path);
+    Effect.fnUntraced(function* (write) {
+      const target = yield* canonicalPath(write.path);
+      return { ...write, target };
+    }),
+  );
+  const seenTargets = new Set<string>();
+  for (const { target } of resolvedWrites) {
+    if (seenTargets.has(target)) {
+      return yield* PlatformError.systemError({
+        _tag: "AlreadyExists",
+        module: "FileSystem",
+        method: "atomicReplaceFiles",
+        pathOrDescriptor: target,
+        description: "two staged files resolve to the same target",
+      });
+    }
+    seenTargets.add(target);
+  }
+  const staged = yield* Effect.forEach(
+    resolvedWrites,
+    Effect.fnUntraced(function* ({ data, mode, target }) {
       const tmp = yield* fs.makeTempFileScoped({
         directory: pathService.dirname(target),
         prefix: ".leaf-",

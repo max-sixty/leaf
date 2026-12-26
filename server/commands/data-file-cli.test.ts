@@ -17,6 +17,7 @@ import {
   FILE_BINDINGS_FILE,
   KERNEL_PROTOCOL,
   canonicalPath,
+  pluginRoot,
 } from "../storage/files";
 import { runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
 
@@ -624,5 +625,80 @@ describe("commands/data and commands/file CLI", () => {
         );
         assert.deepStrictEqual(cleared, { source: "runbook", cleared: false });
       }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "refuses data values a widget cannot show (duplicate record keys and unparsable browser URIs)",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-data-widget-" });
+        const env = { XDG_STATE_HOME: pathService.join(dir, "state") };
+        const traceFixture = JSON.parse(
+          yield* fs.readFileString(
+            pathService.join(
+              yield* pluginRoot(),
+              "examples",
+              "developer",
+              "playwright-trace-gallery.data.json",
+            ),
+          ),
+        ) as Record<string, Record<string, unknown>>;
+        const traceValid = traceFixture["release-journey"]!;
+
+        for (const testCase of [
+          {
+            name: "repeated-record-key",
+            pkg: "file-tree",
+            widget: '<lf-file-tree id="tree" source="value"></lf-file-tree>',
+            valid: { files: [{ path: "src/app.py" }, { path: "src/lib.py" }] },
+            invalid: {
+              files: [
+                { path: "src/app.py" },
+                { path: "src/lib.py" },
+                { path: "src/app.py" },
+              ],
+            },
+            refusal: "record keys must be unique",
+          },
+          {
+            name: "invalid-uri",
+            pkg: "playwright",
+            widget: '<lf-trace id="trace" source="value"></lf-trace>',
+            valid: traceValid,
+            invalid: { ...traceValid, viewerUrl: "http://a.test:99999/" },
+            refusal: '"http://a.test:99999/" does not match format "uri"',
+          },
+        ] as const) {
+          const page = pathService.join(dir, testCase.name);
+          const init = yield* runMainCli(
+            ["page", "init", "--package", testCase.pkg, page],
+            { env },
+          );
+          assert.strictEqual(init.exitCode, 0, init.stdout + init.stderr);
+          yield* fs.writeFileString(
+            pathService.join(page, "index.html"),
+            `<!doctype html><html lang="en"><head><title>Values</title></head><body><main>${testCase.widget}</main></body></html>`,
+          );
+          const accepted = yield* runMainCliWithStdin(
+            ["data", "set", page, "value"],
+            JSON.stringify(testCase.valid),
+            { env },
+          );
+          assert.strictEqual(
+            accepted.exitCode,
+            0,
+            `${testCase.name}: ${accepted.stdout}${accepted.stderr}`,
+          );
+          const refused = yield* runMainCliWithStdin(
+            ["data", "set", page, "value"],
+            JSON.stringify(testCase.invalid),
+            { env },
+          );
+          assert.strictEqual(refused.exitCode, 1, testCase.name);
+          assert.include(JSON.parse(refused.stdout).error, testCase.refusal);
+        }
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

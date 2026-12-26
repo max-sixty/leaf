@@ -1029,32 +1029,36 @@ export const restyleChromeCss = (
     );
   }
 
-  const restyled = (nodes: ReadonlyArray<CssRuleNode>): string => {
+  const restyled = (input: ReadonlyArray<ComponentValue>): string => {
     const parts: Array<string> = [];
-    for (const node of nodes) {
-      if (
-        node.type === "error" ||
-        (node.type === "qualified-rule" && node.prelude.some(isSemicolon))
-      ) {
-        continue;
-      }
-      if (node.type === "qualified-rule") {
-        parts.push(
-          `@scope (.lf-chrome) { :scope:not(#\\#):not(#\\#) { ${serializeRule(node)} } }`,
-        );
-      } else if (
-        node.content !== undefined &&
-        CHROME_RESTYLE_GROUPS.has(node.lowerName)
-      ) {
-        const inner = restyled(parseRuleList(node.content));
-        const prelude = serializeComponentValues(node.prelude, node.nameEndOffset);
-        parts.push(`@${node.name}${prelude}{${inner}}`);
-      } else {
-        parts.push(serializeRule(node));
-      }
-    }
+    parseRuleList(
+      input,
+      (ws) => void parts.push(ws),
+      (node) => {
+        if (
+          node.type === "error" ||
+          (node.type === "qualified-rule" && node.prelude.some(isSemicolon))
+        ) {
+          return;
+        }
+        if (node.type === "qualified-rule") {
+          parts.push(
+            `@scope (.lf-chrome) { :scope:not(#\\#):not(#\\#) { ${serializeRule(node)} } }`,
+          );
+        } else if (
+          node.content !== undefined &&
+          CHROME_RESTYLE_GROUPS.has(node.lowerName)
+        ) {
+          const inner = restyled(node.content);
+          const prelude = serializeComponentValues(node.prelude, node.nameEndOffset);
+          parts.push(`@${node.name}${prelude}{${inner}}`);
+        } else {
+          parts.push(serializeRule(node));
+        }
+      },
+    );
     return parts.join("");
   };
 
-  return Result.succeed(restyled(parseRuleList(cvs)));
+  return Result.succeed(restyled(cvs));
 };

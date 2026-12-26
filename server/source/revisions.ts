@@ -1102,6 +1102,7 @@ const composeVocabulary = Effect.fn("revisions.composeVocabulary")(function* (
     pageRegistryPath: "page/registry.json",
     pageWidgets: JSON.parse(key.widgets) as ReadonlyArray<string>,
     layerPath: LAYER_FILE,
+    validateLayer: false,
   });
 });
 

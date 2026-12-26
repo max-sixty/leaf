@@ -14,6 +14,7 @@ export const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
 const spawnMainCli = (
   args: ReadonlyArray<string>,
   options: {
+    readonly cwd?: string | undefined;
     readonly env?: Record<string, string | undefined> | undefined;
     readonly stdin: "ignore" | { readonly stream: Stream.Stream<Uint8Array, never> };
   },
@@ -23,6 +24,7 @@ const spawnMainCli = (
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const handle = yield* spawner.spawn(
       ChildProcess.make(process.execPath, ["--no-install", mainTs, ...args], {
+        ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
         ...(options.env !== undefined ? { env: options.env, extendEnv: true } : {}),
         stdin: options.stdin,
         stdout: "pipe",
@@ -43,15 +45,22 @@ const spawnMainCli = (
 
 export const runMainCli = (
   args: ReadonlyArray<string>,
-  options?: { readonly env?: Record<string, string | undefined> },
-) => spawnMainCli(args, { env: options?.env, stdin: "ignore" });
+  options?: {
+    readonly cwd?: string | undefined;
+    readonly env?: Record<string, string | undefined>;
+  },
+) => spawnMainCli(args, { cwd: options?.cwd, env: options?.env, stdin: "ignore" });
 
 export const runMainCliWithStdin = (
   args: ReadonlyArray<string>,
   stdin: string | Uint8Array,
-  options?: { readonly env?: Record<string, string | undefined> },
+  options?: {
+    readonly cwd?: string | undefined;
+    readonly env?: Record<string, string | undefined>;
+  },
 ) =>
   spawnMainCli(args, {
+    cwd: options?.cwd,
     env: { [STDIN_PIPED_ENV]: "1", ...options?.env },
     stdin: {
       stream: Stream.make(

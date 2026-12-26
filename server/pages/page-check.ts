@@ -69,8 +69,14 @@ import {
   type RegistryObject,
 } from "../source/registry";
 import { parseSourceDocument, type SourceDocument } from "../source/html";
-import { readLayerPackages, readLayerRecord, readPageCandidate } from "../source/layer";
 import {
+  orLayerUnavailable,
+  readLayerPackages,
+  readLayerRecord,
+  readPageCandidate,
+} from "../source/layer";
+import {
+  checkLayer,
   checkPackageLayer,
   composeLayerFiles,
   readPackageBytes,
@@ -425,7 +431,12 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
           const pkgCheck = yield* readLayerPackages(
             layerRec.success,
             canonicalDir,
-          ).pipe(Effect.result);
+          ).pipe(
+            Effect.flatMap((packages) =>
+              checkLayer(packages, []).pipe(orLayerUnavailable),
+            ),
+            Effect.result,
+          );
           if (pkgCheck._tag === "Failure") {
             return {
               shortCircuit:

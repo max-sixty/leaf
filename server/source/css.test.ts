@@ -170,24 +170,49 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
       Result.succeed({ target: "./tokens.css", layer: "tokens" }),
     );
 
-    const restyled = restyleChromeCss(
-      '@media (prefers-color-scheme: dark) { [part~="panel"] { color: white; } }',
-      "chrome.css",
+    const scoped = (rule: string) =>
+      `@scope (.lf-chrome) { :scope:not(#\\#):not(#\\#) { ${rule} } }`;
+    assert.deepStrictEqual(restyleChromeCss("", "chrome.css"), Result.succeed(""));
+    const chromeInput = [
+      '[part~="panel"] { animation: turn 1s; }',
+      "@keyframes turn { to { rotate: 1turn; } }",
+      "@layer one { .a { color: blue; } }",
+      "@layer two, one;",
+      '@media screen { @font-face { font-family: X; src: local(Y); } [part~="card"] { display: none; } }',
+      '@media print { [part~="card"] { color: red }; }',
+      "@supports (display: grid) { color: red; }",
+      '@media screen { color: red; [part~="card"] { color: blue; } }',
+      'a { color: red; }; [part~="card"] { color: blue; }',
+      "",
+    ].join("\n");
+    assert.deepStrictEqual(
+      restyleChromeCss(chromeInput, "chrome.css"),
+      Result.succeed(
+        [
+          scoped('[part~="panel"] { animation: turn 1s; }'),
+          "@keyframes turn { to { rotate: 1turn; } }",
+          `@layer one { ${scoped(".a { color: blue; }")} }`,
+          "@layer two, one;",
+          `@media screen { @font-face { font-family: X; src: local(Y); } ${scoped('[part~="card"] { display: none; }')} }`,
+          `@media print { ${scoped('[part~="card"] { color: red }')}}`,
+          "@supports (display: grid) { }",
+          "@media screen {  }",
+          scoped("a { color: red; }"),
+          "",
+        ].join("\n"),
+      ),
     );
-    assert.isTrue(Result.isSuccess(restyled));
-    if (Result.isSuccess(restyled)) {
-      assert.include(restyled.success, "@scope (.lf-chrome)");
-      assert.include(restyled.success, "@media (prefers-color-scheme: dark)");
-      assert.include(restyled.success, '[part~="panel"]');
-    }
 
-    const withScope = restyleChromeCss(
-      "@scope (.x) { p { color: red; } }",
-      "chrome.css",
-    );
-    assert.isTrue(Result.isFailure(withScope));
-    if (Result.isFailure(withScope)) {
-      assert.include(withScope.failure, "@scope");
+    for (const badScope of [
+      "@scope (body) { #outside { color: red; } }",
+      "@media screen { @scope (body) { p { color: red; } } }",
+      '[part~="card"] { @scope (&) { :scope > p { color: red; } } }',
+    ]) {
+      const refused = restyleChromeCss(badScope, "chrome.css");
+      assert.isTrue(Result.isFailure(refused), badScope);
+      if (Result.isFailure(refused)) {
+        assert.match(refused.failure, /chrome\.css holds @scope/);
+      }
     }
   });
 });

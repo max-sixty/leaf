@@ -1982,6 +1982,7 @@ export const composeRegistry = (options: {
   readonly packageNames: ReadonlyArray<string>;
   readonly widgetPaths: Iterable<string>;
   readonly source: string;
+  readonly validateLayer?: boolean | undefined;
 }): Result.Result<PageRegistry, ReadonlyArray<RegistryFinding>> => {
   const pageDeclarations = options.pageDeclarations ?? {};
   if (Object.hasOwn(pageDeclarations, "$layer")) {
@@ -1998,9 +1999,22 @@ export const composeRegistry = (options: {
     "widgets",
   ]);
   completeDeclarations(merged);
-  const validated = validateRegistry(merged, options.source);
-  if (Result.isFailure(validated)) return Result.fail(validated.failure);
-  stampDerivedStates(merged, validated.success);
+  if (options.validateLayer === false) {
+    const rawTones = Predicate.isObject(merged["$tones"])
+      ? merged["$tones"]["names"]
+      : undefined;
+    const tones = Array.isArray(rawTones) ? rawTones.filter(Predicate.isString) : [];
+    const { declarations } = decodeWidgetSchemas(
+      elementDeclarations(merged),
+      options.source,
+    );
+    const stamped = stampAttributeConstraints(merged, declarations, tones);
+    stampDerivedStates(merged, stamped);
+  } else {
+    const validated = validateRegistry(merged, options.source);
+    if (Result.isFailure(validated)) return Result.fail(validated.failure);
+    stampDerivedStates(merged, validated.success);
+  }
 
   const ordered: RegistryObject = {};
   for (const key of layerKeys) ordered[key] = merged[key];

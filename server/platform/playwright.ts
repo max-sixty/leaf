@@ -56,6 +56,7 @@ export interface NamedBrowserExecutable {
 export interface BrowserLaunchOptions {
   readonly engine?: "chromium" | "firefox" | undefined;
   readonly launchOptions?: Playwright.LaunchOptions | undefined;
+  readonly playwright?: PlaywrightModule | undefined;
 }
 
 export interface LaunchedBrowser {
@@ -87,7 +88,7 @@ export const namedExecutable: Effect.Effect<NamedBrowserExecutable | undefined> 
     return undefined;
   });
 
-const discoveredExecutable: Effect.Effect<string | undefined> = Effect.gen(
+export const discoveredExecutable: Effect.Effect<string | undefined> = Effect.gen(
   function* () {
     const pathEnv = yield* readConfigString("PATH");
     if (pathEnv === undefined) return undefined;
@@ -294,7 +295,7 @@ export const launchBrowser = Effect.fn("playwright.launchBrowser")(function* (
 
   return yield* Effect.acquireRelease(
     Effect.gen(function* () {
-      const playwright = yield* loadPlaywright();
+      const playwright = options?.playwright ?? (yield* loadPlaywright());
       if (engine === "firefox") {
         const firefoxAttempt = yield* launchAttempt(playwright.firefox, {
           ...launchOptions,

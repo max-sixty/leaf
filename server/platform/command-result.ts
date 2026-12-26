@@ -160,12 +160,11 @@ interface AdviceCollectorState {
 }
 
 /** Advice findings collected during a `resultCommand` execution (`findings.note`). */
-const AdviceCollector = Context.Reference<Option.Option<Ref.Ref<AdviceCollectorState>>>(
-  "leaf/server/platform/AdviceCollector",
-  {
-    defaultValue: () => Option.none(),
-  },
-);
+export const AdviceCollector = Context.Reference<
+  Option.Option<Ref.Ref<AdviceCollectorState>>
+>("leaf/server/platform/AdviceCollector", {
+  defaultValue: () => Option.none(),
+});
 
 /**
  * Register an agent step-queue deliverer (`tellAgent`) for the enclosing

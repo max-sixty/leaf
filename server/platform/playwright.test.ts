@@ -1,11 +1,21 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Deferred, Effect, Fiber, Predicate } from "effect";
+import {
+  ConfigProvider,
+  Deferred,
+  Effect,
+  Fiber,
+  FileSystem,
+  Path,
+  Predicate,
+} from "effect";
 import {
   BROWSER_COMMANDS,
   BROWSER_EXECUTABLE_VAR,
   BROWSER_EXECUTABLE_VARS,
+  type PlaywrightModule,
   browserHint,
+  discoveredExecutable,
   launchBrowser,
   namedExecutable,
 } from "./playwright";
@@ -123,6 +133,137 @@ describe("platform/playwright", () => {
       );
       assert.include(error.message, error.hint);
     }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "asks PATH only after Chrome channel, and launches Firefox with update processing disabled before falling back to Chrome",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pw-order-" });
+        const binDir = pathService.join(tmp, "bin");
+        const chromiumPath = pathService.join(binDir, "chromium");
+        yield* fs.makeDirectory(binDir);
+        yield* fs.writeFileString(chromiumPath, "#!/bin/sh\nexec true\n");
+        yield* fs.chmod(chromiumPath, 0o755);
+
+        const stubBrowser = (kind: string) =>
+          ({
+            browserType: () => ({ name: () => kind }),
+            isConnected: () => false,
+            close: async () => {},
+          }) as unknown as import("playwright-core").Browser;
+
+        // 1. Chrome channel takes precedence over PATH chromium; fallback uses PATH chromium.
+        const chromeCalls: Array<Record<string, unknown>> = [];
+        const makeChromeStub = (channelAnswers: boolean) =>
+          ({
+            chromium: {
+              launch: async (opts: Record<string, unknown>) => {
+                chromeCalls.push(opts);
+                if ("channel" in opts && !channelAnswers) {
+                  throw new Error(
+                    "BrowserType.launch: Chromium distribution 'chrome' is not found at /opt/google/chrome/chrome",
+                  );
+                }
+                return stubBrowser("chromium");
+              },
+            },
+          }) as unknown as PlaywrightModule;
+
+        const cleanEnv = { PATH: binDir };
+        const viaChannel = yield* withEnv(
+          cleanEnv,
+          Effect.scoped(launchBrowser({ playwright: makeChromeStub(true) })),
+        );
+        assert.strictEqual(viaChannel.name, "Chrome");
+        assert.deepStrictEqual(chromeCalls, [{ channel: "chrome" }]);
+
+        chromeCalls.length = 0;
+        const viaPath = yield* withEnv(
+          cleanEnv,
+          Effect.scoped(launchBrowser({ playwright: makeChromeStub(false) })),
+        );
+        assert.strictEqual(viaPath.name, chromiumPath);
+        assert.deepStrictEqual(chromeCalls, [
+          { channel: "chrome" },
+          { executablePath: chromiumPath },
+        ]);
+
+        // Empty PATH yields no discovered executable and names chromium + LEAF_BROWSER_EXECUTABLE.
+        const emptyDir = pathService.join(tmp, "empty");
+        yield* fs.makeDirectory(emptyDir);
+        assert.isUndefined(yield* withEnv({ PATH: emptyDir }, discoveredExecutable));
+        const emptyHint = yield* withEnv({ PATH: emptyDir }, browserHint());
+        assert.include(emptyHint, "chromium");
+        assert.include(emptyHint, "LEAF_BROWSER_EXECUTABLE");
+
+        // 2. Firefox engine tries moz-firefox with MOZ_DISABLE_UPDATE_PROCESSING=1, falling back to Chrome.
+        const engineCalls: Array<readonly [string, Record<string, unknown>]> = [];
+        const makeDualStub = (firefoxAnswers: boolean) =>
+          ({
+            firefox: {
+              launch: async (opts: Record<string, unknown>) => {
+                engineCalls.push(["firefox", opts]);
+                if (!firefoxAnswers) {
+                  throw new Error("BrowserType.launch: no firefox");
+                }
+                return stubBrowser("firefox");
+              },
+            },
+            chromium: {
+              launch: async (opts: Record<string, unknown>) => {
+                engineCalls.push(["chromium", opts]);
+                return stubBrowser("chromium");
+              },
+            },
+          }) as unknown as PlaywrightModule;
+
+        const ffOk = yield* withEnv(
+          {},
+          Effect.scoped(
+            launchBrowser({ engine: "firefox", playwright: makeDualStub(true) }),
+          ),
+        );
+        assert.strictEqual(ffOk.name, "Firefox");
+        assert.strictEqual(engineCalls.length, 1);
+        assert.strictEqual(engineCalls[0]![0], "firefox");
+        assert.strictEqual(engineCalls[0]![1]["channel"], "moz-firefox");
+        assert.strictEqual(
+          (engineCalls[0]![1]["env"] as Record<string, string>)[
+            "MOZ_DISABLE_UPDATE_PROCESSING"
+          ],
+          "1",
+        );
+
+        engineCalls.length = 0;
+        const ffFallback = yield* withEnv(
+          {},
+          Effect.scoped(
+            launchBrowser({ engine: "firefox", playwright: makeDualStub(false) }),
+          ),
+        );
+        assert.strictEqual(
+          ffFallback.name,
+          "Chrome, since the reader's Firefox didn't launch: BrowserType.launch: no firefox",
+        );
+        assert.deepStrictEqual(
+          engineCalls.map(([name, opts]) => [name, opts["channel"]]),
+          [
+            ["firefox", "moz-firefox"],
+            ["chromium", "chrome"],
+          ],
+        );
+
+        engineCalls.length = 0;
+        const defaultEngine = yield* withEnv(
+          {},
+          Effect.scoped(launchBrowser({ playwright: makeDualStub(true) })),
+        );
+        assert.strictEqual(defaultEngine.name, "Chrome");
+        assert.deepStrictEqual(engineCalls, [["chromium", { channel: "chrome" }]]);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(

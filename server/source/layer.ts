@@ -1091,6 +1091,7 @@ export const composePageFromSnapshots = (options: {
   readonly pageRegistryPath: string;
   readonly pageWidgets: ReadonlyArray<string>;
   readonly layerPath: string;
+  readonly validateLayer?: boolean | undefined;
 }): Effect.Effect<ComposedPage, RefusedError> =>
   Effect.gen(function* () {
     const parsedLayer = parsePackageDeclarations(options.packages);
@@ -1121,6 +1122,7 @@ export const composePageFromSnapshots = (options: {
       packageNames: options.packageNames,
       widgetPaths: [...layerWidgets(options.packages), ...options.pageWidgets],
       source: origin,
+      validateLayer: options.validateLayer,
     });
     if (Result.isFailure(composed)) {
       return yield* findingsToRefusedError(composed.failure);

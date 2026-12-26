@@ -49,6 +49,9 @@ describe("commands/page-export (page init, media and export)", () => {
       });
       yield* fs.writeFileString(at("p/index.html"), "<p>x");
       assert.deepStrictEqual(yield* leaf("page", "init", at("p/index.html")), made);
+      const read = yield* leaf("page", "state", at("p/index.html"));
+      assert.strictEqual(read.exitCode, 0);
+      assert.strictEqual(read.answer.page, at("p"));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -220,6 +223,7 @@ describe("commands/page-export (page init, media and export)", () => {
         const empty = yield* leaf("page", "init", at("p"), "--package", "");
         assert.strictEqual(empty.exitCode, 2);
         assert.strictEqual(empty.answer.error, "--package selections cannot be empty");
+        assert.isFalse(yield* fs.exists(at("p")));
 
         yield* fs.makeDirectory(at("kit/widgets"), { recursive: true });
         yield* fs.writeFileString(at("kit/widgets/lf-stray.js"), "export {}");

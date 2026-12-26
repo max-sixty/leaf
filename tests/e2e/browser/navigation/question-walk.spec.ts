@@ -1,8 +1,5 @@
 /** The question walk with `q`: where it lands, how it reveals a question in tabs and
  *  scrollers, and a question's digits and thread. */
-import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
@@ -19,10 +16,15 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { NOTED_PAGE, regionsSideBySide, serveQuestions } from "../../harness/pages.ts";
+import {
+  mediaPath,
+  NOTED_PAGE,
+  regionsSideBySide,
+  serveQuestions,
+  solidSvg,
+} from "../../harness/pages.ts";
 import { readMark } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   heldFrames,
   openPage,
@@ -41,6 +43,7 @@ import {
   expectKeyFaces,
   expectWalkPosition,
   KEPT_IN_VIEW,
+  serveShipReview,
   userComment,
   walkPosition,
   wheelTo,
@@ -77,77 +80,16 @@ function stickyTrackPage(title: string, asideContent: string): string {
   );
 }
 
-const svgImage = (width: number, height: number, fill: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${fill}"/></svg>`;
-const svgPath = (svg: string) =>
-  `/media/${crypto.createHash("sha256").update(svg).digest("hex").slice(0, 16)}.svg`;
-
-const BEFORE_SVG = svgImage(600, 300, "#d2dceb");
-const AFTER_SVG = svgImage(600, 300, "#ebd7cd");
+const BEFORE_SVG = solidSvg(600, 300, "#d2dceb");
+const AFTER_SVG = solidSvg(600, 300, "#ebd7cd");
 const SHOT_SRC = {
-  before: svgPath(BEFORE_SVG),
-  after: svgPath(AFTER_SVG),
+  before: mediaPath(BEFORE_SVG),
+  after: mediaPath(AFTER_SVG),
 } as const;
 const SHOT_FILES: Readonly<Record<string, string>> = {
   [SHOT_SRC.before.slice(1)]: BEFORE_SVG,
   [SHOT_SRC.after.slice(1)]: AFTER_SVG,
 };
-
-const VENDOR_BUILD_SVG = svgImage(120, 80, "#d2dceb");
-const VENDOR_BUILD_PATH = svgPath(VENDOR_BUILD_SVG);
-const SHIP_REVIEW_HTML = fs.readFileSync(
-  path.join(REPO_ROOT, "examples", "ship-review.html"),
-  "utf8",
-);
-const SHIP_REVIEW_LOG = fs
-  .readFileSync(path.join(REPO_ROOT, "examples", "ship-review.jsonl"), "utf8")
-  .replaceAll("/media/051bee487bfb5d13.png", VENDOR_BUILD_PATH)
-  .trim()
-  .split("\n")
-  .map(
-    (line) =>
-      JSON.parse(line) as {
-        kind: string;
-        author: "user" | "agent" | "page";
-        id?: string;
-        [key: string]: unknown;
-      },
-  );
-const SHIP_REVIEW_FILES: Readonly<Record<string, string>> = {
-  [VENDOR_BUILD_PATH.slice(1)]: VENDOR_BUILD_SVG,
-};
-
-async function seedShipReview(served: ServedPage): Promise<void> {
-  const admittedIds = new Map<string, string>();
-  for (const record of SHIP_REVIEW_LOG) {
-    if (record.kind === "action") {
-      const { id: origId, author: _author, ts: _ts, ...payload } = record;
-      const admitted = await served.postEvent(payload);
-      if (origId) admittedIds.set(origId, admitted.id);
-      continue;
-    }
-    const next: Record<string, unknown> = { ...record };
-    if (record.kind === "resolve") next["attention"] = false;
-    if (typeof record["responds"] === "string") {
-      next["responds"] = admittedIds.get(record["responds"]) ?? record["responds"];
-    }
-    if (typeof record["item"] === "string") {
-      next["item"] = admittedIds.get(record["item"]) ?? record["item"];
-    }
-    if (Array.isArray(record["events"])) {
-      next["events"] = record["events"].map((id: unknown) =>
-        typeof id === "string" ? (admittedIds.get(id) ?? id) : id,
-      );
-    }
-    served.appendEvent(
-      next as {
-        kind: string;
-        author: "user" | "agent" | "page";
-        [key: string]: unknown;
-      },
-    );
-  }
-}
 
 const QUESTION_THREAD_PAGE = leafPage(
   "an ask and its thread",
@@ -871,8 +813,7 @@ test("thread widget question walk orders by page passage and leaves its card on 
   page,
   serve,
 }) => {
-  const served = await serve(SHIP_REVIEW_HTML, { files: SHIP_REVIEW_FILES });
-  await seedShipReview(served);
+  const served = await serveShipReview(serve);
   await openPage(page, served.url);
 
   await test.step("q reaches a thread reply's question through its margin card and Escape dismisses it", async () => {

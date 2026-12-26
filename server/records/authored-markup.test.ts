@@ -788,14 +788,14 @@ describe("Authored markup & sample contracts", () => {
         4,
       ),
     ];
-    expect(buildThreads(parentEvents, within).get("c1")?.resolved).toBeNull();
+    expect(buildThreads(parentEvents, { within }).get("c1")?.resolved).toBeNull();
     const copied = sampleEvents(sugDoc, parentEvents, new Set(["c1"])).map((e, i) =>
       toEventRecord(e, i + 1),
     );
     expect([
       copied.map((e) => e.id),
-      buildThreads(copied, within).get("c1")?.resolved,
-    ]).toEqual([["c1", "first"], null]);
+      buildThreads(copied, { within }).get("c1")?.resolved,
+    ]).toEqual([["c1"], null]);
 
     // Copied thread stands where a later revision moved it regardless of which event brought the revision.
     for (const broughtBy of ["a read", "a stamp", "another thread's reply"] as const) {
@@ -878,7 +878,7 @@ describe("Authored markup & sample contracts", () => {
             assetRoot: null,
           });
           const childLog = yield* readEvents(child.directory);
-          const t = buildThreads(childLog, new Map()).get("aabb0011")!;
+          const t = buildThreads(childLog, { within: new Map() }).get("aabb0011")!;
           expect([t.anchor, t.root.anchor]).toEqual([{ element: "rule" }, about]);
           expect(JSON.stringify(childLog)).not.toMatch(/Reworded|Elsewhere/);
         }),

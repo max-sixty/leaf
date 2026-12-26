@@ -3404,7 +3404,7 @@ flowchart TD
                   <strong>Delivered</strong> The hook puts the comment into the agent’s
                   turn, and Claude Code's transcript then confirms it reached the agent.
                   Until the agent names its work, the panel says <em>Working</em> beside
-                  the Leaf icon.
+                  the icon.
                 </li>
                 <li id="progress-status-line">
                   <time>5s</time> <small>intervention</small> <strong>On it</strong> The
@@ -3514,11 +3514,11 @@ flowchart TD
                       <em>Not sent yet</em>
                     </th>
                     <td>
-                      The tab can’t reach the page’s server, or the server couldn’t save
-                      the update. The tab keeps the update and sends it again until the
-                      server saves it. If the tab closes first, the update’s words come
-                      back as an unsent draft, and an update without words is named as
-                      not sent when the page next opens.
+                      The tab can’t reach the page’s server, or the server is slow to
+                      answer or couldn’t save the update. The tab keeps the update and
+                      sends it again until the server saves it. If the tab closes first,
+                      the update’s words come back as an unsent draft, and an update
+                      without words is named as not sent when the page next opens.
                     </td>
                   </tr>
                   <tr id="stages-ended">
@@ -3608,10 +3608,10 @@ flowchart TD
                 <ul id="updates-facts">
                   <li id="updates-fact-turn">
                     <strong>The turn.</strong> An open turn counts as running until 15
-                    minutes pass without a prompt, a start or a handover of the page.
-                    Claude Code and Antigravity also report whether the session is busy
-                    and when an interruption ended its turn, and Claude Code and Codex
-                    report a dialog open in their window.
+                    minutes pass without a prompt, a start, a handover of the page or,
+                    in Codex, a tool call. Claude Code and Antigravity also report
+                    whether the session is busy and when an interruption ended its turn,
+                    and Claude Code and Codex report a dialog open in their window.
                   </li>
                   <li id="updates-fact-watcher">
                     <strong>The watcher.</strong> The watch that Leaf’s hooks run
@@ -5807,8 +5807,8 @@ sequenceDiagram
                       href="https://github.com/max-sixty/leaf/blob/main/server/agents/agent-queue.ts"
                       ><code>server/agents/agent-queue.ts</code></a
                     >: the lines Leaf queues for the main thread's next step, such as
-                    the turn-end check's records and the summary fork's news, and which
-                    of them wake an idle session.
+                    the turn-end check's records and the summary fork's news. None of
+                    them wakes an idle session.
                   </li>
                   <li id="source-turn-end-check">
                     <a
@@ -6164,9 +6164,9 @@ sequenceDiagram
                 the agent’s plan. The walk reveals closed tabs or disclosures. A
                 single-choice question ends when answered; a multi-select choice waits
                 for Done. Later presses walk the remaining work. The answer that leaves
-                none confirms with a brief green check on the Leaf icon (and announces
-                “No questions” to screen readers); each press after it makes the panel
-                say “No questions”.
+                none confirms with a brief green check on the icon (and announces “No
+                questions” to screen readers); each press after it makes the panel say
+                “No questions”.
               </p>
               <p id="navigation-tab-rule">
                 Page walks through open threads and unsent comments (<kbd>t</kbd>),
@@ -6503,7 +6503,7 @@ flowchart TD
                 Where the server can’t read the state or can’t be reached, the page
                 draws as its author wrote it and takes no choice until the state
                 arrives. The status then reads <em>Hit a problem — trying again</em> or
-                <em>Lost the connection — reconnecting</em>.
+                <em>Not up to date — reconnecting</em>.
                 <a href="#browser-offline">Connection failures</a> describes retry
                 behavior.
               </p>

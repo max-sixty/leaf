@@ -13,7 +13,7 @@ import { actionSummary } from "../records/facts";
 import { cmdReport } from "../records/reports";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
-import { answerRef, startReading } from "../records/tasks-workflows";
+import { answerRef, startedItem } from "../records/tasks-workflows";
 import { buildThreads, threadStructure, unansweredUpdates } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { LAYER_FILE } from "../source/layer";
@@ -313,8 +313,12 @@ describe("agents/thread", () => {
           assert.include(refused.message, "reply event is invalid");
 
           const update = yield* progress("Checking the camera.");
+          const asks = yield* thread
+            .cmdEdit(pageDir, update.id, `Which?\n\n${options("camera", "a", "b")}`)
+            .pipe(Effect.flip);
+          assert.include(asks.message, "it cannot hold a widget");
           assert.isFalse("responds" in update);
-          assert.strictEqual(startReading(update)?.item, id);
+          assert.strictEqual(startedItem(update), id);
           assert.deepStrictEqual((yield* events).at(-1), update);
           assert.deepStrictEqual(yield* running, [
             ["running", "Checking the camera.", id],
@@ -332,7 +336,7 @@ describe("agents/thread", () => {
             { parent: id },
             { ephemeral: true, text: "The clock drifts.\n\nWatching it." },
           );
-          assert.isNull(startReading(later));
+          assert.isUndefined(startedItem(later));
         }),
       { session: "worker" },
     ),
@@ -633,7 +637,7 @@ describe("agents/thread", () => {
         assert.isTrue(undone.every(({ attention }) => attention));
         const [, undoneNod, undoneMark] = undone;
 
-        const folded = buildThreads(yield* events, new Map()).get(mark.id)!;
+        const folded = buildThreads(yield* events, { within: new Map() }).get(mark.id)!;
         const taken = ({ id, ts }: EventRecord, was: string) => ({ id, ts, was });
         assert.deepStrictEqual(
           folded.msgs.map((m) => [m.id, m.emoji, m.text, m.withdrawn]),
@@ -670,7 +674,7 @@ describe("agents/thread", () => {
         assert.isTrue(undone.every(({ attention }) => attention));
         const { id, ts } = undone[2]!;
 
-        const threads = buildThreads(yield* events, new Map());
+        const threads = buildThreads(yield* events, { within: new Map() });
         assert.deepStrictEqual([...threads.keys()], [asked.id]);
         const folded = threads.get(asked.id)!;
         assert.deepStrictEqual(

@@ -56,6 +56,7 @@ import {
   readCaret,
   storedDraftText,
 } from "../drafts/helpers.ts";
+import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -1368,9 +1369,13 @@ for (const [opened, ended] of [
     },
   );
 
-for (const ended of ["Save", "Discard"] as const)
+// A save is a send, so the answer comes into view (reply-landing.ts, `landAnswer`).
+for (const [ended, shows] of [
+  ["Save", "comes into view"],
+  ["Discard", "waits behind New reply"],
+] as const)
   test(
-    `New reply stands for an answer that came below a rewrite ended with ${ended}`,
+    `an answer that came below a rewrite ${shows} after ${ended}`,
     { tag: "@webkit" },
     async ({ page, serve }) => {
       const served = await serve(PANEL_PAGE);
@@ -1397,9 +1402,14 @@ for (const ended of ["Save", "Discard"] as const)
       await message.getByRole("button", { name: ended, exact: true }).click();
       await roundTrip(page);
       const next = thread.locator(".lf-new-reply");
-      await expect(next).toBeInViewport({ ratio: 1 });
-      await next.click();
-      await expect(thread.getByText("Both brackets are fitted.")).toBeInViewport();
+      const answer = thread.getByText("Both brackets are fitted.");
+      if (ended === "Discard") {
+        await expect(next).toBeInViewport({ ratio: 1 });
+        await expect(answer).not.toBeInViewport();
+        await next.click();
+      }
+      await expect(answer).toBeInViewport({ ratio: 1 });
+      await expect(next).toHaveCount(0);
     },
   );
 
@@ -2352,6 +2362,8 @@ test("a rewrite's picture comes into view as it arrives", async ({ page, serve }
   await page.keyboard.up("ControlOrMeta");
   const pictures = root.locator(".lf-msg-editor .lf-compose-media-item");
   await expect(pictures).toHaveCount(3);
+  // Each picture is drawn afresh as its upload lands.
+  await expect(editor).not.toHaveAttribute("aria-busy", "true");
   await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
   const shown = (await transcript.boundingBox())!;
   const newest = (await pictures.last().boundingBox())!;
@@ -2507,6 +2519,50 @@ for (const keyboard of ["shortens the window", "covers the page"])
         .toBeLessThan(full);
       await rendered(page);
       const room = (await view.boundingBox())!;
+      const box = (await message.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(room.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(room.y + room.height);
+    },
+  );
+
+for (const stands of ["fits its card whole", "is read back from its end"])
+  test(
+    `a message edited in a thread that ${stands} stays in sight as the keyboard rises`,
+    { tag: ["@webkit", "@firefox"] },
+    async ({ browser, serve }) => {
+      const served = await serve(PANEL_PAGE);
+      const root = appendComment(served, "Fit the north bracket.", {
+        anchor: { element: "how-store" },
+      });
+      const whole = stands === "fits its card whole";
+      appendAgentReply(served, root, LANDING_WORDS.repeat(whole ? 4 : 1));
+      const mine = whole
+        ? root
+        : appendUserReply(served, root, "And the south one?").id;
+      if (!whole) appendAgentReply(served, root, LANDING_WORDS.repeat(12));
+      const page = await browser.newPage({
+        hasTouch: true,
+        viewport: { width: 1194, height: 834 },
+      });
+      await page.addInitScript(OVERLAID_KEYBOARD);
+      await openPage(page, served.url);
+      await markerFor(page, "how-store").tap();
+      const card = marginCard(page, root);
+      const message = card.locator(`.lf-msg[data-lf-message="${mine}"]`);
+      const transcript = card.locator(".lf-thread-transcript");
+      if (!whole)
+        await message.evaluate((node) => node.scrollIntoView({ block: "end" }));
+      await message.getByRole("button", { name: "Edit message", exact: true }).tap();
+      await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+      const full = (await transcript.boundingBox())!.height;
+      await page.evaluate(() =>
+        (window as Window & { __cover?: (h: number) => void }).__cover!(420),
+      );
+      await expect
+        .poll(async () => (await transcript.boundingBox())!.height)
+        .toBeLessThan(full);
+      await rendered(page);
+      const room = (await transcript.boundingBox())!;
       const box = (await message.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(room.y);
       expect(box.y + box.height).toBeLessThanOrEqual(room.y + room.height);

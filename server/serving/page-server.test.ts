@@ -11,7 +11,6 @@ import {
   Clock,
   DateTime,
   Deferred,
-  Duration,
   Effect,
   Fiber,
   FileSystem,
@@ -21,7 +20,7 @@ import {
   PlatformError,
   Ref,
 } from "effect";
-import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { HttpEffect, HttpMiddleware, HttpServerRequest } from "effect/http";
 import * as os from "node:os";
 import { describe, expect, it, vi } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -50,10 +49,15 @@ import { FILE_BINDINGS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/file
 import { StateHome } from "../storage/state-home";
 import { writeDraft } from "./drafts";
 import { unleasedPageReadingMeta } from "./page-inputs";
-import { startPageServer } from "./page-server";
+import { type PageHttpApp, makePageHttpApp, startPageServer } from "./page-server";
 import { type ExecutingArtifact, ServingRuntime } from "./runtime";
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
-import { HandoverRunner, WakeNotifier } from "./services";
+import {
+  NoopWakeLayer,
+  UnreadHandoverLayer,
+  noopWakeLayer,
+  openSseReader,
+} from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -81,25 +85,6 @@ const SAMPLE_PAGE_HTML = `<!doctype html>
 </html>
 `;
 
-const NoopWakeLayer = Layer.succeed(WakeNotifier, {
-  wakePage: () => Effect.void,
-  wakeInterrupted: () => Effect.void,
-  wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
-});
-
-const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
-
 const makeTestLayer = (overrides?: {
   readonly wakeCalls?: Ref.Ref<Array<string>>;
   readonly llmResponse?: unknown;
@@ -107,14 +92,11 @@ const makeTestLayer = (overrides?: {
   const base = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
   const wakeLayer =
     overrides?.wakeCalls !== undefined
-      ? Layer.succeed(WakeNotifier, {
+      ? noopWakeLayer({
           wakePage: (_dir, ev) =>
             Ref.update(overrides.wakeCalls!, (list) => [...list, `wake:${ev.id}`]),
-          wakeInterrupted: () => Effect.void,
-          wakeRetryAt: () => Effect.succeed(null),
           nameAdmittedThread: (_dir, id) =>
             Ref.update(overrides.wakeCalls!, (list) => [...list, `name:${id}`]),
-          titleUntitledThreads: () => Effect.succeed(false),
         })
       : NoopWakeLayer;
   const inferenceOverride =
@@ -145,95 +127,17 @@ const makeTestLayer = (overrides?: {
   ).pipe(Layer.provideMerge(base));
 };
 
-interface SseEventFrame {
-  readonly event: string;
-  readonly data: string;
-}
-
-const openSseReader = Effect.fn("test.openSseReader")(function* (
-  url: string,
-  headers?: Record<string, string>,
+const makeInProcessFetcher = Effect.fnUntraced(function* (
+  app: PageHttpApp,
+  remoteAddress = "127.0.0.1",
 ) {
-  const res = yield* Effect.promise(() => fetch(url, { headers }));
-  expect(res.status).toBe(200);
-  expect(res.headers.get("content-type")).toContain("text/event-stream");
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const pending: Array<SseEventFrame> = [];
-  let closed = false;
-
-  const parseBuffer = () => {
-    while (true) {
-      const idx = buffer.indexOf("\n\n");
-      if (idx < 0) break;
-      const chunk = buffer.slice(0, idx);
-      buffer = buffer.slice(idx + 2);
-      let event = "message";
-      const dataLines: Array<string> = [];
-      for (const line of chunk.split("\n")) {
-        if (line.startsWith(":")) continue;
-        if (line.startsWith("event:")) event = line.slice(6).trim();
-        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-      }
-      if (dataLines.length > 0) {
-        pending.push({ event, data: dataLines.join("\n") });
-      }
-    }
-  };
-
-  const nextEvent = (
-    expectedEvent?: string,
-    timeoutMs = 5_000,
-  ): Effect.Effect<SseEventFrame> =>
-    Effect.gen(function* () {
-      while (true) {
-        while (pending.length === 0) {
-          const result = yield* Effect.promise(() => reader.read());
-          if (result.done) {
-            closed = true;
-            throw new Error("SSE stream closed before expected event");
-          }
-          buffer += decoder.decode(result.value, { stream: true });
-          parseBuffer();
-        }
-        const frame = pending.shift()!;
-        if (expectedEvent === undefined || frame.event === expectedEvent) {
-          return frame;
-        }
-      }
-    }).pipe(
-      Effect.timeoutOption(Duration.millis(timeoutMs)),
-      Effect.map(
-        Option.getOrThrowWith(
-          () =>
-            new Error(
-              `Timed out waiting for SSE ${expectedEvent ?? "any"} event after ${timeoutMs}ms`,
-            ),
-        ),
-      ),
-    );
-
-  const waitClosed = (timeoutMs = 5_000): Effect.Effect<boolean> =>
-    Effect.gen(function* () {
-      if (closed) return true;
-      while (true) {
-        const result = yield* Effect.promise(() => reader.read());
-        if (result.done) {
-          closed = true;
-          return true;
-        }
-      }
-    }).pipe(
-      Effect.timeoutOption(Duration.millis(timeoutMs)),
-      Effect.map(Option.getOrElse(() => false)),
-    );
-
-  const close = Effect.promise(async () => {
-    await reader.cancel().catch(() => {});
-  });
-
-  return { nextEvent, close, waitClosed };
+  const platformCtx = yield* Layer.build(BunHttpPlatform.layer);
+  const withPeer = HttpMiddleware.make((inner) =>
+    Effect.updateService(inner, HttpServerRequest.HttpServerRequest, (req) =>
+      req.modify({ remoteAddress: Option.some(remoteAddress) }),
+    ),
+  );
+  return HttpEffect.toWebHandler(Effect.provideContext(withPeer(app), platformCtx));
 });
 
 const setupLivePage = Effect.gen(function* () {
@@ -787,7 +691,8 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           };
           expect(sampleJson.url).toContain("/api/samples/");
 
-          // Sample document is accessible WITHOUT parent cookie and carries sandbox CSP + CORS
+          // Sample document is accessible WITHOUT parent cookie (with or without
+          // trailing slash via `HttpRouter`'s wildcard fallback) and carries sandbox CSP + CORS
           const sampleDoc = yield* Effect.promise(() =>
             fetch(`${server.origin}${sampleJson.url}`),
           );
@@ -797,6 +702,11 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           expect(yield* Effect.promise(() => sampleDoc.text())).toContain(
             "data-lf-sample",
           );
+          const bareSampleDoc = yield* Effect.promise(() =>
+            fetch(`${server.origin}${sampleJson.url.replace(/\/$/, "")}`),
+          );
+          expect(bareSampleDoc.status).toBe(200);
+          expect(bareSampleDoc.headers.get("access-control-allow-origin")).toBe("*");
 
           // OPTIONS preflight on sample route returns 204
           const optRes = yield* Effect.promise(() =>
@@ -933,46 +843,35 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
       Effect.scoped(
         Effect.gen(function* () {
           const { pageDir } = yield* setupLivePage;
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* makePageHttpApp({ mode: "live", pageDir });
+          const origin = "http://127.0.0.1";
+          const url = `${origin}${server.pageRoot}/?t=${server.token}`;
           const cookieHeader = `${server.cookieName}=${server.token}`;
+          const localHandle = yield* makeInProcessFetcher(server.app, "127.0.0.1");
+          const remoteHandle = yield* makeInProcessFetcher(server.app, "203.0.113.10");
 
           // Upload a media file for 206 Range test
           const uploadRes = yield* Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}/api/media`, {
-              method: "POST",
-              headers: {
-                Cookie: cookieHeader,
-                "Content-Type": "image/png",
-              },
-              body: MINIMAL_PNG,
-            }),
+            localHandle(
+              new Request(`${origin}${server.pageRoot}/api/media`, {
+                method: "POST",
+                headers: {
+                  Cookie: cookieHeader,
+                  "Content-Type": "image/png",
+                },
+                body: MINIMAL_PNG,
+              }),
+            ),
           );
           const { path: mediaPath } = (yield* Effect.promise(() =>
             uploadRes.json(),
           )) as { path: string };
 
-          const runNonLoopback = (url: string, headers: Record<string, string>) =>
-            Effect.gen(function* () {
-              const req = HttpServerRequest.fromWeb(
-                new Request(url, { headers }),
-              ).modify({
-                remoteAddress: Option.some("203.0.113.10"),
-              });
-              let captured: HttpServerResponse.HttpServerResponse | undefined;
-              yield* HttpEffect.toHandled(server.app, (_request, response) =>
-                Effect.sync(() => {
-                  captured = response;
-                }),
-              ).pipe(
-                Effect.provideService(HttpServerRequest.HttpServerRequest, req),
-                Effect.provide(BunHttpPlatform.layer),
-              );
-              expect(captured).toBeDefined();
-              return HttpServerResponse.toWeb(captured!);
-            });
+          const runNonLoopback = (targetUrl: string, headers: Record<string, string>) =>
+            Effect.promise(() => remoteHandle(new Request(targetUrl, { headers })));
 
           // 1. Keyed HTML document over non-loopback peer: gzipped AND preserves Set-Cookie!
-          const gzipDoc = yield* runNonLoopback(server.url, {
+          const gzipDoc = yield* runNonLoopback(url, {
             Accept: "text/html",
             "Accept-Encoding": "gzip",
           });
@@ -992,7 +891,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           // 2. 206 Range response is NEVER compressed
           const rangeResp = yield* runNonLoopback(
-            `${server.origin}${server.pageRoot}${mediaPath}`,
+            `${origin}${server.pageRoot}${mediaPath}`,
             {
               Cookie: cookieHeader,
               "Accept-Encoding": "gzip",
@@ -1004,7 +903,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           // 3. SSE /api/news is NEVER compressed / buffered
           const sseResp = yield* runNonLoopback(
-            `${server.origin}${server.pageRoot}/api/news`,
+            `${origin}${server.pageRoot}/api/news`,
             {
               Cookie: cookieHeader,
               "Accept-Encoding": "gzip",

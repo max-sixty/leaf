@@ -373,12 +373,15 @@ export const restatedReading = (
   if (!value.some((member) => restated.has(member))) {
     return action;
   }
+  const kept = value.filter((member) => !restated.has(member));
+  const words = action.detail["words"] as ReadonlyArray<string> | undefined;
+  if (kept.length === 0 && !words?.length) return null;
   const { answer: _answer, ...restMeaning } = action.meaning;
   return {
     ...action,
     detail: {
       ...action.detail,
-      value: value.filter((member) => !restated.has(member)),
+      value: kept,
     },
     meaning: {
       ...restMeaning,
@@ -594,7 +597,8 @@ export class InForce {
         if (action === undefined) continue;
         const reading = this.reading(action, ids);
         if (reading === null) {
-          this.remove(actionId);
+          // The actions it replaced go too, so none of them comes back.
+          while (bucket.has(actionId)) this.remove(bucket.keys().next().value!);
         } else if (reading !== action) {
           bucket.set(actionId, reading);
           const stillResting = new Set(actionRestsOn(reading, this.inside));
@@ -765,9 +769,10 @@ const messageReading = (
   return { ...kept, text: "", withdrawn };
 };
 
+/** The threads of `events` on `page`, whose nesting says which actions `restated` takes back. */
 export const buildThreads = (
   events: ReadonlyArray<EventRecord>,
-  within: ReadonlyMap<string, ReadonlyArray<string>>,
+  page: { readonly within: ReadonlyMap<string, ReadonlyArray<string>> },
   structure?: ThreadStructure,
 ): Map<string, FoldedThread> => {
   const struct = structure ?? threadStructure(events);
@@ -781,7 +786,7 @@ export const buildThreads = (
     }
   }
 
-  const inForce = new InForce(within);
+  const inForce = new InForce(page.within);
   const closures = new ClosureHistory();
   const threads = new Map<string, FoldedThread>();
   const threadFor = new Map<string, FoldedThread>();

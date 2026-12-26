@@ -355,7 +355,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         session: "s",
       }),
     ];
-    const threads = buildThreads(events, new Map());
+    const threads = buildThreads(events, { within: new Map() });
     const sums = activeSummaries(events, threads).get("m1")!;
     expect(sums.map((s) => s.id)).toEqual(["s2", "s3"]);
   });
@@ -372,7 +372,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         ev({ seq: at + 1, revision: 1, ...record }),
       );
       const structure = threadStructure(events);
-      const threads = buildThreads(events, new Map(), structure);
+      const threads = buildThreads(events, { within: new Map() }, structure);
       const reading = threadMarkupReading(events, EMPTY_COMPOSED_REGISTRY, structure);
       return Object.fromEntries(unreadContent(events, threads, reading).get("c1")!);
     };
@@ -424,7 +424,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         text: "Single digit",
       }),
     ];
-    const threads = buildThreads(events, new Map());
+    const threads = buildThreads(events, { within: new Map() });
     expect([...threads.keys()]).toEqual(["abcdef01", "12345678", "00000001", "9"]);
     expect([...threadNames(events).keys()]).toEqual([
       "abcdef01",
@@ -470,7 +470,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         text: "Fixed!",
       }),
     ];
-    const threads = buildThreads(events, new Map());
+    const threads = buildThreads(events, { within: new Map() });
     const t = threads.get("c1")!;
     expect(progressCompletions(t).get("p1")?.id).toBe("a1");
     expect(settle(t).waiting).toHaveLength(0);
@@ -533,7 +533,7 @@ describe("a comment the agent posted a progress line under", () => {
     turn: "t1",
   });
   const messages = (events: ReadonlyArray<EventRecord>) =>
-    buildThreads(events, new Map())
+    buildThreads(events, { within: new Map() })
       .get("c1")
       ?.msgs.map((message) => [message.id, message.withdrawn !== undefined]);
 
@@ -973,7 +973,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     const directFacts = widgetFacts(ed1, reading, page.projection, 0);
     expect((directFacts["names"] as Record<string, string>)["d1"]).toBe("Memo");
     expect(actionSummary(ed1)).toEqual({ form: "edit" });
-    const threads = buildThreads(events, reading.within);
+    const threads = buildThreads(events, reading);
     expect(anchorContext(threads.get("c1")!)).toBeNull();
 
     const constructed = constructedContent({
@@ -1504,6 +1504,52 @@ describe("pageWork", () => {
   });
 });
 
+describe("a question answered unit by unit", () => {
+  test("keeps the answer on a unit named __proto__", () => {
+    const registry: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      "lf-checklist": {
+        content: "empty",
+        attributes: { type: "object", properties: { id: { type: "string" } } },
+        awaits: { value: "check" },
+        verbs: {
+          check: {
+            unit: "step",
+            detail: {
+              type: "object",
+              properties: { step: { type: "string" }, ok: { type: "boolean" } },
+              required: ["step", "ok"],
+              additionalProperties: false,
+            },
+          },
+        },
+      },
+    };
+    const reading = createSourceReading(
+      parseSourceDocument('<main><lf-checklist id="chk"></lf-checklist></main>'),
+      registry,
+    );
+    const detail = { step: "__proto__", ok: true };
+    const check = {
+      kind: "action",
+      id: "a1",
+      author: "user",
+      revision: 1,
+      widget: "chk",
+      verb: "check",
+      detail,
+      answered: true,
+      attempt: "attempt-000000000001",
+    };
+    const view = createMemoryPageView({ revisions: new Map([[1, reading]]) });
+    const admitted = Result.getOrThrow(admitEvents(view, [], [check], { now: NOW }));
+    const [question] = pageWork(admitted, reading, 1).questions.all;
+    expect(Object.entries(question?.answer?.value ?? {})).toEqual([
+      ["__proto__", detail],
+    ]);
+  });
+});
+
 describe("questions a thread holds", () => {
   const within = new Map([
     ["tabs", ["tabs"]],
@@ -1522,6 +1568,27 @@ describe("questions a thread holds", () => {
     end: null,
     ...on("user"),
   };
+
+  // Each row of a table has an answer of its own, and the options of a choice share one.
+  const registry = {
+    "lf-options": { verbs: { choose: { unit: "widget" } } },
+    "lf-table": { verbs: { answer: { unit: "row" }, done: { unit: "widget" } } },
+  } as unknown as Parameters<typeof heldBy>[2];
+
+  test.each([
+    { tag: "lf-options", element: "option", holds: true },
+    { tag: "lf-table", element: "option", holds: false },
+    { tag: "lf-table", element: "choice", holds: true },
+    { tag: "lf-table", element: "case", holds: true },
+  ])(
+    "a thread on $element of $tag holds the question: $holds",
+    ({ tag, element, holds }) => {
+      const asked = { ...choice, source: { ...choice.source, tag } } as WorkRecord;
+      expect(heldBy([asked], within, registry)({ element })).toEqual(
+        holds ? [asked] : [],
+      );
+    },
+  );
 
   test.each([
     {
@@ -1545,7 +1612,7 @@ describe("questions a thread holds", () => {
       holds: true,
     },
   ])("a thread on $at holds the question: $holds", ({ at: _, holds, ...anchor }) => {
-    expect(heldBy([choice], within)(anchor)).toEqual(holds ? [choice] : []);
+    expect(heldBy([choice], within, registry)(anchor)).toEqual(holds ? [choice] : []);
     expect(discussedBy([choice], within)(anchor)).toEqual([choice]);
   });
 

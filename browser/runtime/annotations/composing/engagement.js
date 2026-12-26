@@ -19,7 +19,7 @@ import { draftAt } from "../../records/comment-field.js";
 import { activeDraft } from "../../records/drafts.js";
 import { elementById } from "../../readings/passages.js";
 import { pageModeStands } from "../../dom/page-modes.js";
-import { box, boxAnchor } from "./box.js";
+import { box, boxAnchor, capturing } from "./box.js";
 import { standingReactions } from "../margin-reactions.js";
 
 // Whether the user is writing in the field they stand in. A draft of the box it stands in
@@ -66,6 +66,7 @@ export function midComposition(
     pageModeStands(get, "select-mode") ||
     pageModeStands(get, "page-search") ||
     pageModeStands(get, "capture-area") ||
+    capturing(get) ||
     dragHeld(get) ||
     replyDraftsHold(get, intact) ||
     (active !== null &&

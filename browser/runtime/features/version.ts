@@ -939,6 +939,15 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               claimReleaseClick();
           }),
         );
+        // A user who moves off it and comes back has aimed at it where it stands. Layout
+        // can slide it from under a still pointer, which is no move.
+        document.addEventListener(
+          "pointermove",
+          (event) => {
+            if (unseen && !event.composedPath().includes(unseen.control)) unseen = null;
+          },
+          { capture: true, signal: yield* Effect.abortSignal },
+        );
 
         const shown = () => registry.get(shownRevision)!;
         const show = (next: ShownRevision) => registry.set(shownRevision, sealed(next));

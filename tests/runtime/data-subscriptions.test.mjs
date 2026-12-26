@@ -784,6 +784,33 @@ test("cross-widget Output atoms isolate page vs message scopes, keep values from
   }
 });
 
+// A container draws its children a second time as its module arrives, which replaces the
+// seats among them.
+test("a producer drawn again in another place leaves its consumer's reading standing", async () => {
+  await scene();
+  const readings = [];
+  const { producerTag, consumerTag } = makeOutputPair((_el, value) => {
+    readings.push(value);
+  });
+  const consumer = `<${consumerTag} id="consumer" for="feed"></${consumerTag}>`;
+  const producer = `<${producerTag} id="feed" source="deployments"></${producerTag}>`;
+  const host = document.createElement("main");
+  document.body.replaceChildren(host);
+  const tree = mountTree(host, parse(consumer + producer));
+  try {
+    await settle();
+    const [last] = readings.splice(0).slice(-1);
+    assert.notEqual(last, null);
+    tree.revise(parse(`${consumer}<section>${producer}</section>`));
+    await settle();
+    assert.ok(host.querySelector(`section #feed`));
+    assert.deepEqual(readings, []);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
 test("source readiness includes asynchronous output consumers", async () => {
   await scene();
   let release;

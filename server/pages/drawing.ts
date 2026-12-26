@@ -184,7 +184,7 @@ export const drawVisuals = Effect.fn("drawing.drawVisuals")(function* (
     Effect.gen(function* () {
       const preview = yield* startPageServer({
         mode: "preview",
-        snapshot: snapshot.sourceInput,
+        snapshot: snapshot.source,
         host: "127.0.0.1",
         port: 0,
       });
@@ -203,7 +203,7 @@ export const drawVisuals = Effect.fn("drawing.drawVisuals")(function* (
   yield* writeVisuals(
     canonicalDir,
     snapshot.candidate.artifact.digest,
-    snapshot.sourceInput.data.version,
+    snapshot.data.version,
     visuals,
   );
   return visuals;

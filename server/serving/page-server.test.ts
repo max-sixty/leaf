@@ -1427,7 +1427,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           const preview = yield* startPageServer({
             mode: "preview",
-            snapshot: captured.sourceInput,
+            snapshot: captured.source,
           });
           const opened = yield* Effect.promise(() =>
             fetch(`${preview.origin}${preview.pageRoot}/api/samples`, {
@@ -1472,7 +1472,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           const preview = yield* startPageServer({
             mode: "preview",
-            snapshot: captured.sourceInput,
+            snapshot: captured.source,
           });
           const cookieHeader = `${preview.cookieName}=${preview.token}`;
 

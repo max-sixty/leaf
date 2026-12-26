@@ -414,10 +414,20 @@ export interface TailStore {
     options?: {
       readonly heldBasis?: string | undefined;
       readonly heldDataVersion?: string | undefined;
-      readonly remember?: boolean | undefined;
     },
   ) => Effect.Effect<Readonly<Record<string, unknown>>>;
 }
+
+/** `state` without the data that the tab already holds. */
+export const withoutHeldData = (
+  state: Readonly<Record<string, unknown>>,
+  heldDataVersion: string | undefined,
+): Readonly<Record<string, unknown>> =>
+  heldDataVersion !== undefined &&
+  Predicate.isObject(state["data"]) &&
+  state["data"]["version"] === heldDataVersion
+    ? { ...state, data: { version: heldDataVersion } }
+    : state;
 
 /** Create one Effect-scoped `TailStore` holding at most `REMEMBERED` readings. */
 export const makeTailStore = Effect.fn("tail.makeTailStore")(
@@ -429,11 +439,10 @@ export const makeTailStore = Effect.fn("tail.makeTailStore")(
     )(function* (state, options) {
       const heldBasis = options?.heldBasis;
       const heldDataVersion = options?.heldDataVersion;
-      const remember = options?.remember !== false;
 
       let answer: Readonly<Record<string, unknown>> = state;
 
-      if (remember && Predicate.isObject(state["browser"])) {
+      if (Predicate.isObject(state["browser"])) {
         const browser = state["browser"];
         if (Predicate.isObject(browser["basis"])) {
           const { key: _oldKey, ...basisWithoutKey } = browser["basis"];
@@ -503,15 +512,7 @@ export const makeTailStore = Effect.fn("tail.makeTailStore")(
         }
       }
 
-      if (
-        !("since" in answer) &&
-        heldDataVersion !== undefined &&
-        Predicate.isObject(answer["data"]) &&
-        answer["data"]["version"] === heldDataVersion
-      ) {
-        return { ...answer, data: { version: heldDataVersion } };
-      }
-      return answer;
+      return "since" in answer ? answer : withoutHeldData(answer, heldDataVersion);
     });
 
     return { formatDelivery };

@@ -278,7 +278,7 @@ export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowser
       Effect.gen(function* () {
         const preview = yield* startPageServer({
           mode: "preview",
-          snapshot: snapshot.sourceInput,
+          snapshot: snapshot.source,
           host: "127.0.0.1",
           port: 0,
         });
@@ -558,7 +558,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
     options.render && result.errors.length === 0 && result.artifact !== null
       ? {
           digest: result.artifact.digest,
-          dataVersion: snapshot.sourceInput.data.version,
+          dataVersion: snapshot.data.version,
           unread: summary.unread,
           findings: browserFindingEntries,
           findingCodes: summary.formatted.map((f) => f.code),
@@ -966,7 +966,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
             });
             const preview = yield* startPageServer({
               mode: "preview",
-              snapshot: snapshot.sourceInput,
+              snapshot: snapshot.source,
               host: "127.0.0.1",
               port: 0,
             });

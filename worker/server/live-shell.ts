@@ -73,7 +73,7 @@ export const initialState = Effect.fn("liveShell.initialState")(function* (
     },
   );
   return viewRevision !== undefined
-    ? yield* captured.sourceInput.stateFor(viewRevision)
+    ? yield* captured.source.stateFor(viewRevision)
     : captured.state;
 });
 

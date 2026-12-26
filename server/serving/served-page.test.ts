@@ -464,7 +464,7 @@ const LiveServer = ServingRuntime.layer.pipe(
   Layer.provideMerge(BunServices.layer),
 );
 
-const live = <A, E>(
+const runLive = <A, E>(
   effect: Effect.Effect<A, E, Layer.Success<typeof LiveServer> | Scope.Scope>,
 ) => Effect.runPromise(effect.pipe(Effect.scoped, Effect.provide(LiveServer)));
 
@@ -472,7 +472,7 @@ describe("a thread on an element its version no longer holds", () => {
   it.each([false, true])(
     "names the element as the comment's version did (resolved=%s)",
     (resolved) =>
-      live(
+      runLive(
         Effect.gen(function* () {
           const { save, post, thread } = yield* livePage(planPage(FLAG));
           const { id } = yield* post(ABOUT_FLAG);
@@ -489,7 +489,7 @@ describe("a thread on an element its version no longer holds", () => {
   );
 
   it("names it for a comment made on a view of an earlier version", () =>
-    live(
+    runLive(
       Effect.gen(function* () {
         const { save, post, thread } = yield* livePage(planPage(FLAG));
         yield* save(planPage(""));
@@ -499,7 +499,7 @@ describe("a thread on an element its version no longer holds", () => {
     ));
 
   it("loads no earlier version to name it, whatever the user did there", () =>
-    live(
+    runLive(
       Effect.gen(function* () {
         const { save, post, thread, loads } = yield* livePage(planPage(FLAG));
         for (const gesture of [
@@ -528,7 +528,7 @@ describe("a thread on an element its version no longer holds", () => {
     ));
 
   it("calls no element gone that a later version adds", () =>
-    live(
+    runLive(
       Effect.gen(function* () {
         const { save, post, thread } = yield* livePage(planPage(""));
         yield* save(planPage(FLAG));

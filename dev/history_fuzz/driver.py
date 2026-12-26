@@ -1454,7 +1454,8 @@ class History(Races, Hands):
             [e, event],
         )
         # A pick goes without an option rewritten since.
-        rest = self.page().standing.read({**event, "unit": e["widget"], "value": said})
+        rest = self.page().standing.read({**event, "unit": e["widget"], "value": said,
+                                           "words": event["detail"].get("words", [])})
         hold(value in (said, rest and rest["value"]), rule, [e, event])
         before = Page([x for x in self.events if x["seq"] < event["seq"]], self.live)
         if e["verb"] == "answer":
@@ -3072,6 +3073,58 @@ RACING = {
 }
 
 
+# A person going back and forth over the page's questions, as the agent asks them again,
+# settles them in chat and hears of each.
+ASKING = {
+    History.step_pick: 16,
+    History.step_done: 8,
+    History.step_words: 7,
+    History.step_undo: 14,
+    History.step_revise: 12,
+    History.step_draft: 4,
+    History.step_ask: 5,
+    History.step_press: 6,
+    History.step_comment: 5,
+    History.step_reply: 5,
+    History.step_resolve: 3,
+    History.step_edit: 2,
+    History.step_add_to_thread: 5,
+    History.step_task: 4,
+    History.step_answer: 5,
+    History.step_wait: 9,
+    History.step_turn: 7,
+    History.step_hook: 4,
+    History.step_other_session: 3,
+    History.step_resume: 1,
+    History.step_suggest: 4,
+    History.step_decide: 6,
+    History.step_overlap: 3,
+    History.step_beside: 3,
+    History.step_save: 4,
+    History.step_state: 2,
+    History.step_kill_server: 1,
+}
+
+
+def generate_asking(seed):
+    history = generate(seed)
+    rng = random.Random(f"asking-{seed}")
+    names = [step.__name__.removeprefix("step_") for step in ASKING]
+    return {
+        **history,
+        "setup": {**history["setup"], "tab": False, "session": rng.random() < 0.7,
+                  "pi": rng.random() < 0.3},
+        "steps": [
+            [
+                rng.choices(names, list(ASKING.values()))[0],
+                [rng.randrange(10**6) for _ in range(60)],
+                rng.random() < 0.35,
+            ]
+            for _ in range(rng.randint(10, 30))
+        ],
+    }
+
+
 def generate_race(seed):
     rng = random.Random(seed)
     names = [step.__name__.removeprefix("step_") for step in RACING]
@@ -3294,6 +3347,7 @@ def main():
     parser.add_argument("--shrink", action="store_true")
     parser.add_argument("--races", action="store_true")
     parser.add_argument("--marks", action="store_true")
+    parser.add_argument("--asking", action="store_true")
     parser.add_argument("--hands", choices=["chromium", "firefox"])
     options = parser.parse_args()
     if os.environ.get("HISTORY_FUZZ_COVERAGE"):
@@ -3362,6 +3416,8 @@ def work(options, job, until):
             history = (
                 generate_race(seed)
                 if options.races
+                else generate_asking(seed)
+                if options.asking
                 else generate(seed, options.marks, options.hands)
             )
             if traces := os.environ.get("HISTORY_FUZZ_TRACES"):

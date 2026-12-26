@@ -124,10 +124,10 @@ class Follower(threading.Thread):
                         feed = None
                         continue
                 try:
-                    stands = feed.answer.fp and feed.read(time.monotonic() + 0.5)
+                    stands = feed.read(time.monotonic() + 0.5)
                 except (OSError, AttributeError, http.client.HTTPException):  # It closed.
                     stands = False
-                if not stands or feed.answer.closed:
+                if not stands:
                     feed = None
                 elif feed.last and (not self.tab or feed.last["reading"] != self.tab["reading"]):
                     self.read()

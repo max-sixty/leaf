@@ -7,6 +7,7 @@ import http.client
 import json
 import os
 import signal
+import threading
 import time
 import urllib.parse
 from pathlib import Path
@@ -28,26 +29,40 @@ class Feed:
         self.connection.request("GET", f"/api/news?{split.query}")
         self.answer = self.connection.getresponse()
         self.last: Any = None
+        self.ended, self.fresh = False, 0
+        self.said = threading.Condition()
+        self.answer.fp.raw._sock.settimeout(None)
+        threading.Thread(target=self.listen, daemon=True).start()
+
+    def listen(self):
+        """Take in each line as it comes. A read that a timeout ends leaves Python's
+        socket file deaf, so nothing here times out."""
+        name = None
+        try:
+            while line := self.answer.readline().decode():
+                line = line.rstrip("\n")
+                if line.startswith("event: "):
+                    name = line[7:]
+                elif line.startswith("data: ") and name == "news":
+                    with self.said:
+                        self.last, self.fresh = json.loads(line[6:]), self.fresh + 1
+                        self.said.notify_all()
+        except (OSError, ValueError, AttributeError, http.client.HTTPException):
+            pass
+        with self.said:
+            self.ended = True
+            self.said.notify_all()
 
     def read(self, until, want=None):
-        """Read on until the last news is `want`, or the time is up, or it ends."""
-        assert self.connection.sock or self.answer
-        name = None
-        while time.monotonic() < until and (want is None or self.last != want):
-            self.answer.fp.raw._sock.settimeout(max(0.05, until - time.monotonic()))
-            try:
-                line = self.answer.readline().decode().rstrip("\n")
-            except (TimeoutError, OSError):
-                return True
-            if not line and self.answer.closed:
-                return False
-            if line.startswith("event: "):
-                name = line[7:]
-            elif line.startswith("data: ") and name == "news":
-                self.last = json.loads(line[6:])
-                if want is None:
-                    return True
-        return True
+        """Read on until the last news is `want`, or the time is up, or it ends, which
+        it says by False. With no `want`, until any news not yet read."""
+        with self.said:
+            while not self.ended and time.monotonic() < until:
+                if self.last == want if want is not None else self.fresh:
+                    break
+                self.said.wait(max(0.01, until - time.monotonic()))
+            self.fresh = 0
+            return not self.ended
 
     def close(self):
         self.connection.close()

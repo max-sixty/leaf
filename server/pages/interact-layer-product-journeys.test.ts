@@ -5,7 +5,7 @@
 import { Effect, FileSystem, Path } from "effect";
 import { describe, expect, it } from "vitest";
 import { Claims } from "../agents/claims";
-import { appendRawRecord } from "../agents/lifecycle-test-helpers";
+import { appendRawRecord } from "../records/test-helpers";
 import { runProcess } from "../commands/cli-test-helpers";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";

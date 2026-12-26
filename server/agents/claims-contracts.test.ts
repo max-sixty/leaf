@@ -40,16 +40,14 @@ import { readRenderReading, writeRenderReading } from "../records/render-reading
 import { bindConnection } from "../serving/connections";
 import { canonicalPath } from "../storage/files";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
+import { appendComment } from "../records/test-helpers";
 import { Claims } from "./claims";
 import {
-  appendComment,
   claimActive,
   claimOf,
   claudeEnv,
   clockTest,
   expectRefused,
-  fakeProcLayer,
-  hook,
   inClaude,
   inEnv,
   liveTest,
@@ -57,12 +55,16 @@ import {
   readClaim,
   runWith,
   workOf,
-  writeJson,
   writeOldProtocol,
   writeRollout,
-  writeServiceRecord,
 } from "./claims-wait-test-helpers";
-import { createPage } from "./hooks-test-helpers";
+import {
+  createPage,
+  fakeProcLayer,
+  hookLines as hook,
+  writeJsonFile as writeJson,
+  writeServiceRecord,
+} from "./test-helpers";
 import { detachedEnvOverlay, Harnesses, type HarnessInstance } from "./harnesses/index";
 import { Presence } from "./presence";
 import { PAGE_CLAIM } from "./schemas";

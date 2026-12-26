@@ -28,36 +28,41 @@ import { Posix } from "../platform/posix";
 import { withActivatedPage } from "../records/activation";
 import { acknowledged, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
+import { appendComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices, type ServiceRecord } from "../serving/service-record";
 import { EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
-  appendComment,
   claimActive,
   claudeEnv,
   clockTest,
   deliverEvent,
   endInst,
-  fakeProcLayer,
-  fakeServing as fakeServingBase,
-  hook,
   inClaude,
   liveTest,
   presenceOf,
   readClaim,
   readLife,
   receiveEvent,
+  reviveServerControl,
   runWith,
   serveClaimed,
   watchHook,
   workOf,
-  writeJson,
   writeOldProtocol,
-  writeServiceRecord,
 } from "./claims-wait-test-helpers";
-import { createPage, makeHooksLayer } from "./hooks-test-helpers";
+import {
+  createPage,
+  fakeProcLayer,
+  fakeServing as fakeServingBase,
+  harnessOverrides,
+  hookLines as hook,
+  makeAgentTestLayer,
+  writeJsonFile as writeJson,
+  writeServiceRecord,
+} from "./test-helpers";
 import { Delivery } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { type LiveTurn } from "./schemas";
@@ -120,7 +125,7 @@ const fakeServing = (
   pageDir: string,
   port: number,
   lifetime: "session" | "persistent" = "session",
-) => fakeServingBase(pageDir, port, { lifetime });
+) => fakeServingBase(pageDir, { serverId: "fixture-server", port, lifetime });
 
 const silentWait = (pageDir?: string, maxPasses?: number) =>
   cmdWait(pageDir, maxPasses !== undefined ? { maxPasses } : undefined);
@@ -462,7 +467,9 @@ describe("agents/wait contracts", () => {
             `at ${atMs}ms`,
           );
         }
-      }).pipe(Effect.provide(Layer.merge(makeHooksLayer(claudeEnv(st)), stepClock)));
+      }).pipe(
+        Effect.provide(Layer.merge(makeAgentTestLayer(claudeEnv(st)), stepClock)),
+      );
 
       // 4. Delayed revival cannot cross explicit `cmdStop`: service stays disabled and cmdWait stays live.
       const raceStopPage = yield* makePage(dir, "race-stop");
@@ -488,7 +495,7 @@ describe("agents/wait contracts", () => {
             yield* FileLock.use((l) => l.probeHeld(p.join(raceStopPage, SERVER_LOCK))),
           );
         },
-        { delayedRevive: stopRace },
+        { serverControl: reviveServerControl(stopRace) },
       );
 
       // 5. Wait does NOT revive a page another Leaf vendored at another protocol.
@@ -509,7 +516,7 @@ describe("agents/wait contracts", () => {
             yield* PageServices.use((s) => s.runningServer(foreignProtoPage)),
           );
         },
-        { realRevive: true },
+        { serverControl: reviveServerControl() },
       );
 
       // 6. SessionEnd overtaking a wait's stale live-page snapshot prevents server revival.
@@ -537,7 +544,7 @@ describe("agents/wait contracts", () => {
           assert.isUndefined(yield* PageServices.use((s) => s.runningServer(sePage)));
           assert.deepStrictEqual((yield* presenceOf(sePage)).handover, {});
         },
-        { delayedRevive: seRace },
+        { serverControl: reviveServerControl(seRace) },
       );
     },
   );
@@ -904,7 +911,12 @@ describe("agents/wait contracts", () => {
           assert.isTrue(nudged.some((l) => l.includes(watchPage)));
           alive = true;
         },
-        { onNudge: (_sid, line) => void nudged.push(line), processRuns: () => alive },
+        {
+          wrapHarnesses: harnessOverrides({
+            nudge: (line) => Effect.sync(() => (nudged.push(line()), true)),
+            processRuns: () => Effect.sync(() => alive),
+          }),
+        },
       );
 
       // 3b. A watch superseded mid-pass returns null and leaves its input for the newer watch.
@@ -998,7 +1010,12 @@ describe("agents/wait contracts", () => {
               );
             }
           },
-          { liveTurn: () => (Deferred.doneUnsafe(asked, Exit.void), live) },
+          {
+            wrapHarnesses: harnessOverrides({
+              liveTurn: () =>
+                Effect.sync(() => (Deferred.doneUnsafe(asked, Exit.void), live)),
+            }),
+          },
         );
       }
 

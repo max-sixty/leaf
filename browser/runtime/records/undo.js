@@ -177,6 +177,8 @@ import {
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
+import { typesText } from "../dom/focus-targets.js";
+import { userInputLayer } from "../dom/user-inputs.js";
 import { contents, registered } from "../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { PENDING } from "../state/thread/identity.js";
@@ -547,6 +549,22 @@ const inForce = (get          , { id, attempt }           ) => {
 };
 
 const UNDO_KEYS = ["Mod+z"];
+// Outside a field, Chromium's and WebKit's own undo and redo change the last field typed
+// in. A press of theirs there that neither Leaf nor the page took does nothing: this hears
+// it last, since it joins the window's listeners as the key goes down.
+const keepTypingLayer = userInputLayer(
+  (event) => {
+    const { key, ctrlKey, metaKey } = event                 ;
+    const history = /^z$/i.test(key) ? ctrlKey || metaKey : ctrlKey && /^y$/i.test(key);
+    if (!history || typesText(event.composedPath()[0])) return;
+    window.addEventListener(
+      "keydown",
+      (heard) => heard === event && event.preventDefault(),
+      { once: true },
+    );
+  },
+  ["keydown"],
+);
 
 // The edits discarded on this page, newest last (`keepDiscard`).
 const discards = createStateAtom                    ([]);
@@ -738,13 +756,7 @@ const undoScopes = Atom.make((get)                      => {
       ? inlineText(undoSays(get, "Undo", event))
       : "Undo the latest update",
     keys: UNDO_KEYS,
-    // While a drag is held or a gesture is on its way, the browser's own undo would take
-    // back typing instead.
-    does: available(get)
-      ? "runs"
-      : dragHeld(get) || get(runtimeAtoms.unresolved).length
-        ? "pending"
-        : "unavailable",
+    does: available(get) ? "runs" : "unavailable",
   };
   return [
     { scope: UNDO.scope, stands: "page", title: null, rows: [row] },
@@ -1254,6 +1266,7 @@ export function createUndo({
       unsentLayer(show).pipe(Layer.provide(unsentActStore)),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
+      keepTypingLayer,
     ),
     offerUndo,
     returnToThread,

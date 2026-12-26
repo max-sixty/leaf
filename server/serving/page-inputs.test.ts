@@ -8,6 +8,7 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import {
+  Clock,
   ConfigProvider,
   DateTime,
   Deferred,
@@ -373,9 +374,22 @@ describe("server/serving/page-inputs", () => {
             return yield* Fiber.join(waiting);
           });
 
+          const lookParked = yield* Queue.unbounded<void>();
           const feed = yield* openWatchFeed({ pageDirs: [pageDir] }).pipe(
             Effect.provideService(FileSystem.FileSystem, inodePinnedFs),
+            Effect.updateService(Clock.Clock, (baseClock) =>
+              Object.assign(Object.create(baseClock) as Clock.Clock, {
+                sleep: (duration: Duration.Duration) =>
+                  Effect.suspend(() => {
+                    if (Duration.equals(duration, WATCH_FALLBACK_INTERVAL)) {
+                      Queue.offerUnsafe(lookParked, undefined);
+                    }
+                    return baseClock.sleep(duration);
+                  }),
+              }),
+            ),
           );
+          yield* Queue.take(lookParked);
 
           // 1. Rename-swap: moving `page/` aside and moving another in re-arms `parts/`
           //    on the parent wake so the next save wakes via native watch (no 2s look).
@@ -402,12 +416,12 @@ describe("server/serving/page-inputs", () => {
           // 3. No redundant wake on the next 2s `look` after a native wake already
           //    delivered the save; a dropped write still wakes on the following `look`.
           yield* TestClock.adjust(WATCH_FALLBACK_INTERVAL);
-          yield* TestClock.withLive(Effect.sleep("50 millis"));
+          yield* Queue.take(lookParked);
           expect(yield* awaitNative).toBe(false);
 
           yield* realFs.writeFileString(style, "dropped-event-write");
           yield* TestClock.adjust(WATCH_FALLBACK_INTERVAL);
-          yield* TestClock.withLive(Effect.sleep("50 millis"));
+          yield* Queue.take(lookParked);
           expect(yield* awaitNative).toBe(true);
         }),
       ).pipe(

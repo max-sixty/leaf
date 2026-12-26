@@ -1247,6 +1247,69 @@ test("trusted gestures own counted rendering until settled while synthetic, hove
   });
 });
 
+test("an IntersectionObserver delivery that lands late answers the input that owned its frame", async ({
+  watchedBrowser,
+}) => {
+  // Each delivery waits four frames once `late` is set, as one can on a loaded
+  // machine, and its callback moves the fixed control when the target comes into view.
+  const late = (ctx: BrowserContext) =>
+    ctx.addInitScript(() => {
+      const Native = window.IntersectionObserver;
+      window.IntersectionObserver = class extends Native {
+        constructor(
+          report: IntersectionObserverCallback,
+          options?: IntersectionObserverInit,
+        ) {
+          super(function (this: IntersectionObserver, entries, observer) {
+            if (!document.body.hasAttribute("data-late"))
+              return report.call(this, entries, observer);
+            let frames = 4;
+            const wait = () =>
+              --frames
+                ? requestAnimationFrame(wait)
+                : setTimeout(() => report.call(this, entries, observer));
+            requestAnimationFrame(wait);
+          }, options);
+        }
+      };
+    });
+  const doc =
+    `<!doctype html><body style="margin:0"><button id="control" style="position:fixed;left:400px;top:0">Control</button>` +
+    `<div style="height:2000px"></div><div id="target">Target</div><div style="height:2000px"></div>` +
+    `<script>new IntersectionObserver((entries)=>{control.style.top=entries.at(-1).isIntersecting?"200px":"0px";}).observe(target);</script></body>`;
+  await stepBeforeWatch(
+    watchedBrowser,
+    "a wheel owns its scroll's late report",
+    late,
+    async (page) => {
+      await openDoc(page, doc);
+      await page.evaluate("document.body.setAttribute('data-late','')");
+      await page.mouse.move(100, 100);
+      await page.mouse.wheel(0, 1800);
+      await page.waitForFunction("control.style.top==='200px'");
+      await paint(page);
+      await waitClosed(page);
+    },
+  );
+  await stepBeforeWatch(
+    watchedBrowser,
+    "a script scroll's late report is passive",
+    late,
+    async (page) => {
+      await openDoc(page, doc);
+      await page.evaluate("document.body.setAttribute('data-late','')");
+      await page.mouse.move(100, 100);
+      await page.mouse.wheel(0, 50);
+      await paint(page);
+      await waitClosed(page);
+      await page.evaluate("scrollTo(0, 1800)");
+      await page.waitForFunction("control.style.top==='200px'");
+      await paint(page);
+      await expectMoved(page, "button#control");
+    },
+  );
+});
+
 test("widget preparations own their late landing only when begun by trusted input on a live widget", async ({
   browser,
   serve,

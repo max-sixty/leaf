@@ -1,22 +1,12 @@
 /** Shared fixture builders for server contract tests. */
 import { BunServices } from "@effect/platform-bun";
-import {
-  ConfigProvider,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  Result,
-  type Scope,
-} from "effect";
+import { Effect, FileSystem, type Layer, Path, Result, type Scope } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultPackageRegistryJson from "../../packages/default/registry.json";
-import { LiveAgentsLayer } from "../agents/live-layer";
 import { cmdInit } from "../pages/vendoring";
 import { cmdStamp } from "./stamping";
-import { ServingRuntime } from "../serving/runtime";
-import { NoopWakeLayer } from "../serving/serving-test-helpers";
+import { agentsLayer, servingLayer } from "../serving/serving-test-helpers";
 import {
   type ComposedRegistry,
   KERNEL_PROTOCOL,
@@ -24,7 +14,6 @@ import {
   composeRegistry,
 } from "../source/registry";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
-import { withPageTransaction } from "./transaction";
 
 export const SESSIONLESS_ENV: Readonly<Record<string, string | undefined>> = {
   CLAUDE_CODE_SESSION_ID: undefined,
@@ -74,23 +63,20 @@ export const boundTwice = (source: string): string =>
   `<lf-diff id="${source}-diff" source="${source}"></lf-diff>` +
   `<lf-text-document id="${source}-text" source="${source}"></lf-text-document>`;
 
+const testEnv = (
+  stateHome: string,
+  env: Readonly<Record<string, string | undefined>> = {},
+) => ({
+  ...SESSIONLESS_ENV,
+  XDG_STATE_HOME: stateHome,
+  XDG_CONFIG_HOME: `${stateHome}/config`,
+  ...env,
+});
+
 export const makeTestAgentsLayer = (
   stateHome: string,
   env: Readonly<Record<string, string | undefined>> = {},
-) =>
-  LiveAgentsLayer.pipe(
-    Layer.provideMerge(BunServices.layer),
-    Layer.provideMerge(
-      ConfigProvider.layer(
-        ConfigProvider.fromEnvRecord({
-          ...SESSIONLESS_ENV,
-          XDG_STATE_HOME: stateHome,
-          XDG_CONFIG_HOME: `${stateHome}/config`,
-          ...env,
-        }),
-      ),
-    ),
-  );
+) => agentsLayer(testEnv(stateHome, env));
 
 export const SIMPLE_PAGE =
   '<!doctype html><html lang="en"><head><title>t</title></head><body><main><section id="plan"><h2>Plan</h2><p>Body.</p></section></main></body></html>';
@@ -98,10 +84,7 @@ export const SIMPLE_PAGE =
 export const makeServingTestLayer = (
   stateHome: string,
   env: Readonly<Record<string, string | undefined>> = {},
-) =>
-  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
-    Layer.provideMerge(makeTestAgentsLayer(stateHome, env)),
-  );
+) => servingLayer(testEnv(stateHome, env));
 
 type AgentsTestEnv = Layer.Success<ReturnType<typeof makeTestAgentsLayer>>;
 type ServingTestEnv = Layer.Success<ReturnType<typeof makeServingTestLayer>>;
@@ -293,11 +276,3 @@ export const makeTestPage = (options?: {
     }
     return { root, pageDir, stateHome, write, writeHtml, readText };
   });
-
-export const appendEvent = (
-  pageDir: string,
-  event: Readonly<Record<string, unknown>>,
-) =>
-  withPageTransaction(pageDir, {}, (tx) => tx.appendAdmitted(event)).pipe(
-    Effect.map(({ record }) => record),
-  );

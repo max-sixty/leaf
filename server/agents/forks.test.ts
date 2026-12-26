@@ -15,17 +15,17 @@ import { acceptEvent } from "../serving/event-endpoint";
 import { RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, pluginRoot } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
+import { appendEvent } from "../records/test-helpers";
 import { queuedAgentLines } from "./agent-queue";
+import { makeAgentTestLayer } from "./test-helpers";
 import {
   type AgentsEnvCtx,
   DEFAULT_PAGE_HTML,
   PLAN_GROUP,
   act,
-  appendEvent,
   claimForSession,
   initClaimedPage,
   initTestPage,
-  makeAgentsTestLayer,
   say,
   sessionEnv,
   withAgentsEnv,
@@ -746,7 +746,7 @@ const testFollowerMovedOn = (moved: "protocol" | "removed") =>
       );
     }
     const sid = `s-moved-${moved}`;
-    const movedLayer = makeAgentsTestLayer(sessionEnv(stateHome, sid), {
+    const movedLayer = makeAgentTestLayer(sessionEnv(stateHome, sid), {
       wrapFs: (base) => ({
         ...base,
         realPath: (p) =>
@@ -805,7 +805,7 @@ const testLockTimeRace = () =>
       {
         session: "s1",
         layer: {
-          wrapLock: (real) =>
+          wrapFileLock: (real) =>
             FileLock.of({
               ...real,
               withLock: (lockPath, use, opts) =>

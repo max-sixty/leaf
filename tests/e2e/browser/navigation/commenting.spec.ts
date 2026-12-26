@@ -431,9 +431,12 @@ test(
         document.dispatchEvent(new Event("selectionchange"));
       });
     });
+    // WebKit on macOS skips links on Tab unless the user turns that on, so Shift+Tab
+    // would leave the page and WebKit would clear the selection. A tabindex makes the
+    // link a Tab stop there too.
     const html = TARGETS_PAGE.replace(
       "</main>",
-      '<p><a id="later" href="#t">Later</a></p></main>',
+      '<p><a id="later" href="#t" tabindex="0">Later</a></p></main>',
     );
     await openPage(page, (await serve(html)).url);
     const field = page.locator(".lf-response-control");
@@ -444,7 +447,7 @@ test(
     await expect(field).toBeFocused();
     await rendered(page);
     await page.keyboard.press("Shift+Tab");
-    await expect(field).not.toBeFocused();
+    await expect(page.locator("#later")).toBeFocused();
     await page.evaluate(() => dispatchEvent(new Event("test:tell-selection")));
     await expect(page.locator("body")).not.toHaveAttribute("data-told", "0");
     await rendered(page);

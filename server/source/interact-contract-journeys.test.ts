@@ -6,7 +6,7 @@ import { Deferred, Effect, Fiber, Layer, Ref, type Scope } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { Claims } from "../agents/claims";
 import { Delivery } from "../agents/delivery";
-import { appendRawRecord } from "../agents/lifecycle-test-helpers";
+import { appendRawRecord } from "../records/test-helpers";
 import { Thread } from "../agents/thread";
 import { checkPageStatic } from "../pages/page-check";
 import { cmdInit } from "../pages/vendoring";

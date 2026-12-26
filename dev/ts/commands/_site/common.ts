@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Clock, Effect, Layer, Scope, Stream } from "effect";
+import { Clock, Effect, Layer, Scope } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
@@ -39,13 +39,13 @@ export const siteLock = (out: string): string =>
   path.join(path.dirname(out), `${path.basename(out)}.lock`);
 
 /** The website's Bun server as its container runs it. */
-export const serveSite = (): Array<string> => [
+export const serveSite = (install: string = REPO_ROOT): Array<string> => [
   "bun",
   "--no-install",
   "--no-env-file",
   "--config=/dev/null",
-  `--tsconfig-override=${path.join(REPO_ROOT, "server", "vendor", "tsconfig.json")}`,
-  path.join(REPO_ROOT, "worker", "server", "main.ts"),
+  `--tsconfig-override=${path.join(install, "server", "vendor", "tsconfig.json")}`,
+  path.join(install, "worker", "server", "main.ts"),
   "serve",
 ];
 
@@ -118,7 +118,8 @@ export const scopedServer = (options: {
   readonly healthPath: string;
   readonly patienceSeconds: number;
   readonly cwd?: string;
-  readonly env?: Readonly<Record<string, string>>;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly appendLog?: boolean;
 }): Effect.Effect<
   string,
   CliError.UserError,
@@ -126,7 +127,17 @@ export const scopedServer = (options: {
 > =>
   Effect.gen(function* () {
     fs.mkdirSync(path.dirname(options.logPath), { recursive: true });
-    fs.writeFileSync(options.logPath, "");
+    // Register in order: close fd (last), dump log on failure (after child stops),
+    // spawn child (first of these three, so shutdown lines land in logPath before dump).
+    const fd = yield* Effect.acquireRelease(
+      Effect.sync(() => fs.openSync(options.logPath, options.appendLog ? "a" : "w")),
+      (opened) => Effect.sync(() => fs.closeSync(opened)),
+    );
+    yield* Effect.addFinalizer((exit) =>
+      exit._tag === "Failure"
+        ? Effect.sync(() => dumpLog(options.logPath))
+        : Effect.void,
+    );
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const [program, ...args] = options.command;
     const handle = yield* spawner
@@ -135,26 +146,11 @@ export const scopedServer = (options: {
           cwd: options.cwd ?? REPO_ROOT,
           ...(options.env !== undefined ? { env: options.env, extendEnv: false } : {}),
           stdin: "ignore",
-          stdout: "pipe",
-          stderr: "pipe",
+          stdout: fd,
+          stderr: fd,
         }),
       )
       .pipe(Effect.mapError(asUserError));
-
-    const append = (chunk: Uint8Array) =>
-      Effect.sync(() => fs.appendFileSync(options.logPath, chunk));
-    yield* Effect.forkScoped(
-      Stream.runForEach(handle.stdout, append).pipe(Effect.ignore),
-    );
-    yield* Effect.forkScoped(
-      Stream.runForEach(handle.stderr, append).pipe(Effect.ignore),
-    );
-
-    yield* Effect.addFinalizer((exit) =>
-      exit._tag === "Failure"
-        ? Effect.sync(() => dumpLog(options.logPath))
-        : Effect.void,
-    );
 
     const deadline = (yield* Clock.currentTimeMillis) + options.patienceSeconds * 1_000;
     while (true) {

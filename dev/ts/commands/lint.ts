@@ -10,9 +10,16 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
+import {
+  type Directive,
+  parseSync,
+  type Span,
+  type Statement,
+  Visitor,
+} from "oxc-parser";
 import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
 import { readShippedBrowserFacts } from "../../../server/pages/packages.ts";
-import { analyzeCss } from "../../../server/source/css.ts";
+import { analyzeCss, buildLineIndex } from "../../../server/source/css.ts";
 import { lintCss } from "../../../server/source/css-lint.ts";
 import { lintJs } from "../../../server/source/js-lint.ts";
 import { readPackageBytes } from "../../../server/source/layer-sheets.ts";
@@ -29,6 +36,58 @@ import { runChecked } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
 const STYLE_TAG_RE = /<style[^>]*>([\s\S]*?)<\/style>/gi;
+const TS_TEST_FILE_RE = /^(?:server|worker\/server|tests\/e2e)\/.*\.(?:test|spec)\.ts$/;
+const SLEEP_RE =
+  /^(?:await|yield\*)\s+(?:\w+\.withLive\(\s*)?(?:\w+\.)*(?:sleep|waitForTimeout)\(/;
+const ASSERTION_RE = /^(?:(?:await|yield\*)\s+)?(?:expect|assert)\b/;
+
+/**
+ * No assertion or returned value follows a sleep, past assignments, in the same block,
+ * as `test_no_assertion_rests_on_a_sleep` holds the Python tests (`tests/AGENTS.md`,
+ * "Absences").
+ */
+export const lintNoSleepAssertions = (
+  source: string,
+  rel: string,
+): Array<SourceFinding> => {
+  const findings: Array<SourceFinding> = [];
+  const locate = buildLineIndex(source);
+  const words = (node: Span): string => source.slice(node.start, node.end);
+  const check = (block: ReadonlyArray<Directive | Statement>): void => {
+    for (const [index, sleep] of block.entries()) {
+      if (!SLEEP_RE.test(words(sleep))) continue;
+      const next = block
+        .slice(index + 1)
+        .find(
+          (node) =>
+            node.type !== "VariableDeclaration" &&
+            !(
+              node.type === "ExpressionStatement" &&
+              node.expression.type === "AssignmentExpression"
+            ),
+        );
+      const rests =
+        next?.type === "ReturnStatement"
+          ? next.argument !== null
+          : next !== undefined && ASSERTION_RE.test(words(next));
+      if (!rests) continue;
+      const line = locate(sleep.start).row;
+      findings.push({
+        code: "test-no-sleep-assertion",
+        severity: "error",
+        at: rel,
+        values: { line },
+        text: `${rel}:${line}: an assertion rests on ${words(sleep)} Wait for the operation's completion or a later ordered event`,
+      });
+    }
+  };
+  new Visitor({
+    Program: ({ body }) => check(body),
+    BlockStatement: ({ body }) => check(body),
+  }).visit(parseSync(rel, source).program);
+  findings.sort((a, b) => Number(a.values["line"]) - Number(b.values["line"]));
+  return findings;
+};
 
 // Runtime-internal owners allowed to call the low-level platform primitives directly.
 const ALLOW_FOCUS = new Set([
@@ -130,9 +189,10 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
 
   let targets: Array<string>;
   if (rawPaths.length === 0) {
-    targets = (yield* authoredFiles(root)).filter((p) =>
-      /\.(css|js|mjs|html)$/.test(p),
-    );
+    targets = (yield* authoredFiles(root)).filter((p) => {
+      if (/\.(css|js|mjs|html)$/.test(p)) return true;
+      return TS_TEST_FILE_RE.test(toPosix(path.relative(root, p)));
+    });
   } else {
     const seen = new Set<string>();
     targets = [];
@@ -238,6 +298,8 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
           });
         }
       }
+    } else if (ext === ".ts" && TS_TEST_FILE_RE.test(rel)) {
+      findings.push(...lintNoSleepAssertions(readFileSync(full, "utf8"), rel));
     } else if (ext === ".js" || ext === ".mjs") {
       if (parts.includes("vendor")) continue;
       const js = readFileSync(full, "utf8");

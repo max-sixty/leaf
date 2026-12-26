@@ -33,31 +33,12 @@ import { type EventRecord, toEventRecord } from "./events";
 import type { RefusedError } from "../platform/refusals";
 import { pageReading, replaced } from "./projection";
 import { answered } from "./standing";
+import { UNCLAIMED } from "./test-helpers";
 import { withdrawnIds } from "./threads";
 
 type Cmd = Record<string, unknown>;
 
 const NOW = "2026-09-19T12:00:00+00:00";
-const UNCLAIMED: PagePresence = {
-  handover: {},
-  listening: false,
-  unanswered_wake: null,
-  session_alive: null,
-  live_turn: null,
-  session_name: null,
-  input_wakes: false,
-  cursor: 0,
-  user_unacknowledged: 0,
-  agent: "Agent",
-  claim_session: null,
-  turn: null,
-  turn_closed: null,
-  turn_opened: null,
-  session_began: null,
-  claimed_at: null,
-  turn_takes_input: false,
-  session_cwd: null,
-};
 const CLAIMED: PagePresence = {
   ...UNCLAIMED,
   session_alive: true,

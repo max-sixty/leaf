@@ -1,7 +1,6 @@
 import { BunHttpClient, BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
-  ConfigProvider,
   DateTime,
   Deferred,
   Effect,
@@ -28,27 +27,12 @@ import { StateHome } from "../storage/state-home";
 import { BridgeError, runBridgeClient, runBridgeServe, SandboxBridge } from "./bridge";
 import { Harnesses } from "./harnesses/index";
 import { Hooks } from "./hooks";
-import { makeHooksLayer } from "./hooks-test-helpers";
 import { BRIDGE_ADDRESS, BRIDGE_SESSION, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions } from "./sessions";
+import { makeAgentTestLayer } from "./test-helpers";
 
-const makeLayer = (env: Record<string, string | undefined>) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const stateLayer = StateHome.layer.pipe(Layer.provide(envLayer));
-  const infra = Layer.mergeAll(
-    stateLayer,
-    FileLock.layer,
-    ProcessInfo.layer,
-    BunHttpClient.layer,
-    envLayer,
-  );
-  const sessionsLayer = Sessions.layer.pipe(Layer.provideMerge(infra));
-  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(sessionsLayer));
-  return SandboxBridge.layer.pipe(
-    Layer.provideMerge(harnessesLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
+const makeLayer = (env: Record<string, string | undefined>) =>
+  makeAgentTestLayer(env, { http: BunHttpClient.layer });
 
 const waitUntil = (
   predicate: Effect.Effect<boolean>,
@@ -133,6 +117,7 @@ describe("agents/bridge", () => {
           // 3. True incremental streaming: chunk 1 arrives BEFORE gate opens for chunk 2!
           const gatePath = pathService.join(dir, "stream.gate");
           const gotChunk1 = yield* Deferred.make<void>();
+          const gotKeepalive = yield* Deferred.make<void>();
           const stdoutChunks: Array<string> = [];
           const stderrChunks: Array<string> = [];
           let keepalives = 0;
@@ -173,8 +158,9 @@ process.exit(7);
                   stderrChunks.push(new TextDecoder().decode(bytes));
                 }),
               onKeepalive: () =>
-                Effect.sync(() => {
+                Effect.gen(function* () {
                   keepalives++;
+                  yield* Deferred.succeed(gotKeepalive, undefined);
                 }),
             }),
           );
@@ -184,8 +170,8 @@ process.exit(7);
           assert.isTrue(stdoutChunks.join("").includes("FIRST:ÿþa:hello-bridge"));
           assert.isFalse(stdoutChunks.join("").includes("SECOND"));
 
-          // Wait briefly for at least one keepalive frame, then release gate.
-          yield* Effect.sleep("90 millis");
+          // Wait for at least one keepalive frame, then release gate.
+          yield* Deferred.await(gotKeepalive);
           yield* fs.writeFileString(gatePath, "go");
 
           const exitCode = yield* Fiber.join(runFiber);
@@ -630,7 +616,7 @@ await Effect.runPromise(
 
   it.live("a session that runs no leaf command starts no bridge", () =>
     inDirectory(
-      (env) => makeHooksLayer({ ...env, CLAUDE_PID: String(process.pid) }),
+      (env) => makeAgentTestLayer({ ...env, CLAUDE_PID: String(process.pid) }),
       () =>
         Effect.gen(function* () {
           const hooks = yield* Hooks;

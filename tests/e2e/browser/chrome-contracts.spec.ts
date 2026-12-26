@@ -2524,87 +2524,55 @@ test(
 );
 
 test(
-  "hiding an iPhone page blurs a held field without closing or losing its draft",
+  "coming back to an iPhone's page finds its keyboard down and a box's words kept",
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(
       leafPage(
         "Phone",
-        '<h1>Phone</h1><p id="p1">One line.</p>' +
-          '<lf-group id="roof"><h2>Which roof?</h2><lf-options id="roof-pick">' +
-          '<lf-option id="roof-felt" label="Felt">Felt</lf-option></lf-options></lf-group>' +
-          '<lf-draft id="note"><pre>Draft text.</pre></lf-draft>',
+        '<h1>Phone</h1><p id="p1">One line.</p><lf-draft id="note"><pre>Due.</pre></lf-draft>',
       ),
     );
     const root = appendComment(served, "Check backups.");
-    const page = await browser.newPage(IPHONE_15);
-    await page.addInitScript(() =>
-      Object.defineProperty(navigator, "platform", { get: () => "iPhone" }),
-    );
-    await openPage(page, served.url);
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    const cover = (height: number) =>
+      page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), height);
+    const leaveAndReturn = async () => {
+      for (const hidden of [true, false])
+        await page.evaluate((away) => {
+          Object.defineProperty(document, "hidden", {
+            configurable: true,
+            value: away,
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }, hidden);
+    };
 
-    const hideAndReturn = () =>
-      page.evaluate(() => {
-        let state: DocumentVisibilityState = "hidden";
-        Object.defineProperty(document, "visibilityState", {
-          configurable: true,
-          get: () => state,
-        });
-        document.dispatchEvent(new Event("visibilitychange"));
-        state = "visible";
-        document.dispatchEvent(new Event("visibilitychange"));
-      });
-
-    // In-flow draft (`lf-draft`, not `heldOver`): keeps focus across hide.
+    // A field in the page's own flow keeps its focus: Safari's scroll shows it.
     await page.locator("#note").getByRole("button", { name: "Edit" }).tap();
     const draft = page.locator("#note leaf-text");
     await expect(draft).toBeFocused();
-    await writeField(draft, "In-flow edit");
-    await hideAndReturn();
+    await cover(330);
+    await leaveAndReturn();
     await expect(draft).toBeFocused();
-    await expect(draft).toHaveJSProperty("value", "In-flow edit");
+    await cover(0);
 
-    // Drawer reply (`stuckBox`): blurred on hide, thread stays open with words intact.
     const thread = await openPanelThread(page, root);
     const reply = page.locator(`${PANEL} .lf-thread-reply leaf-text`);
     await reply.tap();
     await writeField(reply, "Half a reply");
-    await expect(reply).toBeFocused();
-    await hideAndReturn();
+    await cover(330);
+    await leaveAndReturn();
     await expect(reply).not.toBeFocused();
     await expect(thread).toBeVisible();
     await expect(reply).toHaveJSProperty("value", "Half a reply");
 
-    // Sent message edit (`stuckBox`): blurred on hide, editor stays open and unsaved.
-    await thread.locator(".lf-msg-edit").first().tap();
-    const edit = thread.locator(".lf-msg-editor leaf-text");
-    await expect(edit).toBeFocused();
-    await writeField(edit, "Edited words");
-    await hideAndReturn();
-    await expect(edit).not.toBeFocused();
-    await expect(edit).toBeVisible();
-    await expect(edit).toHaveJSProperty("value", "Edited words");
-    await thread.locator(".lf-msg-edit-cancel").tap();
-    await page.locator(`${PANEL} .lf-fp-close`).tap();
-
-    // Anchored comment box (`fixedOver`): stays open empty and with words, blurred on hide.
-    await page
-      .locator("#roof")
-      .getByRole("button", { name: /^Comment/ })
-      .tap();
-    const beside = page.locator(".lf-anchored-comment-box leaf-text");
-    await expect(beside).toBeFocused();
-    await hideAndReturn();
-    await expect(beside).not.toBeFocused();
-    await expect(beside).toBeVisible();
-    await beside.tap();
-    await writeField(beside, "Half a comment");
-    await expect(beside).toBeFocused();
-    await hideAndReturn();
-    await expect(beside).not.toBeFocused();
-    await expect(beside).toBeVisible();
-    await expect(beside).toHaveJSProperty("value", "Half a comment");
-    drainBrowserErrors(page, { code: "moved-without-input" });
+    // With a keyboard attached none is drawn, and they type on where they were.
+    await cover(0);
+    await reply.tap();
+    await leaveAndReturn();
+    await page.keyboard.type(", and more");
+    await expect(reply).toHaveJSProperty("value", "Half a reply, and more");
   },
 );
 

@@ -106,15 +106,13 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       above.set(stands ? { start: panned, height } : null);
     };
     yield* registered(() => {
-      // Returning to Safari with focus still in a box `holdPage` holds raises the
-      // keyboard without `focusin`, so Safari scrolls the page past where the user read.
-      // Blurring as the page hides keeps the keyboard down on return; tapping the box
-      // runs `holdPage` again.
+      // Safari raises its keyboard again for the field focused as the user comes back to
+      // the page, with no `focusin` to hold the page by (`holdPage`), and scrolls the page
+      // away from where they read. So a held field gives focus up as the page hides, and
+      // the keyboard rises on their next tap.
       const release = () => {
-        if (document.visibilityState !== "hidden" || !MAC || !coarsePointer.matches)
-          return;
         const at = focused((atom) => registry.get(atom));
-        if (isHTML(at) && typesText(at) && heldOver(at)) at.blur();
+        if (MAC && stands && document.hidden && isHTML(at) && heldOver(at)) at.blur();
       };
       document.addEventListener("visibilitychange", release);
       visualViewport.addEventListener("resize", follow);

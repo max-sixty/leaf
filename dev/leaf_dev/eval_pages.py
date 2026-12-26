@@ -48,11 +48,11 @@ HIDE_SESSION_CHROME_SCRIPT = (
     "  const sheet = new CSSStyleSheet();\n"
     "  sheet.replaceSync(\n"
     '    "html[data-lf-live] :is("\n'
-    '    + ".lf-floating-panel, lf-leaf-icon, "\n'
+    '    + ".lf-floating-panel, lf-icon, "\n'
     '    + ".lf-margin-projection, .lf-margin-preview, "\n'
     '    + ".lf-anchored-comment-box, .lf-writing-beacon, "\n'
     '    + ".lf-margin-bars, .lf-drawings, "\n'
-    '    + "button[data-lf-gen]:has(> svg[data-lf-icon=\\"comment\\"])"\n'
+    '    + "button[data-lf-gen]:has(> svg[data-lf-symbol=\\"comment\\"])"\n'
     '    + ") { display: none !important; }\\n"\n'
     '    + "html[data-lf-live] .lf-gutter::before { display: none !important; }\\n"\n'
     '    + "html[data-lf-live] .lf-gutter { pointer-events: none !important; cursor: default !important; }\\n"\n'

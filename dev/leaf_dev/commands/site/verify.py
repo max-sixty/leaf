@@ -521,3 +521,7 @@ def run_verification(
         )
         print(f"Startup evidence: {output}", flush=True)
     print(f"✓ {origin} serves release {release}")
+
+
+if __name__ == "__main__":
+    verify_site(prog_name="leaf-dev site verify")

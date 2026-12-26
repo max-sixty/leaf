@@ -987,7 +987,7 @@ test("the g chord opens an empty page map", async ({ page, serve }) => {
 
   const header = sheet.locator(".lf-dialog-head");
   const close = header.getByRole("button", { name: "Close Page Map", exact: true });
-  const cross = close.locator('svg[data-lf-icon="cross"]');
+  const cross = close.locator('svg[data-lf-symbol="cross"]');
   await expect(cross).toHaveCount(1);
   const headerBox = (await header.boundingBox())!;
   const inkEnd = await cross.evaluate((svg) => {
@@ -2237,7 +2237,7 @@ test(
     const letters = page.locator(`${CHIPS}:visible`);
     await page.keyboard.press("g");
     await expect(letters).not.toHaveCount(0);
-    await page.locator(".lf-fp-leaf").click();
+    await page.locator(".lf-fp-icon").click();
     await page.locator(".lf-fp-tab", { hasText: "Menu" }).click();
     await page.locator(".lf-fp-tab", { hasText: "Threads" }).click();
     await panelSettled(page, true, "threads");
@@ -2262,7 +2262,7 @@ test(
     // Short enough that both views stand at the height the window leaves them.
     await page.setViewportSize({ width: 1200, height: 360 });
     await openPage(page, served.url);
-    await page.locator(".lf-fp-leaf").click();
+    await page.locator(".lf-fp-icon").click();
     const view = page.locator(".lf-fp-view");
     const height = async () => (await view.boundingBox())?.height;
     const letters = page.locator(`${CHIPS}:visible`);

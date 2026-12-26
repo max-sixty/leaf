@@ -41,7 +41,7 @@ import {
   SERVICE,
   SERVICE_FILE,
 } from "../serving/service-record";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { WakeNotifier } from "../serving/services";
 import { payloadProvenance } from "../source/layer";
 import { KERNEL_PROTOCOL, launcher, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -368,21 +368,15 @@ const withServedPage = Effect.fn(function* (session: string, options: Obj = {}) 
   const pageDir = yield* createPage(dir, PAGE_HTML);
   const cc = yield* startCC(session, options);
   const base = LiveLayer.pipe(
-    Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(cc.env()))),
+    Layer.provideMerge(
+      ConfigProvider.layer(
+        ConfigProvider.fromEnvRecord({ ...cc.env(), LEAF_RENDER_PASS: "off" }),
+      ),
+    ),
     Layer.provideMerge(BunServices.layer),
   );
-  const unread = Layer.succeed(HandoverRunner, {
-    runRenderPass: () =>
-      Effect.succeed({
-        outcome: "unread",
-        dataVersion: null,
-        findings: [],
-        visuals: {},
-        findingCodes: [],
-      }),
-  });
   const services = yield* Layer.build(
-    Layer.mergeAll(ServingRuntime.layer, WakeNotifier.liveLayer, unread).pipe(
+    Layer.mergeAll(ServingRuntime.layer, WakeNotifier.liveLayer).pipe(
       Layer.provideMerge(base),
     ),
   );

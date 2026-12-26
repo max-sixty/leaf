@@ -525,7 +525,7 @@ describe("server/serving/served-page", () => {
       speechEvents,
       emptyReading,
       1,
-      IDLE_PRESENCE,
+      UNCLAIMED,
       NOW,
     );
     const speechUndo = buildBrowserState(
@@ -563,7 +563,7 @@ describe("server/serving/served-page", () => {
       ),
     ];
     const walk = (log: ReadonlyArray<EventRecord>) => {
-      const work = workState("/tmp/page", log, emptyReading, 1, IDLE_PRESENCE, NOW);
+      const work = workState("/tmp/page", log, emptyReading, 1, UNCLAIMED, NOW);
       return buildBrowserState(readings, log, 1, new Set([1]), work).views[
         "1"
       ]!.undo.map((item) => [item.event.id, item.newest ?? false]);
@@ -665,7 +665,7 @@ describe("server/serving/served-page", () => {
       events,
       readings.get(2)!,
       2,
-      IDLE_PRESENCE,
+      UNCLAIMED,
       NOW,
     );
     const views = buildBrowserState(

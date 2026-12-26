@@ -149,7 +149,7 @@ const foldEvents = (
     const admitted = admitEvent(view, log, stamped, { now: NOW });
     if (Result.isFailure(admitted)) {
       throw new Error(
-        `Command ${i + 1} refused (${admitted.failure.finding.code}): ${admitted.failure.message}`,
+        `Command ${i + 1} refused (${admitted.failure.findings?.[0]?.code ?? "refused"}): ${admitted.failure.message}`,
       );
     }
     log.push(admitted.success);

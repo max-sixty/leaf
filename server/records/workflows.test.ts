@@ -435,11 +435,14 @@ const assertRefusedCode = (err: { readonly _tag: string }, code: string): void =
 };
 
 const assertEventRefusedCode = (err: { readonly _tag: string }, code: string): void => {
-  if (err._tag === "EventRefusedError" && "finding" in err) {
-    assert.strictEqual((err.finding as { readonly code: string }).code, code);
+  if (err._tag === "RefusedError" && "findings" in err) {
+    assert.strictEqual(
+      (err.findings as ReadonlyArray<{ readonly code: string }> | undefined)?.[0]?.code,
+      code,
+    );
     return;
   }
-  assert.fail(`Expected EventRefusedError(${code}), got ${err._tag}`);
+  assert.fail(`Expected RefusedError(${code}), got ${err._tag}`);
 };
 
 describe("records/workflows — pure folds & ordering", () => {
@@ -1835,7 +1838,7 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
         const lifeEvents = yield* readEvents(lifeDir);
         const historyRows = logHistory(
           lifeEvents,
-          buildThreads(lifeEvents, new Map()),
+          buildThreads(lifeEvents, { within: new Map() }),
           threadNames(lifeEvents),
           new Map(),
         );

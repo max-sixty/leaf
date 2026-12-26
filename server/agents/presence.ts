@@ -65,6 +65,16 @@ export const PRESENCE_CACHE_TTL: Duration.Duration = Duration.seconds(2);
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
+const defaultKey = <S extends Schema.Top>(schema: S, value: S["Encoded"]) =>
+  Schema.withDecodingDefaultKey(Effect.succeed(value))(schema);
+
+const fallback = <S extends Schema.Top>(schema: S, value: S["Type"]) => {
+  const caught = Schema.catchDecoding(() => Effect.succeedSome(value))(schema);
+  return Schema.withDecodingDefaultTypeKey<typeof caught>(Effect.succeed(value))(
+    caught,
+  );
+};
+
 const ThreadsCountSchema = Schema.Struct({
   open: NonNegativeInt,
   unread: NonNegativeInt,
@@ -77,68 +87,59 @@ const ActivityCountsSchema = Schema.Struct({
   undelivered: Schema.Int,
 });
 
+const EMPTY_ACTIVITY_COUNTS = { running: 0, waiting: 0, stalled: 0, undelivered: 0 };
+
 const StallReasonSchema = Schema.Literals(["stopped", "quiet", "undelivered"]);
 const WorkKindSchema = Schema.Literals(["working", "terminal"]);
 
 const CompactActivityBaseFields = {
-  detail: Schema.String,
-  counts: ActivityCountsSchema,
-  ts: Schema.NullOr(Schema.String),
-  next_transition_at: Schema.NullOr(Schema.String),
+  detail: defaultKey(Schema.String, ""),
+  counts: defaultKey(ActivityCountsSchema, EMPTY_ACTIVITY_COUNTS),
+  ts: defaultKey(Schema.NullOr(Schema.String), null),
+  next_transition_at: defaultKey(Schema.NullOr(Schema.String), null),
 };
 
 const CompactActivitySchema = Schema.Union([
   Schema.Struct({
     ...CompactActivityBaseFields,
-    presence: Schema.Literals(["here", "away"]),
+    presence: defaultKey(Schema.Literals(["here", "away"]), "away"),
     state: Schema.Literal("running"),
-    reason: Schema.Null,
-    intervention: Schema.NullOr(Schema.Literal("terminal")),
-    observed: Schema.String,
-    observed_kind: Schema.NullOr(WorkKindSchema),
+    reason: defaultKey(Schema.Null, null),
+    intervention: defaultKey(Schema.NullOr(Schema.Literal("terminal")), null),
+    observed: defaultKey(Schema.String, ""),
+    observed_kind: defaultKey(Schema.NullOr(WorkKindSchema), null),
   }),
   Schema.Struct({
     ...CompactActivityBaseFields,
-    presence: Schema.Literals(["here", "away", "gone"]),
+    presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
     state: Schema.Literal("stalled"),
     reason: StallReasonSchema,
-    intervention: Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
-    observed: Schema.Literal(""),
-    observed_kind: Schema.Null,
+    intervention: defaultKey(
+      Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
+      null,
+    ),
+    observed: defaultKey(Schema.Literal(""), ""),
+    observed_kind: defaultKey(Schema.Null, null),
   }),
   Schema.Struct({
     ...CompactActivityBaseFields,
-    presence: Schema.Literals(["here", "away", "gone"]),
+    presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
     state: Schema.Literal("waiting"),
-    reason: Schema.Null,
-    intervention: Schema.NullOr(Schema.Literal("reclaim")),
-    observed: Schema.Literal(""),
-    observed_kind: Schema.Null,
+    reason: defaultKey(Schema.Null, null),
+    intervention: defaultKey(Schema.NullOr(Schema.Literal("reclaim")), null),
+    observed: defaultKey(Schema.Literal(""), ""),
+    observed_kind: defaultKey(Schema.Null, null),
   }),
   Schema.Struct({
     ...CompactActivityBaseFields,
-    presence: Schema.Literals(["here", "away", "gone"]),
-    state: Schema.Literal("idle"),
-    reason: Schema.Null,
-    intervention: Schema.Null,
-    observed: Schema.Literal(""),
-    observed_kind: Schema.Null,
+    presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
+    state: defaultKey(Schema.Literal("idle"), "idle"),
+    reason: defaultKey(Schema.Null, null),
+    intervention: defaultKey(Schema.Null, null),
+    observed: defaultKey(Schema.Literal(""), ""),
+    observed_kind: defaultKey(Schema.Null, null),
   }),
 ]);
-
-const QuestionRowSchema = Schema.Struct({
-  id: Schema.String,
-  kind: Schema.String,
-  title: Schema.NullOr(Schema.String),
-  target: Schema.NullOr(Schema.String),
-  thread: Schema.NullOr(Schema.String),
-});
-
-const UnreadThreadSchema = Schema.Struct({
-  id: Schema.String,
-  title: Schema.NullOr(Schema.String),
-  last_unread: Schema.String,
-});
 
 const DEFAULT_COMPACT_ACTIVITY: typeof CompactActivitySchema.Type = {
   presence: "away",
@@ -148,63 +149,46 @@ const DEFAULT_COMPACT_ACTIVITY: typeof CompactActivitySchema.Type = {
   detail: "",
   observed: "",
   observed_kind: null,
-  counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
+  counts: EMPTY_ACTIVITY_COUNTS,
   ts: null,
   next_transition_at: null,
 };
 
-const RawListingEnvelopeSchema = Schema.fromJsonString(
+const QuestionRowSchema = Schema.Struct({
+  id: Schema.String,
+  kind: defaultKey(Schema.String, "widget"),
+  title: defaultKey(Schema.NullOr(Schema.String), null),
+  target: defaultKey(Schema.NullOr(Schema.String), null),
+  thread: defaultKey(Schema.NullOr(Schema.String), null),
+});
+
+const UnreadThreadSchema = Schema.Struct({
+  id: Schema.String,
+  title: Schema.NullOr(Schema.String),
+  last_unread: Schema.String,
+});
+
+const StoredPageListingSchema = Schema.fromJsonString(
   Schema.StructWithRest(
     Schema.Struct({
       page: Schema.NonEmptyString,
       server_id: Schema.String,
       url: Schema.String.pipe(Schema.check(Schema.makeFilter((u) => URL.canParse(u)))),
+      title: fallback(Schema.String, "Untitled page"),
+      claim_session: fallback(Schema.NullOr(Schema.String), null),
+      session_name: fallback(Schema.NullOr(Schema.String), null),
+      session_cwd: fallback(Schema.NullOr(Schema.String), null),
+      agent: fallback(Schema.String, "Agent"),
+      activity: fallback(CompactActivitySchema, DEFAULT_COMPACT_ACTIVITY),
+      questions: fallback(Schema.Array(QuestionRowSchema), []),
+      threads: fallback(ThreadsCountSchema, { open: 0, unread: 0 }),
+      unread_threads: fallback(Schema.Array(UnreadThreadSchema), []),
     }),
     [Schema.Record(Schema.String, Schema.Unknown)],
   ),
 );
 
-const decodeRawListing = Schema.decodeUnknownOption(RawListingEnvelopeSchema);
-const decodeString = Schema.decodeUnknownOption(Schema.String);
-const decodeNullableString = Schema.decodeUnknownOption(Schema.NullOr(Schema.String));
-const decodeCompactActivity = Schema.decodeUnknownOption(CompactActivitySchema);
-const decodeQuestionRow = Schema.decodeUnknownOption(QuestionRowSchema);
-const decodeThreads = Schema.decodeUnknownOption(ThreadsCountSchema);
-const decodeUnreadThreads = Schema.decodeUnknownOption(
-  Schema.Array(UnreadThreadSchema),
-);
-
-const normalizeCompactActivity = (raw: unknown): typeof CompactActivitySchema.Type => {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return DEFAULT_COMPACT_ACTIVITY;
-  }
-  return Option.getOrElse(
-    decodeCompactActivity({ ...DEFAULT_COMPACT_ACTIVITY, ...raw }),
-    () => DEFAULT_COMPACT_ACTIVITY,
-  );
-};
-
-const normalizeQuestions = (
-  raw: unknown,
-): ReadonlyArray<typeof QuestionRowSchema.Type> => {
-  if (!Array.isArray(raw)) return [];
-  const rows: Array<typeof QuestionRowSchema.Type> = [];
-  for (const item of raw) {
-    if (typeof item !== "object" || item === null || Array.isArray(item)) {
-      return [];
-    }
-    const decoded = decodeQuestionRow({
-      kind: "widget",
-      title: null,
-      target: null,
-      thread: null,
-      ...item,
-    });
-    if (Option.isNone(decoded)) return [];
-    rows.push(decoded.value);
-  }
-  return rows;
-};
+const decodeStoredListing = Schema.decodeUnknownOption(StoredPageListingSchema);
 
 export interface LivePageListing {
   readonly page_key: string;
@@ -226,10 +210,10 @@ export interface PageListingCandidate {
 }
 
 /**
- * Read one serving page's disposable listing from disk, substituting the
- * schema's default for each field that is missing or carries an unreadable
- * foreign shape, while rejecting unreadable
- * `page`, `server_id`, or `url`.
+ * Read one serving page's disposable listing from disk, substituting defaults
+ * for missing or unreadable fields and preserving unknown fields from other
+ * Leaf versions (`layer-registry.md`, "Page protocol"), while rejecting
+ * unreadable `page`, `server_id`, or `url`.
  */
 export const readPageListing = Effect.fn("presence.readPageListing")(function* (
   filePath: string,
@@ -245,76 +229,40 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
     .pipe(Effect.orElseSucceed(() => undefined));
   if (text === undefined) return undefined;
 
-  const parsed = decodeRawListing(text);
+  const parsed = decodeStoredListing(text);
   if (Option.isNone(parsed)) return undefined;
-  const stored = parsed.value;
+  const { page: rawPage, server_id: serverId, ...payload } = parsed.value;
 
-  const page = yield* canonicalPath(stored.page).pipe(
+  const page = yield* canonicalPath(rawPage).pipe(
     Effect.orElseSucceed(() => undefined),
   );
   if (page === undefined) return undefined;
 
   const pageKey = pathService.parse(filePath).name;
-  const title = Option.getOrElse(decodeString(stored["title"]), () => "Untitled page");
-  const claimSession = Option.getOrElse(
-    decodeNullableString(stored["claim_session"]),
-    () => null,
-  );
-  const sessionName = Option.getOrElse(
-    decodeNullableString(stored["session_name"]),
-    () => null,
-  );
-  const sessionCwd = Option.getOrElse(
-    decodeNullableString(stored["session_cwd"]),
-    () => null,
-  );
-  const agent = Option.getOrElse(decodeString(stored["agent"]), () => "Agent");
-  const activity = normalizeCompactActivity(stored["activity"]);
-  const questions = normalizeQuestions(stored["questions"]);
-  const threads = Option.getOrElse(decodeThreads(stored["threads"]), () => ({
-    open: 0,
-    unread: 0,
-  }));
-  const unreadThreads = Option.getOrElse(
-    decodeUnreadThreads(stored["unread_threads"]),
-    () => [],
-  );
-
   const questionNames: Array<string> = [];
-  for (const item of questions) {
-    if (typeof item.title === "string" && item.title.length > 0) {
+  for (const item of payload.questions) {
+    if (item.title !== null && item.title.length > 0) {
       questionNames.push(item.title);
     }
   }
 
-  const { page: _page, server_id: _sid, ...extraFields } = stored;
   const raw: Readonly<Record<string, unknown>> = {
-    ...extraFields,
+    ...payload,
     page_key: pageKey,
-    url: stored.url,
-    title,
-    claim_session: claimSession,
-    session_name: sessionName,
-    session_cwd: sessionCwd,
-    agent,
-    activity,
-    questions,
-    threads,
-    unread_threads: unreadThreads,
   };
 
   const listing: LivePageListing = {
     page_key: pageKey,
-    url: stored.url,
-    title,
-    presence: activity.presence,
-    activity,
-    questions: questions.length,
+    url: payload.url,
+    title: payload.title,
+    presence: payload.activity.presence,
+    activity: payload.activity,
+    questions: payload.questions.length,
     question_names: questionNames,
-    threads: { open: threads.open, unread: threads.unread },
+    threads: payload.threads,
   };
 
-  return { page, serverId: stored.server_id, filePath, raw, listing };
+  return { page, serverId, filePath, raw, listing };
 });
 
 // ============================================================================

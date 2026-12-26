@@ -3,7 +3,6 @@ modules share."""
 
 import pytest
 from in_page import margin_card, margin_refresh
-from leaf_support import read_events
 from playwright.sync_api import expect
 from render_harness import (
     leaf_page,

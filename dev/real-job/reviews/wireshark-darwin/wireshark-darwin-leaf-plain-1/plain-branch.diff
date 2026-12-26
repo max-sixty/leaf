@@ -1,5 +1,5 @@
 $ git log
-d153f96760 Omer Shapira pcapng: Added dissection of Darwin metadata
+d153f96760 (author) pcapng: Added dissection of Darwin metadata
 On Darwin-based systems, running `tcpdump -k` will collect useful
 metadata, including:
  - Process information (pid, name, etc.)

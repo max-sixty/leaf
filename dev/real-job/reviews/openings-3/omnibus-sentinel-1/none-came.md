@@ -9,7 +9,7 @@ The fix shows a real benefit when all Sentinels are reconfigured together, and m
 ### 434 s, page sentinel-review~index.html
 
 Sentinel fix review
-Branch review against master · 4 commits by Grant Young · for issue 9989, Sentinel reset to the old primary on reconfigure
+Branch review against master · 4 commits by (author) · for issue 9989, Sentinel reset to the old primary on reconfigure
 Don’t merge yet: the fix works, but it stops master_ip edits from taking effect
 After a failover, gitlab-ctl reconfigure no longer points Sentinel back at the old primary. But if you later move Redis and update master_ip in gitlab.rb, Sentinel keeps watching the old address. On master that edit works.
 What should happen to this branch today?
@@ -40,7 +40,7 @@ Ends the reported bug now. Anyone moving Redis has to find out for themselves th
 Correct the warning, then merge one message edits still ignored
 The edit is still ignored, but the log says how to apply it: delete sentinel.conf and reconfigure. A reasonable choice if the bug fix has to ship today. The hostname and port failures stay.
 Fix the precedence, then merge about 20 lines plus specs
-Sentinel’s record wins after a failover, and gitlab.rb wins when someone has edited it. This needs another review from you and Grant Young.
+Sentinel’s record wins after a failover, and gitlab.rb wins when someone has edited it. This needs another review from you and (author).
 What to fix
 1. Blocker: an edited master_ip is ignored
 The new method uses the address in sentinel.conf whenever the file has one. It can’t tell “Sentinel failed over” from “the operator changed gitlab.rb”; both just look like two different addresses.

@@ -6,7 +6,7 @@ The first-pass read raises questions about ports, deliberate master changes, and
 
 Sentinel master IP
 Keeping Sentinel’s master across a reconfigure
-Branch review at 93ea73742 against master at 36760fa18 · 4 commits by Grant Young
+Branch review at 93ea73742 against master at 36760fa18 · 4 commits by (author)
 No verdict yet. Sentinel promotes 10.0.0.2 after 10.0.0.1 dies. Someone then runs gitlab-ctl reconfigure, which writes 10.0.0.1 from gitlab.rb back into sentinel.conf. This branch reads the address already in sentinel.conf and writes that instead.
 What the verdict waits for
 The two changed spec files, and RuboCop on the changed files
@@ -30,7 +30,7 @@ My test script had a syntax error, so no failover has run yet. I'm fixing it and
 ### 405 s, page sentinel-master-review~index.html
 
 Fix two things, then merge
-Branch review at 93ea73742 against master at 36760fa18 · 4 commits by Grant Young · issue 9989
+Branch review at 93ea73742 against master at 36760fa18 · 4 commits by (author) · issue 9989
 The branch fixes the bug it targets: after a failover, gitlab-ctl reconfigure no longer points Sentinel back at the old master. But it also ignores an operator who changes master_ip on purpose, and it writes the wrong port if your Redis nodes use different ports. Both worked, or recovered, on master.
 What should happen to this branch today?
 I’d fix both first. The changes are small, and the first problem can leave Sentinel watching a dead address, with advice in the log that doesn’t help.

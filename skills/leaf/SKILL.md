@@ -159,14 +159,14 @@ A code review still to be done is two jobs: finding what is wrong, and showing i
 both yourself, and hand over the page with your verdict, only where you can't start a
 subagent or where every case worth testing runs at once from what is already set up:
 reviews done beside a page have missed the cases that take setting up. Otherwise give
-the first to a fresh subagent in the background, in the same turn as the request. Decide
-from what you read, without running the project's tests to find out: until you have
-decided, nobody is reviewing and the user has no page.
+the first to a background subagent without this session's history, in the same turn as
+the request. Decide from what you read, without running the project's tests to find out:
+until you have decided, nobody is reviewing and the user has no page.
 
 The subagent's brief is the user's request in their own words and where the change is,
-leaving out anything about a page or Leaf. It reviews as it would have for them in chat.
-Have it message you each fault as soon as it has shown it, with what shows it, before it
-looks for the next, and its whole review at the end.
+leaving out anything about showing it on a Leaf page. It reviews as it would have for
+them in chat. Have it message you each fault as soon as it has shown it, with what shows
+it, before it looks for the next, and its whole review at the end.
 
 Meanwhile put the change itself on the page: what its author says it does, as their
 claim, and its diff with the parts that matter first. You have tested none of it, so say

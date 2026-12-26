@@ -573,7 +573,7 @@
                     >mcp.ts</a
                   >
                 </th>
-                <td>Any session starts, page or not</td>
+                <td>The agent first uses it in a session</td>
                 <td>That session ends</td>
               </tr>
               <tr id="process-panel">
@@ -596,11 +596,12 @@
           outside its sandbox. Closing the browser tab ends none of these. A chat in the
           Claude or Codex desktop app keeps its page’s server until you archive or
           delete the chat, even after you quit the app. A Claude Code background job
-          keeps it until you delete the job.
+          keeps it until you delete the job. In a terminal, a Codex session ends about a
+          minute after you quit Codex.
         </p>
         <details id="machine-see">
           <summary>How to see and stop them, and what a restart does</summary>
-          <pre><code class="language-bash">ps ax | grep 'leaf.*[s]erver/main.ts'
+          <pre><code class="language-bash">ps ax | grep '[b]un .*leaf'
 lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p id="machine-see-how">
             The first command lists Leaf’s Bun processes, apart from the side panel and
@@ -864,7 +865,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             Leaf sets no content security policy on a page
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/validation.md"
+              href="https://github.com/max-sixty/leaf/blob/main/server/source/validation.md"
               >validation.md</a
             >. A script can, for example, post a comment in your name, which the agent
             takes as yours. Trust a page as you would any other code your agent writes
@@ -929,7 +930,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             comments, which you can read, copy or delete
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/page-storage.md"
+              href="https://github.com/max-sixty/leaf/blob/main/server/storage/page-storage.md"
               >page-storage.md</a
             >. Codex’s sandbox can’t write there, so Codex uses the project. Deleting
             the project, or its Git worktree, deletes those pages.
@@ -1024,7 +1025,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             <li id="removal-stop">
               Ask the agent to stop the server of any page that outlives its session.
               Removing the plugin leaves that server running. In the Codex or Claude
-              desktop app, archive the chats that have Leaf pages too.
+              desktop app, archive the chats that have Leaf pages too. If you use Codex
+              in a terminal, wait a minute after you quit it.
             </li>
             <li id="removal-plugin">
               Run <code>/plugin marketplace remove leaf</code> in Claude Code,
@@ -1122,7 +1124,8 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
                 <th scope="row">Codex</th>
                 <td>
                   In the desktop app, the page opens beside the task. In the CLI, a
-                  comment that wakes an idle task appears there as a message from you.
+                  comment that wakes an idle task shows there as a
+                  <code>leaf-delivery</code> tag, without your words.
                 </td>
               </tr>
               <tr id="harness-antigravity" data-harness="antigravity">
@@ -1245,7 +1248,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             field by field.
           </li>
           <li>
-            <a href="https://github.com/max-sixty/leaf/blob/main/src/AGENTS.md"
+            <a href="https://github.com/max-sixty/leaf/blob/main/server/AGENTS.md"
               >The source’s own contracts</a
             >: how each part above is built.
           </li>

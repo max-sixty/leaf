@@ -658,8 +658,6 @@ def state_definition(
             "origin": origin,
             "unit": spec["unit"],
             "record": recorded(spec),
-            # A Leaf at this protocol drops an action recorded without it.
-            "creates": None,
             "decides": decides(spec),
             "detail": _semantic_schema(
                 detail_schema(entry, spec, attrs=attrs, registry=registry)

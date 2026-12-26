@@ -37,7 +37,7 @@ import { offlineInteractive } from "../../state/context.js";
 import { setRuntimeRootAttribute } from "../../state/root-state.js";
 import { designStands } from "../design-mode.js";
 import { Aim, pointerMoved } from "./aim.js";
-import { resumeLanding } from "./box-acts.js";
+import { box, CommentBox } from "./box.js";
 import { Draw } from "./drawing.js";
 import { onMarkedMatch, PageFinder } from "./page-search.js";
 
@@ -98,7 +98,7 @@ const placeOf = (event: Event) => {
 // a second press on Next steps again. One that runs a command, as Resolve does, would
 // act on the thread that came into its place.
 const CARRY = "data-lf-carry";
-const samePlace = (first: Element | string, on: Element | string) =>
+const samePlace = (first: Element | string | null, on: Element | string) =>
   first === on ||
   (first instanceof Element &&
     on instanceof Element &&
@@ -118,6 +118,7 @@ export const pointerClaimLayer = Layer.effect(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const aim = yield* Aim;
+    const comment = yield* CommentBox;
     const draw = yield* Draw;
     const finder = yield* PageFinder;
     const area = yield* PubSub.unbounded<AreaPointer>();
@@ -150,7 +151,7 @@ export const pointerClaimLayer = Layer.effect(
     // Whether the press before it was taken.
     let lastClaimed = false;
     // What the first press of a double or triple click fell on.
-    let first: Element | string = "page";
+    let first: Element | string | null = null;
     const finish = () => {
       if (current) lastClaimed = current.claim !== null;
       current = null;
@@ -158,7 +159,11 @@ export const pointerClaimLayer = Layer.effect(
     const begin = (event: MouseEvent, standing: PointerMode | null) => {
       finish();
       const pointer = event.type === "pointerdown";
-      const claim = taking(event, standing);
+      // One that puts a menu away (dom/press.js, `onMenuPressAway`) is no mode's, and
+      // the next tap starts a click of its own.
+      const spent = pressing()?.clickClaimed;
+      if (spent) first = null;
+      const claim = spent ? null : taking(event, standing);
       return (current = { claim, pointer, done: false });
     };
 
@@ -188,7 +193,11 @@ export const pointerClaimLayer = Layer.effect(
         }
         // Its default is left alone, since canceling a pointerdown's takes the click away.
         else if (event.type !== "pointermove") event.stopPropagation();
-      } else if (standing === "capture-area" && outside(event)) {
+      } else if (
+        standing === "capture-area" &&
+        outside(event) &&
+        !pressing()?.clickClaimed
+      ) {
         take(event);
         invalidate(pointerMoved);
       }
@@ -202,8 +211,10 @@ export const pointerClaimLayer = Layer.effect(
           : event.type === "click" && (!current || current.done);
       const press = begins ? begin(event, standing) : current;
       let claim = press?.claim ?? null;
+      if (!claim && pressing()?.clickClaimed) return;
       const on = placeOf(event);
-      if (event.type === "mousedown" && event.detail <= 1) first = on;
+      if (event.type === "mousedown" && (event.detail <= 1 || first === null))
+        first = on;
       // Design mode leaves a press on words to the browser, and Safari gives a link the
       // click of a tap on the words beside it.
       if (!claim && !standing && event.type === "click" && designStands())
@@ -219,7 +230,8 @@ export const pointerClaimLayer = Layer.effect(
         // It is no press away from the box its first press opened, and no newer input
         // than the one taking the user there.
         claimReleaseClick();
-        resumeLanding();
+        const at = registry.get(box.atom);
+        if (at.on && at.arriving) comment.enter();
       }
       if (press && (event.type === "click" || event.type === "auxclick"))
         press.done = true;

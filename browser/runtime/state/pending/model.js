@@ -87,7 +87,12 @@ export const nameAdmitted =                    (
 /** The widget dispatcher's command, before the ledger assigns its attempt. */
 export const actionForWidget = (
   descriptor                              ,
-  command                                                                      ,
+  command
+
+
+
+
+   ,
   revision        ,
 )                                              => ({
   kind: "action",
@@ -96,4 +101,5 @@ export const actionForWidget = (
   verb: command.verb,
   detail: structuredClone(command.detail ?? {}),
   ...(command.attempt && { attempt: command.attempt }),
+  ...(command.says && { says: command.says }),
 });

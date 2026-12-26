@@ -1304,6 +1304,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
           verb: "done",
           detail: {},
           answered: true,
+          says: "Marked answered",
         },
         {
           kind: "undo",
@@ -1339,7 +1340,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(withdrawn["id"]).toBe("done-empty");
     expect(withdrawn["kind"]).toBe("action");
     expect(withdrawn["widget"]).toBe("cl");
-    for (const kept of ["attempt", "attention", "facts", "meaning"]) {
+    for (const kept of ["attempt", "attention", "facts", "meaning", "says"]) {
       expect(Object.hasOwn(withdrawn, kept)).toBe(false);
     }
   });

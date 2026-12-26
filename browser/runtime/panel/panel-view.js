@@ -1883,10 +1883,7 @@ export const FloatingPanelView = (
           ? $.run(SearchPage.make({ value: press.value }))
           : doPress($, press),
       Walked: ($, { binding, from }) => {
-        const { stops } = panelWalkModel(
-          $.reads.panel.stage,
-          $.reads.panel.searchMode,
-        );
+        const { stops } = panelWalkModel($.reads.panel.stage, $.reads.panel.searchMode);
         const target = walkTarget(stops, from && versionOf(from), binding);
         if (target === undefined) return $.model;
         return $.run(LandOnStop.make({ key: target }));

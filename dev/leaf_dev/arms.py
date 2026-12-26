@@ -61,9 +61,7 @@ from leaf_dev.page_io import (
 # `package.json` makes the payload a Pi package. Shared with
 # `dev/ts/commands/_site/distribution.ts`.
 PAYLOAD = tuple(
-    json.loads(
-        (ROOT / ".config" / "distribution-payload.json").read_text(encoding="utf-8")
-    )
+    json.loads((ROOT / "dev" / "distribution-payload.json").read_text(encoding="utf-8"))
 )
 
 # The harnesses an arm's child runs, named as the shipped harness names itself.

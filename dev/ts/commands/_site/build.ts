@@ -21,11 +21,13 @@ import { mediaName } from "../../../../server/serving/media.ts";
 import {
   BROWSER_DIRS,
   LAYER_TOP_FILES,
+  RENDER_PROBES_DIR,
   ServingRuntime,
 } from "../../../../server/serving/runtime.ts";
 import {
   elementAttrs,
   type HtmlElement,
+  type HtmlNode,
   isHtmlElement,
   parseSourceDocument,
 } from "../../../../server/source/html.ts";
@@ -50,12 +52,11 @@ import {
   SITE_ORIGIN,
   siteMetadata,
 } from "../../../../worker/server/manifest.ts";
-import { userError } from "../../lib/cli.ts";
+import { asUserError, userError } from "../../lib/cli.ts";
 import { assetsCheckout, pinnedAssets, pinnedCopy } from "../../lib/leaf-assets.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
-  asUserError,
   assetSite,
   FILM,
   HOSTED_PACKAGE,
@@ -78,19 +79,23 @@ const CORPUS = path.join(WORKED_EXAMPLES, "corpus.html");
 const DEFAULT_PACKAGES = path.join(REPO_ROOT, WORKED_EXAMPLES, "layer.json");
 const PAGE_FILES_DIR = "files";
 const PRIOR_VERSION_RE = /\.v([1-9][0-9]*)$/;
-const SESSION_ROUTE_DIRS = ["media", "page", "revisions", "versions"] as const;
+const SESSION_ROUTE_DIRS = [
+  MEDIA_DIR,
+  "revisions",
+  "versions",
+  RENDER_PROBES_DIR,
+] as const;
 const MUTABLE_PAGE_NAMES = new Set([
   "index.html",
-  "events.jsonl",
-  "drafts.json",
-  "observations.jsonl",
-  "observations",
   "data",
-  "files",
+  "layer.json",
+  "events.jsonl",
+  "observations.jsonl",
   "files.json",
-  "claim.json",
-  "publication.json",
-  "page.lock",
+  "drafts.json",
+  "service.json",
+  "reader.json",
+  "preview.json",
 ]);
 
 const toPosix = (p: string): string => p.split(path.sep).join("/");
@@ -117,20 +122,19 @@ const walkFiles = (root: string): Array<string> => {
 };
 
 export const walkHtmlElements = (root: {
-  readonly childNodes?: ReadonlyArray<unknown>;
+  readonly childNodes: ReadonlyArray<HtmlNode>;
 }): Array<HtmlElement> => {
-  const out: Array<HtmlElement> = [];
-  const visit = (nodes: ReadonlyArray<unknown> | undefined) => {
-    if (!nodes) return;
-    for (const node of nodes) {
-      if (!isHtmlElement(node as never)) continue;
-      const el = node as HtmlElement;
-      out.push(el);
-      visit(el.childNodes);
+  const found: Array<HtmlElement> = [];
+  const stack: Array<HtmlNode> = [...root.childNodes].reverse();
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (!isHtmlElement(node)) continue;
+    found.push(node);
+    for (let i = node.childNodes.length - 1; i >= 0; i--) {
+      stack.push(node.childNodes[i]!);
     }
-  };
-  visit(root.childNodes);
-  return out;
+  }
+  return found;
 };
 
 const hasClass = (attrs: Readonly<Record<string, string>>, cls: string): boolean =>
@@ -151,7 +155,7 @@ const productRoute = (source: string): string => {
 };
 
 const productPage = (out: string, sourceName: string): string =>
-  path.join(out, path.parse(sourceName).name);
+  path.join(out, "_leaf", "pages", path.parse(sourceName).name);
 
 const publishedSources = (root: string = REPO_ROOT): Array<string> => {
   const examplesDir = path.join(root, WORKED_EXAMPLES);
@@ -221,7 +225,7 @@ const withSiteNav = (name: string, markup: string): string => {
   }
   const nav =
     '<nav class="example-nav" aria-label="Site">' +
-    '<a class="brand" href="/">Leaf</a>' +
+    '<a class="brand" href="/">leaf</a>' +
     `<a href="/examples/#example-${name}">Examples</a></nav>`;
   return markup.slice(0, start) + nav + markup.slice(start);
 };

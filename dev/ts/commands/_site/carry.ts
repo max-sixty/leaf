@@ -13,9 +13,9 @@ import { Console, Effect, FileSystem } from "effect";
 import { Command } from "effect/cli";
 import { readEnv } from "../../../../server/platform/util.ts";
 import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/manifest.ts";
-import { userError } from "../../lib/cli.ts";
+import { asUserError, userError } from "../../lib/cli.ts";
 import { runChecked, runCheckedBytes } from "../../lib/process.ts";
-import { asUserError, assetSite, SITE, tryAsync } from "./common.ts";
+import { assetSite, SITE, tryAsync } from "./common.ts";
 
 // The most files Cloudflare takes in one Worker version on its Workers Paid plan.
 const MAX_FILES = 100_000;
@@ -51,6 +51,12 @@ const liveRelease = () =>
     return release;
   });
 
+const isTrustedRun = (run: WorkflowRun): boolean =>
+  run.path === PUBLISH_SITE &&
+  (run.event === "push" || run.event === "workflow_dispatch") &&
+  run.head_branch === "main" &&
+  run.head_repository.id === run.repository.id;
+
 /**
  * The artifact holding `release`'s files. Any pull request's run can save an artifact of
  * any name in this repository, and what this returns is served from leaf.page, so only
@@ -65,15 +71,9 @@ export const savedTree = (
 ): number | null => {
   const expected = `site-assets-${release}`;
   for (const run of runs) {
-    if (
-      run.path === PUBLISH_SITE &&
-      (run.event === "push" || run.event === "workflow_dispatch") &&
-      run.head_branch === "main" &&
-      run.head_repository.id === run.repository.id
-    ) {
-      for (const artifact of artifacts(run.id)) {
-        if (artifact.name === expected) return artifact.id;
-      }
+    if (!isTrustedRun(run)) continue;
+    for (const artifact of artifacts(run.id)) {
+      if (artifact.name === expected) return artifact.id;
     }
   }
   return null;
@@ -96,49 +96,34 @@ const downloadLiveRelease = Effect.fn("site.carry.download")(function* (
     readonly workflow_runs: ReadonlyArray<WorkflowRun>;
   }>(`workflows/${workflow}/runs?branch=main&per_page=100`);
 
-  const artifactsByRun = new Map<number, ReadonlyArray<WorkflowArtifact>>();
   for (const run of runs) {
-    if (
-      run.path === PUBLISH_SITE &&
-      (run.event === "push" || run.event === "workflow_dispatch") &&
-      run.head_branch === "main" &&
-      run.head_repository.id === run.repository.id
-    ) {
-      const { artifacts } = yield* githubJson<{
-        readonly artifacts: ReadonlyArray<WorkflowArtifact>;
-      }>(`runs/${run.id}/artifacts`);
-      artifactsByRun.set(run.id, artifacts);
-      const found = savedTree(release, [run], (id) => artifactsByRun.get(id) ?? []);
-      if (found !== null) {
-        const parent = path.dirname(tree);
-        const archive = path.join(parent, "artifact.zip");
-        const zipBytes = yield* runCheckedBytes("gh", [
-          "api",
-          `${actions}/artifacts/${found}/zip`,
-        ]);
-        fs.writeFileSync(archive, zipBytes);
-        const listed = (yield* runChecked("unzip", ["-Z1", archive]))
-          .trim()
-          .split("\n")
-          .filter(Boolean);
-        if (listed.length !== 1) {
-          return yield* userError(
-            `expected 1 archive member in artifact.zip, got ${listed.length}`,
-          );
-        }
-        const packed = listed[0]!;
-        yield* runChecked("unzip", ["-q", "-o", archive, packed, "-d", parent]);
-        fs.mkdirSync(tree, { recursive: true });
-        yield* runChecked("tar", [
-          "--zstd",
-          "-xf",
-          path.join(parent, packed),
-          "-C",
-          tree,
-        ]);
-        return true;
-      }
+    if (!isTrustedRun(run)) continue;
+    const { artifacts } = yield* githubJson<{
+      readonly artifacts: ReadonlyArray<WorkflowArtifact>;
+    }>(`runs/${run.id}/artifacts`);
+    const found = savedTree(release, [run], () => artifacts);
+    if (found === null) continue;
+    const parent = path.dirname(tree);
+    const archive = path.join(parent, "artifact.zip");
+    const zipBytes = yield* runCheckedBytes("gh", [
+      "api",
+      `${actions}/artifacts/${found}/zip`,
+    ]);
+    fs.writeFileSync(archive, zipBytes);
+    const listed = (yield* runChecked("unzip", ["-Z1", archive]))
+      .trim()
+      .split("\n")
+      .filter(Boolean);
+    if (listed.length !== 1) {
+      return yield* userError(
+        `expected 1 archive member in artifact.zip, got ${listed.length}`,
+      );
     }
+    const packed = listed[0]!;
+    yield* runChecked("unzip", ["-q", "-o", archive, packed, "-d", parent]);
+    fs.mkdirSync(tree, { recursive: true });
+    yield* runChecked("tar", ["--zstd", "-xf", path.join(parent, packed), "-C", tree]);
+    return true;
   }
   return false;
 });

@@ -18,7 +18,6 @@ import {
   Path,
   Ref,
   Scope,
-  Stream,
 } from "effect";
 import { CliError, Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -46,13 +45,12 @@ import {
   waitUntilReady,
 } from "../../../../server/render/probes.ts";
 import { StateHome } from "../../../../server/storage/state-home.ts";
-import { userError } from "../../lib/cli.ts";
+import { asUserError, userError } from "../../lib/cli.ts";
 import { publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
-import { runChecked } from "../../lib/process.ts";
+import { collectText, runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { packageSelectionArgs, sourcePackages } from "./build.ts";
 import {
-  asUserError,
   cleanEnvironment,
   makeLeafRunner,
   scopedHeadlessShell,
@@ -160,9 +158,6 @@ export interface WaitProcessHandle {
   readonly wait: Effect.Effect<WaitProcessResult, CliError.UserError>;
   readonly stop: Effect.Effect<void>;
 }
-
-const collectText = (stream: Stream.Stream<Uint8Array, unknown>) =>
-  stream.pipe(Stream.decodeText(), Stream.mkString);
 
 const spawnWaitProcess = (
   args: ReadonlyArray<string>,

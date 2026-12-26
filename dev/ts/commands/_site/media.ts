@@ -9,9 +9,8 @@ import { Argument, Command } from "effect/cli";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { mediaName } from "../../../../server/serving/media.ts";
 import { MEDIA_DIR, MEDIA_TYPES } from "../../../../server/source/urls.ts";
-import { userError } from "../../lib/cli.ts";
+import { asUserError, userError } from "../../lib/cli.ts";
 import { cloneAssets, publishAssets } from "../../lib/leaf-assets.ts";
-import { asUserError } from "./common.ts";
 
 export const mediaCommand = Command.make(
   "media",

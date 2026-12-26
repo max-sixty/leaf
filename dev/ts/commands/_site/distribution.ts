@@ -11,14 +11,14 @@ import { Console, Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import { checkTypescriptOutputs } from "../../../../build/typescript.mjs";
 import { payloadProvenance } from "../../../../server/source/layer.ts";
-import { userError } from "../../lib/cli.ts";
+import { asUserError, userError } from "../../lib/cli.ts";
 import { runChecked, runInherited } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import { asUserError, tryAsync } from "./common.ts";
+import { tryAsync } from "./common.ts";
 
 /** Paths shipped in a Leaf plugin/website installation payload (shared with `arms.py`). */
 const PAYLOAD: ReadonlyArray<string> = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, ".config", "distribution-payload.json"), "utf8"),
+  fs.readFileSync(path.join(REPO_ROOT, "dev", "distribution-payload.json"), "utf8"),
 ) as Array<string>;
 
 const copyWorking = Effect.fn("site.distribution.copyWorking")(function* (

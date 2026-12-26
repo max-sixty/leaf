@@ -9,19 +9,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Effect, FileSystem, Path } from "effect";
-import { CliError } from "effect/cli";
 import { FileLock } from "../../../server/platform/file-lock.ts";
-import { errorMessage } from "../../../server/platform/refusals.ts";
 import { readEnv } from "../../../server/platform/util.ts";
-import { userError } from "./cli.ts";
+import { asUserError, userError } from "./cli.ts";
 import { runChecked } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 export const ASSETS_LOCK = ".config/leaf-assets.json";
 const CHANGE_REF = "refs/leaf-assets/change";
-
-const asUserError = (cause: unknown): CliError.UserError =>
-  cause instanceof CliError.UserError ? cause : userError(errorMessage(cause), cause);
 
 interface AssetsSpec {
   readonly repository: string;

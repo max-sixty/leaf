@@ -18,7 +18,6 @@ import { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright-core";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
-import { errorMessage } from "../../../../server/platform/refusals.ts";
 import {
   oneFrame,
   scopedRenderContext,
@@ -27,7 +26,7 @@ import {
   waitUntilReady,
 } from "../../../../server/render/probes.ts";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
-import { userError } from "../../lib/cli.ts";
+import { asUserError, userError } from "../../lib/cli.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
@@ -42,9 +41,6 @@ const IDENTITY_VARIABLES: ReadonlySet<string> = new Set(HARNESS_IDENTITY_ENV_VAR
 export const SiteServingLayer = LiveServingLayer.pipe(
   Layer.provideMerge(BunServices.layer),
 );
-
-export const asUserError = (cause: unknown): CliError.UserError =>
-  cause instanceof CliError.UserError ? cause : userError(errorMessage(cause), cause);
 
 export const tryAsync = <A>(
   fn: () => Promise<A>,

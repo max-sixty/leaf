@@ -18,7 +18,7 @@ import { collectPageExceptions } from "../../../../server/render/console.ts";
 import type { RenderFinding } from "../../../../server/render/findings.ts";
 import { formatRenderFinding } from "../../../../server/render/format-finding.ts";
 import { isHtmlElement, parseSourceDocument } from "../../../../server/source/html.ts";
-import { userError } from "../../lib/cli.ts";
+import { asUserError, userError } from "../../lib/cli.ts";
 import { pinnedAssets, publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
@@ -30,7 +30,6 @@ import {
   walkHtmlElements,
 } from "./build.ts";
 import {
-  asUserError,
   makeLeafRunner,
   scopedHeadlessShell,
   scopedServer,

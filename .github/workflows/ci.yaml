@@ -4,7 +4,8 @@ name: ci
 # selection follows the test tiers, the directories under `tests/`
 # (`tests/conftest.py`, `TIERS`):
 # - a pull request runs `model`, `process` and `smoke`, plus the `browser` and
-#   `journeys` tests it edits, and the website gate;
+#   `journeys` tests it edits, and the website gate when it changes a path
+#   `publish-site` watches (or `ci.yaml` or `.github/actions/setup/`);
 # - `main-suite`, every four hours, adds `browser`;
 # - the daily schedule and a manual dispatch run every product test, and their summary lists
 #   the tests over their directory's budget; `test-macos` runs them on macOS too, and
@@ -102,6 +103,22 @@ jobs:
           ${{ !inputs.main && '--project=journeys' || '' }}
           ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1' || '' }}
 
+      # Gate the website build, Worker dry-run deploy, and browser release check on
+      # `publish-site.yaml`'s `on.push.paths` (the one canonical list of site-affecting
+      # paths), plus this workflow and its setup action.
+      - name: Check whether website paths changed
+        id: website-gate
+        if: github.event_name == 'pull_request'
+        env:
+          # Match as GitHub's `paths` filter does: `*` stops at a slash.
+          GIT_GLOB_PATHSPECS: 1
+        run: |
+          paths=$(yq -e '.on.push.paths[] | sub("^!", ":(exclude)")' .github/workflows/publish-site.yaml)
+          mapfile -t paths <<<"$paths"
+          changed=$(git diff --name-only HEAD^1 HEAD -- "${paths[@]}" .github/workflows/ci.yaml .github/actions/setup)
+          echo "run=${changed:+true}" | tee -a "$GITHUB_OUTPUT"
+          [ -z "$changed" ] || printf '%s\n' "$changed"
+
       - uses: actions/cache@v6
         with:
           path: ~/.cache/pre-commit
@@ -138,7 +155,7 @@ jobs:
         # cost scales with the rate. At 2 Hz each worker's stack is still sampled 7,200
         # times an hour.
         # Accounting is machine-wide, so it runs only where the suite is the only work
-        # meanwhile: a pull request builds the website beside it.
+        # meanwhile: a pull request can build the website beside it.
         run: |
           mkdir -p .tmp/test-results
           # Keep the shell alive through INT while pytest and py-spy finalize. Shell
@@ -190,7 +207,7 @@ jobs:
       # The website build can overlap Python; Docker must wait because its host
       # interface changes interrupt Chrome's loopback requests in browser tests.
       - name: Build website
-        if: github.event_name == 'pull_request'
+        if: steps.website-gate.outputs.run == 'true'
         run: uv run leaf-dev site build
 
       # wait runs even when the build fails. Propagate both results and finish
@@ -213,13 +230,13 @@ jobs:
           pnpm run check:hooks
 
       - name: Check website deployment
-        if: github.event_name == 'pull_request'
+        if: steps.website-gate.outputs.run == 'true'
         run: |
           pnpm --dir .. exec wrangler --cwd worker deploy --dry-run --outdir ../.tmp/worker-deploy
         working-directory: worker
 
       - name: Measure the bundled release in a browser
-        if: github.event_name == 'pull_request'
+        if: steps.website-gate.outputs.run == 'true'
         run: uv run leaf-dev site verify website-worker
 
       - name: Summarize where the suite's time went

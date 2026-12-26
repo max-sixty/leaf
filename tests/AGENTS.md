@@ -83,8 +83,8 @@ nightly selection, with a macOS job beside it, on GitHub's runners, which cost n
 for this public repository, and leaves the host free. `pnpm run check` runs the gates
 pre-commit and pytest don't: the `worker/src/` and `browser/types/` type checks and the
 bundle lock check. The website's delivery checks (the site build, the Worker's dry-run
-deploy, `leaf-dev site verify website-worker`) run on a pull request and in
-`publish-site`, not in `wt merge`.
+deploy, `leaf-dev site verify website-worker`) run in `publish-site` and on a
+pull request whose diff touches a watched site path, not in `wt merge`.
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it

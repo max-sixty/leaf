@@ -157,7 +157,14 @@ came from last year's letter, and was wrong.
 - Services is 16 of the 48 pairs. Counting each of the eleven requests once, the median is
   1.6 times as long and 1.8 times the cost.
 - Both agents made a page. Answering in the terminal takes less writing than either, so
-  Leaf costs more against that than these figures show. How much more wasn't measured.
+  Leaf costs more against that than these figures show. In code reviews of three merged
+  changes on 26 December, it cost about twice as much as plain Claude Code answering in the
+  terminal: 1.9 times for
+  [GitLab's language server](https://github.com/max-sixty/leaf/tree/0ed6cb8c437052f4ddbc887298c3db6a10c86bf0/dev/real-job/reviews/openings),
+  and 2.2 for Omnibus GitLab and 2.3 for Wireshark
+  ([both](https://github.com/max-sixty/leaf/tree/5f74458d7ecc110be376ee558326e471aa1dff0a/dev/real-job/reviews/openings-3)).
+  Its review ended 3 to 6 minutes later. Each side ran three to nine times, and with Leaf a
+  subagent did the reviewing.
 - One model wrote every page, played the person and judged. No other model has read these.
 - In the whole jobs, the person's decisions were made not to fit a form's choices, and they
   looked at a page only once its agent had stopped.

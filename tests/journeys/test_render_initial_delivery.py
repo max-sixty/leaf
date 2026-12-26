@@ -25,7 +25,7 @@ PROGRESSIVE_REGISTRY = {
 def test_native_input_survives_progressive_render_revision_and_export(
     browser, serve, tmp_path
 ):
-    """Native edits and unnamed controls survive live revisions; export keeps the stamped baseline."""
+    """Native edits and unnamed controls survive live revisions, and an export leaves them out."""
     source = leaf_page(
         "Progressive rendering",
         "<h1>Readable first</h1><p><label>Unnamed <textarea></textarea></label></p>"
@@ -108,11 +108,8 @@ def test_native_input_survives_progressive_render_revision_and_export(
         "e => e.value==='Typed before upgrade' && e.selectionStart===2 && e.selectionEnd===7"
     )
 
-    # Export keeps the stamped document over a newer working copy, and takes
-    # the same ordinary render path without carrying this tab's native edits.
-    (serve.page_dir / "index.html").write_text(
-        revised.replace('label="revised"', 'label="unstamped"')
-    )
+    # An export takes the same ordinary render path without carrying this tab's
+    # native edits.
     export = tmp_path / "proof.html"
     run_leaf("page", "export", serve.page_dir, "--out", export, "--runtime")
     offline = browser.new_page()

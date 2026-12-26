@@ -175,6 +175,11 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 
 
+
+
+
+
+
 /** Draws the thread the opening puts in the primary (`drawnAtom`), the promise saying
  *  when the primary has drawn it: a package's reader once its parts of the thread have
  *  drawn in the layout its view committed for it (threads.js, `PrimaryReader`). */

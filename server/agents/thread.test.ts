@@ -13,7 +13,7 @@ import { actionSummary } from "../records/facts";
 import { cmdReport } from "../records/reports";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
-import { answerRef, startReading } from "../records/tasks-workflows";
+import { answerRef, startedItem } from "../records/tasks-workflows";
 import { buildThreads, threadStructure, unansweredUpdates } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { LAYER_FILE } from "../source/layer";
@@ -318,7 +318,7 @@ describe("agents/thread", () => {
             .pipe(Effect.flip);
           assert.include(asks.message, "it cannot hold a widget");
           assert.isFalse("responds" in update);
-          assert.strictEqual(startReading(update)?.item, id);
+          assert.strictEqual(startedItem(update), id);
           assert.deepStrictEqual((yield* events).at(-1), update);
           assert.deepStrictEqual(yield* running, [
             ["running", "Checking the camera.", id],
@@ -336,7 +336,7 @@ describe("agents/thread", () => {
             { parent: id },
             { ephemeral: true, text: "The clock drifts.\n\nWatching it." },
           );
-          assert.isNull(startReading(later));
+          assert.isUndefined(startedItem(later));
         }),
       { session: "worker" },
     ),

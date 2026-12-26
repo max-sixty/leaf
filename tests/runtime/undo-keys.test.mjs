@@ -1,16 +1,16 @@
-/* Undo's key follows the state its row reads through `get`: it can't run while a reading
-   is being presented, and runs once it is (records/undo.js). */
+/* Undo's key follows the state its row reads through `get`: it runs while there is a
+   gesture to take back (records/undo.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { UndoKeys } from "/runtime/records/undo.js";
-import { applicationState, stateApplying } from "/runtime/state/semantic-state.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 import { hostKeyboard } from "./keyboard-host.mjs";
 
-test("Undo's key waits while a reading is presented and stands once it is", async (t) => {
+test("Undo's key runs while there is a gesture to take back", async (t) => {
   const event = {
     kind: "action",
     id: "e1",
@@ -30,7 +30,6 @@ test("Undo's key waits while a reading is presented and stands once it is", asyn
       },
     }),
   );
-  stateApplying.set(true);
   await hostKeyboard(t, UndoKeys);
   // What Undo's row says it does now, as its owner reports it to the keyboard.
   const undoes = async () => {
@@ -40,7 +39,7 @@ test("Undo's key waits while a reading is presented and stands once it is", asyn
       .find(({ command }) => command === "history.undo")?.does;
   };
   try {
-    assert.equal(await undoes(), "pending");
+    assert.equal(await undoes(), "runs");
     const pressed = new KeyboardEvent("keydown", {
       key: "z",
       ctrlKey: true,
@@ -48,8 +47,6 @@ test("Undo's key waits while a reading is presented and stands once it is", asyn
       cancelable: true,
     });
     assert.equal(document.body.dispatchEvent(pressed), false);
-    stateApplying.set(false);
-    assert.equal(await undoes(), "runs");
     // With nothing of Leaf's to take back, the key is the browser's.
     applicationState.adopt(
       servedState({
@@ -62,7 +59,6 @@ test("Undo's key waits while a reading is presented and stands once it is", asyn
     );
     assert.equal(await undoes(), "unavailable");
   } finally {
-    stateApplying.set(false);
     applicationState.adopt(servedState());
   }
 });

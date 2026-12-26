@@ -128,7 +128,7 @@ const requests = (server: {
 };
 
 export const servePage = (pageDir: string) =>
-  startPageServer({ mode: "live", pageDir }).pipe(Effect.map(requests));
+  startPageServer({ pageDir }).pipe(Effect.map(requests));
 
 /** The page's first revision, served as a read-only preview. */
 export const servePreview = Effect.fn("test.servePreview")(function* (pageDir: string) {
@@ -138,7 +138,6 @@ export const servePreview = Effect.fn("test.servePreview")(function* (pageDir: s
   });
   return requests(
     yield* startPageServer({
-      mode: "preview",
       snapshot: snapshot.source,
       token: "preview-token",
     }),

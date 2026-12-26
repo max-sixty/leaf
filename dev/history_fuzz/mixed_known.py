@@ -20,7 +20,7 @@ def stop(h, wrong, rule, *what):
 
 
 # A message as far as someone had typed it: "r3.ally w".
-SO_FAR = re.compile(r"(.*\s)?r\d+(\.(a(l(ly?( w?\d*)?)?)?)?)?", re.DOTALL)
+SO_FAR = re.compile(r"(.*(\s|w\d+))?r\d+(\.(a(l(ly?( w?\d*)?)?)?)?)?", re.DOTALL)
 
 
 SLEPT = "a device wakes to another's answer and a version at once"

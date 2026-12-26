@@ -12,7 +12,7 @@ import mixed_acts as acts
 import mixed_leaf
 from mixed_acts import No
 
-TROUBLES = {"agent": 9, "other": 5, "server": 5, "network": 4}
+TROUBLES = {"agent": 9, "other": 6, "server": 5, "network": 4}
 
 
 class Troubles:
@@ -62,6 +62,8 @@ class Troubles:
             with suppress(Exception):
                 self.commands[-1].process.wait(3)
             return name
+        if thing == "ed" and p.chance(50):
+            return self.agent_writes_file(0, also=p.chance(30))
         near = thread["on"] if thread else thing
         what = self.source.change(p, near)
         self.save()
@@ -74,6 +76,19 @@ class Troubles:
         self.say("  the agent writes:", what)
         # Its first words say what kind it was, and the rest which thing.
         return "the agent writes: " + ", and ".join(" ".join(x.split()[:-1]) for x in what.split(", and "))
+
+    def agent_writes_file(self, line, also=False):
+        """Some words more on a line of the file, and on the other end of it."""
+        path = self.leaf.root / "notes.md"
+        lines = path.read_text().split("\n")
+        for at in {line, -1 - line} if also else {line}:
+            self.wrote.append((f"g{len(self.wrote)}z", at))
+            lines[at] += " " + self.wrote[-1][0]
+        fresh = path.with_suffix(".new")
+        fresh.write_text("\n".join(lines))
+        fresh.replace(path)
+        self.say("  the agent writes the file on lines", line, "and the other end" if also else "")
+        return "the agent writes: the file"
 
     def rewrote(self):
         """What the page owed of a thing the agent has written anew can't be told."""
@@ -89,7 +104,7 @@ class Troubles:
         if other.offline:
             self.net(other, "pass")
             return "the other device comes back"
-        how = p.by_weight({"press": 5, "write": 3, "undo": 2})
+        how = p.by_weight({"press": 5, "write": 5, "undo": 2})
         self.last[thing] = (other, time.monotonic())
         try:
             if how == "undo":
@@ -99,10 +114,16 @@ class Troubles:
                 self.press(other, name, thing, p, quick=True)
                 how = f"presses {name}"
             else:
-                name, thing = self.draw(p, {k: v for k, v in acts.WRITES.items() if k != "drag"}, thing)
+                name, place = self.box if d.view()["place"] and self.box else (None, None)
+                if name in (None, "drag") or p.chance(30):
+                    name, thing = self.draw(p, {k: v for k, v in acts.WRITES.items() if k != "drag"}, thing)
+                else:
+                    self.same = place
+                    self.count_as("both devices write in one box")
                 self.write(other, name, thing, p, quick=True, ending=p.of(["send", "send", "leave"]))
                 how = f"writes {name}"
         finally:
+            self.same = None
             self.forget(thing)
             d.page.bring_to_front()
         return f"the other device {how}"

@@ -282,6 +282,20 @@ class Device:
             self.h.pump(120)
         return False
 
+    def choose(self, words):
+        """A choice of the menu that a clash in the file opened."""
+        choice = self.page.locator("#ed .lf-file-editor-choices").get_by_text(words, exact=True)
+        if not choice.count() or not choice.is_visible():
+            return False
+        if self.hand == "keys":
+            choice.focus()
+            self.key("Enter")
+        elif self.hand == "touch":
+            choice.tap(timeout=3000)
+        else:
+            choice.click(timeout=3000)
+        return True
+
     def quiet(self):
         """Back to the page, a layer at a time."""
         for _ in range(6):

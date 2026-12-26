@@ -87,10 +87,12 @@ def open_comment(h, d, thing, p):
     if not places or thing == "tr" and d.hand != "mouse":
         # The tree's rows aren't text to select: only Alt and a click comment on it.
         raise No("nothing to comment on")
-    root, words = p.of(places)
+    # Where another device has a box open, it is mostly that one that opens here too.
+    root, words = h.same if h.same in places else p.of(places)
     if thing in PLACE:
         reach(h, d, thing)
     d.quiet()
+    quote = words
     if thing in DRAWN.values() and thing != "df" and d.hand == "mouse":
         # A part of a drawing is commented on whole, with Alt held.
         at = d.js("([a, b]) => { const w = mx.words(a, b); return w && { ...w, range: null }; }", [root, words])
@@ -104,7 +106,7 @@ def open_comment(h, d, thing, p):
         raise No("the words can't be selected")
     else:
         comment_box(h, d)
-    return {"at": thing, "quote": words}
+    return {"at": thing, "quote": words, "place": (root, quote)}
 
 
 def comment_box(h, d):

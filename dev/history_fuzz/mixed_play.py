@@ -90,6 +90,11 @@ class Play(Troubles):
         self.acted: set[str] = set()
         self.last: dict[str, tuple] = {}
         self.undos = 0
+        # The act whose box a person has open, and what words a second comment is to be on.
+        self.box = self.same = None
+        # The agent's words in the file, each with its line, less those chosen against.
+        self.wrote: list[tuple] = []
+        self.against: set[str] = set()
         # How often the server or a network has failed.
         self.hurts = 0
         # Whether a form was set on one device and written anew as another was away.
@@ -269,6 +274,7 @@ class Play(Troubles):
             raise No("no box")
         self.count += 1
         word = f"w{self.count}"
+        self.box = (name, got.get("place"))
         view = d.view()
         if view["text"]:
             d.key(acts.END)
@@ -391,7 +397,7 @@ class Play(Troubles):
         # Playwright's taps in WebKit and Firefox can't be a double one. In WebKit the mouse
         # sends what an iPhone does, and in Firefox there are none.
         twice = d.hand == "mouse" or d.hand == "touch" and d.engine != "firefox"
-        times = 2 if twice and name in ("done", "pick", "use", "row", "rowdone") and p.chance(30) else 1
+        times = 2 if twice and name in ("done", "pick", "use", "row", "rowdone") and p.chance(45) else 1
         moment = "none" if quick else p.by_weight({"sent": 6, "none": 2})
         if d.view()["place"]:
             d.quiet()
@@ -592,6 +598,45 @@ class Play(Troubles):
         self.pump(p.of([300, 1500]))
         self.write(d, name, thing, p, quick=True, ending=p.of(["send", "leave"]))
 
+    def step_clash(self, p):
+        """The agent writes on the line of the file that the person is typing in, and on
+        another. The person then answers the editor's question, one way or the other."""
+        if "ed" not in self.source.there() or "ed" in self.source.gone or self.broken:
+            raise No("no file to clash over")
+        d = self.someone(p)
+        also = p.chance(75)
+        self.write(d, "file", "ed", p, amid=lambda: self.agent_writes_file(-1, also), ending="stay")
+        clash = "#ed .lf-file-editor-conflict"
+        if not acts.waits(self, d, lambda: d.sees(clash), 30):
+            raise No("no clash")
+        self.count_as("a clash in a file")
+        if p.chance(35):
+            self.agent_writes_file(0)
+            self.pump(p.of([100, 800]))
+        how = p.of(["Save draft", "Use file version", "Compare", "Compare"])
+        for how in [how] if how != "Compare" else [how, p.of(["Save draft", "Use file version"])]:
+            if not d.press(clash):
+                raise No("no menu to choose from")
+            self.pump(250)
+            if not d.choose(how):
+                raise No("the menu lacks a choice")
+            self.say(d.name, "chooses", how)
+            self.count_as("a clash in a file: " + how)
+            self.pump(400)
+        if how == "Save draft":
+            self.against |= {w for w, at in self.wrote if at == -1}
+        for entry in self.typed.values():
+            if how != "Save draft" and entry["place"] == "file" and entry["device"] == d.name:
+                entry["state"] = "forgiven"
+        self.pump(1000)
+
+    def check_file(self):
+        """What the agent wrote in the file stands there, but for what was chosen against."""
+        if self.wrote and not any(d.sees("#ed .lf-file-editor-conflict") for d in self.devices):
+            has = (self.leaf.root / "notes.md").read_text()
+            gone = [w for w, _ in self.wrote if w not in has and w not in self.against]
+            known.stop(self, gone, "what the agent wrote in a file is gone", gone, has, self.wrote, [d.js("mx.said.slice(-6)") for d in self.devices])
+
     def step_agent(self, p):
         with suppress(No):
             self.agent(self.something(p, lambda t: True), p)
@@ -726,7 +771,10 @@ class Play(Troubles):
         if self.found:
             raise self.found[0]
         self.check_letter()
+        self.check_file()
         files = [x for x in self.typed.items() if x[1]["place"] == "file"]
+        if any(d.sees("#ed .lf-file-editor-conflict") for d in self.devices):
+            files = []
         if files and len({x["device"] for _, x in files}) == 1:
             # Words typed with nothing broken are saved by themselves, whatever failed before.
             w, entry = files[-1]

@@ -9,16 +9,16 @@ the user responds through it to something an agent made. A tool doesn't belong i
 does is run sessions, list them, or sort them by whether they are waiting for the user.
 
 The facts come from release notes, repositories, official documentation and
-announcements, read between December 9 and 22, 2026. Seven tools were also installed and
+announcements, read between December 9 and 26, 2026. Seven tools were also installed and
 used in Claude Code, for the same four tasks, twice, in December 2026: Claude Code
 alone, Plannotator, Open Artifacts, Artideck, Crit, lavish-axi and visual-explainer. The
 tasks were a plan with open choices, new looks for a settings page, a code change to
 review and a question about a data file. Each tool's entry gives its version, and the
 points after it are what was seen, unless they name another source. Another version or
 harness may differ. No other product was installed or signed into, apart from one Claude
-artifact, so any other described behavior is what its maker says it does. Where no
-public text settles a question, the entry says so. These products ship weekly, so check
-a claim again before publishing it.
+artifact, so any other described behavior is what its maker says it does or what its
+source shows. Where no public text settles a question, the entry says so. These products
+ship weekly, so check a claim again before publishing it.
 
 ## What sets Leaf apart
 
@@ -33,13 +33,13 @@ Leaf has each property in this table, and so do other products, so no one of the
 Leaf unique. The lists aren't complete, and some of the smaller projects belong in them
 too:
 
-| Property                                                                                        | Also true of                                                                                                                                                                                                                                                                        |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The user comments on a passage or element of an agent's page, and the comment reaches the agent | Claude artifacts, Claude Docs, OpenAI Space, Antigravity, Grok Build, Pi Roam (its documents and diffs), Plannotator, Open Artifacts, Artideck, Crit, lavish-axi, visual-explainer (the user pastes it, except from its Glimpse window in Pi), Claude Code (its plan pane), OpenBot |
-| It works beside the user's own session, with local files in reach and no account                | Plannotator, Open Artifacts, Artideck, Crit, lavish-axi, visual-explainer                                                                                                                                                                                                           |
-| Input starts a turn in an idle session                                                          | Claude artifacts, Pi Roam, Plannotator, Open Artifacts (once its skill is loaded), Artideck, Crit (when the user finishes a review), lavish-axi (while its poll runs), visual-explainer (from its Glimpse window in Pi), Sfora                                                      |
-| The user's pick is a record of its own                                                          | Chopin, Plannotator, Artideck                                                                                                                                                                                                                                                       |
-| Unsent words survive a reload                                                                   | Pi Roam (document comments, once added), Plannotator (in its Inbox), Crit, lavish-axi (queued notes, and by its code those on an element), visual-explainer (comments, once added), Sfora, OpenBot                                                                                  |
+| Property                                                                                        | Also true of                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The user comments on a passage or element of an agent's page, and the comment reaches the agent | Claude artifacts, Claude Docs, OpenAI Space, Antigravity, Grok Build, Pi Roam (its documents and diffs), Fabric (on its author's site, when the comment tags a model), Plannotator, Open Artifacts, Artideck, Crit, lavish-axi, visual-explainer (the user pastes it, except from its Glimpse window in Pi), Claude Code (its plan pane), OpenBot |
+| It works beside the user's own session, with local files in reach and no account                | Plannotator, Open Artifacts, Artideck, Crit, lavish-axi, visual-explainer                                                                                                                                                                                                                                                                         |
+| Input starts a turn in an idle session                                                          | Claude artifacts, Pi Roam, Plannotator, Open Artifacts (once its skill is loaded), Artideck, Crit (when the user finishes a review), lavish-axi (while its poll runs), visual-explainer (from its Glimpse window in Pi), Sfora                                                                                                                    |
+| The user's pick is a record of its own                                                          | Chopin, Plannotator, Artideck                                                                                                                                                                                                                                                                                                                     |
+| Unsent words survive a reload                                                                   | Pi Roam (document comments, once added), Fabric (comments on its author's site, by its code), Plannotator (in its Inbox), Crit, lavish-axi (queued notes, and by its code those on an element), visual-explainer (comments, once added), Sfora, OpenBot                                                                                           |
 
 Leaf also does the three things below. Some of the products covered here describe one of
 them, or part of one, and none describes all three:
@@ -75,7 +75,8 @@ comment and its answer: 92% of a 19.4 s average over three Codex trials on [Octo
   the evidence, controls and decisions together on it.
 - **The agent builds an app that people go on using together**, such as an issue tracker
   or a family calendar. Pi Roam is made for that: its agent writes the app, and other
-  people join by a link, each with a role.
+  people join by a link, each with a role. Fabric, an early prototype, is for web apps
+  that other people can copy and send changes to, where the owner opens the source.
 - **People edit a document together, or comment under their own names.** A Leaf page has
   one user, with no accounts or co-editing. Use Claude Docs, OpenAI Space, Workbench, Pi
   Roam or a self-hosted Chopin. Leaf's website doesn't fill that gap: it keeps private
@@ -106,6 +107,7 @@ Stars are GitHub's on December 22.
 | [Claude Code](https://code.claude.com/docs/en/overview) alone                          | Answers, tables and charts in the terminal, a plan in a side pane, HTML files                                              | Local, with a Claude account, an API key or a cloud provider | The user types in the terminal, or comments on a line of the plan                                                                                                                            |
 | [Claude artifacts](https://code.claude.com/docs/en/artifacts)                          | One HTML page, or a Docs, Slides, Sheets, Data, Whiteboard, Motion or Design template                                      | claude.ai, paid plans                                        | A comment sent to Claude reaches the publishing session, subject to its permission mode                                                                                                      |
 | [Pi Roam](https://pi.dev/roam) (MIT, alpha)                                            | HTML widgets, Markdown documents, sketch boards, and whole apps as plugins                                                 | Self-hosted, with a desktop app                              | It goes to Roam's own agent as the user's message, and starts a turn when the agent is idle                                                                                                  |
+| [Fabric](https://stevekrouse.com/fabric) (prototype, no license stated)                | Web apps that carry their own editor, comments, history and source                                                         | On the user's computer or Cloudflare account                 | On its author's site, a comment that tags a model starts that model on the server; the owner's own agent connects over MCP, and a comment doesn't wake it                                    |
 | [Plannotator](https://github.com/backnotprop/plannotator) (MIT or Apache-2.0, 17.7k)   | Plans, Markdown, HTML, diffs, question cards, guided reviews                                                               | Local                                                        | A plan or code review goes back as one batch, with an `@` in code review to send one comment at once; an Inbox reply wakes an idle session in Claude Code, Codex, Antigravity, Pi and others |
 | [Open Artifacts](https://github.com/openartifactsai/open-artifacts) (Apache-2.0, 2.0k) | Nine types with an editor each, free HTML among them                                                                       | Local                                                        | **Send to Claude**, or another agent, goes to the session that owns the artifact, and starts a turn when it is idle, if it has loaded the plugin's skill                                     |
 | [Artideck](https://github.com/Innei/artideck) (source-available, 1.3k)                 | Nine formats, among them an artboard of options, a document, a table and a verify page                                     | Local, with a cloud to publish to                            | Claude Code, Codex, Antigravity, Pi, OMP and LobeHub (with a plugin) pick answers up on their own; other harnesses read them when asked                                                      |
@@ -188,6 +190,29 @@ user might do on a Leaf page:
 Agents have full access to the machine they work on, because sandboxing hasn't shipped.
 Leaf has no adapter for Roam, so a comment on a Leaf page wouldn't wake an idle agent
 there. Leaf's Pi adapter is an extension of the Pi CLI, which Roam doesn't load.
+
+### Fabric
+
+[Fabric](https://stevekrouse.com/fabric) is Steve Krouse's prototype for web apps that
+people and agents change from inside the running app. He introduced it on December 26,
+in an essay on his own website, which runs on it. A Leaf page is written for one task in
+a session, while a Fabric app is a website that stays up after the session ends.
+
+An app's login, editor, comments, version history and pull requests are plugins in its
+own source, so its owner or an agent can change them like the rest of the app. A change
+is live in under a second, and every version is kept. Anyone can copy an app whose owner
+has opened its source, and [send a change
+back](https://fabric.stevekrouse.com/protocol) over HTTP without an account. Each app
+chooses its plugins. By its source, Krouse's own website works with agents like this:
+
+- **A comment** goes on selected words or a page element. If it tags a model, such as
+  `@opus`, that model runs on the server and answers in the thread. For Krouse it can
+  also publish a change to the site, and for anyone else it can only read what is
+  public. The code that runs the model isn't in the source that a copy gets.
+- **The owner's own agent** connects over MCP to read the source, publish a version or
+  undo one. A comment that tags Krouse's Claude Code waits until he asks it to read.
+- **A suggested edit** is a comment that holds the new words. When the owner accepts it,
+  the page changes in one new version, which the owner can undo.
 
 ### Other labs
 
@@ -408,8 +433,13 @@ belongs to:
 
 [Hypothesis](https://github.com/hypothesis/client), which annotates pages whose authors
 don't know of the annotations, matches the quote approximately and takes the best
-candidate. Leaf doesn't, because a thread moved silently to the wrong sentence would
-misstate what the user said. The agent that revised the page can move the thread itself.
+candidate. The website that [Fabric](#fabric) was introduced on also matches
+approximately. Its matching code, run on sample text, kept a comment on a sentence that
+was reworded, and moved it to an unrelated sentence written in the same place. Where it
+finds no clear match, the thread keeps its quote and is listed under "Comments on
+removed text". Leaf matches only the exact quote, because a thread moved silently to the
+wrong sentence would misstate what the user said. The agent that revised the page can
+move the thread itself.
 
 ## Smaller projects
 
@@ -465,7 +495,7 @@ Each was read once, and is worth a look when its subject comes up:
 
 These let an agent change an app's own interface, and the change stays for every
 session. A Leaf page, by contrast, is written for one task. In [Pi
-Roam](#pi-roam), an agent can change the whole interface. Others:
+Roam](#pi-roam) and [Fabric](#fabric), an agent can change the whole interface. Others:
 
 - [Moi](https://github.com/moi-computer/moi) (Elastic License) is a local workspace
   whose widgets and full views the user's own Claude Code or Codex builds. A button in a

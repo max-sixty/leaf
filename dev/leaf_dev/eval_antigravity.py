@@ -225,7 +225,6 @@ def _prepare_runtime(
     rules_parts = [
         part
         for part in (
-            options.get("--append-system-prompt"),
             authoring_sandbox_instructions(cwd) if isolated != executable else None,
         )
         if part

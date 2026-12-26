@@ -28,7 +28,6 @@ import { writeFdLine } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
-import { refusingWrites } from "../records/transaction";
 import { resolvePageDir } from "../storage/files";
 import { renewForCommand } from "../pages/renewal";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
@@ -119,7 +118,7 @@ const serverStartCommand = resultCommand(
         const handoff = yield* handoffPage(pageDir);
         return { ...started, ...handoff };
       }
-      const { error } = yield* activateSource(pageDir).pipe(refusingWrites);
+      const { error } = yield* activateSource(pageDir);
       return { ...started, source_error: error };
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(

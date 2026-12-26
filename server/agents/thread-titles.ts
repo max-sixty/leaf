@@ -405,8 +405,8 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               yield* record("thread_title_failed", {
                 thread: threadId,
                 error: outcome.error._tag,
-                ...(outcome.error._tag === "EventRefusedError"
-                  ? { code: outcome.error.finding.code }
+                ...(outcome.error._tag === "RefusedError" && outcome.error.findings?.[0]
+                  ? { code: outcome.error.findings[0].code }
                   : { detail: outcome.error.message.slice(-500) }),
                 refusals,
               });

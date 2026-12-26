@@ -1491,9 +1491,11 @@ describe("pageWork", () => {
 
 describe("questions a thread holds", () => {
   const within = new Map([
-    ["choice", ["case", "choice"]],
-    ["option", ["case", "choice", "option"]],
-    ["chart", ["case", "chart"]],
+    ["tabs", ["tabs"]],
+    ["case", ["tabs", "case"]],
+    ["choice", ["tabs", "case", "choice"]],
+    ["option", ["tabs", "case", "choice", "option"]],
+    ["chart", ["tabs", "case", "chart"]],
   ]);
   const choice: WorkRecord = {
     id: "widget:choice",
@@ -1530,5 +1532,10 @@ describe("questions a thread holds", () => {
   ])("a thread on $at holds the question: $holds", ({ at: _, holds, ...anchor }) => {
     expect(heldBy([choice], within)(anchor)).toEqual(holds ? [choice] : []);
     expect(discussedBy([choice], within)(anchor)).toEqual([choice]);
+  });
+
+  test("a thread on something around the question leaves it with the user", () => {
+    expect(discussedBy([choice], within)({ element: "case" })).toEqual([choice]);
+    expect(discussedBy([choice], within)({ element: "tabs" })).toEqual([]);
   });
 });

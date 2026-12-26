@@ -215,8 +215,6 @@ const anchorsWithAgent = (
   return out;
 };
 
-const NARROW_ANCHOR_KEYS = ["quote", "datum", "part", "name"] as const;
-
 /** The questions among `records` that a thread at a given anchor is about. */
 export const discussedBy = <T extends WorkRecord>(
   records: ReadonlyArray<T>,
@@ -224,16 +222,12 @@ export const discussedBy = <T extends WorkRecord>(
 ): ((anchor: LiveAnchor) => Array<T>) => {
   const items = new Map<string, Array<T>>();
   const grouped = new Map<string, Array<T>>();
-  const enclosed = new Map<string, Array<T>>();
 
   for (const record of records) {
     const sourceId = record.source.id;
     getOrInsert(items, sourceId, () => []).push(record);
     if (record.prompt.target !== null) {
       getOrInsert(grouped, record.prompt.target, () => []).push(record);
-    }
-    for (const around of new Set(within.get(sourceId) ?? [])) {
-      getOrInsert(enclosed, around, () => []).push(record);
     }
   }
 
@@ -247,12 +241,6 @@ export const discussedBy = <T extends WorkRecord>(
         matched = hit;
         break;
       }
-    }
-    if (
-      matched === undefined &&
-      !NARROW_ANCHOR_KEYS.some((key) => Object.hasOwn(anchor, key))
-    ) {
-      matched = enclosed.get(element);
     }
     if (matched === undefined) {
       for (let i = chain.length - 1; i >= 0; i--) {

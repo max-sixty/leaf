@@ -556,9 +556,10 @@ function shrunkLabels(floor, drawn) {
           labels: 0,
         };
         found.labels += 1;
-        if (found.drawn === undefined || !(found.drawn <= drawn))
+        const shown = Math.round(drawn * 10) / 10;
+        if (found.drawn === undefined || shown < found.drawn)
           Object.assign(found, {
-            drawn: Math.round(drawn * 10) / 10,
+            drawn: shown,
             set: Math.round(set * 10) / 10,
             words: words.slice(0, 40),
           });

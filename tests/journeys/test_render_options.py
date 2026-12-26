@@ -339,7 +339,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     run_leaf("page", "export", d, "--runtime", "-o", exported)
     offline = browser.new_page()
     offline.goto(exported.as_uri(), wait_until="load")
-    wait_until_ready(offline, fixed_server=True)
+    wait_until_ready(offline)
     expect(offline.locator("#rollout .lf-settled")).to_contain_text(
         "Settled: Backfill first"
     )

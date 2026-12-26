@@ -556,15 +556,6 @@ describe("serving/server-lifetime contracts", () => {
       withDir("leaf-lt-pub-", (dir, fs, p) => {
         const layer = makeLayer({ XDG_STATE_HOME: p.join(dir, "state") });
         const emptyListing = (nextTransitionAt: string | null = null) => ({
-          reading: "r1",
-          live: {
-            listening: false,
-            unanswered_wake: null,
-            session_alive: null,
-            live_turn: null,
-            session_name: null,
-            input_wakes: false,
-          },
           listing: {
             title: "Retry Page",
             claim_session: null,

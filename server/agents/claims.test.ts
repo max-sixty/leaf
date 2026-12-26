@@ -401,7 +401,7 @@ describe("agents/claims", () => {
   );
 
   it.live(
-    "ignores legacy @69.lifecycle beside claim@68.json and recognizes @70.lifecycle as active while preserving its generation",
+    "a claim is inactive until its session has a lifecycle record, which keeps its generation",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -437,7 +437,7 @@ describe("agents/claims", () => {
             })}\n`,
           );
 
-          // A legacy @69.lifecycle beside claim@68.json is ignored (session: null, inactive).
+          // Without a lifecycle record the claim has no session.
           const lifecycleDisk = SESSION_LIFECYCLE.file(
             home.sessionFile(sessionId, LIFECYCLE_SUFFIX),
             pathService,
@@ -446,29 +446,13 @@ describe("agents/claims", () => {
           yield* fs.makeDirectory(pathService.dirname(lifecycleDisk), {
             recursive: true,
           });
-          yield* fs.writeFileString(
-            lifecycleDisk.replace("@70.lifecycle", "@69.lifecycle"),
-            `${JSON.stringify({
-              format: "leaf-session/69",
-              id: sessionId,
-              generation,
-              revision: 2,
-              began: "2026-12-24T11:00:00+00:00",
-              ended: null,
-              provider: false,
-              turn: "turn-1",
-              turn_opened: "2026-12-24T11:05:00+00:00",
-              turn_closed: null,
-              owner: { pid: process.pid },
-            })}\n`,
-          );
-          const beforeUpgrade = yield* claims.read(pageDir);
-          assert.isNotNull(beforeUpgrade);
-          assert.isNull(beforeUpgrade!.session);
-          assert.isFalse(yield* claims.isActive(beforeUpgrade));
+          const unrecorded = yield* claims.read(pageDir);
+          assert.isNotNull(unrecorded);
+          assert.isNull(unrecorded!.session);
+          assert.isFalse(yield* claims.isActive(unrecorded));
           assert.isNull(yield* claims.holder(pageDir));
 
-          // Once a @70.lifecycle exists with matching generation and live pid owner,
+          // Once one exists with matching generation and a live pid owner,
           // `Claims.holder` recognizes it as active and `Sessions.ensure` preserves it.
           yield* fs.writeFileString(
             lifecycleDisk,

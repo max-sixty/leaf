@@ -3,7 +3,6 @@
 import pytest
 from browser.threads import open_panel_thread
 from in_page import controls_live_samples
-from interact_support import response_reference
 from leaf_support import read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment
@@ -13,6 +12,7 @@ from render_harness import (
     put_preview_away,
     rendered,
     resized,
+    response_reference,
     sending,
     take_browser_errors,
 )

@@ -19,6 +19,7 @@ from browser.test_render_floating_panel import (
 )
 from browser.threads import paste_image
 from in_page import render_floating_panel
+from leaf_support import claim_page, start_work
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment
 from render_cases_layout import solid_png
@@ -73,8 +74,6 @@ from browser.test_render_floating_panel import (
 )
 from interact_support import (
     append_carried_log_record,
-    record_claim,
-    working,
 )
 from leaf_support import read_events
 from render_harness import (
@@ -358,11 +357,10 @@ def test_a_folded_status_keeps_its_reading_until_the_next_exposure(
 ):
     """A clock tick cannot move tooltip words, and reopening reads current status. A
     notice answering a gesture still shows immediately."""
-    from browser.threads import claim_for_codex
 
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Can we simplify the logging?")
-    claim_for_codex(serve.page_dir, request)
+    serve.claim_for_codex()
     page = floating(browser, url)
     page.locator("body").focus()
     page.keyboard.press(".")
@@ -860,17 +858,18 @@ def test_the_field_reads_a_status_it_cuts_short_whole(browser, serve):
 
     expect(field(page)).to_have_attribute("placeholder", re.compile(r"^No agent\b"))
     assert titled() is None
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
+    task = None
     for status, says in ((CUT_STATUS, True), ("Drafting the rollout", False)):
         page.mouse.move(5, 5)
-        working(serve.page_dir, status)
+        task = start_work(serve.page_dir, status, task=task)
         expect(field(page)).to_have_attribute(
             "placeholder", re.compile(re.escape(status))
         )
         assert (status in (titled() or "")) is says, titled()
 
     page.mouse.move(5, 5)
-    working(serve.page_dir, CUT_STATUS)
+    start_work(serve.page_dir, CUT_STATUS, task=task)
     expect(field(page)).to_have_attribute(
         "placeholder", re.compile(re.escape(CUT_STATUS))
     )

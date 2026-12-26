@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 from in_page import focus, page_words, render_anchors, thread_reading
-from interact_support import append_carried_log_record, record_claim
-from leaf_support import read_events, run_leaf, set_data
+from interact_support import append_carried_log_record
+from leaf_support import claim_page, read_events, run_leaf, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
     live_url,
@@ -1035,7 +1035,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(
             },
         },
     )
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     page = open_page(browser, url)
     resized(page, 1920, 900)
     thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root["id"]}"]')

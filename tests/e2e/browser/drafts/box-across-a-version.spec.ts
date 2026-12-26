@@ -77,3 +77,38 @@ for (const [name, from, to] of [
       await expect(box).toBeInViewport({ ratio: 1 });
     },
   );
+
+// The browser's own scroll anchoring keeps the words still, and in Chromium the box beside
+// them follows that scroll only once a frame has drawn it.
+test(
+  "a version that adds words above leaves a comment and its words where they stand",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.setViewportSize({ width: 700, height: 900 });
+    const served = await serve(planOf(PARTS));
+    await openPage(page, served.baseUrl);
+    const part = page.locator("#part-22");
+    await part.evaluate((node) =>
+      scrollTo(0, scrollY + node.getBoundingClientRect().top - 600),
+    );
+    await rendered(page);
+    await compose(page, "#part-22");
+    await page.keyboard.type(WORDS);
+    await rendered(page);
+    const box = page.locator(".lf-anchored-comment-box .lf-compose-field");
+    const stands = async () => [
+      (await part.boundingBox())!.y,
+      (await box.boundingBox())!.y,
+    ];
+    const [words, typed] = await stands();
+
+    await served.publish(2, planOf(PARTS.toSpliced(4, 0, ...LONG)), "Added a passage");
+    await expect(page.locator("#part-3 + #part-4")).toHaveCount(0);
+    await rendered(page);
+    await scrollSettled(page);
+
+    const [wordsNow, typedNow] = await stands();
+    expect(Math.abs(wordsNow! - words!)).toBeLessThan(2);
+    expect(Math.abs(typedNow! - typed!)).toBeLessThan(2);
+  },
+);

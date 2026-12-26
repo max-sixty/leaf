@@ -12,11 +12,22 @@ import {
   runBrowserPageCheck,
 } from "../server/render/check";
 import { readDrawnVisuals } from "../server/render/version";
+import {
+  dedupeFindings,
+  type OutputReading,
+  type RenderFinding,
+} from "../server/render/findings";
+import {
+  formatRenderFinding,
+  renderFindingToJson,
+} from "../server/render/format-finding";
+import { outputFindings } from "../server/render/output-findings";
 import type { SavedScreens } from "../server/render/screens";
 import {
   runWidgetQuality,
   type WidgetQualityOptions,
 } from "../server/render/widget-quality";
+import type { ComposedRegistry } from "../server/source/registry";
 import { StateHome } from "../server/storage/state-home";
 
 type Request = { readonly engine: "chromium" | "firefox" } & (
@@ -37,6 +48,23 @@ const pairs = (screens: SavedScreens | null | undefined) =>
       }
     : null;
 
+/** Findings as `leaf page check --json` prints them, with a severity and words. */
+const worded = (findings: ReadonlyArray<RenderFinding>) =>
+  dedupeFindings(findings)
+    .map(formatRenderFinding)
+    .map((finding) => ({ ...renderFindingToJson(finding), unread: finding.unread }));
+
+/** What the page's own registry, read from its server, refuses in its widgets' outputs. */
+const outputProblems = (url: string, outputs: ReadonlyArray<OutputReading>) =>
+  outputs.length === 0
+    ? Effect.succeed([])
+    : Effect.promise(async () => {
+        const served = new URL(url);
+        served.pathname = "/registry.json";
+        const registry = (await (await fetch(served)).json()) as ComposedRegistry;
+        return outputFindings(outputs, registry);
+      });
+
 const check = Effect.gen(function* () {
   const request: Request = yield* Effect.promise(() => Bun.stdin.json());
   const launched = yield* launchBrowser({ engine: request.engine }).pipe(Effect.result);
@@ -50,7 +78,18 @@ const check = Effect.gen(function* () {
         request,
         liveOrigins,
       );
-      return { browser: name, page_code: pageCode, render, screens: pairs(screens) };
+      return {
+        browser: name,
+        page_code: worded(pageCode),
+        render: render && {
+          ...render,
+          findings: worded([
+            ...render.findings,
+            ...(yield* outputProblems(request.url, render.outputs)),
+          ]),
+        },
+        screens: pairs(screens),
+      };
     }
     case "widget-quality": {
       const { exampleOutputs, findings, screens } = yield* runWidgetQuality(browser, {

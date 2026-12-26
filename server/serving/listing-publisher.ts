@@ -152,11 +152,7 @@ export const startListingPublisher = Effect.fn(
   readonly serverId: string;
   readonly url: string;
   readonly readListing: Effect.Effect<
-    {
-      readonly listing: PageListingPayload;
-      readonly reading: string;
-      readonly live: LiveFacts;
-    },
+    { readonly listing: PageListingPayload },
     unknown
   >;
   readonly onMoved?: Effect.Effect<void> | undefined;
@@ -288,8 +284,10 @@ export const startListingPublisher = Effect.fn(
       // succeeds so a transient write error over an existing listing retries
       // cleanly on the next tick.
       transitionMs = nextTransitionMs;
-      lastReading = folded.reading;
-      lastLive = folded.live;
+      // What the wake was judged by, so whatever moved while the listing was read is
+      // judged at the next look.
+      lastReading = reading;
+      lastLive = live;
       lastClaim = nextClaim;
     }).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),

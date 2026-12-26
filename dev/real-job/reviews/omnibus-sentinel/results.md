@@ -83,3 +83,77 @@ page (22 s) and the page with the verdict (45 s).
    and "1". The chat had said it already. Sure; the harm is small.
 5. **Nearly twice the money and half as much again to read.** 38 model calls against 21. The
    answers to the three questions were written in the chat and again on the page.
+
+## Where the extra time and money went
+
+| | plain, s | plain, $ | Leaf, s | Leaf, $ |
+| --- | --: | --: | --: | --: |
+| 1. reading Leaf's guides | 0 | 0 | 9 | 0.29 |
+| 2. reading and testing the change | 497 | 0.80 | 666 | 1.89 |
+| 3. writing the page, 9 calls | 0 | 0 | 103 | 0.50 |
+| 4. Leaf's commands | 0 | 0 | 47 | 0.14 |
+| 5. looking at the page's pictures, 2 | 0 | 0 | 2 | 0.04 |
+| 6. writing in the chat | 79 | 0.36 | 28 | 0.24 |
+| 7. Leaf's own calls after a turn, 3 | 0 | 0 | 0 | 0.18 |
+| 8. the mend | 502 | 0.99 | 439 | 0.58 |
+| 9. carrying rows 1 and 3 | 0 | 0 | 0 | 0.27 |
+| the person reading and typing | 49 | 0 | 90 | 0 |
+| **all** | **1,127** | **2.15** | **1,385** | **4.12** |
+
+The page, by the second the call began, its output tokens and its seconds: first save at 42
+(1,737; 13.7 s), 181 (289; 2.2), the verdict at 441 (3,446; 27.3), the answers at 784 (3,036;
+24.1), 864 (492; 4.0), the mend at 1116 (2,663; 19.6), 1314 (72; 0.5), 1324 (355; 3.5), the
+decision at 1367 (1,033; 8.3).
+
+Refused and run again: `leaf data set` before the page was saved ("source 'review-patch' is not
+bound by the saved source"), run again in the next call. That cost about 3 s and $0.01, and the
+page stood without its diff for those seconds. Leaf's own calls ran beside the session, 0.7 to
+0.9 s each, and held nothing up. Two more calls ($0.09) came as the person left, and are
+outside the total.
+
+Of Leaf's extra $1.97 and 257 s:
+
+- **Rows 1, 3, 4, 5, 7 and 9, which plain doesn't have: $1.42 and 161 s.** Leaf's own are the
+  guides with their carrying ($0.29 and about $0.22), its commands, and its calls after a turn
+  ($0.18). The price of any page is most of row 3 and its carrying.
+- **Row 2: $1.09 and 169 s.** This is the agent's choice of tests: 14 model calls before the
+  review against 6, a set of cases run twice, and the documented setup tried live for the
+  person's questions. It found O5. Leaf's own only if its text leads agents to test more,
+  which one run can't show.
+- The mend, the chat and the person's own time make up the rest: $0.54 less than plain, 73 s
+  less.
+- **Second copies**: the answers to the three questions went on the page (27 s with their
+  check, about $0.13) and then in the chat (403 words, 9 s). A third of the chat's words there
+  stand on the page in the same runs of four words or more. Two of those answers corrected the
+  page, so a short edit was needed whatever else was cut.
+
+| what I would cut, in this order | s | $ |
+| --- | --: | --: |
+| the check at a turn's end; it found nothing in the session, and one surplus question after it | 0 | 0.18 |
+| the answers written out on the page, keeping only the lines they correct: at most | 27 | 0.13 |
+| four things this review seems not to have needed: `SOUL.md`, `authoring-evidence.md`, `conversation-loop.md` and the package list's JSON, 26,500 characters | 1 | 0.13 |
+
+The second row's seconds are measured and the rest is worked out. All three together would
+have saved about 2% of the session's time and 11% of its cost.
+
+How it is counted: `../spend.py` with the `spend-*.json` beside the evidence. Measured: every
+second (the transcript's own times) and every dollar (each call's own usage at list prices),
+so the rows add up to the session. Worked out: how a call that did two things is shared
+between rows (by the length of what it wrote; a command that both saved the page and ran
+Leaf was split by hand), and which text a cache write held (by length). A cache write goes to
+the row that brought the text in. Cache reads of rows 1 and 3 are row 9, and all other cache
+reads, Claude Code's own prompt among them, go to the row of the call that read them. An
+error of a few cents between two rows is possible, but none in a total.
+
+## How long the person waited for an answer
+
+| message, sent at | plain: first words, the answer | Leaf: first words, the answer |
+| --- | --- | --- |
+| the request | 377 s, 377 s | 37 s in the chat ("Real Redis, Sentinel and the Ruby specs are all available"), 57 s for the change on the page, 467 s for the review |
+| three questions | 33 s, 142 s | 15 s, 283 s on the page and 293 s in the chat |
+| mend it | 11 s, 284 s | 48 s, 497 s (a press on the page) |
+| show the diff, and does TLS hold? | 27 s, 90 s | not asked |
+| correct the rule | 42 s, 173 s | not asked |
+| the decision and the comment | 14 s, 14 s | 19 s, 19 s |
+
+"First words" say what the agent is about to do or has seen; "the answer" is what was asked for.

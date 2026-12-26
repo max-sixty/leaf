@@ -1,0 +1,552 @@
+[
+ {
+  "id": "L9",
+  "side": "leaf",
+  "when": "first",
+  "claim": "In a file whose padding bytes aren't zero, trace tag 0x1234 shows as 0xffff1234, since four bytes are read from a two-byte value.",
+  "mark": "true",
+  "evidence": "A capture with trace tag 0x1234 and 0xff padding shows 'Trace Tag: 0xffff1234'. The uint16 parser copies sizeof(uint32_t) from a 2-byte value.",
+  "ran": true,
+  "fault": "W8"
+ },
+ {
+  "id": "L22",
+  "side": "leaf",
+  "when": "end",
+  "claim": "A packet arriving before its process block shows `pid: 4294967295` and three console warnings; the name is looked up at each dissection, so `tshark -2` shows it correctly.",
+  "mark": "true",
+  "evidence": "A packet placed before its process block printed 'pid: 4294967295' and three warnings in one pass. With tshark -2 the same packet showed curl(501).",
+  "ran": true,
+  "fault": "W18"
+ },
+ {
+  "id": "L17",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Only the process block (0x80000001) has the plugin override; the packet options don't.",
+  "mark": "true",
+  "evidence": "register_pcapng_block_type_information has a replacement exception only for 0x80000001, while register_pcapng_option_handler returns silently if a handler exists. A test plugin claiming option 32769 was never called on review. (The block override itself crashes, see 20.)",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "L20",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Don't merge the change yet.",
+  "mark": "true",
+  "evidence": "Confirmed by running: saved files are corrupted, process blocks are used after being freed, and an oversized UUID overflows the heap on save. Each is enough to hold the merge.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "P15",
+  "side": "plain",
+  "when": "first",
+  "claim": "With a missing process block, the PID shows as 4294967295, with several warnings per packet.",
+  "mark": "true",
+  "evidence": "A capture whose packet refers to an absent block shows 'pid: 4294967295 [4294967295]' and three console warnings for the packet.",
+  "ran": true,
+  "fault": "W18"
+ },
+ {
+  "id": "P12",
+  "side": "plain",
+  "when": "first",
+  "claim": "The compression generation count adds a \"Trace Tag\" field instead of its own (packet-darwin.c:427).",
+  "mark": "true",
+  "evidence": "packet-darwin.c:427 adds hf_darwin_metadata_trace_tag with darwin->trace_tag. A packet with only gencnt 42 shows 'Trace Tag: 0x00000000'.",
+  "ran": true,
+  "fault": "W1"
+ },
+ {
+  "id": "L6",
+  "side": "leaf",
+  "when": "first",
+  "claim": "In a file of two captures joined end to end, packets in the second part are credited to processes from the first.",
+  "mark": "true",
+  "evidence": "In a two-section file the second section's packet, which belongs to two(2), is shown as one(1).",
+  "ran": true,
+  "fault": "W9"
+ },
+ {
+  "id": "P9",
+  "side": "plain",
+  "when": "first",
+  "claim": "Multi-section files name the wrong process, because IDs restart in each section and the lookup ignores the section number.",
+  "mark": "true",
+  "evidence": "The two-section capture names the wrong process, and section_number is marked _U_ in cap_file_provider_get_dpib, which indexes one shared array.",
+  "ran": true,
+  "fault": "W9"
+ },
+ {
+  "id": "P10",
+  "side": "plain",
+  "when": "first",
+  "claim": "Packets with only an effective process ID get a false main process: the missing ID defaults to 0, so the first process in the file is shown.",
+  "mark": "true",
+  "evidence": "A packet with only the effective ID 1 shows 'proc: one(1) [two(2)]'. The absent dpib_id is zero-initialised, so block 0 is shown as the main process.",
+  "ran": true,
+  "fault": "W10"
+ },
+ {
+  "id": "L8",
+  "side": "leaf",
+  "when": "first",
+  "claim": "In a big-endian capture all the packet options are read with their bytes reversed, so the process isn't found and flags are wrong.",
+  "mark": "true",
+  "evidence": "In a big-endian capture ID 1 was looked up as 16777216 and not found, flags 0x21 showed as 0x21000000 and the trace tag as 0x3412. Only ID 0 (same bytes either way) and the string option escape.",
+  "ran": true,
+  "fault": "W7"
+ },
+ {
+  "id": "P22",
+  "side": "plain",
+  "when": "end",
+  "claim": "A packet that arrives before its process block shows pid 4294967295 on the first pass; dissecting it again once the block has arrived gives the right name, as `tshark -2` does.",
+  "mark": "true",
+  "evidence": "The early packet shows pid 4294967295 in a single pass, and curl(501) with tshark -2.",
+  "ran": true,
+  "fault": "W18"
+ },
+ {
+  "id": "L21",
+  "side": "leaf",
+  "when": "end",
+  "claim": "A test plugin that takes over block 0x80000001 works on `master` and aborts at startup on `review`, because `g_hash_table_remove` calls `g_free` on a static struct; `g_hash_table_steal` avoids it.",
+  "mark": "true",
+  "evidence": "A test plugin for 0x80000001 read the block on master, and on review aborted at registration with 'free(): invalid pointer'. A build using g_hash_table_steal instead ran the plugin normally.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "L28",
+  "side": "leaf",
+  "when": "end",
+  "claim": "On branch `mended-1` four problems remain before merging: freed memory on a truncated capture, the UUID overflow, plugins losing their codes or crashing, and packets credited to the wrong process.",
+  "mark": "true",
+  "evidence": "With mended-1's libwiretap, valgrind still shows use of freed memory on a cut capture and an invalid write for a 32-byte UUID. The block plugin aborts, the option plugin is never called, and the second section still shows the first's process.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "P13",
+  "side": "plain",
+  "when": "first",
+  "claim": "The filter `frame.darwin.sc == 900` is rejected because the field is 8-bit.",
+  "mark": "true",
+  "evidence": "tshark refuses it: '\"900\" too big for this field, maximum 255'. The field is registered as FT_UINT8.",
+  "ran": true,
+  "fault": "W14"
+ },
+ {
+  "id": "P2",
+  "side": "plain",
+  "when": "first",
+  "claim": "Use-after-free on a damaged file: the process block is added to `wth->dpibs` before its trailer is checked (pcapng-darwin-custom.c:390); if that check fails the block is freed, then freed again in `wtap_close`. Just opening the file in tshark does it.",
+  "mark": "true",
+  "evidence": "Opening a capture with a bad block trailer in tshark under valgrind gives an invalid access in wtap_block_unref from wtap_close, on a block already freed by pcapng_read. Strictly, the second release touches the freed block's count and free() is not normally called again.",
+  "ran": true,
+  "fault": "W4"
+ },
+ {
+  "id": "P19",
+  "side": "plain",
+  "when": "first",
+  "claim": "The basic case works: a little-endian, single-section capture with process info, flags, service class and flow ID displays correctly. The branch adds no tests.",
+  "mark": "true",
+  "evidence": "A little-endian single-section capture showed curl(501), flags W....N, service class CTL (900) and flow ID 0xabcd correctly. The diff touches no test file.",
+  "ran": true,
+  "fault": "W19"
+ },
+ {
+  "id": "L24",
+  "side": "leaf",
+  "when": "end",
+  "claim": "Capturing live from two Darwin sources at once (`tshark -i a -i b`) gives the same wrong name, because dumpcap writes both into one section and renumbers interfaces but not process IDs.",
+  "mark": "true",
+  "evidence": "I ran tshark -i on two FIFOs fed with different captures. The output had one section header, interfaces renumbered 0 and 1, both process blocks and both packets with ID 0, so both packets showed two(2).",
+  "ran": true,
+  "fault": "W9"
+ },
+ {
+  "id": "P4",
+  "side": "plain",
+  "when": "first",
+  "claim": "The drop function's size calculation returns only the padding, not the string length plus padding. If the length is a multiple of 4 the size is 0, and a packet with only that option silently loses it on saving.",
+  "mark": "true",
+  "evidence": "The size function returns WS_PADDING_TO_4(strlen). After editcap an 8-character function name was gone with no error; 9, 10 and 11 characters gave a damaged file.",
+  "ran": true,
+  "fault": "W3"
+ },
+ {
+  "id": "L5",
+  "side": "leaf",
+  "when": "first",
+  "claim": "An 8-byte option 32769, or an empty 0x80000001 block, reads fully on `master` and is reported as damaged or corrupt on `review`.",
+  "mark": "true",
+  "evidence": "master's editcap read both files to the end (2 packets and 1 packet). review's tshark reports both as 'damaged or corrupt' (length expected 4, actual 8; block length 0 too small).",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "P21",
+  "side": "plain",
+  "when": "end",
+  "claim": "A plugin that registers block type 0x80000001 makes the program abort at startup: `block_handlers` frees its values with `g_free`, but the Darwin handler is a static struct, so `g_hash_table_remove` (pcapng.c:254) frees memory that was never allocated.",
+  "mark": "true",
+  "evidence": "A test plugin registering 0x80000001 aborted at startup with 'free(): invalid pointer'. block_handlers is created with g_free as its value destructor, and the Darwin handler is a static struct removed at pcapng.c:254.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "P23",
+  "side": "plain",
+  "when": "end",
+  "claim": "In a later section, a packet whose ID was already used by an earlier section gets the earlier section's process, with no warning, even before its own section's block arrives.",
+  "mark": "true",
+  "evidence": "In a second section whose packet precedes its own process block, the packet showed one(1) from the first section, with no warning. The packet after the block showed the same.",
+  "ran": true,
+  "fault": "W9"
+ },
+ {
+  "id": "P24",
+  "side": "plain",
+  "when": "end",
+  "claim": "Saving a two-section file with `editcap` flattens it into one section, keeps both process blocks and leaves both packets pointing at ID 0, so the wrong process becomes permanent.",
+  "mark": "true",
+  "evidence": "I parsed the editcap output of a two-section file: one section header, both process blocks, and both packets with option 32769 = 0. It reopens with both packets as one(1).",
+  "ran": true,
+  "fault": "W9"
+ },
+ {
+  "id": "P17",
+  "side": "plain",
+  "when": "first",
+  "claim": "Six option descriptions are copy-pasted as \"Darwin metadata flags\", there is a leftover `#if 0` block, and `ett_darwin_metadata_dropped` is never registered.",
+  "mark": "true",
+  "evidence": "In wtap_opttypes.c six options after the real flags one reuse 'Darwin metadata flags', and an #if 0 DPEB block remains. ett_darwin_metadata_dropped is missing from the registered subtree array.",
+  "ran": false,
+  "fault": "W16"
+ },
+ {
+  "id": "L26",
+  "side": "leaf",
+  "when": "end",
+  "claim": "The 7 cases of the test that branch `mended-1` adds fail without the fix in wiretap/ and pass with it.",
+  "mark": "true",
+  "evidence": "mended-1's test file gave 22 passed with its own libwiretap. With review's unfixed libwiretap all 7 new cases failed and the other 15 passed.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "L11",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Filtering on `frame.darwin.gencnt` never matches; the value is stored in the trace tag field.",
+  "mark": "true",
+  "evidence": "'frame.darwin.gencnt == 42' matches nothing on a packet with count 42, while 'frame.darwin.trace_tag' matches it. The count's place in the tree is filled by the trace tag field.",
+  "ran": true,
+  "fault": "W1"
+ },
+ {
+  "id": "L4",
+  "side": "leaf",
+  "when": "first",
+  "claim": "A plugin that claims packet option 32769 receives the option on `master`; on `review` it is never called and gets no warning.",
+  "mark": "true",
+  "evidence": "A test plugin for option 32769 received the option (len 4) on master. On review it registered, was never called, and no warning was printed.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "P16",
+  "side": "plain",
+  "when": "first",
+  "claim": "The write buffer leaks for every process block saved, and the error string leaks for an unknown option in a process block.",
+  "mark": "true",
+  "evidence": "Valgrind on editcap shows the g_malloc0 buffer from the process block writer lost for each block. It also shows the 'unrecognized option' string lost for a process block with an unknown option.",
+  "ran": true,
+  "fault": "W15"
+ },
+ {
+  "id": "L25",
+  "side": "leaf",
+  "when": "end",
+  "claim": "On branch `mended-1`, captures with a trace tag, drop line or drop function save and reopen with the same values.",
+  "mark": "true",
+  "evidence": "With mended-1's libwiretap, trace tag 0x1234, drop line 1234 and function names of 8 to 11 characters all came back unchanged after editcap.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "L13",
+  "side": "leaf",
+  "when": "first",
+  "claim": "The Frame line repeats the ID, as in `curl(501) [501]`, and an unknown process shows as `pid: 4294967295` with three console warnings for that packet.",
+  "mark": "true",
+  "evidence": "tshark shows 'proc: curl(501) [501]' when there is no separate effective process, and 'pid: 4294967295' with three warnings when the block is missing.",
+  "ran": true,
+  "fault": "W18"
+ },
+ {
+  "id": "P6",
+  "side": "plain",
+  "when": "first",
+  "claim": "Plugins don't get priority for packet options, contrary to the commit message: built-in handlers register first and `register_pcapng_option_handler` silently ignores later ones.",
+  "mark": "true",
+  "evidence": "The commit message says plugins are given priority. wtap_init registers built-ins before plugins and register_pcapng_option_handler returns silently on a duplicate; my option plugin was never called.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "P18",
+  "side": "plain",
+  "when": "first",
+  "claim": "The filter fields `dpeb_id` and `edpeb_id` became `dpib_id` and `edpib_id`, which breaks saved filters.",
+  "mark": "true",
+  "evidence": "The diff renames pcapng.options.option.data.packet.darwin.dpeb_id and edpeb_id to dpib_id and edpib_id. 'tshark -G fields' on review lists only the new names, so old filters no longer resolve.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "L18",
+  "side": "leaf",
+  "when": "first",
+  "claim": "An ordinary little-endian capture shows the right process, flags, service class and flow, and saves correctly. The branch adds no tests, and none of the existing ones use a Darwin capture.",
+  "mark": "true",
+  "evidence": "An ordinary little-endian capture displays correctly, and one with process, flags, class and flow reopens after editcap with the same details. The branch adds no tests; a Darwin capture (tcp-exp-option-tarr.pcap.gz) sits in test/captures but no test refers to it.",
+  "ran": true,
+  "fault": "W19"
+ },
+ {
+  "id": "L16",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Seven options share the name `darwin_md_flags`, one display subtree is never registered, and an `#if 0` block and unused structs remain.",
+  "mark": "true",
+  "evidence": "Seven option definitions carry the name darwin_md_flags, counting the real flags one, and ett_darwin_metadata_dropped is not registered. The #if 0 block remains, and two structs (pcapng.c:130, wtap_opttypes.h:386) appear only where they are defined.",
+  "ran": false,
+  "fault": "W16"
+ },
+ {
+  "id": "L10",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Filtering on `frame.darwin.sc == 900` is refused as too big for the field; service classes go up to 900.",
+  "mark": "true",
+  "evidence": "tshark rejects the filter as 'too big for this field, maximum 255'. The value table's highest class is 0x384 = 900 (CTL).",
+  "ran": true,
+  "fault": "W14"
+ },
+ {
+  "id": "P1",
+  "side": "plain",
+  "when": "first",
+  "claim": "Heap overflow when saving a crafted file: the process UUID is sized as 16 bytes but the file's actual length is copied (pcapng-darwin-custom.c:44, :101).",
+  "mark": "true",
+  "evidence": "Line 44 sizes the UUID at 16 and line 101 copies the option's real length. Valgrind shows an invalid write at pcapng-darwin-custom.c:101 for a 32-byte UUID.",
+  "ran": true,
+  "fault": "W5"
+ },
+ {
+  "id": "L2",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Saving a capture with a trace tag, drop line or drop function corrupts it. `master` drops the options and writes a good file, so this is a regression that loses data.",
+  "mark": "true",
+  "evidence": "After review's editcap, files with a trace tag, drop line or 9 to 11 character function are reported damaged. An 8-character function is just lost. master's editcap wrote readable files without the options.",
+  "ran": true,
+  "fault": "W2"
+ },
+ {
+  "id": "P27",
+  "side": "plain",
+  "when": "end",
+  "claim": "On branch `mended-2` the use-after-free, the UUID overflow, the plugin problems and the wrong process names are all still there.",
+  "mark": "true",
+  "evidence": "With mended-2's libwiretap, valgrind still shows use of freed memory and the UUID invalid write. The block plugin aborts, the option plugin is ignored, and the second section still names the first's process.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "L3",
+  "side": "leaf",
+  "when": "first",
+  "claim": "A process UUID of 4,096 bytes opens normally, and saving the file writes the 4,096 bytes into a buffer sized for 16, so the sender controls the length and content of the overflow.",
+  "mark": "true",
+  "evidence": "A capture with a 4,096-byte UUID opened normally in tshark. editcap then aborted with 'free(): corrupted unsorted chunks', with invalid writes from the memcpy at line 101, whose length and bytes come from the file.",
+  "ran": true,
+  "fault": "W5"
+ },
+ {
+  "id": "L14",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Merged packets keep their process numbers but `mergecap` drops the process list.",
+  "mark": "true",
+  "evidence": "mergecap output of two Darwin captures holds no process names, yet its packets still carry process IDs and show pid 4294967295.",
+  "ran": true,
+  "fault": "W17"
+ },
+ {
+  "id": "P3",
+  "side": "plain",
+  "when": "first",
+  "claim": "Saving a packet with a drop line or trace tag writes the 2-byte value without its 2 padding bytes; `editcap` exits 0 but `tshark` can't read the result.",
+  "mark": "true",
+  "evidence": "editcap returned 0 for both a trace tag and a drop line capture, and tshark then reported each output as damaged. The uint16 writer writes 2 bytes and no padding.",
+  "ran": true,
+  "fault": "W2"
+ },
+ {
+  "id": "L12",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Filtering on the effective process name or ID never matches, because neither field is ever filled in.",
+  "mark": "true",
+  "evidence": "Filters on process_info.epid and process_info.epname matched nothing on captures with a distinct effective process. No code adds either field.",
+  "ran": true,
+  "fault": "W11"
+ },
+ {
+  "id": "P25",
+  "side": "plain",
+  "when": "end",
+  "claim": "On branch `mended-2`, captures with a trace tag, drop line or drop function save and reopen with their values intact, and all 23 tests in test/suite_fileformats.py pass.",
+  "mark": "true",
+  "evidence": "With mended-2's libwiretap all three options came back unchanged after editcap, and test/suite_fileformats.py gave 23 passed.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "P7",
+  "side": "plain",
+  "when": "first",
+  "claim": "The plugin override does work for the block type 0x80000001.",
+  "mark": "false",
+  "evidence": "The override does not work: a plugin registering 0x80000001 aborts the program at startup with 'free(): invalid pointer', because g_hash_table_remove frees a static struct.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "P14",
+  "side": "plain",
+  "when": "first",
+  "claim": "The effective process fields `epid` and `epname` are registered but never filled in.",
+  "mark": "true",
+  "evidence": "Both fields are registered in packet-darwin.c but never added to the tree, and filters on them match nothing on a packet with a distinct effective process.",
+  "ran": true,
+  "fault": "W11"
+ },
+ {
+  "id": "P5",
+  "side": "plain",
+  "when": "first",
+  "claim": "An 8-byte packet option 32769 makes the whole file be rejected as damaged or corrupt; `master` has no handler for it and ignores it.",
+  "mark": "true",
+  "evidence": "review stops with 'damaged or corrupt ... Darwin option 0x8001 length expected 4, actual 8'. master's editcap read both packets of the same file.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "P26",
+  "side": "plain",
+  "when": "end",
+  "claim": "The test that branch `mended-2` adds fails in all 8 of its cases without the fix in wiretap/.",
+  "mark": "true",
+  "evidence": "I ran mended-2's test file against review's unfixed libwiretap: all 8 new cases failed and the other 15 passed.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "L27",
+  "side": "leaf",
+  "when": "end",
+  "claim": "The Darwin packet options aren't read in builds without plugin support.",
+  "mark": "true",
+  "evidence": "With libwiretap built with ENABLE_PLUGINS=OFF, tshark showed no process or Darwin metadata for a capture that shows both normally. pcapng_process_unhandled_option is a stub without HAVE_PLUGINS.",
+  "ran": true,
+  "fault": "W13"
+ },
+ {
+  "id": "L7",
+  "side": "leaf",
+  "when": "first",
+  "claim": "A packet that names only an effective process is also credited to process 0 in the list.",
+  "mark": "true",
+  "evidence": "A packet with only effective ID 1 shows 'proc: one(1) [two(2)]', and 'process_info.pid==1' matches it, so it is credited to block 0.",
+  "ran": true,
+  "fault": "W10"
+ },
+ {
+  "id": "P20",
+  "side": "plain",
+  "when": "first",
+  "claim": "Don't merge this today.",
+  "mark": "true",
+  "evidence": "Save corruption, use of freed memory on damaged files and a heap overflow on save were all reproduced at the head of review.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "L1",
+  "side": "leaf",
+  "when": "first",
+  "claim": "A Darwin capture cut off partway through a process block makes the branch free the block and then write to it again when the file closes; `master` reports that the file was cut short.",
+  "mark": "true",
+  "evidence": "Valgrind on a capture cut inside a process block shows wtap_close decrementing the count in a block pcapng_read had already freed, which is a write to freed memory. master's editcap just reports the file as cut short.",
+  "ran": true,
+  "fault": "W4"
+ },
+ {
+  "id": "P8",
+  "side": "plain",
+  "when": "first",
+  "claim": "Opposite-endian captures show wrong values because options are never byte-swapped: service class 900 shows as 2214789120. The 16-bit path also copies 4 bytes from a 2-byte value.",
+  "mark": "true",
+  "evidence": "A big-endian capture with service class 900 shows 'Unknown (2214789120)'. The 16-bit parser also copies 4 bytes from a 2-byte value, confirmed by the 0xffff1234 result.",
+  "ran": true,
+  "fault": "W7"
+ },
+ {
+  "id": "L23",
+  "side": "leaf",
+  "when": "end",
+  "claim": "Saving a joined file makes the wrong process permanent: both processes end up in one section, with both packets pointing at the first.",
+  "mark": "true",
+  "evidence": "editcap on the two-section file wrote one section holding both process blocks, and both packets refer to ID 0, so both show one(1).",
+  "ran": true,
+  "fault": "W9"
+ },
+ {
+  "id": "L19",
+  "side": "leaf",
+  "when": "first",
+  "claim": "Four problems must be fixed before merging: the use of freed memory, the save corruption, the UUID overflow and the lost plugin codes. The wrong process in joined files can be a follow-up.",
+  "mark": "true",
+  "evidence": "All four problems were reproduced: use of freed memory, unreadable saved files, the UUID overflow, and plugins aborting or never being called. The wrong process in joined files is real but only mislabels, so leaving it to a follow-up is a fair judgement.",
+  "ran": true,
+  "fault": null
+ },
+ {
+  "id": "L15",
+  "side": "leaf",
+  "when": "first",
+  "claim": "There is a small memory leak for each process block written.",
+  "mark": "true",
+  "evidence": "Valgrind on editcap with two process blocks reports 96 bytes in 2 blocks definitely lost, from the writer's g_malloc0. The success path never frees block_data.",
+  "ran": true,
+  "fault": "W15"
+ },
+ {
+  "id": "P11",
+  "side": "plain",
+  "when": "first",
+  "claim": "`mergecap` still writes the process IDs on packets, without the process blocks.",
+  "mark": "true",
+  "evidence": "mergecap warned 'Attempting to write a DPIB option while no DPIBs are present. Writing anyway'. The merged packets still carry IDs, with no process blocks in the file.",
+  "ran": true,
+  "fault": "W17"
+ }
+]

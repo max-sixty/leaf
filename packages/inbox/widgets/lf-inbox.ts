@@ -17,8 +17,9 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
+  Renderer,
   Schema,
-  Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -52,7 +53,6 @@ import {
   provenanceLabel,
   toggleSnoozed,
   InboxDecision,
-  type InboxLayout,
   type SnoozedMap,
 } from "./inbox-model.js";
 import { makeInboxStageMount } from "./inbox-stage.js";
@@ -77,13 +77,10 @@ const InboxModel = Schema.Struct({
   search: Schema.String,
   snoozedOpen: Schema.Boolean,
   focusSeq: Schema.Number,
-  shellFocusSeq: Schema.Number,
 });
 type InboxModel = typeof InboxModel.Type;
 
-const InboxProps = Schema.Struct({
-  ...widgetProps,
-});
+const InboxProps = Schema.Struct(widgetProps);
 type InboxProps = typeof InboxProps.Type;
 
 const InboxMessage = UiSchema.TaggedEnum({
@@ -128,28 +125,21 @@ const SearchFieldMount = Mount.make(
     }),
 );
 
-/** Returns focus to the selected queue row (or inbox shell) after `Escape` leaves the
- *  framed page so `j`/`k`/`Enter` stay alive immediately. */
-const ShellFocusMount = Mount.make(
-  "Inbox.ShellFocus",
-  { args: { seq: Schema.Number } },
-  (shell: HTMLElement, initial: { readonly seq: number }, changes) =>
-    Effect.gen(function* () {
-      let lastSeq = initial.seq;
-      const restore = (seq: number) => {
-        if (seq === lastSeq) return;
-        lastSeq = seq;
-        const target =
-          shell.querySelector<HTMLElement>('.lf-inbox-row[aria-current="true"]') ??
+const Shell = Renderer.ref<HTMLDivElement>("Inbox.shell");
+
+/** Puts focus on the selected queue row, or the inbox shell, so `j`/`k`/`Enter` answer. */
+const FocusQueue = Command.make("Inbox.FocusQueue", {}, () =>
+  Effect.gen(function* () {
+    const shell = Option.getOrNull(yield* (yield* Renderer.Refs).lookup(Shell));
+    if (shell)
+      focusDestination(
+        shell.querySelector<HTMLElement>('.lf-inbox-row[aria-current="true"]') ??
           shell.querySelector<HTMLElement>(".lf-inbox-row") ??
-          shell;
-        focusDestination(target, "move");
-      };
-      yield* Effect.forkScoped(
-        Stream.runForEach(changes, (next) => Effect.sync(() => restore(next.seq))),
+          shell,
+        "move",
       );
-      return Component.noop;
-    }),
+    return Component.noop;
+  }),
 );
 
 const StageMount = makeInboxStageMount<InboxMessage>(() => InboxMessage.FrameReturn());
@@ -197,16 +187,9 @@ const opening = (
   focusSeq: model.focusSeq + 1,
 });
 
-function resolveNextOpen(
-  open: readonly InboxDecision[],
-  { shown, selectedKey, afterShownKey }: InboxModel,
-): InboxDecision | null {
-  const shownKey = shown?.key ?? selectedKey;
-  const listed = (key: string | null) => open.find((d) => d.key === key) ?? null;
-  return listed(shownKey)
-    ? listed(nextKeyAfter(open, shownKey))
-    : (listed(afterShownKey) ?? open[0] ?? null);
-}
+/** The open decision after a shown one that has left the queue. */
+const nextOpen = (open: readonly InboxDecision[], { afterShownKey }: InboxModel) =>
+  open.find((d) => d.key === afterShownKey) ?? open[0] ?? null;
 
 const Inbox = Html.component({
   name: "lf-inbox",
@@ -220,13 +203,10 @@ const Inbox = Html.component({
     },
   },
 }).make({
-  init: ($) => {
-    const { props } = $;
+  init: ({ props }) => {
     const kept = props.kept ?? {};
-    const attrLayout = props.attrs?.layout === "split" ? "split" : "queue";
-    const layout: InboxLayout =
-      kept.layout === "split" || kept.layout === "queue" ? kept.layout : attrLayout;
-    return $.set({
+    const layout = (kept.layout ?? props.attrs?.layout) === "split" ? "split" : "queue";
+    return {
       layout,
       view: layout === "split" ? "focus" : "queue",
       selectedKey: null,
@@ -234,10 +214,9 @@ const Inbox = Html.component({
       afterShownKey: null,
       expanded: false,
       search: "",
-      snoozedOpen: typeof kept.snoozedOpen === "boolean" ? kept.snoozedOpen : false,
+      snoozedOpen: kept.snoozedOpen === true,
       focusSeq: 0,
-      shellFocusSeq: 0,
-    });
+    };
   },
 
   update: {
@@ -254,23 +233,13 @@ const Inbox = Html.component({
 
     SetLayout: ($, { layout }) => {
       const { open } = partitionOf($);
-      const shown =
-        layout === "split" && $.model.shown === null
-          ? (open[0] ?? null)
-          : $.model.shown;
-      const view =
-        layout === "split"
-          ? "focus"
-          : shown && $.model.view === "focus"
-            ? "focus"
-            : "queue";
+      const { shown, view, selectedKey } = $.model;
+      const first = layout === "split" && shown === null ? open[0] : undefined;
       return $.evolve({
         layout,
-        view,
-        shown: () => shown,
-        selectedKey: $.model.selectedKey ?? shown?.key ?? null,
-        afterShownKey:
-          $.model.afterShownKey ?? (shown ? nextKeyAfter(open, shown.key) : null),
+        view: layout === "split" || (shown && view === "focus") ? "focus" : "queue",
+        ...(first && showing(open, first)),
+        selectedKey: selectedKey ?? (first ?? shown)?.key ?? null,
       }).run(keepSetting($.props, "layout", layout));
     },
 
@@ -292,8 +261,7 @@ const Inbox = Html.component({
         ...($.model.layout === "split" ? showing(open, next) : {}),
         selectedKey: next.key,
         expanded: false,
-        shellFocusSeq: $.model.shellFocusSeq + 1,
-      });
+      }).run(FocusQueue.make({}));
     },
 
     OpenSelected: ($) => {
@@ -304,25 +272,16 @@ const Inbox = Html.component({
 
     OpenNext: ($) => {
       const { open } = partitionOf($);
-      const next = resolveNextOpen(open, $.model);
-      return $.evolve(
-        next
-          ? opening($.model, open, next)
-          : {
-              ...showing(open, null),
-              view: "queue",
-              expanded: false,
-              shellFocusSeq: $.model.shellFocusSeq + 1,
-            },
-      );
+      const next = nextOpen(open, $.model);
+      return next
+        ? $.evolve(opening($.model, open, next))
+        : $.evolve({ ...showing(open, null), view: "queue", expanded: false }).run(
+            FocusQueue.make({}),
+          );
     },
 
     BackToQueue: ($) =>
-      $.evolve({
-        view: "queue",
-        expanded: false,
-        shellFocusSeq: $.model.shellFocusSeq + 1,
-      }),
+      $.evolve({ view: "queue", expanded: false }).run(FocusQueue.make({})),
 
     ToggleExpanded: ($) => $.evolve({ expanded: !$.model.expanded }),
 
@@ -349,9 +308,8 @@ const Inbox = Html.component({
         ...showing(open, nextItem),
         view,
         expanded: false,
-        shellFocusSeq:
-          nowSnoozed && !nextItem ? $.model.shellFocusSeq + 1 : $.model.shellFocusSeq,
       }).run(
+        ...(nextItem ? [] : [FocusQueue.make({})]),
         RecordAction.make({
           verb: "snooze",
           detail: { snoozed: next },
@@ -366,11 +324,10 @@ const Inbox = Html.component({
       const { open } = partitionOf($);
       const shown = open.find((d) => d.key === $.model.shown?.key);
       return $.evolve({
-        selectedKey: (shown ?? resolveNextOpen(open, $.model))?.key ?? null,
+        selectedKey: (shown ?? nextOpen(open, $.model))?.key ?? null,
         view: $.model.layout === "queue" ? "queue" : $.model.view,
         expanded: false,
-        shellFocusSeq: $.model.shellFocusSeq + 1,
-      });
+      }).run(FocusQueue.make({}));
     },
   },
 
@@ -385,26 +342,17 @@ const Inbox = Html.component({
       reads: h.reads,
     });
 
-    const liveMatchForShown = model.shown
-      ? (all.find((d) => d.key === model.shown!.key) ?? null)
-      : null;
-    const active: InboxDecision | null = liveMatchForShown ?? model.shown;
-    const activeOffQueue = active !== null && !all.some((d) => d.key === active.key);
-    const hasNextOpen =
-      open.some((d) => d.key !== active?.key) || (activeOffQueue && open.length > 0);
+    const live = all.find((d) => d.key === model.shown?.key);
+    const active = live ?? model.shown;
+    const activeOffQueue = active !== null && !live;
 
     // Highlight the active/selected row only when it is actually in the list; once an
     // answered decision leaves the queue while its pane stays open, highlight nothing
     // until the user moves so the list doesn't mislabel a different row as open.
-    const selectedStillListed =
-      model.selectedKey !== null &&
-      (open.some((d) => d.key === model.selectedKey) ||
-        snoozedItems.some((d) => d.key === model.selectedKey));
-    const effectiveSelectedKey = selectedStillListed
-      ? model.selectedKey
-      : activeOffQueue
-        ? null
-        : (open[0]?.key ?? snoozedItems[0]?.key ?? null);
+    const listed = [...open, ...snoozedItems];
+    const highlighted =
+      listed.find((d) => d.key === model.selectedKey) ??
+      (activeOffQueue ? undefined : listed[0]);
 
     const iconNodes = (props.children ?? []).filter(
       (node) => typeof node !== "string" && node.tag === "lf-icon",
@@ -454,7 +402,7 @@ const Inbox = Html.component({
     };
 
     const drawDecisionRow = (decision: InboxDecision, muted: boolean) => {
-      const selected = decision.key === effectiveSelectedKey;
+      const selected = decision.key === highlighted?.key;
       return h.button
         .key(decision.key)
         .attrs(pressAttributes("row", "lf-inbox-row"))
@@ -507,7 +455,7 @@ const Inbox = Html.component({
             .attr("data-lf-seated", hasSeat ? "1" : undefined)
             .attr("tabindex", "-1")
             .attr("autofocus", exhibit ? undefined : "")
-            .onMount(ShellFocusMount({ seq: model.shellFocusSeq }))
+            .ref(Shell)
             .children(
               hasSeat
                 ? h.div
@@ -656,7 +604,7 @@ const Inbox = Html.component({
                                   : null,
                               ),
                             h.div.class("lf-inbox-prov-actions").children(
-                              activeOffQueue && hasNextOpen
+                              activeOffQueue && openCount > 0
                                 ? h.button
                                     .attrs(pressAttributes("commit"))
                                     .on("click", InboxMessage.OpenNext())

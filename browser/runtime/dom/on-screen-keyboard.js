@@ -106,6 +106,15 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       above.set(stands ? { start: panned, height } : null);
     };
     yield* registered(() => {
+      // Safari raises its keyboard again for the field focused as the user comes back to
+      // the page, with no `focusin` to hold the page by (`holdPage`), and scrolls the page
+      // away from where they read. So a held field gives focus up as the page hides, and
+      // the keyboard rises on their next tap.
+      const release = () => {
+        const at = focused((atom) => registry.get(atom));
+        if (MAC && stands && document.hidden && isHTML(at) && heldOver(at)) at.blur();
+      };
+      document.addEventListener("visibilitychange", release);
       visualViewport.addEventListener("resize", follow);
       const stops = [
         registry.subscribe(typingAtom, () => up && follow()),
@@ -114,6 +123,7 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       ];
       follow();
       return () => {
+        document.removeEventListener("visibilitychange", release);
         visualViewport.removeEventListener("resize", follow);
         for (const stop of stops) stop();
         cancelAnimation(frame);
@@ -128,6 +138,7 @@ const fixedOver = (node         ) => {
     if (fixedInWindow(at)) return true;
   return false;
 };
+const heldOver = (node         ) => Boolean(stuckBox(node) || fixedOver(node));
 
 /** Keep the page still as the keyboard rises for `field`, whose `editable` is taking
  * focus.
@@ -146,8 +157,8 @@ const fixedOver = (node         ) => {
  * pixels. Where that is wrong, the page moves by half the error. */
 export function holdPage(field             , editable = field) {
   // Focus can leave a field and come back before the frame, and then it is held already.
-  if (!MAC || !coarsePointer.matches || field.style.transform) return;
-  if (!stuckBox(field) && !fixedOver(field)) return;
+  if (!MAC || !coarsePointer.matches || field.style.transform || !heldOver(field))
+    return;
   const left = Math.floor((window.screen.height * 0.44) / visualViewport.scale);
   const middle = Math.min(windowHeight(), left) / 2;
   const { top, height } = field.getBoundingClientRect();

@@ -1,7 +1,8 @@
 /* A forced delivery reload (`admitResponse`, transport/server-client.js) waits while the
    user types or presses, or has only just stopped (`dom/focus.js`, `midUse`), and while anything they did
    is still being sent, says that it waits (`reloadOwedAtom`), and runs once neither
-   holds. A user who takes it ends only the first wait. */
+   holds and the server has a document to give. A user who takes it ends only the first
+   wait. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { servedState } from "../served.mjs";
@@ -28,7 +29,8 @@ window.BroadcastChannel = class extends window.BroadcastChannel {
     this.unref();
   }
 };
-globalThis.fetch = async () => new Response("gone", { status: 404 });
+globalThis.fetch = async (url) =>
+  new Response(null, { status: String(url) === location.href ? 200 : 404 });
 
 // Focus an input before `dom/focus.js` evaluates to exercise pre-existing focus
 // (such as `autofocus` or a click before modules load) blurring to `document.body`.
@@ -196,6 +198,76 @@ test("a user between one press and the next is still in the middle of something"
     assert.equal(busy(), false);
   } finally {
     stop();
+  }
+});
+
+test("a reload owed as the server goes leaves the page standing, and owes it again once another Leaf answers", async (t) => {
+  const reload = t.mock.method(location, "reload", () => {});
+  const field = document.createElement("textarea");
+  document.body.append(field);
+  const answerFromAnotherLeaf = () =>
+    serverClient().admitResponse(
+      new Response("{}", {
+        headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
+      }),
+    );
+  const owed = () => documentRuntime.registry.get(reloadOwedAtom);
+  // Each ask for the document waits for the test, which answers it or loses it.
+  const asks = [];
+  let heard = Promise.withResolvers();
+  t.mock.method(globalThis, "fetch", (url) => {
+    assert.equal(String(url), location.href);
+    const answer = Promise.withResolvers();
+    asks.push(answer);
+    heard.resolve();
+    return answer.promise;
+  });
+  const asked = async () => {
+    await within(heard.promise, "the ask for the document");
+    heard = Promise.withResolvers();
+    return asks.at(-1);
+  };
+  const settled = (value) => {
+    const { promise, resolve } = Promise.withResolvers();
+    const stop = documentRuntime.registry.subscribe(reloadOwedAtom, (now) => {
+      if (now === value) resolve();
+    });
+    return within(promise, `a reload owed: ${value}`).finally(stop);
+  };
+
+  try {
+    field.focus();
+    answerFromAnotherLeaf();
+    assert.equal(owed(), true);
+    field.blur();
+    const gone = settled(false);
+    (await asked()).reject(new TypeError("gone"));
+    await gone;
+    assert.equal(serverClient().deliveryReloading(), false);
+    assert.equal(reload.mock.callCount(), 0);
+
+    // The server is back. The user goes back to typing as the page asks after it.
+    answerFromAnotherLeaf();
+    assert.equal(owed(), true);
+    const first = await asked();
+    let moved = nextLocation();
+    field.focus();
+    await moved;
+    first.resolve(new Response(null));
+    // The page takes the answer in this task, with the user typing.
+    await new Promise((resolve) => setTimeout(resolve));
+    moved = nextLocation();
+    field.blur();
+    await moved;
+    // Asked again once they stop. The server has gone again, so the document can still
+    // reload in the next test.
+    const goneAgain = settled(false);
+    (await asked()).reject(new TypeError("gone"));
+    await goneAgain;
+    assert.equal(asks.length, 3);
+    assert.equal(reload.mock.callCount(), 0);
+  } finally {
+    field.remove();
   }
 });
 

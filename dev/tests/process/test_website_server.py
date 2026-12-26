@@ -21,12 +21,10 @@ from interact_support import (
 from journeys.website_server._support import get, write_manifest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
-from leaf.base.event_reader import read_events
-from leaf.base.files import revision_name
-from leaf.serving.served_state.page import tab_events
-from leaf.source.render_probes import OUTSTANDING
 from leaf_dev import ROOT, startup, website
 from leaf_dev.commands.site import verify as verify_site
+from leaf_dev.page_io import read_events
+from leaf_dev.render_probes import OUTSTANDING
 
 
 class _Read:
@@ -203,7 +201,7 @@ class _DeployedContainer:
                 "layer": {"identity": "layer-1"},
                 "release": self.release,
                 "browser": {"basis": {"through_seq": TURN_LOG[-1]["seq"]}},
-                "events": tab_events(TURN_LOG),
+                "events": [],
                 "now": "2026-10-04T12:01:00.000-07:00",
             },
             headers=answered,
@@ -533,12 +531,12 @@ def test_saved_state_verifier_fixture_returns_the_admitted_event_ids(
     assert events[seeded["choice"]]["detail"]["value"] == ["heat-opt-window"]
     assert events[seeded["comment"]]["text"] == "Saved before the container stopped."
     # The site answers the choice in words on the page, which goes live as another revision
-    assert seeded["revision"] == max(
-        event["revision"] for event in events.values() if event["kind"] == "activation"
+    live = max(
+        (event for event in events.values() if event["kind"] == "activation"),
+        key=lambda event: event["revision"],
     )
-    assert seeded["revision_name"] == (
-        revision_name(private, seeded["revision"]) + ".html"
-    )
+    assert seeded["revision"] == live["revision"]
+    assert seeded["revision_name"] == live["activation"] + ".html"
     assert (private / "page/saved-state-recall.css").read_text() == seeded["stylesheet"]
 
 
@@ -564,7 +562,6 @@ def test_the_local_adapter_owns_its_process_and_disposable_codex_home(
         "install = site.parent.with_name(site.parent.name + '-install')\n"
         "(install / '.agents/plugins').mkdir(parents=True)\n"
         "(install / '.agents/plugins/marketplace.json').write_text('{\"name\": \"leaf\"}')\n"
-        "(install / '.venv').mkdir()\n"
         "print('built the site')\n"
     )
     codex = tmp_path / "codex"
@@ -582,7 +579,6 @@ def test_the_local_adapter_owns_its_process_and_disposable_codex_home(
         "    plugin = Path(args[3])\n"
         "    assert plugin.parent == home.parent\n"
         "    assert json.loads((plugin / '.agents/plugins/marketplace.json').read_text())['name'] == 'leaf'\n"
-        "    assert not (plugin / '.venv').exists()\n"
         "    assert not record.exists()\n"
         "    response = {}\n"
         "else:\n"

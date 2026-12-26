@@ -250,7 +250,7 @@ function messageChange(prior                            , message               
 // is. Where the step stood at the thread's foot (`footFold`) its end changes only that
 // foot, as the answer's arrival does. `answers` is true where the agent owed the
 // thread an answer as drawn, to the user's words or their pick, or for work a reply
-// promised (its task has the reply's id, server/records/tasks-workflows.ts), where
+// promised (its task has the reply's id, server/records/tasks.ts), where
 // progress alone is none, or where it replies to a thread whose last words are the
 // user's, as after a resolve that left it owing nothing, and everything new comes after
 // what was said: the reply, the work under way on it and that work's fold. The floating

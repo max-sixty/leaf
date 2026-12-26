@@ -376,17 +376,18 @@ test(
     const choice = option.getByRole("checkbox");
     const filter = page.locator(".lf-filter-menu");
 
-    await page.locator(".lf-filter-trigger").tap();
-    await expect(filter).toBeVisible();
-    await page.mouse.click(...(await centre(option)));
-    await expect(filter).toBeHidden();
-    await expect(choice).toBeChecked();
-
     const own = page.locator("#own");
     await page.locator("#own-open").tap();
     await expect(own).toBeVisible();
     await page.touchscreen.tap(...(await centre(option)));
     await expect(own).toBeHidden();
+    await expect(choice).toBeChecked();
+
+    // The mouse comes second, since a finger's second tap within a second picks nothing.
+    await page.locator(".lf-filter-trigger").tap();
+    await expect(filter).toBeVisible();
+    await page.mouse.click(...(await centre(option)));
+    await expect(filter).toBeHidden();
     await expect(choice).not.toBeChecked();
     await context.close();
   },

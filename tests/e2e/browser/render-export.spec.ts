@@ -59,12 +59,12 @@ async function exportPage(
   session: IsolatedSession,
   pageDir: string,
   name: string,
-  opts?: { runtime?: boolean; draft?: boolean; missingBrowser?: boolean },
+  opts?: { runtime?: boolean; version?: number; missingBrowser?: boolean },
 ) {
   const out = path.join(session.dir, name);
   const args = ["page", "export", pageDir, "--out", out];
   if (opts?.runtime) args.push("--runtime");
-  if (opts?.draft) args.push("--draft");
+  if (opts?.version) args.push("--version", String(opts.version));
   const env = opts?.missingBrowser
     ? { ...session.env, LEAF_BROWSER_EXECUTABLE: path.join(session.dir, "missing") }
     : session.env;
@@ -77,7 +77,7 @@ async function openExport(
   session: IsolatedSession,
   pageDir: string,
   name: string,
-  opts?: { draft?: boolean; missingBrowser?: boolean },
+  opts?: { version?: number; missingBrowser?: boolean },
 ) {
   const exported = await exportPage(session, pageDir, name, { runtime: true, ...opts });
   await page.goto(exported.docUrl, { waitUntil: "load" });
@@ -152,31 +152,20 @@ async function saysWhy(page: Page, control: Locator): Promise<boolean> {
   return false;
 }
 
-test("interactive export with a question reaches application presentation (stamped and draft)", async ({
+test("interactive export with a question reaches application presentation", async ({
   browser,
   isolatedSession: session,
   serve,
 }) => {
   const served = await serveExample(serve, "notification-playground");
-  for (const draft of [false, true]) {
-    const page = await browser.newPage();
-    await openExport(
-      page,
-      session,
-      served.pageDir,
-      `ask-${draft ? "draft" : "stamped"}.html`,
-      {
-        draft,
-        missingBrowser: true,
-      },
-    );
-    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
-      "content",
-      "width=device-width, initial-scale=1, viewport-fit=cover",
-    );
-    await expect(page).toHaveTitle("Stress-test a deployment notification");
-    await expect(page.locator(".lf-floating-panel")).toBeHidden();
-  }
+  const page = await browser.newPage();
+  await openExport(page, session, served.pageDir, "ask.html", { missingBrowser: true });
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
+    "content",
+    "width=device-width, initial-scale=1, viewport-fit=cover",
+  );
+  await expect(page).toHaveTitle("Stress-test a deployment notification");
+  await expect(page.locator(".lf-floating-panel")).toBeHidden();
 });
 
 test("an interactive export paints a widget-owned text box", async ({
@@ -312,7 +301,7 @@ test("interactive export runs captured local behavior without a host", async ({
     session,
     copyDir,
     "interactive.html",
-    { missingBrowser: true },
+    { version: 1, missingBrowser: true },
   );
   expect(result["file"]).toBe(out);
   const [widget, seated] = [page.locator("#offline-widget"), page.locator("#seated")];
@@ -1406,7 +1395,9 @@ test("a historical export embeds its captured CSS graph", async ({
   fs.writeFileSync(path.join(pageAssets, "icon.svg"), icon.replaceAll('"24"', '"48"'));
 
   const readRequests = fileRequests(page, browserName);
-  const { docUrl } = await openExport(page, session, served.pageDir, "captured.html");
+  const { docUrl } = await openExport(page, session, served.pageDir, "captured.html", {
+    version: 1,
+  });
   await expect(page.locator("#title")).toHaveCSS("color", "rgb(12, 34, 56)");
   await expect(page.getByRole("img", { name: "Captured badge" })).toHaveJSProperty(
     "naturalWidth",

@@ -25,6 +25,7 @@ import { Inference, InferenceError } from "../agents/inference/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { type PagePresence, Presence } from "../agents/presence";
 import { PAGE_CLAIM } from "../agents/schemas";
+import { Sessions } from "../agents/sessions";
 import { Wake } from "../agents/wake";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
@@ -447,15 +448,6 @@ describe("server/serving/listing-publisher & lifetime", () => {
             serverId: "srv-A",
             url: "http://127.0.0.1:12345/abcd/?t=tok",
             readListing: Effect.succeed({
-              reading: "r1",
-              live: {
-                listening: false,
-                unanswered_wake: null,
-                session_alive: null,
-                live_turn: null,
-                session_name: null,
-                input_wakes: false,
-              },
               listing: {
                 title: "Alpha Page",
                 claim_session: null,
@@ -564,28 +556,11 @@ describe("server/serving/listing-publisher & lifetime", () => {
           const canon = yield* canonicalPath(pageDir);
 
           const startMs = yield* Clock.currentTimeMillis;
-          const deadlineMs = startMs + 1000;
+          const deadlineMs = startMs + 5000;
           const deadlineIso = DateTime.formatIso(DateTime.makeUnsafe(deadlineMs));
           let folds = 0;
-          const settled = yield* Ref.make<Deferred.Deferred<void>>(
-            yield* Deferred.make<void>(),
-          );
-          const nextPublish = Effect.gen(function* () {
-            const d = yield* Deferred.make<void>();
-            yield* Ref.set(settled, d);
-            return d;
-          });
+          const parked = yield* Queue.unbounded<Duration.Duration>();
 
-          const live = {
-            listening: false,
-            unanswered_wake: null,
-            session_alive: null,
-            live_turn: null,
-            session_name: null,
-            input_wakes: false,
-          };
-
-          const firstDone = yield* nextPublish;
           yield* startListingPublisher({
             pageDir: canon,
             serverId: "clock-server",
@@ -596,8 +571,6 @@ describe("server/serving/listing-publisher & lifetime", () => {
               const nowMs = yield* Clock.currentTimeMillis;
               const running = nowMs < deadlineMs;
               return {
-                reading: "r-fixed",
-                live,
                 listing: {
                   title: "Aging",
                   claim_session: "s1",
@@ -635,17 +608,20 @@ describe("server/serving/listing-publisher & lifetime", () => {
                 },
               };
             }),
-            onMoved: Ref.get(settled).pipe(
-              Effect.flatMap((d) => Deferred.succeed(d, undefined)),
-              Effect.asVoid,
+          }).pipe(
+            Effect.updateService(Clock.Clock, (baseClock) =>
+              Object.assign(Object.create(baseClock) as Clock.Clock, {
+                sleep: (duration: Duration.Duration) =>
+                  Effect.suspend(() => {
+                    Queue.offerUnsafe(parked, duration);
+                    return baseClock.sleep(duration);
+                  }),
+              }),
             ),
-          });
+          );
 
           const listingPath = yield* pageListingPath(canon);
-          yield* Deferred.await(firstDone);
-          while (!(yield* fs.exists(listingPath))) {
-            yield* TestClock.withLive(Effect.sleep("10 millis"));
-          }
+          yield* Queue.take(parked);
           const initial = JSON.parse(yield* fs.readFileString(listingPath)) as {
             activity: {
               presence: string;
@@ -659,19 +635,19 @@ describe("server/serving/listing-publisher & lifetime", () => {
           expect(folds).toBe(1);
 
           // Before the canonical deadline, quiet ticks do not refold the page.
-          yield* TestClock.adjust(Duration.millis(500));
-          yield* TestClock.withLive(Effect.sleep("20 millis"));
+          yield* TestClock.adjust(Duration.seconds(2));
+          yield* Queue.take(parked);
           expect(folds).toBe(1);
 
           // Crossing the canonical deadline ages the listing immediately without any file edit.
-          const agedDone = yield* nextPublish;
-          yield* TestClock.adjust(Duration.millis(600));
-          yield* Deferred.await(agedDone);
-          let aged = initial;
-          while (aged.activity.state !== "waiting") {
-            yield* TestClock.withLive(Effect.sleep("10 millis"));
-            aged = JSON.parse(yield* fs.readFileString(listingPath));
-          }
+          yield* TestClock.adjust(Duration.seconds(2));
+          yield* Queue.take(parked);
+          expect(folds).toBe(1);
+          yield* TestClock.adjust(Duration.seconds(1));
+          yield* Queue.take(parked);
+          const aged = JSON.parse(
+            yield* fs.readFileString(listingPath),
+          ) as typeof initial;
           expect([
             aged.activity.presence,
             aged.activity.state,
@@ -682,17 +658,13 @@ describe("server/serving/listing-publisher & lifetime", () => {
 
           // Quiet tick after aging performs no refold.
           yield* TestClock.adjust(Duration.seconds(3));
-          yield* TestClock.withLive(Effect.sleep("20 millis"));
+          yield* Queue.take(parked);
           expect(folds).toBe(2);
 
           // Deleting the listing file regenerates the identical listing on the next tick.
           yield* fs.remove(listingPath);
-          const regenDone = yield* nextPublish;
           yield* TestClock.adjust(Duration.seconds(3));
-          yield* Deferred.await(regenDone);
-          while (!(yield* fs.exists(listingPath))) {
-            yield* TestClock.withLive(Effect.sleep("10 millis"));
-          }
+          yield* Queue.take(parked);
           expect(JSON.parse(yield* fs.readFileString(listingPath))).toEqual(aged);
           expect(folds).toBe(3);
         }),
@@ -784,6 +756,62 @@ describe("server/serving/listing-publisher & lifetime", () => {
             onFileChange: Effect.succeed(Stream.never),
           });
           yield* Deferred.await(sentAgain);
+        }),
+      ).pipe(Effect.provide(pages)),
+    );
+  });
+
+  it("judges a wake again when the session comes back as the page is being listed", async () => {
+    const judgedBack = Deferred.makeUnsafe<void>();
+    const wakeLayer = noopWakeLayer({
+      wakeInterrupted: (_pageDir, live) =>
+        live.session_alive === true
+          ? Deferred.succeed(judgedBack, undefined).pipe(Effect.asVoid)
+          : Effect.void,
+      titleUntitledThreads: () => Effect.succeed(true),
+    });
+    const pages = Layer.mergeAll(ServingRuntime.layer, wakeLayer).pipe(
+      Layer.provideMerge(BaseDeps),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const home = yield* StateHome;
+          const sessions = yield* Sessions;
+          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-back-" });
+          yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
+          const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
+          const left = yield* sessions.ensure("back", {
+            kind: "pid",
+            pid: 999_999_999,
+          });
+          yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+            page: pageDir,
+            ts: yield* DateTime.now,
+            id: "back",
+            generation: left.generation,
+            acquisition: "a1",
+            harness: "claude-code",
+            agent: "Claude",
+            cwd: temp,
+          });
+          const moved = yield* Deferred.make<void>();
+          const source = yield* makeLivePageSource(pageDir);
+          yield* startListingPublisher({
+            pageDir,
+            serverId: "srv",
+            url: "http://127.0.0.1:12345/abcd/",
+            readListing: sessions
+              .takeUp(left, { kind: "pid", pid: process.pid })
+              .pipe(
+                Effect.andThen(source.pageListing),
+                Effect.ensuring(Deferred.succeed(moved, undefined)),
+              ),
+            onFileChange: Effect.succeed(Stream.fromEffect(Deferred.await(moved))),
+          });
+          yield* Deferred.await(judgedBack);
         }),
       ).pipe(Effect.provide(pages)),
     );

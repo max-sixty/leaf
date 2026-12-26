@@ -35,8 +35,8 @@
    The user writing in a box is the user's own act, so only that begins engagement: words
    typed, a press in the box, a Tab into it, or a command that takes them there (`c`,
    Enter on a thread, Dictate; `engage`). A caret alone is not that act: the one an
-   opening places (records/thread/focus.js, `openingPart`) begins nothing, so a thread
-   settled meanwhile leaves the margin as it would for a reader. A caret landing on
+   opening places (records/thread/focus.js, `openingPart`) begins nothing, so the card of
+   a thread settled meanwhile goes once the user leaves it. A caret landing on
    words the box already holds does begin it, since those words are the user's draft. A
    press away from the box ends it, and stops its dictation, except a press within the
    thread whose reply it is, as on the thread's controls and messages, and a drag into or
@@ -223,8 +223,10 @@ export type EditorSessionsService = Readonly<{
     key: SessionKey,
     field: SessionField,
   ) => Effect.Effect<void, never, Scope.Scope>;
-  /** The field presenting the session now, or the last that did, standing or gone,
-   *  read through `get` where a reading follows it. */
+  /** The field presenting the session now, or, while its thread goes on elsewhere
+   *  (`release`), the last that did. Null once its box was put away, though the user's
+   *  writing may outlast it, as where they closed a card from outside the box. Read
+   *  through `get` where a reading follows it. */
   field: (key: SessionKey, get?: AtomRead) => InputField | null;
   /** The user leaves the session's field, as a box put away is one they write in no
    *  more. */
@@ -423,8 +425,8 @@ export class EditorSessions extends Context.Service<
                     carry(session, field, next);
                     session.last = next;
                     session.released = false;
-                    invalidate(presentedFields);
                   }
+                  if (handsOn) invalidate(presentedFields);
                   stopUnshown(session);
                 }),
             ),
@@ -849,9 +851,9 @@ export class EditorSessions extends Context.Service<
         field: (key, get = readAtom) => {
           get(presentedFields);
           const session = live.get(key);
-          return session
-            ? ((presenting(session) ?? session.last)?.field ?? null)
-            : null;
+          if (!session) return null;
+          const field = presenting(session) ?? (session.released ? session.last : null);
+          return field?.field ?? null;
         },
         leave: (key) => registry.set(inside(key), false),
         release: (key, field) => {

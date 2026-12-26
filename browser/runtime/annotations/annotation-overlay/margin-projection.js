@@ -998,7 +998,11 @@ export function createMarginProjection({
       accompanies = false,
       card: asked = false,
       reader,
+      scroll,
     }
+
+
+
 
       = {},
   ) {
@@ -1022,6 +1026,7 @@ export function createMarginProjection({
       accompanies,
       disclosed,
       reader,
+      scroll,
       // A disclosed card unfolds the options to show the control it hangs from; a user
       // standing on the card's last opener is carried to it once the rail draws it.
       prepare: (carry) => {
@@ -1341,7 +1346,8 @@ export function createMarginProjection({
   // holds a place for (`placeFor`) until the margin's pass moves that place on or closes
   // it (`decideCardTransition`), as when Resolve takes its thread from the inventory and
   // the card goes on to the next thread at its passage, and so keeps a resolved one it
-  // holds for a reply or draft (replies.js, `standsOnPage`), while its passage is drawn.
+  // holds for a reply, a draft or the user in it (replies.js, `standsOnPage`), while its
+  // passage is drawn.
   // It takes a thread up only beside a drawn passage, and only an open one, so writing
   // in a resolved thread where Leaf placed it in the floating panel keeps it there. The
   // reading of where the open thread is drawn reads it through `get`
@@ -1380,6 +1386,7 @@ export function createMarginProjection({
       unfold = true,
       card: asked = false,
       reader,
+      scroll,
     }
 
 
@@ -1395,6 +1402,7 @@ export function createMarginProjection({
       accompanies: !unfold,
       card: asked,
       reader,
+      scroll,
     });
     return positioned ? { presented: positioned } : null;
   }

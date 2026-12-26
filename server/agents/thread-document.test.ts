@@ -8,13 +8,13 @@ import { runMainCli } from "../commands/cli-test-helpers";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { cmdReport } from "../records/reports";
-import { answerRef } from "../records/tasks-workflows";
+import { answerRef } from "../records/tasks";
 import {
   TEST_PAGE,
-  appendEvent,
   makeTestAgentsLayer,
   makeTestPage,
 } from "../records/contract-test-helpers";
+import { appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { listRevisions } from "../source/revisions";
 import { Claims } from "./claims";

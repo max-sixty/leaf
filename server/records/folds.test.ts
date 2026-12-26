@@ -7,7 +7,7 @@
  * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
  *   `id="constructor"` safety, `canonicalReports`, `onceAsked`, `replacedBindings`
  * - `questions.ts`: `discussedBy`, `heldBy`
- * - `tasks-workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
+ * - `tasks.ts`, `goals.ts`, `read-state.ts`, `workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
  *   `waitsOnStep`, `answerRef`, `ownTaskIds`, `WorkReading.viewing`
  * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
  *   `canonicalActivity`, `workLists`, `viewThreadLeading`, `progressEnds`, `goneElement`
@@ -102,17 +102,10 @@ import {
   on,
   strength,
 } from "./standing";
-import {
-  TaskReading,
-  WorkReading,
-  answerRef,
-  goalLeads,
-  goalSteps,
-  ownTaskIds,
-  pageWork,
-  unreadContent,
-  waitsOnStep,
-} from "./tasks-workflows";
+import { goalLeads, goalSteps, waitsOnStep } from "./goals";
+import { unreadContent } from "./read-state";
+import { TaskReading, answerRef, ownTaskIds } from "./tasks";
+import { WorkReading, pageWork } from "./workflows";
 import {
   InForce,
   UndoReading,

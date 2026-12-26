@@ -1,26 +1,9 @@
 """Browser tests of the widgets a page declares, one module per widget family or shared
 widget mechanism, and the page sources and helpers more than one module uses."""
 
-from playwright.sync_api import expect
 from render_harness import (
-    close_panel_menu,
     leaf_page,
-    panel_menu,
 )
-
-
-def expect_accept_all(page, count):
-    """Read the Leaf menu offering Accept all for `count` pending suggestions, enabled,
-    then put the menu away; `count` 0 reads no such row at all."""
-    menu = panel_menu(page)
-    row = menu.locator('.lf-fp-item[data-lf-row="blanket:accept"]')
-    if count:
-        expect(row).to_be_enabled()
-        expect(row).to_contain_text(f"Accept all ({count})")
-    else:
-        expect(row).to_have_count(0)
-    close_panel_menu(page)
-
 
 PLAYGROUND_PAGE = leaf_page(
     "card playground",

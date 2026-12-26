@@ -257,6 +257,7 @@ describe("agents/sessions", () => {
             agent: "Claude",
             cwd: dir,
           });
+          const beforeEnd = yield* sessions.readLifecycle("s1");
           yield* sessions.endSession("s1");
           const ended = yield* sessions.readLifecycle("s1");
           assert.isNotNull(ended);
@@ -273,10 +274,11 @@ describe("agents/sessions", () => {
           assert.isUndefined(afterEndState!.lastWake);
           assert.isUndefined(afterEndState!.pointed);
 
-          // takeUp revives the ended generation on CAS match AND retains queuedLines + changes.
-          const taken = yield* sessions.takeUp(ended!, {
+          // takeUp revives the generation even if it ended after the resume read it, AND
+          // retains queuedLines + changes.
+          const taken = yield* sessions.takeUp(beforeEnd!, {
             kind: "pid",
-            pid: process.pid,
+            pid: process.ppid,
           });
           assert.isNotNull(taken);
           assert.strictEqual(taken!.generation, ended!.generation);
@@ -287,7 +289,7 @@ describe("agents/sessions", () => {
           ]);
           assert.strictEqual((yield* sessions.readChanges("s1"))?.session, "s1");
 
-          // Re-running takeUp with stale ended stamp returns null.
+          // Another process has taken the session up since `ended` was read.
           assert.isNull(
             yield* sessions.takeUp(ended!, { kind: "pid", pid: process.pid }),
           );
@@ -586,7 +588,7 @@ describe("agents/sessions", () => {
   );
 
   it.live(
-    "round-trips @70 lifecycle domain records, ignores legacy @69 lifecycles, and decodes @83 delivery and @43 completion records",
+    "round-trips @70 lifecycle domain records, and decodes @83 delivery and @43 completion records",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -719,30 +721,6 @@ describe("agents/sessions", () => {
             );
             assert.strictEqual(reencoded["transcriptPath"], c.transcriptPath);
           }
-
-          // Legacy `@69.lifecycle` files on disk are cleanly ignored.
-          const legacyBase = home.sessionFile("legacy-69", LIFECYCLE_SUFFIX);
-          const legacyDisk = SESSION_LIFECYCLE.file(legacyBase, pathService).replace(
-            "@70.lifecycle",
-            "@69.lifecycle",
-          );
-          yield* fs.writeFileString(
-            legacyDisk,
-            `${JSON.stringify({
-              format: "leaf-session/69",
-              id: "legacy-69",
-              generation: "g-69",
-              revision: 1,
-              began: "2026-12-24T11:00:00Z",
-              ended: null,
-              provider: false,
-              turn: null,
-              turn_opened: null,
-              turn_closed: null,
-              owner: { pid: process.pid },
-            })}\n`,
-          );
-          assert.isNull(yield* sessions.readLifecycle("legacy-69"));
 
           // Unknown owner shapes are rejected as corrupt.
           const badBase = home.sessionFile("wire-bad-owner", LIFECYCLE_SUFFIX);

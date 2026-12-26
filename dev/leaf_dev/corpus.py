@@ -18,9 +18,6 @@ import re
 import tempfile
 from pathlib import Path
 
-from leaf.log.thread_context import sample_events, thread_ids
-from leaf.source.registry.layer import merge_layer_declarations
-from leaf.source.structure import SourceDocument, rel_tokens
 from leaf_dev import ROOT
 from leaf_dev.example_data import (
     CORPUS,
@@ -36,8 +33,9 @@ from leaf_dev.example_data import (
     seed_log,
     source_directories,
 )
+from leaf_dev.html_source import SourceDocument, rel_tokens
 from leaf_dev.page_fixtures import (
-    leaf_in_process,
+    leaf_subprocess,
     prepare_page,
     read_fixture,
     source_packages,
@@ -48,6 +46,8 @@ from leaf_dev.page_io import (
     kernel_event_ownership,
     read_events,
     replace_bytes,
+    run_server_bridge,
+    thread_names,
 )
 
 
@@ -269,12 +269,16 @@ def build_page(inputs: list[Path]) -> dict[str, bytes]:
             if registry_path.is_file()
             else {}
         )
-        owned = {tag: entry for tag, entry in registry.items() if is_element_name(tag)}
-        shared = {
-            key: entry for key, entry in registry.items() if not is_element_name(key)
-        }
-        merge_layer_declarations(declarations, shared)
-        for tag, entry in owned.items():
+        if data := registry.get("$data"):
+            merged_data = declarations.setdefault("$data", {})
+            for key, value in data.items():
+                if key == "contracts" and isinstance(value, dict):
+                    merged_data.setdefault("contracts", {}).update(value)
+                elif value is not None:
+                    merged_data[key] = value
+        for tag, entry in registry.items():
+            if not is_element_name(tag):
+                continue
             if tag in declarations:
                 raise ValueError(f"corpus examples both declare {tag!r}")
             declarations[tag] = entry
@@ -322,7 +326,7 @@ def admitted_history(source: Path) -> list[dict]:
     with the fields admission derives, which a thread closure reads."""
     with tempfile.TemporaryDirectory(prefix="leaf-corpus-") as scratch:
         page = Path(scratch) / "page"
-        prepare_page(page, read_fixture(source), leaf_in_process)
+        prepare_page(page, read_fixture(source), leaf_subprocess)
         return read_events(page)
 
 
@@ -339,8 +343,9 @@ def build_events(inputs: list[Path]) -> str:
         document = SourceDocument(source.read_text(encoding="utf-8"))
         selected = {
             thread
-            for sample in document.samples
-            for thread in sample["attrs"].get("data-sample-threads", "").split()
+            for sample in document.tree.select("template[data-sample]")
+            if isinstance(threads := sample.attrs.get("data-sample-threads"), str)
+            for thread in threads.split()
         }
         if not selected:
             continue
@@ -349,12 +354,21 @@ def build_events(inputs: list[Path]) -> str:
         # is the example's own shipped log, so a thread absent from it will be absent
         # from every page built from this source. `sample_events` seeds what a log
         # holds, because a served page may legitimately hold none of it yet.
-        if unknown := selected - thread_ids(events):
+        if unknown := selected - set(thread_names(events).values()):
             raise ValueError(
                 f"{source.name} declares sample threads its log does not "
                 f"hold: {', '.join(sorted(unknown))}"
             )
-        for record in sample_events(document, events, selected):
+        selected_events = run_server_bridge(
+            ROOT,
+            "sample-events",
+            input_data={
+                "html": document.html,
+                "events": events,
+                "selected": sorted(selected),
+            },
+        )
+        for record in selected_events:
             event = {key: value for key, value in record.items() if key not in derived}
             if event["id"] in combined and combined[event["id"]] != event:
                 raise ValueError(

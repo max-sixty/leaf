@@ -30,13 +30,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Self
 
-from leaf.base.harnesses.antigravity import (
-    read_antigravity_summary,
-    summary_busy,
-)
-from leaf.base.sessions import SESSION, SESSION_SUFFIX, turn_open
 from leaf_dev.arms import MODELS, environment, scrub_api_keys
-from leaf_dev.page_io import ANTIGRAVITY, session_key
+from leaf_dev.page_io import (
+    ANTIGRAVITY,
+    PLUGIN_ROOT,
+    run_server_bridge,
+    session_record,
+    turn_open,
+)
 from leaf_dev.sandbox import (
     antigravity_program,
     authoring_sandbox_instructions,
@@ -520,22 +521,27 @@ class AntigravityChild:
             "output_tokens": output_tokens,
         }
 
+    @property
+    def _arm(self) -> Path:
+        if payload := self.options.get("--plugin-dir"):
+            return Path(payload)
+        return PLUGIN_ROOT
+
     def _leaf_turn_state(self) -> tuple[bool, str | None]:
         state_root = self.child_env.get("XDG_STATE_HOME")
         if not state_root or not self.session:
             return False, None
-        record = SESSION.read(
-            Path(state_root)
-            / "leaf"
-            / "sessions"
-            / f"{session_key(self.session)}.{SESSION_SUFFIX}"
+        record = session_record(
+            self.session, state_home=Path(state_root) / "leaf", arm=self._arm
         )
-        return bool(turn_open(record)), (record.get("turn") if record else None)
+        return bool(turn_open(record)), (record["turn"] if record else None)
 
     def _summary_running(self) -> bool | None:
         if not self.session:
             return None
-        return summary_busy(read_antigravity_summary(self.session, str(self.app_data)))
+        return run_server_bridge(
+            self._arm, "antigravity-summary-busy", self.session, str(self.app_data)
+        )
 
     def _flush_reply(self) -> None:
         text = "".join(self.turn_chunks)

@@ -956,7 +956,7 @@ test("a secret typed in a playground stays in its field", async ({
 
   const copyPath = path.join(isolatedSession.dir, "copy.html");
   await runLeaf(
-    ["page", "export", served.pageDir, "--draft", "--runtime", "-o", copyPath],
+    ["page", "export", served.pageDir, "--runtime", "-o", copyPath],
     isolatedSession.env,
   );
   await onlyInTheirFields(fs.readFileSync(copyPath, "utf8"));
@@ -1972,6 +1972,46 @@ for (const fails of ["hangs", "throws", "is missing"] as const) {
     takeBrowserErrors(page);
   });
 }
+
+test(
+  "settings put back elsewhere while the page loads end on what they started on",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serveSlowVan(serve);
+    await openPage(page, served.baseUrl);
+    const lift = page.getByLabel("Tail lift");
+    // Markup leaves this empty, and an inline script starts it on 5.
+    const packers = page.getByLabel("Packers");
+    await sending(page, "the settings", async () => {
+      await packers.fill("8");
+      await lift.check();
+    });
+    expect(await lastValues(served)).toEqual([{ packers: 8, lift: true }]);
+    // The playground starts once the page's scripts have run.
+    await holdRoutes(page, "**/held.js", async (held) => {
+      await Promise.all([held, page.reload({ waitUntil: "commit" })]);
+      await expect(lift).toBeChecked();
+      const body = page.locator("body");
+      await expect(body).toHaveAttribute("data-lf-reading", /./);
+      const before = (await body.getAttribute("data-lf-reading"))!;
+      await served.postEvent({
+        kind: "action",
+        revision: 1,
+        widget: "van",
+        verb: "tune",
+        detail: { values: {} },
+        answered: false,
+      });
+      await expect(body).not.toHaveAttribute("data-lf-reading", before);
+    });
+    await waitUntilReady(page);
+    await expect(lift).not.toBeChecked();
+    await expect(packers).toHaveValue("5");
+    await packers.fill("6");
+    await btn(page, "Reset").click();
+    await expect(packers).toHaveValue("5");
+  },
+);
 
 test("words added or sent while a page script loads keep what the form shows", async ({
   page,
@@ -3808,22 +3848,26 @@ test("a select a page's script disables keeps its value", async ({ page, serve }
   });
 });
 
-test("a preset puts a select back on its disabled prompt", async ({ page, serve }) => {
+test("a preset with an empty value clears a pick", async ({ page, serve }) => {
   await openDoc(
     serve,
     page,
     "Tile",
     `<h1>Tile</h1><lf-playground id="tile" label="Which tile?"><form>
-<button id="undecided" commandfor="tile" command="--set" value="edge=">Undecided</button>
+<button id="undecided" commandfor="tile" command="--set" value="edge=&amp;glaze=">Undecided</button>
 <select name="edge" aria-label="Edge"><option value="" disabled selected>Choose</option><option>Round</option></select>
+<label><input type="radio" name="glaze" value="matt" required>Matt</label>
+<label><input type="radio" name="glaze" value="gloss">Gloss</label>
 <button>Build it</button></form></lf-playground>`,
   );
   const preset = btn(page, "Undecided");
   await expect(preset).toHaveAttribute("aria-pressed", "true");
   await page.getByLabel("Edge").selectOption("Round");
+  await page.getByRole("radio", { name: "Gloss" }).click();
   await expect(preset).toHaveAttribute("aria-pressed", "false");
   await preset.click();
   await expect(page.getByLabel("Edge")).toHaveValue("");
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
   await expect(preset).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -4437,6 +4481,51 @@ test("an explorer's settings show on the user's other device", async ({
   await expect(first.getByRole("checkbox", { name: "Replica" })).toBeChecked();
   await expect(first.getByLabel("Points")).toHaveValue("64");
 });
+
+for (const reloads of [false, true])
+  test(`a setting that reaches the server late leaves the words typed on another device (reloads=${reloads})`, async ({
+    browser,
+    page,
+    serve,
+  }) => {
+    const served = await openDoc(
+      serve,
+      page,
+      "Shed",
+      `<lf-playground id="shed" label="Which shed?"><form>
+<label><input type="checkbox" name="lit"> Lit</label>
+<label><input type="checkbox" name="wide"> Wide</label>
+<label>Note <input name="note"></label>
+<button>Build it</button></form></lf-playground>`,
+    );
+    const phone = await (await browser.newContext()).newPage();
+    await openPage(phone, served.baseUrl);
+    const note = page.getByLabel("Note");
+    await note.fill("Side");
+    await expect(phone.getByLabel("Note")).toHaveValue("Side");
+
+    await phone.route("**/api/event", refuse);
+    for (const name of ["Lit", "Wide"]) {
+      await phone.getByLabel(name).check();
+      await expect
+        .poll(async () => (await readTraffic(phone)).sends, {
+          message: `${name} was never sent`,
+        })
+        .toBeGreaterThan(0);
+    }
+    await sending(page, "the note", () => note.fill("Side door"));
+    if (reloads) await reloadReady(phone);
+    await phone.unroute("**/api/event", refuse);
+
+    const all = { lit: true, wide: true, note: "Side door" };
+    await expect.poll(() => lastValues(served)).toEqual([all]);
+    for (const device of [page, phone]) {
+      await expect(device.getByLabel("Note")).toHaveValue("Side door");
+      for (const name of ["Lit", "Wide"])
+        await expect(device.getByLabel(name)).toBeChecked();
+    }
+    if (!reloads) await consumeBrowserErrors(phone, httpErrorConsole(400));
+  });
 
 test("undo takes back one change in an explorer", async ({ page, serve }) => {
   await openLive(serve, page, ringExplorers("one", "user:1", 128));

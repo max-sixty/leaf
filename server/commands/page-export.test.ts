@@ -166,7 +166,6 @@ describe("commands/page-export (page init, media and export)", () => {
         "page",
         "export",
         at("p"),
-        "--draft",
         "--runtime",
         "--out",
         at("p.html"),
@@ -310,7 +309,7 @@ describe("commands/page-export (page init, media and export)", () => {
   );
 
   it.live(
-    "`page export --draft` refuses --version and invalid source without replacing the output file",
+    "`page export` refuses invalid source without replacing the output file",
     () =>
       Effect.gen(function* () {
         const { at, fs, leaf } = yield* workspace;
@@ -325,36 +324,11 @@ describe("commands/page-export (page init, media and export)", () => {
         const output = at("offline.html");
         yield* fs.writeFileString(output, "Keep the existing export");
 
-        const both = yield* leaf(
-          "page",
-          "export",
-          at("p"),
-          "--out",
-          output,
-          "--draft",
-          "--version",
-          "1",
-        );
-        assert.notStrictEqual(both.exitCode, 0);
-        assert.include(both.answer.error, "--draft");
-        assert.include(both.answer.error, "--version");
-        assert.strictEqual(
-          yield* fs.readFileString(output),
-          "Keep the existing export",
-        );
-
         yield* fs.writeFileString(
           source,
           "<main><lf-no-such-widget></lf-no-such-widget></main>",
         );
-        const invalid = yield* leaf(
-          "page",
-          "export",
-          at("p"),
-          "--out",
-          output,
-          "--draft",
-        );
+        const invalid = yield* leaf("page", "export", at("p"), "--out", output);
         assert.notStrictEqual(invalid.exitCode, 0);
         assert.include(invalid.answer.error, "lf-no-such-widget");
         assert.strictEqual(

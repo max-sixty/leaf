@@ -1145,7 +1145,7 @@ export function createMarginCard({
                 else if (last && last.control !== subject.control) forget(active);
                 const thread = shown.item.thread;
                 const run = driver.begin();
-                const { route } = shown.intent;
+                const { route, scroll } = shown.intent;
                 let reading                 = null;
                 const stillCurrent = () =>
                   session === active &&
@@ -1294,6 +1294,7 @@ export function createMarginCard({
                           );
                           if (
                             opening &&
+                            scroll &&
                             (side === "top" || side === "bottom") &&
                             makeRoom(
                               side,
@@ -1755,7 +1756,9 @@ export function createMarginCard({
     disclosed = false,
     prepare,
     reader,
+    scroll = true,
   }
+
 
 
 
@@ -1789,6 +1792,7 @@ export function createMarginCard({
       accompanies,
       disclosed,
       origin: sameThread ? (prevIntent?.origin ?? origin) : origin,
+      scroll,
       route: randomId(),
     };
     if (sameThread) holdReading(selectedKey);

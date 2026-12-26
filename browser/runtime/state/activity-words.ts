@@ -445,7 +445,7 @@ function workListKinds(items: readonly WorkListItem[]) {
     const count = counted(size, nouns[0], nouns[1]);
     if (nouns !== TASK) return [leafSays(count)];
     // A task the agent opened itself outlasts the turns and the thread that opened it
-    // (server/records/tasks-workflows.ts), so each open one is named, including one on
+    // (server/records/tasks.ts), so each open one is named, including one on
     // a thread the user has resolved.
     return [leafSays(`${count} (`), ...titles, leafSays(")")];
   });

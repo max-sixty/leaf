@@ -1051,7 +1051,7 @@ const requiresElementId = (entry: RegistryObject): boolean =>
  * Write omitted declaration defaults into a merged vocabulary in place so every
  * reader sees complete entries before validation and stamping.
  */
-const completeDeclarations = (registry: RegistryObject): RegistryObject => {
+export const completeDeclarations = (registry: RegistryObject): RegistryObject => {
   for (const entry of Object.values(elementDeclarations(registry))) {
     if (!Predicate.isObject(entry)) continue;
     if (!Object.hasOwn(entry, "attributes")) entry["attributes"] = {};

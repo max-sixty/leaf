@@ -266,6 +266,33 @@ test("words this document is sending give way to another tab's", async () => {
   assert.equal(server.get("reply:sending")?.text, "Words another tab wrote.");
 });
 
+test("a refused save comes back beside words that never held it, not over ones that did", async () => {
+  for (const [ctx, saved, left] of /** @type {const} */ ([
+    ["rewrite:apart", false, "Saved here.\n\nWritten elsewhere."],
+    ["rewrite:over", true, "Written elsewhere."],
+  ])) {
+    if (!saved) held = [];
+    saveDraft(ctx, "Saved here.");
+    if (saved) await writesSettled();
+    /** @type {(sent: null) => void} */
+    let refuse = () => {};
+    const sending = sendDraft(
+      ctx,
+      () => true,
+      () => new Promise((resolve) => (refuse = resolve)),
+    );
+    writtenElsewhere(ctx, "Written elsewhere.");
+    const release = held ?? [];
+    held = null;
+    for (const answer of release) answer();
+    getService(Drafts).hearDrafts({ store: "store", version });
+    await writesSettled();
+    refuse(null);
+    await sending;
+    assert.equal(loadDraft(ctx)?.text, left);
+  }
+});
+
 /** What the browser keeps of this page's drafts, each entry's record by its draft.
  * @returns {Map<string, any>} */
 const keptInBrowser = () =>

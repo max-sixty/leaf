@@ -343,6 +343,58 @@ test(
   },
 );
 
+// WebKit's scroll anchoring stands still as a page holding a box CSS anchors to another
+// grows, so there only Leaf's own place holds the reader. A section's top is no place for
+// a reader whose line below it changed.
+const berths = (n: number) => `<p>Berth ${n} is ready.</p>`;
+const harbour = "The harbour master opens it at the turn of the tide. ".repeat(12);
+for (const [change, line, revised, held, left] of [
+  ["removes", berths(20), "", "Berth 21 ", "Berth 21 "],
+  ["rewrites", berths(20), `<p>${harbour}</p>`, "Berth 20 ", "The harbour"],
+  [
+    "makes a list of",
+    '<p id="line">Berth 20 is ready.</p>',
+    `<ul id="line"><li>${harbour}</li><li>Shut</li></ul>`,
+    "Berth 20 ",
+    "The harbour",
+  ],
+] as const)
+  for (const [where, open, close] of [
+    [
+      "beside a box CSS anchors",
+      "<style>#held { anchor-name: --held; } #rider { position: absolute; position-anchor: --held; top: anchor(top); }</style>" +
+        '<h1 id="held">Berths</h1><span id="rider">Open</span>',
+      "",
+    ],
+    ["in a section", '<h1>Berths</h1><section id="log">', "</section>"],
+  ] as const)
+    test(
+      `a revision that ${change} the paragraph at the edge leaves the reader there (${where})`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const source = (title: string, at20: string, above = "") => {
+          const lines = Array.from({ length: 60 }, (_, n) =>
+            n === 20 ? at20 : berths(n),
+          );
+          return leafPage(title, open + above + lines.join("") + close);
+        };
+        const top = (words: string) =>
+          page.getByText(words).evaluate((node) => node.getBoundingClientRect().top);
+        const served = await serve(source("Berths", line));
+        await openPage(page, served.baseUrl);
+        await page.getByText("Berth 20 ").evaluate((node) => {
+          node.scrollIntoView({ block: "start", behavior: "instant" });
+        });
+        await scrollSettled(page);
+        const before = await top(held);
+        const above = "<p>A berth opened above.</p>".repeat(3);
+        await saveSource(served, page, source("Revised", revised, above));
+        await expect(page).toHaveTitle("Revised");
+        await rendered(page);
+        expect(Math.abs((await top(left)) - before)).toBeLessThanOrEqual(1);
+      },
+    );
+
 for (const [label, head, carded] of [
   ["script-head", "written-by-a-script", false],
   ["script-head-with-card", "written-by-a-script", true],

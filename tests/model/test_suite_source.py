@@ -4,10 +4,10 @@ How a test spells a deadline, which signal it sends, where it gets a process or 
 browser and what its page scripts name are read from each module's syntax. Each case
 reads one module under `tests/`, so the rules fit the tier every pull request runs, and
 a change that breaks one is refused before it lands rather than by the next nightly
-run. The suite's deadline reaches Leaf's other code that drives a browser through the
-openers in `leaf.source.render_probes`, so where that code opens its contexts and
-pages, and the defaults it sets on them, are read here too, from `src/` and
-`dev/leaf_dev/`, as are the page scripts `dev/` runs.
+run. The suite's deadline reaches Leaf's other Python code that drives a browser through the
+openers in `leaf_dev.render_probes`, so where that code opens its contexts and
+pages, and the defaults it sets on them, are read here too, from `dev/leaf_dev/`,
+as are the page scripts `dev/` runs.
 """
 
 import ast
@@ -70,7 +70,9 @@ def test_the_resources_a_fixture_owns_are_taken_from_that_fixture(path):
     # collector that fixture reads.
     lending = {"browser", "iphone", "held_events", "one_user", "opened_tab"}
     owners = {
-        "Popen": ("spawn", {"conftest.py"}),
+        # The Bun host serves a worker's pages for the whole run, and the session
+        # fixture `_bun_leaf_host` ends it.
+        "Popen": ("spawn", {"conftest.py", "render_harness.py"}),
         "mkdtemp": ("socket_dir", {"interact_support.py"}),
         # The cached Codex schema helper in conftest.py closes its output
         # directory with a context manager before returning the schemas.
@@ -241,7 +243,7 @@ def test_a_wait_takes_the_suites_deadline(path):
                 f"{named}:{node.lineno} "
                 + ast.unparse(node).split("\n", 1)[0]
                 + " — STATED_TIMEOUT (interact_support.py), or in a browser"
-                " SERVED_TIMEOUT_MS or HANDOVER_DEADLINE_MS (leaf.source.render_probes),"
+                " SERVED_TIMEOUT_MS or HANDOVER_DEADLINE_MS (leaf_dev.render_probes),"
                 " bounds it"
             )
     assert not fixed, "\n".join(fixed)
@@ -261,9 +263,7 @@ def test_the_pages_leaf_opens_take_the_served_deadline():
     opens = {"new_context", "new_page"}
     defaults = {"set_default_timeout", "set_default_navigation_timeout"}
     found = []
-    for path in sorted((ROOT / "src").rglob("*.py")) + sorted(
-        (ROOT / "dev" / "leaf_dev").rglob("*.py")
-    ):
+    for path in sorted((ROOT / "dev" / "leaf_dev").rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         owned = {
             node
@@ -280,9 +280,7 @@ def test_the_pages_leaf_opens_take_the_served_deadline():
                 continue
             where = f"{path.relative_to(ROOT)}:{node.lineno} {ast.unparse(node)}"
             if node.func.attr in opens:
-                found.append(
-                    f"{where} — an opener in leaf.source.render_probes opens it"
-                )
+                found.append(f"{where} — an opener in leaf_dev.render_probes opens it")
             elif node.func.attr in defaults and node.args and _literal(node.args[0]):
                 found.append(f"{where} — SERVED_TIMEOUT_MS or a named constant")
     assert not found, "\n".join(sorted(found))

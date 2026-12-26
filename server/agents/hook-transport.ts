@@ -28,7 +28,7 @@ import {
 } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import { type EventRecord, readPageLog } from "../records/events";
-import type { OwnTaskRecord } from "../records/tasks-workflows";
+import type { OwnTaskRecord } from "../records/tasks";
 import { withPageTransaction } from "../records/transaction";
 import { renewLayer } from "../pages/renewal";
 import { PageServices } from "../serving/service-record";

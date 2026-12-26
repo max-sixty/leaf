@@ -11,12 +11,8 @@ import { toStructuredFinding } from "../platform/refusals";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import { loadRevision } from "../source/revisions";
-import {
-  TEST_PAGE,
-  appendEvent,
-  makeServingTestLayer,
-  makeTestPage,
-} from "./contract-test-helpers";
+import { TEST_PAGE, makeServingTestLayer, makeTestPage } from "./contract-test-helpers";
+import { appendEvent } from "./test-helpers";
 import { type EventRecord, readEvents } from "./events";
 import { personWords } from "./findings";
 import {

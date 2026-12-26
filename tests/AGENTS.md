@@ -115,8 +115,7 @@ one where none does.
   `stored_draft`, `bin/leaf page events`); read the page through its public entries
   (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
   a library module by its served path, never a private source path. Read `events.jsonl`
-  and CLI commands in Python tests through `tests/leaf_support.py` rather than importing
-  `src/leaf/` internals.
+  and CLI commands in Python tests through `tests/leaf_support.py`.
 - What stays still for the user as something changes is a case of the matrix in
   `journeys/test_page_holds_still.py`: a place the user can be, a change that can
   arrive, or a move the maintainer chose. A separate test covers only what those cases
@@ -216,11 +215,10 @@ Use `expect(...)` for a state that becomes stable. Read a transient one once, af
 step that causes it has finished, since an auto-retrying assertion passes on the first
 matching frame whatever the gesture does next. The choice is which step must have
 finished, and each helper's docstring says what it waits for: the gesture's own answer
-(`sending` around the gesture with `round_trip`, or `delivered` where the test holds the
-answer's application; `undo` for ⌘Z); a change written behind a live page (`told`); the
-page's next read or tick (`nudge`, `ticked`); the repaints input queued (`rendered`,
-also between repeated presses); or a motion's end (`panel_settled`, `resized`,
-`scroll_settled` once the scroll has started).
+(`sending` around the gesture with `round_trip`; `undo` for ⌘Z); a change written behind
+a live page (`told`); the page's next read or tick (`nudge`, `ticked`); the repaints
+input queued (`rendered`, also between repeated presses); or a motion's end
+(`panel_settled`, `resized`, `scroll_settled` once the scroll has started).
 
 ## Races
 

@@ -7,6 +7,7 @@ export const DEVICE_ANSWERS: readonly Arrival[] = [
     name: "answers the question",
     from: "device",
     fits: has("question"),
+    sets: ({ words }) => !words,
     land: (rig) =>
       device(rig, {
         kind: "action",

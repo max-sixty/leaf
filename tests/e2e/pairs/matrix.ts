@@ -81,6 +81,8 @@ export interface Arrival {
   readonly fits?: (place: Place, subject: Subject) => boolean;
   /** Makes it arrive, and returns the ids of the user events it logged itself. */
   land(rig: Rig): Promise<readonly string[] | void>;
+  /** Whether it is meant to set this, so that finding it changed is no fault. */
+  readonly sets?: (value: Value, subject: Subject) => boolean;
   /** Whether the page can't be asked what it has taken in once this has landed. */
   readonly silent?: boolean;
 }
@@ -99,6 +101,16 @@ interface Field {
   readonly focused: boolean;
 }
 
+/** What one control holds: a box's words, or whether an option, a box or a slider is set.
+ *  `at` names it by its tag, name and nearest id, and its place among those alike. */
+export interface Value {
+  readonly at: string;
+  readonly value: string;
+  /** Whether it is a box of words, anywhere on the page. The rest are the block's. */
+  readonly words: boolean;
+  readonly held: boolean;
+}
+
 export interface Outcome {
   readonly place: string;
   readonly arrival: string;
@@ -113,6 +125,8 @@ export interface Outcome {
   readonly astray: string;
   /** User events in the log that neither they nor the arrival made. */
   readonly invented: readonly string[];
+  /** What the arrival changed in the boxes and controls that it wasn't about. */
+  readonly changed: readonly string[];
   /** Pixels that the line above the block moved. */
   readonly moved: number | null;
   /** The revision the page showed after the arrival, of the newest the server had. */
@@ -173,6 +187,58 @@ const FIELDS = `(() => {
   walk(document);
   return found;
 })()`;
+
+const VALUES = `((block) => {
+  const deep = () => { let at = document.activeElement; while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement; return at; };
+  const held = deep();
+  const found = [];
+  const alike = new Map();
+  const WORDS = "leaf-text, textarea, input:not([type=radio], [type=checkbox], [type=range], [type=button]), [contenteditable]";
+  const SET = "input, select, [aria-checked], [aria-pressed], [aria-valuenow], [aria-selected]";
+  const walk = (root, inside) => {
+    for (const node of root.querySelectorAll("*")) {
+      const within = inside || node.closest("#" + block) !== null;
+      if (node.shadowRoot) walk(node.shadowRoot, within);
+      const words = node.matches(WORDS);
+      if (!words && !(within && node.matches(SET))) continue;
+      const near = node.closest("[id]") ?? node.getRootNode().host?.closest("[id]");
+      const kind = [node.localName, node.getAttribute("role") ?? "", node.getAttribute("name") ?? "", near?.id ?? ""].join(" ").replace(/ +/g, " ").trim();
+      const nth = (alike.get(kind) ?? 0) + 1;
+      alike.set(kind, nth);
+      const value = words
+        ? (node.value ?? node.innerText ?? "")
+        : String(node.matches("[type=radio], [type=checkbox]") ? node.checked : (node.value || ["aria-checked", "aria-pressed", "aria-valuenow", "aria-selected"].map((name) => node.getAttribute(name)).find((set) => set !== null)));
+      found.push({ at: kind + (nth > 1 ? " " + nth : ""), value, words, held: node === held });
+    }
+  };
+  walk(document, false);
+  return found;
+})`;
+
+const valuesOf = (page: Page, block: string): Promise<Value[]> =>
+  page.evaluate(`${VALUES}(${JSON.stringify(block)})`);
+
+/** What `after` no longer holds as `before` had it. Words also stand where another box or
+ *  a draft has them, and a control that has gone took nothing they wrote with it. */
+function changes(
+  before: readonly Value[],
+  after: readonly Value[],
+  drafts: readonly string[],
+): Value[] {
+  const now = new Map(after.map((value) => [value.at, value.value]));
+  const words = [...after.flatMap((v) => (v.words ? [v.value] : [])), ...drafts];
+  return before
+    .filter(({ at, value, words: written }) => {
+      const stands = now.get(at);
+      if (!written) return stands !== undefined && stands !== value;
+      if (!value.trim()) return false;
+      return stands ? !stands.includes(value) : !words.some((w) => w.includes(value));
+    })
+    .map((value) => ({
+      ...value,
+      value: `${JSON.stringify(value.value)} became ${JSON.stringify(now.get(value.at) ?? null)}`,
+    }));
+}
 
 const topOf = (page: Page, id: string): Promise<number | null> =>
   page.evaluate((at) => {
@@ -253,6 +319,7 @@ export async function play(
   if (typing && words === "begun") await page.keyboard.type(BEFORE, { delay: 25 });
   await page.waitForTimeout(REST);
   const stood = await topOf(page, READING);
+  const had = await valuesOf(page, place.block.id);
   const since = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
   const theirs = new Set((await arrival.land(rig)) ?? []);
   if (!arrival.silent) {
@@ -263,6 +330,11 @@ export async function play(
   await page.waitForTimeout(REST);
   const stands = await topOf(page, READING);
   const shows = await shownOf(page, served);
+  const landed = changes(
+    had,
+    await valuesOf(page, place.block.id),
+    await draftsOf(page).catch(() => []),
+  );
 
   const typed = BEFORE + AFTER;
   const rest = words === "begun" ? AFTER : typed;
@@ -301,6 +373,10 @@ export async function play(
       !["read", "seen"].includes(event.kind) &&
       !theirs.has(String(event.id)),
   ) as LoggedEvent[];
+  const later = changes(had, await valuesOf(page, place.block.id), drafts);
+  const changed = [...landed, ...later]
+    .filter((value) => !arrival.sets?.(value, subject))
+    .map(({ at, value }) => `${at}: ${value}`);
   const holds = (text: string) => typing && text.includes(typed);
   const everywhere = [
     ...fields.map(({ value }) => value),
@@ -335,6 +411,7 @@ export async function play(
     ran,
     astray,
     invented: invented.map(says),
+    changed: [...new Set(changed)],
     moved: stood === null || stands === null ? null : stands - stood,
     shows,
     fields,
@@ -360,6 +437,7 @@ export function faults(outcome: Outcome): string[] {
     ...(["split", "lost", "broken"].includes(outcome.verdict) ? [outcome.verdict] : []),
     ...(outcome.ran ? [`ran ${JSON.stringify(outcome.ran)}`] : []),
     ...(outcome.invented.length ? [`logged ${outcome.invented.join("; ")}`] : []),
+    ...outcome.changed.map((what) => `changed ${what}`),
     ...(Math.abs(outcome.moved ?? 0) > 24 ? [`moved ${outcome.moved}px`] : []),
     ...outcome.notes.filter((note) => note.startsWith("error")),
   ];

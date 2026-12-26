@@ -532,20 +532,23 @@ describe("platform/launcher (bin/leaf)", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("only a copy in a harness cache builds its bundle", () =>
+  it.live("only Claude Code's hooks build a bundle, and only in its own copy", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      for (const [place, expected] of [
-        ["work/leaf", ["start.js"]],
-        [".codex/plugins/cache/leaf/leaf/local", ["build.ts", "start.js"]],
+      const follow = ["hook", "--harness", "claude-code", "--if-claimed", "--pages"];
+      for (const [place, args, expected] of [
+        ["work/leaf", follow, ["start.js"]],
+        [".claude/plugins/cache/leaf/leaf/1", follow, ["build.ts", "start.js"]],
+        [".claude/plugins/cache/leaf/leaf/1", ["--root"], ["start.js"]],
+        [".codex/plugins/cache/leaf/leaf/local", ["mcp"], ["start.js"]],
       ] as const) {
         const dir = yield* tempDir;
         const root = path.join(dir, place);
         const calls = path.join(dir, "calls");
         yield* writeBunStub(path.join(dir, "tools/bun"), `echo "$*" >> "${calls}"`);
         const started = yield* spawner.spawn(
-          ChildProcess.make(yield* copyLauncher(root), ["--root"], {
+          ChildProcess.make(yield* copyLauncher(root), args, {
             env: { PATH: `${path.join(dir, "tools")}:/usr/bin:/bin` },
             extendEnv: true,
             additionalFds: { fd3: { type: "output" } },
@@ -560,7 +563,7 @@ describe("platform/launcher (bin/leaf)", () => {
           .filter((word) => word.startsWith(`${root}/`))
           .map((word) => path.basename(word))
           .sort();
-        assert.deepStrictEqual(ran, [...expected], place);
+        assert.deepStrictEqual(ran, [...expected], `${place} ${args[0]}`);
       }
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

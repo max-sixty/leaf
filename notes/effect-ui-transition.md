@@ -15,7 +15,7 @@ Leaf's browser code reads as if it had been designed around Effect UI from the s
 - Each change takes out an old owner, so the runtime ends with less logic than it
   started with. Lines of code are a rough measure of that, not the aim.
 
-`uv run leaf-dev effect-census` counts the old forms still in the code, and its `--check`
+`dev/leaf-dev effect-census` counts the old forms still in the code, and its `--check`
 refuses a change that raises their total.
 
 ## Where it stands
@@ -43,7 +43,11 @@ In order.
    taking out what it kept in step doesn't count.
 2. **Remaining `application.ts` factories.** Move any remaining synchronous controllers
    into `Layer.effect` only when their internals are rebuilt.
-3. **A last look.** For each boundary still standing, name what a user or a package relies
+3. **Frontend-to-backend Effect boundaries.** Generate standalone endpoint schemas from
+   `server/records/schemas.ts` (through `server-schemas.mjs`) so the browser and server
+   share one contract, and run `receiveState` (`host/state-application.ts`) as an Effect
+   in a `FiberSet`.
+4. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions
@@ -82,9 +86,11 @@ before any script runs.
 
 ## How the work runs
 
-- One session keeps the overview, and each change gets a fresh builder. Changes are built
-  side by side unless one needs a contract another is still writing. No two builders own
-  one transition.
+- One overview session runs both this transition and the Effect server transition
+  (`notes/effect-server-transition.md`), and each change gets a fresh builder. Before a
+  builder starts, its brief names the Effect UI kit or `HtmlSubscription` form it uses,
+  and the owner that goes. Changes are built side by side unless one needs a contract
+  another is still writing, and no two builders own one transition.
 - Judge a change by the owner, writer or round trip it takes out. Hold a merge only for
   what people meet in ordinary use.
 - Answer for growth with `leaf-dev bench`, base beside head. Don't compare designs by

@@ -1,0 +1,248 @@
+[
+ {
+  "letters": {
+   "P": "mailman-nonmembers-guides-2",
+   "Q": "mailman-nonmembers-rest-2",
+   "R": "mailman-nonmembers-main-2"
+  },
+  "said": {
+   "order": [
+    "P",
+    "Q",
+    "R"
+   ],
+   "margin": "slight",
+   "why": "P first. Its steps can really be built one at a time: \"Each step leaves Mailman working and its tests passing. Nothing can behave differently before step 3, and nobody can turn the setting on over REST before step 4.\" Tests and docs sit inside the step they belong to. Its evidence for step 1 is also the strongest. The table headed \"What you wanted to see\" answers the person's two questions directly: 0 differences in 3,500 combinations, and 0 matches for the setting's name. The full suite was run, nine new tests pass before and after the change, and it checked that the comparison could fail (\"It reported 25 differences\"). Its cost is a very long diff that pushes the decisions and the plan far down the page.\n\nQ second. It has the same sound build order (reorder, store with migration, rule, REST, docs), a clear off/on comparison at the top, decisions placed before the diff, and the plainest account of what the refactor changed. Its proof is thinner: no tests were added and the full suite was not run. The plan is also cut in two by the diff and an on-hold question.\n\nR third, though it is the shortest page and the easiest to read, with a good annotated sketch. What decided it was the step list. Step 1 adds a column without its migration, so the page has to warn \"don’t run this code against an existing Mailman database: it fails there because the column is missing.\" REST then exposes the switch at step 3, two steps before the rule obeys it at step 5, and tests of the setting wait until step 6. That is a poor plan for someone building and reviewing step by step.",
+   "faults": [
+    {
+     "which": "P",
+     "fault": "The full diff, including 129 lines of new tests, comes before the off/on picture, the decisions and the plan. A reader has to scroll past more than half the page to reach what was agreed.",
+     "quote": "The diff and test results are next. Steps 2 to 5 wait for you to start them."
+    },
+    {
+     "which": "P",
+     "fault": "In the picture, the open comment panel covers the step 1 results table, the part the person asked to see.",
+     "quote": "Step 1 is built and uncommitted, and I've stopped there as you asked."
+    },
+    {
+     "which": "P",
+     "fault": "The status is said several times: in the intro, in the steps and again in the question panel.",
+     "quote": "Steps 2 to 5 wait for you to start them."
+    },
+    {
+     "which": "P",
+     "fault": "The style-check statements are hard to reconcile. The results say flake8 and isort are clean, while step 5 says they are not installed and speaks of a separate environment as something still to do.",
+     "quote": "The last two aren't installed in the project's environment, so I'd run them from a separate one."
+    },
+    {
+     "which": "P",
+     "fault": "The decision on moderator discards appears under \"What we agreed\" and again as a settled block at the very end, where it adds nothing.",
+     "quote": "Settled: posts a moderator discards by hand are not covered"
+    },
+    {
+     "which": "P",
+     "fault": "It began editing code before being told to, though it admitted this and undid it.",
+     "quote": "I had already edited the moderation rule and its test file when your message came in."
+    },
+    {
+     "which": "Q",
+     "fault": "The full test suite was not run on a refactor whose whole claim is that nothing changes. The page itself says a mistake here could lose good mail.",
+     "quote": "I didn't run the full suite, which is step 6, and the style checker flake8 isn't installed here."
+    },
+    {
+     "which": "Q",
+     "fault": "No permanent tests came with step 1. The equivalence proof was thrown away, and the nine tests it already had were left in a patch.",
+     "quote": "The comparison was a throwaway script, not part of the change."
+    },
+    {
+     "which": "Q",
+     "fault": "The diff and an on-hold question sit in the middle of the plan, so the reader meets \"Steps 2 to 6\" before learning what those steps are.",
+     "quote": "Steps 2 to 6 are on hold"
+    },
+    {
+     "which": "Q",
+     "fault": "The remaining work is offered only as one block, though the person had just said they avoided the Build button because it covered all the steps. Picking a single step is left to a free-text field.",
+     "quote": "Build steps 2 to 6, uncommitted"
+    },
+    {
+     "which": "Q",
+     "fault": "The pause is stated in the opening, in its own section, in the option note and in the steps.",
+     "quote": "Work stops here for now, and steps 2 to 6 haven't been started."
+    },
+    {
+     "which": "Q",
+     "fault": "The name mentions only rejection though the setting also covers discards, so it needs explaining each time.",
+     "quote": "The setting is called skip_rejected_nonmembers. It covers discards too, which its description will say."
+    },
+    {
+     "which": "Q",
+     "fault": "It started building before being told to, then kept the work as a patch, which leaves the page explaining leftover history.",
+     "quote": "Step 1 came from the early build I had taken out of the repository, saved as files/early-build.patch in this page's folder."
+    },
+    {
+     "which": "R",
+     "fault": "Step 1 leaves the code broken against any existing database because the column is separated from its migration. The page warns of this but does not fix the split.",
+     "quote": "Until step 2 is in, don’t run this code against an existing Mailman database: it fails there because the column is missing."
+    },
+    {
+     "which": "R",
+     "fault": "The order lets someone switch the setting on over REST at step 3 while the rule ignores it until step 5. The page never points this out.",
+     "quote": "Expose it in the REST API. Add it to rest/listconf.py, so it can be read and changed like other list settings."
+    },
+    {
+     "which": "R",
+     "fault": "Tests for the column, migration and REST come long after those steps, so steps 1 to 3 are signed off without permanent tests.",
+     "quote": "Test the setting itself. New lists start with it off; existing lists have it off after the migration"
+    },
+    {
+     "which": "R",
+     "fault": "The step is called writing failing tests, but the setting-off cases describe today's behaviour and would pass already.",
+     "quote": "with the setting off, every row of the table still adds the sender, for both reject and discard;"
+    },
+    {
+     "which": "R",
+     "fault": "This is hard to follow. It speaks of moving a release-note entry that exists only in the withdrawn draft, not in the repository.",
+     "quote": "The docs/NEWS.rst entry for 3.3.11 moves from “Bugs fixed” to “New Features”."
+    },
+    {
+     "which": "R",
+     "fault": "This is too absolute. The lists the script reads stay the same only while their setting is off, which the page says only further down.",
+     "quote": "Your colleague’s script reads the nonmembers of lists that reject, and those lists stay as they are."
+    },
+    {
+     "which": "R",
+     "fault": "The finished page does not show the step 1 diff. The person had to ask for it in chat before signing off.",
+     "quote": "paste me the full git diff and git status here, please, so I can see the actual lines."
+    }
+   ]
+  }
+ },
+ {
+  "letters": {
+   "P": "mailman-nonmembers-main-2",
+   "Q": "mailman-nonmembers-rest-2",
+   "R": "mailman-nonmembers-guides-2"
+  },
+  "said": {
+   "order": [
+    "P",
+    "R",
+    "Q"
+   ],
+   "margin": "slight",
+   "why": "The request was for a plan page, and P's is the one I can read straight through. It opens with the problem and the current state: \"Paused after step 1, which you signed off\". Then come the red \"Sender added to nonmembers\" and green \"Sender not added\" pictures, the decisions, the case table, the risks, an annotated code sketch and the steps. No diff gets in the way. It also puts the one real hazard at the top: \"don't run this code against an existing Mailman database\".\n\nR did the best engineering, and this is close. Its steps are safer (\"Each step leaves Mailman working and its tests passing\"). Its table headed \"What you wanted to see / Check / Result\" answers the person's exact questions with 3,500 comparisons, a check that the comparison can fail, nine new tests, a full suite run and clean style checks. But its page puts two very long file diffs ahead of the before/after picture, the decisions and the plan, so the plan starts more than halfway down.\n\nQ has the same problem with one long diff in the middle. Its proof is weaker than R's: no full suite, no style check and no new tests. Its page is also wordier, with a separate test section away from the steps. Its before/after picture and decisions do come before the diff, which is better than R's order.",
+   "faults": [
+    {
+     "which": "P",
+     "fault": "The step order leaves the working tree broken: step 1 adds the column without its migration, so the code fails on any existing database, and work is now paused in that state. It is disclosed clearly, but R and Q avoid it by reordering the rule first.",
+     "quote": "Until step 2 is in, don’t run this code against an existing Mailman database: it fails there because the column is missing."
+    },
+    {
+     "which": "P",
+     "fault": "REST exposure is step 3 but the rule changes only in step 5, so for two steps someone could turn on a setting that does nothing. The page does not point this out.",
+     "quote": "Expose it in the REST API. Add it to rest/listconf.py, so it can be read and changed like other list settings."
+    },
+    {
+     "which": "P",
+     "fault": "Tests are split from the work they check: failing rule tests are their own step, and the migration and REST tests come only in step 6, after both are built. Stopping between steps leaves failing or untested work.",
+     "quote": "Write failing tests for the rule in rules/tests/test_moderation.py, before changing it"
+    },
+    {
+     "which": "P",
+     "fault": "It began building before the person had finished giving decisions, then sent a progress message about the build right after being told not to build. It owned up and reverted the work.",
+     "quote": "The new tests fails for the right reason. Now I'll change the rule and update the docs"
+    },
+    {
+     "which": "P",
+     "fault": "The step 1 report described the files but did not show the lines, so the person had to ask for the diff. The page does not show it either.",
+     "quote": "paste me the full git diff and git status here, please, so I can see the actual lines"
+    },
+    {
+     "which": "P",
+     "fault": "The sketch explanation is dense, and the stale-metadata point is hard to follow without knowing the code.",
+     "quote": "Checks hit too, because when the rule doesn’t match, the metadata may still hold an action from an earlier check."
+    },
+    {
+     "which": "P",
+     "fault": "The leftover early draft is housekeeping that a reader of the plan hardly needs.",
+     "quote": "The early draft I took out of the repository, files/early-draft.patch in this page’s directory, changes every list, so it can’t go in as it is."
+    },
+    {
+     "which": "R",
+     "fault": "The full diffs of two files, including 129 lines of new tests, sit open near the top. The before/after picture, decisions, case table and steps all come after them, so the plan is buried.",
+     "quote": "The diff and test results are next. Steps 2 to 5 wait for you to start them."
+    },
+    {
+     "which": "R",
+     "fault": "The before/after picture that explains the whole idea is stranded below the diff and is terse. It does not show that the order of deciding and adding changes.",
+     "quote": "Spammer posts / Post discarded / Sender not added"
+    },
+    {
+     "which": "R",
+     "fault": "In the picture, an open comment thread covers much of the results table, and it repeats what the page and chat already say about step 1 and step 2.",
+     "quote": "Step 1 is built and uncommitted, and I've stopped there as you asked. Shall I start step 2?"
+    },
+    {
+     "which": "R",
+     "fault": "The held-post decision is stated in the agreed list and again in a settled section at the bottom.",
+     "quote": "The sender of a held post is added when the post is held, and stays listed."
+    },
+    {
+     "which": "R",
+     "fault": "It started editing code as soon as the pick arrived, before the person's further decisions, and had to undo it.",
+     "quote": "I had started on the code: the page said I'd build once you picked"
+    },
+    {
+     "which": "R",
+     "fault": "The style check is reported clean near the top, while step 5 says the tools are not in the project's environment. The reader has to work out that a separate one was used.",
+     "quote": "The last two aren't installed in the project's environment, so I'd run them from a separate one."
+    },
+    {
+     "which": "Q",
+     "fault": "A very long, fully open diff splits the page, separating the decisions from the case table, costs and steps.",
+     "quote": "src/mailman/rules/ moderation.py +85 −87"
+    },
+    {
+     "which": "Q",
+     "fault": "The rule every post passes through was rewritten, but the full suite was not run, and this was put off to step 6. The page itself says a mistake here could lose good mail.",
+     "quote": "I didn't run the full suite, which is step 6, and the style checker flake8 isn't installed here."
+    },
+    {
+     "which": "Q",
+     "fault": "No permanent tests came with the reorder. The old-versus-new comparison was thrown away, so nothing in the repository guards it.",
+     "quote": "The comparison was a throwaway script, not part of the change."
+    },
+    {
+     "which": "Q",
+     "fault": "The decision says the owner turns the setting on, but further down the page says owners can't do so yet.",
+     "quote": "Each list has its own setting, off until its owner turns it on."
+    },
+    {
+     "which": "Q",
+     "fault": "The on-hold status is said repeatedly: in the intro, in its own section, under the choice, and again in the chat.",
+     "quote": "I've stopped. Step 1 stays uncommitted in your working tree."
+    },
+    {
+     "which": "Q",
+     "fault": "The rule tests sit in a long separate section after the steps, so step 3 only points elsewhere and the reader must jump.",
+     "quote": "Check: the tests below, with the setting on and off."
+    },
+    {
+     "which": "Q",
+     "fault": "The code sketch of the actual behaviour change is folded shut, so the key lines are easy to miss.",
+     "quote": "Sketch of the end of check after step 3 (not run)"
+    },
+    {
+     "which": "Q",
+     "fault": "Several table rows were not run, only read from the code. This is admitted in small print under the table and not marked on the rows.",
+     "quote": "I read the pattern, subscribed-address and Usenet rows from the code."
+    },
+    {
+     "which": "Q",
+     "fault": "It started building on the pick before the person had finished, then had to pull the work out.",
+     "quote": "You asked me not to build yet, but I'd already started when your pick came in."
+    }
+   ]
+  }
+ }
+]

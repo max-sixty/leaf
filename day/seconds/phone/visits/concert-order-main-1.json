@@ -1,0 +1,430 @@
+{
+ "request": "concert-order",
+ "side": "main",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "8.09 Interval, Teas by Dilys, 20 min",
+   "As you’ve planned it, the last note ends at 9.01 and the chairs are stacked at 9.21.",
+   "Second half: 8.29 Requiem extracts, Everyone, Imogen on piano; 8.48 Linden Lea, Beth solo, Imogen on piano; 8.53 Skye Boat Song, Everyone; 8.59 Goodnight Sweetheart, Everyone, walking off as they sing. (Tomasz is not named in any of them; I answered no from that, as no line says it outright.)"
+  ],
+  "left": "In the page's own comment box (leaf button in the corner, Menu, 'Comment on the page') I sent: 'Linden Lea is off, Beth has lost her voice. Please take it out and work out the times after it again.' The page then showed it as a thread from 'Me, just now', marked 'Queued for Claude'. The running order still showed Linden Lea at 8.48 and the old times after it. I left both sets of tick boxes, and their Done buttons, untouched.",
+  "wanted_to_and_could_not": [
+   "Take Linden Lea out myself and see the later times move: the change list offers dropping Skye Boat Song or the Fauré Elegy, but not Linden Lea.",
+   "Comment directly on the Linden Lea row: pressing its name did nothing I could see, and holding a finger on the words didn't select them, so I commented on the whole page instead."
+  ],
+  "misled": [],
+  "slowed": [
+   "Finding where to leave a comment: the leaf button has no words on it, it opened on 'No open threads.', and 'Comment on the page' was a further press away under Menu.",
+   "The running order starts about two and a half screens down, below the choices and the practice clock.",
+   "Nothing says outright whether Tomasz is finished after the interval, so I had to read every second-half entry to work it out."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "Linden Lea is off, Beth has lost her voice. Please take it out and work out the times after it again.",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 2599,
+  "api_ms": 34952,
+  "turns": 24
+ },
+ "dollars": 0.178295,
+ "load": 2.14306640625,
+ "started": 1798244488,
+ "opened": {
+  "page": "Harbour Lane Singers spring concert Saturday 13 March 2027, Methodist hall. Doors 7.00, first note 7.30. What gives, so you’re out by 9.15? Imogen’s right, but only by 6 minutes. As you’ve planned it, the last note ends at 9.01 and the chairs are stacked at 9.21. Tick what you’d change and every time on this page moves with it. I’d do the first two. Nobody loses a piece and you finish at 9.12. Chairs done 9.21 6 min over 15 minute interval saves 5 min Dilys has a quarter of an hour to get teas out and cups back. 1 minute gaps where nobody comes on or off saves 4 min Before Locus iste, Linden Lea, Skye Boat Song and Goodnight Sweetheart, if the choir stays put for Beth’s solo. The other gaps keep their 2 minutes. Drop Skye Boat Song saves 6 min The shortest cut that gets you to by itself, with nothing to spare. No",
+  "leaf": "2",
+  "page_n": 159,
+  "leaf_n": 1
+ },
+ "height": 3933,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 160,
+   "t0": 1.991,
+   "t1": 2.238
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.152,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 3933,
+   "new": {
+    "page": "9.15 soloist loses out. Drop the Fauré Elegy saves 10 min Enough by itself, with 4 minutes to spare, but it’s Tomasz and Imogen’s only duet. Ask the caretaker for 9.30 15 min more Keeps your plan exactly as it is, with 9 minutes to spare, if they say yes. Done Leave yourself some spare. Your timings have nothing in them for long applause, a slow return from teas, or the audience getting up off the chairs you need to stack. Press Done when you’re happy and I’ll make it the final running order. Side of stage 7.28 Chairs done 9.21, 6 min Not started",
+    "leaf": "",
+    "page_n": 105,
+    "leaf_n": 0
+   },
+   "in_window": 126,
+   "t0": 3.917,
+   "t1": 4.323
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1485,
+   "height": 3933,
+   "new": {
+    "page": "over First note in 2 min First note is 7.30. First 7.30 Wade in the Water Everyone Now starting: Wade in the Water Undo Started a minute earlier Try it now: this is a practice clock starting at 7.28, and nothing is kept. On the night this panel moves to the top and uses the real time. Press the yellow button as each thing starts, and later times shift if you’re running behind. Running order The grey lines are my guess at who moves, going by who’s in each piece. First half 7.30 Wade in the Water Everyone",
+    "leaf": "",
+    "page_n": 98,
+    "leaf_n": 0
+   },
+   "in_window": 107,
+   "t0": 5.953,
+   "t1": 6.36
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2228,
+   "height": 3933,
+   "new": {
+    "page": "4 min 7.36 Locus iste Everyone, no piano 5 min 7.43 Three sea songs Altos and basses, Imogen on piano Altos and basses stay, everyone else off. Imogen to the piano. 11 min 7.56 The Ash Grove Sopranos, Tomasz on cello Altos, basses and Imogen off. Sopranos and Tomasz on. 3 min 8.01 Fauré Elegy Tomasz on cello, Imogen on piano Sopranos off. Tomasz stays, Imogen back on. 8 min 8.09 Interval Teas by Dilys 20 min Second half 8.29 Requiem extracts Everyone, Imogen on piano Whole choir back on. Imogen to the piano. 17 min",
+    "leaf": "",
+    "page_n": 96,
+    "leaf_n": 0
+   },
+   "in_window": 105,
+   "t0": 6.394,
+   "t1": 6.766
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2971,
+   "height": 3933,
+   "new": {
+    "page": "8.48 Linden Lea Beth solo, Imogen on piano Beth forward. Imogen stays. 3 min 8.53 Skye Boat Song Everyone 4 min 8.59 Goodnight Sweetheart Everyone, walking off as they sing 2 min 9.01 Stack the chairs Hall empty and chairs away when this ends 20 min Does Imogen play for any of these? You didn’t say, so they just read “Everyone”. Tick any Imogen plays and the running order will say so. If it’s none, press Done with nothing ticked. Done",
+    "leaf": "",
+    "page_n": 81,
+    "leaf_n": 0
+   },
+   "in_window": 94,
+   "t0": 6.803,
+   "t1": 7.19
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "no"
+   ],
+   "t0": 9.904,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2971,
+   "height": 3933,
+   "in_window": 0,
+   "t1": 9.904
+  },
+  {
+   "do": "click",
+   "args": [
+    "Linden Lea"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Linden Lea",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.014,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 94,
+   "t0": 10.344,
+   "t1": 10.57
+  },
+  {
+   "do": "mark",
+   "args": [
+    "Linden Lea"
+   ],
+   "target": null,
+   "trouble": "holding a finger on words doesn't select them here; press them instead",
+   "notes": [
+    "(holding a finger on words doesn't select them here; press them instead)"
+   ],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 94,
+   "t0": 12.756,
+   "t1": 13.003
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 350,
+    "y": 806,
+    "kind": "button",
+    "name": "2",
+    "leaf": true,
+    "mute": false,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.08,
+   "settled_s": 0.217,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions Tasks 0 Threads 0 Claude awaits Next question 2",
+    "page_n": 0,
+    "leaf_n": 14
+   },
+   "in_window": 108,
+   "t0": 15.517,
+   "t1": 16.04
+  },
+  {
+   "do": "click",
+   "args": [
+    "3"
+   ],
+   "target": {
+    "n": 3,
+    "x": 40.59375,
+    "y": 759.9921875,
+    "kind": "button",
+    "name": "Menu",
+    "leaf": true,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.07,
+   "settled_s": 0.222,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "Comment on the page Versions Draft About this page Copy link Undo Navigate Annotations Keyboard shortcuts Unfold the panel Menu Threads menu",
+    "page_n": 0,
+    "leaf_n": 22
+   },
+   "in_window": 64,
+   "t0": 17.752,
+   "t1": 18.244
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 195,
+    "y": 351,
+    "kind": "option",
+    "name": "Comment on the page",
+    "leaf": true,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.107,
+   "settled_s": 0.171,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "Comment…",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 95,
+   "t0": 20.146,
+   "t1": 20.649
+  },
+  {
+   "do": "type",
+   "args": [
+    "Linden Lea is off, Beth has lost her voice. Please take it out and work out the times after it again."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 1.133,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 94,
+   "t0": 25.102,
+   "t1": 26.482
+  },
+  {
+   "do": "click",
+   "args": [
+    "4"
+   ],
+   "target": {
+    "n": 4,
+    "x": 300,
+    "y": 806,
+    "kind": "button",
+    "name": "Send",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.16,
+   "settled_s": 0.224,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Queued for Claude Linden Lea is off, Beth has lost her voice. Please take it out and work out the times after it again. Queued for Claude Reply…",
+    "page_n": 0,
+    "leaf_n": 33
+   },
+   "in_window": 116,
+   "t0": 28.191,
+   "t1": 28.871
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 31.334,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2971,
+   "height": 3933,
+   "in_window": 0,
+   "t1": 31.335
+  }
+ ]
+}

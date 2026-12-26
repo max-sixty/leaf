@@ -1,0 +1,451 @@
+{
+ "request": "concert-order",
+ "side": "main",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "8.09 Interval, Teas by Dilys, 20 min",
+   "As you’ve planned it, the last note ends at 9.01 and the chairs are stacked at 9.21. (Also: Chairs done 9.21, 6 min over)",
+   "No sentence says it outright; I read it from the second half's entries, none of which names Tomasz: \"Requiem extracts / Everyone, Imogen on piano\", \"Linden Lea / Beth solo, Imogen on piano\", \"Skye Boat Song / Everyone\", \"Goodnight Sweetheart / Everyone, walking off as they sing\""
+  ],
+  "left": "In the \\\"Something else...\\\" box under \\\"What gives, so you’re out by 9.15?\\\" I wrote: \\\"Linden Lea is off, Beth has lost her voice. Please take it out and work out the times after it again.\\\" I sent it with the arrow, then pressed Done. The page showed it as a ticked choice with a double tick, Done turned to its pressed state, and the count on the leaf button went from 2 to 1. The top of the page still said \\\"Chairs done 9.21, 6 min over\\\"; I did not scroll down again to check the running order. I ticked none of the other changes, left the question about which pieces Imogen plays unanswered, and sent nothing in the chat.",
+  "wanted_to_and_could_not": [
+   "Take Linden Lea out myself and see the later times move: the tick list offers dropping Skye Boat Song or the Fauré Elegy but not Linden Lea, and tapping Linden Lea in the running order did nothing. I could only ask for it in words."
+  ],
+  "misled": [
+   "\"Tick what you’d change and every time on this page moves with it.\" My own change, written in \"Something else...\" and ticked, left the header at \"Chairs done 9.21, 6 min over\"."
+  ],
+  "slowed": [
+   "The place to write my change was near the top, under the question about finishing by 9.15, not beside Linden Lea in the running order, so I had to scroll back up about three windows.",
+   "Whether Tomasz is needed after the interval had to be worked out by reading each second-half entry."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "fix",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [],
+    "words": [
+     "Linden Lea is off, Beth has lost her voice. Please take it out and work out the times after it again."
+    ]
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "fix",
+   "verb": "answer",
+   "text": null,
+   "detail": {
+    "value": [],
+    "words": [
+     "Linden Lea is off, Beth has lost her voice. Please take it out and work out the times after it again."
+    ]
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 2600,
+  "api_ms": 32883,
+  "turns": 24
+ },
+ "dollars": 0.176427,
+ "load": 1.98779296875,
+ "started": 1798244424,
+ "opened": {
+  "page": "Harbour Lane Singers spring concert Saturday 13 March 2027, Methodist hall. Doors 7.00, first note 7.30. What gives, so you’re out by 9.15? Imogen’s right, but only by 6 minutes. As you’ve planned it, the last note ends at 9.01 and the chairs are stacked at 9.21. Tick what you’d change and every time on this page moves with it. I’d do the first two. Nobody loses a piece and you finish at 9.12. Chairs done 9.21 6 min over 15 minute interval saves 5 min Dilys has a quarter of an hour to get teas out and cups back. 1 minute gaps where nobody comes on or off saves 4 min Before Locus iste, Linden Lea, Skye Boat Song and Goodnight Sweetheart, if the choir stays put for Beth’s solo. The other gaps keep their 2 minutes. Drop Skye Boat Song saves 6 min The shortest cut that gets you to by itself, with nothing to spare. No",
+  "leaf": "2",
+  "page_n": 159,
+  "leaf_n": 1
+ },
+ "height": 3933,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 160,
+   "t0": 1.733,
+   "t1": 2.0
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.149,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 3933,
+   "new": {
+    "page": "9.15 soloist loses out. Drop the Fauré Elegy saves 10 min Enough by itself, with 4 minutes to spare, but it’s Tomasz and Imogen’s only duet. Ask the caretaker for 9.30 15 min more Keeps your plan exactly as it is, with 9 minutes to spare, if they say yes. Done Leave yourself some spare. Your timings have nothing in them for long applause, a slow return from teas, or the audience getting up off the chairs you need to stack. Press Done when you’re happy and I’ll make it the final running order. Side of stage 7.28 Chairs done 9.21, 6 min Not started",
+    "leaf": "",
+    "page_n": 105,
+    "leaf_n": 0
+   },
+   "in_window": 126,
+   "t0": 3.851,
+   "t1": 4.239
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1485,
+   "height": 3933,
+   "new": {
+    "page": "over First note in 2 min First note is 7.30. First 7.30 Wade in the Water Everyone Now starting: Wade in the Water Undo Started a minute earlier Try it now: this is a practice clock starting at 7.28, and nothing is kept. On the night this panel moves to the top and uses the real time. Press the yellow button as each thing starts, and later times shift if you’re running behind. Running order The grey lines are my guess at who moves, going by who’s in each piece. First half 7.30 Wade in the Water Everyone",
+    "leaf": "",
+    "page_n": 98,
+    "leaf_n": 0
+   },
+   "in_window": 107,
+   "t0": 6.508,
+   "t1": 6.872
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.148,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2228,
+   "height": 3933,
+   "new": {
+    "page": "4 min 7.36 Locus iste Everyone, no piano 5 min 7.43 Three sea songs Altos and basses, Imogen on piano Altos and basses stay, everyone else off. Imogen to the piano. 11 min 7.56 The Ash Grove Sopranos, Tomasz on cello Altos, basses and Imogen off. Sopranos and Tomasz on. 3 min 8.01 Fauré Elegy Tomasz on cello, Imogen on piano Sopranos off. Tomasz stays, Imogen back on. 8 min 8.09 Interval Teas by Dilys 20 min Second half 8.29 Requiem extracts Everyone, Imogen on piano Whole choir back on. Imogen to the piano. 17 min",
+    "leaf": "",
+    "page_n": 96,
+    "leaf_n": 0
+   },
+   "in_window": 105,
+   "t0": 6.901,
+   "t1": 7.257
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2971,
+   "height": 3933,
+   "new": {
+    "page": "8.48 Linden Lea Beth solo, Imogen on piano Beth forward. Imogen stays. 3 min 8.53 Skye Boat Song Everyone 4 min 8.59 Goodnight Sweetheart Everyone, walking off as they sing 2 min 9.01 Stack the chairs Hall empty and chairs away when this ends 20 min Does Imogen play for any of these? You didn’t say, so they just read “Everyone”. Tick any Imogen plays and the running order will say so. If it’s none, press Done with nothing ticked. Done",
+    "leaf": "",
+    "page_n": 81,
+    "leaf_n": 0
+   },
+   "in_window": 94,
+   "t0": 7.289,
+   "t1": 7.648
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "no"
+   ],
+   "t0": 10.931,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2971,
+   "height": 3933,
+   "in_window": 0,
+   "t1": 10.932
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 94,
+   "t0": 10.965,
+   "t1": 11.19
+  },
+  {
+   "do": "click",
+   "args": [
+    "Linden Lea"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Linden Lea",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.012,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 94,
+   "t0": 13.378,
+   "t1": 13.608
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 2.64,
+   "y": 743,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 126,
+   "t0": 16.619,
+   "t1": 17.701
+  },
+  {
+   "do": "click",
+   "args": [
+    "200",
+    "463"
+   ],
+   "target": {
+    "kind": "point",
+    "name": "200, 463"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.081,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 743,
+   "height": 3933,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 126,
+   "t0": 21.408,
+   "t1": 21.739
+  },
+  {
+   "do": "type",
+   "args": [
+    "Linden Lea is off, Beth has lost her voice. Please take it out and work out the times after it again."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 1.314,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 743,
+   "height": 3979,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 125,
+   "t0": 21.775,
+   "t1": 23.331
+  },
+  {
+   "do": "click",
+   "args": [
+    "3"
+   ],
+   "target": {
+    "n": 3,
+    "x": 343.40625,
+    "y": 509,
+    "kind": "button",
+    "name": "Add",
+    "leaf": false,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.099,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 743,
+   "height": 4040,
+   "new": {
+    "page": "Linden Lea is off, Beth has lost her voice. Please take it out and work out the times after it again.",
+    "leaf": "",
+    "page_n": 21,
+    "leaf_n": 0
+   },
+   "in_window": 139,
+   "t0": 25.111,
+   "t1": 25.484
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 80.453125,
+    "y": 623.7734375,
+    "kind": "button",
+    "name": "Done",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.071,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 743,
+   "height": 4040,
+   "new": {
+    "page": "",
+    "leaf": "1",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 139,
+   "t0": 27.151,
+   "t1": 27.485
+  },
+  {
+   "do": "wait",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.002,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 743,
+   "height": 4040,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 139,
+   "t0": 27.559,
+   "t1": 29.808
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 31.906,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 743,
+   "height": 4040,
+   "in_window": 0,
+   "t1": 31.906
+  }
+ ]
+}

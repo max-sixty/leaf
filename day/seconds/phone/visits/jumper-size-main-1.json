@@ -1,0 +1,485 @@
+{
+ "request": "jumper-size",
+ "side": "main",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "Back and front, cast on | 74 sts | 68 sts | 34 cm",
+   "Cast on to armholes | 66 rows | 62 rows | 22 cm",
+   "You have enough green: 5 balls × 110 m is 550 m, and the pattern asks for 480 m."
+  ],
+  "left": "One comment, left through the leaf button at the bottom right, then Menu, then \\\"Comment on the page\\\": \\\"Orla has asked for a pocket on the front, about 10 cm wide, in the blue. Please add it to the Front, with how to knit it at my tension (stitches and rows) and where it goes on the front. I have half a ball of the blue.\\\" The page showed it as a thread from \\\"Me\\\", first \\\"Queued for Claude\\\", then \\\"Delivered\\\", with the title still reading \\\"Naming thread…\\\". I sent nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [
+   "In the panel, I pressed a control with no words (the magnifying glass) when I was looking for where to write. It opened a \"Find…\" box for searching threads, not a place to comment, so I had to close it."
+  ],
+  "slowed": [
+   "The only way in to commenting was a floating leaf button with no words. I had to press it to learn what it was for.",
+   "The leaf panel opened on \"No open threads.\" with Menu, Questions, Tasks and Threads. \"Comment on the page\" was inside Menu, so it took a few presses to reach.",
+   "The wool answer and the table comparing the pattern with my numbers were near the bottom, about two and a half windows down."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "Orla has asked for a pocket on the front, about 10 cm wide, in the blue. Please add it to the Front, with how to knit it at my tension (stitches and rows) and where it goes on the front. I have half a ball of the blue.",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 2100,
+  "api_ms": 26881,
+  "turns": 22
+ },
+ "dollars": 0.174702,
+ "load": 2.37890625,
+ "started": 1798244374,
+ "opened": {
+  "page": "Orla’s jumper at your 20 sts × 28 rows Back, stitches 68 Cast on Next: rib. Undo Done Already further on? I’m on row Go Phone going to sleep? Turn off its auto-lock. Back Start Cast on 68",
+  "leaf": "",
+  "page_n": 38,
+  "leaf_n": 0
+ },
+ "height": 3885,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3885,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 38,
+   "t0": 1.875,
+   "t1": 2.085
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.141,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 3885,
+   "new": {
+    "page": "68 sts Rows 1–14 Rib The same rib your pattern uses. 5 cm I’m here Rows 15–62 Stocking stitch 22 cm from cast on I’m here Rows 63–64 Cast off 4 at the start of each row These two rows are the armholes. 60 sts left I’m here Rows 65–104 Straight in stocking stitch 37 cm from cast on I’m here Finish Cast off all 60 That’s 22 for a shoulder, 16 for the neck, 22 for a shoulder. If your pattern I’m",
+    "leaf": "",
+    "page_n": 83,
+    "leaf_n": 0
+   },
+   "in_window": 88,
+   "t0": 3.796,
+   "t1": 4.162
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.141,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1485,
+   "height": 3885,
+   "new": {
+    "page": "keeps the back neck on a holder, it’s the middle 16. here Row 1 is the first row after the cast on, and odd rows are knit rows. If the ruler and the row count disagree, trust the ruler. Check these against Orla The neck looks too small for her head As you’ve given it, the opening is 8 cm wide and 5 cm deep: about 26 cm round the edge. A five-year-old’s head is about 51 cm. The original numbers have the same problem, so look for a line in the pattern about decreasing at the neck edge, or a button opening. If there isn’t one, leave one shoulder seam open and button it, which adds 22 cm. You can knit the back, and the front up to row 90, either way. The sleeves may be short Measure from the middle of her back to her wrist, arm slightly bent, and take off 15 cm. That’s the sleeve length she needs. it’s over 26 cm, keep going straight",
+    "leaf": "",
+    "page_n": 169,
+    "leaf_n": 0
+   },
+   "in_window": 191,
+   "t0": 5.848,
+   "t1": 6.293
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.134,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2228,
+   "height": 3885,
+   "new": {
+    "page": "If after row 74: 3 rows for each extra centimetre. Ease the sleeve tops in The sleeve top is 27 cm and the armhole it goes into is 30 cm. The pattern has the same gap. Pin the middle and both ends first, then stretch the sleeve evenly to fit. Wool You have enough green: 5 balls × 110 m is 550 m, and the pattern asks for 480 m. That leaves about 70 m, and you’ll be well into the fifth ball. Knitting looser shouldn’t use more at the same size. You don’t need the blue. What changed Pattern Yours Comes out Back and front, cast on 74 sts 68 sts 34 cm Rib 5 cm 14 rows 5 cm Cast on to armholes 66 rows 62 rows 22 cm Armhole cast-off 4 sts 4 sts 2 cm",
+    "leaf": "",
+    "page_n": 139,
+    "leaf_n": 0
+   },
+   "in_window": 170,
+   "t0": 6.303,
+   "t1": 6.685
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.126,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2971,
+   "height": 3885,
+   "new": {
+    "page": "Across above armholes 66 sts 60 sts 30 cm Armhole to shoulder 15 cm 42 rows 15 cm Neck on holder 18 sts 16 sts 8 cm Each shoulder 24 sts 22 sts 11 cm Neck split to end 5 cm 14 rows 5 cm Sleeve, cast on 38 sts 34 sts 17 cm Sleeve rib 4 cm 12 rows 4.3 cm Sleeve, top 58 sts 54 sts 27 cm Sleeve length 26 cm 74 rows 26.4 cm The back is 34 cm flat. Sewing up takes about one stitch from each side, which leaves the 33 cm you want. The sleeve increases couldn’t stay at every 6th row. You have fewer rows to fit them in, so the last two come 4 rows apart. Exact conversion gives 52.7 stitches at the top. I went up to 54, which keeps the pattern’s 10 increases and fits the armhole better.",
+    "leaf": "",
+    "page_n": 149,
+    "leaf_n": 0
+   },
+   "in_window": 174,
+   "t0": 6.698,
+   "t1": 7.051
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 9.195,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2971,
+   "height": 3885,
+   "in_window": 0,
+   "t1": 9.195
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 350,
+    "y": 806,
+    "kind": "button",
+    "name": "Threads · Claude awaits",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.087,
+   "settled_s": 0.166,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3885,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks 0 Threads 0 Claude awaits",
+    "page_n": 0,
+    "leaf_n": 12
+   },
+   "in_window": 161,
+   "t0": 9.207,
+   "t1": 9.696
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 324.046875,
+    "y": 760,
+    "kind": "button",
+    "name": "Find a thread or message",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.042,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3885,
+   "new": {
+    "page": "",
+    "leaf": "threads",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 160,
+   "t0": 12.066,
+   "t1": 12.343
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3885,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 160,
+   "t0": 12.372,
+   "t1": 12.613
+  },
+  {
+   "do": "click",
+   "args": [
+    "7"
+   ],
+   "target": {
+    "n": 7,
+    "x": 300,
+    "y": 806,
+    "kind": "button",
+    "name": "Close search",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.053,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3885,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 161,
+   "t0": 15.029,
+   "t1": 15.348
+  },
+  {
+   "do": "click",
+   "args": [
+    "Menu"
+   ],
+   "target": {
+    "n": 1,
+    "x": 40.34375,
+    "y": 759.9921875,
+    "kind": "button",
+    "name": "Menu",
+    "leaf": true,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.065,
+   "settled_s": 0.203,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3885,
+   "new": {
+    "page": "",
+    "leaf": "Comment on the page Versions Draft About this page Copy link Undo Navigate Annotations Keyboard shortcuts Unfold the panel Menu Threads menu",
+    "page_n": 0,
+    "leaf_n": 22
+   },
+   "in_window": 81,
+   "t0": 15.383,
+   "t1": 15.903
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 195,
+    "y": 351,
+    "kind": "option",
+    "name": "Comment on the page",
+    "leaf": true,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.093,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3885,
+   "new": {
+    "page": "",
+    "leaf": "Comment…",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 175,
+   "t0": 17.686,
+   "t1": 18.061
+  },
+  {
+   "do": "type",
+   "args": [
+    "Orla has asked for a pocket on the front, about 10 cm wide, in the blue. Please add it to the Front, with how to knit it at my tension (stitches and rows) and where it goes on the front. I have half a ball of the blue."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.009,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3885,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 131,
+   "t0": 20.226,
+   "t1": 22.479
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 300,
+    "y": 806,
+    "kind": "button",
+    "name": "Send",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.213,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3885,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Queued for Claude Orla has asked for a pocket on the front, about 10 cm wide, in the blue. Please add it to the Front, with how to knit it at my tension (stitches and rows) and where it goes on the front. I have half a ball of the blue. Queued for Claude Reply…",
+    "page_n": 0,
+    "leaf_n": 60
+   },
+   "in_window": 179,
+   "t0": 24.07,
+   "t1": 24.695
+  },
+  {
+   "do": "wait",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.001,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2971,
+   "height": 3885,
+   "new": {
+    "page": "",
+    "leaf": "Delivered Delivered",
+    "page_n": 0,
+    "leaf_n": 2
+   },
+   "in_window": 175,
+   "t0": 24.73,
+   "t1": 26.994
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 28.705,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2971,
+   "height": 3885,
+   "in_window": 0,
+   "t1": 28.705
+  }
+ ]
+}

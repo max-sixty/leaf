@@ -1,0 +1,379 @@
+{
+ "request": "mot-sheet",
+ "side": "branch",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "Can wait: \"Oil leak gasket\", \"Not dripping. Keep an eye on it\", £210, under \"Not needed to pass £340\"",
+   "\"To pass, VAT included £165\"",
+   "\"Two front tyres\", \"Still legal. Replace these next\""
+  ],
+  "left": "In the comment box that opens from the leaf button at the bottom right of the page, I sent: \\\"The garage has just rung: the exhaust back box is blowing too, £95 fitted. Does that have to be done to pass? Please add it to the page and the totals.\\\" The page then showed it as a thread under \\\"Me, just now\\\", first \\\"Queued for Claude\\\", then \\\"Delivered\\\", with the thread title still reading \\\"Naming thread…\\\". I sent nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The only way to leave a comment is a floating button with a leaf picture and no words. Nothing said it was for comments, so I read to the bottom of the page looking for a place to write and then pressed it to find out.",
+   "The leaf button sat over the end of a line in the \"What to say\" part, covering the end of \"anything\" until I scrolled."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "The garage has just rung: the exhaust back box is blowing too, £95 fitted. Does that have to be done to pass? Please add it to the page and the totals.",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 1559,
+  "api_ms": 20697,
+  "turns": 19
+ },
+ "dollars": 0.124435,
+ "load": 2.76171875,
+ "started": 1798244529,
+ "opened": {
+  "page": "Skoda Fabia 2014, failed Tue 12 Jan 2027 Pay for £165 of work now. The other £340 can wait. Has to be done to pass Rear brake pipe Failed: badly rusted £140 Headlamp aim Failed: points too high £25 To pass, VAT included £165 Can wait Two front tyres Still legal. Replace these next £130 Oil leak gasket Not dripping. Keep an eye on it £210 Not needed to pass £340 Their full quote £505 What to say “Please do just the two fails, the brake pipe and the headlamp aim. That’s £165 with VAT, and the retest is free.” “Leave the tyres and the oil leak for now. Ring me before doing anything that takes it over £165.”",
+  "leaf": "",
+  "page_n": 119,
+  "leaf_n": 0
+ },
+ "height": 2903,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2903,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 119,
+   "t0": 2.104,
+   "t1": 2.356
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "no",
+    "yes"
+   ],
+   "t0": 4.355,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 2903,
+   "in_window": 0,
+   "t1": 4.355
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 2903,
+   "new": {
+    "page": "Then ask Does the £140 cover all the pipe that needs replacing, plus new brake fluid and bleeding the brakes? Can I see the rusted pipe? What’s the last day for the free retest? Are you being had? Nothing here shows that. The sums are right and the prices for the two fails look normal. But £505 puts the fails and the advisories in one total, and advisories are only warnings. You can turn those down and still pass. If they say you need the tyres or the gasket to pass, ask them to show you where that’s listed as a fail. Each item, in plain English Brake pipe: fix now, £140 This metal pipe carries brake fluid to the back wheel on the passenger side. If it rusts through, you lose much of your braking. A UK price guide puts this sort job at about £75 to £180 .",
+    "leaf": "",
+    "page_n": 150,
+    "leaf_n": 0
+   },
+   "in_window": 171,
+   "t0": 4.592,
+   "t1": 4.953
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.141,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1485,
+   "height": 2903,
+   "new": {
+    "page": "of Headlamp aim: fix now, £25 The driver’s side light points too high and can dazzle people. It’s normally a few minutes’ adjustment. Halfords charges from £20 . Front tyres: soon, £130 You have 2.4mm of tread and the legal minimum is 1.6mm. They grip less in the wet as they wear, so plan on replacing them in the next couple of months, sooner if you do a lot of miles. £65 a tyre fitted is a fair price, but you have time to compare. If you’d rather get them done on this visit, the total is £295. Oil misting: watch it, £210 A light film of oil is common on a car with 81,400 miles. An oil leak fails when it makes a pool more than 75mm across in five minutes , and yours isn’t dripping. Check the dipstick once a month. If the level keeps dropping or you see spots where you park, get it looked at, and ask which gasket it is before you pay. Rear wiper: whenever you like It isn’t in their quote, and it isn’t a fail. cleaning the blade first. A new one is and you can fit it yourself.",
+    "leaf": "",
+    "page_n": 197,
+    "leaf_n": 0
+   },
+   "in_window": 219,
+   "t0": 6.658,
+   "t1": 7.042
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 0.68,
+   "y": 2059,
+   "height": 2903,
+   "new": {
+    "page": "Try cheap Leave the car there if you can Your old MOT runs to Sat 30 January, but that doesn’t make the car safe to drive. With a brake pipe this rusted, I’d have it fixed before you drive it anywhere. By my count, the 10 working days for the free retest end on Tue 26 January . If you take the car elsewhere for the repair, you may have to pay for a retest. I’ve gone by the test result and quote you typed out, and haven’t seen the car. The prices and MOT rules come from web search summaries, because I couldn’t open the linked pages themselves. Treat the price comparisons as a rough guide.",
+    "leaf": "",
+    "page_n": 117,
+    "leaf_n": 0
+   },
+   "in_window": 191,
+   "t0": 7.218,
+   "t1": 7.57
+  },
+  {
+   "do": "click",
+   "args": [
+    "Oil leak"
+   ],
+   "target": null,
+   "trouble": "those words don't stand in the window: Oil leak",
+   "notes": [
+    "(those words don't stand in the window: Oil leak)"
+   ],
+   "acted_s": 0.001,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2059,
+   "height": 2903,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 191,
+   "t0": 7.604,
+   "t1": 7.838
+  },
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2059,
+   "height": 2903,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 191,
+   "t0": 7.869,
+   "t1": 8.098
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 350,
+    "y": 806,
+    "kind": "button",
+    "name": "Threads · Away",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.109,
+   "settled_s": 0.119,
+   "windows": 0.0,
+   "y": 2059,
+   "height": 2903,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks 0 Threads 0 Away Comment…",
+    "page_n": 0,
+    "leaf_n": 12
+   },
+   "in_window": 194,
+   "t0": 10.045,
+   "t1": 10.542
+  },
+  {
+   "do": "click",
+   "args": [
+    "Comment…"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Comment…",
+    "leaf": true
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.065,
+   "settled_s": 0.1,
+   "windows": 0.0,
+   "y": 2059,
+   "height": 2903,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 192,
+   "t0": 12.287,
+   "t1": 12.688
+  },
+  {
+   "do": "type",
+   "args": [
+    "The garage has just rung: the exhaust back box is blowing too, £95 fitted. Does that have to be done to pass? Please add it to the page and the totals."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 1.372,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2059,
+   "height": 2903,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 182,
+   "t0": 12.941,
+   "t1": 14.563
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 300,
+    "y": 806,
+    "kind": "button",
+    "name": "Send",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.154,
+   "settled_s": 0.2,
+   "windows": 0.0,
+   "y": 2059,
+   "height": 2903,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Queued for Claude The garage has just rung: the exhaust back box is blowing too, £95 fitted. Does that have to be done to pass? Please add it to the page and the totals. Queued for Claude Reply…",
+    "page_n": 0,
+    "leaf_n": 43
+   },
+   "in_window": 192,
+   "t0": 16.402,
+   "t1": 16.996
+  },
+  {
+   "do": "wait",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.002,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2059,
+   "height": 2903,
+   "new": {
+    "page": "",
+    "leaf": "Delivered Delivered",
+    "page_n": 0,
+    "leaf_n": 2
+   },
+   "in_window": 188,
+   "t0": 17.03,
+   "t1": 19.289
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 21.103,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2059,
+   "height": 2903,
+   "in_window": 0,
+   "t1": 21.104
+  }
+ ]
+}

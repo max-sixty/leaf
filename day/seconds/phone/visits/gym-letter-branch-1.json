@@ -1,0 +1,450 @@
+{
+ "request": "gym-letter",
+ "side": "branch",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "yes",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "You’re not stuck till September. You can leave when you move.",
+   "December was frozen and doesn’t count, which adds a month: 3 April.",
+   "Your contract lets you out on 14 days’ notice if you move more than 15 miles from the club (clause 7.3). Thornwick is 22."
+  ],
+  "left": "In the page's own Comment… box, opened from the leaf button at the bottom right, I sent: \\\"About the proof of address for 7.3: the tenancy in Thornwick is only in my partner's name. Would that do, and if not, what else could I send?\\\" The page then showed it as a thread from \\\"Me, just now\\\", marked \\\"Queued for Claude\\\", with the title \\\"Naming thread…\\\" and a Reply… box. It is a general comment, not attached to clause 7.3. I sent nothing in the chat.",
+  "wanted_to_and_could_not": [
+   "I wanted to attach my question to the words \"attach proof of the address\" in clause 7.3. Holding a finger on them selected nothing, and tapping them opened nothing, so I named the clause in a general comment instead."
+  ],
+  "misled": [],
+  "slowed": [
+   "The only way in to commenting was a floating leaf icon with no words on it. I had to press it to find out what it was for.",
+   "With the leaf panel open, my first tap on the clause only closed the panel. I had to tap the words again to learn that tapping them does nothing, then reopen the panel."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "About the proof of address for 7.3: the tenancy in Thornwick is only in my partner's name. Would that do, and if not, what else could I send?",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 2408,
+  "api_ms": 34862,
+  "turns": 25
+ },
+ "dollars": 0.181839,
+ "load": 2.09619140625,
+ "started": 1798244569,
+ "opened": {
+  "page": "You’re not stuck till September. You can leave when you move. Your contract lets you out on 14 days’ notice if you move more than 15 miles from the club (clause 7.3). Thornwick is 22. You’d pay £31 once more, on 4 February, and that’s it. Email them by Friday 5 February Attach proof of your new address, such as a signed tenancy agreement. Your membership then ends on 20 February, the day you move. Don’t wait until you’ve moved. Fourteen days from 20 February is 6 March, so the 4 March payment would go out too, and they don’t refund part months. What each way out costs from today If you… It ends Left to pay Email by 5 Feb about the move 20 Feb",
+  "leaf": "",
+  "page_n": 126,
+  "leaf_n": 0
+ },
+ "height": 4266,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4266,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 126,
+   "t0": 1.843,
+   "t1": 2.082
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 743,
+   "height": 4266,
+   "new": {
+    "page": "£31 Email on moving day 6 March £62 Leave the normal way, without using the move 3 April £62 Go by what the desk said September £217 or more This assumes January’s £31 has already gone out. If your proof comes late, emailing by Tuesday 16 February should still beat the 4 March payment. The email to send Open this in your email app To members@northgate-fitness.example Subject Ending my membership: moving more than 15 miles away (clause 7.3) Hello, I’m moving to Thornwick on 20 February 2027. It is 22 miles from the club, so I am ending my membership under clause 7.3, which asks for 14",
+    "leaf": "",
+    "page_n": 107,
+    "leaf_n": 0
+   },
+   "in_window": 123,
+   "t0": 3.695,
+   "t1": 4.049
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.126,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1485,
+   "height": 4266,
+   "new": {
+    "page": "days’ notice. Please end it on 20 February 2027. Proof of my new address is attached. My new address: [address] Name on the membership: [your name] Please reply to confirm the end date, and that no payment will be taken after 4 February. Thank you, [your name] Fill in the brackets and attach your proof. If you send it after 5 February, change the end date to at least 14 days ahead. Keep their reply, and don’t just cancel the direct debit: that isn’t notice. Why September looks wrong You joined on 4 September, so six months runs to 3 March. December was frozen and doesn’t count, which adds a month: 3 April . That’s the longest the minimum term ties you in, even if you weren’t moving. Nothing you’ve sent me mentions",
+    "leaf": "",
+    "page_n": 133,
+    "leaf_n": 0
+   },
+   "in_window": 161,
+   "t0": 5.714,
+   "t1": 6.063
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "yes",
+    "yes"
+   ],
+   "t0": 7.938,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 1485,
+   "height": 4266,
+   "in_window": 0,
+   "t1": 7.938
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2228,
+   "height": 4266,
+   "new": {
+    "page": "September. They may be thinking of a 12-month deal, but that’s a guess. Ask: “Which clause says September?” If they show you one, send it to me, because I’ve only seen the six clauses below. Where they could push back Emailing before you move. The clause says “where the Member relocates” and doesn’t say whether you must have moved already. I think early notice is fine: it says “at any time”, and all it asks for is proof of the address. If they refuse, email again on moving day. The worst case is one extra £31. The distance. It doesn’t say how the 15 miles is measured. If your 22 is by road, check that the straight line on a map is over 15 too. No proof in time. Use the normal way out instead: email before the end of February, asking to finish on 3 April. Each clause in normal words 3.1 You’re signed up for at least six months. After that it rolls on month by",
+    "leaf": "",
+    "page_n": 168,
+    "leaf_n": 0
+   },
+   "in_window": 196,
+   "t0": 8.173,
+   "t1": 8.585
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 1.41,
+   "y": 3422,
+   "height": 4266,
+   "new": {
+    "page": "month until you end it. The Minimum Term is six (6) months from the Start Date. Thereafter the Agreement continues monthly until ended under clause 7. 3.4 A frozen month doesn’t count towards the six. Your December freeze moves the end from 3 March to 3 April. Any month in which the Membership is frozen shall not count towards the Minimum Term, which shall be extended accordingly. 7.1 The normal way out: email them at least one full calendar month ahead. The earliest you can leave this way is the end of the minimum term. The Member may end the Agreement by giving not less than one full calendar month’s notice by email, such notice not to expire before the end of the Minimum Term. 7.3 The moving way out: if your new home is more than 15 miles from the club, 14 days’ notice is enough, even during the minimum term. You have to email, and attach proof of the address. Notwithstanding 7.1, where the Member relocates to an address more than fifteen miles from the Club, the Member may end the\n(15) Agreement at any time on fourteen (14) days’ notice by email accompanied by proof of the new address. 7.4 Leave partway through a month you’ve paid for and you don’t get the rest back. No Fees are refundable in respect of a part month. 9.2 They can change the price if they tell you 30 days ahead. The sums on this page assume it stays at £31. The Club may vary the Fees on 30 days’ notice.",
+    "leaf": "",
+    "page_n": 261,
+    "leaf_n": 0
+   },
+   "in_window": 185,
+   "t0": 10.096,
+   "t1": 10.797
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 350,
+    "y": 806,
+    "kind": "button",
+    "name": "Threads · Away",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.097,
+   "settled_s": 0.161,
+   "windows": 0.0,
+   "y": 3422,
+   "height": 4266,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks 0 Threads 0 Away Comment…",
+    "page_n": 0,
+    "leaf_n": 12
+   },
+   "in_window": 182,
+   "t0": 13.58,
+   "t1": 14.07
+  },
+  {
+   "do": "mark",
+   "args": [
+    "attach proof of the address"
+   ],
+   "target": null,
+   "trouble": "holding a finger on words doesn't select them here; press them instead",
+   "notes": [
+    "(holding a finger on words doesn't select them here; press them instead)"
+   ],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3422,
+   "height": 4266,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 182,
+   "t0": 16.084,
+   "t1": 16.337
+  },
+  {
+   "do": "click",
+   "args": [
+    "attach proof of the address"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "attach proof of the address",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.04,
+   "settled_s": 0.093,
+   "windows": 0.0,
+   "y": 3422,
+   "height": 4266,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 185,
+   "t0": 18.504,
+   "t1": 18.901
+  },
+  {
+   "do": "click",
+   "args": [
+    "attach proof of the address"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "attach proof of the address",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.008,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3422,
+   "height": 4266,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 185,
+   "t0": 21.064,
+   "t1": 21.297
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 350,
+    "y": 806,
+    "kind": "button",
+    "name": "Threads · Away",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.051,
+   "settled_s": 0.156,
+   "windows": 0.0,
+   "y": 3422,
+   "height": 4266,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 182,
+   "t0": 23.741,
+   "t1": 24.156
+  },
+  {
+   "do": "click",
+   "args": [
+    "Comment…"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Comment…",
+    "leaf": true
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.063,
+   "settled_s": 0.089,
+   "windows": 0.0,
+   "y": 3422,
+   "height": 4266,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 186,
+   "t0": 24.187,
+   "t1": 24.562
+  },
+  {
+   "do": "type",
+   "args": [
+    "About the proof of address for 7.3: the tenancy in Thornwick is only in my partner's name. Would that do, and if not, what else could I send?"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 1.182,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3422,
+   "height": 4266,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 170,
+   "t0": 26.701,
+   "t1": 28.119
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 300,
+    "y": 806,
+    "kind": "button",
+    "name": "Send",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.117,
+   "settled_s": 0.162,
+   "windows": 0.0,
+   "y": 3422,
+   "height": 4266,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Queued for Claude About the proof of address for 7.3: the tenancy in Thornwick is only in my partner's name. Would that do, and if not, what else could I send? Queued for Claude Reply…",
+    "page_n": 0,
+    "leaf_n": 40
+   },
+   "in_window": 191,
+   "t0": 29.876,
+   "t1": 30.416
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 33.218,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3422,
+   "height": 4266,
+   "in_window": 0,
+   "t1": 33.218
+  }
+ ]
+}

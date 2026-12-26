@@ -786,12 +786,6 @@ def check_findings(d) -> tuple[int, list[Finding]]:
     return report["status"], [Finding.loads(found) for found in report["findings"]]
 
 
-def package_findings(package) -> tuple[int, list[Finding]]:
-    """`package check` via `bin/leaf`: its exit status and what it found, as records."""
-    report = json.loads(run_leaf("package", "check", package, check=False).stdout)
-    return report["status"], [Finding.loads(found) for found in report["findings"]]
-
-
 def found(findings, code: str, at: str | None = None, **values) -> list[Finding]:
     """The findings of `code`, about the element `at` names where given, whose values
     include each of `values`."""

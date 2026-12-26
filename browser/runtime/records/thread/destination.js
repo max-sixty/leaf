@@ -109,7 +109,6 @@ import {
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { tabEntry } from "../../state/storage.js";
-import { hasUnread } from "../../state/thread/model.js";
 
 
 
@@ -399,11 +398,11 @@ export const leave = (key        ) => {
   else release(key);
 };
 /** The margin no longer holds the thread `key` its card stood. One a widget seats, one
- *  being written in, and, where the user was in its card (`inCard`), an open one or one
- *  the agent resolved with words they haven't read, stay open where the reading puts
- *  them. Any other open one closes, and a resolved or withdrawn one steps on to `next`, the thread
- *  now at its place, as Resolve does, for the reader the user asked for, or closes where
- *  there is none. From the card, the user's own Resolve travels to a next thread on a
+ *  being written in, and an open one where the user was in its card (`inCard`), stay open
+ *  where the reading puts them. Any other open one closes, and a resolved or withdrawn
+ *  one steps on to `next`, the thread now at its place, as Resolve does, for the reader
+ *  the user asked for, or closes where there is none. One the agent resolved with the
+ *  user in its card is still the margin's (focus.js, `standingRepliesAtom`). From the card, the user's own Resolve travels to a next thread on a
  *  part its widget has yet to draw, as on another minute of a replay, so that it does. */
 export const leaveMargin = (
   get          ,
@@ -416,8 +415,7 @@ export const leaveMargin = (
   const editing = replyIsEditing(get, key);
   const open = thread && (!thread.resolved || editing);
   if (thread && get(seatedThreadsAtom).has(thread.id)) return "stays";
-  const unread = thread?.resolved?.author === "agent" && hasUnread(thread);
-  if ((open && editing) || ((open || unread) && inCard)) return "stays";
+  if (open && (editing || inCard)) return "stays";
   const to = open ? null : next;
   const asked = opening.peek();
   if (asked?.key === key) opening.set(to ? { key: to, reader: asked.reader } : null);

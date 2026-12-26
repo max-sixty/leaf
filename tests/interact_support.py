@@ -666,8 +666,6 @@ def declare_on_page(page_dir: Path, mutate) -> None:
     fact by the members it changes, which merge over the layer's, a map member by
     merge-patch (`registry.layer.merge_layer_declarations`). `mutate` sees the
     declarations the page already makes."""
-    from copy import deepcopy
-
     from leaf.source.registry.layer import merge_layer_declarations
 
     path = page_dir / "page" / "registry.json"

@@ -503,7 +503,6 @@ export function createMarginCard({
   inventory,
   inventoryAtom,
   controlFor,
-  placedAt = placedThread,
   openPageThread,
   openInPanel,
   onClose,
@@ -516,7 +515,6 @@ export function createMarginCard({
   // `followCard`), which the card resolves its place in.
   inventoryAtom: Atom.Atom<readonly Entry[]>;
   controlFor: (get: AtomRead, entry: Entry, accompanies: boolean) => Element | null;
-  placedAt?: ThreadPlacements["placedAt"];
   openPageThread: OpenThread;
   openInPanel: (id: string) => unknown;
   onClose: (closed: CardIntent | null) => void;
@@ -732,7 +730,7 @@ export function createMarginCard({
       control,
       target: targetFor(entry),
       point: entryPoint(entry),
-      placement: placedAt(readAtom, thread.id),
+      placement: placedThread(readAtom, thread.id),
     };
   }
 

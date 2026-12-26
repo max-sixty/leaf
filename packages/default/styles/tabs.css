@@ -496,8 +496,9 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       --lf-block-frame: trim;
     }
     body > main[data-lf-layout-shell="views"] > lf-tabs[data-lf-views] {
-      /* The first tab stands no further in than the page's title. */
-      --lf-tabstrip-pad: min(var(--lf-sp-4), var(--lf-col-pad));
+      /* The strip moves with the page's gutter, 24px but on a phone, so that its first tab
+       * keeps its place by the page's title, which each theme sets with its own step. */
+      --lf-tabstrip-pad: calc(var(--lf-sp-4) + var(--lf-col-pad) - 24px);
       --lf-tab-corner: 0px;
       --lf-tab-list-gap: 0px;
       & > lf-tab {

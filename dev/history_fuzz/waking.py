@@ -730,7 +730,7 @@ class Claude:
         self.start_watch("UserPromptSubmit", prompt)
         self.module("UserPromptSubmit", prompt, prompt="Take the page over")
         # What the last session heard and didn't answer is this one's to hear.
-        answered = {e.get("answers") or e.get("parent") for e in self.events() if e["kind"] == "reply"}
+        answered = {e.get("answers") or e.get("parent") for e in self.events() if e["kind"] == "reply" and not e.get("ephemeral")}
         self.unsure |= {i for i in self.sent if i not in answered}
         for page in self.pages:
             ran = self.command("page", "claim", page, *(["--alongside"] if page != self.page else []))

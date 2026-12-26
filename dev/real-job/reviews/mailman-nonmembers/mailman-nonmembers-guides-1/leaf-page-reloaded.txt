@@ -1,0 +1,470 @@
+Let each list keep rejected and discarded senders off its nonmembers
+
+A spammer writes to a list that discards posts from nonmembers. The post is thrown away, but the address stays among the list's nonmembers until an owner removes it. Each list gets a setting that stops this. It starts off, so nothing changes for a list until its owner turns it on.
+
+Setting off: as today, on every list at first
+Post arrives from a stranger
+Mailman chooses: discard
+Sender is added to the nonmembers
+
+The address is left for an owner to clear
+
+Setting on: when an owner chooses it
+Post arrives from a stranger
+Mailman chooses: discard
+Sender is not added
+
+Nothing is left to clear
+
+What you decided
+
+Step 1 is built and uncommitted, ready for you to look at. Work stops here for now, as you chose. Steps 2 and 3 are not started.
+
+Each list has its own setting, off until its owner turns it on. Changing every list would have broken your colleague's script.
+Existing nonmembers stay. Turning the setting on removes nobody, and there is no cleanup.
+A held post still adds its sender, with the setting on or off.
+Only automatic rejects and discards are covered. If a moderator rejects or discards a held post, its sender stays among the nonmembers.
+
+The setting is called omit_refused_nonmembers.
+
+Should this also cover held posts that a moderator throws away?
+Settled: Cover automatic rejects and discards only
+The work, in three steps
+
+Mailman keeps working after each step, so you can review and commit them separately. I leave each one uncommitted for you.
+
+Step 1. Add the setting, off for every list built, uncommitted
+
+Every list, existing or new, has the setting stored as off. Nothing reads it yet, so Mailman behaves as it did before.
+
+Tests: the full suite passes, all 2,316 tests, three of them new. The new ones check that a list made with any built-in style starts off, that lists from before the migration become off, and that the migration keeps a value already chosen. Each one fails when I remove the code it covers.
+Two differences from the draft you saw: the migration now fills in only missing values, where the draft would have reset them all if it met an existing column. The setting's description also says that nothing uses it yet; step 2 removes that note.
+Not tried: the migration has run only on SQLite, not on PostgreSQL or MySQL. Try it on a copy of your database first if you use either.
+6 files
+src/mailman/database/tests/
+test_migrations.py
++43 −0
+511 unmodified lines
+512
+512
+        # Test that if the database already has member_roster_visibility filed,
+513
+513
+        # then make sure that we can ugprade.
+514
+514
+        alembic.command.upgrade(alembic_cfg, '15401063d4e3')
+515
+516
+    def test_c4a1f0d27b39_existing_lists_are_off(self):
+517
+        # Lists which predate the omit_refused_nonmembers column get it turned
+518
+        # off, so that they keep adding every nonmember sender.
+519
+        old_table = sa.sql.table(
+520
+            'mailinglist',
+521
+            sa.sql.column('list_id', SAUnicode))
+522
+        new_table = sa.sql.table(
+523
+            'mailinglist',
+524
+            sa.sql.column('list_id', SAUnicode),
+525
+            sa.sql.column('omit_refused_nonmembers', sa.Boolean))
+526
+        with transaction():
+527
+            # Start at the previous revision, which has no such column.
+528
+            alembic.command.downgrade(alembic_cfg, 'bf4cf66cf589')
+529
+            self.assertFalse(exists_in_db(
+530
+                config.db.engine, 'mailinglist', 'omit_refused_nonmembers'))
+531
+            config.db.store.execute(old_table.insert().values(
+532
+                [{'list_id': 'ant.example.com'},
+533
+                 {'list_id': 'bee.example.com'}]))
+534
+        alembic.command.upgrade(alembic_cfg, 'c4a1f0d27b39')
+535
+        results = config.db.store.execute(
+536
+            new_table.select().order_by(new_table.c.list_id)).fetchall()
+537
+        self.assertEqual(
+538
+            results, [('ant.example.com', False), ('bee.example.com', False)])
+539
+540
+    def test_c4a1f0d27b39_keeps_chosen_values(self):
+541
+        # If the column already exists, only missing values are filled in.
+542
+        mlist_table = sa.sql.table(
+543
+            'mailinglist',
+544
+            sa.sql.column('list_id', SAUnicode),
+545
+            sa.sql.column('omit_refused_nonmembers', sa.Boolean))
+546
+        with transaction():
+547
+            alembic.command.stamp(alembic_cfg, 'bf4cf66cf589')
+548
+            config.db.store.execute(mlist_table.insert().values(
+549
+                [{'list_id': 'ant.example.com',
+550
+                  'omit_refused_nonmembers': True},
+551
+                 {'list_id': 'bee.example.com',
+552
+                  'omit_refused_nonmembers': None}]))
+553
+        alembic.command.upgrade(alembic_cfg, 'c4a1f0d27b39')
+554
+        results = config.db.store.execute(
+555
+            mlist_table.select().order_by(mlist_table.c.list_id)).fetchall()
+556
+        self.assertEqual(
+557
+            results, [('ant.example.com', True), ('bee.example.com', False)])
+src/mailman/interfaces/
+mailinglist.py
++11 −0
+665 unmodified lines
+666
+666
+        without any other checks.
+667
+667
+        """)
+668
+668
+669
+    omit_refused_nonmembers = Attribute(
+670
+        """Flag controlling whether refused senders become nonmembers.
+671
+672
+        When True, a sender whose posting is automatically rejected or
+673
+        discarded by nonmember moderation is not added to the list's
+674
+        nonmembers.  When False (the default), every sender is added.
+675
+676
+        The nonmember moderation rule does not consult this flag yet, so for
+677
+        now every sender is added whatever its value.
+678
+        """)
+679
+669
+680
+    # Bounces.
+670
+681
+    bounce_info_stale_after = Attribute(
+671
+682
+        """Number of days after which bounce info is considered stale.
+src/mailman/model/
+mailinglist.py
++1 −0
+196 unmodified lines
+197
+197
+    nntp_prefix_subject_too = Column(Boolean)
+198
+198
+    nonmember_rejection_notice = Column(SAUnicode4Byte)
+199
+199
+    obscure_addresses = Column(Boolean)
+200
+    omit_refused_nonmembers = Column(Boolean)
+200
+201
+    owner_chain = Column(SAUnicode)
+201
+202
+    owner_pipeline = Column(SAUnicode)
+202
+203
+    personalize = Column(Enum(Personalization))
+src/mailman/styles/
+base.py
++1 −0
+264 unmodified lines
+265
+265
+        mlist.hold_these_nonmembers = []
+266
+266
+        mlist.reject_these_nonmembers = []
+267
+267
+        mlist.discard_these_nonmembers = []
+268
+        mlist.omit_refused_nonmembers = False
+268
+269
+        mlist.forward_auto_discards = True
+269
+270
+        mlist.nonmember_rejection_notice = ''
+270
+271
+        # automatic discarding
+src/mailman/styles/tests/
+test_styles.py
++11 −0
+66 unmodified lines
+67
+67
+        self.assertRaises(KeyError,
+68
+68
+                          self.manager.unregister, DummyStyle())
+69
+69
+70
+    def test_omit_refused_nonmembers_is_off(self):
+71
+        # Whichever built-in style a new list uses, senders whose posts are
+72
+        # rejected or discarded are still added to its nonmembers.
+73
+        for style_name in (
+74
+                'legacy-default', 'legacy-announce', 'private-default'):
+75
+            with self.subTest(style_name=style_name):
+76
+                mlist = create_list(
+77
+                    '{}@example.com'.format(style_name),
+78
+                    style_name=style_name)
+79
+                self.assertIs(mlist.omit_refused_nonmembers, False)
+80
+70
+81
+71
+82
+class TestPrivateDefaultStyle(unittest.TestCase):
+72
+83
+    """Test PrivateDefaultStyle."""
+src/mailman/database/alembic/versions/
+c4a1f0d27b39_add_omit_refused_nonmembers.py
++57 −0 · added
+1
+# Copyright (C) 2026 by the Free Software Foundation, Inc.
+2
+#
+3
+# This file is part of GNU Mailman.
+4
+#
+5
+# GNU Mailman is free software: you can redistribute it and/or modify it under
+6
+# the terms of the GNU General Public License as published by the Free
+7
+# Software Foundation, either version 3 of the License, or (at your option)
+8
+# any later version.
+9
+#
+10
+# GNU Mailman is distributed in the hope that it will be useful, but WITHOUT
+11
+# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+12
+# FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
+13
+# more details.
+14
+#
+15
+# You should have received a copy of the GNU General Public License along with
+16
+# GNU Mailman.  If not, see <https://www.gnu.org/licenses/>.
+17
+18
+"""add_omit_refused_nonmembers
+19
+20
+Revision ID: c4a1f0d27b39
+21
+Revises: bf4cf66cf589
+22
+Create Date: 2026-12-26 08:00:00.000000
+23
+24
+"""
+25
+import sqlalchemy as sa
+26
+27
+from alembic import op
+28
+from mailman.database.helpers import exists_in_db
+29
+30
+31
+# revision identifiers, used by Alembic.
+32
+revision = 'c4a1f0d27b39'
+33
+down_revision = 'bf4cf66cf589'
+34
+35
+36
+def upgrade():
+37
+    if not exists_in_db(
+38
+            op.get_bind(), 'mailinglist', 'omit_refused_nonmembers'):
+39
+        with op.batch_alter_table('mailinglist') as batch_op:
+40
+            batch_op.add_column(
+41
+                sa.Column('omit_refused_nonmembers', sa.Boolean(),
+42
+                          nullable=True))
+43
+    # Every existing list keeps its current behavior.  Only fill in missing
+44
+    # values, so that a value which has already been chosen is never reset.
+45
+    mlist = sa.sql.table(
+46
+        'mailinglist',
+47
+        sa.sql.column('omit_refused_nonmembers', sa.Boolean()))
+48
+    op.execute(
+49
+        mlist.update()
+50
+        .where(mlist.c.omit_refused_nonmembers.is_(None))
+51
+        .values(omit_refused_nonmembers=False))
+52
+53
+54
+def downgrade():
+55
+    if exists_in_db(op.get_bind(), 'mailinglist', 'omit_refused_nonmembers'):
+56
+        with op.batch_alter_table('mailinglist') as batch_op:
+57
+            batch_op.drop_column('omit_refused_nonmembers')
+Start step 2 once you've looked at step 1?
+
+Step 2 makes moderation follow the setting. If you pick it, I'll build step 2 only, with its tests, and leave it uncommitted on top of step 1.
+
+my change
+Stay at step 1
+
+Nothing more is built. Mailman has a stored setting that does nothing yet.
+
+Build step 2
+
+Lists still behave as they do today, because nobody can turn the setting on through the REST API until step 3.
+
+Nothing more has been built, and step 1 is still uncommitted. Picking “Build step 2” later adds to step 1 and replaces nothing.
+
+Step 2. Make moderation follow the setting
+
+With the setting on, a sender whose post is automatically rejected or discarded is no longer added. No owner can turn it on until step 3, so lists still behave as they do today.
+
+In rules/moderation.py, senders are added before the decision is made. I'll move that after the decision and skip it when the post is refused and the setting is on.
+Correct rules/docs/moderation.rst, which says every unknown sender is added.
+Done when the rule's tests cover the cases below with the setting off and on. The off tests protect your colleague's script.
+
+My draft of the code, without its tests:
+
+src/mailman/rules/
+moderation.py
++30 −19
+Step 3. Let the setting be turned on
+
+The setting can be read and changed through the REST API, like a list's other settings.
+
+Add it to rest/listconf.py, its docs and its tests.
+Let a request that replaces a list's whole configuration leave it out. Normally every setting is required, and in my draft an existing request without this one failed with “Missing Parameter”. If it's left out, the list keeps its current value.
+Add a new-feature entry to NEWS.rst that covers what owners could lose.
+Done when tests turn it on and off through the API, and an old request without it still works.
+
+My draft of the code, without its tests:
+
+src/mailman/rest/
+listconf.py
++6 −2
+
+Still needed after step 3: a checkbox for owners. The web pages where owners change settings belong to Postorius, a separate project. Until Postorius shows this setting, a site administrator has to turn it on for an owner through the REST API.
+
+Your colleague's script
+
+With the setting off, the draft added every sender that today's code adds, in all the cases below. The script sees no difference on those lists.
+
+If an owner turns it on for a list the script reads, senders refused from then on won't appear there. Those already listed still will. From step 3, the script can read omit_refused_nonmembers in a list's configuration to tell which lists those are.
+
+What the setting changes, case by case
+
+What happens to the post is the same either way; only the nonmember list differs. I ran each case through Mailman's incoming queue on a draft in a scratch copy. The moderation code in your repository hasn't changed.
+
+What happens to a sender who isn't a member
+Case	Post	Off, as today	On
+The list discards nonmembers	Discarded	Added	Not added
+The list rejects nonmembers	Rejected	Added	Not added
+The list holds nonmembers, but discard_these_nonmembers matches	Discarded	Added	Not added
+The list holds nonmembers, but reject_these_nonmembers matches	Rejected	Added	Not added
+The list holds nonmembers; another address on the message is a nonmember set to discard	Discarded	Added	Not added
+The list discards nonmembers, but accept_these_nonmembers matches	Posted	Added	Added
+The list discards nonmembers, but hold_these_nonmembers matches	Held	Added	Added
+The list discards nonmembers; Reply-To is a list member	Posted	Added	Added
+The list discards nonmembers; the post came from Usenet	Posted	Added	Added
+The list holds nonmembers	Held	Added	Added
+The list accepts or defers nonmembers	Posted	Added	Added
+The list discards nonmembers, and the sender is already a nonmember	Discarded	Stays	Stays
+The list discards or rejects nonmembers; a member posts from another address linked to their Mailman account	Posted	Added	Added
+The list discards or rejects nonmembers; a member posts from another address Mailman doesn't know is theirs	Discarded or rejected	Added	Not added
+
+The last two rows assume the list lets its members' posts through, which is the default. If members' posts are moderated, a post from a linked address is handled as that member's and the address isn't added, with the setting on or off.
+
+The third to fifth rows are why the rule looks at the decision for each post. Checking only the list's default action would still add those senders, and would stop adding the ones in the sixth to ninth rows, whose posts got through or were held.
+
+What owners could lose
+
+With the setting on, an owner can't find a wrongly refused sender among the nonmembers and switch them to accept. Turning it off again only affects later posts; it won't bring back senders it skipped. Two things limit this:
+
+The mailman.vette log still names the From address of every rejected or discarded post (chains/discard.py, chains/reject.py). Reading it takes server access, which many owners don't have.
+An owner who knows the address can still let it in through accept_these_nonmembers, as the sixth row shows.
+
+Undoing the database migration drops every list's choice, but no nonmembers.
+
+What I checked in the draft
+I ran the test suite in parts. Everything passed except the test and the doc example that replace a list's whole configuration, because the new setting was missing from their requests. Making it optional fixed the test. The doc example also needs the setting added to its expected output, which is part of step 3.
+These results are from the draft of all three steps. Step 1's own results are with step 1.
+What this leaves alone
+Moderators' decisions on held posts. The code that carries them out isn't touched.
+Mailman's site-wide address table. The incoming runner records every sender's address there before any rule runs (runners/incoming.py). That continues, but it doesn't put anyone on a list.
+Comment…
+c
+Claude awaits

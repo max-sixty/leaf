@@ -152,6 +152,9 @@ leaf task status <page> <task> running --text "checking its links in Firefox"
 leaf task status <page> <task> done --text "<where the result is>"
 ```
 
+Where the user asked a question, tell them the answer in one short line as soon as you
+know it. Then write the page, which shows the figures and reasons behind it.
+
 A review of code gives the user the change to read while you work out what you think of
 it, since the project's own checks take minutes. First put the change itself on the
 page: what it sets out to do, its diff with the parts that matter first, and which checks

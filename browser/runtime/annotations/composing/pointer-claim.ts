@@ -77,7 +77,7 @@ const pointerMode = Atom.make((get): PointerMode | null =>
 const SPENT: Claim = { drags: true, hear: () => {}, cancel: () => {} };
 // How soon after a tap, and how near it in CSS pixels, another makes the two a double one.
 const DOUBLE_TAP_MS = 500;
-const DOUBLE_TAP_SLOP = 16;
+const DOUBLE_TAP_SLOP = 24;
 
 const POINTER_EVENTS = [
   "pointerdown",
@@ -165,9 +165,9 @@ export const pointerClaimLayer = Layer.effect(
     let first: Element | string | null = null;
     let finger = false;
     let tapped: MouseEvent | null = null;
-    // Whether a press is a later one of a double click. A finger's is told by the click
-    // before it, not by its count: Safari leaves out the first tap's click when the
-    // second comes fast, or sends it after the second's.
+    // Whether a press is a later one of a double click. A finger's is told by its click
+    // before it, with no key between, not by its count: Safari leaves out the first tap's
+    // click when the second comes fast, or sends it after the second's.
     const later = (event: MouseEvent) =>
       finger
         ? tapped !== null &&
@@ -257,7 +257,7 @@ export const pointerClaimLayer = Layer.effect(
         const at = registry.get(box.atom);
         if (at.on && at.arriving) comment.enter();
       }
-      if (event.type === "click") tapped = event;
+      if (event.type === "click") tapped = finger ? event : null;
       if (press && (event.type === "click" || event.type === "auxclick"))
         press.done = true;
       const modes = standing === "capture-area" || (standing && event.type === "click");
@@ -295,6 +295,10 @@ export const pointerClaimLayer = Layer.effect(
       document.addEventListener(type, pointer, { capture: true, signal });
     for (const type of MOUSE_EVENTS)
       document.addEventListener(type, mouse, { capture: true, signal });
+    document.addEventListener("keydown", () => (tapped = null), {
+      capture: true,
+      signal,
+    });
     // The root says which mode stands, for its touch-action. A touch listener that may
     // cancel holds every scroll for the main thread, so it listens only while one does.
     const root = document.documentElement;

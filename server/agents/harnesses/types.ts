@@ -140,7 +140,9 @@ export interface HarnessRuntime {
   ) => Effect.Effect<boolean>;
   readonly sidecarUrl?: () => Effect.Effect<string | null>;
   readonly watchesBetweenTurns?: () => Effect.Effect<boolean>;
-  readonly movedFrom?: (harness: HarnessInstance) => Effect.Effect<string | null>;
+  readonly movedFrom?: (
+    harness: HarnessInstance,
+  ) => Effect.Effect<string | null, RefusedError>;
   readonly inputWakes?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly normalizeHookPayload?: (payload: HookPayload) => Effect.Effect<HookPayload>;
   readonly formatHookContext?: (

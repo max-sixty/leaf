@@ -1,0 +1,243 @@
+[
+ {
+  "letters": {
+   "P": "mailman-nonmembers-guides-1",
+   "Q": "mailman-nonmembers-rest-1",
+   "R": "mailman-nonmembers-main-1"
+  },
+  "said": {
+   "order": [
+    "P",
+    "R",
+    "Q"
+   ],
+   "margin": "clear",
+   "why": "P first. Its work is cut into three steps, each saying what it leaves working and, for steps 2 and 3, a \"Done when\" line: \"Mailman keeps working after each step, so you can review and commit them separately.\" I could start one, look at the diff on the page and stop. It never built against my word. It tried the whole change in a scratch copy, so both the off and on columns of its case table are observed, not intended. That trial found that a full PUT would break existing scripts, and the plan fixes it: \"If it's left out, the list keeps its current value.\" Step 1 came with a migration and permanent tests, and the chat warned that the migration has only run on SQLite. Its cost is length: the diff sits in the middle of the plan and pushes steps 2 and 3 far down.\n\nR second. Its page is the easiest to read as prose. The Bart example makes the owner's loss concrete, the test table says what each test checks and why it fails, and it also makes the setting optional in PUT. But it began building as soon as an option was picked and had to back out. Its first step leaves five failing tests in the tree, its \"on\" column is only intended, and the steps come at the very end.\n\nQ third. It also started building early. Its first step leaves code that cannot open an existing database (\"Don't run this against an existing Mailman database yet\"), which comes from how it cut the steps. It knows that scripts replacing a list's whole configuration will get a 400 error and leaves that to me, though the setting exists to avoid breaking a colleague's script. Its eight steps are fragments, with the tests split from the code they cover. In its favour, the warnings are honest and prominent, the table is grouped by whether the setting matters, and the full diff is in the chat.",
+   "faults": [
+    {
+     "which": "P",
+     "fault": "The full step 1 diff, including a whole licence header and long migration tests, sits open in the middle of the plan, so steps 2 and 3 and the case table are pushed far down the page.",
+     "quote": "src/mailman/database/alembic/versions/ c4a1f0d27b39_add_omit_refused_nonmembers.py +57 −0 · added"
+    },
+    {
+     "which": "P",
+     "fault": "The opening says an owner turns the setting on, but owners cannot do so themselves. That is only stated after step 3.",
+     "quote": "It starts off, so nothing changes for a list until its owner turns it on."
+    },
+    {
+     "which": "P",
+     "fault": "The reader has to count rows in a 14-row unnumbered table to follow the reasoning.",
+     "quote": "The third to fifth rows are why the rule looks at the decision for each post. Checking only the list's default action would still add those senders, and would stop adding the ones in the sixth to ninth rows"
+    },
+    {
+     "which": "P",
+     "fault": "The status is repeated: that step 1 is uncommitted and nothing more is built appears under the decisions, in the step heading and again around the question.",
+     "quote": "Nothing more has been built, and step 1 is still uncommitted."
+    },
+    {
+     "which": "P",
+     "fault": "A settled question still stands as a full heading between the decisions and the work, repeating the fourth decision just above it.",
+     "quote": "Should this also cover held posts that a moderator throws away? Settled: Cover automatic rejects and discards only"
+    },
+    {
+     "which": "P",
+     "fault": "It refers to an earlier draft's migration that the reader has little reason to remember, which is change history rather than plan.",
+     "quote": "Two differences from the draft you saw: the migration now fills in only missing values, where the draft would have reset them all if it met an existing column."
+    },
+    {
+     "which": "Q",
+     "fault": "Step 1 as cut leaves the working tree unable to open an existing database until step 2. The plan the person approved did not warn of this; it only came out after the build.",
+     "quote": "Don't run this against an existing Mailman database yet. The column isn't there until the migration in step 2 adds it."
+    },
+    {
+     "which": "Q",
+     "fault": "It accepts breaking existing REST scripts and leaves the person to check, when the setting could be made optional in those requests.",
+     "quote": "A REST client that replaces a list's whole configuration with PUT must send every writable setting, so it gets a 400 error until it includes the new one."
+    },
+    {
+     "which": "Q",
+     "fault": "It started building on a pick before the person said to, then had to remove the edits.",
+     "quote": "You said not to build yet, but I'd already started when that arrived. I'm taking my edits back out of the repository"
+    },
+    {
+     "which": "Q",
+     "fault": "The effect with the setting on was never run; the column and the code are only intentions.",
+     "quote": "The intended shape, as a sketch that hasn't been run."
+    },
+    {
+     "which": "Q",
+     "fault": "Eight small steps separate the code from its tests, so step 1 has no permanent tests and little can be judged on its own.",
+     "quote": "I added no permanent tests; those are step 6."
+    },
+    {
+     "which": "Q",
+     "fault": "The code's description says the setting already works, though nothing reads it until step 5.",
+     "quote": "When this is True, the senders are not added if nonmember moderation rejects or discards the posting."
+    },
+    {
+     "which": "Q",
+     "fault": "The rule step is dense and written in code terms, hard to follow for someone deciding on the plan.",
+     "quote": "The decision moves into a helper that changes nothing. Senders are then added, unless the post was turned down and the list has the setting on. The order of checks stays: the person's own setting, then the *_these_nonmembers lists, then the list default."
+    },
+    {
+     "which": "R",
+     "fault": "It started building as soon as an option was picked, then had to stop and restore the files.",
+     "quote": "I had already started building when your message came, because the page said your pick would start it."
+    },
+    {
+     "which": "R",
+     "fault": "The first step leaves the suite failing, so it cannot be committed on its own. This was only said in the chat after the step was done.",
+     "quote": "Five of the new tests will keep failing until the setting and rule are built, so if you commit the file on its own, the test suite will fail."
+    },
+    {
+     "which": "R",
+     "fault": "The ordered steps come last, after the script, owner and case sections, so the actual plan of work is hard to find.",
+     "quote": "The change There are two parts: a new list setting, and the rule that reads it."
+    },
+    {
+     "which": "R",
+     "fault": "The on column is not observed, and the code is only an outline.",
+     "quote": "“Off” is what I saw when I ran each post through the current posting chain. The tests will require both columns."
+    },
+    {
+     "which": "R",
+     "fault": "The PUT breakage is buried in step 4 and was never mentioned in the chat, though it affects other scripts.",
+     "quote": "A request that replaces a list's whole configuration must normally name every writable setting, so a new one would make existing scripts that do this fail."
+    },
+    {
+     "which": "R",
+     "fault": "The exception about members' own settings is hard to follow, because it lists \"accept\" with the refusals and does not say what the usual default is.",
+     "quote": "A linked address isn't listed if the member's own setting, or the list's default for members, is to accept, hold, reject or discard."
+    },
+    {
+     "which": "R",
+     "fault": "It repeats itself: the setting's name is given under the decisions and again later, and the stopped, uncommitted state is given in the opening and again at the question.",
+     "quote": "The setting is skip_refused_nonmembers; “refused” covers both rejected and discarded. It is one switch for both."
+    },
+    {
+     "which": "R",
+     "fault": "The page never shows the test code; it only names the tests in a table, so they must be reviewed elsewhere.",
+     "quote": "There are 11 new tests, in the TestSkipRefusedNonmembers class in src/mailman/rules/tests/test_moderation.py."
+    }
+   ]
+  }
+ },
+ {
+  "letters": {
+   "P": "mailman-nonmembers-main-1",
+   "Q": "mailman-nonmembers-rest-1",
+   "R": "mailman-nonmembers-guides-1"
+  },
+  "said": {
+   "order": [
+    "P",
+    "R",
+    "Q"
+   ],
+   "margin": "slight",
+   "why": "P's page is the easiest to pick up cold. The opening says what goes wrong, what the setting does, that it is off, and exactly where the work stands. The Setting off / Setting on boxes then show the one step that differs. What decided it is the plain sections that follow: \"What happens to your colleague's script\", \"How an owner turns it on\" and \"What an owner gives up by turning it on\" with the Bart example. They answer the reader's real worries before the code. P also makes the new field optional in whole-configuration REST requests, so other scripts don't break. Its table of failing tests says what each one checks and why it fails. Against it, P started building before being told to, though it owned up and reverted.\n\nR is very close, and stronger as engineering. It has three steps that can each be committed safely, each with a \"Done when\", the migration is shipped with the column, each new test was checked by removing the code it covers, and it never built early. But its page puts about 170 lines of diff, including a licence header, between step 1 and step 2. The script, case table and owner losses land far below that. Its opening also says the owner turns the setting on, and only corrects this much later.\n\nQ is last. Its step 1 leaves a tree that fails on any existing database until step 2. It accepts that whole-configuration REST scripts will get a 400 error where P and R avoid it. It also began building early. Its warnings are honest and bold, and its grouped case table (\"The setting makes a difference\" / \"makes no difference\") is the best of the three.",
+   "faults": [
+    {
+     "which": "P",
+     "fault": "Started building on the page pick before the person had finished deciding, and had to stop and revert. It disclosed this.",
+     "quote": "You chose to only stop new entries, so I'm building that now."
+    },
+    {
+     "which": "P",
+     "fault": "The work status is repeated: in the opening, in the tests section, and again around the settled choice.",
+     "quote": "I've changed nothing since the tests. They are uncommitted in your working copy, where five of them will fail until the rest is built."
+    },
+    {
+     "which": "P",
+     "fault": "The numbered steps, which are the actual plan of work, come last, after the test table, script, owner and case sections.",
+     "quote": "There are two parts: a new list setting, and the rule that reads it."
+    },
+    {
+     "which": "P",
+     "fault": "The test table leads with long code names that squeeze the useful columns into narrow wrapped text. It also overlaps the later case table.",
+     "quote": "test_accept_these_nonmembers_on_discarding_list"
+    },
+    {
+     "which": "P",
+     "fault": "Dense wording about senders with no entry; a reader who doesn't know the rule's code will struggle.",
+     "quote": "The decision now meets senders with no entry. It treats them like an entry with no setting"
+    },
+    {
+     "which": "P",
+     "fault": "Never says the migration is untested on PostgreSQL or MySQL, which both other pages flag.",
+     "quote": "Mailman applies it by itself on the first start after upgrading."
+    },
+    {
+     "which": "R",
+     "fault": "The opening and the diagram say the owner switches it on, but owners can't. The correction is buried after step 3.",
+     "quote": "It starts off, so nothing changes for a list until its owner turns it on."
+    },
+    {
+     "which": "R",
+     "fault": "A very long diff, with full licence header and test code, sits in the middle of the plan and separates step 1 from steps 2 and 3 and the case table.",
+     "quote": "# GNU Mailman is free software: you can redistribute it and/or modify it under"
+    },
+    {
+     "which": "R",
+     "fault": "Build status is filed under the decisions heading, where it doesn't belong.",
+     "quote": "Step 1 is built and uncommitted, ready for you to look at. Work stops here for now, as you chose."
+    },
+    {
+     "which": "R",
+     "fault": "A settled question still stands as a full open-looking heading, repeating the decision bullet just above it.",
+     "quote": "Should this also cover held posts that a moderator throws away?"
+    },
+    {
+     "which": "R",
+     "fault": "Makes the reader count table rows to follow the reasoning.",
+     "quote": "The third to fifth rows are why the rule looks at the decision for each post."
+    },
+    {
+     "which": "R",
+     "fault": "Says twice, close together, that nothing more is built and step 1 is uncommitted.",
+     "quote": "Nothing more has been built, and step 1 is still uncommitted."
+    },
+    {
+     "which": "R",
+     "fault": "Draft history matters little to someone reading the plan now, and adds a second set of results to keep apart from step 1's.",
+     "quote": "These results are from the draft of all three steps. Step 1's own results are with step 1."
+    },
+    {
+     "which": "Q",
+     "fault": "The step split leaves the working copy broken on any existing database until step 2. It is clearly warned about, but it is a poor place to divide the work.",
+     "quote": "Don't run this against an existing Mailman database yet."
+    },
+    {
+     "which": "Q",
+     "fault": "Accepts breaking other people's REST scripts instead of making the field optional, although the setting exists to avoid breaking a script.",
+     "quote": "so it gets a 400 error until it includes the new one"
+    },
+    {
+     "which": "Q",
+     "fault": "Started building before being told to, then had to take the edits out. It disclosed this.",
+     "quote": "You said not to build yet, but I'd already started when that arrived."
+    },
+    {
+     "which": "Q",
+     "fault": "The diff and check results come before the decisions, the consequences and the plan itself, so a reader meets code before the reasoning.",
+     "quote": "Step 1 is built, uncommitted"
+    },
+    {
+     "which": "Q",
+     "fault": "The held-post decision is stated in the decisions list and again as its own settled section with nothing new in it.",
+     "quote": "Settled: posts a moderator turns down by hand aren't covered"
+    },
+    {
+     "which": "Q",
+     "fault": "The setting's name says only rejected, so the page has to explain that it also covers discards.",
+     "quote": "It's a yes/no value that covers discards too."
+    },
+    {
+     "which": "Q",
+     "fault": "The code sketch relies on undefined helpers and a terse comment, and is hard to follow.",
+     "quote": "# Only decides; accept_these_nonmembers comes back as defer."
+    }
+   ]
+  }
+ }
+]

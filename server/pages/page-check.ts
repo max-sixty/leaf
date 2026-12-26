@@ -363,6 +363,108 @@ const shortCircuitFromRefusal = (err: RefusedError): PageCheckCommandResult => {
   };
 };
 
+const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
+  canonicalDir: string,
+) {
+  const layerRec = yield* readLayerRecord(canonicalDir).pipe(
+    refuseAsInit(canonicalDir),
+    Effect.result,
+  );
+  if (layerRec._tag === "Failure") {
+    return {
+      shortCircuit:
+        layerRec.failure._tag === "RefusedError"
+          ? shortCircuitFromRefusal(layerRec.failure)
+          : ({
+              status: 1,
+              findings: [
+                {
+                  code: "layer-unavailable",
+                  severity: "error",
+                  values: {},
+                  text: errorMessage(layerRec.failure),
+                },
+              ],
+              browser: null,
+            } satisfies PageCheckCommandResult),
+    } as const;
+  }
+  if (layerRec.success !== null) {
+    const pkgCheck = yield* readLayerPackages(layerRec.success, canonicalDir).pipe(
+      Effect.flatMap((packages) => checkLayer(packages, []).pipe(orLayerUnavailable)),
+      Effect.result,
+    );
+    if (pkgCheck._tag === "Failure") {
+      return {
+        shortCircuit:
+          pkgCheck.failure._tag === "RefusedError"
+            ? shortCircuitFromRefusal(pkgCheck.failure)
+            : ({
+                status: 1,
+                findings: [
+                  {
+                    code: "layer-unavailable",
+                    severity: "error",
+                    values: {},
+                    text: errorMessage(pkgCheck.failure),
+                  },
+                ],
+                browser: null,
+              } satisfies PageCheckCommandResult),
+      } as const;
+    }
+  }
+
+  const events = yield* readEvents(canonicalDir);
+  const result = yield* checkSource(canonicalDir, events);
+  const linted =
+    result.registry !== null ? (yield* cmdLintPagePackages(canonicalDir)).findings : [];
+  const otherDrafts = yield* otherVersionDrafts(canonicalDir);
+  const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
+    Effect.orElseSucceed(() => null),
+  );
+  const advice = yield* revisionAdvice(canonicalDir, result, {
+    events,
+    activation,
+    after: (latestRevision(events) ?? 0) - 1,
+  });
+  const staticFindings: Array<SourceFinding> = [
+    ...result.errors.map(toSourceFinding),
+    ...advice.map(toSourceFinding),
+    ...linted,
+    ...otherDrafts,
+  ];
+  return {
+    shortCircuit: null,
+    events,
+    result,
+    activation,
+    staticFindings,
+  } as const;
+});
+
+/** Run the static half of `leaf page check` (layer, source, packages, drafts, advice). */
+export const checkPageStatic = Effect.fn("pageCheck.checkPageStatic")(function* (
+  pageDir: string,
+) {
+  const fileLock = yield* FileLock;
+  const canonicalDir = yield* canonicalPath(pageDir);
+  return yield* fileLock.withLock(
+    canonicalDir,
+    () =>
+      Effect.map(prepareStaticCheck(canonicalDir), (checked) =>
+        checked.shortCircuit !== null
+          ? checked.shortCircuit
+          : ({
+              status: checked.result.errors.length > 0 ? 1 : 0,
+              findings: checked.staticFindings,
+              browser: null,
+            } satisfies PageCheckCommandResult),
+      ),
+    { directory: true },
+  );
+});
+
 /**
  * Run static source checks plus in-process Playwright browser checks on `pageDir`.
  */
@@ -378,83 +480,11 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
     canonicalDir,
     () =>
       Effect.gen(function* () {
-        const layerRec = yield* readLayerRecord(canonicalDir).pipe(
-          refuseAsInit(canonicalDir),
-          Effect.result,
-        );
-        if (layerRec._tag === "Failure") {
-          return {
-            shortCircuit:
-              layerRec.failure._tag === "RefusedError"
-                ? shortCircuitFromRefusal(layerRec.failure)
-                : ({
-                    status: 1,
-                    findings: [
-                      {
-                        code: "layer-unavailable",
-                        severity: "error",
-                        values: {},
-                        text: errorMessage(layerRec.failure),
-                      },
-                    ],
-                    browser: null,
-                  } satisfies PageCheckCommandResult),
-          } as const;
+        const checked = yield* prepareStaticCheck(canonicalDir);
+        if (checked.shortCircuit !== null) {
+          return { shortCircuit: checked.shortCircuit } as const;
         }
-        if (layerRec.success !== null) {
-          const pkgCheck = yield* readLayerPackages(
-            layerRec.success,
-            canonicalDir,
-          ).pipe(
-            Effect.flatMap((packages) =>
-              checkLayer(packages, []).pipe(orLayerUnavailable),
-            ),
-            Effect.result,
-          );
-          if (pkgCheck._tag === "Failure") {
-            return {
-              shortCircuit:
-                pkgCheck.failure._tag === "RefusedError"
-                  ? shortCircuitFromRefusal(pkgCheck.failure)
-                  : ({
-                      status: 1,
-                      findings: [
-                        {
-                          code: "layer-unavailable",
-                          severity: "error",
-                          values: {},
-                          text: errorMessage(pkgCheck.failure),
-                        },
-                      ],
-                      browser: null,
-                    } satisfies PageCheckCommandResult),
-            } as const;
-          }
-        }
-
-        const events = yield* readEvents(canonicalDir);
-        const result = yield* checkSource(canonicalDir, events);
-        const linted =
-          result.registry !== null
-            ? (yield* cmdLintPagePackages(canonicalDir)).findings
-            : [];
-        const otherDrafts = yield* otherVersionDrafts(canonicalDir);
-        const activation = yield* prospectiveActivation(
-          canonicalDir,
-          events,
-          result,
-        ).pipe(Effect.orElseSucceed(() => null));
-        const advice = yield* revisionAdvice(canonicalDir, result, {
-          events,
-          activation,
-          after: (latestRevision(events) ?? 0) - 1,
-        });
-        const staticFindings: Array<SourceFinding> = [
-          ...result.errors.map(toSourceFinding),
-          ...advice.map(toSourceFinding),
-          ...linted,
-          ...otherDrafts,
-        ];
+        const { events, result, activation, staticFindings } = checked;
 
         const { body } = result.reading.document.authoring.wrapperTags;
         const undrawable = result.errors.some(

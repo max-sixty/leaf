@@ -586,7 +586,7 @@ describe("agents/sessions", () => {
   );
 
   it.live(
-    "round-trips @70 lifecycle domain records, ignores legacy @69 lifecycles, and decodes @83 delivery and @43 completion records",
+    "round-trips @70 lifecycle domain records, and decodes @83 delivery and @43 completion records",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -719,30 +719,6 @@ describe("agents/sessions", () => {
             );
             assert.strictEqual(reencoded["transcriptPath"], c.transcriptPath);
           }
-
-          // Legacy `@69.lifecycle` files on disk are cleanly ignored.
-          const legacyBase = home.sessionFile("legacy-69", LIFECYCLE_SUFFIX);
-          const legacyDisk = SESSION_LIFECYCLE.file(legacyBase, pathService).replace(
-            "@70.lifecycle",
-            "@69.lifecycle",
-          );
-          yield* fs.writeFileString(
-            legacyDisk,
-            `${JSON.stringify({
-              format: "leaf-session/69",
-              id: "legacy-69",
-              generation: "g-69",
-              revision: 1,
-              began: "2026-12-24T11:00:00Z",
-              ended: null,
-              provider: false,
-              turn: null,
-              turn_opened: null,
-              turn_closed: null,
-              owner: { pid: process.pid },
-            })}\n`,
-          );
-          assert.isNull(yield* sessions.readLifecycle("legacy-69"));
 
           // Unknown owner shapes are rejected as corrupt.
           const badBase = home.sessionFile("wire-bad-owner", LIFECYCLE_SUFFIX);

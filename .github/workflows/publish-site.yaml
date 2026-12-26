@@ -40,6 +40,14 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - ".github/workflows/publish-site.yaml"
+      # Tests beside the code change nothing a visitor loads (`worker/test/**` stays
+      # watched because this workflow runs `pnpm run check:worker`).
+      - "!server/**/*.test.ts"
+      - "!server/**/*test-helpers.ts"
+      - "!server/**/__snapshots__/**"
+      - "!worker/server/**/*.test.ts"
+      - "!dev/tests/**"
+      - "!dev/ts/**/*.test.ts"
   workflow_dispatch:
 
 concurrency:

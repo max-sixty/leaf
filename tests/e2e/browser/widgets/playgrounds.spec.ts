@@ -4527,6 +4527,62 @@ for (const reloads of [false, true])
     if (!reloads) await consumeBrowserErrors(phone, httpErrorConsole(400));
   });
 
+const ORDERS = leafPage(
+  "Orders",
+  `<h1>Orders</h1><lf-playground id="orders" label="Packing"><form>${["Arch", "Jars", "Urns"].map((name) => `<label>${name} <select name="${name.toLowerCase()}"><option>To pack</option><option>Ready</option></select></label>`).join("")}</form></lf-playground>`,
+);
+const order = (page: Page, name: string) =>
+  page.locator(`select[name="${name.toLowerCase()}"]`);
+const keptActs = (page: Page) =>
+  page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((key) => key.includes("lf-unsent-act:"))
+      .join(),
+  );
+async function markOffline(page: Page, name: string, state = "Ready") {
+  const before = await keptActs(page);
+  await order(page, name).selectOption(state);
+  await page.getByRole("heading", { name: "Orders" }).click();
+  await expect.poll(() => keptActs(page)).not.toBe(before);
+}
+async function undoMark(page: Page, name: string, state = "To pack") {
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(order(page, name)).toHaveValue(state);
+}
+
+for (const undoes of [false, true])
+  for (const leaves of ["reloads", "closes"])
+    test(
+      `marks made without a signal last as the tab ${leaves} (undoes=${undoes})`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const served = await openLive(serve, page, ORDERS);
+        await sending(page, "the jars", () =>
+          order(page, "Jars").selectOption("Ready"),
+        );
+        await roundTrip(page);
+        await page.route("**/api/**", refuse);
+        await markOffline(page, "Arch");
+        if (undoes) {
+          await markOffline(page, "Jars", "To pack");
+          await undoMark(page, "Jars", "Ready");
+        }
+        await expect(order(page, "Arch")).toHaveValue("Ready");
+        const again = leaves === "closes" ? await page.context().newPage() : page;
+        if (leaves === "closes") {
+          await page.close();
+          await openPage(again, served.url);
+        } else {
+          await page.unroute("**/api/**", refuse);
+          await reloadReady(page);
+        }
+        const marked = { arch: "Ready", jars: "Ready" };
+        await expect.poll(() => lastValues(served)).toEqual([marked]);
+        for (const name of ["Arch", "Jars"])
+          await expect(order(again, name)).toHaveValue("Ready");
+      },
+    );
+
 test("a setting that comes with a new version shows on the other device", async ({
   browser,
   page,

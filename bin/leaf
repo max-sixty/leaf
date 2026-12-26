@@ -79,9 +79,9 @@ while [ -n "$rest" ]; do
 done
 why=""
 if [ -n "$old" ] && [ -z "$bun" ]; then
-    why="Leaf needs bun >= 1.4.5, found $old. Upgrade it with: bun upgrade"
+    why="Leaf needs Bun 1.4.5 or later, and found $old. Upgrade it with: bun upgrade"
 elif [ -z "$bun" ]; then
-    why="Leaf needs bun, which isn't in ~/.bun/bin or on the PATH your agent started with. This installs it in ~/.bun/bin: curl -fsSL https://bun.sh/install | bash"
+    why="Leaf needs Bun to run, and it isn't in ~/.bun/bin or on the PATH your agent started with. Install it to finish setting up Leaf: curl -fsSL https://bun.sh/install | bash"
 fi
 if [ -n "$why" ]; then
     case "$*" in

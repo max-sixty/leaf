@@ -282,7 +282,7 @@ test("a part drawn in another state stands on its visual until travel reveals it
 });
 
 for (const by of ["user", "agent"] as const)
-  test(`the ${by}'s Resolve ${by === "user" ? "opens the comment on an undrawn part, which the visual then draws" : "leaves the card where the user is, and the next comment's part undrawn"}`, async ({
+  test(`the ${by}'s Resolve ${by === "user" ? "opens the comment on an undrawn part, which the visual then draws" : "keeps the card the user is in, and the visual leaves the next undrawn part undrawn"}`, async ({
     page,
     serve,
   }) => {

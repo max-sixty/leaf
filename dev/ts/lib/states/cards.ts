@@ -7,6 +7,7 @@ import path from "node:path";
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
 import { asBrowserFn, textField } from "../browser.ts";
+import { decodeDeliveryJson } from "../cli.ts";
 import type { DriveContext } from "../visits.ts";
 import {
   agentAtWork,
@@ -624,15 +625,9 @@ export async function cardAfterInterjection(
   await ctx.expect(reply).not.toHaveAttribute("aria-busy", "true");
   await ctx.settle();
   const served = ctx.requireServed();
-  const delivery = JSON.parse(await ctx.leaf(["wait", served.directory])) as {
-    readonly id: string;
-    readonly batches: ReadonlyArray<{
-      readonly events: ReadonlyArray<{
-        readonly id: string;
-        readonly answer?: { readonly ref: string };
-      }>;
-    }>;
-  };
+  const delivery = await ctx.run(
+    decodeDeliveryJson(await ctx.leaf(["wait", served.directory])),
+  );
   const sent = await reply.getAttribute("data-lf-event");
   const reference = assertPresent(
     delivery.batches.flatMap((b) => b.events).find((ev) => ev.id === sent)?.answer?.ref,

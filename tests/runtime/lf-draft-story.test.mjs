@@ -665,6 +665,20 @@ test("a save puts the user's words where the agent moved their paragraph", () =>
       ["A1", "B", "C", "D1"],
     ],
     [
+      "a sentence moved to another paragraph, beside the user's change",
+      ["A one. A two. A three.", "B one."],
+      ["A one. A two. Mine here.", "B one."],
+      ["A one. A three.", "B one. A two."],
+      ["A one. Mine here.", "B one. A two."],
+    ],
+    [
+      "a sentence moved to a paragraph the user took out",
+      ["A one. A two. A three.", "B one.", "C"],
+      ["A one. A two. Mine here.", "C"],
+      ["A one. A three.", "B one. A two.", "C"],
+      ["A one. A two. Mine here.", "C"],
+    ],
+    [
       "one deleted and another changed",
       ["A one", "B two", "C"],
       ["A 1", "B 2", "C"],

@@ -131,7 +131,9 @@ export interface HarnessesService {
   ) => Effect.Effect<boolean>;
   readonly sidecarUrl: (harness: HarnessInstance) => Effect.Effect<string | null>;
   readonly watchesBetweenTurns: (harness: HarnessInstance) => Effect.Effect<boolean>;
-  readonly movedFrom: (harness: HarnessInstance) => Effect.Effect<string | null>;
+  readonly movedFrom: (
+    harness: HarnessInstance,
+  ) => Effect.Effect<string | null, RefusedError>;
   readonly inputWakes: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly messageIdentity: Effect.Effect<
     { readonly agent: string; readonly session: string } | undefined

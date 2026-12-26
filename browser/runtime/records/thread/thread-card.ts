@@ -92,6 +92,7 @@ import {
   threadName,
   threadPassage,
 } from "./messages.js";
+import { drawingLink } from "./message-links.js";
 import { changeResolution } from "./folding.js";
 import { answeredInWords } from "../questions/model.js";
 import {
@@ -417,6 +418,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
         workflows: message.workflows,
         leaves: leaves(message),
         userTurn: leading?.turn === "user",
+        drawing: message === thread.root ? drawingLink(thread) : null,
       }),
     );
   return Object.freeze({

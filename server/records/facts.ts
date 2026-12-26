@@ -426,6 +426,7 @@ const KEPT_FOR_LEAF: ReadonlySet<string> = new Set([
   "attention",
   "facts",
   "meaning",
+  "says",
 ]);
 
 const eventSubject = (

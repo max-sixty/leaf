@@ -914,7 +914,9 @@ export function messageReading(
     workflows,
     leaves = null,
     userTurn = false,
+    drawing = null,
   }
+
 
 
 
@@ -944,6 +946,8 @@ export function messageReading(
     // for a task it opened itself and has not ended (thread-card.js), with that task's
     // id.
     leaves,
+    // The link to what the message's drawing was drawn on (message-links.js).
+    drawing,
     version: message.content_version,
     // Original log order: edits move the words without moving where they were said.
     sequence: message.seq ?? Infinity,
@@ -985,7 +989,6 @@ export function messageReading(
       plainText: authored
         ? message.body.text
         : (prose?.plainText ?? message.text ?? ""),
-      drawing: Boolean(message.drawing),
       emoji: message.emoji ?? "",
       authored,
     }),

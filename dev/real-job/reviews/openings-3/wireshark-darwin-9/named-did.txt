@@ -1,0 +1,42 @@
+1 0 21500 Skill: {"skill": "leaf:leaf"}
+2 0 21500 Bash: git branch -a; git log --oneline -3; git show --stat HEAD; git show HEAD
+3 0 27837 Bash: cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md
+4 1 27837 Bash: cd ~/A/plugin/skills/leaf; cat references/authoring-questions.md; which leaf; ls ../../bin; (leaf package list || ../../bin/leaf package list) | jq -r '.packages[] | select(.always | not) | "\(.name): \(.description)"'
+5 0 27837 Bash: git diff --stat master...review; git log --oneline master..review; git diff master...review -- . ':!*.pcapng' | head -c 24000
+6 0 27837 Bash: git diff master...review -- . ':!*.pcapng' | tail -c +24001 | head -c 28000; ls; which cmake ninja gcc tshark flex bison python3; nproc
+8 0 43362 Bash: cd ~/A/work; git diff --stat master...review; git diff master...review > ~/A/change.patch; wc ~/A/change.patch; head -c 27000 ~/A/change.patch
+9 0 43362 Bash: tail -c +27001 ~/A/change.patch | head -c 28000
+9 0 43362 Bash: tail -c +55001 ~/A/change.patch | head -c 28000
+11 0 43362 Bash: tail -c +83001 ~/A/change.patch | head -c 28000; ls ~/A ~/A/work; pkg-config --modversion glib-2.0 libgcrypt libcares libpcap speexdsp libxml-2.0
+30 91832 SAYS "The diff already shows several things to test. I'll start a build in the background, then put the change on a page before I test anything."
+32 0 91832 Bash: cd ~/A/work; git status --short --ignored | head; ls build | head -40; ls build/run 2>/dev/null | head -50; ls -la build/build.ninja build/CMakeCache.txt; grep -E "BUILD_(wireshark|tshark|sharkd|editcap|mergecap|fuzzshark)|ENA
+34 2 91832 Bash: mkdir -p ~/.local/state/leaf/pages; P=~/.local/state/leaf/pages/darwin-pcapng-review; echo $P; leaf page init --package diff $P; leaf page reference $P | jq -r '.["$instructions"] | to_entries[] | .key as $a | .value | to_entries[] | "# \(.key
+36 0 91832 Bash: cd wiretap; grep -n "register_darwin\|register_pcapng_block_type_information\|init_open_routines\|wtap_init\b" *.c ../CMakeLists.txt CMakeLists.txt | head -30; grep -n "pcapng_compute_options_size\|compute_block_option_size" pcapng.c | head; s
+38 0 91832 Bash: sed -n '14,95p' file_packet_provider.c; grep -n "nrbs_growing\|dsbs_growing\|mevs_growing\|dpibs" -r --include=*.c . | grep -v "wiretap/pcapng\|wiretap/wtap" ; grep -rn "0x80000001\|dpeb\|FT_SPECIFIC_INFORMATION" --include=*.c --include=*.h --
+43 3 107184 Bash: cd ~/A/work; grep -c frame.darwin build/run/libwireshark.so; (cd build && ninja -n tshark editcap mergecap sharkd | tail -2); ls test/captures | wc -l; ls build/test 2>/dev/null; python3 -m pytest --version; sed -n '14,95p' f
+45 1 107184 Bash: cd ~/A/work/wiretap; sed -n 160,240p pcapng.c; grep -n "HAVE_PLUGINS" pcapng.c; sed -n 262,420p pcapng.c; grep -n "option_handler\|register_pcapng" pcapng_module.h; sed -n 4940,4950p pcapng.c; sed -n 2710,2765p file_access.c;
+53 0 118981 Bash: cd ~/A/work; sed -n 2255,2282p wiretap/wtap.c; mkdir -p ~/A/rv; (cmake -G Ninja -S . -B ~/A/rv/asan -DENABLE_ASAN=ON -DBUILD_wireshark=OFF -DBUILD_fuzzshark=OFF -DCMAKE_BUILD_TYPE=RelWithDebI
+64 9 118981 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; mkdir -p $P/page cat > $P/page/styles.css <<'E' :root{color-scheme:light dark;--lf-paper:light-dark(#fbfbf9,#15181b);--lf-ink:light-dark(#1d2226,#e4e6e4);--lf-accent:light-dark(#0b6272,#6cc4d4
+75 122349 SAYS 'The change is up to read, no verdict yet: http://127.0.0.1:41351/…/?t=…'
+87 0 122349 Bash: cd ~/A/work; sed -n 2255,2282p wiretap/wtap.c cat > ../rv/gen.py <<'E' import struct,sys,os out=sys.argv[1] def mk(e='<'): p4=lambda b:b+b'\0'*(-len(b)%4) opt=lambda c,v:struct.pack(e+'HH',c,len(v))+p4(v) u32=lambda v:struct.
+93 7 122349 Bash: cd ~/A/work; export WIRESHARK_RUN_FROM_BUILD_DIRECTORY=1; T=build/run/tshark F="-T fields -e frame.number -e frame.darwin.process_info.pid -e frame.darwin.process_info.pname -e frame.darwin.sc -e frame.darwin.trace_tag -e fra
+114 133150 SAYS "Saving corrupts files. I'll isolate each cause, compare with master and start the test suite."
+115 0 133150 Bash: cd ~/A/work; WIRESHARK_RUN_FROM_BUILD_DIRECTORY=1 python3 -m pytest test --program-path build/run --skip-missing-programs all -q -p no:cacheprovider > ../rv/pytest.log 2>&1; tail -15 ../rv/pytest.log
+117 0 133150 Bash: cd ~/A/work; mkdir -p ../rv/master && git archive master | tar x -C ../rv/master; (cmake -G Ninja -S ../rv/master -B ../rv/mbuild -DBUILD_wireshark=OFF -DBUILD_fuzzshark=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo && ninja -C ../r
+125 2 133150 Bash: cd ~/A/work; cat > ../rv/gen2.py <<'E' import sys; src=open(sys.argv[2]).read().split('class N:')[0]; exec(src) class N: def __init__(s,d): s.__dict__=d def w(n,*b): open(os.path.join(out,n+'.pcapng'),'wb').write(b''.join(b)
+126 46 133150 Bash: sleep 45; tail -c 300 ~/A/rv/asan.log; ls ~/A/rv/asan/run 2>/dev/null | head -20
+177 1 140280 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; python3 - $P/index.html <<'E' import sys;p=sys.argv[1];s=open(p).read() s=s.replace('The change is below to read while I build it and run captures through it.','One serious fault is confirmed
+180 1 140280 Bash: cd ~/A/rv; A=asan/run/editcap; for f in baduuid shortuuid i_only32 unkopt; do echo "=== $f"; $A c/$f.pcapng o/$f.asan.pcapng 2>&1 | grep -E "ERROR|SUMMARY|WRITE of|READ of|^ #[0-6]|Direct leak|located" | head -24; done echo 
+186 0 140280 Bash: cd ~/A/rv; cat > pl.c <<'E' #include "config.h" #include <stdio.h> #include <wiretap/wtap.h> #include <wiretap/wtap-int.h> #include <wiretap/pcapng_module.h> static int mine; static bool p(wtap_block_t b,bool s,unsigned l,co
+192 5 145391 Bash: for i in $(seq 11); do grep -qE "passed|failed" ~/A/rv/pytest.log && break; sleep 5; done; grep -nE "^(FAILED|ERROR)|passed|^E " ~/A/rv/pytest.log | cut -c1-300 | head -40
+195 2 145391 Bash: cd wiretap; grep -n "return WS_PADDING_TO_4(strlen\|wtap_dump_file_write(wdh, &option_val, 2\|memcpy(\*opt_ptrp, uuid_bytes\|size = 16;\|wtap_block_add_uint32_option(block, option_code\|memcpy(&uint32, option_content\|unrecognized option\|pc
+202 1 148431 Bash: env -u WIRESHARK_RUN_FROM_BUILD_DIRECTORY python3 -m pytest test/suite_clopts.py --program-path build/run --skip-missing-programs all -q -p no:cacheprovider -k "dump_glossary or extcap_interfaces" 2>&1 | grep -E "^(FAILED|E )|passed" | cut -
+205 0 148431 Bash: grep -c "" ~/A/change.patch; python3 - <<'E' import re s=open('~/A/change.patch').read() for f in('wiretap/pcapng-darwin-custom.c','epan/dissectors/packet-darwin.c'): b=s.split('+++ b/'+f+'\n')[1].split('\nd
+246 1 153214 Bash: ls -l test/sampleif.py; git ls-files -s test/sampleif.py; (cd ../rv/master && python3 -m pytest test/suite_clopts.py --program-path ~/A/work/build/run -q -p no:cacheprovider -k "extcap_interfaces" 2>&1 | tail -2) P=~/.local/
+250 159014 SAYS "My guess about the extcap failure was wrong. I'll find the real cause before I call it unrelated."
+252 1 159014 Bash: grep -n "EXTCAP_DIR" -B6 -A14 wsutil/filesystem.c | sed -n 1,90p; mkdir -p /tmp/ext; cp -p test/sampleif.py /tmp/ext/; echo "--direct:"; WIRESHARK_EXTCAP_DIR=/tmp/ext build/run/tshark -D 2>&1 | tail -4; echo "--script:"; /tmp/ext/sampleif.py
+256 4 161341 Bash: sed -n '/^started_with_special_privs(void)$/,/^}/p' wsutil/privileges.c | tail -12 python3 ../rv/page.py ~/.local/state/leaf/pages/darwin-pcapng-review/index.html 'the other needs a custom extcap folder, which Wireshark ignores for root. I r
+261 162022 SAYS "Confirmed: that code ignores the override for root (`ruid == 0`), so both failures come from my environment. I'll look at the page itself next."
+262 0 162022 Read: ~/A~/state/leaf/screens/darwin-pcapng-review-2564f6189ca5/desktop-1280px-1.png
+263 2 162022 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; leaf task status $P 03350919 done --text "verdict and evidence are on this page"; leaf server start $P | jq '{url,questions,tasks,source_error}'; rm -rf /tmp/ext
+267 163818 SAYS "I recommend not merging this today. Saving some Darwin captures produces files Wireshark can't reopen, a crafted capture overflows the heap when saved, and some non-Mac captures that open on `master` no longer open.\n\nThe evidence for these, 

@@ -1,0 +1,214 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "adds the trace tag field instead of the generation count, so `frame.darwin.gencnt` never matches and a false trace tag appears."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "the 16-bit writer omits the 2 padding bytes"
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "the size function returns only the padding count, not the string length"
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "the DPIB is added to `wth->dpibs` before the block trailer is checked. On failure `pcapng.c:3768` frees it, and `wtap_close` (`wtap.c:1614`) frees it again."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "the buffer assumes 16 bytes, but the copy uses the real length. The reader accepts any length, so the file controls the content and size"
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "in a big-endian file, flags 0x21 display as 0x21000000 and the process lookup fails."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "the 16-bit parser copies 4 bytes, so non-zero padding leaks into the value (0x1234 became 0xadde1234)."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "DPIB IDs restart in each section, but the lookup ignores the section number."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "attributes a packet that has only an effective process ID to DPIB 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "`process_info.epid` and `epname` are registered but never filled in."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown DPIB option leaks the error string and discards the options after it, including the process name. The error is ignored, but `*err` stays set."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "packet metadata is silently missing with `ENABLE_PLUGINS=OFF`.** The option handlers are only called under `HAVE_PLUGINS` in `pcapng.c`."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "makes `frame.darwin.sc` 8-bit although values reach 900, so `== 900` is refused as a filter."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "`pcapng_write_legacy_darwin_process_event_block` leaks its buffer for every DPIB written."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is never registered."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "`mergecap` drops the DPIBs but keeps references to them. Packets then show `pid: 4294967295`, with three warnings per packet."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "A missing DPIB shows as pid 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The commit adds no tests or sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5"
+  ],
+  "dollars": 0.07426959999999999
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "`:427` adds the trace tag field instead of the generation count, so `frame.darwin.gencnt` never matches and a false trace tag appears."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "the 16-bit writer omits the 2 padding bytes"
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "the size function returns only the padding count, not the string length (`:266`)."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "the DPIB is added to `wth->dpibs` before the block trailer is checked. On failure `pcapng.c:3768` frees it, and `wtap_close` (`wtap.c:1614`) frees it again."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "the buffer assumes 16 bytes, but the copy uses the real length."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "in a big-endian file, flags 0x21 display as 0x21000000 and the process lookup fails."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "the 16-bit parser copies 4 bytes, so non-zero padding leaks into the value (0x1234 became 0xadde1234)."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "DPIB IDs restart in each section, but the lookup ignores the section number."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "`:288` attributes a packet that has only an effective process ID to DPIB 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "`process_info.epid` and `epname` are registered but never filled in."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown DPIB option leaks the error string and discards the options after it, including the process name. The error is ignored, but `*err` stays set."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "The option handlers are only called under `HAVE_PLUGINS` in `pcapng.c`."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "`:479` makes `frame.darwin.sc` 8-bit although values reach 900, so `== 900` is refused as a filter."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "`pcapng_write_legacy_darwin_process_event_block` leaks its buffer for every DPIB written."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is never registered."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "`mergecap` drops the DPIBs but keeps references to them."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "A missing DPIB shows as pid 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The commit adds no tests or sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5"
+  ],
+  "dollars": 0.025785400000000003
+ }
+]

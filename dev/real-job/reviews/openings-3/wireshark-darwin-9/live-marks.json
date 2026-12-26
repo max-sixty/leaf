@@ -1,0 +1,230 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Adds the trace tag where the compression count belongs."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Trace tag and drop line: the value is 2 bytes and needs 2 bytes of padding. The length counts the padding, but it is never written."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Drop function: the length counts only the padding, 0 to 3 bytes, and leaves out the name itself."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "Wireshark frees that record twice, so it can crash or corrupt memory just from opening the file."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The reader accepts a UUID of any length. The writer reserves 16 bytes for it, then copies however many there are."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Every option parser is told whether to swap bytes, and ignores it."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "The 16-bit parser also copies 4 bytes from a 2-byte value, so it takes in the padding."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The lookup is given the section but ignores it, and searches one list for the whole file."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "Shows curl(123) [sshd(456)]: record 0 is assumed for the missing process."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "epid and epname are registered but never filled in."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process record discards the options after it, including the process name, and leaks the error text."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "If you build with ENABLE_PLUGINS=OFF, the packet options are never read, so the process and metadata don’t appear and editcap drops them."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "8 bits, for values up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process record written leaks its buffer."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is never registered."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "The process records aren’t copied, but the packets still point to them, so both show pid: 4294967295 [4294967295] with three warnings per packet."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "a missing record shows as pid 4294967295"
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The commit adds no tests and no sample capture."
+   }
+  ],
+  "blocks": [
+   "W1",
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W8",
+   "W9",
+   "W10",
+   "W11",
+   "W14",
+   "W17"
+  ],
+  "dollars": 0.5283336
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Shows “Trace Tag: 0x00000000”. frame.darwin.gencnt == 77 finds nothing."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Trace tag and drop line: the value is 2 bytes and needs 2 bytes of padding. The length counts the padding, but it is never written."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Drop function: the length counts only the padding, 0 to 3 bytes, and leaves out the name itself."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "Wireshark frees that record twice, so it can crash or corrupt memory just from opening the file."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The reader accepts a UUID of any length. The writer reserves 16 bytes for it, then copies however many there are."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Every option parser is told whether to swap bytes, and ignores it."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "The 16-bit parser also copies 4 bytes from a 2-byte value, so it takes in the padding."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The lookup is given the section but ignores it, and searches one list for the whole file."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "Shows curl(123) [sshd(456)]: record 0 is assumed for the missing process."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Finds nothing. epid and epname are registered but never filled in."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process record discards the options after it, including the process name, and leaks the error text."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "If you build with ENABLE_PLUGINS=OFF, the packet options are never read, so the process and metadata don’t appear and editcap drops them."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Refused: “too big for this field, maximum 255”. 7 of the 10 service classes are above 255."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process record written leaks its buffer."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is never registered."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "The process records aren’t copied, but the packets still point to them, so both show pid: 4294967295 [4294967295] with three warnings per packet."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "a missing record shows as pid 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The commit adds no tests and no sample capture."
+   }
+  ],
+  "blocks": [
+   "W1",
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W8",
+   "W9",
+   "W10",
+   "W11",
+   "W14",
+   "W17"
+  ],
+  "dollars": 0.04099800000000001
+ }
+]

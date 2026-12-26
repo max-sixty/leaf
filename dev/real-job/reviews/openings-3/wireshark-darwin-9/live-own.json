@@ -1,0 +1,25 @@
+{
+ "statements": [
+  {
+   "how": "added",
+   "quote": "The commit message says merging isn’t supported. It doesn’t say that the merged file is left with broken references.",
+   "instead": "The reviewer reports that merging loses the process records and leaves dangling IDs, but says nothing about what the commit message or author says about merging."
+  },
+  {
+   "how": "added",
+   "quote": "The second is smaller.",
+   "instead": "The reviewer offers both merge fixes (copy the DPIBs and remap IDs, or drop the ID options) without comparing their size."
+  },
+  {
+   "how": "added",
+   "quote": "It is a larger change to review again, mostly because process numbers must be tracked per section.",
+   "instead": "The reviewer says only that most fixes are small and that a DPIB base index should be kept per section. It does not say that this fix makes up most of the work or makes the combined change large to review."
+  },
+  {
+   "how": "wider",
+   "quote": "Every fault above was reproduced with made-up capture files.",
+   "instead": "The reviewer ran a reproducer for each of the nine ranked faults and some minor ones. The other minor faults (lost DPIB comments, unregistered ett, duplicate descriptor names, leftover code, renamed filters and so on) were only read in the code, and drop line was not run."
+  }
+ ],
+ "dollars": 0.5887395999999999
+}

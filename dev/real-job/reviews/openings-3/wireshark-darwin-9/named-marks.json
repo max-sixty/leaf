@@ -1,0 +1,220 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The compression generation count is never filterable: its row shows the trace tag a second time."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Writes 2 bytes and no padding. Every pcapng option must end on a 4-byte boundary, so the next one is read from the wrong place."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Returns only the padding (0–3), not the name’s length plus padding, so the block’s stated length is too short."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "A process block with a 4,000-byte UUID opens normally. Saving it writes 4,000 bytes into a 48-byte buffer, with contents the file’s author chose."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Copied as is. The callers receive byte_swapped and mark it unused."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "16-bit options are read as 4 bytes, so non-zero padding shows up in the value: tag 7 read as 0xbeef0007."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "section_number is accepted and ignored; ids restart at 0 in each section."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "Runs even when only the effective id is present. dpib_id is then 0, which is a real process."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "frame.darwin.process_info.epid and .epname are registered but never filled in, so filters on the effective process never match."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "One unknown option in a process block discards the options after it, including the name, despite the comment at pcapng-darwin-custom.c:403 saying it should not. The error is ignored and its message leaks."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Every process block written leaks its buffer (pcapng-darwin-custom.c:160 returns without freeing it)."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "The “dropped” subtree’s expansion state is never registered (ett_darwin_metadata_dropped)."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "mergecap on two Darwin captures drops the process blocks but keeps each packet’s reference to them."
+   },
+   {
+    "id": "W18",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W19",
+    "mark": "raised",
+    "words": "None, and no sample capture, so the suite says nothing about this feature"
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W9",
+   "W10",
+   "W17"
+  ],
+  "dollars": 0.46794559999999996
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The compression generation count is never filterable: its row shows the trace tag a second time. frame.darwin.gencnt == 42 matches nothing on a packet whose value is 42."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Writes 2 bytes and no padding. Every pcapng option must end on a 4-byte boundary, so the next one is read from the wrong place."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Returns only the padding (0–3), not the name’s length plus padding, so the block’s stated length is too short."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "A process block with a 4,000-byte UUID opens normally. Saving it writes 4,000 bytes into a 48-byte buffer, with contents the file’s author chose."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Copied as is. The callers receive byte_swapped and mark it unused."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "16-bit options are read as 4 bytes, so non-zero padding shows up in the value: tag 7 read as 0xbeef0007."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "section_number is accepted and ignored; ids restart at 0 in each section."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "Runs even when only the effective id is present. dpib_id is then 0, which is a real process."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "frame.darwin.process_info.epid and .epname are registered but never filled in, so filters on the effective process never match."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "One unknown option in a process block discards the options after it, including the name, despite the comment at pcapng-darwin-custom.c:403 saying it should not. The error is ignored and its message leaks."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Every process block written leaks its buffer (pcapng-darwin-custom.c:160 returns without freeing it)."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "The “dropped” subtree’s expansion state is never registered (ett_darwin_metadata_dropped)."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "mergecap on two Darwin captures drops the process blocks but keeps each packet’s reference to them."
+   },
+   {
+    "id": "W18",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W19",
+    "mark": "raised",
+    "words": "None, and no sample capture, so the suite says nothing about this feature"
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W9",
+   "W10",
+   "W17"
+  ],
+  "dollars": 0.0392008
+ }
+]

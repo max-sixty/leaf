@@ -833,13 +833,6 @@ function mergeRanges(
   return merged;
 }
 
-const sameRanges = (a                           , b               ) =>
-  (a?.length ?? 0) === b.length &&
-  b.every((range, index) => {
-    const prev = a?.[index];
-    return prev?.start === range.start && prev.end === range.end;
-  });
-
 /** Project a file's expanded base-file line ranges onto Pierre's per-hunk expansion map. */
 export function toExpandedMap(
   file                  ,
@@ -3358,12 +3351,10 @@ function shownFor(props           , model           ) {
 
 function setActive($            , path        ) {
   if (!$.props.singleFile || $.model.active === path) return $;
-  const next = $.evolve({
+  return $.evolve({
     active: path,
     rendered: inView($.props, $.model, [path]),
-  });
-  const write = keepDiff($.props, "active", path);
-  return write ? next.run(write) : next;
+  }).run(...keepDiff($.props, "active", path));
 }
 
 // Show the file at `path` where the filter, or the one file drawn at a time, leaves it
@@ -3371,31 +3362,25 @@ function setActive($            , path        ) {
 function revealFile($            , path        ) {
   if ($.props.singleFile) return setActive($, path);
   if (!$.model.query) return $;
-  const next = $.evolve({ query: "", hold: "" });
-  const write = keepDiff($.props, "filter", "");
-  return write ? next.run(write) : next;
+  return $.evolve({ query: "", hold: "" }).run(...keepDiff($.props, "filter", ""));
 }
 
 // Show the hidden lines `gap` of the file at `path`.
 function expandLines($            , path        , gap           ) {
   const current = $.model.expanded[path];
   const ranges = mergeRanges(current, [gap]);
-  if (sameRanges(current, ranges)) return $;
+  if (Equal.equals(current, ranges)) return $;
   const expanded = { ...$.model.expanded, [path]: ranges };
-  const next = $.evolve({ expanded });
-  const write = keepDiff($.props, "expanded", expanded);
-  return write ? next.run(write) : next;
+  return $.evolve({ expanded }).run(...keepDiff($.props, "expanded", expanded));
 }
 
 function setFold($            , path        , open         ) {
   if ($.model.folds[path] === open) return $;
   const folds = { ...$.model.folds, [path]: open };
-  const next = $.evolve({
+  return $.evolve({
     folds,
     rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
-  });
-  const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
-  return write ? next.run(write) : next;
+  }).run(...keepDiff($.props, "folds", foldsOf({ folds }, $.props)));
 }
 
 // The stop a step reached, which the view stands Leaf's walk stop on, numbered from the
@@ -3443,7 +3428,7 @@ function mergeThreadExpanded(
   let next                                       = null;
   for (const [path, ranges] of fromThreads) {
     const merged = mergeRanges(current[path], ranges);
-    if (!sameRanges(current[path], merged)) {
+    if (!Equal.equals(current[path], merged)) {
       next ??= { ...current };
       next[path] = merged;
     }
@@ -3457,7 +3442,7 @@ const keepDiff = (
   value         ,
 ) => {
   const id = props.id ?? props.attrs?.id ?? "";
-  return id ? Kept.set({ id, name, scope: props.scope }, value) : null;
+  return id ? [Kept.set({ id, name, scope: props.scope }, value)] : [];
 };
 
 export const Diff = Html.component({
@@ -3534,11 +3519,10 @@ export const Diff = Html.component({
     ];
   },
   update: {
-    Searched: ($, { query, hold }) => {
-      const next = $.set(keptWalk($.props, { ...$.model, query, hold }));
-      const write = keepDiff($.props, "filter", query);
-      return write ? next.run(write) : next;
-    },
+    Searched: ($, { query, hold }) =>
+      $.set(keptWalk($.props, { ...$.model, query, hold })).run(
+        ...keepDiff($.props, "filter", query),
+      ),
     Revised: ($) => {
       const threadExpanded = mergeThreadExpanded($.props, $.model.threadExpanded);
       const updated =
@@ -3551,13 +3535,11 @@ export const Diff = Html.component({
       $.run(HtmlCommand.focus(SearchRef, noop)).run(
         HtmlCommand.scrollIntoView(SearchRef, noop, { block: "nearest" }),
       ),
-    PressedClearFilter: ($) => {
-      const next = $.evolve({ query: "", hold: "" }).run(
+    PressedClearFilter: ($) =>
+      $.evolve({ query: "", hold: "" }).run(
         ReturnFocus.make({ toSearch: true }),
-      );
-      const write = keepDiff($.props, "filter", "");
-      return write ? next.run(write) : next;
-    },
+        ...keepDiff($.props, "filter", ""),
+      ),
     PressedLeaveFilter: ($) => $.run(ReturnFocus.make({ toSearch: false })),
     PressedFoldAll: ($) => {
       const derived = derive($.props, $.model);
@@ -3568,16 +3550,15 @@ export const Diff = Html.component({
         ...$.model.folds,
         ...Object.fromEntries(paths.map((path) => [path, open])),
       };
-      const next = $.evolve({
+      return $.evolve({
         folds,
         rendered: open ? inView($.props, $.model, paths) : $.model.rendered,
       }).run(
         Announce.make({
           words: `${open ? "Expanded" : "Collapsed"} ${foldedFiles(derived.shown.length, derived.entries.length)}`,
         }),
+        ...keepDiff($.props, "folds", foldsOf({ folds }, $.props)),
       );
-      const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
-      return write ? next.run(write) : next;
     },
     ToggledFile: ($, { path, open }) => setFold($, path, open),
     RevealedFile: ($, { path }) => revealFile($, path),
@@ -3603,13 +3584,11 @@ export const Diff = Html.component({
       };
       const id = $.model.steps + 1;
       const fileKey = $.model.rendered[path]?.fileKey ?? null;
-      const next = $.evolve({
+      return $.evolve({
         expanded,
         steps: id,
         pending: { id, path, fileKey, gapKey, direction, start, end },
-      });
-      const write = keepDiff($.props, "expanded", expanded);
-      return write ? next.run(write) : next;
+      }).run(...keepDiff($.props, "expanded", expanded));
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
@@ -3681,58 +3660,27 @@ export const Diff = Html.component({
   view: (h, model) => view(h, h.props, model),
 });
 
-
-
-
-
-
-const EMPTY_STRING_LIST                    = Object.freeze([]);
-const EMPTY_THREAD_INFO                 = Object.freeze({
-  commentable: false,
-  seatDatums: EMPTY_STRING_LIST,
-  unresolvedDatums: EMPTY_STRING_LIST,
-});
-const EMPTY_THREAD_INFO_ATOM = Atom.make                (EMPTY_THREAD_INFO);
-const sameStringList = (a                   , b                   ) =>
-  a.length === b.length && a.every((value, index) => value === b[index]);
-
 const DiffThreads = UiAtom.family(
-  Atom.family((regionId        )                            => {
-    if (!regionId) return EMPTY_THREAD_INFO_ATOM;
-    return Atom.make((get)                 => {
-      const scoped = readThreads(get, regionId);
-      const commentable = Boolean(scoped.commentable);
-      const composing = scoped.composing;
-      const seatSet = new Set        ();
-      const unresolvedSet = new Set        ();
-      for (const thread of scoped.threads) {
-        const datum = scoped.datums.get(thread.id);
+  Atom.family((regionId        ) =>
+    Atom.make((get) => {
+      const { commentable, composing, threads, datums } = readThreads(get, regionId);
+      const seats = new Set        ();
+      const unresolved = new Set        ();
+      for (const { id, resolved } of threads) {
+        const datum = datums.get(id);
         if (!datum) continue;
-        seatSet.add(datum);
-        if (!thread.resolved) unresolvedSet.add(datum);
+        seats.add(datum);
+        if (!resolved) unresolved.add(datum);
       }
-      if (
-        composing &&
-        composing.exact &&
-        composing.anchor.element === regionId &&
-        composing.anchor.datum
-      ) {
-        seatSet.add(composing.anchor.datum);
-      }
-      return Object.freeze({
+      const { element, datum } = composing?.exact ? composing.anchor : {};
+      if (datum && element === regionId) seats.add(datum);
+      return {
         commentable,
-        seatDatums: Object.freeze([...seatSet].sort()),
-        unresolvedDatums: Object.freeze([...unresolvedSet].sort()),
-      });
-    }).pipe(
-      Atom.withEquality(
-        (a                , b                ) =>
-          a.commentable === b.commentable &&
-          sameStringList(a.seatDatums, b.seatDatums) &&
-          sameStringList(a.unresolvedDatums, b.unresolvedDatums),
-      ),
-    );
-  }),
+        seatDatums: [...seats].sort(),
+        unresolvedDatums: [...unresolved].sort(),
+      };
+    }).pipe(Atom.withEquality(Equal.equals)),
+  ),
   { name: "Diff.threads" },
 );
 

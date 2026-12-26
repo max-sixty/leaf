@@ -158,7 +158,7 @@ export const TabFacts = UiAtom.family(
         return {
           panels: panelsIn(key.children).map((node) => {
             const held = readWork(get, node);
-            const items = key.side && held.asks ? held.all : undefined;
+            const items = key.side ? held.all : undefined;
             const first = node.children.find((child) => typeof child !== "string");
             return {
               id: node.attrs.id ?? "",

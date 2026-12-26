@@ -7,6 +7,7 @@ import { Effect, FileSystem, Path } from "effect";
 import { launchBrowser } from "../platform/playwright";
 import { pluginRoot } from "../storage/files";
 import { standInOtherPages, withHoldingPresses } from "./console";
+import type { RenderFinding } from "./findings";
 import {
   PageNotReadyError,
   ProbeTimeoutError,
@@ -693,6 +694,45 @@ describe("render/check end-to-end (real Chromium)", () => {
               "preview sweep must not click visibility:hidden control",
             );
             assert.deepStrictEqual(postedEvents, []);
+
+            // 6. A read of the page's code alone still hears a script that throws after
+            // the page is ready, while the last look at it runs.
+            const pageCode: Array<RenderFinding> = [];
+            yield* renderPage(browser, pageUrl, {
+              pageCode,
+              codeOnly: (page) =>
+                tryPlaywright(() =>
+                  page.evaluate(
+                    `new Promise((resolve) => setTimeout(() => {
+                      setTimeout(resolve);
+                      throw new Error("thrown late");
+                    }))`,
+                  ),
+                ),
+            });
+            assert.deepStrictEqual(
+              pageCode.map((finding) => finding.code),
+              ["page-report"],
+            );
+
+            // 7. It gives up on a page that makes no progress after `stallTimeoutMs`.
+            const stalled: Array<RenderFinding> = [];
+            const reading = yield* renderPage(browser, pageUrl, {
+              pageCode: stalled,
+              stallTimeoutMs: 1_000,
+              hooks: {
+                onPage: (page) =>
+                  tryPlaywright(() =>
+                    page.addInitScript("requestAnimationFrame = () => 0"),
+                  ),
+              },
+              codeOnly: () => Effect.void,
+            });
+            assert.isFalse(reading.complete);
+            assert.deepStrictEqual(
+              stalled.map((finding) => finding.code),
+              ["not-ready"],
+            );
           }).pipe(
             Effect.ensuring(
               runLeaf(root, ["server", "stop", pageDir], { env }).pipe(Effect.ignore),
@@ -874,5 +914,104 @@ describe("render/check end-to-end (real Chromium)", () => {
         );
       }),
     ).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "runs `package check --render` to verify every exercised output before withdrawal",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* pluginRoot();
+          const tmp = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-pkg-output-check-",
+          });
+          const env = {
+            XDG_STATE_HOME: pathService.join(tmp, "state"),
+            LEAF_RENDER_VIEWPORT: "fixed",
+            LEAF_RENDER_PASS: "off",
+          };
+          const outputProofSource = yield* fs.readFileString(
+            pathService.join(root, "tests", "fixtures", "widgets", "output-proof.js"),
+          );
+
+          const pkgDir = pathService.join(tmp, "output-package");
+          const init = yield* runLeaf(
+            root,
+            ["package", "init", pkgDir, "--widget", "lf-output-proof"],
+            { env },
+          );
+          assert.strictEqual(init.exitCode, 0, init.stdout + init.stderr);
+          yield* fs.writeFileString(
+            pathService.join(pkgDir, "widgets", "lf-output-proof.js"),
+            outputProofSource,
+          );
+
+          const writeExample = (value: Readonly<Record<string, unknown>>) =>
+            Effect.gen(function* () {
+              const regPath = pathService.join(pkgDir, "registry.json");
+              const reg = JSON.parse(yield* fs.readFileString(regPath));
+              reg.$data = {
+                contracts: {
+                  count: {
+                    description: "A measured count.",
+                    schema: {
+                      type: "object",
+                      properties: { count: { type: "integer" } },
+                      required: ["count"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+              };
+              reg["lf-output-proof"].outputs = { count: { contract: "count" } };
+              reg["lf-output-proof"].attributes.properties.output = { type: "string" };
+              reg["lf-output-proof"].example =
+                `<lf-output-proof id="proof" output='${JSON.stringify(value)}'>Output example.</lf-output-proof>`;
+              yield* fs.writeFileString(regPath, JSON.stringify(reg, null, 2));
+            });
+
+          yield* writeExample({ count: 3 });
+          const valid = yield* runLeaf(root, ["package", "check", "--render", pkgDir], {
+            env,
+          });
+          assert.strictEqual(valid.exitCode, 0, valid.stdout + valid.stderr);
+          const validReport = JSON.parse(valid.stdout) as {
+            findings: ReadonlyArray<{ severity: string }>;
+          };
+          assert.deepStrictEqual(
+            validReport.findings.filter((f) => f.severity === "error"),
+            [],
+          );
+
+          yield* writeExample({ count: "wrong" });
+          const invalid = yield* runLeaf(
+            root,
+            ["package", "check", "--render", pkgDir],
+            { env },
+          );
+          assert.strictEqual(invalid.exitCode, 1, invalid.stdout + invalid.stderr);
+          const invalidReport = JSON.parse(invalid.stdout) as {
+            findings: ReadonlyArray<{
+              code: string;
+              severity: string;
+              at?: string;
+              text: string;
+              values: Readonly<Record<string, unknown>>;
+            }>;
+          };
+          const failures = invalidReport.findings.filter((f) => f.severity === "error");
+          assert.isAbove(failures.length, 0);
+          assert.isTrue(failures.every((f) => f.code === "invalid-output"));
+          const failure = failures[0]!;
+          assert.strictEqual(failure.at, "<lf-output-proof id=proof>");
+          assert.strictEqual(failure.values["owner"], "package");
+          assert.strictEqual(failure.values["output"], "count");
+          assert.strictEqual(failure.values["contract"], "count");
+          assert.include(String(failure.values["error"]), "$.count");
+          assert.include(failure.text, "<lf-output-proof id=proof> (package producer)");
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
   );
 });

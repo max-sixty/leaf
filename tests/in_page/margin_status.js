@@ -34,7 +34,7 @@ export function contributeTones()       {
       entries: [
         {
           key: tone,
-          icon: "check",
+          symbol: "check",
           label: tone,
           tone,
           state: toneState,
@@ -68,7 +68,7 @@ export function setToneReceiptStage(stage                                )      
 export function contributeShapeStatus()       {
   stand("entry-outer", "outer", {
     entries: [
-      { key: "shape-status", icon: "pickup", label: "Delivered", behavior: "status" },
+      { key: "shape-status", symbol: "pickup", label: "Delivered", behavior: "status" },
     ],
   });
 }
@@ -81,14 +81,14 @@ export function contributeCarrier()       {
     entries: [
       {
         key: "edit",
-        icon: "edit",
+        symbol: "edit",
         label: "Edit",
         description: "Edit the proposed bracket",
         behavior: "disclosure",
       },
       {
         key: "cancel",
-        icon: "cross",
+        symbol: "cross",
         label: "Cancel",
         rank: "secondary",
         workflowReceipt: cancelReceipt,
@@ -113,10 +113,15 @@ let ownReceipt                 = null;
 const showReceiptProbe = () => {
   const entries          = [];
   if (approving)
-    entries.push({ key: "approve", icon: "check", label: "Approve", rank: "complete" });
+    entries.push({
+      key: "approve",
+      symbol: "check",
+      label: "Approve",
+      rank: "complete",
+    });
   entries.push({
     key: "edit",
-    icon: "edit",
+    symbol: "edit",
     label: "Edit",
     workflowReceipt: ownReceipt,
   });
@@ -141,6 +146,6 @@ export function offerApproval()       {
  *  which carries no receipt of its own. */
 export function offerEditDisclosure()       {
   stand("workflow-primary-probe", "jobs-decision", {
-    entries: [{ key: "edit", icon: "edit", label: "Edit", behavior: "disclosure" }],
+    entries: [{ key: "edit", symbol: "edit", label: "Edit", behavior: "disclosure" }],
   });
 }

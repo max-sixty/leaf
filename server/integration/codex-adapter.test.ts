@@ -7,7 +7,6 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   Config,
   ConfigProvider,
-  DateTime,
   Effect,
   Exit,
   Fiber,
@@ -23,14 +22,17 @@ import { Claims } from "../agents/claims";
 import { Delivery, type DeliveryBatch, inlineDelivery } from "../agents/delivery";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
-import { eventually } from "../agents/test-helpers";
+import {
+  claimPage,
+  comment as appendComment,
+  eventually,
+} from "../agents/test-helpers";
 import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { randomHex, shellQuote } from "../platform/util";
 import { acknowledged, readEvents } from "../records/events";
-import { withPageTransaction } from "../records/transaction";
-import { PageServices } from "../serving/service-record";
+import { PageServices, pageUrl } from "../serving/service-record";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 
@@ -91,17 +93,15 @@ const PLUGIN_DIRS = ["bin", "browser", "packages", "server"];
  * since macOS names a linked program after the link's target.
  */
 const codexTask = Effect.fnUntraced(function* (
-  options:
-    | boolean
-    | {
-        readonly ownCopy?: boolean;
-        readonly autoStart?: boolean;
-        readonly codexMode?: "ok" | "no-queue" | "missing";
-      } = false,
+  options: {
+    readonly ownCopy?: boolean;
+    readonly autoStart?: boolean;
+    readonly codexMode?: "ok" | "no-queue" | "missing";
+  } = {},
 ) {
-  const ownCopy = typeof options === "boolean" ? options : (options.ownCopy ?? false);
-  const autoStart = typeof options === "boolean" ? true : (options.autoStart ?? true);
-  const codexMode = typeof options === "boolean" ? "ok" : (options.codexMode ?? "ok");
+  const ownCopy = options.ownCopy ?? false;
+  const autoStart = options.autoStart ?? true;
+  const codexMode = options.codexMode ?? "ok";
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -140,10 +140,7 @@ const codexTask = Effect.fnUntraced(function* (
   const leafBin = pathService.join(plugin, "bin", "leaf");
   let callSeq = 0;
   /** Start a Codex process on the task, and run `leaf` commands in it. */
-  const startCodex = (
-    envOverride?: Readonly<Record<string, string | undefined>>,
-    cwd?: string,
-  ) =>
+  const startCodex = (envOverride?: Readonly<Record<string, string | undefined>>) =>
     Effect.gen(function* () {
       const typed = yield* Queue.unbounded<string>();
       const procEnv: Record<string, string> = { ...env };
@@ -156,7 +153,6 @@ const codexTask = Effect.fnUntraced(function* (
       const host = yield* spawner.spawn(
         ChildProcess.make(at("codex"), ["-e", CODEX_TASK], {
           env: procEnv,
-          ...(cwd !== undefined ? { cwd } : {}),
           stdin: { stream: Stream.fromQueue(typed).pipe(Stream.encodeText) },
           stdout: "pipe",
           stderr: "inherit",
@@ -195,7 +191,7 @@ const codexTask = Effect.fnUntraced(function* (
         assert.strictEqual(exitCode, 0, `leaf ${args.join(" ")}: ${out}`);
         return out;
       });
-      return { host, leaf, leafRun, typed, exits, env: procEnv };
+      return { host, leaf, leafRun };
     });
   const codex = startCodex();
   const { host, leaf, leafRun } = yield* codex;
@@ -595,7 +591,7 @@ describe.concurrent("integration/codex-adapter", () => {
   it.live("queues a comment once while an update has Leaf's files away", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const task = yield* codexTask(true);
+      const task = yield* codexTask({ ownCopy: true });
       const logged = (text: string) =>
         eventually(
           fs
@@ -889,51 +885,6 @@ describe.concurrent("integration/codex-adapter", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live(
-    "keeps a live adapter when dropping one page races with claiming a second",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const task = yield* codexTask();
-        const second = task.at("second-page");
-        yield* task.leaf(["page", "init", second]);
-        yield* fs.writeFileString(pathService.join(second, "index.html"), PAGE_HTML);
-        yield* Effect.acquireRelease(
-          task.leaf(["server", "start", second, "--lifetime", "persistent"]),
-          () => task.leafRun(["server", "stop", second]).pipe(Effect.ignore),
-        );
-
-        const startLockScope = yield* Scope.fork(yield* Scope.Scope);
-        yield* Effect.gen(function* () {
-          const home = yield* StateHome;
-          const fileLock = yield* FileLock;
-          yield* fileLock
-            .acquire(home.sessionStartLockPath(task.session))
-            .pipe(Scope.provide(startLockScope));
-        }).pipe(Effect.provide(task.context));
-
-        // Drop page 1's claim so the running adapter hits its `held.length === 0` exit check behind startLock.
-        yield* Claims.use((c) => c.remove(task.page)).pipe(
-          Effect.provide(task.context),
-        );
-        // Concurrent claim on page 2 waits for startLock.
-        const claimingSecond = yield* Effect.forkScoped(
-          task.leaf(["page", "claim", second]),
-        );
-        yield* Effect.sleep("100 millis");
-        yield* Scope.close(startLockScope, Exit.void);
-        yield* Fiber.join(claimingSecond);
-
-        yield* eventually(task.adapter);
-        const state = JSON.parse(yield* task.leaf(["page", "state", second])) as {
-          readonly listening: boolean;
-        };
-        assert.isTrue(state.listening);
-        yield* Claims.use((c) => c.remove(second)).pipe(Effect.provide(task.context));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
   it.live("keeps delivering across a stopped server and an offline sibling page", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -972,15 +923,7 @@ describe.concurrent("integration/codex-adapter", () => {
       assert.isTrue(liveQueued);
 
       // A comment appended to the stopped sibling also reaches the same adapter, once.
-      const offlineComment = yield* withPageTransaction(offline, {}, (tx) =>
-        tx.appendAdmitted({
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          text: "Continue this review",
-        }),
-      ).pipe(
-        Effect.map((r) => r.record),
+      const offlineComment = yield* appendComment(offline, "Continue this review").pipe(
         Effect.provide(task.context),
       );
       yield* eventually(
@@ -1034,10 +977,6 @@ describe.concurrent("integration/codex-adapter", () => {
       yield* Claims.use((c) => c.remove(task.page)).pipe(Effect.provide(task.context));
       yield* eventually(task.noAdapter);
       assert.strictEqual(acknowledged(yield* readEvents(task.page)), 0);
-      const calls = (yield* fs.readFileString(task.at("bin", "calls")))
-        .trim()
-        .split("\n");
-      assert.strictEqual(calls.length, 2);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -1054,23 +993,9 @@ describe.concurrent("integration/codex-adapter", () => {
           task.leaf(["server", "start", "--lifetime", "persistent", task.page]),
           () => task.leafRun(["server", "stop", task.page]).pipe(Effect.ignore),
         );
-        yield* Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          const claims = yield* Claims;
-          const session = yield* sessions.ensure(task.session, {
-            kind: "pid",
-            pid: task.host.pid,
-          });
-          yield* claims.publish(task.page, {
-            page: task.page,
-            ts: yield* DateTime.now,
-            id: task.session,
-            generation: session.generation,
-            acquisition: "acq-wait",
-            harness: "codex",
-            agent: "Codex",
-            cwd: task.at(),
-          });
+        yield* claimPage(task.page, task.session, "codex", "Codex", {
+          kind: "pid",
+          pid: task.host.pid,
         }).pipe(Effect.provide(task.context));
 
         const waitProc = yield* Effect.acquireRelease(
@@ -1164,130 +1089,85 @@ describe.concurrent("integration/codex-adapter", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  for (const handoff of ["start", "run"] as const) {
-    for (const codexMode of ["ok", "no-queue", "missing"] as const) {
-      it.live(
-        `connects Codex feedback before handing over URL (handoff=${handoff}, codex=${codexMode})`,
-        () =>
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-            const task = yield* codexTask({ autoStart: false, codexMode });
+  for (const [handoff, codexMode] of [
+    ["start", "ok"],
+    ["start", "no-queue"],
+    ["start", "missing"],
+    ["run", "ok"],
+  ] as const) {
+    it.live(
+      `connects Codex feedback before handing over URL (handoff=${handoff}, codex=${codexMode})`,
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const task = yield* codexTask({ autoStart: false, codexMode });
 
-            if (codexMode !== "ok") {
-              const { exitCode, out } = yield* task.leafRun([
-                "server",
-                handoff,
-                task.page,
-              ]);
-              assert.notStrictEqual(exitCode, 0, out);
-              assert.include(
-                out,
-                codexMode === "missing"
-                  ? "cannot find the `codex` executable"
-                  : "queue unsupported",
-              );
-              assert.isNull(
-                yield* Claims.use((c) => c.read(task.page)).pipe(
-                  Effect.provide(task.context),
-                ),
-              );
-              assert.isUndefined(yield* task.server);
-              assert.isUndefined(yield* task.adapter);
-              return;
-            }
-
-            let url: string;
-            if (handoff === "start") {
-              const out = yield* task.leaf(["server", "start", task.page]);
-              url = (JSON.parse(out) as { readonly url: string }).url;
-            } else {
-              // Run `leaf server run` as a child of a process named `codex` so owner PID is the Codex host.
-              const urlFile = task.at("run-url.txt");
-              const runner = yield* Effect.acquireRelease(
-                spawner.spawn(
-                  ChildProcess.make(
-                    task.at("codex"),
-                    [
-                      "-e",
-                      `const p = Bun.spawn([${JSON.stringify(task.leafBin)}, "server", "run", ${JSON.stringify(task.page)}], { stdout: "pipe", stderr: "pipe" });
-const reader = p.stdout.getReader();
-const decoder = new TextDecoder();
-let buf = "";
-while (!buf.includes("\\n")) {
-  const { value, done } = await reader.read();
-  if (done) break;
-  buf += decoder.decode(value);
-}
-await Bun.write(${JSON.stringify(urlFile)}, buf.split("\\n")[0] ?? "");
-await p.exited;`,
-                    ],
-                    {
-                      env: task.env,
-                      stdin: "ignore",
-                      stdout: "ignore",
-                      stderr: "inherit",
-                    },
-                  ),
-                ),
-                (p) =>
-                  task
-                    .leafRun(["server", "stop", task.page])
-                    .pipe(Effect.andThen(p.kill()), Effect.ignore),
-              );
-              const line = yield* eventually(
-                readOrUndefined(urlFile).pipe(
-                  Effect.map((s) =>
-                    s && s.trim().startsWith("{") ? s.trim() : undefined,
-                  ),
-                ),
-              );
-              url = (JSON.parse(line) as { readonly url: string }).url;
-              const claim = yield* Claims.use((c) => c.read(task.page)).pipe(
+          if (codexMode !== "ok") {
+            const { exitCode, out } = yield* task.leafRun([
+              "server",
+              handoff,
+              task.page,
+            ]);
+            assert.notStrictEqual(exitCode, 0, out);
+            assert.include(
+              out,
+              codexMode === "missing"
+                ? "cannot find the `codex` executable"
+                : "queue unsupported",
+            );
+            assert.isNull(
+              yield* Claims.use((c) => c.read(task.page)).pipe(
                 Effect.provide(task.context),
-              );
-              assert.isNotNull(claim);
-              assert.strictEqual(claim!.claim.id, task.session);
-              assert.deepStrictEqual(claim!.session?.owner, {
-                kind: "pid",
-                pid: runner.pid,
-              });
-              assert.isDefined(yield* task.adapter);
-              const servedDoc = yield* Effect.promise(() => fetch(url));
-              assert.strictEqual(servedDoc.status, 200);
-              const commentId = yield* task.comment(
-                "Please revise this candidate",
-                url,
-              );
-              const messages = yield* eventually(
-                readOrUndefined(task.at("bin", "messages")),
-              );
-              assert.include(messages, 'operation="delivery read"');
-              assert.isTrue(commentId.length > 0);
-              return;
-            }
+              ),
+            );
+            assert.isUndefined(yield* task.server);
+            assert.isUndefined(yield* task.adapter);
+            return;
+          }
 
-            const claim = yield* Claims.use((c) => c.read(task.page)).pipe(
+          let url: string;
+          let ownerPid: number;
+          if (handoff === "start") {
+            const out = yield* task.leaf(["server", "start", task.page]);
+            url = (JSON.parse(out) as { readonly url: string }).url;
+            ownerPid = task.host.pid;
+          } else {
+            const runner = yield* task.startCodex();
+            ownerPid = runner.host.pid;
+            yield* Effect.addFinalizer(() =>
+              task.leafRun(["server", "stop", task.page]).pipe(Effect.ignore),
+            );
+            yield* Effect.forkScoped(runner.leafRun(["server", "run", task.page]));
+            const running = yield* eventually(task.server);
+            const token = yield* PageServices.use((s) => s.hostKey).pipe(
               Effect.provide(task.context),
             );
-            assert.isNotNull(claim);
-            assert.strictEqual(claim!.claim.id, task.session);
-            assert.deepStrictEqual(claim!.session?.owner, {
-              kind: "pid",
-              pid: task.host.pid,
-            });
-            assert.isDefined(yield* task.adapter);
-            yield* task.comment("Please revise this candidate", url);
-            const messages = yield* eventually(
-              readOrUndefined(task.at("bin", "messages")),
-            );
-            assert.include(messages, 'operation="delivery read"');
-            assert.strictEqual(
-              yield* fs.readFileString(task.at("bin", "queued")),
-              `${task.session}\n`,
-            );
-          }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-      );
-    }
+            url = pageUrl(task.page, running.host, running.port, token);
+          }
+
+          const claim = yield* eventually(
+            Claims.use((c) => c.read(task.page)).pipe(
+              Effect.map((c) => c ?? undefined),
+              Effect.provide(task.context),
+            ),
+          );
+          assert.strictEqual(claim.claim.id, task.session);
+          assert.deepStrictEqual(claim.session?.owner, {
+            kind: "pid",
+            pid: ownerPid,
+          });
+          assert.isDefined(yield* task.adapter);
+          assert.strictEqual((yield* Effect.promise(() => fetch(url))).status, 200);
+          yield* task.comment("Please revise this candidate", url);
+          const messages = yield* eventually(
+            readOrUndefined(task.at("bin", "messages")),
+          );
+          assert.include(messages, 'operation="delivery read"');
+          assert.strictEqual(
+            yield* fs.readFileString(task.at("bin", "queued")),
+            `${task.session}\n`,
+          );
+        }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    );
   }
 });

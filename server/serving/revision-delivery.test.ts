@@ -7,10 +7,11 @@ import { Base64 } from "effect/encoding";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { decodeExportBundle } from "../pages/export-test-helpers";
-import { StaticExportBrowser, cmdExport } from "../pages/exporting";
+import { cmdExport } from "../pages/exporting";
 import { cmdInit } from "../pages/vendoring";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
+import { withPageTransaction } from "../records/transaction";
 import { analyzeCss } from "../source/css";
 import * as cssModule from "../source/css";
 import {
@@ -22,7 +23,7 @@ import {
   isHtmlTemplate,
   parseSourceDocument,
 } from "../source/html";
-import { readPackage } from "../source/layer";
+import { type PackageSnapshot, readPackage } from "../source/layer";
 import { composeLayerFiles, readPublicModules } from "../source/layer-sheets";
 import {
   type ComposedRegistry,
@@ -32,7 +33,7 @@ import {
 import {
   captureCandidateArtifact,
   executableIdentity,
-  readRevisionArtifact,
+  loadRevision,
 } from "../source/revisions";
 import { dependencyReference, resolveDependency } from "../source/urls";
 import { REVISIONS_DIR, pluginRoot } from "../storage/files";
@@ -75,6 +76,7 @@ const decl = (content: "markup" | "empty" = "markup") => ({
 });
 
 let publicModules: ReadonlySet<string>;
+let kernel: PackageSnapshot;
 let runtimeLayer: Layer.Layer<ServingRuntime>;
 
 beforeAll(async () => {
@@ -82,6 +84,8 @@ beforeAll(async () => {
     Effect.scoped(
       Effect.gen(function* () {
         publicModules = yield* readPublicModules();
+        const path = yield* Path.Path;
+        kernel = yield* readPackage(path.join(yield* pluginRoot(), "browser"));
         runtimeLayer = Layer.succeed(ServingRuntime, yield* ServingRuntime);
       }),
     ).pipe(
@@ -91,7 +95,7 @@ beforeAll(async () => {
 });
 
 const makeLayer = () =>
-  Layer.mergeAll(LiveAgentsLayer, StaticExportBrowser.liveLayer, runtimeLayer).pipe(
+  Layer.mergeAll(LiveAgentsLayer, runtimeLayer).pipe(
     Layer.provideMerge(BunServices.layer),
   );
 type Env = Layer.Success<ReturnType<typeof makeLayer>>;
@@ -159,15 +163,11 @@ const capture = (
   dir: string,
   html: string,
   registry: ComposedRegistry = EMPTY_COMPOSED_REGISTRY,
-  layerFiles: ReadonlySet<string> = new Set(),
 ) =>
-  captureCandidateArtifact(
-    dir,
-    parseSourceDocument(html),
+  captureCandidateArtifact(dir, parseSourceDocument(html), {
+    packages: [kernel],
     registry,
-    layerFiles,
-    publicModules,
-  );
+  });
 
 const findEls = (
   nodes: ReadonlyArray<HtmlNode>,
@@ -472,7 +472,7 @@ describe("module URL spelling, offline export closure, and widget import boundar
             '</head><body><main><lf-local id="l1">Note</lf-local></main></body></html>',
         });
         expect((yield* activateSource(pageDir)).created).toBe(true);
-        const r1 = yield* readRevisionArtifact(pageDir, 1);
+        const r1 = (yield* loadRevision(pageDir, 1)).artifact;
         expect(r1.resources.has("/runtime/lib/text-width.js")).toBe(false);
         expect(r1.resources.has("/widgets/lf-container.js")).toBe(false);
 
@@ -661,12 +661,7 @@ describe("document resource collection, deep graphs, and CSS/HTML delivery", () 
           "\\\\leaf.invalid\\page\\image.svg",
           "/icon.svg",
         ]) {
-          const art = yield* capture(
-            cleanDir,
-            `<img src="${ref}">`,
-            EMPTY_COMPOSED_REGISTRY,
-            new Set(["/icon.svg"]),
-          );
+          const art = yield* capture(cleanDir, `<img src="${ref}">`);
           expect(art.resources.size).toBe(0);
           expect((yield* rt.executing(art, cleanDir)).resources.has("/icon.svg")).toBe(
             true,
@@ -951,7 +946,7 @@ const lazy = () => import('/page/later.js');
           ),
         });
         expect((yield* activateSource(pageDir)).created).toBe(true);
-        const r1 = yield* readRevisionArtifact(pageDir, 1);
+        const r1 = (yield* loadRevision(pageDir, 1)).artifact;
         const delivered = dec.decode(
           deliverResource(
             r1.resources.get("/page/style.css")!,
@@ -990,8 +985,8 @@ const lazy = () => import('/page/later.js');
         });
         expect((yield* activateSource(shareDir)).created).toBe(true);
 
-        const rev1 = yield* readRevisionArtifact(shareDir, 1);
-        const rev2 = yield* readRevisionArtifact(shareDir, 2);
+        const rev1 = (yield* loadRevision(shareDir, 1)).artifact;
+        const rev2 = (yield* loadRevision(shareDir, 2)).artifact;
         expect(rev1.resources.get("/page/base.css")!.digest).toBe(
           rev2.resources.get("/page/base.css")!.digest,
         );
@@ -1061,7 +1056,7 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
           ),
         });
         expect((yield* activateSource(pageDir)).error).toBeNull();
-        const art = yield* readRevisionArtifact(pageDir, 1);
+        const art = (yield* loadRevision(pageDir, 1)).artifact;
         expect(art.resources.has(provider)).toBe(false);
         const exec = yield* rt.executing(art, pageDir);
         expect(exec.resources.get(provider)!.data).toEqual(
@@ -1093,7 +1088,7 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
         yield* initWithPkg(overridePage, pkgDir);
         yield* writeTree(overridePage, { "index.html": PAGE });
         expect((yield* activateSource(overridePage)).error).toBeNull();
-        const overrideArt = yield* readRevisionArtifact(overridePage, 1);
+        const overrideArt = (yield* loadRevision(overridePage, 1)).artifact;
         expect(overrideArt.resources.has(provider)).toBe(false);
         expect(
           new Uint8Array(
@@ -1388,6 +1383,57 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
           "lf-note": { description: "A." },
         });
         expect(withPageReg.exec).not.toBe(serving.exec);
+      }),
+    ));
+
+  it("exports with the exporting Leaf's runtime rather than the capturing Leaf's", () =>
+    runTemp((temp, fs, path) =>
+      Effect.gen(function* () {
+        const pageDir = path.join(temp, "page");
+        yield* cmdInit(pageDir, { selected: [] });
+        yield* fs.writeFileString(path.join(pageDir, "index.html"), PAGE);
+        const act = yield* activateSource(pageDir);
+        expect(act.error).toBeNull();
+        yield* withPageTransaction(pageDir, {}, (tx) =>
+          tx.appendAdmitted({
+            kind: "version",
+            author: "agent",
+            version: 1,
+            revision: act.revision!,
+            text: "Exported",
+          }),
+        );
+
+        const baseRuntime = yield* ServingRuntime;
+        const marker = "/* the exporting Leaf's runtime */";
+        const markerBytes = enc.encode(marker);
+        const exporterRuntime = ServingRuntime.of({
+          ...baseRuntime,
+          executing: (artifact, dir) =>
+            baseRuntime.executing(artifact, dir).pipe(
+              Effect.map((exec) => {
+                const prepaint = exec.resources.get("/runtime/prepaint.js")!;
+                const combined = new Uint8Array(
+                  prepaint.data.byteLength + markerBytes.byteLength,
+                );
+                combined.set(prepaint.data, 0);
+                combined.set(markerBytes, prepaint.data.byteLength);
+                const nextResources = new Map(exec.resources);
+                nextResources.set("/runtime/prepaint.js", {
+                  ...prepaint,
+                  data: combined,
+                });
+                return { ...exec, resources: nextResources };
+              }),
+            ),
+        });
+
+        const out = path.join(temp, "export.html");
+        yield* cmdExport(pageDir, out, { version: 1, runtime: true }).pipe(
+          Effect.provideService(ServingRuntime, exporterRuntime),
+        );
+        const html = (yield* fs.readFileString(out)).replace(/^\uFEFF/, "");
+        expect(decodeExportBundle(html).document).toContain(marker);
       }),
     ));
 });

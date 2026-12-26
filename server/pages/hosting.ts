@@ -37,12 +37,7 @@ import {
   leafServerSpawnSpec,
   startDetached,
 } from "../platform/detached";
-import {
-  FileLock,
-  type FileLockError,
-  type LockTimeoutError,
-  type StartLock,
-} from "../platform/file-lock";
+import { FileLock, type StartLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
 import {
   KERNEL_PROTOCOL,
@@ -60,7 +55,7 @@ import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
 import { requireLayerRecord } from "../records/source-checks";
-import { refusingWrites, withPageTransaction } from "../records/transaction";
+import { withPageTransaction } from "../records/transaction";
 import { startHandoverPass } from "../serving/handover";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
@@ -78,7 +73,7 @@ import {
   pageOrigin,
   pageUrl,
 } from "../serving/service-record";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { WakeNotifier } from "../serving/services";
 import { isRunningLeaf, payloadProvenance, userInstructions } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import {
@@ -86,9 +81,8 @@ import {
   canonicalPath,
   lstatIfExists,
   pluginRoot,
-  statIfExists,
 } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
+import type { LockedRecordError, RecordCorruptError } from "../storage/records";
 import { StateHome, stateHomeRoot } from "../storage/state-home";
 
 const SpawnAnswerSchema = Schema.Struct({
@@ -147,7 +141,7 @@ export const endServer = Effect.fn("hosting.endServer")(function* (
   options?: { readonly stopping?: boolean },
 ): Effect.fn.Return<
   boolean,
-  RecordCorruptError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
+  LockedRecordError,
   FileSystem.FileSystem | Path.Path | FileLock | PageServices
 > {
   const fs = yield* FileSystem.FileSystem;
@@ -254,11 +248,7 @@ export const handoffPage = Effect.fn("hosting.handoffPage")(function* (
     readonly tasks?: number;
     readonly source_error?: string | null;
   },
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | LockedRecordError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Presence
 > {
   const presence = yield* Presence;
@@ -285,7 +275,7 @@ export const handoffPage = Effect.fn("hosting.handoffPage")(function* (
         sourceError: activation.error,
       };
     }),
-  ).pipe(refusingWrites);
+  );
 
   if (summary.owed.length > 0) {
     yield* noteFindings(
@@ -309,11 +299,7 @@ const refuseOtherOwned = Effect.fn("hosting.refuseOtherOwned")(function* (
   options?: { readonly offerPersistent?: boolean },
 ): Effect.fn.Return<
   void,
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | LockedRecordError,
   FileSystem.FileSystem | Path.Path | Claims
 > {
   const claims = yield* Claims;
@@ -346,11 +332,7 @@ const publishClaimUnderLog = Effect.fnUntraced(function* (
   claim: PageClaim,
 ): Effect.fn.Return<
   PageClaim,
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | LockedRecordError,
   FileSystem.FileSystem | Path.Path | FileLock | Claims
 > {
   const claims = yield* Claims;
@@ -363,12 +345,7 @@ const claimForHarness = Effect.fn("hosting.claimForHarness")(function* (
   harness: HarnessInstance,
 ): Effect.fn.Return<
   PageClaim,
-  | RefusedError
-  | ServerChangingError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | ServerChangingError | LockedRecordError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -408,12 +385,7 @@ export const cmdClaim = Effect.fn("hosting.cmdClaim")(function* (
     readonly tasks?: number;
     readonly source_error?: string | null;
   },
-  | RefusedError
-  | ServerChangingError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | ServerChangingError | LockedRecordError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -457,13 +429,7 @@ const withDroppingClaim = <A, E, R>(
   use: (resolved: ResolvedClaim | null) => Effect.Effect<A, E, R>,
 ): Effect.Effect<
   A,
-  | E
-  | RefusedError
-  | ServerChangingError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  E | RefusedError | ServerChangingError | LockedRecordError,
   R | FileSystem.FileSystem | Path.Path | FileLock | Leases | Harnesses | Claims
 > =>
   Effect.gen(function* () {
@@ -503,12 +469,7 @@ export const cmdClose = Effect.fn("hosting.cmdClose")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   { readonly session: string | null },
-  | RefusedError
-  | ServerChangingError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | ServerChangingError | LockedRecordError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -577,12 +538,7 @@ export const cmdRelease = Effect.fn("hosting.cmdRelease")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   { readonly session: string | null },
-  | RefusedError
-  | ServerChangingError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | ServerChangingError | LockedRecordError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -649,7 +605,7 @@ export interface ManagedServerHandle extends PageServerHandle {
  * Every page the state home knows: those in its own `pages/`, those a session claimed,
  * and those with a listing, whether or not a server runs for them.
  */
-const knownPages = Effect.fn("hosting.knownPages")(function* () {
+export const knownPages = Effect.fn("hosting.knownPages")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const home = yield* StateHome;
@@ -687,17 +643,13 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     serviceOptions: ManagedServerOptions,
   ): Effect.fn.Return<
     ManagedServerHandle,
-    | RefusedError
-    | RecordCorruptError
-    | FileLockError
-    | LockTimeoutError
-    | PlatformError.PlatformError,
+    RefusedError | LockedRecordError,
     | Scope.Scope
     | ServingRuntime
     | RevisionCache
     | Presence
     | WakeNotifier
-    | HandoverRunner
+    | ChildProcessSpawner.ChildProcessSpawner
     | Inference
     | PageServices
     | Claims
@@ -747,6 +699,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
                 `can't serve ${canonicalDir} at ${pageOrigin(serviceOptions.bind, requestedPort)}: ${serveErrorDetail(err)}. ` +
                 "`leaf server start` serves it elsewhere with `--port PORT`, or with `--host NAME` " +
                 "where this machine no longer has the address; the user then needs the URL it prints",
+              cause: err.cause,
             })
           : err,
       ),
@@ -847,12 +800,7 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   RefusedError | StillStartingError | PlatformError.PlatformError,
   ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const stateRoot = yield* stateHomeRoot();
-  if ((yield* statIfExists(stateRoot)) === undefined) {
-    yield* fs.makeDirectory(stateRoot, { recursive: true, mode: 0o700 });
-  }
   const canonicalDir = yield* canonicalPath(pageDir);
   const rootDir = yield* pluginRoot();
   const spec = leafServerSpawnSpec(rootDir, pathService, [
@@ -864,7 +812,7 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   const answer = yield* startDetached({
     command: spec.command,
     args: spec.args,
-    cwd: stateRoot,
+    cwd: yield* stateHomeRoot(),
     env: SCRUBBED_IDENTITY_OVERLAY,
     what: `the server for ${canonicalDir}`,
     lock: servingLock,
@@ -877,6 +825,23 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   );
   return answer.url;
 });
+
+/**
+ * Start `pageDir`'s server again at the address and lifetime `service` records. One
+ * still starting at `deadline` goes on without its caller, and answers undefined.
+ */
+const restartServer = (
+  pageDir: string,
+  { host, bind, port, lifetime }: ServiceRecord,
+  servingLock: StartLock,
+  deadline?: Duration.Input | undefined,
+) =>
+  spawnDetachedServer(
+    pageDir,
+    { host, bind, port, lifetime },
+    servingLock,
+    deadline,
+  ).pipe(Effect.catchTag("StillStartingError", () => Effect.undefined));
 
 /**
  * Ensure `pageDir` is served at its requested or recorded address, reusing an
@@ -902,12 +867,7 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
           lock: StartLock,
         ) => Effect.Effect<
           string,
-          | RefusedError
-          | StillStartingError
-          | RecordCorruptError
-          | FileLockError
-          | LockTimeoutError
-          | PlatformError.PlatformError,
+          RefusedError | StillStartingError | LockedRecordError,
           R
         >)
       | undefined;
@@ -921,13 +881,7 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
     readonly stop?: string;
     readonly runtime: unknown;
   },
-  | RefusedError
-  | StillStartingError
-  | ServerChangingError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | StillStartingError | ServerChangingError | LockedRecordError,
   | R
   | FileSystem.FileSystem
   | Path.Path
@@ -992,15 +946,13 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
         (access.port === undefined || running.port === access.port) &&
         (!options?.persistent || running.lifetime === "persistent");
 
+      if (!matches && claim === null) yield* claims.refuseHeld(canonicalDir, harness);
       // A server started for the page would refuse it too, but could pass back only words.
       yield* requireLayerRecord(canonicalDir);
       let servedUrl: string;
       if (matches && running !== undefined) {
         servedUrl = pageUrl(canonicalDir, running.host, running.port, token);
       } else {
-        if (claim === null) {
-          yield* claims.refuseHeld(canonicalDir, harness);
-        }
         const serviceOpts: ManagedServerOptions = {
           host: access.host,
           bind: access.bind,
@@ -1035,11 +987,7 @@ export const cmdStop = Effect.fn("hosting.cmdStop")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   boolean,
-  | ServerChangingError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  ServerChangingError | LockedRecordError,
   FileSystem.FileSystem | Path.Path | FileLock | Leases | PageServices
 > {
   const leases = yield* Leases;
@@ -1108,17 +1056,7 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
           reason: `${canonicalDir} was stopped, or no session holds it; not reviving`,
         });
       }
-      return yield* spawnDetachedServer(
-        canonicalDir,
-        {
-          host: service.host,
-          bind: service.bind,
-          port: service.port,
-          lifetime: service.lifetime,
-        },
-        lock,
-        options?.deadline,
-      ).pipe(Effect.catchTag("StillStartingError", () => Effect.undefined));
+      return yield* restartServer(canonicalDir, service, lock, options?.deadline);
     }),
   );
 
@@ -1156,17 +1094,7 @@ export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   const running = yield* pageServices.runningServer(canonicalDir);
   if (running === undefined) return;
   yield* judgePage(canonicalDir);
-  yield* spawnDetachedServer(
-    canonicalDir,
-    {
-      host: running.host,
-      bind: running.bind,
-      port: running.port,
-      lifetime: running.lifetime,
-    },
-    lock,
-    Duration.zero,
-  ).pipe(Effect.catchTag("StillStartingError", () => Effect.void));
+  yield* restartServer(canonicalDir, running, lock, Duration.zero);
 });
 
 /**
@@ -1184,12 +1112,7 @@ export const withRestartingServer = <A, E, R>(
   },
 ): Effect.Effect<
   A,
-  | E
-  | ServerChangingError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  E | ServerChangingError | LockedRecordError,
   | R
   | FileSystem.FileSystem
   | Path.Path
@@ -1220,19 +1143,12 @@ export const withRestartingServer = <A, E, R>(
             Effect.orElseSucceed(() => undefined),
           );
           if (service !== undefined) {
-            yield* spawnDetachedServer(
+            yield* restartServer(
               canonicalDir,
-              {
-                host: service.host,
-                bind: service.bind,
-                port: service.port,
-                lifetime: service.lifetime,
-              },
+              service,
               servingLock,
               options?.deadline,
             ).pipe(
-              Effect.asVoid,
-              Effect.catchTag("StillStartingError", () => Effect.void),
               Effect.catch((error) =>
                 noteFindings(
                   agentFindings.reviveRefused(canonicalDir, errorMessage(error)),
@@ -1318,6 +1234,7 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
         err._tag === "ServeError"
           ? new RefusedError({
               reason: `can't serve ${canonicalDir}: ${serveErrorDetail(err)}`,
+              cause: err.cause,
             })
           : err,
       ),

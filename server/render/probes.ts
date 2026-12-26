@@ -211,12 +211,15 @@ const readProbeAsset = (fileName: string) =>
 export const askedAgain = (url: string): string =>
   `${url}${url.includes("?") ? "&" : "?"}_leaf-recovered`;
 
+/** Close a page or context, giving up on a browser that no longer answers, whose own
+ *  end (`endBrowser`) takes what it holds. */
+const closeWithin = (close: () => Promise<unknown>): Effect.Effect<void> =>
+  Effect.tryPromise(close).pipe(Effect.timeout("10 seconds"), Effect.ignore);
+
 const closeRenderPage = (page: Playwright.Page): Effect.Effect<void> =>
-  Effect.promise(async () => {
+  closeWithin(async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
-    if (!page.isClosed()) {
-      await page.close().catch(() => undefined);
-    }
+    await page.close();
   });
 
 export const scopedRenderContext = (
@@ -229,7 +232,7 @@ export const scopedRenderContext = (
       context.setDefaultTimeout(SERVED_TIMEOUT_MS);
       return context;
     }),
-    (context) => Effect.promise(() => context.close().catch(() => undefined)),
+    (context) => closeWithin(() => context.close()),
   );
 
 export const scopedRenderPage = (

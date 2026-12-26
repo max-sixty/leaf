@@ -1,16 +1,6 @@
 /**
  * Real spawned website container (`worker/server/main.ts`) journeys over a real
- * HTTP Durable Object page store (`startFakePageStore`):
- *
- * 1. Container loss & release rollover: an upload stops the container mid-turn
- *    (409 on final flush) and the next release's container takes up and answers
- *    the comment; a comment that crashes its containers retries once and then
- *    fails cleanly with `startup_failed` and saved `api/news`.
- * 2. Real Codex (`node_modules/.bin/codex`) on `worker/codex-config.toml`
- *    against a fake OpenAI Responses API server: rate-limit 429 retries show
- *    `CROWDED` progress once until the answer replaces it, and commentary
- *    stands while a command runs before the answer replaces it (never showing
- *    `final_answer`).
+ * HTTP Durable Object page store (`startFakePageStore`) and fake/real Codex.
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
@@ -149,13 +139,9 @@ Bun.serve({
 `;
 
 interface ContainerRun {
-  readonly pid: number;
   readonly pageUrl: string;
   readonly revision: number | null;
-  readonly exit: Effect.Effect<
-    | { readonly kind: "code"; readonly code: number }
-    | { readonly kind: "signal"; readonly detail: string }
-  >;
+  readonly exitStatus: Effect.Effect<ChildProcessSpawner.ExitStatus, unknown>;
   readonly isRunning: Effect.Effect<boolean>;
   readonly kill: (signal: "SIGTERM" | "SIGKILL") => Effect.Effect<void>;
   readonly records: (event: string) => ReadonlyArray<Readonly<Record<string, unknown>>>;
@@ -225,33 +211,23 @@ const makeContainers = Effect.fnUntraced(function* (options: {
       ...extraEnv,
     };
 
-    const handle = yield* Effect.acquireRelease(
-      spawner.spawn(
-        ChildProcess.make(
-          process.execPath,
-          [
-            "--no-install",
-            "--no-env-file",
-            "--config=/dev/null",
-            `--tsconfig-override=${tsconfigOverride}`,
-            mainEntry,
-            "serve",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            "0",
-          ],
-          { env, stdin: "ignore", stdout: "pipe", stderr: "pipe" },
-        ),
+    const handle = yield* spawner.spawn(
+      ChildProcess.make(
+        process.execPath,
+        [
+          "--no-install",
+          "--no-env-file",
+          "--config=/dev/null",
+          `--tsconfig-override=${tsconfigOverride}`,
+          mainEntry,
+          "serve",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          "0",
+        ],
+        { env, stdin: "ignore", stdout: "pipe", stderr: "pipe" },
       ),
-      (child) =>
-        Effect.sync(() => {
-          try {
-            process.kill(child.pid, "SIGKILL");
-          } catch {
-            // already exited
-          }
-        }).pipe(Effect.andThen(child.exitCode.pipe(Effect.ignore))),
     );
 
     yield* handle.stdout.pipe(
@@ -302,18 +278,9 @@ const makeContainers = Effect.fnUntraced(function* (options: {
     }).pipe(Effect.orElseSucceed(() => null));
 
     return {
-      pid: handle.pid,
       pageUrl,
       revision,
-      exit: handle.exitCode.pipe(
-        Effect.map((code) => ({ kind: "code" as const, code: Number(code) })),
-        Effect.catch((err) =>
-          Effect.succeed({
-            kind: "signal" as const,
-            detail: String(err.cause ?? err.message),
-          }),
-        ),
-      ),
+      exitStatus: handle.exitStatus,
       isRunning: handle.isRunning.pipe(Effect.orElseSucceed(() => false)),
       kill: (signal) =>
         Effect.sync(() => {
@@ -343,13 +310,23 @@ const makeContainers = Effect.fnUntraced(function* (options: {
       readonly event: { readonly id: string };
     };
     const eventId = body.event.id;
-    yield* Effect.tryPromise(() =>
+    const startRes = yield* Effect.tryPromise(() =>
       fetch(`${run.pageUrl}${AGENT_START_PATH}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ event: eventId }),
       }),
-    ).pipe(Effect.ignore);
+    ).pipe(Effect.orElseSucceed(() => undefined));
+    if (startRes !== undefined) {
+      const startText = yield* Effect.tryPromise(() => startRes.text()).pipe(
+        Effect.orElseSucceed(() => ""),
+      );
+      assert.strictEqual(
+        startRes.status,
+        200,
+        `agent start returned ${startRes.status}: ${startText}\n${run.logText()}`,
+      );
+    }
     return eventId;
   });
 
@@ -577,7 +554,10 @@ describe("worker/server/container-journeys", () => {
 
           store.state.release = UPLOADED_RELEASE;
           yield* old.kill("SIGTERM");
-          assert.deepStrictEqual(yield* old.exit, { kind: "code", code: 0 });
+          assert.deepStrictEqual(yield* old.exitStatus, {
+            _tag: "Exited",
+            code: ChildProcessSpawner.ExitCode(0),
+          });
           assert.isAbove(
             old.records("page_publication_failed").length,
             0,
@@ -626,19 +606,17 @@ describe("worker/server/container-journeys", () => {
 
           const first = yield* containers.start(endsAt);
           const commentId = yield* containers.comment(first);
-          const firstExit = yield* first.exit;
-          assert.strictEqual(firstExit.kind, "signal");
-          if (firstExit.kind === "signal") {
-            assert.include(firstExit.detail, "SIGUSR1");
-          }
+          assert.deepStrictEqual(yield* first.exitStatus, {
+            _tag: "Signaled",
+            signal: "SIGUSR1",
+          });
           assert.isFalse(containers.savesNews());
 
           const second = yield* containers.start(endsAt);
-          const secondExit = yield* second.exit;
-          assert.strictEqual(secondExit.kind, "signal");
-          if (secondExit.kind === "signal") {
-            assert.include(secondExit.detail, "SIGUSR1");
-          }
+          assert.deepStrictEqual(yield* second.exitStatus, {
+            _tag: "Signaled",
+            signal: "SIGUSR1",
+          });
           const started = second.records("container_start_received");
           assert.strictEqual(started.length, 1, second.logText());
           assert.strictEqual(started[0]!["eventId"], commentId);

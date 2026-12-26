@@ -35,7 +35,7 @@ import {
 import { ComposeThread } from "/runtime/threads.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import {
   ALL,
@@ -590,7 +590,7 @@ function showing(h, { filters }, { shown, without }, planets) {
                           ? h.span.class("unit").children(` ${filter.unit}`)
                           : null,
                       ),
-                      iconSvg(h, "cross", "chip-off"),
+                      symbolSvg(h, "cross", "chip-off"),
                     ),
                 );
               }),
@@ -613,7 +613,7 @@ function showing(h, { filters }, { shown, without }, planets) {
         .attr("type", "button")
         .on("click", Msg.Asked({ datum: key }))
         .children(
-          iconSvg(h, "comment", "ask-icon"),
+          symbolSvg(h, "comment", "ask-icon"),
           "Ask",
           h.span.children(
             !on.length
@@ -667,7 +667,7 @@ function sorter(h, { sort }, key, name) {
     .attr("type", "button")
     .attr("aria-label", `Sort by ${name.toLowerCase()}${now}`)
     .on("click", Msg.Sorted({ by: key }))
-    .children(name, iconSvg(h, on && sort.down ? "down" : "up", "sort-mark"));
+    .children(name, symbolSvg(h, on && sort.down ? "down" : "up", "sort-mark"));
 }
 
 function facet(h, at, model, counts) {
@@ -1184,7 +1184,7 @@ function row(h, { row, name, values }, { picked, aimed }) {
             .attr("type", "button")
             .attr("aria-label", `Ask the agent about ${name}`)
             .on("click", Msg.Asked({ datum: name }))
-            .children(iconSvg(h, "comment", "ask-icon")),
+            .children(symbolSvg(h, "comment", "ask-icon")),
         ),
     );
 }

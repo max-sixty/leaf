@@ -36,8 +36,9 @@ import { startEvent } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
-import { eventually } from "../agents/test-helpers";
+import { append, claimPage, comment, eventually } from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
+import { runProcess } from "../commands/cli-test-helpers";
 import { threadCommand } from "../commands/thread";
 import { LiveLayer } from "../live-layer";
 import { LiveServingLayer } from "../serving-layer";
@@ -873,17 +874,13 @@ describe("integration/live-lifecycle", () => {
             agent: "Claude",
             cwd: "/work/invisible",
           });
-          const task = yield* withPageTransaction(neighbor, {}, (tx) =>
-            tx.appendAdmitted({
-              kind: "task",
-              author: "agent",
-              title: "measuring",
-              subject: { kind: "page" },
-            }),
-          );
-          yield* withPageTransaction(neighbor, {}, (tx) =>
-            tx.appendAdmitted(startEvent(task.record.id, "measuring", undefined, null)),
-          );
+          const task = yield* append(neighbor, {
+            kind: "task",
+            author: "agent",
+            title: "measuring",
+            subject: { kind: "page" },
+          });
+          yield* append(neighbor, startEvent(task.id, "measuring", undefined, null));
 
           const serverScope = yield* Scope.make();
           const managed = yield* startManagedPageServer(neighbor, {
@@ -926,28 +923,19 @@ describe("integration/live-lifecycle", () => {
             pathService.join(neighbor, "index.html"),
             PAGE_HTML.replaceAll("Live Lifecycle Page", "Revised unseen"),
           );
-          yield* withPageTransaction(neighbor, {}, (tx) =>
-            tx.appendAdmitted({
-              kind: "comment",
-              author: "user",
-              revision: 1,
-              text: "why?",
-            }),
-          );
+          yield* comment(neighbor, "why?");
           yield* awaitListing(
             (r) => r.title === "Revised unseen" && r.activity.counts.undelivered === 1,
           );
 
           // Ending work + closing turn moves presence to "away".
-          yield* withPageTransaction(neighbor, {}, (tx) =>
-            tx.appendAdmitted({
-              kind: "task_status",
-              author: "agent",
-              item: task.record.id,
-              state: "done",
-              detail: "done",
-            }),
-          );
+          yield* append(neighbor, {
+            kind: "task_status",
+            author: "agent",
+            item: task.id,
+            state: "done",
+            detail: "done",
+          });
           yield* sessions.closeTurn("invisible");
           yield* awaitListing((r) => r.activity.presence === "away");
 
@@ -997,7 +985,6 @@ describe("integration/live-lifecycle", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const rootDir = yield* pluginRoot();
         const leafBin = pathService.join(rootDir, "bin", "leaf");
         const basePath = yield* Config.String("PATH");
@@ -1011,33 +998,17 @@ describe("integration/live-lifecycle", () => {
           LEAF_RENDER_PASS: "off",
           PATH: `${pathService.dirname(process.execPath)}:${basePath}`,
         };
-        const runBin = Effect.fnUntraced(function* (
+        const runBin = (
           args: ReadonlyArray<string>,
-          stdinText?: string,
+          stdin?: string,
           extraEnv?: Readonly<Record<string, string>>,
-        ) {
-          const proc = yield* spawner.spawn(
-            ChildProcess.make(leafBin, args, {
-              env: extraEnv ? { ...env, ...extraEnv } : env,
-              cwd: tmpRoot,
-              stdin:
-                stdinText !== undefined
-                  ? Stream.make(new TextEncoder().encode(stdinText))
-                  : "ignore",
-              stdout: "pipe",
-              stderr: "pipe",
-            }),
-          );
-          const [stdout, stderr, code] = yield* Effect.all(
-            [
-              Stream.mkString(Stream.decodeText(proc.stdout)),
-              Stream.mkString(Stream.decodeText(proc.stderr)),
-              proc.exitCode,
-            ],
-            { concurrency: "unbounded" },
-          );
-          return { exitCode: Number(code), stdout, stderr };
-        });
+        ) =>
+          runProcess(leafBin, args, {
+            cwd: tmpRoot,
+            env: extraEnv ? { ...env, ...extraEnv } : env,
+            extendEnv: false,
+            stdin,
+          });
         const liveCtx = yield* Layer.build(makeRealServingLayer(env));
 
         yield* Effect.gen(function* () {
@@ -1152,34 +1123,8 @@ describe("integration/live-lifecycle", () => {
             agent: "Codex",
             cwd: "/work/api",
           });
-          const sScratch = yield* sessions.ensure("s-scratch", {
-            kind: "pid",
-            pid: process.pid,
-          });
-          yield* claims.publish(scratch, {
-            page: scratch,
-            ts: yield* DateTime.now,
-            id: "s-scratch",
-            generation: sScratch.generation,
-            acquisition: "acq-sc",
-            harness: "claude-code",
-            agent: "Claude",
-            cwd: tmpRoot,
-          });
-          const sDel = yield* sessions.ensure("s-del", {
-            kind: "pid",
-            pid: process.pid,
-          });
-          yield* claims.publish(deleted, {
-            page: deleted,
-            ts: yield* DateTime.now,
-            id: "s-del",
-            generation: sDel.generation,
-            acquisition: "acq-del",
-            harness: "claude-code",
-            agent: "Claude",
-            cwd: tmpRoot,
-          });
+          yield* claimPage(scratch, "s-scratch");
+          yield* claimPage(deleted, "s-del");
           // Wait for `live`'s publisher to pick up the published claim + closed turn before opening SSE.
           yield* eventually(
             presence.otherPages(asking).pipe(
@@ -1361,8 +1306,6 @@ describe("integration/live-lifecycle", () => {
           const home = yield* StateHome;
           const presence = yield* Presence;
           const pageServices = yield* PageServices;
-          const sessions = yield* Sessions;
-          const claims = yield* Claims;
 
           const askingDir = pathService.join(tmpRoot, "asking");
           yield* cmdInit(askingDir, { selected: [] });
@@ -1416,31 +1359,14 @@ describe("integration/live-lifecycle", () => {
 
           // Repair claim + declare running work -> SAME server incarnation recovers listing publication.
           yield* fs.remove(claimFile);
-          const sess = yield* sessions.ensure("repaired-sess", {
-            kind: "pid",
-            pid: process.pid,
+          yield* claimPage(neighbor, "repaired-sess");
+          const t = yield* append(neighbor, {
+            kind: "task",
+            author: "agent",
+            title: "repaired",
+            subject: { kind: "page" },
           });
-          yield* claims.publish(neighbor, {
-            page: neighbor,
-            ts: yield* DateTime.now,
-            id: "repaired-sess",
-            generation: sess.generation,
-            acquisition: "acq-rep",
-            harness: "claude-code",
-            agent: "Claude",
-            cwd: tmpRoot,
-          });
-          const t = yield* withPageTransaction(neighbor, {}, (tx) =>
-            tx.appendAdmitted({
-              kind: "task",
-              author: "agent",
-              title: "repaired",
-              subject: { kind: "page" },
-            }),
-          );
-          yield* withPageTransaction(neighbor, {}, (tx) =>
-            tx.appendAdmitted(startEvent(t.record.id, "repaired", undefined, null)),
-          );
+          yield* append(neighbor, startEvent(t.id, "repaired", undefined, null));
           const [row] = yield* eventually(
             presence
               .otherPages(asking)
@@ -1508,29 +1434,8 @@ describe("integration/live-lifecycle", () => {
           XDG_CONFIG_HOME: configHome,
           PATH: `${pathService.dirname(process.execPath)}:${basePath}`,
         };
-        const runBin = Effect.fnUntraced(function* (
-          args: ReadonlyArray<string>,
-          cwd: string = tmpRoot,
-        ) {
-          const proc = yield* spawner.spawn(
-            ChildProcess.make(leafBin, args, {
-              env: cliEnv,
-              cwd,
-              stdin: "ignore",
-              stdout: "pipe",
-              stderr: "pipe",
-            }),
-          );
-          const [stdout, stderr, code] = yield* Effect.all(
-            [
-              Stream.mkString(Stream.decodeText(proc.stdout)),
-              Stream.mkString(Stream.decodeText(proc.stderr)),
-              proc.exitCode,
-            ],
-            { concurrency: "unbounded" },
-          );
-          return { exitCode: Number(code), stdout, stderr };
-        });
+        const runBin = (args: ReadonlyArray<string>, cwd: string = tmpRoot) =>
+          runProcess(leafBin, args, { cwd, env: cliEnv, extendEnv: false });
 
         const serverCwdOf = Effect.fnUntraced(function* (pageDir: string) {
           if (process.platform === "darwin") {

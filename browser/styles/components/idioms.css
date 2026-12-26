@@ -211,7 +211,7 @@
     overflow-x: auto;
     min-width: 0;
   }
-  :where(.lf-scroll) > :where(img, svg:not([data-lf-icon]), video) {
+  :where(.lf-scroll) > :where(img, svg:not([data-lf-symbol]), video) {
     max-width: none;
   }
 
@@ -436,20 +436,20 @@
     }
   }
 
-  /* An author-placed seat for the Leaf icon (`panel/leaf-icon.js`).
+  /* An author-placed seat for the icon (`panel/icon.js`).
    * Placed in `@layer lf-idioms` so page rules override its outer box freely; the active
-   * seat renders `.lf-fp-leaf` inside itself and claims `--lf-leaf-icon`. */
-  lf-leaf-icon {
+   * seat renders `.lf-fp-icon` inside itself and claims `--lf-icon`. */
+  lf-icon {
     display: inline-flex;
     flex-shrink: 0;
     inline-size: var(--lf-floating-row);
     block-size: var(--lf-floating-row);
     box-sizing: border-box;
   }
-  lf-leaf-icon[hidden] {
+  lf-icon[hidden] {
     display: none;
   }
-  lf-leaf-icon[data-lf-panel-seat] {
-    anchor-name: --lf-leaf-icon;
+  lf-icon[data-lf-panel-seat] {
+    anchor-name: --lf-icon;
   }
 }

@@ -10,16 +10,12 @@ import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
-import type { EventRefusedError } from "../records/findings";
 import { collapse, drawnMarkup } from "../source/passages";
-import { refusingWrites, type DuplicateEventIdError } from "../records/transaction";
 import type { RecordCorruptError } from "../storage/records";
 import { readBodyInput } from "./body-input";
 
 type ThreadResultError =
   | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
   | DeliveryRefusedError
   | OwedAnswerError
   | RecordCorruptError
@@ -38,7 +34,7 @@ const mapThreadErrors = <A, R>(
   | LockTimeoutError,
   R
 > =>
-  refusingWrites(eff).pipe(
+  eff.pipe(
     Effect.catchTags({
       DeliveryRefusedError: (err) =>
         Effect.fail(new RefusedError({ reason: err.reason })),

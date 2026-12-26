@@ -6,6 +6,7 @@ import html
 import json
 import os
 import re
+import select
 import shlex
 import shutil
 import signal
@@ -77,6 +78,16 @@ from leaf.source import layer as layer_model
 
 # The task whose adapter a test runs in its own process.
 CODEX_TASK = codex_harness_model.CodexHarness(session="codex-thread", agent="Codex")
+
+
+def codex_start_announcement(process) -> str:
+    """Wait for committed CLI output before transferring the fake harness lifetime."""
+    assert select.select([process.stdout], [], [], 30)[0], (
+        "Codex start did not report completion"
+    )
+    line = process.stdout.readline()
+    assert json.loads(line)["session"] == "codex-thread"
+    return line
 
 
 def fake_codex_cli(tmp_path: Path) -> tuple[Path, Path]:

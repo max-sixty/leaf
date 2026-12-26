@@ -32,14 +32,15 @@ import {
   INSTRUCTIONS_DIR,
   isShippedPackage,
   LAYER_FILE,
+  orLayerUnavailable,
   type PackageSnapshot,
   packageStamp,
   readLayerPackages,
   readPackageFiles,
 } from "../source/layer";
 import {
+  checkLayer,
   collectImportedSheets,
-  composeLayerFiles,
   expandCssSheet,
   KERNEL_ASSET_FILES,
   type LayerFileResource,
@@ -48,6 +49,7 @@ import {
 import { type ComposedRegistry, MODULES } from "../source/registry";
 import {
   artifactVocabularyInputs,
+  cacheGetOrLast,
   type CapturedResource,
   executableIdentity,
   type RevisionArtifact,
@@ -232,13 +234,12 @@ const readServedTree = Effect.fn("servingRuntime.readServedTree")(function* (
   const info = yield* statIfExists(root);
   if (info?.type !== "Directory") return new Map();
 
-  const canonicalRoot = yield* canonicalPath(root);
   const relFiles = yield* readPackageFiles(root, names, dirs);
   const resources = new Map<string, ServingResource>();
   for (const rel of relFiles) {
     const logical = `/${rel}`;
     if (rel.endsWith(".css")) {
-      const expanded = yield* expandCssSheet(root, canonicalRoot, rel);
+      const expanded = yield* expandCssSheet(root, rel);
       resources.set(logical, {
         data: textEncoder.encode(expanded),
         mime: "text/css",
@@ -602,7 +603,9 @@ export class ServingRuntime extends Context.Service<
                 { packages: packageNames },
                 key.pageDir,
               );
-              const files = yield* composeLayerFiles(packages);
+              const { files } = yield* checkLayer(packages, []).pipe(
+                orLayerUnavailable,
+              );
               return {
                 packages,
                 files,
@@ -626,8 +629,10 @@ export class ServingRuntime extends Context.Service<
           pkgStamp,
           packages: JSON.stringify(packages),
         });
-        return yield* Cache.get(layers, key).pipe(
-          Effect.tapError(() => Cache.invalidate(layers, key)),
+        return yield* cacheGetOrLast(
+          layers,
+          key,
+          (a, b) => a.pageDir === b.pageDir && a.packages === b.packages,
         );
       });
 
@@ -738,8 +743,11 @@ export class ServingRuntime extends Context.Service<
           pkgStamp,
         });
         pendingArtifacts.set(artifact.digest, artifact);
-        return yield* Cache.get(execCache, key).pipe(
-          Effect.tapError(() => Cache.invalidate(execCache, key)),
+        return yield* cacheGetOrLast(
+          execCache,
+          key,
+          (a, b) => a.canonicalDir === b.canonicalDir && a.digest === b.digest,
+        ).pipe(
           Effect.ensuring(
             Effect.sync(() => {
               if (pendingArtifacts.size > 128) pendingArtifacts.clear();

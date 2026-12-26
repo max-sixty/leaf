@@ -42,6 +42,7 @@ import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import type { SessionLifecycle } from "./schemas";
 import { isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
+import { claimPage, comment } from "./test-helpers";
 import {
   checkServerState,
   laterTurnWakes,
@@ -1179,29 +1180,8 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             "<!doctype html><html><head><title>Proto</title></head><body><p>Why?</p></body></html>",
           );
           yield* withActivatedPage(page, () => Effect.void);
-          const session = yield* Sessions.use((s) =>
-            s.ensure("codex-proto", { kind: "pid", pid: process.pid }),
-          );
-          yield* Claims.use((c) =>
-            c.publish(page, {
-              page,
-              ts: DateTime.makeUnsafe("2026-12-25T00:00:00Z"),
-              id: "codex-proto",
-              generation: session.generation,
-              acquisition: "acq-proto",
-              harness: "codex",
-              agent: "Codex",
-              cwd: dir,
-            }),
-          );
-          yield* withPageTransaction(page, {}, (txn) =>
-            txn.appendAdmitted({
-              kind: "comment",
-              author: "user",
-              revision: 1,
-              text: "Why?",
-            }),
-          );
+          yield* claimPage(page, "codex-proto", "codex", "Codex");
+          yield* comment(page, "Why?");
 
           const payload = yield* waitingDelivery("codex-proto");
           assert.isNotNull(payload);
@@ -1248,29 +1228,10 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             "<!doctype html><html><head><title>Retry</title></head><body><p>Go</p></body></html>",
           );
           yield* withActivatedPage(page, () => Effect.void);
-          const session = yield* Sessions.use((s) =>
-            s.ensure("cx-retry", { kind: "pid", pid: process.pid }),
-          );
           const claims = yield* Claims;
-          yield* claims.publish(page, {
-            page,
-            ts: yield* DateTime.now,
-            id: "cx-retry",
-            generation: session.generation,
-            acquisition: "acq-retry",
-            harness: "codex",
-            agent: "Codex",
-            cwd: dir,
-          });
+          yield* claimPage(page, "cx-retry", "codex", "Codex");
           yield* Sessions.use((s) => s.closeTurn("cx-retry"));
-          yield* withPageTransaction(page, {}, (txn) =>
-            txn.appendAdmitted({
-              kind: "comment",
-              author: "user",
-              revision: 1,
-              text: "Retry me",
-            }),
-          );
+          yield* comment(page, "Retry me");
 
           const retrySleeps: Array<number> = [];
           let passCount = 0;

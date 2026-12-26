@@ -45,7 +45,7 @@
    faces are therefore stated page-side (the margin entries in controls.css; .lf-key-badge,
    .lf-ui, .lf-btn and the aim floor in shadow.css, which also reaches
    widget trees). What stays here is paint the runtime lays over the page, which has to
-   beat page and widget alike, and the `box-sizing` reset. test_interact_layer.py holds
+   beat page and widget alike, and the `box-sizing` reset. server/source/runtime-styles.test.ts holds
    that no selector is dressed for one property both here and page-side. */
 .lf-ui {
   box-sizing: border-box;
@@ -270,40 +270,43 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     width: 0;
     height: 0;
   }
-  /* Leaf's state is carried by the Leaf icon rather than an anonymous traffic light. The
+  /* Leaf's state is carried by the icon rather than an anonymous traffic light. The
      mask is Leaf's mark, icon.svg, the one the tab wears. Shape is identity and colour
      is state, from the same registry-owned tones the tab icon wears, as its ink. A
      forced palette's later rule fills the tab icon's tone probe (`.lf-dot`,
-     panel/page-status.js) in the system's text colour, and forces the Leaf icon, a
-     symbol's icon in its ink, to it by itself. */
+     panel/page-status.js) in the system's text colour, and forces the icon,
+     whose symbol is drawn in its ink, to it by itself. */
   .lf-dot {
     background: currentColor;
   }
-  /* The Leaf icon in the panel is a symbol whose action's icon is the mark (icon-paths.js,
+  /* The icon in the panel is a symbol whose action's symbol is the mark (symbols.js,
      `leaf`), its tone the press's (`data-lf-tone`). */
-  :is(.lf-dot, svg[data-lf-icon="leaf"]) {
+  :is(.lf-dot, svg[data-lf-symbol="leaf"]) {
     -webkit-mask: url("/icon.svg") center / contain no-repeat;
     mask: url("/icon.svg") center / contain no-repeat;
     color: var(--lf-muted);
   }
   :is(
     .lf-dot[data-lf-tone="working"],
-    [data-lf-tone="working"] > svg[data-lf-icon="leaf"]
+    [data-lf-tone="working"] > svg[data-lf-symbol="leaf"]
   ) {
     color: var(--lf-accent);
   }
   :is(
     .lf-dot[data-lf-tone="ready"],
-    [data-lf-tone="ready"] > svg[data-lf-icon="leaf"]
+    [data-lf-tone="ready"] > svg[data-lf-symbol="leaf"]
   ) {
     color: var(--lf-ok);
   }
-  :is(.lf-dot[data-lf-tone="away"], [data-lf-tone="away"] > svg[data-lf-icon="leaf"]) {
+  :is(
+    .lf-dot[data-lf-tone="away"],
+    [data-lf-tone="away"] > svg[data-lf-symbol="leaf"]
+  ) {
     color: var(--lf-warn);
   }
   :is(
     .lf-dot[data-lf-tone="blocked"],
-    [data-lf-tone="blocked"] > svg[data-lf-icon="leaf"]
+    [data-lf-tone="blocked"] > svg[data-lf-symbol="leaf"]
   ) {
     color: var(--lf-danger);
   }
@@ -865,7 +868,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* Close's ✕, rather than its box, ends where the dialog's words end, as in the
      floating panel's head (controls.css, `--lf-symbol-inset`). */
-  .lf-dialog-head > .lf-icon-action:nth-last-child(1 of .lf-icon-action) {
+  .lf-dialog-head > .lf-symbol-action:nth-last-child(1 of .lf-symbol-action) {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
   /* A press here is a row (controls.css, `.lf-row`), and a status beside it lays out
@@ -968,7 +971,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
   }
-  .lf-about-rows .lf-icon-action {
+  .lf-about-rows .lf-symbol-action {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
   .lf-about-rows small {
@@ -1223,7 +1226,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     text-align: right;
     white-space: nowrap;
   }
-  /* Count, then a matched pair of arrows using the shared icon-button geometry. */
+  /* Count, then a matched pair of arrows using the shared symbol-button geometry. */
   .lf-page-search-step {
     flex: none;
   }

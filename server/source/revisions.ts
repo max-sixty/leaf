@@ -52,12 +52,13 @@ import {
   HTML_NAME_RE,
   LAYER_FILE,
   composePageFromSnapshots,
+  orLayerUnavailable,
   packageStamp,
   readLayerPackages,
 } from "./layer";
-import type { LayerFileResource } from "./layer-sheets";
+import { layerServedPaths, readPublicModules } from "./layer-sheets";
 import { type SourceReading, createSourceReading } from "./reading";
-import { type ComposedRegistry, isElementName } from "./registry";
+import { isElementName } from "./registry";
 import {
   CAPTURED_KEEPS,
   MEDIA_DIR,
@@ -72,8 +73,8 @@ import {
   resourceType,
 } from "./urls";
 
-export const PAGE_DECLARATIONS = "/page/registry.json";
-export const PAGE_WIDGET_LOGICAL_RE = /^\/page\/widgets\/lf-[^/]*\.js$/;
+const PAGE_DECLARATIONS = "/page/registry.json";
+const PAGE_WIDGET_LOGICAL_RE = /^\/page\/widgets\/lf-[^/]*\.js$/;
 
 const textEncoder = new TextEncoder();
 
@@ -477,14 +478,16 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
   function* (
     pageDir: string,
     document: SourceDocument,
-    registry: ComposedRegistry,
-    layerFiles: ReadonlySet<string> | ReadonlyMap<string, LayerFileResource>,
-    publicModules: ReadonlySet<string>,
+    { packages: selected, registry }: Pick<ComposedPage, "packages" | "registry">,
   ): Effect.fn.Return<
     RevisionArtifact,
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
+    const [layerPaths, publicModules] = yield* Effect.all(
+      [layerServedPaths(selected), readPublicModules()],
+      { concurrency: "unbounded" },
+    );
     const resources = new Map<string, CapturedResource>();
     const visited = new Set<string>();
     const refused: Array<StructuredFinding> = [];
@@ -563,7 +566,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
         if (
           !target.startsWith("/page/") &&
           !target.startsWith(`/${MEDIA_DIR}/`) &&
-          layerFiles.has(target)
+          layerPaths.has(target)
         ) {
           continue;
         }
@@ -971,6 +974,21 @@ const readStoredManifest = Effect.fnUntraced(function* (
   return { manifestRecord: decodedManifest.success, manifestBytes };
 });
 
+/** The HTML of the revision `events` activated last, or null where they activated none.
+ *  Reads neither the files the revision captured nor its packages. */
+export const readLatestHtml = Effect.fn("revisions.readLatestHtml")(function* (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+) {
+  const pathService = yield* Path.Path;
+  const revision = latestRevision(events);
+  if (revision === null) return null;
+  const activation = revisionEvents(events).get(revision)!.activation!;
+  const { manifestRecord } = yield* readStoredManifest(pageDir, activation);
+  const file = storedPath(pathService, pageDir, manifestRecord.html, "index.html");
+  return new TextDecoder().decode(yield* readStoredBytes(pageDir, activation, file));
+});
+
 const readRevisionArtifactByActivation = Effect.fnUntraced(function* (
   pageDir: string,
   activationName: string,
@@ -1017,39 +1035,6 @@ const readRevisionArtifactByActivation = Effect.fnUntraced(function* (
     digest: sha256Digest(manifestBytes),
   };
 });
-
-/**
- * Read a stored immutable revision artifact by number from `events` (or
- * `events.jsonl` when omitted) and `revisions/`.
- */
-export const readRevisionArtifact = Effect.fn("revisions.readRevisionArtifact")(
-  function* (
-    pageDir: string,
-    revision: number,
-    preloadedEvents?: ReadonlyArray<EventRecord>,
-  ): Effect.fn.Return<
-    RevisionArtifact,
-    RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const events =
-      preloadedEvents ??
-      parseEvents(
-        yield* fs
-          .readFile(pathService.join(pageDir, EVENTS_FILE))
-          .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed(new Uint8Array(0)))),
-      );
-
-    const revEvent = revisionEvents(events).get(revision);
-    const activationName = revEvent?.activation;
-    if (activationName === undefined) {
-      return yield* new RefusedError({ reason: `unknown revision r${revision}` });
-    }
-    return yield* readRevisionArtifactByActivation(pageDir, activationName);
-  },
-);
 
 /** Build one revision's public `ServedRevision` descriptor. */
 export const revisionDescriptor = (
@@ -1149,7 +1134,7 @@ const composeVocabulary = Effect.fn("revisions.composeVocabulary")(function* (
     pageRegistryPath: "page/registry.json",
     pageWidgets: JSON.parse(key.widgets) as ReadonlyArray<string>,
     layerPath: LAYER_FILE,
-  });
+  }).pipe(orLayerUnavailable);
 });
 
 class RevisionCacheKey extends Data.Class<{
@@ -1181,6 +1166,34 @@ export interface RevisionCacheService {
     FileSystem.FileSystem | Path.Path
   >;
 }
+
+/**
+ * Look up `key` in `cache`, invalidating failed entries. On `RefusedError`
+ * (e.g. a package removed under a running server), return the last cached entry
+ * matching `sameTarget(cachedKey, key)` so open tabs stay readable and writable
+ * while valid package replacements still refresh immediately.
+ */
+export const cacheGetOrLast = <K, A, E, R>(
+  cache: Cache.Cache<K, A, E, R>,
+  key: K,
+  sameTarget: (cachedKey: K, requestedKey: K) => boolean,
+): Effect.Effect<A, E, R> =>
+  Cache.get(cache, key).pipe(
+    Effect.tapError(() => Cache.invalidate(cache, key)),
+    Effect.catchIf(
+      (err): err is Extract<E, RefusedError> => err instanceof RefusedError,
+      (err) =>
+        Cache.entries(cache).pipe(
+          Effect.flatMap((entries) => {
+            let match: A | undefined;
+            for (const [cachedKey, value] of entries) {
+              if (sameTarget(cachedKey, key)) match = value;
+            }
+            return match !== undefined ? Effect.succeed(match) : Effect.fail(err);
+          }),
+        ),
+    ),
+  );
 
 /**
  * Scoped Effect `Cache` for parsed revisions and their composed vocabularies,
@@ -1221,8 +1234,14 @@ export class RevisionCache extends Context.Service<
           declarations,
           widgets: JSON.stringify(widgets),
         });
-        return yield* Cache.get(vocabularies, key).pipe(
-          Effect.tapError(() => Cache.invalidate(vocabularies, key)),
+        return yield* cacheGetOrLast(
+          vocabularies,
+          key,
+          (a, b) =>
+            a.pageDir === b.pageDir &&
+            a.packages === b.packages &&
+            a.declarations === b.declarations &&
+            a.widgets === b.widgets,
         );
       });
 

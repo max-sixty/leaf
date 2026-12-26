@@ -37,15 +37,10 @@ import {
   type PageView,
 } from "./admission";
 import { type EventRecord, readEvents, unacknowledged } from "./events";
-import { actionSummary, constructedContent } from "./facts";
-import type { EventRefusedError } from "./findings";
+import { actionSummary } from "./facts";
+import type { RefusedError } from "../platform/refusals";
 import { markupFindings } from "./markup-checks";
-import {
-  AuthoredOrders,
-  foldedPositions,
-  pageReading,
-  retirementOutcomes,
-} from "./projection";
+import { AuthoredOrders, foldedPositions, pageReading } from "./projection";
 import { checkSource } from "./source-checks";
 import { coordinateKey } from "./threads";
 import { withPageTransaction } from "./transaction";
@@ -54,15 +49,15 @@ const NOW = "2026-12-25T12:00:00.000+00:00";
 const BOOL = { type: "boolean" } as const;
 
 const refuseEvent = (
-  res: Result.Result<unknown, EventRefusedError>,
+  res: Result.Result<unknown, RefusedError>,
   code?: string,
   values?: Obj,
 ) => {
   assert.isTrue(Result.isFailure(res));
   if (Result.isFailure(res)) {
-    if (code !== undefined) assert.strictEqual(res.failure.finding.code, code);
+    if (code !== undefined) assert.strictEqual(res.failure.findings![0]!.code, code);
     for (const [k, v] of Object.entries(values ?? {})) {
-      assert.deepStrictEqual(res.failure.finding.values?.[k], v);
+      assert.deepStrictEqual(res.failure.findings![0]!.values?.[k], v);
     }
   }
 };
@@ -477,54 +472,38 @@ describe("records/recorded-state admission & composition", () => {
     const compView = createMemoryPageView({ document: compDoc, registry: compReg });
     const compReading = createSourceReading(compDoc, compReg);
 
-    const cardAttrsAfter = (commands: ReadonlyArray<Obj>) => {
-      const admitted = admitEvents(compView, [], commands, { now: NOW });
-      if (Result.isFailure(admitted)) return Result.fail(admitted.failure);
-      const proj = pageReading(compReading, admitted.success, 1).projection;
-      const queue = [
-        ...constructedContent({
-          document: compDoc,
-          projection: proj,
-          spoken: compReading.spoken,
-          registry: compReg,
-          stored: { sources: {} },
-          pageDir: "/tmp/p",
-          files: {},
-          outcomes: retirementOutcomes(proj.actions),
-          retired: new Set(),
-          thread: "t",
-        }),
-      ];
-      while (queue.length > 0) {
-        const node = queue.pop()!;
-        if (typeof node === "string") continue;
-        const attrs = node["attrs"] as Obj;
-        if (attrs["id"] === "card") return Result.succeed(attrs);
-        queue.push(...(node["content"] as ReadonlyArray<Obj | string>));
-      }
-      assert.fail("moved card disappeared");
-    };
+    const standingAfter = (commands: ReadonlyArray<Obj>) =>
+      Result.map(admitEvents(compView, [], commands, { now: NOW }), (events) => {
+        const { projection } = pageReading(compReading, events, 1);
+        const places = foldedPositions(
+          "outer",
+          "move",
+          { kind: "position", within: "lf-audit-zone" },
+          AuthoredOrders.read(compReading),
+          projection,
+        );
+        return {
+          places: Object.fromEntries(places),
+          standing: [...projection.desired.values()].map(({ event }) => event.id),
+        };
+      });
 
     const cmds: Array<Obj> = [
       act("one", "choose", { value: ["card"] }, { id: "e1" }),
       act("card", "phase", { value: "running" }, { id: "e2" }),
       act("outer", "move", { unit: "card", value: "two", rank: "1" }, { id: "e3" }),
     ];
-    assert.deepStrictEqual(Result.getOrThrow(cardAttrsAfter(cmds)), {
-      id: "card",
-      phase: "running",
+    assert.deepStrictEqual(Result.getOrThrow(standingAfter(cmds)), {
+      places: { one: [], two: ["card"] },
+      standing: ["e1", "e2", "e3"],
     });
     const undone = [...cmds, { id: "e4", kind: "undo", author: "user", undoes: "e3" }];
-    assert.deepStrictEqual(Result.getOrThrow(cardAttrsAfter(undone)), {
-      id: "card",
-      selected: "",
-      phase: "running",
+    assert.deepStrictEqual(Result.getOrThrow(standingAfter(undone)), {
+      places: { one: ["card"], two: [] },
+      standing: ["e1", "e2"],
     });
     refuseEvent(
-      cardAttrsAfter([
-        ...cmds,
-        act("one", "choose", { value: ["card"] }, { id: "e5" }),
-      ]),
+      standingAfter([...cmds, act("one", "choose", { value: ["card"] }, { id: "e5" })]),
       "unknown-members",
     );
     const foreign: ReadonlyArray<readonly [string, string, Obj]> = [

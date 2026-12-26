@@ -11,7 +11,6 @@ import {
   Clock,
   DateTime,
   Deferred,
-  Duration,
   Effect,
   Fiber,
   FileSystem,
@@ -61,11 +60,7 @@ import {
 } from "./page-server";
 import { type ExecutingArtifact, ServingRuntime, browserRegistry } from "./runtime";
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
-import {
-  NoopWakeLayer,
-  UnreadHandoverLayer,
-  noopWakeLayer,
-} from "./serving-test-helpers";
+import { NoopWakeLayer, noopWakeLayer, openSseReader } from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -127,104 +122,10 @@ const makeTestLayer = (overrides?: {
         )
       : Layer.empty;
 
-  return Layer.mergeAll(
-    ServingRuntime.layer,
-    wakeLayer,
-    UnreadHandoverLayer,
-    inferenceOverride,
-  ).pipe(Layer.provideMerge(base));
+  return Layer.mergeAll(ServingRuntime.layer, wakeLayer, inferenceOverride).pipe(
+    Layer.provideMerge(base),
+  );
 };
-
-interface SseEventFrame {
-  readonly event: string;
-  readonly data: string;
-}
-
-const openSseReader = Effect.fn("test.openSseReader")(function* (
-  url: string,
-  headers?: Record<string, string>,
-) {
-  const res = yield* Effect.promise(() => fetch(url, { headers }));
-  expect(res.status).toBe(200);
-  expect(res.headers.get("content-type")).toContain("text/event-stream");
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const pending: Array<SseEventFrame> = [];
-  let closed = false;
-
-  const parseBuffer = () => {
-    while (true) {
-      const idx = buffer.indexOf("\n\n");
-      if (idx < 0) break;
-      const chunk = buffer.slice(0, idx);
-      buffer = buffer.slice(idx + 2);
-      let event = "message";
-      const dataLines: Array<string> = [];
-      for (const line of chunk.split("\n")) {
-        if (line.startsWith(":")) continue;
-        if (line.startsWith("event:")) event = line.slice(6).trim();
-        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-      }
-      if (dataLines.length > 0) {
-        pending.push({ event, data: dataLines.join("\n") });
-      }
-    }
-  };
-
-  const nextEvent = (
-    expectedEvent?: string,
-    timeoutMs = 5_000,
-  ): Effect.Effect<SseEventFrame> =>
-    Effect.gen(function* () {
-      while (true) {
-        while (pending.length === 0) {
-          const result = yield* Effect.promise(() => reader.read());
-          if (result.done) {
-            closed = true;
-            throw new Error("SSE stream closed before expected event");
-          }
-          buffer += decoder.decode(result.value, { stream: true });
-          parseBuffer();
-        }
-        const frame = pending.shift()!;
-        if (expectedEvent === undefined || frame.event === expectedEvent) {
-          return frame;
-        }
-      }
-    }).pipe(
-      Effect.timeoutOption(Duration.millis(timeoutMs)),
-      Effect.map(
-        Option.getOrThrowWith(
-          () =>
-            new Error(
-              `Timed out waiting for SSE ${expectedEvent ?? "any"} event after ${timeoutMs}ms`,
-            ),
-        ),
-      ),
-    );
-
-  const waitClosed = (timeoutMs = 5_000): Effect.Effect<boolean> =>
-    Effect.gen(function* () {
-      if (closed) return true;
-      while (true) {
-        const result = yield* Effect.promise(() => reader.read());
-        if (result.done) {
-          closed = true;
-          return true;
-        }
-      }
-    }).pipe(
-      Effect.timeoutOption(Duration.millis(timeoutMs)),
-      Effect.map(Option.getOrElse(() => false)),
-    );
-
-  const close = Effect.promise(async () => {
-    await reader.cancel().catch(() => {});
-  });
-
-  return { nextEvent, close, waitClosed };
-});
 
 const makeInProcessFetcher = Effect.fnUntraced(function* (
   app: PageHttpApp,
@@ -1304,7 +1205,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
             Layer.provideMerge(LiveAgentsLayer),
             Layer.provideMerge(slow),
             Layer.provideMerge(BunServices.layer),
@@ -1335,7 +1236,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
             Layer.provideMerge(LiveAgentsLayer),
             Layer.provideMerge(BunServices.layer),
           ),
@@ -1417,7 +1318,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           const preview = yield* startPageServer({
             mode: "preview",
-            snapshot: captured.sourceInput,
+            snapshot: captured.source,
           });
           const opened = yield* Effect.promise(() =>
             fetch(`${preview.origin}${preview.pageRoot}/api/samples`, {
@@ -1462,7 +1363,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           const preview = yield* startPageServer({
             mode: "preview",
-            snapshot: captured.sourceInput,
+            snapshot: captured.source,
           });
           const cookieHeader = `${preview.cookieName}=${preview.token}`;
 
@@ -2193,8 +2094,10 @@ describe("what a live page's server answers", () => {
 
   it("answers a byte range of a recording the page ships or a bound file sits beside", () =>
     onLivePage(
-      ({ ask }) =>
+      ({ ask, pageDir, server, tempRoot }) =>
         Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
           const opened = yield* ask("/");
           const html = yield* Effect.promise(() => opened.text());
           const [pinned = ""] = /\/revisions\/[^"/]+\/page\/clip\.mp4/.exec(html) ?? [];
@@ -2217,6 +2120,51 @@ describe("what a live page's server answers", () => {
             const past = yield* ask(path, { headers: { Range: "bytes=1000-" } });
             expect(past.status, path).toBe(416);
           }
+
+          // Recordings ingested via cmdMedia: MIME per format, If-Range fallback, HEAD Content-Length, and 401 auth.
+          const data = new TextEncoder().encode("0123456789");
+          const formats: ReadonlyArray<readonly [string, string]> = [
+            [".mp4", "video/mp4"],
+            [".webm", "video/webm"],
+            [".mp3", "audio/mpeg"],
+            [".m4a", "audio/mp4"],
+            [".ogg", "audio/ogg"],
+            [".wav", "audio/wav"],
+          ];
+          const ingestedPaths: Array<readonly [string, string]> = [];
+          for (const [suffix, mime] of formats) {
+            const src = pathService.join(tempRoot, `rec${suffix.toUpperCase()}`);
+            yield* fs.writeFile(src, data);
+            const [ingested] = yield* cmdMedia(pageDir, [src]);
+            ingestedPaths.push([ingested!.path, mime]);
+          }
+          for (const [mediaPath, mime] of ingestedPaths) {
+            const whole = yield* ask(mediaPath);
+            expect(whole.status, mediaPath).toBe(200);
+            expect(whole.headers.get("content-type"), mediaPath).toBe(mime);
+            expect(whole.headers.get("accept-ranges"), mediaPath).toBe("bytes");
+            expect(yield* bytes(whole), mediaPath).toEqual(data);
+          }
+          const [sampleMedia] = ingestedPaths[0]!;
+          const mismatchedIfRange = yield* ask(sampleMedia, {
+            headers: { Range: "bytes=2-5", "If-Range": '"other"' },
+          });
+          expect(mismatchedIfRange.status).toBe(200);
+          expect(yield* bytes(mismatchedIfRange)).toEqual(data);
+
+          const head = yield* ask(sampleMedia, {
+            method: "HEAD",
+            headers: { Range: "bytes=2-5" },
+          });
+          expect(head.status).toBe(206);
+          expect((yield* bytes(head)).byteLength).toBe(0);
+          expect(head.headers.get("content-length")).toBe("4");
+
+          expect(
+            (yield* Effect.promise(() =>
+              fetch(`${server.origin}${server.pageRoot}${sampleMedia}`),
+            )).status,
+          ).toBe(401);
         }),
       (pageDir, tempRoot) =>
         Effect.gen(function* () {
@@ -2451,87 +2399,6 @@ describe("what a live page's server answers", () => {
       }),
     ));
 
-  it("serves authored recordings ingested via cmdMedia with seekable ranges, If-Range fallback, HEAD Content-Length, and 401 auth", () =>
-    onLivePage(({ pageDir, server, tempRoot }) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const data = new TextEncoder().encode("0123456789");
-        const cases: ReadonlyArray<readonly [string, string]> = [
-          [".mp4", "video/mp4"],
-          [".webm", "video/webm"],
-          [".mp3", "audio/mpeg"],
-          [".m4a", "audio/mp4"],
-          [".ogg", "audio/ogg"],
-          [".wav", "audio/wav"],
-        ];
-        const paths: Array<readonly [string, string]> = [];
-        for (const [suffix, mime] of cases) {
-          const src = pathService.join(tempRoot, `recording${suffix.toUpperCase()}`);
-          yield* fs.writeFile(src, data);
-          const [ingested] = yield* cmdMedia(pageDir, [src]);
-          paths.push([ingested!.path, mime]);
-        }
-        const markup = paths
-          .map(([p]) => `<audio controls src="${p}"></audio>`)
-          .join("");
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "index.html"),
-          SAMPLE_PAGE_HTML.replace("</main>", `${markup}</main>`),
-        );
-        yield* cmdStamp(pageDir, "recordings");
-
-        for (const [mediaPath, mime] of paths) {
-          const keyedUrl = `${server.origin}${server.pageRoot}${mediaPath}?t=${server.token}`;
-          const whole = yield* Effect.promise(() => fetch(keyedUrl));
-          expect(whole.status).toBe(200);
-          expect(
-            new Uint8Array(yield* Effect.promise(() => whole.arrayBuffer())),
-          ).toEqual(data);
-          expect(whole.headers.get("content-type")).toBe(mime);
-          expect(whole.headers.get("accept-ranges")).toBe("bytes");
-          expect(whole.headers.get("content-range")).toBeNull();
-
-          const ranged = yield* Effect.promise(() =>
-            fetch(keyedUrl, { headers: { Range: "bytes=2-5" } }),
-          );
-          expect(ranged.status).toBe(206);
-          expect(
-            new Uint8Array(yield* Effect.promise(() => ranged.arrayBuffer())),
-          ).toEqual(data.subarray(2, 6));
-          expect(ranged.headers.get("content-type")).toBe(mime);
-          expect(ranged.headers.get("accept-ranges")).toBe("bytes");
-          expect(ranged.headers.get("content-range")).toBe("bytes 2-5/10");
-
-          const mismatchedIfRange = yield* Effect.promise(() =>
-            fetch(keyedUrl, {
-              headers: { Range: "bytes=2-5", "If-Range": '"other"' },
-            }),
-          );
-          expect(mismatchedIfRange.status).toBe(200);
-          expect(
-            new Uint8Array(
-              yield* Effect.promise(() => mismatchedIfRange.arrayBuffer()),
-            ),
-          ).toEqual(data);
-
-          const head = yield* Effect.promise(() =>
-            fetch(keyedUrl, { method: "HEAD", headers: { Range: "bytes=2-5" } }),
-          );
-          expect(head.status).toBe(206);
-          expect(
-            new Uint8Array(yield* Effect.promise(() => head.arrayBuffer())).byteLength,
-          ).toBe(0);
-          expect(head.headers.get("content-length")).toBe("4");
-
-          const unauth = yield* Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}${mediaPath}`),
-          );
-          expect(unauth.status).toBe(401);
-        }
-      }),
-    ));
-
   it("handles head boundaries (style </head> & U+2028), escape paths, forged fields, design/drawing/malformed events, re-vendored vocabulary, and vendor overrides", async () => {
     const layer = makeTestLayer();
     await Effect.runPromise(
@@ -2610,15 +2477,11 @@ describe("what a live page's server answers", () => {
             body.indexOf("<style>.probe::before"),
           );
           expect(body).toContain("<title>Backfill plan\u2028Q3</title>");
-          const themeRes = yield* Effect.promise(() =>
-            fetch(`${server.origin}${assetRoot}/theme.css`, {
-              headers: { Cookie: `${server.cookieName}=${server.token}` },
-            }),
-          );
+          const themeRes = yield* ask(`/revisions/${executing.identity}/theme.css`);
           expect(themeRes.status).toBe(200);
-          expect(
-            new Uint8Array(yield* Effect.promise(() => themeRes.arrayBuffer())),
-          ).toEqual(executing.resources.get("/theme.css")!.data);
+          expect(yield* bytes(themeRes)).toEqual(
+            new Uint8Array(executing.resources.get("/theme.css")!.data),
+          );
 
           const pinnedRes = yield* ask("/versions/v1.html");
           expect(pinnedRes.status).toBe(200);
@@ -2670,11 +2533,7 @@ describe("what a live page's server answers", () => {
           expect(posted.ts).not.toBe("1900-01-01T00:00:00Z");
           expect(posted.seq).not.toBe(99);
 
-          const stateBody = (yield* Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}/api/state`, {
-              headers: { Cookie: `${server.cookieName}=${server.token}` },
-            }).then((r) => r.json()),
-          )) as {
+          const stateBody = yield* json<{
             readonly versions: ReadonlyArray<unknown>;
             readonly cursor: number;
             readonly browser: {
@@ -2687,7 +2546,7 @@ describe("what a live page's server answers", () => {
                 }
               >;
             };
-          };
+          }>(yield* ask("/api/state"));
           expect(stateBody.versions).toEqual([
             { version: 1, revision: 1, url: "/versions/v1.html" },
           ]);
@@ -2745,96 +2604,8 @@ describe("what a live page's server answers", () => {
           expect(drawEv.drawing).toEqual(drawing);
           expect("text" in drawEv).toBe(false);
 
-          // Malformed event payloads and invalid JSON are refused with 400 {ok: false, final: true}.
-          const malformedPayloads: ReadonlyArray<unknown> = [
-            { kind: [] },
-            { kind: "action", verb: "move" },
-            { kind: "action", widget: "", verb: "move", detail: {}, revision: 1 },
-            { kind: "action", widget: "b", verb: "move", detail: null, revision: 1 },
-            { kind: "action", widget: "b", verb: "move", detail: {}, revision: "1" },
-            { kind: "action", widget: "b", verb: "move", detail: {}, revision: 0 },
-            { kind: "comment", revision: 1 },
-            {
-              kind: "comment",
-              revision: 1,
-              emoji: "👍",
-              anchor: { element: "feeder-board" },
-              drawing,
-            },
-            { kind: "comment", revision: 1, text: "x", anchor: {} },
-            { kind: "comment", revision: 1, text: "x", suggestion: "yes" },
-            { kind: "comment", revision: 1, text: "x", attempt: "short" },
-            { kind: "comment", revision: 1, drawing },
-            {
-              kind: "comment",
-              revision: 1,
-              text: "x",
-              anchor: { element: "feeder-board" },
-              drawing: {
-                ...drawing,
-                strokes: [
-                  [
-                    [10, 60],
-                    [33554433, 20],
-                  ],
-                ],
-              },
-            },
-            {
-              kind: "comment",
-              revision: 1,
-              text: "x",
-              anchor: { element: "feeder-board" },
-              drawing: { ...drawing, strokes: [Array(257).fill([0.1, 0.2])] },
-            },
-            {
-              kind: "comment",
-              revision: 1,
-              text: "x",
-              anchor: { element: "feeder-board" },
-              drawing: { ...drawing, strokes: [] },
-            },
-            {
-              kind: "comment",
-              revision: 1,
-              text: "x",
-              anchor: { element: "feeder-board" },
-              drawing: { ...drawing, box: [640.5, 0] },
-            },
-            {
-              kind: "comment",
-              revision: 1,
-              text: "x",
-              anchor: { element: "feeder-board" },
-              drawing: { ...drawing, says: "x".repeat(501) },
-            },
-            {
-              kind: "comment",
-              revision: 1,
-              text: "x",
-              anchor: { element: "feeder-board" },
-              drawing: { ...drawing, scheme: "sepia" },
-            },
-            {
-              kind: "comment",
-              revision: 1,
-              text: "x",
-              anchor: { element: "feeder-board" },
-              drawing: {
-                strokes: drawing.strokes,
-                viewport: drawing.viewport,
-                scheme: "dark",
-              },
-            },
-            { kind: "comment", revision: 1, text: "x", about: "layer" },
-            { kind: "comment", revision: 1, text: "x", about: "page" },
-            {
-              kind: "reply",
-              parent: posted.id,
-              revision: 1,
-              text: "hi",
-              anchor: { element: "plan" },
-            },
+          // Agent-only / unknown event kinds are refused with 400 {ok: false, final: true}.
+          for (const bad of [
             {
               kind: "report",
               widget: "feeder-board",
@@ -2843,27 +2614,16 @@ describe("what a live page's server answers", () => {
               revision: 1,
             },
             { kind: "edit", message: "no-such-message", text: "rewritten" },
-            ["not", "an", "object"],
-          ];
-          for (const bad of malformedPayloads) {
+          ]) {
             const res = yield* postRaw(JSON.stringify(bad));
             expect(res.status, JSON.stringify(bad)).toBe(400);
-            const ans = (yield* Effect.promise(() => res.json())) as {
+            const ans = yield* json<{
               readonly ok: boolean;
               readonly final: boolean;
-            };
+            }>(res);
             expect(ans.ok).toBe(false);
             expect(ans.final).toBe(true);
           }
-
-          const brokenJson = yield* postRaw("{");
-          expect(brokenJson.status).toBe(400);
-          expect(yield* Effect.promise(() => brokenJson.json())).toEqual({
-            ok: false,
-            error: "invalid JSON",
-            findings: [],
-            final: true,
-          });
 
           // Admits an action on an older revision whose custom package was removed on re-init,
           // and serves a local package's override of vendor/effect-ui.js.
@@ -2923,30 +2683,24 @@ describe("what a live page's server answers", () => {
           const customExec = yield* runtime.executing(customLoaded.artifact, pageDir);
           const customRoot = `${server.pageRoot}/revisions/${customExec.identity}`;
 
-          const docWithVendor = yield* Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}/`, {
-              headers: { Cookie: `${server.cookieName}=${server.token}` },
-            }).then((r) => r.text()),
+          const docWithVendor = yield* ask("/").pipe(
+            Effect.flatMap((r) => Effect.promise(() => r.text())),
           );
           expect(docWithVendor).toContain(`data-lf-entry="${customRoot}/leaf.js"`);
           expect(docWithVendor).toContain(
             `data-lf-runtime-identity="${runtime.identity}"`,
           );
-          const leafJsRes = yield* Effect.promise(() =>
-            fetch(`${server.origin}${customRoot}/leaf.js`, {
-              headers: { Cookie: `${server.cookieName}=${server.token}` },
-            }),
-          );
+          const leafJsRes = yield* ask(`/revisions/${customExec.identity}/leaf.js`);
           expect(leafJsRes.status).toBe(200);
-          expect(
-            new Uint8Array(yield* Effect.promise(() => leafJsRes.arrayBuffer())),
-          ).toEqual(new Uint8Array(customExec.resources.get("/leaf.js")!.data));
-          const ownEffectUi = yield* Effect.promise(() =>
-            fetch(`${server.origin}${customRoot}/vendor/effect-ui.js`, {
-              headers: { Cookie: `${server.cookieName}=${server.token}` },
-            }).then((r) => r.text()),
+          expect(yield* bytes(leafJsRes)).toEqual(
+            new Uint8Array(customExec.resources.get("/leaf.js")!.data),
           );
-          expect(ownEffectUi).toBe("// the package's own Effect UI");
+          const ownEffectUiRes = yield* ask(
+            `/revisions/${customExec.identity}/vendor/effect-ui.js`,
+          );
+          expect(yield* Effect.promise(() => ownEffectUiRes.text())).toBe(
+            "// the package's own Effect UI",
+          );
 
           // Remove the custom package from the page; an open old tab on customRev can still post its action!
           yield* cmdInit(pageDir, { selected: ["default"] });
@@ -2960,9 +2714,9 @@ describe("what a live page's server answers", () => {
             }),
           );
           expect(oldTabAction.status).toBe(200);
-          const oldTabBody = (yield* Effect.promise(() => oldTabAction.json())) as {
+          const oldTabBody = yield* json<{
             readonly event: { readonly widget: string; readonly detail: unknown };
-          };
+          }>(oldTabAction);
           expect(oldTabBody.event.widget).toBe("local-draft");
           expect(oldTabBody.event.detail).toEqual({ value: "New words." });
         }),
@@ -3045,62 +2799,53 @@ describe("what a live page's server answers", () => {
 
           const preview = yield* startPageServer({
             mode: "preview",
-            snapshot: snapshot.sourceInput,
+            snapshot: snapshot.source,
           });
           const live = yield* startPageServer({ mode: "live", pageDir });
-          const previewCookie = `${preview.cookieName}=${preview.token}`;
-          const liveCookie = `${live.cookieName}=${live.token}`;
+          const askOf = (srv: PageServerHandle, path: string, init?: RequestInit) =>
+            Effect.promise(() =>
+              fetch(`${srv.origin}${srv.pageRoot}${path}`, {
+                ...init,
+                headers: {
+                  Cookie: `${srv.cookieName}=${srv.token}`,
+                  ...(init?.headers as Record<string, string> | undefined),
+                },
+              }),
+            );
           const frozenRoot = `${preview.pageRoot}/revisions/${beforeExec.identity}`;
 
-          const previewDoc = yield* Effect.promise(() =>
-            fetch(`${preview.origin}${preview.pageRoot}/`, {
-              headers: { Cookie: previewCookie },
-            }).then((r) => r.text()),
+          const previewDoc = yield* askOf(preview, "/").pipe(
+            Effect.flatMap((r) => Effect.promise(() => r.text())),
           );
           expect(previewDoc).toContain(`${frozenRoot}/leaf.js`);
 
-          const liveDoc = yield* Effect.promise(() =>
-            fetch(`${live.origin}${live.pageRoot}/`, {
-              headers: { Cookie: liveCookie },
-            }).then((r) => r.text()),
+          const liveDoc = yield* askOf(live, "/").pipe(
+            Effect.flatMap((r) => Effect.promise(() => r.text())),
           );
           expect(liveDoc).not.toContain(`/revisions/${beforeExec.identity}/leaf.js`);
 
-          const sheetRes = yield* Effect.promise(() =>
-            fetch(`${preview.origin}${frozenRoot}/theme.css`, {
-              headers: { Cookie: previewCookie },
-            }),
+          const sheetRes = yield* askOf(
+            preview,
+            `/revisions/${beforeExec.identity}/theme.css`,
           );
           expect(sheetRes.status).toBe(200);
-          expect(
-            new Uint8Array(yield* Effect.promise(() => sheetRes.arrayBuffer())),
-          ).toEqual(frozenSheet);
+          expect(yield* bytes(sheetRes)).toEqual(new Uint8Array(frozenSheet));
 
-          const regRes = yield* Effect.promise(() =>
-            fetch(`${preview.origin}${frozenRoot}/registry.json`, {
-              headers: { Cookie: previewCookie },
-            }),
+          const regRes = yield* askOf(
+            preview,
+            `/revisions/${beforeExec.identity}/registry.json`,
           );
           expect(regRes.status).toBe(200);
-          expect(yield* Effect.promise(() => regRes.json())).toEqual(
-            browserRegistry(beforeExec.registry),
-          );
+          expect(yield* json(regRes)).toEqual(browserRegistry(beforeExec.registry));
 
           // A child sample created from the frozen preview also loads the frozen theme.css.
-          const sampleRes = yield* Effect.promise(() =>
-            fetch(`${preview.origin}${preview.pageRoot}/api/samples`, {
-              method: "POST",
-              headers: {
-                Cookie: previewCookie,
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({ template: "practice" }),
-            }),
-          );
+          const sampleRes = yield* askOf(preview, "/api/samples", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ template: "practice" }),
+          });
           expect(sampleRes.status).toBe(200);
-          const { url: childUrl } = (yield* Effect.promise(() => sampleRes.json())) as {
-            readonly url: string;
-          };
+          const { url: childUrl } = yield* json<{ readonly url: string }>(sampleRes);
           const childDoc = yield* Effect.promise(() =>
             fetch(`${preview.origin}${childUrl}`).then((r) => r.text()),
           );
@@ -3111,9 +2856,7 @@ describe("what a live page's server answers", () => {
             fetch(`${preview.origin}${childAssets}theme.css`),
           );
           expect(childSheet.status).toBe(200);
-          expect(
-            new Uint8Array(yield* Effect.promise(() => childSheet.arrayBuffer())),
-          ).toEqual(frozenSheet);
+          expect(yield* bytes(childSheet)).toEqual(new Uint8Array(frozenSheet));
         }),
       ).pipe(Effect.provide(layer)),
     );

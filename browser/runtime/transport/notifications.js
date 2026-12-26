@@ -33,13 +33,13 @@
    for the rest of its moment what the screen beside it contradicts.
 
    What already shows a piece of news decides which surfaces say it in words:
-   - News the Leaf icon goes on showing is no notice: an agent's message is the Leaf icon's dot,
+   - News the icon goes on showing is no notice: an agent's message is the icon's dot,
      and something new in Questions, a failed answer included, is its count
      (host/semantic-news.js).
    - News a surface may already show names its fact (`about`), and each surface leaves out
      the facts it shows (panel/field.ts, `passingFacts`). The page field's
      words say where the user stands, so it leaves "Annotations hidden" to them, unless
-     the notice offers a press, which those words don't. The folded Leaf icon's peek covers
+     the notice offers a press, which those words don't. The folded icon's peek covers
      part of the page and shows no press of its own, so it leaves out what the user watched
      happen, as a thread closes where they resolved it.
    - Anything else is a notice on every surface: why a press did nothing ("No open
@@ -47,7 +47,7 @@
      gesture ⌘Z took back, and what changed while the user was away ("3 changes since
      v2").
    The live region hears all three, a notice as it takes the seat. The user asked for
-   this, so that the peek says nothing they can already tell from the Leaf icon. Only the panel knows which surface draws
+   this, so that the peek says nothing they can already tell from the icon. Only the panel knows which surface draws
    the seat, so a notice a surface leaves out still holds it for its moment, with news
    waiting behind it. News that offers no press holds it only until newer news comes.
 
@@ -59,12 +59,12 @@
    it. One that lost nothing, whose press can be made again, is a notice, as a refused
    copy is (transport/copy-control.js).
 
-   The moments the Leaf icon answers with a gesture (`Moment`) pass through here too
-   (`gesture`), each with its ordinal, so the Leaf icon plays once for each, a repeat
-   included (panel/leaf-gestures.js, `GESTURES`). A notice of the user's own command is
+   The moments the icon answers with a gesture (`Moment`) pass through here too
+   (`gesture`), each with its ordinal, so the icon plays once for each, a repeat
+   included (panel/icon-gestures.js, `GESTURES`). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. The user is still adding to these moments, so a change that adds a
-   moment they notice asks whether the Leaf icon should answer it. */
+   moment they notice asks whether the icon should answer it. */
 import {
   Atom,
   AtomRegistry,
@@ -177,7 +177,7 @@ const gestured = Atom.make             (INITIAL_GESTURE);
 const announced = Atom.make                     (null);
 export const answeringStepAtom                     = stepping;
 export const noticeReadingAtom                           = noticed;
-// The latest moment the Leaf icon answers, with its ordinal among them (`beat`), held in the
+// The latest moment the icon answers, with its ordinal among them (`beat`), held in the
 // document's shared `AtomRegistry`.
 export const gestureAtom                         = gestured;
 /** The latest words said for a listener, numbered among the announcements (`said`),
@@ -205,7 +205,7 @@ function premisesHold(
 // time. One answering the user's own gesture with a press, or one its caller holds
 // (`holds`), as an undo's is (records/undo.js), then stays until the user's next input: the
 // panel says the press at the field's end, so one leaving on its timer would take it
-// from under a hand on its way there. The folded Leaf icon's peek draws no press at its end, so it drops
+// from under a hand on its way there. The folded icon's peek draws no press at its end, so it drops
 // the notice on its time (`held`; panel/field.ts, `passingFacts`). The user's
 // inputs within its time leave it standing, so the Escape that takes the caret out of a
 // reply box, where the field shows no press, shows a discard's Undo rather than ending

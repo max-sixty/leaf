@@ -51,7 +51,6 @@ from leaf_support import (
     DEFAULT_PACKAGE,
     DRAFTS_FILE,
     EVENTS_FILE,
-    KERNEL_REGISTRY,
     LAYER_FILE,
     PREVIEW_FILE,
     READER_FILE,
@@ -330,14 +329,6 @@ def model_layer(*packages: str) -> dict:
     is asking for the same registry. Nothing may mutate what this returns.
     """
     return incoming_registry(layer_model.layer_inputs(packages, base=ROOT))
-
-
-def queue_board_registry(registry: dict) -> dict:
-    """A page-owned queue that asks the user to move its cards, a question over
-    a position verb whose units are the cards it holds."""
-    registry = deepcopy(registry)
-    registry["lf-board"]["awaits"] = {"value": "move"}
-    return registry
 
 
 class ModelPage:
@@ -655,16 +646,6 @@ def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
     return foreign
 
 
-def hooks_ran_another_leaf(session: str, root: Path, *, older: bool = True) -> None:
-    """Record that a hook of `session` ran a second copy of Leaf at `root`, which speaks
-    the page protocol before this one's, or this one's own where not `older`."""
-    registry = root / KERNEL_REGISTRY.relative_to(PLUGIN_ROOT)
-    registry.parent.mkdir(parents=True)
-    protocol = kernel_protocol() - older
-    write_json(registry, {"$events": {"protocol": protocol}})
-    sessions_model.record_hook_seen(session, root)
-
-
 def declare_on_page(page_dir: Path, mutate) -> None:
     """Apply `mutate` to the page's vocabulary as the page's own declarations.
 
@@ -674,8 +655,6 @@ def declare_on_page(page_dir: Path, mutate) -> None:
     fact by the members it changes, which merge over the layer's, a map member by
     merge-patch (`registry.layer.merge_layer_declarations`). `mutate` sees the
     declarations the page already makes."""
-    from copy import deepcopy
-
     from leaf.source.registry.layer import merge_layer_declarations
 
     path = page_dir / "page" / "registry.json"
@@ -804,12 +783,6 @@ def refused_on(answer) -> Finding:
 def check_findings(d) -> tuple[int, list[Finding]]:
     """`page check`, in-process: its exit status and what it found, as records."""
     report = json.loads(check(d).stdout)
-    return report["status"], [Finding.loads(found) for found in report["findings"]]
-
-
-def package_findings(package) -> tuple[int, list[Finding]]:
-    """`package check` via `bin/leaf`: its exit status and what it found, as records."""
-    report = json.loads(run_leaf("package", "check", package, check=False).stdout)
     return report["status"], [Finding.loads(found) for found in report["findings"]]
 
 
@@ -1129,8 +1102,7 @@ def served_thread(browser: dict) -> dict:
 def served_questions(browser: dict, *, page: bool = False) -> dict:
     """The questions the one view `browser` serves, by the selections
     `standing.collection` makes: the threads' questions, or with `page` the document's.
-    The tasks the user's updates open are `served_updates`, and the agent's own
-    `served_own_tasks`."""
+    The tasks the user's updates open are `served_updates`."""
     [view] = browser["views"].values()
     return collection(
         [item for item in view["questions"] if (item["thread"] is None) == page]
@@ -1142,13 +1114,6 @@ def served_updates(browser: dict) -> list[dict]:
     `browser` serves."""
     [view] = browser["views"].values()
     return [item for item in view["tasks"] if item["source"]["kind"] == "update"]
-
-
-def served_own_tasks(browser: dict) -> list[dict]:
-    """The agent's own tasks, open and ended, as the one view `browser` serves them
-    (`tasks`)."""
-    [view] = browser["views"].values()
-    return [item for item in view["tasks"] if item["source"]["kind"] == "task"]
 
 
 def open_own_tasks(state: dict) -> list[dict]:
@@ -1310,10 +1275,6 @@ def release_held(host):
     os.write(host.stdin.fileno(), b"\n")
 
 
-def live_versions(d):
-    return sorted(version_revisions(read_events(d)))
-
-
 def markup_findings(html, registry):
     parser = structure_model.SourceDocument(html)
     return instances_model.markup_findings(parser, registry)
@@ -1354,36 +1315,6 @@ def decide(page_dir, outcome, widget="sug-refill"):
     )
 
 
-def _decided(page_dir, words):
-    """v1 carrying a draft the user has since rewritten, and the log that
-    says so. Whatever v2 does about it, `page check` is what has to notice."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<h2>Plan</h2>",
-            f'<h2>Plan</h2><lf-draft id="d1"><pre>{words}</pre></lf-draft>',
-        )
-    )
-    stamp_version(page_dir)
-    append_command(
-        page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": latest_revision(page_dir),
-            "widget": "d1",
-            "verb": "edit",
-            "detail": {"value": "Cut the flag; backfill first."},
-            "answered": True,
-        },
-    )
-    return lambda words, attrs="": (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<h2>Plan</h2>",
-            f'<h2>Plan</h2><lf-draft id="d1"{attrs}><pre>{words}</pre></lf-draft>',
-        )
-    )
-
-
 def _tasks(status, extra=""):
     """A one-task tree whose task carries the given status and extra attributes."""
     return (
@@ -1418,8 +1349,6 @@ def _board(todo, done):
     )
 
 
-X = ("card-x", "", "Guard the delete")
-Y = ("card-y", "", "Wire the importer")
 OPTIONS = """<lf-group id="g1-decision" label="Which migration should lead?">
   <h3 id="g1-decision-h">Which migration should lead?</h3>
   <lf-options id="g1">
@@ -1711,15 +1640,6 @@ def styled(css, body='<svg width="10" height="10"></svg>'):
 TOKEN = "test-page-key"
 
 
-def break_state(monkeypatch):
-    """Have the server fail to read any page's state, as where a fold of its log raises."""
-
-    def unreadable(*_args, **_kwargs):
-        raise RuntimeError("the page's state can't be read")
-
-    monkeypatch.setattr(served_page, "read_served_page", unreadable)
-
-
 @pytest.fixture
 def server(page_dir):
     """A real HTTP server over the page directory, on an ephemeral port."""
@@ -1891,14 +1811,6 @@ def serve_held(directory, host: str | None = None) -> str:
     url = hosting_model.revive(directory, holder)
     assert url is not None
     return url
-
-
-def clock_moves_on() -> None:
-    """Wait for Leaf's clock to pass the moment it reads now, so that what is stamped
-    next is later."""
-    now = now_iso()
-    while now_iso() == now:
-        time.sleep(0.001)
 
 
 def harness_says(status, *, pid=None, ago=0):
@@ -2580,56 +2492,6 @@ print(json.dumps({"url": serve_page(Path(sys.argv[1]))}))
     return page
 
 
-@pytest.fixture
-def session_process(spawn):
-    """A process for a session to be, so a test can end that session on purpose
-    without ending its own.
-
-    It reads a pipe this worker holds, and so ends when the worker does however
-    the worker ends: the write end closing is EOF, and a killed run would
-    otherwise leave both this and the server watching it running. The test releases
-    it by closing the pipe. A process that waits for a file the test has yet to
-    write, or polls in a loop, outlives a worker that dies or burns CPU while it
-    waits. To check a new held process, make the test fail right after starting it,
-    then confirm with `pgrep -fl <tmp_path>` that nothing it started still runs."""
-    return lambda: spawn(
-        [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
-    )
-
-
-@pytest.fixture
-def managed_server(spawn):
-    """A server whose lifetime is a session the test can end on purpose. Claude
-    Code's door, because that harness states its session's pid outright and the
-    test wants a process of its own in that role; which harness claimed the page is
-    nothing to the watcher that reads the claim."""
-
-    def start(page_dir, session_id, session_pid):
-        record_claim(page_dir, id=session_id, pid=session_pid)
-        process = spawn(
-            [
-                *LEAF_COMMAND,
-                "server",
-                "run",
-                str(page_dir),
-            ],
-            env=os.environ
-            | {
-                "CLAUDE_CODE_SESSION_ID": session_id,
-                "CLAUDE_PID": str(session_pid),
-            },
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        started = json.loads(process.stdout.readline())
-        assert started["url"].startswith("http://127.0.0.1:")
-        assert started["lifetime"] == "session"
-        return process
-
-    return start
-
-
 def server_processes(page_dir) -> list[psutil.Process]:
     """The processes `hosting` started to serve the page, whether or not they serve yet.
     None is a child of the process that started it (`detached.start_detached`)."""
@@ -2770,15 +2632,6 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
             (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
         )
     return declaration
-
-
-def with_modules(registry: dict, *tags: str) -> dict:
-    """`registry` holding a module for each of `tags`, as composing a layer that holds
-    their `widgets/<tag>.js` writes it (`registry.contract.MODULES`)."""
-    registry.setdefault("$modules", {}).update(
-        {tag: f"widgets/{tag}.js" for tag in tags}
-    )
-    return registry
 
 
 def element_declaration(tag: str, *, upgrade: bool = False) -> dict:
@@ -3411,17 +3264,6 @@ def _interaction_prompt_evidence(page, value):
         return item
 
     return stable(value)
-
-
-def _watched(page_dir):
-    """A claimed page this session watches, so only its debts reach the hooks."""
-    session = service_model.page_claim(page_dir)
-    assert session is not None
-    lease_path = leases_model.waiter_lease_path(page_dir, session["id"])
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease
-    return lease
 
 
 @functools.cache

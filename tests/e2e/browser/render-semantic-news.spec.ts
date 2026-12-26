@@ -1,5 +1,5 @@
 /** Meaningful news from successfully presented server readings, heard in the live
- *  region and shown by the Leaf icon. */
+ *  region and shown by the icon. */
 import { panelField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
@@ -18,7 +18,7 @@ test("a reply asking the user is heard whole and counted on the leaf", async ({
     text: "What should change?",
   });
   await openPage(page, served.url);
-  const toggle = page.locator(".lf-fp-leaf");
+  const toggle = page.locator(".lf-fp-icon");
   await toggle.focus();
   await expect(toggle).toBeFocused();
   await expect(panelField(page)).not.toHaveAttribute("data-lf-says", "notice");
@@ -53,7 +53,7 @@ test("a new agent comment is announced without moving focus", async ({
 }) => {
   const served = await serve(PANEL_PAGE);
   await openPage(page, served.url);
-  const toggle = page.locator(".lf-fp-leaf");
+  const toggle = page.locator(".lf-fp-icon");
   await toggle.focus();
   await expect(toggle).toBeFocused();
   await expect(panelField(page)).not.toHaveAttribute("data-lf-says", "notice");
@@ -92,7 +92,7 @@ test("a failed answer is heard and counted on the leaf", async ({ page, serve })
   await served.failAnswer(root.id);
   await told(page);
   await expect(page.locator(".lf-live")).toHaveText("Not answered");
-  await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("1");
+  await expect(page.locator(".lf-fp-icon .lf-fp-badge")).toHaveText("1");
   await expect(panelField(page)).not.toHaveAttribute("data-lf-says", "notice");
 });
 

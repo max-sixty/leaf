@@ -739,7 +739,7 @@ test("focus ring tracks current location across questions, options, suggestion t
   await expect(page.locator("[data-lf-question]")).toHaveCount(0);
   await expect(page.locator("#lq-token .lf-pick")).toBeFocused();
 
-  const toggle = page.locator(".lf-fp-leaf");
+  const toggle = page.locator(".lf-fp-icon");
   await tabOnto(toggle);
   expect(await readRing(toggle)).toEqual(rowRing);
 });

@@ -1508,6 +1508,16 @@ export async function serverVendorOutputs(
                   'registry = new Registry(require(import_path19.default.join(packageRoot, "browsers.json")));',
                   `registry = new Registry(${JSON.stringify(pwBrowsers)});`,
                 ],
+                // On macOS, Chrome clones its app at each launch, to stay validly signed if
+                // an update lands while it runs, and deletes the clone only when it closes
+                // itself. Leaf kills its browsers (`endBrowser`) within seconds, so each
+                // clone would stay until the Mac restarts, and macOS shows the user
+                // "Verifying “Google Chrome.app.bundle”…" for them. Playwright's own list
+                // takes the feature because Chrome obeys only the last `--disable-features`.
+                [
+                  '"msEdgeUpdateLaunchServicesPreferredVersion"\n    ]',
+                  '"msEdgeUpdateLaunchServicesPreferredVersion",\n      "MacAppCodeSignClone"\n    ]',
+                ],
               ],
             },
           ]),

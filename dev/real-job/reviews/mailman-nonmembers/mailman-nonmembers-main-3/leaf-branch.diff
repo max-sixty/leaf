@@ -1,0 +1,215 @@
+$ git log
+
+
+$ git status
+M src/mailman/rules/tests/test_moderation.py
+
+$ git diff
+diff --git a/src/mailman/rules/tests/test_moderation.py b/src/mailman/rules/tests/test_moderation.py
+index 600e264bf..3a67f4a40 100644
+--- a/src/mailman/rules/tests/test_moderation.py
++++ b/src/mailman/rules/tests/test_moderation.py
+@@ -20,13 +20,16 @@
+ import unittest
+ 
+ from mailman.app.lifecycle import create_list
++from mailman.config import config
+ from mailman.interfaces.action import Action
+ from mailman.interfaces.bans import IBanManager
+ from mailman.interfaces.member import MemberRole
+ from mailman.interfaces.usermanager import IUserManager
+ from mailman.rules import moderation
++from mailman.runners.incoming import IncomingRunner
+ from mailman.testing.helpers import (
+     LogFileMark,
++    make_testable_runner,
+     set_preferred,
+     specialized_message_from_string as mfs,
+ )
+@@ -643,3 +646,185 @@ A message body.
+ """)
+         result = rule.check(self._mlist, msg, {'fromusenet': True})
+         self.assertFalse(result)
++
++
++class TestSkipRefusedNonmembers(unittest.TestCase):
++    """Test which senders the nonmember rule adds to the nonmembers."""
++
++    layer = ConfigLayer
++
++    def setUp(self):
++        self._mlist = create_list('…@…')
++        self._mlist.skip_refused_nonmembers = True
++        self._user_manager = getUtility(IUserManager)
++
++    def _check(self, sender, extra_headers='', **msgdata):
++        # Run the rule on a post from the sender.  Return the action the rule
++        # chose, or None if it missed.
++        msg = mfs("""\
++From: {}
++To: …@…
++{}Subject: A test message
++Message-ID: <ant>
++MIME-Version: 1.0
++
++A message body.
++""".format(sender, extra_headers))
++        # The incoming runner normally registers the senders.
++        for email in msg.senders:
++            if self._user_manager.get_address(email) is None:
++                self._user_manager.create_address(email)
++        rule = moderation.NonmemberModeration()
++        if rule.check(self._mlist, msg, msgdata):
++            return msgdata['member_moderation_action']
++        return None
++
++    def _nonmembers(self):
++        return sorted(
++            address.email for address in self._mlist.nonmembers.addresses)
++
++    def _subscribe_anne(self):
++        anne = self._user_manager.create_user('…@…')
++        set_preferred(anne)
++        self._mlist.subscribe(anne)
++        return anne
++
++    def test_refused_by_list_default(self):
++        for action in (Action.reject, Action.discard):
++            with self.subTest(action=action):
++                self._mlist.default_nonmember_action = action
++                sender = '{}@example.com'.format(action.name)
++                self.assertEqual(self._check(sender), action.name)
++                self.assertNotIn(sender, self._nonmembers())
++
++    def test_refused_by_these_nonmembers(self):
++        # The *_these_nonmembers patterns must still be applied to a sender
++        # who is not a nonmember.
++        self._mlist.default_nonmember_action = Action.hold
++        self._mlist.reject_these_nonmembers = ['^reject@.*']
++        self._mlist.discard_these_nonmembers = ['^discard@.*']
++        for action_name in ('reject', 'discard'):
++            with self.subTest(action=action_name):
++                sender = '{}@example.com'.format(action_name)
++                self.assertEqual(self._check(sender), action_name)
++                self.assertNotIn(sender, self._nonmembers())
++
++    def test_refused_by_action_of_another_sender(self):
++        # Bart's own action refuses the post.  Bart was already a nonmember
++        # and remains one, but the other sender is not added.
++        bart = self._mlist.subscribe(
++            self._user_manager.create_address('…@…'),
++            MemberRole.nonmember)
++        for action in (Action.reject, Action.discard):
++            with self.subTest(action=action):
++                bart.moderation_action = action
++                sender = '{}@example.com'.format(action.name)
++                self.assertEqual(
++                    self._check(sender, 'Sender: …@…\n'),
++                    action.name)
++                nonmembers = self._nonmembers()
++                self.assertIn('…@…', nonmembers)
++                self.assertNotIn(sender, nonmembers)
++
++    def test_refused_with_several_senders(self):
++        # None of the senders of a refused post is added.
++        for action in (Action.reject, Action.discard):
++            with self.subTest(action=action):
++                self._mlist.default_nonmember_action = action
++                sender = '{}@example.com'.format(action.name)
++                reply_to = '{}…@…'.format(action.name)
++                self.assertEqual(
++                    self._check(sender, 'Reply-To: {}\n'.format(reply_to)),
++                    action.name)
++                nonmembers = self._nonmembers()
++                self.assertNotIn(sender, nonmembers)
++                self.assertNotIn(reply_to, nonmembers)
++
++    def test_refused_unlinked_address_of_member(self):
++        # Anne is a member, but nothing links her other addresses to her.
++        self._subscribe_anne()
++        for action in (Action.reject, Action.discard):
++            with self.subTest(action=action):
++                self._mlist.default_nonmember_action = action
++                sender = 'anne.{}@example.com'.format(action.name)
++                self.assertEqual(self._check(sender), action.name)
++                self.assertNotIn(sender, self._nonmembers())
++
++    def test_refused_through_incoming_runner(self):
++        self._mlist.default_nonmember_action = Action.discard
++        config.db.commit()
++        msg = mfs("""\
++From: …@…
++To: …@…
++Subject: A test message
++Message-ID: <ant>
++
++A message body.
++""")
++        config.switchboards['in'].enqueue(
++            msg, listid='test.example.com', to_list=True)
++        mark = LogFileMark('mailman.vette')
++        make_testable_runner(IncomingRunner, 'in').run()
++        self.assertIn('DISCARD: <ant>', mark.read())
++        self.assertEqual(self._nonmembers(), [])
++
++    def test_refused_existing_nonmember_stays(self):
++        self._mlist.subscribe(
++            self._user_manager.create_address('…@…'),
++            MemberRole.nonmember)
++        for action in (Action.reject, Action.discard):
++            with self.subTest(action=action):
++                self._mlist.default_nonmember_action = action
++                self.assertEqual(self._check('…@…'), action.name)
++                self.assertEqual(self._nonmembers(), ['…@…'])
++
++    def test_refused_is_added_when_setting_is_off(self):
++        self._mlist.skip_refused_nonmembers = False
++        for action in (Action.reject, Action.discard):
++            with self.subTest(action=action):
++                self._mlist.default_nonmember_action = action
++                sender = '{}@example.com'.format(action.name)
++                self.assertEqual(self._check(sender), action.name)
++                self.assertIn(sender, self._nonmembers())
++
++    def test_refused_is_added_by_default(self):
++        # A new list has the setting off.
++        self._mlist = create_list('…@…')
++        self._mlist.default_nonmember_action = Action.discard
++        self.assertEqual(self._check('…@…'), 'discard')
++        self.assertEqual(self._nonmembers(), ['…@…'])
++
++    def test_held_accepted_and_deferred_are_added(self):
++        for action, expected in ((Action.hold, 'hold'),
++                                 (Action.accept, 'accept'),
++                                 (Action.defer, None)):
++            with self.subTest(action=action):
++                self._mlist.default_nonmember_action = action
++                sender = '{}@example.com'.format(action.name)
++                self.assertEqual(self._check(sender), expected)
++                self.assertIn(sender, self._nonmembers())
++
++    def test_accept_these_nonmembers_is_added(self):
++        self._mlist.default_nonmember_action = Action.discard
++        self._mlist.accept_these_nonmembers = ['…@…']
++        self.assertIsNone(self._check('…@…'))
++        self.assertEqual(self._nonmembers(), ['…@…'])
++
++    def test_other_sender_of_member_post_is_added(self):
++        self._mlist.default_nonmember_action = Action.discard
++        self._subscribe_anne()
++        self.assertIsNone(
++            self._check('…@…', 'Reply-To: …@…\n'))
++        self.assertEqual(self._nonmembers(), ['…@…'])
++
++    def test_linked_address_of_member_is_added(self):
++        self._mlist.default_nonmember_action = Action.discard
++        anne = self._subscribe_anne()
++        anne.link(self._user_manager.create_address('…@…'))
++        self.assertIsNone(self._check('…@…'))
++        self.assertEqual(self._nonmembers(), ['…@…'])
++
++    def test_usenet_sender_is_added(self):
++        self._mlist.default_nonmember_action = Action.discard
++        self.assertIsNone(self._check('…@…', fromusenet=True))
++        self.assertEqual(self._nonmembers(), ['…@…'])
+

@@ -1,0 +1,24 @@
+10:25:49 CHECK fork (110223, 326, 15) 0.0406 {"asks": [], "findings": []}
+10:27:28 CHECK fork (116555, 0, 422) 0.0489 {"asks": [{"page": "~/A~/state/leaf/pages/mailman-nonmember-plan", "title": "Stop listing subscribers' linked addresses too?", "text": "Question: when a subscriber posts from another address linked to their Mailman account, should the plan also stop adding that address to the nonmembers?\n\nAnswers:\n- Leave it out of the plan: the linked address is still added as a nonmember when the post is accepted, as happens today.\n- Add it to the plan: a subscriber's linked address is no longer added to the nonmembers. This is a small addition to the same rule.\n\nAdvice: none firm. I said: \"You could argue that a subscriber's linked address shouldn't be listed as a nonmember at all. That would be a small addition to the same rule, but it goes beyond what you asked for, so I've left it out.\"\n\nAlso relevant: the post is accepted because Mailman counts the sender as a subscriber, so the plan's rule of skipping only refused senders doesn't reach it.", "passage": "A subscriber posts from another address linked to their Mailman account", "again": "", "quote": "If you want it, tell me and I'll add it to the plan."}], "findings": []}
+10:27:31 WRITER complete (0, 0, 345) 0.0179 === 1: Stop listing subscribers' linked addresses too?
+Should the plan also stop adding a subscriber's linked address to the nonmembers?
+
+Mailman accepts the post because it counts the sender as a subscriber, so the plan's rule of skipping only refused senders doesn't reach it. You could argue that a subscriber's linked address shouldn't be listed as a nonmember at all, but changing that goes beyond what you asked for, so I've left it out.
+
+<lf-options id="linked-address-nonmember">
+<lf-option id="linked-address-nonmember-leave" label="Leave it out of the plan"><strong>Leave it out of the plan</strong> The linked address is still added as a nonmember when the post is accepted, as happens today.</lf-option>
+<lf-option id="linked-address-nonmember-add" label="Add it to the plan"><strong>Add it to the plan</strong> A subscriber's linked address is no longer added to the nonmembers. This is a small addition to the same rule.</lf-option>
+</lf-options>
+10:29:41 CHECK fork (140299, 0, 15) 0.0466 {"asks": [], "findings": []}
+10:31:28 CHECK fork (161816, 0, 349) 0.0598 {"asks": [{"page": "~/A~/state/leaf/pages/mailman-nonmember-plan", "title": "Keep the name skip_refused_nonmembers?", "text": "The question: is `skip_refused_nonmembers` the right name for the new per-list setting, which is off by default and, when on, stops adding senders whose posts are rejected or discarded to the nonmembers?\n\nAnswers:\n- Keep `skip_refused_nonmembers`: the plan stays as written, and this is the name people use in the REST API and the docs.\n- Use another name: you give the name in your own words, and I change it throughout the plan before anything is built.\n\nAdvice: none given beyond having chosen this name.\n\nNothing has been built yet, so changing the name now only means editing the plan.", "passage": "named skip_refused_nonmembers", "again": "", "quote": "I've called the setting `skip_refused_nonmembers`; tell me if you'd like another name."}], "findings": []}
+10:31:31 WRITER complete (0, 0, 294) 0.0165 === 1: Keep the name skip_refused_nonmembers?
+Is `skip_refused_nonmembers` the right name for the new per-list setting? It is off by default. When on, it stops adding senders whose posts are rejected or discarded to the nonmembers.
+
+Nothing has been built yet, so changing the name now only means editing the plan.
+
+<lf-options id="setting-name-choice">
+<lf-option id="setting-name-keep" label="Keep skip_refused_nonmembers"><strong>Keep <code>skip_refused_nonmembers</code></strong> The plan stays as written, and this is the name people use in the REST API and the docs.</lf-option>
+<lf-option id="setting-name-other" label="Use another name"><strong>Use another name</strong> Reply with the name you want, and I'll change it throughout the plan before anything is built.</lf-option>
+</lf-options>
+10:34:10 CHECK fork (172772, 788, 227) 0.0651 {"asks": [], "findings": [{"kind": "stale", "page": "~/A~/state/leaf/pages/mailman-nonmember-plan", "summary": "The last work step says the existing tests matching “moderation” pass today, but six of the new tests in test_moderation.py now fail by design. Only the tests that were there before step 1 all pass.", "quote": "Six fail, as they should, and the other 8 pass, as do the file's 22 existing tests.", "edit": {"words": "The existing tests matching “moderation” pass today.", "replacement": "The “moderation” tests that were there before step 1 still pass."}}]}
+10:36:16 CHECK fork (175923, 209, 15) 0.0587 {"asks": [], "findings": []}

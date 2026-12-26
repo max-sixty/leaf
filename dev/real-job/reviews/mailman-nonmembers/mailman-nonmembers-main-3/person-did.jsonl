@@ -1,0 +1,51 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798280605.2299867, "code": 0, "read_for": 0, "seconds": 2.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280607.7648542, "code": 0, "read_for": 0, "seconds": 34.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280644.1738813, "code": 0, "read_for": 0, "seconds": 24.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280669.787423, "code": 0, "read_for": 0, "seconds": 81.7}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:42457/…/?t=…"], "at": 1798280753.5378764, "code": 0, "read_for": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/1.png"], "at": 1798280756.7949648, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280757.2417026, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "chat", "args": ["Read the plan, thanks. One thing I can't find in it: someone is subscribed with one address but posts from another of their addresses, one that isn't subscribed itself. Does that address they wrote from get added to the nonmembers today? And will it after this plan?"], "at": 1798280761.625478, "code": 0, "read_for": 60.6, "seconds": 63.3}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280824.9461105, "code": 0, "read_for": 0, "seconds": 13.2}
+{"label": "A", "tool": "browser", "args": ["mousemove", "640", "500"], "at": 1798280840.7875166, "code": 0, "read_for": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798280842.4756753, "code": 0, "read_for": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/2.png"], "at": 1798280844.3245282, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "wait", "args": ["60"], "at": 1798280840.7897933, "code": 0, "read_for": 0, "seconds": 6.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280851.5764523, "code": 0, "read_for": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280853.4000509, "code": 0, "read_for": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["click", "e24"], "at": 1798280854.7193534, "code": 0, "read_for": 64.1, "seconds": 67.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/3.png"], "at": 1798280922.0680275, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280922.5000725, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "chat", "args": ["I picked 'automatic refusals only' on the page. Don't start building yet, just put my answers in the plan:\n- this is how every list should behave, no new setting for it\n- people already among the nonmembers stay there, nobody cleans them out\n- a post held for a moderator still adds its sender, as now\n- your linked-address question: leave that as it is today, not part of this"], "at": 1798280927.23793, "code": 0, "read_for": 16.5, "seconds": 19.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280946.6488452, "code": 0, "read_for": 0, "seconds": 7.2}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280955.8356612, "code": 0, "read_for": 0, "seconds": 8.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280965.8728752, "code": 0, "read_for": 0, "seconds": 17.6}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:42457/…/?t=…#agreed"], "at": 1798280986.286053, "code": 0, "read_for": 0, "seconds": 2.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/4.png"], "at": 1798280988.7839746, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280989.1878343, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "chat", "args": ["Changed my mind on one thing: make this a setting for each list after all, off unless the list's owner turns it on. A colleague has a script that reads the nonmembers of the lists that reject, and it would break if every list changed. The rest of my answers stand. Update the plan, still no building."], "at": 1798280993.1047423, "code": 0, "read_for": 27.5, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281023.1803668, "code": 0, "read_for": 0, "seconds": 16.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281042.1691391, "code": 0, "read_for": 0, "seconds": 45.7}
+{"label": "A", "tool": "browser", "args": ["reload"], "at": 1798281089.9330494, "code": 0, "read_for": 0, "seconds": 2.7}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798281092.671667, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--full-page", "--filename=pictures/5.png"], "at": 1798281094.2904747, "code": 0, "read_for": 0, "seconds": 0.6}
+{"label": "A", "tool": "chat", "args": ["Plan says what I want now, and the name skip_refused_nonmembers is fine. Build only the first step: the failing tests in rules/tests/test_moderation.py. Not the setting or the rule change yet. Stop after that and tell me what you wrote, which tests fail and why."], "at": 1798281098.2298, "code": 0, "read_for": 84.5, "seconds": 87.3}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281185.5323923, "code": 0, "read_for": 0, "seconds": 37.2}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281224.4467208, "code": 0, "read_for": 0, "seconds": 18.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281244.583454, "code": 0, "read_for": 0, "seconds": 6.4}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:42457/…/?t=…#continue-q"], "at": 1798281255.1620388, "code": 0, "read_for": 0, "seconds": 2.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/6.png"], "at": 1798281257.7330618, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798281258.1664402, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--full-page", "--filename=pictures/7.png"], "at": 1798281259.4119859, "code": 0, "read_for": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["click", "f3e142"], "at": 1798281263.7443893, "code": 0, "read_for": 78.8, "seconds": 81.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798281345.2324343, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/8.png"], "at": 1798281346.440968, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["click", "f3e184"], "at": 1798281346.8483493, "code": 0, "read_for": 18.4, "seconds": 21.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/9.png"], "at": 1798281367.898667, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281368.3138833, "code": 0, "read_for": 0, "seconds": 10.0}
+{"label": "A", "tool": "away", "args": [], "at": 1798281382.2355416, "code": 0, "read_for": 0, "seconds": 240.2}
+{"label": "A", "tool": "chat", "args": [], "at": 1798281622.4495769, "code": 0, "read_for": 0, "seconds": 0.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/10.png"], "at": 1798281622.477618, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798281622.8837426, "code": 0, "read_for": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["reload"], "at": 1798281624.4510834, "code": 0, "read_for": 0, "seconds": 2.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--full-page", "--filename=pictures/11.png"], "at": 1798281626.8529086, "code": 0, "read_for": 0, "seconds": 0.6}

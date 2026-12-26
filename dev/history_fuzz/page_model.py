@@ -318,7 +318,15 @@ class Standing:
         for i in restated:
             self.floors[i] = n
         for key, held in self.at.items():
-            self.at[key] = [a for a in (self.read(a) for a in held) if a]
+            stands = []
+            for was in held:
+                now = self.read(was)
+                if key[2] == "choose" and was["value"] and not (now["value"] or now["words"]):
+                    # The picks it replaced go with it, so none comes back (#11775).
+                    stands = [now]
+                elif now:
+                    stands.append(now)
+            self.at[key] = stands
         asking = dict(source.options)
         if source.suggestion:
             asking[source.suggestion["id"]] = []

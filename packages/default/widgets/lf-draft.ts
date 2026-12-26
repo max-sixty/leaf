@@ -17,11 +17,12 @@
  * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
  * so a stray back swipe sends a turn as a stray tap does (Max's decision). The tick over
- * an iPhone's keyboard is a press away too. All save only
- * words the user typed on this visit (`wrote`). Words kept from an earlier one, over
- * which the agent may have written since, stay in the open editor at a press away, for
- * Save to send. Words an undo took back wait for Resume writing, and Edit opens on what
- * the draft shows. Saving changed
+ * an iPhone's keyboard is a press away too. Both save words the user typed on this visit
+ * (`wrote`). A press away also saves words kept from an earlier one while the open editor
+ * is in the window and the agent hasn't changed the draft since they were typed. Otherwise
+ * they stay in the open editor, for Save to send, as the words of a refused save do, so
+ * that a press on the refusal doesn't send them again. Words an undo took back wait for
+ * Resume writing, and Edit opens on what the draft shows. Saving changed
  * words shows a brief green Save symbol (`SAVED_MS`) in the corner — alone when the toolbar
  * is hidden, and inside `.lf-draft-tools` beside Edit and Copy while the toolbar shows
  * (Max's decision). Discard has no key, and ⌘Z takes a discard back (records/undo.js). An
@@ -850,17 +851,26 @@ const SaveEdit = Command.make(
     }),
 );
 
+const inWindow = (node: Element) => {
+  const { top, right, bottom, left } = node.getBoundingClientRect();
+  const across = right > 0 && left < innerWidth;
+  return node.checkVisibility() && across && bottom > 0 && top < innerHeight;
+};
+
 // Closes the editor the user typed nothing in, keeping any unsent words it opened on for
-// Edit. A press away (`away`) leaves it open on such words.
+// Edit. A press away (`away`) saves such words or leaves it open on them (the header).
 const LeaveEdit = Command.make(
   "LeaveDraftEdit",
   { args: { id: Schema.String, saved: Schema.String, away: Schema.Boolean } },
   ({ id, saved, away }) =>
     Effect.gen(function* () {
       const kept = keptEdit(id, saved);
-      if (away && kept !== null) return Component.noop;
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
+      if (away && kept !== null)
+        return host && inWindow(host) && unsentEdit(id)?.over === saved
+          ? DraftMessage.PressedTool({ tool: "save" })
+          : Component.noop;
       const focused = Boolean(host?.contains(document.activeElement));
       return DraftMessage.ClosedEditor({ focused, fold: null });
     }),
@@ -1219,7 +1229,7 @@ export const Draft = Html.component({
       $.model.editing && text !== $.model.text ? $.evolve({ text, held: text }) : $,
     PressedFrame: ($) => ($.model.editing ? $.run(FocusEditor.make()) : $),
     PressedAway: ($) => {
-      if (!$.model.editing) return $;
+      if (!$.model.editing || $.model.failed) return $;
       const { saved } = readingOf($.props.state);
       const id = $.props.id ?? "";
       return $.run(

@@ -1,31 +1,31 @@
 name: phone
 
-# A simulated iPhone on a Mac, for one agent to look at and touch over SSH (`uv run
-# leaf-dev phone`). This repository's runs and logs are public, so the run is given a
-# public key and lets in only its holder, carries no secret and no permission on the
-# repository, and ends five minutes after the last connection closes or after an hour.
+# A simulated phone, for one agent to look at and touch over SSH (`uv run leaf-dev
+# phone`): an iPhone on a Mac, or an Android phone on a Linux machine. This repository's
+# runs and logs are public, so the run is given a public key and lets in only its holder,
+# carries no secret and no permission on the repository, and ends five minutes after the
+# last connection closes or after an hour.
 on:
   workflow_dispatch:
     inputs:
       key:
         description: The SSH public key to let in
         required: true
+      phone:
+        description: The phone to start, `iphone` or `android`
+        default: iphone
       ios:
-        description: The iPhone's iOS, as in "27.2"
-        default: "27.3"
+        description: The iPhone's iOS, as in "27.2". Left out, the newest there is.
+        default: ""
 
 permissions: {}
 
 jobs:
-  iphone:
-    runs-on: xcode-27
+  phone:
+    runs-on: ${{ inputs.phone == 'android' && 'ubuntu-24.04' || 'xcode-27' }}
     timeout-minutes: 120
     env:
       UV_PYTHON: "3.14"
-      AGENT_DEVICE_PLATFORM: ios
-      AGENT_DEVICE_DAEMON_STARTUP_TIMEOUT_MS: "900000"
-      AGENT_DEVICE_DAEMON_IDLE_TIMEOUT_MS: "0"
-      AGENT_DEVICE_IOS_RUNNER_IDLE_STOP_MS: "0"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,44 +39,27 @@ jobs:
           bun-version: "1.4.5"
           no-cache: true
 
-      - name: Install Leaf, the phone's driver and the tunnel
+      - name: Install Leaf and the tunnel
         run: |
           ln -s "$PWD" ~/leaf
           uv sync --frozen
           pnpm install --frozen-lockfile
-          npm install --global agent-device@0.22.5
           mkdir -p ~/door/public
-          curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-darwin-arm64.tgz | tar xz -C ~/door
+          cd ~/door
+          tunnel=https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared
+          if [ "$RUNNER_OS" = Linux ]; then
+            curl -fsSL -o cloudflared "$tunnel-linux-amd64"
+            chmod +x cloudflared
+          else
+            curl -fsSL "$tunnel-darwin-arm64.tgz" | tar xz
+          fi
 
-      # The runner has Xcode 27.3 without the iOS that goes with it.
-      - name: Download iOS 27.3
-        if: inputs.ios == '27.3'
-        run: |
-          sudo xcode-select --switch /Applications/Xcode_27.3.app
-          xcodebuild -downloadPlatform iOS
-
-      - name: Start the iPhone
-        env:
-          IOS: ${{ inputs.ios }}
-        run: |
-          phone=$(xcrun simctl create iPhone "iPhone 17" \
-            "com.apple.CoreSimulator.SimRuntime.iOS-${IOS/./-}")
-          # The first start of an iPhone, and then of its Safari, keeps some hundred
-          # processes busy. Meanwhile the driver gives up on a command after 15 seconds, the
-          # tunnel drops and a tap takes half a minute.
-          settled() {
-            until ((SECONDS > 1800)) || sysctl vm.loadavg | tee /dev/stderr | awk '{exit ($3 > 30)}'; do
-              sleep 10
-            done
-          }
-          # Any command starts the driver's daemon, which gives up where it can't come up
-          # within a minute, as on a Mac busy starting an iPhone, and then refuses each retry.
-          agent-device devices
-          xcrun simctl bootstatus "$phone" -b
-          settled
-          agent-device prepare ios-runner --udid "$phone" --timeout 900000
-          xcrun simctl openurl "$phone" https://leaf.page/
-          settled
+      - if: inputs.phone != 'android'
+        uses: ./.github/actions/iphone
+        with:
+          ios: ${{ inputs.ios }}
+      - if: inputs.phone == 'android'
+        uses: ./.github/actions/android-phone
 
       - name: Open the door
         env:
@@ -91,6 +74,7 @@ jobs:
           HostKey $PWD/host
           AuthorizedKeysFile $PWD/keys
           AuthenticationMethods publickey
+          StrictModes no
           ClientAliveInterval 15
           PidFile $PWD/pid
           Subsystem sftp internal-sftp

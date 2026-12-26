@@ -66,7 +66,7 @@ import {
 export const MAX_WAKE_ATTEMPTS = 6;
 
 // ============================================================================
-// Pure Nudge Backoff State Machine (`wake.py`)
+// Pure Nudge Backoff State Machine
 // ============================================================================
 
 const backoffFor = (
@@ -169,7 +169,7 @@ const itemIdsFor = (item: ServedAnswer | OwnTaskRecord): ReadonlySet<string> => 
   return new Set([item.id]);
 };
 
-/** Format what a wake says of what the session's turn left owed (`wake.left_line`). */
+/** Format what a wake says of what the session's turn left owed. */
 export const leftLine = (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,

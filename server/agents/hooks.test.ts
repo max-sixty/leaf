@@ -8,7 +8,10 @@ import {
   Effect,
   Fiber,
   FileSystem,
+  Option,
   Path,
+  PubSub,
+  Stream,
 } from "effect";
 import { TestClock } from "effect/testing";
 import { cmdInit } from "../pages/vendoring";
@@ -780,7 +783,24 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             }),
           );
 
-          // A first look or two may come of the lease each takes, which macOS can tell late.
+          // The system's own watch can tell late, or not at all, on a busy machine.
+          const home = yield* StateHome;
+          const written = yield* PubSub.unbounded<string>();
+          const tellsAll = FileSystem.WatchBackend.of({
+            register: (watched, _info, options) =>
+              Option.some(
+                Stream.unwrap(
+                  Effect.gen(function* () {
+                    const heard = yield* PubSub.subscribe(written);
+                    options?.onReady?.();
+                    return Stream.fromSubscription(heard).pipe(
+                      Stream.filter((file) => pathService.dirname(file) === watched),
+                      Stream.map((path) => ({ _tag: "Update" as const, path })),
+                    );
+                  }),
+                ),
+              ),
+          });
           const tenLooks = yield* Effect.forkChild(
             name === "pages follower"
               ? hooks.cmdPages({ session_id: "sess-own" }, "antigravity", {
@@ -792,13 +812,14 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
                   { hook_event_name: "Stop" },
                   { maxPasses: 10 },
                 ),
-          );
+          ).pipe(Effect.provideService(FileSystem.WatchBackend, tellsAll));
           // The clock stays short of the look each takes with nothing heard.
           const promptUntilTheyEnd = (sessionId: string, prompts: number) =>
             Effect.gen(function* () {
               for (let prompt = 0; prompt < prompts; prompt += 1) {
                 if (tenLooks.pollUnsafe() !== undefined) return;
                 yield* sessions.promptTurn(sessionId, `p-${prompt}`);
+                yield* PubSub.publish(written, `${home.sessionFiles(sessionId)}.json`);
                 yield* TestClock.withLive(Effect.sleep("10 millis"));
                 yield* TestClock.adjust("1 millis");
               }

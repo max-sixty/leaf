@@ -307,7 +307,7 @@ const floatingPanel = (register = () => () => {}) =>
     moveThread: () => {},
     supplyClearance: () => () => {},
     resumeDraft: () => Promise.resolve(),
-    commentOnTarget: () => {},
+    comment: { commentOn: () => {} },
     // No thread's message is drawn or settled here.
     messageCommands: {},
   });
@@ -609,7 +609,7 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
       sinceSeenLayer({
         markSeen: (rev) => seenMarks.push(rev),
         versionsShown: () => false,
-        leftDraftTeller: Effect.succeed(() => Effect.void),
+        sayLeftDraft: Effect.void,
       }).pipe(
         Layer.provide(
           Layer.succeed(DocumentConfig, {

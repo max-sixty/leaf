@@ -562,7 +562,7 @@ def test_a_background_job_claude_rm_refuses_is_stopped_and_ended_in_leaf(
     ]
 
 
-def test_codex_archives_a_chat_unless_another_process_writes_it(
+def test_codex_archives_a_chat_or_asks_an_open_one_to_archive_itself(
     tmp_path: Path,
 ) -> None:
     bin_dir = tmp_path / "bin"
@@ -580,6 +580,8 @@ def test_codex_archives_a_chat_unless_another_process_writes_it(
         if message["params"].get("threadId") == "open-chat":
             answer = {"error": {"code": -32600,
                                 "message": "thread open-chat already has an active writer"}}
+        elif message["params"].get("threadId") == "gone":
+            answer = {"error": {"code": -32600, "message": "no rollout found"}}
         else:
             answer = {"result": {}}
         print(json.dumps({"id": message["id"], **answer}), flush=True)
@@ -592,9 +594,13 @@ def test_codex_archives_a_chat_unless_another_process_writes_it(
         0,
         "Archived the chat; `codex unarchive chat-1` brings it back.",
     )
+    assert [run["argv"][0] for run in runs(bin_dir, "codex")] == ["app-server"]
     # Codex lets one process write a chat, such as the Codex app once it loaded it.
     code, result = end_held(bin_dir, {**held, "claim_session": "open-chat"}, codex)
-    assert code == 1 and "already has an active writer" in result["error"]
+    assert code == 0 and "asked to archive itself" in result["ended"]
+    queued = runs(bin_dir, "codex")[-1]["argv"]
+    assert queued[:3] == ["queue", "--thread", "open-chat"]
+    assert "set_thread_archived" in queued[3]
     rpc = [
         json.loads(line)
         for line in Path(f"{codex}.rpc").read_text(encoding="utf-8").splitlines()
@@ -604,6 +610,9 @@ def test_codex_archives_a_chat_unless_another_process_writes_it(
         "initialized",
         "thread/archive",
     ] * 2
+
+    code, result = end_held(bin_dir, {**held, "claim_session": "gone"}, codex)
+    assert code == 1 and "no rollout found" in result["error"]
 
 
 def test_antigravity_archives_the_conversation_in_the_app(tmp_path: Path) -> None:

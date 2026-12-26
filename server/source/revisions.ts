@@ -1156,6 +1156,34 @@ export interface RevisionCacheService {
 }
 
 /**
+ * Look up `key` in `cache`, invalidating failed entries. On `RefusedError`
+ * (e.g. a package removed under a running server), return the last cached entry
+ * matching `sameTarget(cachedKey, key)` so open tabs stay readable and writable
+ * while valid package replacements still refresh immediately.
+ */
+export const cacheGetOrLast = <K, A, E, R>(
+  cache: Cache.Cache<K, A, E, R>,
+  key: K,
+  sameTarget: (cachedKey: K, requestedKey: K) => boolean,
+): Effect.Effect<A, E, R> =>
+  Cache.get(cache, key).pipe(
+    Effect.tapError(() => Cache.invalidate(cache, key)),
+    Effect.catchIf(
+      (err): err is Extract<E, RefusedError> => err instanceof RefusedError,
+      (err) =>
+        Cache.entries(cache).pipe(
+          Effect.flatMap((entries) => {
+            let match: A | undefined;
+            for (const [cachedKey, value] of entries) {
+              if (sameTarget(cachedKey, key)) match = value;
+            }
+            return match !== undefined ? Effect.succeed(match) : Effect.fail(err);
+          }),
+        ),
+    ),
+  );
+
+/**
  * Scoped Effect `Cache` for parsed revisions and their composed vocabularies,
  * keyed structurally by `(pageDir, revision, activationName, activatedAt,
  * pkgStamp)` so any package file edit invalidates the cached composed registry
@@ -1172,25 +1200,6 @@ export class RevisionCache extends Context.Service<
     Effect.gen(function* () {
       // Content-addressed `activationName` maps immutably to its `layer.packages`.
       const manifestPackages = new Map<string, ReadonlyArray<string>>();
-      // Last valid reading/vocabulary per immutable revision key: a valid package
-      // replacement still refreshes immediately, while a deleted or broken package
-      // under a running server leaves already-open tabs readable and writable
-      // (matching `RevisionReading.outlived()`).
-      const lastLoaded = new Map<string, LoadedRevision>();
-      const lastVocab = new Map<string, ComposedPage>();
-      const remember = <V>(
-        map: Map<string, V>,
-        key: string,
-        value: V,
-        limit: number,
-      ) => {
-        if (!map.has(key) && map.size >= limit) {
-          const oldest = map.keys().next().value;
-          if (oldest !== undefined) map.delete(oldest);
-        }
-        map.set(key, value);
-        return value;
-      };
       const vocabularies = yield* Cache.make({
         capacity: 16,
         requireServicesAt: "lookup",
@@ -1211,33 +1220,28 @@ export class RevisionCache extends Context.Service<
             pageDir,
           );
         }
-        const scopeDir = artifact.packages.every((name) => HTML_NAME_RE.test(name))
-          ? null
-          : pageDir;
-        const packagesJson = JSON.stringify(artifact.packages);
-        const widgetsJson = JSON.stringify(
-          [...artifact.resources.keys()]
-            .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
-            .map((p) => p.slice(1))
-            .sort(),
-        );
-        const vocabId = `${scopeDir ?? ""}\0${packagesJson}\0${declarations.success ?? ""}\0${widgetsJson}`;
         const key = new VocabularyKey({
-          pageDir: scopeDir,
+          pageDir: artifact.packages.every((name) => HTML_NAME_RE.test(name))
+            ? null
+            : pageDir,
           pkgStamp: yield* packageStamp(artifact.packages, pageDir),
-          packages: packagesJson,
+          packages: JSON.stringify(artifact.packages),
           declarations: declarations.success,
-          widgets: widgetsJson,
-        });
-        return yield* Cache.get(vocabularies, key).pipe(
-          Effect.tap((composed) =>
-            Effect.sync(() => void remember(lastVocab, vocabId, composed, 32)),
+          widgets: JSON.stringify(
+            [...artifact.resources.keys()]
+              .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
+              .map((p) => p.slice(1))
+              .sort(),
           ),
-          Effect.tapError(() => Cache.invalidate(vocabularies, key)),
-          Effect.catchTag("RefusedError", (err) => {
-            const held = lastVocab.get(vocabId);
-            return held !== undefined ? Effect.succeed(held) : Effect.fail(err);
-          }),
+        });
+        return yield* cacheGetOrLast(
+          vocabularies,
+          key,
+          (a, b) =>
+            a.pageDir === b.pageDir &&
+            a.packages === b.packages &&
+            a.declarations === b.declarations &&
+            a.widgets === b.widgets,
         );
       });
 
@@ -1280,14 +1284,7 @@ export class RevisionCache extends Context.Service<
             pkgStamp,
           });
           return yield* Cache.get(cache, key).pipe(
-            Effect.tap((loaded) =>
-              Effect.sync(() => void remember(lastLoaded, manifestKey, loaded, 64)),
-            ),
             Effect.tapError(() => Cache.invalidate(cache, key)),
-            Effect.catchTag("RefusedError", (err) => {
-              const held = lastLoaded.get(manifestKey);
-              return held !== undefined ? Effect.succeed(held) : Effect.fail(err);
-            }),
           );
         },
       );

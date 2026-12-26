@@ -79,10 +79,14 @@ describe("serving/service-record", () => {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-svc-key-" });
+        const leafStateDir = pathService.join(dir, "leaf");
+        yield* fs.makeDirectory(leafStateDir, { recursive: true, mode: 0o755 });
+        yield* fs.chmod(leafStateDir, 0o755);
 
         yield* Effect.gen(function* () {
           const services = yield* PageServices;
           const home = yield* StateHome;
+          assert.strictEqual((yield* fs.stat(home.root)).mode & 0o777, 0o700);
           const accessFile = ACCESS.file(home.accessPath, pathService);
 
           assert.isUndefined(yield* services.readHostKey);

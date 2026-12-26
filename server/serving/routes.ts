@@ -582,6 +582,12 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         if (Result.isFailure(admitted)) {
           return yield* jsonError(admitted.failure, 400);
         }
+        if (!ctx.ownerSource.writable) {
+          return HttpServerResponse.empty({
+            status: 204,
+            headers: { "Content-Type": "text/plain" },
+          });
+        }
         const page = ctx.isSample ? ctx.pageRoot.slice(ctx.ownerRoot.length) : "/";
         const kept = yield* keptInteractionEntries(admitted.success.entries);
         yield* appendObservations(

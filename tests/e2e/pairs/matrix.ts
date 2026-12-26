@@ -185,7 +185,7 @@ export interface Outcome {
   readonly doubled: readonly string[];
   /** Pixels that their box moved on the screen. */
   readonly moved: number | null;
-  /** Pixels that the line beside the block moved, where they hold no box in the page.
+  /** Pixels that the page moved round the block, where they hold no box in the page.
    *  Leaf may scroll that line to keep a box where it is. */
   readonly line: number | null;
   /** The revision the page showed after the arrival, of the newest the server had. */
@@ -201,7 +201,7 @@ const filler = (id: string, words: string): Block => {
   return { id, html, reworded: html };
 };
 
-/** The lines beside the block. The first in the window is what the person was reading. */
+/** The lines beside the block. */
 const BESIDE = ["above-9", "below-0"];
 
 export const blocksOf = (place: Place, brought: readonly Block[] = []): Block[] => [
@@ -280,21 +280,31 @@ const SETTINGS = `((block) => {
 const settingsOf = (page: Page, block: string): Promise<Setting[]> =>
   page.evaluate(`${SETTINGS}(${JSON.stringify(block)})`);
 
-const readingOf = (page: Page): Promise<string> =>
+/** The tops of the block and the lines beside it, which are what the person was
+ *  reading, of those the window shows. */
+const readingOf = (page: Page, block: string): Promise<Record<string, number>> =>
   page.evaluate(
     (ids) =>
-      ids.find((id) => {
-        const { top, bottom } = document.getElementById(id)!.getBoundingClientRect();
-        return bottom > 0 && top < innerHeight;
-      }) ?? ids[0]!,
-    BESIDE,
+      Object.fromEntries(
+        ids.flatMap((id) => {
+          const box = document.getElementById(id)?.getBoundingClientRect();
+          return box && box.bottom > 0 && box.top < innerHeight
+            ? [[id, Math.round(box.top)]]
+            : [];
+        }),
+      ),
+    [...BESIDE, block],
   );
 
-const topOf = (page: Page, id: string): Promise<number | null> =>
-  page.evaluate((at) => {
-    const node = document.getElementById(at);
-    return node && Math.round(node.getBoundingClientRect().top);
-  }, id);
+/** How far the page moved. A block that changes moves what is above it or below it, so
+ *  whichever of what the window showed moved least is where Leaf kept the reader. */
+const movedOf = (
+  before: Readonly<Record<string, number>>,
+  after: Readonly<Record<string, number>>,
+): number | null =>
+  Object.entries(before)
+    .flatMap(([id, top]) => (id in after ? [after[id]! - top] : []))
+    .sort((a, b) => Math.abs(a) - Math.abs(b))[0] ?? null;
 
 /** Where the box they are in stands, and whether it is in Leaf's panel. Null where they
  *  hold none, or no longer the one that was marked. */
@@ -408,8 +418,7 @@ export async function play(
     place.type?.(rig, text, standing) ?? page.keyboard.type(text, { delay: 25 });
   if (typing && words === "begun") await type(BEFORE, true);
   await page.waitForTimeout(typing && words === "empty" ? HANDS : REST);
-  const reading = await readingOf(page);
-  const stood = await topOf(page, reading);
+  const stood = await readingOf(page, place.block.id);
   const box = typing ? await boxOf(page, true) : null;
   const had = (await page.evaluate(FIELDS)) as Field[];
   const set = await settingsOf(page, place.block.id);
@@ -423,7 +432,7 @@ export async function play(
     );
   }
   await page.waitForTimeout(REST);
-  const stands = await topOf(page, reading);
+  const stands = await readingOf(page, place.block.id);
   const boxStands = box && (await boxOf(page, false));
   const shows = await shownOf(page, served);
   let left = await settingsOf(page, place.block.id);
@@ -562,10 +571,7 @@ export async function play(
     dropped,
     doubled,
     moved: box && boxStands ? boxStands.top - box.top : null,
-    line:
-      stood === null || stands === null || (boxStands && !box?.panel)
-        ? null
-        : stands - stood,
+    line: boxStands && !box?.panel ? null : movedOf(stood, stands),
     shows,
     fields,
     drafts,

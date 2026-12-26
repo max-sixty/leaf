@@ -107,9 +107,12 @@ async function longThread(served: ServedPage, about: About): Promise<Subject> {
 }
 
 async function edit({ page, subject }: Rig): Promise<void> {
+  await openPanelThread(page, subject.thread!);
   const message = byEvent(page.locator(".lf-floating-panel"), subject.message!);
-  await message.getByRole("button", { name: "Edit message", exact: true }).click();
-  await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+  const box = message.locator(".lf-msg-editor leaf-text");
+  if (await box.isVisible()) await box.click();
+  else await message.getByRole("button", { name: "Edit message", exact: true }).click();
+  await expect(box).toBeFocused();
 }
 
 async function replyInPanel({ page, subject }: Rig): Promise<void> {
@@ -149,7 +152,7 @@ const threads = (about: About): Place[] => [
     block: about.block,
     ...(about.subject && { subject: about.subject }),
     seed: (served) => longThread(served, about),
-    async enter(rig) {
+    async first(rig) {
       const { page, served, subject } = rig;
       await replyInPanel(rig);
       await page.keyboard.type("How many poles?");
@@ -157,9 +160,8 @@ const threads = (about: About): Place[] => [
       const sent = (await served.readEvents()).at(-1)!;
       appendAgentReply(served, subject.thread!, "Six.", { responds: String(sent.id) });
       await told(page);
-      await page.locator(PANEL_REPLY).click();
-      await expect(page.locator(PANEL_REPLY)).toBeFocused();
     },
+    enter: replyInPanel,
   },
   {
     name: `editing a comment${about.name}`,
@@ -169,21 +171,18 @@ const threads = (about: About): Place[] => [
       const { draft: _, ...subject } = await thread(served, about);
       return subject;
     },
-    async enter(rig) {
-      await openPanelThread(rig.page, rig.subject.thread!);
-      await edit(rig);
-    },
+    enter: edit,
   },
   {
     name: `editing a reply, another begun${about.name}`,
     block: about.block,
     ...(about.subject && { subject: about.subject }),
     seed: (served) => longThread(served, about),
-    async enter(rig) {
+    async first(rig) {
       await replyInPanel(rig);
       await writeField(rig.page.locator(PANEL_REPLY), "Or the trailer");
-      await edit(rig);
     },
+    enter: edit,
   },
   {
     name: `reply by an input method${about.name}`,
@@ -239,6 +238,8 @@ export const TALK: readonly Place[] = [
   {
     name: "comment in Design mode",
     ...asked,
+    // A press on the page there comments on what it lands on.
+    settles: true,
     async enter({ page }) {
       await enterDesignMode(page);
       await page.locator("#sat").click();
@@ -252,6 +253,7 @@ export const TALK: readonly Place[] = [
     block: paragraph,
     async enter({ page }) {
       await compose(page, "#plan");
+      if (uploads.has(page)) return;
       const held = await holdMatching(page, () => true, "**/api/media");
       uploads.set(page, held);
       await dispatchPaste(page.locator(BOX), SAMPLE_PNG);

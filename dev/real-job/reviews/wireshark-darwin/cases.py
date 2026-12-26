@@ -45,4 +45,9 @@ bad = bytearray(shb() + dpib(501)); bad[-4:] = struct.pack("<I", 999)
 c["trailer_first"] = bytes(bad) + epb()
 E = ">"
 c["bigendian"] = shb() + idb() + dpib(501) + epb(u32(P,0)+u32(SVC,0x12C)+u16(TAG,0x1234))
+E = "<"
+# An Exported PDU that names the options' dissector table, which then gets no data.
+def tag(t, v): return struct.pack(">HH", t, len(pad(v))) + pad(v)
+pdu = tag(14, b"pcapng_packet_block_option") + tag(32, struct.pack(">I", 32769)) + struct.pack(">HH", 0, 0) + b"abcd"
+c["exppdu"] = shb() + block(1, struct.pack("<HHI", 252, 0, 65535)) + block(6, struct.pack("<IIIII", 0, 0, 1, len(pdu), len(pdu)) + pad(pdu))
 for n, b in c.items(): (out / f"{n}.pcapng").write_bytes(b)

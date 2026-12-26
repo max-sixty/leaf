@@ -15,7 +15,7 @@ import {
 } from "../platform/file-lock";
 import { systemErrorMessage } from "../platform/fs-ops";
 import { type RefusedError, localNowIso } from "../platform/refusals";
-import { asciiJsonString, suppliedSources } from "../source/data";
+import { suppliedSources } from "../source/data";
 import { packageStamp, readLayerRecord } from "../source/layer";
 import type { SourceReading } from "../source/reading";
 import {
@@ -145,7 +145,7 @@ export const authoredDigest = (files: ReadonlyMap<string, Uint8Array>): string =
   for (const name of [...files.keys()].sort()) {
     manifest[name] = sha256Hex(files.get(name)!);
   }
-  return sha256Hex(asciiJsonString(manifest));
+  return sha256Hex(JSON.stringify(manifest));
 };
 
 // ============================================================================

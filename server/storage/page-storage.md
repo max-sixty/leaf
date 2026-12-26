@@ -132,9 +132,9 @@ In the state home:
 - `<state-home>/render-readings/<page-key>.json` — the latest render check's reading.
   The check that follows a handover compares the next one with it
   (`serving/handover.ts`), and `leaf page state` and `--part` take from it the parts
-  that each visual drew.
+  and data items that each widget drew.
 
-- `<state-home>/drawn-visuals/<page-key>.json` — which parts a chart or diagram drew
+- `<state-home>/drawn-visuals/<page-key>.json` — which parts and data items a widget drew
   when `leaf page state <page> <id>` asked, which `--part` reads too. It is kept apart
   from the reading above so that drawing one never marks a revision as checked.
 

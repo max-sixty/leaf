@@ -73,7 +73,7 @@ const threadCreateCommand = resultCommand(
       Flag.String("part").pipe(
         Flag.withMetavar("ID"),
         Flag.withDescription(
-          "a part of the picture --element draws, from its `parts` in `leaf page state`",
+          "a part or data item --element draws, from its `parts` in `leaf page state PAGE ID`",
         ),
       ),
     ),
@@ -298,7 +298,7 @@ const threadReplyCommand = resultCommand(
     part: Flag.optional(
       Flag.String("part").pipe(
         Flag.withMetavar("ID"),
-        Flag.withDescription("move it onto this part of the picture --element draws"),
+        Flag.withDescription("move it onto this part or data item --element draws"),
       ),
     ),
     detach: Flag.Boolean("detach").pipe(

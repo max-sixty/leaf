@@ -711,6 +711,48 @@ const QUOTE_SUBJECT = widgetFiles(
   "quote-subject.js",
 );
 
+test("the agent opens a thread on an item the page drew, and it follows the item", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "A drawn subject",
+      `<h1 id="title">Release review</h1><lf-quote-subject id="subject" data-words="A human reviews each release."></lf-quote-subject>`,
+    ),
+    { files: QUOTE_SUBJECT },
+  );
+  const leaf = async (...args: string[]) =>
+    JSON.parse(await runLeaf(args, isolatedSession.env)) as Record<string, unknown>;
+  expect(await leaf("page", "state", served.pageDir, "subject")).toMatchObject({
+    findings: [{ text: expect.stringContaining("`leaf page check <page> --render`") }],
+  });
+  await leaf("page", "check", served.pageDir, "--render");
+  expect(await leaf("page", "state", served.pageDir, "subject")).toMatchObject({
+    widget: { parts: [{ id: "plan", label: "Old plan" }] },
+  });
+  const { id, anchor } = await leaf(
+    ...["thread", "create", served.pageDir, "--title", "Reviewers", "--text", "Who?"],
+    ...["--element", "subject", "--part", "plan"],
+  );
+  expect(anchor).toEqual({ element: "subject", datum: "plan", identity: "plan" });
+
+  await openPage(page, served.baseUrl);
+  const card = await openFromThreads(page, String(id));
+  const label = card.locator(".lf-quote-label");
+  await expect(label).toContainText("Old plan");
+  await page.evaluate(() =>
+    (window as QuoteSubjectWindow).quoteSubject!.show("Current plan", "None does."),
+  );
+  await expect(label).toContainText("Current plan");
+  expect(await threadsTargets.call("anchorReading", page, String(id))).toEqual({
+    kind: "element",
+    exact: true,
+    status: "exact",
+  });
+});
+
 test("a changed datum keeps its old words open when its label changes", async ({
   isolatedSession,
   page,

@@ -74,7 +74,7 @@ import {
 import { observePreparations } from "/runtime/base/rendering.js";
 import { tabValue } from "/runtime/state/storage.js";
 import { readKeptMembers } from "/runtime/state/tab-store.js";
-import { registeredVisualParts } from "/runtime/state/visual-parts.js";
+import { visualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
@@ -307,14 +307,14 @@ function outputParts(/** @type {HTMLElement} */ el) {
         label: output.textContent || "empty",
       })),
   };
-  return () => registeredVisualParts(el).map((part) => part.id);
+  return () => visualParts(el).map((part) => part.id);
 }
 
 test("a seated widget draws with data-lf-rendered, updates on WidgetState by whenApplicationPresented, and reads its visual parts as drawn", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: {
       verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
-      visual: true,
+      visual: { prefixes: ["output:"] },
     },
   });
   const id = `verdict-${tags}`;

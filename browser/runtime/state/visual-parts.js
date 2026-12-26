@@ -46,11 +46,15 @@
  * A visual whose `lfParts` gives no `read` marks its parts instead: each node in its
  * light tree carrying `data-lf-part="<id>"` is the part of that id, named by its
  * `aria-label` or else its words, in document order. A mark under a visual standing
- * inside the source is that visual's, by the page's declarations (`declaredVisuals`).
- * Marks and `lfParts` are read as they stand, at each reading. */
+ * inside the source is that visual's, by the page's declarations.
+ * Marks and `lfParts` are read as they stand, at each reading.
+ *
+ * A visual's declaration says which ids its parts may have (`visual.prefixes`). Each
+ * reading here gives only the parts it admits, so nothing anchors to another. */
 
 import { labelWords } from "../lib/words.js";
 import { under, upFrom } from "../lib/shadow-tree.js";
+import { registry } from "./registry.js";
 
 
 
@@ -66,21 +70,12 @@ import { under, upFrom } from "../lib/shadow-tree.js";
 
 
 
-
-
-
-// Whether an element is a visual of its own, as the page declares them
-// (readings/anchor-resolution.js). A document that says nothing has none.
-let isVisual                                = () => false;
-export const declaredVisuals = (declared                               ) => {
-  isVisual = declared;
-};
 
 // The parts a source's nodes mark, less those under a visual standing inside it.
 const markedParts = (source         )               =>
   [...source.querySelectorAll("[data-lf-part]")].flatMap((element) => {
     for (let at = element.parentElement; at && at !== source; at = at.parentElement)
-      if (isVisual(at)) return [];
+      if (registry[at.localName]?.visual) return [];
     const id = element.getAttribute("data-lf-part") ?? "";
     const label = element.getAttribute("aria-label") ?? element.textContent;
     return [{ id, element, label }];
@@ -99,13 +94,14 @@ const markedParts = (source         )               =>
  * `id` as Leaf places focus on the visual for it. */
 const partsOf = (source         )                    => source.lfParts;
 
-/** The part ids a visual's declared prefixes admit. The inventory's order is also the
- * order of the visual's targets. */
-export function visualPartAdmission(declaration                          ) {
-  if (!declaration || typeof declaration !== "object") return null;
-  return (id        ) =>
-    declaration.prefixes.some((prefix) => id !== prefix && id.startsWith(prefix));
-}
+// The prefixes a visual's part ids start with, as its declaration names them, or none
+// where it offers no parts.
+const prefixesOf = (source         )                                =>
+  registry[source.localName]?.visual?.prefixes;
+
+/** Whether a visual's declared prefixes admit the part id `id`. */
+export const admitsVisualPart = (source         , id        ) =>
+  Boolean(prefixesOf(source)?.some((prefix) => id !== prefix && id.startsWith(prefix)));
 
 /** Whether a part absent from the current state may still be drawn: on request, or
  * once the visual can. */
@@ -115,23 +111,19 @@ export const drawsAbsentParts = (source         ) => {
 };
 
 /** Settle the requested part, even while old pixels await a replacement. */
-export function revealRegisteredVisualPart(source         , id        ) {
-  partsOf(source)?.reveal?.(id);
-  return registeredVisualPart(source, id);
+export function revealVisualPart(source         , id        ) {
+  if (admitsVisualPart(source, id)) partsOf(source)?.reveal?.(id);
+  return visualPart(source, id);
 }
 
 /** Invalid records, or ids outside a provider's declared prefixes. A visual that
  * offers no part has none: with marks, an empty inventory is a state its drawing can
  * be in, and the picture is then one target. */
-export function visualPartProblems(
-  source         ,
-  declaration                          ,
-) {
-  const admits = visualPartAdmission(declaration);
-  if (!admits) return [];
-  const outside = registeredVisualParts(source)
-    .filter((part) => !admits(part.id))
-    .map((part) => part.id);
+export function visualPartProblems(source         ) {
+  if (!prefixesOf(source)) return [];
+  const outside = inventoryOf(source)
+    .map(({ id }) => id)
+    .filter((id) => !admitsVisualPart(source, id));
   return outside.length ? [{ kind: "unadmitted-parts", parts: outside }] : [];
 }
 
@@ -154,7 +146,7 @@ function checkedPart(source         , part            , number                 )
 
 /** The source's inventory, each record checked: what its `lfParts` reads, or the parts
  * it marks. */
-export function registeredVisualParts(source         ) {
+function inventoryOf(source         ) {
   const read = partsOf(source)?.read ?? (() => markedParts(source));
   const seenIds = new Set();
   const seenElements = new Set();
@@ -174,10 +166,17 @@ export function registeredVisualParts(source         ) {
   });
 }
 
-export function registeredVisualPart(source         , id        ) {
+/** The admitted parts in the inventory's order, which is also the order of the visual's
+ * targets. */
+export const visualParts = (source         ) =>
+  prefixesOf(source)
+    ? inventoryOf(source).filter((part) => admitsVisualPart(source, part.id))
+    : [];
+
+export function visualPart(source         , id        ) {
+  if (!admitsVisualPart(source, id)) return null;
   const find = partsOf(source)?.find;
-  if (!find)
-    return registeredVisualParts(source).find((part) => part.id === id) ?? null;
+  if (!find) return inventoryOf(source).find((part) => part.id === id) ?? null;
   const found = find(id);
   if (!found) return null;
   const part = checkedPart(source, found, id);
@@ -185,24 +184,18 @@ export function registeredVisualPart(source         , id        ) {
   return part;
 }
 
-export const registeredVisualPartLabel = (source         , id        ) => {
-  const current = registeredVisualPart(source, id)?.label;
+export const visualPartLabel = (source                , id        ) => {
+  if (!source || !admitsVisualPart(source, id)) return null;
+  const current = visualPart(source, id)?.label;
   if (current) return current;
   const label = partsOf(source)?.label?.(id);
   return labelWords(label) || null;
 };
 
-export function registeredVisualPartAt(
-  source         ,
-  target                ,
-  admits                                = () => true,
-) {
+export function visualPartAt(source         , node             ) {
+  const target = node instanceof Element ? node : (node?.parentElement ?? null);
   if (!target || target === source) return null;
-  const byElement = new Map(
-    registeredVisualParts(source)
-      .filter(admits)
-      .map((part) => [part.element, part]),
-  );
+  const byElement = new Map(visualParts(source).map((part) => [part.element, part]));
   for (
     let current                 = target;
     current && current !== source;
@@ -211,7 +204,7 @@ export function registeredVisualPartAt(
     const part = byElement.get(current);
     if (part) return part;
   }
-  return namedAt(source, target, admits);
+  return namedAt(source, target);
 }
 
 /** Where Leaf puts the user for part `id`: its element, or the visual itself, settled
@@ -220,7 +213,7 @@ export function visualPartFocus(
   source         ,
   id        ,
 )                                                            {
-  const part = registeredVisualPart(source, id);
+  const part = visualPart(source, id);
   const focus = partsOf(source)?.focus;
   if (!part || !focus) return part?.element ?? null;
   return { element: source, settle: () => focus(id) };
@@ -228,18 +221,11 @@ export function visualPartFocus(
 
 /** The part a visual holding focus stands on, as a chart's keys put the reader on a
  * point: what `at` names for the visual itself. */
-export const focusedVisualPart = (
-  source         ,
-  admits                                = () => true,
-) => namedAt(source, source, admits);
+export const focusedVisualPart = (source         ) => namedAt(source, source);
 
-function namedAt(
-  source         ,
-  node         ,
-  admits                               ,
-) {
+function namedAt(source         , node         ) {
   const named = partsOf(source)?.at?.(node);
   if (!named) return null;
   const part = checkedPart(source, named, "at the hit");
-  return admits(part) ? part : null;
+  return admitsVisualPart(source, part.id) ? part : null;
 }

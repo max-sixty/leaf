@@ -805,6 +805,7 @@ lf-medicine-week .weight-add input {
   border-radius: 6px;
   background: var(--field);
   color: var(--lf-ink);
+  font-size: max(var(--lf-entry-floor), 1em);
   font-variant-numeric: tabular-nums;
   text-align: end;
 }

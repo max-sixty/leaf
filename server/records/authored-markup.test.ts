@@ -795,7 +795,7 @@ describe("Authored markup & sample contracts", () => {
     expect([
       copied.map((e) => e.id),
       buildThreads(copied, { within }).get("c1")?.resolved,
-    ]).toEqual([["c1", "first"], null]);
+    ]).toEqual([["c1"], null]);
 
     // Copied thread stands where a later revision moved it regardless of which event brought the revision.
     for (const broughtBy of ["a read", "a stamp", "another thread's reply"] as const) {

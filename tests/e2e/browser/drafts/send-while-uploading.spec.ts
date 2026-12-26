@@ -275,6 +275,41 @@ for (const words of [null, WORDS]) {
   });
 }
 
+for (const send of [false, true]) {
+  test(`undo while a picture uploads takes back the ${send ? "send" : "picture"} before the words`, async ({
+    page,
+    serve,
+  }) => {
+    const { served, field } = await openBox(page, serve, "comment");
+    page.on("console", (m) => console.log("PAGE", m.text()));
+    const upload = await startUpload(page, field);
+    const pictures = page.locator(".lf-compose-media-item");
+    await expect(pictures).toHaveCount(1);
+    if (send) {
+      await page.keyboard.press("Enter");
+      await expect(upload.send).toHaveAttribute("aria-busy", "true");
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(upload.send).not.toHaveAttribute("aria-busy", "true");
+      await expect(pictures).toHaveCount(1);
+    }
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(pictures).toHaveCount(0);
+    await expect(field).toHaveJSProperty("value", WORDS);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(field).toHaveJSProperty("value", "");
+    await upload.land();
+    await roundTrip(page);
+    await expect(pictures).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await expect(field).toHaveJSProperty("value", WORDS);
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await expect(pictures).toHaveCount(1);
+    await expect(pictures.locator("img")).toHaveAttribute("src", /\/media\//);
+    await roundTrip(page);
+    expect(await userMessages(served)).toEqual([]);
+  });
+}
+
 test("failed upload keeps words, reports error, and allows resending alone", async ({
   page,
   serve,

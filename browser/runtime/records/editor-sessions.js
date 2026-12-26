@@ -8,7 +8,9 @@
    owner to put them back in it; an image upload, whose pictures each field presenting
    the session shows from the paste, and which lands in whichever one presents it when
    the server has their bytes, with a press of Send made meanwhile, unless the draft
-   changes or the box is put away first; a dictation, which writes
+   changes or the box is put away first. The paste and the Send are steps of the box's
+   history from the moment they are made, so ⌘Z takes each back before the words typed
+   ahead of it, and the landing, which nobody pressed, is none; a dictation, which writes
    into that field; and whether the user is writing there (`engaged`). Words an input
    method is composing as a field is replaced aren't held: the next field shows them as
    typed, and the user converts them again.
@@ -109,9 +111,10 @@ import { THREAD, threadPart } from "./thread/selectors.js";
  *  version they come from; a comment's draft keeps its passage. */
 
 /** A field presenting a session: the field, what its box holds while its draft holds
- *  nothing (`blank`), and how it puts on its draft the pictures an upload
- *  brought, as a step of the box's history, with the press kept meanwhile (`send`),
- *  which lands the user on its thread where they have done nothing since (`lands`). */
+ *  nothing (`blank`), and how it changes its draft's pictures from `from` to `to`, with
+ *  the press of Send kept while they uploaded (`send`), which lands the user on its
+ *  thread where they have done nothing since (`lands`). */
+
 
 
 
@@ -174,6 +177,8 @@ export const sessionAt = (node                         ) =>
 const NONE_ENGAGED                      = new Set        ();
 const engagements = Atom.make                     (NONE_ENGAGED).pipe(Atom.keepAlive);
 export const engagedAtom                                 = engagements;
+
+
 
 
 
@@ -544,6 +549,7 @@ export class EditorSessions extends Context.Service
               const pending                                 = {
                 pictures: [],
                 send: null,
+                takenBack: false,
               };
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
@@ -566,6 +572,18 @@ export class EditorSessions extends Context.Service
                 (stop) => Effect.sync(stop),
               );
               const images = yield* making;
+              let landed                                          = null;
+              const step = (takenBack         ) => () => {
+                console.log("STEP", takenBack, JSON.stringify(landed), session.fields.length, live.get(key) === session);
+                pending.takenBack = takenBack;
+                takeBack();
+                if (!landed) return;
+                const { from, to } = landed;
+                const field = presenting(session);
+                if (takenBack) field?.putMedia(to, from, null);
+                else field?.putMedia(from, to, null);
+              };
+              record(key, step(true), step(false));
               // The picture in the shelf is the act's result, so only a listener is told
               // the upload began.
               notifications.announce(
@@ -603,31 +621,30 @@ export class EditorSessions extends Context.Service
                 return [`${name} not added — ${describeFailure(outcome.reason)}`];
               });
               yield* decoded(paths.map(scopedMediaUrl));
+              const held = drafted(session);
+              if (held && paths.length)
+                landed = { from: held.paths, to: [...held.paths, ...paths] };
+              console.log("LAND", pending.takenBack, JSON.stringify(landed));
+              if (pending.takenBack) return false;
               if (refusals.length)
                 errors.raiseError(refusals.join(". "), { subject: key });
-              if (!paths.length) return false;
-              // The box presenting the session takes them as a step of its history;
-              // where none stands, as once a card holding the box has closed, they go
-              // on the draft, beside what it holds there.
+              if (!held || !landed) return false;
+              // The box presenting the session takes them; where none stands, as once a
+              // card holding the box has closed, they go on the draft, beside what it
+              // holds there.
+              const { from, to } = landed;
               const field = presenting(session);
               const { send } = pending;
               if (field)
-                field.land(
-                  paths,
+                field.putMedia(
+                  from,
+                  to,
                   send && {
                     alternate: send.alternate,
                     lands: send.inputs === entryInputCount(),
                   },
                 );
-              else {
-                const held = drafted(session);
-                if (!held) return false;
-                saveDraft(
-                  key,
-                  writeAttachedMedia(held.text, [...held.paths, ...paths]),
-                  held.payload,
-                );
-              }
+              else saveDraft(key, writeAttachedMedia(held.text, to), held.payload);
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
@@ -644,18 +661,25 @@ export class EditorSessions extends Context.Service
         );
       const keepSend = (key            , send                ) => {
         const session = live.get(key);
-        if (!session?.upload) return;
-        session.upload.send =
-          send === null ? null : { alternate: send, inputs: entryInputCount() };
-        publish(session);
+        const upload = session?.upload;
+        if (!session || !upload) return;
+        const put = (alternate                ) => () => {
+          upload.send =
+            alternate === null ? null : { alternate, inputs: entryInputCount() };
+          publish(session);
+        };
+        if (send !== null && upload.send === null) record(key, put(null), put(send));
+        put(send)();
       };
       const restart = (key            ) => {
+        console.log("RESTART");
         const session = live.get(key);
         if (!session) return;
         session.steps.length = 0;
         (presenting(session) ?? session.last)?.field.restartHistory?.();
       };
       const record = (key            , undo           , redo           ) => {
+        console.log("RECORD", new Error().stack);
         const session = live.get(key);
         const shown = session && presenting(session);
         if (shown) shown.field.record(undo, redo);
@@ -799,7 +823,10 @@ export class EditorSessions extends Context.Service
         )
           return IDLE_SESSION;
         return {
-          uploading: session.upload?.pictures ?? null,
+          uploading:
+            session.upload && !session.upload.takenBack
+              ? session.upload.pictures
+              : null,
           send: session.upload?.send?.alternate ?? null,
           dictation: {
             phase: now,

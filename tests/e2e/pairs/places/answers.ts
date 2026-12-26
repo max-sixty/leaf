@@ -280,7 +280,6 @@ export const ANSWERS: readonly Place[] = [
           true,
         ),
         part: tune({ ...HERE, pegs: 20 }),
-        late: tune({ pegs: 20 }),
       },
     },
     own: ({ kind, ...event }) => kind === "action" && event["verb"] === "tune",

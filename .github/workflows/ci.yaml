@@ -147,7 +147,7 @@ jobs:
           trap '' INT
           export PYTHONUNBUFFERED=1
           # Each worker charges its tests' CPU to a cgroup of its own under this one
-          # (`dev/leaf_dev/commands/suite/profile.py`). Owning it lets the workers make and join
+          # (`dev/leaf_dev/suite_profile.py`). Owning it lets the workers make and join
           # theirs without root, and this shell joins it so pytest starts inside.
           export SUITE_PROFILE_CGROUP=/sys/fs/cgroup/leaf-suite
           sudo mkdir "$SUITE_PROFILE_CGROUP"
@@ -387,7 +387,7 @@ jobs:
   # Linux job's gates, website checks and profiles are platform-independent or
   # Linux-only, so this job runs the suite alone. A failure only this job shows is
   # reproduced here too, by a dispatch on a branch that names its tests in `flake`
-  # (dev/leaf_dev/commands/suite/flake.py), so nobody edits this file to probe one.
+  # (dev/ts/commands/_suite/flake.ts), so nobody edits this file to probe one.
   test-macos:
     if: (github.event_name == 'schedule' && !inputs.main) || github.event_name == 'workflow_dispatch'
     runs-on: macos-15

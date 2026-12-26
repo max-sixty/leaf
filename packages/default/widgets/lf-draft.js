@@ -708,7 +708,8 @@ const words        = (text) =>
 
 // The two edits of `was` together, part by part. A part both changed merges by its own
 // parts, down to the words of a sentence. Two rewrites of a sentence make no sense
-// interleaved, so one whose words both changed stays the user's.
+// interleaved, so one where both changed the same words, or words side by side, stays
+// the user's.
 function mergeBy(
   [split, ...finer]         ,
   was        ,
@@ -734,7 +735,10 @@ function mergeBy(
   for (const edit of editsIn(split (now))) {
     const { from, to, put } = edit;
     const same = mine.find((at) => at.from === from && at.to === to);
-    if (!same && mine.every((at) => at.to <= from || to <= at.from)) edits.push(edit);
+    const apart = (end        , start        ) =>
+      finer.length ? end <= start : end < start;
+    if (!same && mine.every((at) => apart(at.to, from) || apart(to, at.from)))
+      edits.push(edit);
     else if (same?.put.join() === put.join()) continue;
     else if (!finer.length) return own;
     else if (same)

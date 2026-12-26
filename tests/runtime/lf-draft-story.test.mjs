@@ -399,6 +399,12 @@ test("a save keeps the words the user changed and takes the agent's other change
       `${was}\n\nMel\n\nMelanie brings the cake.`,
     ],
     [
+      "words side by side",
+      change("a board", "a board by the gate"),
+      change("a board", "two boards"),
+      change("a board", "a board by the gate"),
+    ],
+    [
       "one word the same way, and another word",
       change("Prices go", "Fees go"),
       change("Prices go up", "Fees go right up"),
@@ -421,7 +427,11 @@ test("a save keeps the words the user changed and takes the agent's other change
 });
 
 test("a save merges a paragraph written without spaces", () => {
-  const [was, own, now] = ["学費は184ポンドです。小切手も使えます。", "よろしく。", "201"];
+  const [was, own, now] = [
+    "学費は184ポンドです。小切手も使えます。",
+    "よろしく。",
+    "201",
+  ];
   assert.equal(
     mergeEdits(was, was + own, was.replace("184", now)),
     was.replace("184", now) + own,

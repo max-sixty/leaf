@@ -83,6 +83,8 @@ import { clusterMarginEntries, createMarginRoving } from "./margin-roving.js";
 import {
   createMarginRail,
   MARKER,
+  MORE,
+  SPILL,
   readingId,
   rowFaces,
   threadControl,
@@ -229,9 +231,6 @@ export function createMarginProjection({
   opening,
   supplyFocus,
 }
-
-
-
 
 
 
@@ -687,35 +686,27 @@ export function createMarginProjection({
     return { registered, release };
   }
 
-  // A marker's press: its thread, or the act its lone item carries.
-  function pressMarker(key        , marker             ) {
-    const entry = entryNamed(key);
-    const choice = entry && primaryReading(entry);
-    if (!entry || !choice) return;
-    if (choice.kind !== "comment") {
-      activate(choice.items[0], entry);
-      return;
-    }
-    openThreadChoice(entry, marker);
-  }
-  // An option's reading: its thread, or, folding the options back onto the toggle, the
-  // act its lone item carries.
-  function pressReading(key        , reading        , control             ) {
-    const entry = entryNamed(key);
-    const choice = entry?.choices.find((candidate) => candidate.key === reading);
-    if (!entry || !choice) return;
-    if (choice.kind === "comment") {
-      openThreadChoice(entry, control);
-      return;
-    }
-    setOptionsOpen(entry, false, { land: "toggle" });
-    activate(choice.items[0], entry);
-  }
-  function pressMore(key        ) {
+  // A press on the control `id` of the row for `key`: More opens or folds the options, the
+  // spill opens the Page Map, a reading opens its thread or runs the act its lone item
+  // carries, an option folding the options back onto the toggle first, and a contributed
+  // control's press is its contribution's.
+  function pressRow(key        , id        , control             ) {
+    if (id.startsWith("control:")) return void pressContributionControl(control);
     const entry = entryNamed(key);
     if (!entry) return;
-    const openNow = openKey() !== key;
-    setOptionsOpen(entry, openNow, { focusOption: openNow ? "first" : null });
+    if (id === MORE) {
+      const opens = openKey() !== key;
+      return setOptionsOpen(entry, opens, { focusOption: opens ? "first" : null });
+    }
+    if (id === SPILL) return pressSpill(key, control);
+    const choice =
+      id === MARKER
+        ? primaryReading(entry)
+        : entry.choices.find((candidate) => readingId(candidate) === id);
+    if (!choice) return;
+    if (choice.kind === "comment") return openThreadChoice(entry, control);
+    if (id !== MARKER) setOptionsOpen(entry, false, { land: "toggle" });
+    activate(choice.items[0], entry);
   }
   // The spill's press: the Page Map, on the first option the spill holds.
   function pressSpill(key        , spill             ) {
@@ -868,7 +859,11 @@ export function createMarginProjection({
     if (!shown) return null;
     const { key } = shown.entry;
     const outlet = entryMarkOutlet(shown.entry);
-    return { entry: key, outlet, id: outlet ? null : (get(rowReading(key))?.opener ?? null) };
+    return {
+      entry: key,
+      outlet,
+      id: outlet ? null : (get(rowReading(key))?.opener ?? null),
+    };
   };
   const openerNode = (ref                  ) =>
     (ref?.outlet
@@ -1637,8 +1632,8 @@ export function createMarginProjection({
   ) {
     if (!key) return null;
     if (owner) return controlId({ owner, key });
-    if (key === "options") return "more";
-    if (key === "all-options") return "spill";
+    if (key === "options") return MORE;
+    if (key === "all-options") return SPILL;
     if (!key.startsWith("reading:")) return null;
     const faces = facesOf(entry);
     const primary = primaryReading(entry);
@@ -1664,11 +1659,7 @@ export function createMarginProjection({
     rowsChanged: roving.sync,
     registration,
     follow,
-    pressMarker,
-    pressReading,
-    pressMore,
-    pressSpill,
-    pressControl: pressContributionControl,
+    press: pressRow,
     landed: (asked) => {
       const pending = landing.peek();
       if (

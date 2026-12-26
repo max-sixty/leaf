@@ -207,6 +207,7 @@ export function createVersionContinuity({
   ) {
     if (!currentIntent()) return;
     const { inputInView, draftEditing, questionCurrentLocation } = continuity;
+    // The view restored held the box where the words it is about marked the place.
     if (inputInView?.isConnected) bringBackSurfaceOf(inputInView);
     currentIntent.handoff(() =>
       restoreQuestionCurrentLocation(questionCurrentLocation),

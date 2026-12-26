@@ -17,6 +17,7 @@ import {
   undo,
   writeField,
 } from "../../harness/actions.ts";
+import { readExample, serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { markEdges, parseRgb, tokenColour } from "../../harness/rings.ts";
@@ -26,7 +27,6 @@ import {
   type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   allowClipboard,
   copiedText,
@@ -167,9 +167,10 @@ const openLiveDoc = (
   body: string,
   options?: OpenDocOptions,
 ) => openLive(serve, page, leafPage(title, body, options), options);
-const openExample = (serve: ServeFixture, page: Page, name: string) => {
-  const { html, options } = readExample(name);
-  return openServed(serve, page, html, options);
+const openExample = async (serve: ServeFixture, page: Page, name: string) => {
+  const served = await serveExample(serve, name);
+  await openPage(page, served.url);
+  return served;
 };
 const reloadReady = async (page: Page) => {
   await page.reload();
@@ -247,23 +248,6 @@ async function pastADoublePress(page: Page): Promise<void> {
   const at = await page.evaluate(() => performance.now());
   const h = await page.waitForFunction((t: number) => performance.now() - t > 700, at);
   await h.dispose();
-}
-
-function readExample(name: string) {
-  const dir = path.join(REPO_ROOT, "examples");
-  const html = fs.readFileSync(path.join(dir, `${name}.html`), "utf8");
-  const layerPath = path.join(dir, `${name}.layer.json`);
-  const pageDir = path.join(dir, `${name}.page`);
-  const packages = fs.existsSync(layerPath)
-    ? (JSON.parse(fs.readFileSync(layerPath, "utf8")) as readonly string[])
-    : undefined;
-  return {
-    html,
-    options: {
-      ...(packages ? { packages, reading: packages.includes("reading") } : {}),
-      ...(fs.existsSync(pageDir) ? { pageFilesDir: pageDir } : {}),
-    },
-  };
 }
 
 test.use({ watchShifts: false });
@@ -3867,6 +3851,42 @@ test("what a page's own button sets is undone in one step", async ({ page, serve
   expect(await held()).toEqual({ title: "Quartet", ink: "Blue", margin: "7" });
   await undo(page);
   await expect.poll(held).toEqual({ title: "Dusk", ink: "Red", margin: "3" });
+});
+
+test("one press a script answers is undone in one step", async ({ page, serve }) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Letter",
+    `<h1>Letter</h1><lf-playground id="letter" label="Your letter"><form>
+<label>Words <textarea name="words">Keep the dust down.</textarea></label>
+<fieldset><legend>Dust</legend>
+<label><input type="radio" name="dust" value="take"> Take it</label>
+<label><input type="radio" name="dust" value="refuse"> Refuse it</label></fieldset>
+<label><input type="checkbox" name="thanks"> Add thanks</label>
+<button>Use it</button></form></lf-playground>
+<script>
+  const form = document.querySelector("#letter form");
+  form.addEventListener("change", ({ target }) => {
+    if (target.value === "take") form.words.value = "Hang a sheet.";
+    if (target.name === "thanks" && target.checked) form.words.value += " Thanks.";
+  });
+</script>`,
+  );
+  const words = page.getByLabel("Words");
+  const start = "Keep the dust down.";
+  for (const [name, after] of [
+    ["Take it", "Hang a sheet."],
+    ["Add thanks", `${start} Thanks.`],
+  ] as const) {
+    const before = (await actions(served)).length;
+    await sending(page, "the letter", () => page.getByText(name).click());
+    await expect(words).toHaveValue(after);
+    expect((await actions(served)).length).toBe(before + 1);
+    await undo(page);
+    await expect(words).toHaveValue(start);
+    await expect(page.getByLabel(name)).not.toBeChecked();
+  }
 });
 
 for (const when of ["input", "submit", "neither"] as const) {

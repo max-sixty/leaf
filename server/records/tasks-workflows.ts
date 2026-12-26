@@ -4,13 +4,14 @@
  * Pure TypeScript folds with zero I/O, zero Effect services, zero mutable
  * global `page_memory` caches, and zero in-place mutation of shared readings.
  */
-import { Predicate, type Types } from "effect";
+import type { Types } from "effect";
 import type {
   ServedEventReference,
   ServedOwnTaskSource,
   ServedStart,
   ServedSubject,
   ServedUpdateTaskSource,
+  ServedWorkflow,
   ServedWorkflowLine,
 } from "../../browser/types/contract";
 import type { LfElementRecord } from "../source/html";
@@ -39,6 +40,7 @@ import {
 } from "./questions";
 import {
   type Actor,
+  type DistributiveOmit,
   type RecordCollection,
   type WorkRecord,
   answered,
@@ -73,8 +75,6 @@ import {
 
 export type TaskSubject = ServedSubject;
 
-type RunningStart = ServedStart;
-
 interface TaskEnd {
   readonly detail: string | null;
   readonly event: {
@@ -93,7 +93,7 @@ export interface OwnTaskRecord extends WorkRecord {
   readonly end: TaskEnd | null;
   readonly waiting_on: string | null;
   readonly gates: ReadonlyArray<string>;
-  readonly start: RunningStart | null;
+  readonly start: ServedStart | null;
   readonly seq: number;
   readonly ts: string;
   readonly agent: string | null;
@@ -154,39 +154,38 @@ const ownTaskReading = (
   };
 };
 
-export const startReading = (
-  event: EventRecord | Readonly<Record<string, unknown>>,
-): EventMap["start"] | null => {
-  const buildStart = (item: string): EventMap["start"] => ({
-    attention: event["attention"] === true,
-    id: Predicate.isString(event["id"]) ? event["id"] : "",
-    ts: Predicate.isString(event["ts"]) ? event["ts"] : "",
-    author: "agent",
-    kind: "start",
-    seq: Predicate.isNumber(event["seq"]) ? event["seq"] : 0,
+/** The item whose work an event starts, as a start or in the reply that starts it. */
+export const startedItem = (
+  event:
+    | Pick<EventMap["start"], "kind" | "item">
+    | Pick<EventMap["reply"], "kind" | "start">
+    | { readonly kind: Exclude<EventRecord["kind"], "start" | "reply"> },
+): string | undefined =>
+  event.kind === "start"
+    ? event.item
+    : event.kind === "reply"
+      ? event.start?.item
+      : undefined;
+
+const startReading = (event: EventRecord): ServedStart | null => {
+  const item = startedItem(event);
+  if (item === undefined || (event.kind !== "start" && event.kind !== "reply")) {
+    return null;
+  }
+  return {
+    id: event.id,
     item,
-    text: Predicate.isString(event["text"]) ? event["text"] : "",
-    ...(Predicate.isString(event["turn"]) ? { turn: event["turn"] } : {}),
-    ...(Predicate.isString(event["agent"]) ? { agent: event["agent"] } : {}),
-    ...(Predicate.isString(event["session"]) ? { session: event["session"] } : {}),
-  });
-  if (event["kind"] === "start" && Predicate.isString(event["item"])) {
-    return buildStart(event["item"]);
-  }
-  if (
-    event["kind"] === "reply" &&
-    Predicate.isObject(event["start"]) &&
-    Predicate.isString(event["start"]["item"])
-  ) {
-    return buildStart(event["start"]["item"]);
-  }
-  return null;
+    text: event.text ?? "",
+    seq: event.seq,
+    ts: event.ts,
+    agent: event.agent ?? null,
+    session: event.session ?? null,
+    turn: event.turn ?? null,
+  };
 };
 
-const itemStarts = (
-  events: ReadonlyArray<EventRecord>,
-): Map<string, EventMap["start"]> => {
-  const starts = new Map<string, EventMap["start"]>();
+const itemStarts = (events: ReadonlyArray<EventRecord>): Map<string, ServedStart> => {
+  const starts = new Map<string, ServedStart>();
   for (const event of events) {
     const start = startReading(event);
     if (start !== null) {
@@ -207,23 +206,12 @@ export const lastStart = (
   const wanted = session ?? null;
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
-    if ((event.session ?? null) === wanted && startReading(event) !== null) {
+    if ((event.session ?? null) === wanted && startedItem(event) !== undefined) {
       return event.ts ?? null;
     }
   }
   return null;
 };
-
-const runningStart = (start: EventMap["start"]): RunningStart => ({
-  id: start.id,
-  item: start.item,
-  text: start.text,
-  seq: start.seq,
-  ts: start.ts,
-  agent: start.agent ?? null,
-  session: start.session ?? null,
-  turn: start.turn ?? null,
-});
 
 const updateTask = (
   source: string,
@@ -297,14 +285,14 @@ type MutableOwnTask = Types.Mutable<OwnTaskRecord>;
 
 export class TaskReading {
   readonly events: ReadonlyArray<EventRecord>;
-  private _starts: Map<string, EventMap["start"]> | undefined;
+  private _starts: Map<string, ServedStart> | undefined;
   private _ownTasks: ReadonlyArray<OwnTaskRecord> | undefined;
 
   constructor(events: ReadonlyArray<EventRecord>) {
     this.events = events;
   }
 
-  get starts(): ReadonlyMap<string, EventMap["start"]> {
+  get starts(): ReadonlyMap<string, ServedStart> {
     return (this._starts ??= itemStarts(this.events));
   }
 
@@ -334,7 +322,7 @@ export class TaskReading {
           state: opened.state ?? "waiting",
           waiting_on: opened.waiting_on ?? null,
           gates: opened.gates !== undefined ? [...opened.gates] : [],
-          start: start !== undefined ? runningStart(start) : null,
+          start: start ?? null,
           seq: opened.seq,
           ts: opened.ts,
           agent: opened.agent ?? null,
@@ -592,45 +580,15 @@ export const seenRevision = (
 // Workflows
 // ============================================================================
 
-export interface WorkflowStartEntry {
-  readonly item: string;
-  readonly session: string | null;
-  readonly turn: string | null;
-  readonly seq: number;
-  readonly ts: string;
-  readonly text: string;
-}
-
-type WorkflowEvidenceBase = ServedWorkflowLine & {
-  readonly id: string;
-  readonly input: string;
-  readonly message: string | null;
-  readonly seq: number;
-  readonly coordinate: ReadonlyArray<string>;
-  readonly task: string | null;
+/** A user's update handed to the agent, before a session's presence says how it stands. */
+export type WorkflowEvidence = DistributiveOmit<
+  ServedWorkflow,
+  "state" | "reason" | "taken_in" | "thread"
+> & {
   readonly pickup: "opened" | "queued" | null;
-  readonly ts: string | null;
-  readonly delivery_seq: number | null;
-  readonly delivery_session: string | null;
-  readonly delivery_turn: string | null;
-  readonly handed_seq: number | null;
-  readonly agent: string | null;
-  readonly session: string | null;
-  readonly failure: { readonly id: string; readonly attempt: string | null } | null;
   readonly handed_back: boolean;
-  readonly start: EventMap["start"] | RunningStart | null;
-  readonly started_by: ReadonlyArray<WorkflowStartEntry>;
+  readonly start: ServedStart | null;
 };
-
-export type WorkflowEvidence =
-  | (WorkflowEvidenceBase & {
-      readonly revision: number;
-      readonly subject: { readonly kind: "widget"; readonly id: string };
-    })
-  | (WorkflowEvidenceBase & {
-      readonly revision: number | null;
-      readonly subject: { readonly kind: "thread"; readonly id: string };
-    });
 
 export interface Handover {
   readonly records: RecordCollection<UpdateTaskRecord>;
@@ -824,7 +782,7 @@ const handedOver = (params: {
     }
   }
 
-  const widgetStarts = new Map<string, RunningStart>();
+  const widgetStarts = new Map<string, ServedStart>();
   for (const task of taskReading.openOwnTasks) {
     const subject = task.source.subject;
     if (task.start !== null && subject.kind === "widget") {
@@ -885,8 +843,7 @@ const handedOver = (params: {
     const opened = delivery?.get("opened");
     const queued = delivery?.get("queued");
     const pickup = opened ?? queued;
-    let start: EventMap["start"] | RunningStart | null =
-      taskReading.starts.get(source.id) ?? null;
+    let start: ServedStart | null = taskReading.starts.get(source.id) ?? null;
     const handed = first.get(source.id);
     if (start === null && target.kind === "widget") {
       const held = widgetStarts.get(target.id);
@@ -935,8 +892,8 @@ const handedOver = (params: {
           ? [
               {
                 item: start.item,
-                session: start.session ?? null,
-                turn: start.turn ?? null,
+                session: start.session,
+                turn: start.turn,
                 seq: start.seq,
                 ts: start.ts,
                 text: start.text,
@@ -1199,7 +1156,7 @@ export class WorkReading {
   }
 
   get threads(): ReadonlyMap<string, FoldedThread> {
-    return (this._threads ??= buildThreads(this.events, this.within, this.structure));
+    return (this._threads ??= buildThreads(this.events, this, this.structure));
   }
 
   get thread(): ThreadMarkupReading {

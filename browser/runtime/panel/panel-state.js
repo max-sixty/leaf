@@ -677,14 +677,14 @@ export const panelRow = (get           = readAtom) => {
   const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
   const inMode = modeSays(get) !== null;
   const bare = !panelTop(get) && !panelSearch(get);
-  const canClose = !panelSearch(get) && !inMode && !response;
   // A page mode holds the row up while it stands, so its name and ✕ show (panel.ts,
   // "The row"), and the fold the user chose returns as the mode ends. Go-to, which
   // disturbs nothing, leaves a fold as it stands. A page opened at an older version holds
   // it up too, so it says so and offers the latest.
-  const latest = get(runtimeAtoms.active)?.revision;
-  const older = !get(runtimeAtoms.live) && latest !== undefined;
-  const held = pageModesStand(get) || (older && latest !== get(runtimeAtoms.revision));
+  const latest = get(runtimeAtoms.active)?.revision ?? get(runtimeAtoms.revision);
+  const older = !get(runtimeAtoms.live) && latest !== get(runtimeAtoms.revision);
+  const held = pageModesStand(get) || older;
+  const canClose = !panelSearch(get) && !inMode && !response && !older;
   // Not with a draft in the field, whose lines can make the row tall enough to cover them.
   const offersWords = get(unfoldsToOffer) && !hasFieldDraft(get);
   const restsFolded = get(restAtom) === "mark" && !held && !offersWords;

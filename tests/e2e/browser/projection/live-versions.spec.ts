@@ -305,6 +305,11 @@ test("an older version holds the folded panel open to say so", async ({
   await waitUntilReady(page);
   await expect(panel).toHaveAttribute("data-lf-rest", "row");
   await expectPanelSays(page, "v1 of 2");
+  // The fold's key waits too, rather than saying it folded.
+  await page.keyboard.press(".");
+  await rendered(page);
+  await expect(page.locator(".lf-live")).not.toContainText("Folded");
+  await expect(panel).toHaveAttribute("data-lf-rest", "row");
 
   await latestPress(page).click();
   await waitUntilReady(page);

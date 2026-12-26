@@ -93,12 +93,12 @@ up.)
     `--render` 19 s (four CPUs, two pairs running beside it). The findings were a table 7 px too
     wide for a phone and one that lacked an `id`.
 
-### Pointing took a minute or more (12 of 12)
+### Pointing took longer (12 of 12)
 
 - **a.** A click on a chart's mark looks like nothing, or worse. Hover over a dot, line or bar and
   its figures show; click it and they vanish, with nothing in their place. The mark is in fact
   chosen, and `c` would now comment on it, but the page doesn't say so
-  (`packages/default/widgets/lf-chart.ts`, the `pointerdown` listener and `lfParts.at`).
+  (`packages/default/widgets/lf-chart.ts`, its pointer listeners and `lfParts.at`).
 - **a.** `c` over a mark that wasn't clicked comments on the whole page, even while the mark's
   figures show under the pointer. The box opens at the foot of the window and doesn't say what it
   is about.
@@ -118,9 +118,9 @@ up.)
 - **a.** A comment on a figure printed on a chart reaches the agent as the figure alone:
   `{"element": "state-chart", "part": "text:−$25,729"}`, with an empty name and nothing about Texas.
   The agent worked it out. Alone: `faults/label.html`.
-- **a.** A chart's tip shows the raw value: `0 2014-07-14T20:04Z` in server, run 1, with a series
-  called 0 and a "Z" for UTC beside a note that the file gives no time zone. `faults/point.html`
-  shows the same.
+- **a.** A chart's tip shows the data as the author wrote it and not as the axis does:
+  `0 2014-07-14T20:04Z` in server, run 1, whose page says the file gives no time zone.
+  `faults/point.html` shows the same.
 - **a.** The reply's card lies over the page. In server, run 1, it says "the low, flat stretch at
   the right of the first chart" and covers that stretch (`faults/reply-covers.png`). The person named this in
   three other runs, for tables and choices.

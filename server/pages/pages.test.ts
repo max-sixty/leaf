@@ -29,7 +29,7 @@ import { type EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
-import { NoopWakeLayer, UnreadHandoverLayer } from "../serving/serving-test-helpers";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { isRunningLeaf, payloadProvenance, readLayerRecord } from "../source/layer";
 import { EVENTS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
@@ -55,7 +55,7 @@ const makePagesLayer = (env?: Readonly<Record<string, string>>) => {
       : agents.pipe(
           Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
         );
-  return Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+  return Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
     Layer.provideMerge(base),
   );
 };

@@ -128,7 +128,7 @@ export interface EditorRootsWindow extends Window {
 }
 
 export const panel = (page: Page) => page.locator(PANEL_SEL);
-export const leafBtn = (page: Page) => page.locator(".lf-fp-leaf");
+export const leafBtn = (page: Page) => page.locator(".lf-fp-icon");
 export const viewOf = (page: Page, route: string) => page.locator(panelView(route));
 export const field = (page: Page) => panelField(page);
 export const lead = (page: Page) =>

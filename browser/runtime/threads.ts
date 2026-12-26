@@ -288,10 +288,10 @@ const ThreadMarkControl = Html.component({
         ? "Draft"
         : null;
     // The face a margin entry for these threads wears (features/contribution-controls.js,
-    // `entryFace`): the thread's icon, its dot and its count.
+    // `entryFace`): the thread's symbol, its dot and its count.
     const entry = contributionEntry({
       key: "thread",
-      icon: KINDS.comment.icon,
+      symbol: KINDS.comment.symbol,
       label: name,
       behavior: "disclosure",
       count,

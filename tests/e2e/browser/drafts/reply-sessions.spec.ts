@@ -801,7 +801,7 @@ test("a reply hidden by a closed disclosure dots the leaf grey", async ({
         '<lf-diff id="patch" source="review-patch"></lf-diff></details><p id="p3">',
     ),
   });
-  const mark = page.locator(".lf-fp-leaf");
+  const mark = page.locator(".lf-fp-icon");
   await writeField(inline.locator("leaf-text"), "An answer about that line.");
   await expect(mark).not.toHaveAccessibleName(/draft unsent/);
   const summary = page.locator("#fold > summary");

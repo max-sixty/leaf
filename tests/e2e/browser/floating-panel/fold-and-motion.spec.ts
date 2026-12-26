@@ -100,7 +100,7 @@ const readMarkColours = (leaf: Locator): Promise<{ ring: Rgb; mark: Rgb }> =>
     };
     return {
       ring: rgb(getComputedStyle(node).outlineColor),
-      mark: rgb(getComputedStyle(node.querySelector("svg[data-lf-icon=leaf]")!).color),
+      mark: rgb(getComputedStyle(node.querySelector("svg[data-lf-symbol=leaf]")!).color),
     };
   });
 
@@ -195,7 +195,7 @@ test("folding persists across reload and writes the Leaf error dot once from Men
     const fresh = await floating(await browser.newPage(), (await serve(LONG_PAGE)).url);
     await raisedErrors.call("raiseAll", fresh, ["Link not copied"]);
     await expectSays(fresh, "error");
-    const dot = fresh.locator(".lf-fp-leaf .lf-fp-error-dot");
+    const dot = fresh.locator(".lf-fp-icon .lf-fp-error-dot");
     await expect(dot).toBeHidden();
     const menu = await panelMenu(fresh);
     await expect(dot).toBeVisible();
@@ -332,7 +332,7 @@ for (const scheme of ["light", "dark"] as const) {
     await press(page, "Escape");
     await settled(page);
 
-    const mark = panel(page).locator(".lf-fp-leaf > svg[data-lf-icon=leaf]");
+    const mark = panel(page).locator(".lf-fp-icon > svg[data-lf-symbol=leaf]");
     const reading = () =>
       mark.evaluate((node) => {
         const box = node.getBoundingClientRect();
@@ -446,7 +446,7 @@ test("folded Leaf keeps its badge and resting contour through motion", async ({
 
   const attachment = () =>
     page.locator(".lf-fp-badge").evaluate((badge) => {
-      const mark = document.querySelector(".lf-fp-leaf")!.getBoundingClientRect();
+      const mark = document.querySelector(".lf-fp-icon")!.getBoundingClientRect();
       const count = badge.getBoundingClientRect();
       return { x: count.right - mark.right, y: count.top - mark.top };
     });
@@ -706,7 +706,7 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
     expect(replied.end).toBeGreaterThan(replied.start + 10);
     await finishPanelTransitions(page);
 
-    const measureRow = () => rects(page, ".lf-fp-card", ".lf-fp-row", ".lf-fp-leaf");
+    const measureRow = () => rects(page, ".lf-fp-card", ".lf-fp-row", ".lf-fp-icon");
     const stood = await measureRow();
     await holdPanelHeight(page);
     await headOf(page, ".lf-fp-close").click();

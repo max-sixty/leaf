@@ -34,7 +34,7 @@
    acts below. */
 import { fieldEditor, shownView, threadView, type PanelNodes } from "./panel-nodes.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
-import { isPanelAnchored } from "./leaf-icon.js";
+import { isPanelAnchored } from "./icon.js";
 import { agentLayout, chosenGrouping } from "./question-groups.js";
 import {
   listArrived,
@@ -378,7 +378,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
       };
       // A widening shell clips the view as it opens. Lay its contents out at their
       // destination width throughout, so a card keeps the height of its answers
-      // in the open panel, even when mounted inside the folded Leaf icon. A narrowing
+      // in the open panel, even when mounted inside the folded icon. A narrowing
       // shell clips nothing, and holding its contents at the narrower width would
       // jump its end-aligned controls, such as Close, to their destination at once.
       if (from?.box && to.box && to.box.width > from.box.width) {
@@ -452,10 +452,10 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   }
 
   // The fold mark rides the box's bottom-left corner on both the row and open views,
-  // clear of an open view's head controls, the Leaf icon's count badge, and draft pictures
+  // clear of an open view's head controls, the icon's count badge, and draft pictures
   // above the box (panel.js, header). It shows only while the pointer is within `CORNER`
   // of that corner, so the panel at rest, and under a pointer passing over the field or
-  // the Leaf icon, carries no control the user did not reach for. Nearness is read again
+  // the icon, carries no control the user did not reach for. Nearness is read again
   // when the box changes size under a still pointer (`follow`).
   const CORNER = { across: 64, up: 24 };
   let pointer: PointerEvent | null = null;
@@ -538,7 +538,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
 
   // The box's cover changed (`declareCover` above), which no scroll or resize tells
   // the readings of what the user sees (dom/geometry.js, `watchRoom`). Folding a row of
-  // one line moves only the box's left edge and width, since the Leaf icon is as tall as
+  // one line moves only the box's left edge and width, since the icon is as tall as
   // that row (floating-panel.css, `--lf-fp-folded`). The news names where the box comes
   // to rest as its motion starts, and comes again as the motion ends, since a reading
   // of where the box is drawn now, such as what a message under the closing panel

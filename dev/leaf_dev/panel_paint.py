@@ -1,4 +1,4 @@
-"""Read the Leaf icon's mark and focus outline from captured pixels, and sample them
+"""Read the icon's mark and focus outline from captured pixels, and sample them
 while the floating panel folds and unfolds.
 
 Geometry alone misses clipping and compositor paint defects. The floating panel's
@@ -78,13 +78,13 @@ _COLOURS = """node => {
   };
   return {
     ring: rgb(getComputedStyle(node).outlineColor),
-    mark: rgb(getComputedStyle(node.querySelector('svg[data-lf-icon=leaf]')).color),
+    mark: rgb(getComputedStyle(node.querySelector('svg[data-lf-symbol=leaf]')).color),
   };
 }"""
 
 
 def mark_colours(leaf) -> dict[str, tuple[int, int, int]]:
-    """The sRGB colours `ink_box` finds the Leaf icon's mark and focus ring by."""
+    """The sRGB colours `ink_box` finds the icon's mark and focus ring by."""
     return {name: tuple(rgb) for name, rgb in leaf.evaluate(_COLOURS).items()}
 
 
@@ -97,7 +97,7 @@ def run(page):
     # Authored ink can share the mark's or the ring's colour. The chrome stands beside
     # the body, so a transparent body leaves only Leaf's chrome painted.
     page.evaluate("() => { document.body.style.opacity = '0'; }")
-    leaf = page.locator(".lf-fp-leaf")
+    icon = page.locator(".lf-fp-icon")
     viewport = page.viewport_size
     frames, routes = [], []
     # A screencast's first frame can show the page from before it started, stamped
@@ -115,12 +115,12 @@ def run(page):
                 # Past the field's control in its corner, to the row's end.
                 page.keyboard.press("Tab")
                 page.keyboard.press("Tab")
-                expect(leaf).to_be_focused()
+                expect(icon).to_be_focused()
             # What the setup drew, such as the field's focus outline, rests before
             # the route's clock starts.
             settled(page)
-            read = mark_colours(leaf)
-            start = leaf.bounding_box()
+            read = mark_colours(icon)
+            start = icon.bounding_box()
             began = time.time() * 1000
             if route == "keyboard":
                 page.keyboard.press(action)
@@ -131,7 +131,7 @@ def run(page):
                 page.mouse.up()
             settled(page)
             window = (began, time.time() * 1000)
-            routes.append((route, action, read, (start, leaf.bounding_box()), window))
+            routes.append((route, action, read, (start, icon.bounding_box()), window))
         # Frames reach Python after their swap, and stopping drops any still on the
         # way, so wait for the last ones before the screencast stops.
         page.wait_for_timeout(1500)

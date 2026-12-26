@@ -469,7 +469,7 @@ test("errors stand in the field until edited and wait in Errors", async ({
   await floating(page, served.url);
   const [cover, dot] = [
     inField(page, ".lf-compose-error"),
-    page.locator(".lf-fp-leaf .lf-fp-error-dot"),
+    page.locator(".lf-fp-icon .lf-fp-error-dot"),
   ];
   const val = () => field(page).evaluate((n) => (n as HTMLTextAreaElement).value);
   const raise = (msg: string, over = false) =>

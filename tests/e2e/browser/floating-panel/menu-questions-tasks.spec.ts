@@ -851,7 +851,7 @@ test("Questions answers in place with Undo and Comment button opens the anchored
 }) => {
   const served = await serve(QUESTION_PAGE);
   await floating(page, served.url);
-  await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("2");
+  await expect(page.locator(".lf-fp-icon .lf-fp-badge")).toHaveText("2");
   const view = await openQuestions(page);
   const owed = (await panelTab(page, "Questions")).locator(".lf-fp-count");
   await expect(owed).toHaveText("2");

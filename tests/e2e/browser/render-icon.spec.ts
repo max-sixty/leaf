@@ -1,4 +1,4 @@
-/** `<lf-leaf-icon>`: page-owned seat for the floating panel's Leaf icon. */
+/** `<lf-icon>`: page-owned seat for the floating panel's icon. */
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
@@ -30,7 +30,7 @@ const raisedErrors = inPage<typeof RaisedErrors>(
 );
 
 const FIXTURE = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "pages", "leaf-icon.html"),
+  path.join(REPO_ROOT, "tests", "fixtures", "pages", "icon.html"),
   "utf8",
 );
 const RAIL_PAGE = FIXTURE.replace(
@@ -38,25 +38,25 @@ const RAIL_PAGE = FIXTURE.replace(
   "  @media (max-width: 700px) { .icon-rail { display: none; } .icon-body { margin-inline-start: 0; } }\n</style>",
 );
 const TOP_PAGE = leafPage(
-  "leaf-icon-top",
+  "icon-top",
   '<header id="top-bar" style="position:fixed;inset-block-start:66px;inset-inline:0;display:flex;justify-content:flex-end;padding-inline:12px">' +
-    '<lf-leaf-icon id="icon-seat"></lf-leaf-icon></header>' +
-    '<main><h1 id="title">Leaf icon in a header</h1><p id="intro">Panel opens below.</p></main>',
+    '<lf-icon id="icon-seat"></lf-icon></header>' +
+    '<main><h1 id="title">icon in a header</h1><p id="intro">Panel opens below.</p></main>',
 );
 const INFLOW_PAGE = leafPage(
-  "leaf-icon-inflow",
-  '<header style="display:flex;justify-content:flex-end;padding:8px 12px"><lf-leaf-icon id="icon-seat"></lf-leaf-icon></header>' +
+  "icon-inflow",
+  '<header style="display:flex;justify-content:flex-end;padding:8px 12px"><lf-icon id="icon-seat"></lf-icon></header>' +
     '<main style="min-height:2400px"><h1 id="title">Scrolling header</h1><p id="intro">Scroll past the header.</p></main>',
 );
 const MIDDLE_PAGE = leafPage(
-  "leaf-icon-middle",
-  '<div style="position:fixed;inset-block-start:280px;inset-inline-start:24px"><lf-leaf-icon id="icon-seat"></lf-leaf-icon></div>' +
-    '<main style="margin-inline-start:40vw"><h1 id="title">Leaf icon in a pane</h1><p id="intro">Panel on wider side.</p></main>',
+  "icon-middle",
+  '<div style="position:fixed;inset-block-start:280px;inset-inline-start:24px"><lf-icon id="icon-seat"></lf-icon></div>' +
+    '<main style="margin-inline-start:40vw"><h1 id="title">icon in a pane</h1><p id="intro">Panel on wider side.</p></main>',
 );
 
 const chrome = (p: Page) => ({
   panel: p.locator(".lf-floating-panel"),
-  leaf: p.locator(".lf-fp-leaf"),
+  leaf: p.locator(".lf-fp-icon"),
   seat: p.locator("#icon-seat"),
   card: p.locator(".lf-fp-card"),
   editor: p.locator(".lf-fp-field leaf-text"),
@@ -81,7 +81,7 @@ async function preferRest(page: Page, value: "mark" | "row") {
   await waitUntilReady(page);
 }
 
-test("leaf icon seats leaf, toggles cleanly, and isolates chrome rest", async ({
+test("an icon seat holds the icon, toggles cleanly, and isolates chrome rest", async ({
   page,
   serve,
 }) => {
@@ -95,12 +95,12 @@ test("leaf icon seats leaf, toggles cleanly, and isolates chrome rest", async ({
   await expect(leaf).toHaveAttribute("aria-expanded", "false");
   expect(await isOpen(seat)).toBe(false);
   await expect(card).toBeHidden();
-  await expect(seat.locator(".lf-fp-leaf")).toHaveCount(1);
-  await expect(panel.locator(".lf-fp-leaf")).toHaveCount(0);
+  await expect(seat.locator(".lf-fp-icon")).toHaveCount(1);
+  await expect(panel.locator(".lf-fp-icon")).toHaveCount(0);
 
-  const [seatBox, leafBox] = await Promise.all([boxOf(seat), boxOf(leaf)]);
+  const [seatBox, iconBox] = await Promise.all([boxOf(seat), boxOf(leaf)]);
   for (const k of ["x", "y", "width", "height"] as const)
-    expectClose(leafBox[k], seatBox[k], 1);
+    expectClose(iconBox[k], seatBox[k], 1);
 
   await leaf.click();
   await expect(panel).toHaveAttribute("data-lf-open", "threads");
@@ -109,10 +109,10 @@ test("leaf icon seats leaf, toggles cleanly, and isolates chrome rest", async ({
   await expect(page.locator(panelView("threads"))).toBeVisible();
   await settled(page);
   expect(await isOpen(seat)).toBe(true);
-  const [openCard, openLeaf] = await Promise.all([boxOf(card), boxOf(leaf)]);
+  const [openCard, openIcon] = await Promise.all([boxOf(card), boxOf(leaf)]);
   expect(openCard.y + openCard.height).toBeLessThanOrEqual(seatBox.y);
-  expectClose(openLeaf.x, seatBox.x, 1);
-  expectClose(openLeaf.y, seatBox.y, 1);
+  expectClose(openIcon.x, seatBox.x, 1);
+  expectClose(openIcon.y, seatBox.y, 1);
 
   await leaf.click();
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
@@ -166,7 +166,7 @@ test("leaf icon seats leaf, toggles cleanly, and isolates chrome rest", async ({
   expect(await preferredRest(page)).toBe("row");
 });
 
-test("leaf icon flips below wrapped header and clamps height", async ({
+test("the icon flips below wrapped header and clamps height", async ({
   page,
   serve,
 }) => {
@@ -226,10 +226,7 @@ test("leaf icon flips below wrapped header and clamps height", async ({
   );
 });
 
-test("a long draft and its image stay beside the Leaf icon", async ({
-  page,
-  serve,
-}) => {
+test("a long draft and its image stay beside the icon", async ({ page, serve }) => {
   await openPage(page, (await serve(MIDDLE_PAGE)).url);
   await page.setViewportSize({ width: 1200, height: 760 });
   const { seat, card, editor: words } = chrome(page);
@@ -295,7 +292,7 @@ test("an answer leaves a reply the user is in where it stands", async ({
   await expect(view.locator(".lf-msg").last()).toBeInViewport({ ratio: 1 });
 });
 
-test("leaf icon falls back on hide and scroll and keeps editor", async ({
+test("the icon falls back on hide and scroll and keeps editor", async ({
   browser,
   page,
   serve,
@@ -324,7 +321,7 @@ test("leaf icon falls back on hide and scroll and keeps editor", async ({
   expect((await boxOf(leaf)).x).toBeLessThan(300);
 
   const sp = await openPage(await browser.newPage(), (await serve(INFLOW_PAGE)).url);
-  const { panel: sPanel, leaf: sLeaf, editor: sEditor } = chrome(sp);
+  const { panel: sPanel, leaf: sIcon, editor: sEditor } = chrome(sp);
   const wheel = async (dy: number) => {
     await sp.mouse.move(400, 300);
     await sp.mouse.wheel(0, dy);
@@ -333,7 +330,7 @@ test("leaf icon falls back on hide and scroll and keeps editor", async ({
   await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
   await wheel(1000);
   await expect(sPanel).not.toHaveAttribute("data-lf-anchored", "");
-  const box = await boxOf(sLeaf);
+  const box = await boxOf(sIcon);
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y).toBeLessThan(await sp.evaluate(() => window.innerHeight));
   await wheel(-1000);
@@ -386,26 +383,26 @@ test("leaf icon falls back on hide and scroll and keeps editor", async ({
   await expect(sPanel).toHaveAttribute("data-lf-rest", "mark");
 });
 
-test("leaf icon ignores one rendered in a reply", async ({ page, serve }) => {
+test("the icon ignores one rendered in a reply", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
   served.appendEvent({
     kind: "comment",
     id: "c-reply-icon",
     author: "agent",
     revision: 1,
-    title: "Leaf icon inside reply",
-    text: 'Ignore <lf-leaf-icon id="in-reply"></lf-leaf-icon> here.',
+    title: "Icon inside reply",
+    text: 'Ignore <lf-icon id="in-reply"></lf-icon> here.',
   });
   await openPage(page, served.url);
-  await page.locator(".lf-fp-leaf").click();
+  await page.locator(".lf-fp-icon").click();
   await expect(page.locator(panelView("threads"))).toBeVisible();
-  await page.getByText("Leaf icon inside reply").click();
+  await page.getByText("Icon inside reply").click();
   await expect(page.locator(panelView("thread"))).toBeVisible();
   await told(page);
-  const inReply = page.locator(".lf-msg-body lf-leaf-icon");
+  const inReply = page.locator(".lf-msg-body lf-icon");
   await expect(inReply).toHaveCount(1);
   await expect(inReply).toBeHidden();
-  await expect(inReply.locator(".lf-fp-leaf")).toHaveCount(0);
+  await expect(inReply.locator(".lf-fp-icon")).toHaveCount(0);
   await expect(page.locator(".lf-floating-panel")).not.toHaveAttribute(
     "data-lf-anchored",
     "",
@@ -442,12 +439,12 @@ test.describe("cross-tab fold sync without shift watch", () => {
   });
 });
 
-test("leaf icon inherits styles, tab order, stacking, and hands off", async ({
+test("the icon inherits styles, tab order, stacking, and hands off", async ({
   page,
   serve,
 }) => {
   const html = leafPage(
-    "leaf-icon-lightdom",
+    "icon-lightdom",
     `<style>
   .row { display: flex; gap: 8px; align-items: center; }
   #seat-a { color-scheme: dark; --lf-muted: rgb(255, 0, 0); border-radius: 999px; }
@@ -455,8 +452,8 @@ test("leaf icon inherits styles, tab order, stacking, and hands off", async ({
   @media (max-width: 700px) { #seat-a { display: none; } }
 </style>
 <main><h1 id="title">Light-DOM inheritance</h1>
-  <div class="row"><button id="before-seat" type="button">Before</button><lf-leaf-icon id="seat-a"></lf-leaf-icon><button id="after-seat" type="button">After</button></div>
-  <button id="show-cover" type="button">Show cover</button><lf-leaf-icon id="seat-b"></lf-leaf-icon><div id="cover" hidden></div>
+  <div class="row"><button id="before-seat" type="button">Before</button><lf-icon id="seat-a"></lf-icon><button id="after-seat" type="button">After</button></div>
+  <button id="show-cover" type="button">Show cover</button><lf-icon id="seat-b"></lf-icon><div id="cover" hidden></div>
 </main>
 <script>const c=document.getElementById("cover");document.getElementById("show-cover").onclick=()=>{c.hidden=false};c.onclick=()=>{c.hidden=true};</script>`,
   );
@@ -465,16 +462,16 @@ test("leaf icon inherits styles, tab order, stacking, and hands off", async ({
   await openPage(page, served.url);
   const panel = page.locator(".lf-floating-panel");
   const [seatA, seatB] = [page.locator("#seat-a"), page.locator("#seat-b")];
-  const leafA = seatA.locator(".lf-fp-leaf");
+  const iconA = seatA.locator(".lf-fp-icon");
 
   await expect(panel).toHaveAttribute("data-lf-anchored", "");
   await expect(seatA).toHaveAttribute("data-lf-panel-seat", "");
   await expect(seatB).not.toHaveAttribute("data-lf-panel-seat", "");
-  await expect(leafA).toHaveCount(1);
-  await expect(seatB.locator(".lf-fp-leaf")).toHaveCount(0);
-  await expect(panel.locator(".lf-fp-leaf")).toHaveCount(0);
+  await expect(iconA).toHaveCount(1);
+  await expect(seatB.locator(".lf-fp-icon")).toHaveCount(0);
+  await expect(panel.locator(".lf-fp-icon")).toHaveCount(0);
 
-  const styles = await leafA.evaluate((el) => {
+  const styles = await iconA.evaluate((el) => {
     const s = getComputedStyle(el);
     return [
       s.colorScheme,
@@ -485,7 +482,7 @@ test("leaf icon inherits styles, tab order, stacking, and hands off", async ({
   });
   expect(styles).toEqual(["dark", "999px", "rgb(255, 0, 0)", "rgb(255, 0, 0)"]);
 
-  await leafA.hover();
+  await iconA.hover();
   expect(await seatA.evaluate((el) => el.matches(":hover"))).toBe(true);
   await expect(page.locator(".lf-preview")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -499,7 +496,7 @@ test("leaf icon inherits styles, tab order, stacking, and hands off", async ({
   });
   await page.locator("#before-seat").focus();
   await page.keyboard.press("Tab");
-  await expect(leafA).toBeFocused();
+  await expect(iconA).toBeFocused();
   await page.keyboard.press("o");
   await expect(panel).toHaveAttribute("data-lf-open", "threads");
   expect(await isOpen(seatA)).toBe(true);
@@ -511,7 +508,7 @@ test("leaf icon inherits styles, tab order, stacking, and hands off", async ({
   await page.keyboard.press("Escape");
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
-  const [cx, cy] = await centre(leafA);
+  const [cx, cy] = await centre(iconA);
   await page.locator("#show-cover").click();
   const hit = await page.evaluate(
     ([x, y]) => document.elementFromPoint(x, y)?.id ?? null,
@@ -521,19 +518,19 @@ test("leaf icon inherits styles, tab order, stacking, and hands off", async ({
   await page.mouse.click(cx, cy);
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
-  await leafA.focus();
-  await expect(leafA).toBeFocused();
+  await iconA.focus();
+  await expect(iconA).toBeFocused();
   await page.setViewportSize({ width: 640, height: 720 });
   await rendered(page);
   await expect(panel).toHaveAttribute("data-lf-anchored", "");
   await expect(seatA).not.toHaveAttribute("data-lf-panel-seat", "");
   await expect(seatB).toHaveAttribute("data-lf-panel-seat", "");
-  await expect(seatA.locator(".lf-fp-leaf")).toHaveCount(0);
-  await expect(seatB.locator(".lf-fp-leaf")).toHaveCount(1);
-  await expect(seatB.locator(".lf-fp-leaf")).toBeFocused();
+  await expect(seatA.locator(".lf-fp-icon")).toHaveCount(0);
+  await expect(seatB.locator(".lf-fp-icon")).toHaveCount(1);
+  await expect(seatB.locator(".lf-fp-icon")).toBeFocused();
 });
 
-test("leaf icon is stripped from static export", async ({
+test("the icon is stripped from static export", async ({
   isolatedSession: ses,
   page,
   serve,
@@ -541,7 +538,7 @@ test("leaf icon is stripped from static export", async ({
   const served = await serve(FIXTURE);
   const out = path.join(ses.dir, "static.html");
   await runLeaf(["page", "export", served.pageDir, "--out", out], ses.env);
-  expect(fs.readFileSync(out, "utf8")).not.toContain("<lf-leaf-icon");
+  expect(fs.readFileSync(out, "utf8")).not.toContain("<lf-icon");
 
   const rtOut = path.join(ses.dir, "runtime.html");
   await runLeaf(
@@ -556,12 +553,12 @@ test("leaf icon is stripped from static export", async ({
   await expect(page.locator("#icon-title")).toBeVisible();
   const seat = page.locator("#icon-seat");
   await expect(seat).toBeHidden();
-  await expect(seat.locator(".lf-fp-leaf")).toHaveCount(0);
+  await expect(seat.locator(".lf-fp-icon")).toHaveCount(0);
 });
 
 for (const phone of [false, true] as const) {
   for (const seated of [false, true] as const) {
-    test(`a press of the Leaf icon always opens Threads (${seated ? "leaf-icon" : "corner"}, ${phone ? "phone" : "desktop"})`, async ({
+    test(`a press of the icon always opens Threads (${seated ? "icon" : "corner"}, ${phone ? "phone" : "desktop"})`, async ({
       browser,
       serve,
     }) => {
@@ -649,7 +646,7 @@ for (const phone of [false, true] as const) {
   }
 }
 
-test("the Leaf icon ends a mode that takes letters", async ({ page, serve }) => {
+test("the icon ends a mode that takes letters", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
   appendComment(served, "Restoring the feeders");
   await openPage(page, served.url);
@@ -661,7 +658,7 @@ test("the Leaf icon ends a mode that takes letters", async ({ page, serve }) => 
     await test.step(mode, async () => {
       await page.keyboard.press(key);
       await expect(chip).toHaveText(mode);
-      await page.locator(".lf-fp-leaf").click();
+      await page.locator(".lf-fp-icon").click();
       await panelSettled(page, true, "threads");
       await expect(chip).toHaveText("");
       await expect(page.locator(".lf-fp-field leaf-text")).toBeVisible();
@@ -680,7 +677,7 @@ test("the Leaf icon ends a mode that takes letters", async ({ page, serve }) => 
   }
 });
 
-test("words a finger selects unfold the row at a seated Leaf icon", async ({
+test("words a finger selects unfold the row at a seated icon", async ({
   browser,
   serve,
 }) => {
@@ -709,7 +706,7 @@ test("words a finger selects unfold the row at a seated Leaf icon", async ({
   expect(await selText(page)).toBe(words);
 });
 
-test("leaf icon omits fold menu row while anchored", async ({ page, serve }) => {
+test("the icon omits fold menu row while anchored", async ({ page, serve }) => {
   await openPage(page, (await serve(RAIL_PAGE)).url);
   await preferRest(page, "row");
   const { panel, leaf, seat } = chrome(page);
@@ -736,7 +733,7 @@ test("leaf icon omits fold menu row while anchored", async ({ page, serve }) => 
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 });
 
-test("leaf icon menu Comment on the page opens field", async ({ page, serve }) => {
+test("the icon menu Comment on the page opens field", async ({ page, serve }) => {
   await openPage(page, (await serve(RAIL_PAGE)).url);
   const panel = page.locator(".lf-floating-panel");
   const editor = page.locator('.lf-fp-field leaf-text[name="comment"]');

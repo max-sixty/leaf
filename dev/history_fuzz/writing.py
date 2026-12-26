@@ -26,6 +26,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
+import faults
 import races
 import world
 from rules import Fault, hold
@@ -216,13 +217,19 @@ class Writing:
         beside = self.rng.random() < 0.5
         self.layer = ["diff", *self.rng.choice(PACKAGES)]
         flags = [f for name in self.layer for f in ("--package", name)]
-        begun = self.w.begin("page", "init", self.page, *flags)
+        kill = {} if beside else self.killing(0.3)
+        was = json.loads((self.page / "layer.json").read_text())["packages"]
+        begun = self.w.begin("page", "init", self.page, *flags, kill=kill.get("kill"))
         if beside:
             self.really["packages amid saves"] += 1
             self.step_burst()
-        ran = self.w.finish(begun)
+        ran = self.w.finish(begun, kill_after=kill.get("kill_after"))
         hold("Traceback" not in ran.err, "no-stack-trace", repr(ran))
-        hold(ran.code == 0, "layer-changes", repr(ran))
+        hold(ran.killed or ran.code == 0, "layer-changes", repr(ran))
+        stands = json.loads((self.page / "layer.json").read_text())["packages"]
+        hold(stands == self.layer or ran.killed and stands == was, "layer-changes", [stands, was, self.layer])
+        self.layer = stands
+        self.really["packages killed"] += ran.killed
 
     def step_kill(self):
         pid = self.w.server_pid()
@@ -243,8 +250,39 @@ class Writing:
         except ProcessLookupError:
             pass
 
+    def killing(self, often):
+        """How a command is to be ended: at its nth write, or at a moment."""
+        if self.rng.random() > often:
+            return {}
+        if self.rng.random() < 0.3:
+            return {"kill_after": self.rng.random() * 0.4}
+        how = self.rng.choice(["before", "after", "half", "short"])
+        return {"kill": (self.rng.randint(1, 2 if how in ("half", "short") else 12), how)}
+
+    def step_torn(self):
+        """The server dies at one of its writes, as the page is saved."""
+        self.up()
+        how = self.rng.choice(["before", "after", "half", "short"])
+        trigger = Path(f"{self.w.trigger}.server")
+        faults.arm(trigger, self.rng.randint(1, 3 if how in ("half", "short") else 25), how)
+        self.step_burst()
+        time.sleep(0.3)
+        self.really["server killed amid a write"] += not faults.disarm(trigger)
+
+    def step_data_killed(self):
+        """`leaf data set` dies partway, and the source holds the old value or the new."""
+        value = patch_of(self.fresh("k"))
+        ran = self.w.leaf("data", "set", self.page, "patch", stdin=json.dumps(value), **self.killing(1))
+        self.really["data set killed"] += ran.killed
+        hold(ran.killed or ran.code == 0, "data-is-set", repr(ran))
+        held = json.dumps(self.w.leaf_read(self.page)["data"])
+        hold(json.dumps(value) in held or ran.killed and json.dumps(self.data) in held,
+             "a-source-holds-the-old-value-or-the-new", [value, self.data, held])
+        if json.dumps(value) in held:
+            self.data = value
+
     def step_stamp(self):
-        kill = {"kill_after": self.rng.random()} if self.rng.random() < 0.4 else {}
+        kill = self.killing(0.4)
         ran = self.w.leaf("page", "stamp", self.page, "--text", f"Note {self.fresh('v')}", **kill)
         hold("Traceback" not in ran.err, "no-stack-trace", repr(ran))
         self.really[f"stamp {'killed' if ran.killed else ran.code}"] += 1
@@ -410,7 +448,7 @@ class Writing:
 
 
 WEIGHTS = {"burst": 5, "amid": 5, "link": 6, "break": 4, "right": 3, "there_and_back": 4,
-           "same": 3, "packages": 3, "kill": 3, "stamp": 3, "comment": 5, "wait": 3}
+           "same": 3, "packages": 3, "kill": 3, "stamp": 3, "torn": 4, "data_killed": 2, "comment": 5, "wait": 3}
 
 
 def generate(seed):

@@ -75,6 +75,7 @@ class Claude:
         self.server_kills = 0
         self.nothing = []
         self.opening, self.raced = False, set()
+        self.others, self.taken_at = [], 0.0
 
     def say(self, *what):
         self.log.append(f"{time.monotonic() - self.began:7.2f} " + " ".join(str(x) for x in what))
@@ -223,6 +224,11 @@ class Claude:
             hold(ran.code in (0, 2) or ran.code < 0, "a-watch-fails", repr(ran))
             if ran.code == 2 and session == self.w.session:
                 self.woken("watch", ran.err)
+            elif ran.code == 2:
+                # It may have been on its way as the other session took the page.
+                late = [s for s in self.sent.values() if s["text"] in ran.err and s["at"] > self.taken_at + 0.5]
+                self.really["the session before was woken"] += 1
+                hold(not late, "a-session-is-woken-for-a-page-it-gave-up", [late, ran.err[:400]])
 
         self.watch = self.begin("_watch-rewake", "hook", "--harness", "claude-code", "--if-claimed", "--watch",
                                 stdin=self.payload(event, prompt), then=ended)
@@ -548,6 +554,54 @@ class Claude:
         self.really["resumed"] += 1
         self.drain(p, 6)
 
+    def step_take(self, p):
+        """Another session takes the page while the last one stands idle, as comments land."""
+        for _ in range(p.below(3)):
+            self.comment(p.below(30) / 10)
+        self.pump(p.below(12) / 10)
+        self.queue = []  # Those are the last session's.
+        self.others.append((self.w.session, self.w.holder, self.socket))
+        self.w.session = f"s{len(self.others) + 1}"
+        self.w.hold()
+        self.transcript = self.w.root / f"transcript{len(self.others)}.jsonl"
+        self.refs, self.follower, self.paused = {}, None, False
+        self.open_session()
+        self.say("ANOTHER SESSION", self.w.session)
+        self.prompts += 1
+        prompt = f"prompt-{self.prompts}"
+        self.busy = True
+        self.register("busy")
+        if p.chance(60):
+            self.begin("hook", "--harness", "claude-code", "--if-claimed",
+                       stdin=self.payload("SessionStart", source="startup"))
+        self.start_watch("UserPromptSubmit", prompt)
+        self.module("UserPromptSubmit", prompt, prompt="Take the page over")
+        # What the last session heard and didn't answer is this one's to hear.
+        answered = {e.get("answers") or e.get("parent") for e in self.events() if e["kind"] == "reply"}
+        self.unsure |= {i for i in self.sent if i not in answered}
+        ran = self.command("page", "claim", self.page)
+        hold(ran.code == 0, "agent-command-lands", repr(ran))
+        self.taken_at = time.monotonic()
+        self.unsure |= {i for i in self.sent if i not in answered}
+        ran = self.command("server", "start", self.page)
+        hold(ran.code == 0, "server-starts", repr(ran))
+        self.w.url = ran.json["url"]
+        self.follow()
+        self.batch(prompt)
+        left = [s["text"] for i, s in self.sent.items() if s["at"] < self.taken_at and self.wants(i) and not self.heard[i]]
+        hold(not left, "a-session-that-takes-a-page-hears-what-waits", left)
+        self.answer(p)
+        self.really["taken by another session"] += 1
+        if p.chance(50):
+            os.kill(self.others[-1][1], signal.SIGTERM)
+            os.waitpid(self.others[-1][1], 0)
+        at = self.moment(p)
+        self.said = getattr(self, "said", 0) + 1
+        self.due.append((time.monotonic() + 0.7 + at, f"Remark {self.said}."))
+        self.pump(0.7)
+        self.finish(p, prompt, False)
+        self.drain(p, 4)
+
     def step_kill_server(self, p):
         """The page's server dies, and a comment waits for the next."""
         pid = self.w.server_pid()
@@ -675,7 +729,7 @@ class Claude:
 
 STEPS = {"turn": 3, "at_end": 8, "two": 8, "idle": 5, "interrupt": 5, "resume": 5,
          "kill_server": 3, "compact": 2, "hook_killed": 3, "undo": 2,
-         "prompt_beside": 3}
+         "prompt_beside": 3, "take": 4}
 
 
 def generate(seed):
@@ -705,6 +759,12 @@ def play(history):
                 "really": c.really if c else {}, "delays": [], "log": c.log if c else []}
     finally:
         if c:
+            for _, pid, _ in c.others:
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                    os.waitpid(pid, 0)
+                except (ProcessLookupError, ChildProcessError):
+                    pass
             c.w.close()
         shutil.rmtree(root, ignore_errors=True)
 

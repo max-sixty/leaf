@@ -1493,10 +1493,33 @@ class History(Races, Hands):
                 self.check_told(e)
                 if ref := (e.get("answer") or {}).get("ref"):
                     self.refs[e["id"]] = self.w.page, ref
+            self.check_threads_told(batch)
         carried = {e["id"] for batch in batches for e in batch["events"]}
         self.read_saves |= carried
         unanswerable = (carried & set(self.owed(self.page()))) - self.refs.keys()
         hold(not unanswerable, "a-delivery-says-how-to-answer", [unanswerable, batches])
+
+    def check_threads_told(self, batch):
+        """The threads a delivery shows beside its updates read as the page's do."""
+        page, rule = self.page(), "a-delivery-shows-threads-as-they-stand"
+        for told in batch.get("threads", []):
+            thread = page.threads[told["id"]]
+            self.really["thread beside a delivery"] += 1
+            hold(told["resolved"] == thread["closed"] or not (told["resolved"] and thread["closed"])
+                 and bool(told["resolved"]) == bool(thread["closed"]), rule, [told, thread["closed"]])
+            for m in told["messages"]:
+                mine = page.messages[m["id"]]
+                gone = m["id"] in page.withdrawn
+                hold(gone == bool(m.get("withdrawn")), rule, [m, gone])
+                hold(gone and not m.get("text") or not gone and m.get("text") == mine["text"], rule, [m, mine])
+            for a in told["actions"]:
+                hold(a["id"] not in page.withdrawn, rule, a)
+            if told["id"] in page.shown and not told["elided"]["messages"] and not told["summaries"]:
+                beside = {e["id"] for e in batch["events"]}
+                want = {m["id"] for m in page.shown[told["id"]] if not m["ephemeral"]} - beside
+                got = {m["id"] for m in told["messages"] if not m.get("ephemeral")}
+                resolves = all(e["kind"] == "resolve" for e in batch["events"] if told["id"] in e.get("threads", []))
+                hold(resolves or got == want, rule, ["messages", sorted(got), sorted(want)])
 
     def check_told(self, e):
         """The agent is told which words the user changed in the letter, or answered a

@@ -1823,6 +1823,11 @@ test("a close request takes one step at a time", async ({ page, serve }) => {
   });
 });
 
+const DRAFT_PAGE = leafPage(
+  "Back in a draft",
+  '<h1>Back in a draft</h1><lf-draft id="d"><pre>Saved words.</pre></lf-draft>',
+);
+
 for (const owner of ["draft", "rewrite"] as const) {
   test(`a back gesture never throws away unsent words (${owner})`, async ({
     page,
@@ -1830,12 +1835,7 @@ for (const owner of ["draft", "rewrite"] as const) {
   }) => {
     await page.addInitScript(BROWSER_BACK);
     if (owner === "draft") {
-      const served = await serve(
-        leafPage(
-          "Back in a draft",
-          '<h1>Back in a draft</h1><lf-draft id="d"><pre>Saved words.</pre></lf-draft>',
-        ),
-      );
+      const served = await serve(DRAFT_PAGE);
       await openPage(page, served.url);
       const editor = page.locator("#d leaf-text");
       const openEditor = () => draftControl(page, "edit", "d").click();
@@ -1907,12 +1907,7 @@ test("back after typing in a draft shows no ring, and the next leaves the page",
   browser,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "Back in a draft",
-      '<h1>Back in a draft</h1><lf-draft id="d"><pre>Saved words.</pre></lf-draft>',
-    ),
-  );
+  const served = await serve(DRAFT_PAGE);
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,

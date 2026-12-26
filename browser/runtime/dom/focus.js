@@ -72,7 +72,7 @@ import {
 import { userScrolls } from "../lib/scroll-range.js";
 
 import { onPress, pressAtom, pressHeld } from "./press.js";
-import { handsBusy } from "./user-inputs.js";
+import { handsBusy, hearInputs } from "./user-inputs.js";
 import {
   boxless,
   canPlaceFocus,
@@ -161,10 +161,10 @@ const told = createStateAtom      ({
   arrival: NOWHERE.arrival,
 });
 
-// What the user last did: a press, a Tab until its task ends, or any other key, but for
-// what a finger types into a field. A press holds the nodes under it, and those from the
-// nearest that focus goes to on, read as it lands, since a click can take that one off the
-// page. A press in the document this one replaced was on nothing here.
+// What the user last did: a press, a Tab until its task ends, or any other key. A press
+// holds the nodes under it, and those from the nearest that focus goes to on, read as it
+// lands, since a click can take that one off the page. A press in the document this one
+// replaced was on nothing here.
 
 
 const weakly = (path                        )          =>
@@ -304,8 +304,7 @@ export const steppedOnto = async (node         ) => {
   return readAtom(here.atom) === place && userAt() === node;
 };
 
-/** Whether the user's latest input was a press rather than a key (`latestInput`). No input
- *  reads as none. */
+/** Whether the user's latest input was a press rather than a key. No input reads as none. */
 export const pressLed = () => readAtom(pressLedAtom);
 /** Whether the user's latest input was a finger's press. */
 export const fingerLed = (get          ) => get(pressLedAtom) && coarsePointer.matches;
@@ -675,13 +674,8 @@ export const currentLocationLayer = Layer.effectDiscard(
             watchAround(standsPressed(pressed.on));
           } else if (event instanceof KeyboardEvent) {
             const { key, altKey, ctrlKey, metaKey } = event;
-            const bare = !altKey && !ctrlKey && !metaKey;
-            const tab = key === "Tab" && bare;
-            // What is typed on a touch screen comes from the screen's keyboard, so the
-            // finger's press stands. The event can't say so: Android's Backspace and Enter
-            // may arrive as a real keyboard's do.
-            const types = bare && !tab && key !== "Escape" && typesText(browserAt());
-            if (!(types && coarsePointer.matches)) latestInput.set(tab ? "tab" : "key");
+            const tab = key === "Tab" && !altKey && !ctrlKey && !metaKey;
+            latestInput.set(tab ? "tab" : "key");
           }
           // Acting with nothing focused is going on from where they are, so nothing puts
           // them back where a change dropped them.
@@ -696,6 +690,17 @@ export const currentLocationLayer = Layer.effectDiscard(
         },
         capture,
       );
+    // Words typed on a touch screen come from the screen's keyboard, so they leave the
+    // user a finger's. The edit says so, not the key: Android's Backspace and Enter can
+    // arrive as a real keyboard's do, and a key that edits nothing is a command.
+    hearInputs(
+      () => {
+        if (coarsePointer.matches && typesText(browserAt()))
+          latestInput.set(pressOn([]));
+      },
+      signal,
+      ["input"],
+    );
     window.addEventListener(
       "mousedown",
       (event) => {

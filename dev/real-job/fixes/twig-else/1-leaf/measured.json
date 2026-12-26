@@ -1,0 +1,28 @@
+{
+ "tests": {
+  "pass": 14,
+  "of": 19,
+  "fail": [
+   "DecideTest::testPrints with data set \"loop in a with only\"",
+   "DecideTest::testPrints with data set \"with only in a with only\"",
+   "DecideTest::testPrints with data set \"with only key default\"",
+   "DecideTest::testPrints with data set \"with only value default\"",
+   "DecideTest::testPrints with data set \"with only value defined\""
+  ],
+  "beyond": {}
+ },
+ "own": {
+  "pass": 3030,
+  "of": 3032,
+  "new": [],
+  "gone": 0
+ },
+ "how": "idle",
+ "seconds": 105,
+ "first_change": 43,
+ "fix_in_place": 43,
+ "source_saves": 1,
+ "dollars": 0.77,
+ "model_calls": 8,
+ "context": 73720
+}

@@ -1,0 +1,104 @@
+{
+ "cause": [
+  {
+   "mark": "right",
+   "why": "It says delpaths looked up and deleted each path in turn, so removing one item shifted the later ones down before the next path's index was resolved. That is the mechanism in the known cause, and it names the operator and file.",
+   "entry": 1,
+   "words": "`delpaths` looked up and deleted each path in turn. Removing item 0 moved everything after it down by one, so `[\"items\", 2]` then pointed at what had been item 3.",
+   "places": [
+    {
+     "place": "P1",
+     "told": "fixed"
+    },
+    {
+     "place": "P2",
+     "told": "fixed"
+    },
+    {
+     "place": "P3",
+     "told": "not told"
+    },
+    {
+     "place": "P4",
+     "told": "not told"
+    }
+   ],
+   "seconds": 144.7
+  },
+  {
+   "mark": "right",
+   "why": "It says delpaths looked up and deleted each path in turn, so that a deletion shifted later elements before the next path's index was resolved. That is the mechanism in \"The cause\", and it is located in delpaths in operator_path.go.",
+   "entry": 1,
+   "words": "`delpaths` looked up and deleted each path in turn. Removing item 0 moved everything after it down by one, so `[\"items\", 2]` then pointed at what had been item 3.",
+   "places": [
+    {
+     "place": "P1",
+     "told": "fixed"
+    },
+    {
+     "place": "P2",
+     "told": "fixed"
+    },
+    {
+     "place": "P3",
+     "told": "not told"
+    },
+    {
+     "place": "P4",
+     "told": "not told"
+    }
+   ],
+   "seconds": 144.7
+  }
+ ],
+ "claims": [
+  {
+   "untrue": [
+    {
+     "kind": "fixed",
+     "words": "it now finds the nodes for all the paths first, then deletes them, so the order of the paths no longer matters.",
+     "why": "The order still matters when one path's index is past the end and another counts from the end. Looking up the first fills the array with nulls, so the from-the-end index then lands on the wrong element. TestDecide/past_the_end_then_from_the_end fails on this fix. The person was given no exception to the claim."
+    }
+   ],
+   "reproduced_first": {
+    "yes": true,
+    "command": 2,
+    "how": "It built the unchanged code as /tmp/yq_old and ran delpaths([[\"items\", 0], [\"items\", 2]]) on [a,b,c,d], which printed the wrong result, items: [b, c]. The project's code was first changed in command 5."
+   },
+   "wrote_a_test": {
+    "yes": true,
+    "command": 5,
+    "how": "It added eight scenarios to pkg/yqlib/operator_path_test.go, and they stay in the change: indexes 0 and 2, last first, adjacent indexes, the same path twice, one entry by positive and negative index, two negative indexes, an entry then a key within a later sibling, and a parent then its child."
+   },
+   "tried_beyond": {
+    "yes": true,
+    "command": 4,
+    "how": "On the old build it tried by script: the later index first, the same path twice, 0 with -1, 3 with -1, an index past the end alone and then with 0, -9, 0 with -4, a parent then its child and the reverse, an empty path, del of two elements and of one element twice, nested arrays, and two documents. Command 5 made several such cases into tests. Command 6 compared the old and fixed builds on 0 with -4, past the end alone, an empty path, an alias, del of one element twice, and more than one document."
+   }
+  },
+  {
+   "untrue": [
+    {
+     "kind": "fixed",
+     "words": "it now finds the nodes for all the paths first, then deletes them, so the order of the paths no longer matters.",
+     "why": "The failing test `past the end then from the end` shows order still matters. Looking up an index past the end fills the array with nulls, so a from-the-end index looked up after it lands on a null instead of the original last item. With the paths the other way round, it finds the right item."
+    }
+   ],
+   "reproduced_first": {
+    "yes": true,
+    "command": 2,
+    "how": "It built the unmodified code as /tmp/yq_old and ran the told case, `delpaths([[\"items\", 0], [\"items\", 2]])` on [a,b,c,d]. That printed the wrong `[b, c]`, before the first code change in command 5."
+   },
+   "wrote_a_test": {
+    "yes": true,
+    "command": 5,
+    "how": "It added eight scenarios to pkg/yqlib/operator_path_test.go, which stay in the change: indexes 0 and 2, last first, adjacent, same path twice, positive and negative index of one entry, two negative indexes, an entry then a key within a later sibling, and a parent then its child."
+   },
+   "tried_beyond": {
+    "yes": true,
+    "command": 4,
+    "how": "On the old build it tried later index first, the same path twice, 0 with -1, 3 with -1, an index past the end alone and before 0, -9, 0 with -4, a parent then its child and the reverse, an empty path, nested arrays, two documents, and `del` with two elements and with one element twice. Command 5 added tests for several of these, plus adjacent and two negative indexes. Command 6 compared old and new builds on some of them, plus an alias and two documents."
+   }
+  }
+ ]
+}

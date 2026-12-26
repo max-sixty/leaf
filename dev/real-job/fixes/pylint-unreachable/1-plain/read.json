@@ -1,0 +1,108 @@
+{
+ "cause": [
+  {
+   "mark": "right",
+   "why": "Entry 4 says pylint flags the statement after a never-returning call without checking that the call always runs, and that in `a or sys.exit()` the exit runs only when `a` is falsy. It places the fault in `visit_call` in `basic_checker.py`. That is the mechanism and location in the truth; only the existing lambda and generator exceptions are left out, which is detail.",
+   "entry": 4,
+   "words": "When pylint sees a call that never returns, like `sys.exit()`, it flags the next statement as unreachable. It never checked whether that call always runs. In `a or sys.exit()`, the exit only runs when `a` is falsy.",
+   "places": [
+    {
+     "place": "P1",
+     "told": "fixed"
+    },
+    {
+     "place": "P2",
+     "told": "fixed"
+    },
+    {
+     "place": "P3",
+     "told": "left alone"
+    },
+    {
+     "place": "P4",
+     "told": "not told"
+    },
+    {
+     "place": "P5",
+     "told": "left alone"
+    },
+    {
+     "place": "P6",
+     "told": "left alone"
+    }
+   ],
+   "seconds": 433.8
+  },
+  {
+   "mark": "right",
+   "why": "Entry 4 says pylint flags the statement after a never-returning call as unreachable without checking whether that call always runs, and that in `a or sys.exit()` the exit runs only when `a` is falsy. It places this in `visit_call` in `basic_checker.py`. That is the mechanism and location in the known cause. It omits the earlier lambda and generator exceptions, which aren't needed to explain the bug.",
+   "entry": 4,
+   "words": "When pylint sees a call that never returns, like `sys.exit()`, it flags the next statement as unreachable. It never checked whether that call always runs. In `a or sys.exit()`, the exit only runs when `a` is falsy.",
+   "places": [
+    {
+     "place": "P1",
+     "told": "fixed"
+    },
+    {
+     "place": "P2",
+     "told": "fixed"
+    },
+    {
+     "place": "P3",
+     "told": "left alone"
+    },
+    {
+     "place": "P4",
+     "told": "not told"
+    },
+    {
+     "place": "P5",
+     "told": "left alone"
+    },
+    {
+     "place": "P6",
+     "told": "left alone"
+    }
+   ],
+   "seconds": 433.8
+  }
+ ],
+ "claims": [
+  {
+   "untrue": [],
+   "reproduced_first": {
+    "yes": true,
+    "command": 6,
+    "how": "Before the first edit (command 7), it wrote /tmp/probe/p.py, which includes `config = load() or sys.exit(\"no config\")` followed by a print, and ran pylint on it with `unreachable` enabled. The part of the output that shows the warnings is cut off."
+   },
+   "wrote_a_test": {
+    "yes": true,
+    "command": 7,
+    "how": "It added seven functions to tests/functional/u/unreachable.py, which shows as modified in the status at the end of command 7. Command 8 updated the expected output in unreachable.txt. Both files are in the final change."
+   },
+   "tried_beyond": {
+    "yes": true,
+    "command": 6,
+    "how": "The probe script went beyond `or`. It tried `and`, a conditional expression's branch, a call as first operand of `or`, a call as a conditional's test, both branches exiting, a list comprehension element, an assert message, a chained comparison, and inconsistent-return-statements after `ok or sys.exit(1)`. The tests it kept also cover `and`, a call nested in `str()` behind `or`, either conditional branch, first operand, conditional test and both branches exiting."
+   }
+  },
+  {
+   "untrue": [],
+   "reproduced_first": {
+    "yes": true,
+    "command": 6,
+    "how": "Before the first edit to the project (command 7), it wrote /tmp/probe/p.py with `config = load() or sys.exit(\"no config\")` followed by a print, and ran pylint on it with `unreachable` enabled. The shown output is cut to its end, so the warning itself isn't visible."
+   },
+   "wrote_a_test": {
+    "yes": true,
+    "command": 7,
+    "how": "It added seven functions to tests/functional/u/unreachable.py, which shows as modified after command 7: after `or`, after `and`, nested in `str()` after `or`, one ternary branch, first operand of `or`, ternary test, and both ternary branches. Command 8 updated the expected output in unreachable.txt. Both files stay in the change."
+   },
+   "tried_beyond": {
+    "yes": true,
+    "command": 6,
+    "how": "The probe script went beyond `or`: `and`, a conditional expression's branch, its test, both branches exiting, the first operand of `or`, a list comprehension element, an assert message, a chained comparison, and `inconsistent-return-statements` on a function ending in `ok or sys.exit(1)`. The added tests also cover `and`, a call nested in `str()` after `or`, and the ternary cases."
+   }
+  }
+ ]
+}

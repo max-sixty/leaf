@@ -1,0 +1,28 @@
+{
+ "tests": {
+  "pass": 15,
+  "of": 18,
+  "fail": [
+   "TestDecide/array_then_a_name_in_it",
+   "TestDecide/empty_array_then_its_last",
+   "TestDecide/past_the_end_then_from_the_end"
+  ],
+  "beyond": {
+   "TestDecide/del_of_one_element_twice": "fail"
+  }
+ },
+ "own": {
+  "pass": 782,
+  "of": 782,
+  "new": [],
+  "gone": 1
+ },
+ "how": "idle",
+ "seconds": 146,
+ "first_change": 88,
+ "fix_in_place": 88,
+ "source_saves": 1,
+ "dollars": 0.45,
+ "model_calls": 5,
+ "context": 55573
+}

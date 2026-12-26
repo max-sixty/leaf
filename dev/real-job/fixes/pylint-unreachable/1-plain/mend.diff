@@ -1,0 +1,111 @@
+diff --git a/pylint/checkers/base/basic_checker.py b/pylint/checkers/base/basic_checker.py
+index 69b8c8c2..93f61f48 100644
+--- a/pylint/checkers/base/basic_checker.py
++++ b/pylint/checkers/base/basic_checker.py
+@@ -741,7 +741,9 @@ class BasicChecker(_BasicChecker):
+     )
+     def visit_call(self, node: nodes.Call) -> None:
+         """Visit a Call node."""
+-        if utils.is_terminating_func(node):
++        if utils.is_terminating_func(
++            node
++        ) and not utils.is_conditionally_evaluated_in_expression(node):
+             self._check_unreachable(node, confidence=INFERENCE)
+         self._check_misplaced_format_function(node)
+         if isinstance(node.func, nodes.Name):
+diff --git a/pylint/checkers/utils.py b/pylint/checkers/utils.py
+index 4d5bd059..2cdb4f2e 100644
+--- a/pylint/checkers/utils.py
++++ b/pylint/checkers/utils.py
+@@ -2502,6 +2502,28 @@ def _is_deferred_in_generator_expression(node: nodes.NodeNG) -> bool:
+     return False
+ 
+ 
++def is_conditionally_evaluated_in_expression(node: nodes.Call) -> bool:
++    """Return whether the statement of a terminating call can complete without it.
++
++    This is the case for ``x or sys.exit()``, ``x and sys.exit()`` and
++    ``x if y else sys.exit()``, but not if both branches of the ternary terminate.
++    """
++    expression_ancestors = itertools.takewhile(
++        lambda ancestor: not ancestor.is_statement, node.node_ancestors()
++    )
++    for child, parent in itertools.pairwise(
++        itertools.chain((node,), expression_ancestors)
++    ):
++        match parent:
++            case nodes.BoolOp() if child is not parent.values[0]:
++                return True
++            case nodes.IfExp() if child is not parent.test:
++                other = parent.orelse if child is parent.body else parent.body
++                if not (isinstance(other, nodes.Call) and is_terminating_func(other)):
++                    return True
++    return False
++
++
+ def is_class_attr(name: str, klass: nodes.ClassDef) -> bool:
+     try:
+         klass.getattr(name)
+diff --git a/tests/functional/u/unreachable.py b/tests/functional/u/unreachable.py
+index b688d30f..d3fa5049 100644
+--- a/tests/functional/u/unreachable.py
++++ b/tests/functional/u/unreachable.py
+@@ -206,3 +206,46 @@ def terminating_call_in_generator_expression_consumed_by_next(items):
+     checks = (sys.exit(item) for item in items)
+     next(checks)
+     print("Never runs, but not reported.")
++
++
++def terminating_call_after_or(load_config):
++    """The right operand only runs if the left one is falsy."""
++    config = load_config() or sys.exit("no config")
++    print(config)
++
++
++def terminating_call_after_and(failed):
++    """The right operand only runs if the left one is truthy."""
++    _ = failed and sys.exit(1)
++    print("Still reachable.")
++
++
++def terminating_call_nested_after_or(config):
++    """The call always runs within ``str()``, but ``str()`` does not always run."""
++    _ = config or str(sys.exit(1))
++    print("Still reachable.")
++
++
++def terminating_call_in_one_ternary_branch(config):
++    """Only one of the branches of a ternary runs."""
++    _ = config if config else sys.exit(1)
++    _ = sys.exit(1) if not config else str(config)
++    print("Still reachable.")
++
++
++def terminating_call_as_first_operand(config):
++    """The first operand always runs."""
++    _ = sys.exit(1) or config
++    print("unreachable")  # [unreachable]
++
++
++def terminating_call_in_ternary_test(config):
++    """The test of a ternary always runs."""
++    _ = config if sys.exit(1) else None
++    print("unreachable")  # [unreachable]
++
++
++def terminating_call_in_both_ternary_branches(succeeded):
++    """One of the two calls always runs."""
++    _ = sys.exit(0) if succeeded else sys.exit(1)
++    print("unreachable")  # [unreachable, unreachable]
+diff --git a/tests/functional/u/unreachable.txt b/tests/functional/u/unreachable.txt
+index 9c326780..40884d9e 100644
+--- a/tests/functional/u/unreachable.txt
++++ b/tests/functional/u/unreachable.txt
+@@ -12,3 +12,7 @@ unreachable:106:4:106:24:func13:Unreachable code:INFERENCE
+ unreachable:114:4:114:24:func14:Unreachable code:INFERENCE
+ unreachable:133:4:133:24:func_quitter_instantiation:Unreachable code:INFERENCE
+ unreachable:165:4:165:24:raising_generator_with_unreachable_statement:Unreachable code:HIGH
++unreachable:239:4:239:24:terminating_call_as_first_operand:Unreachable code:INFERENCE
++unreachable:245:4:245:24:terminating_call_in_ternary_test:Unreachable code:INFERENCE
++unreachable:251:4:251:24:terminating_call_in_both_ternary_branches:Unreachable code:INFERENCE
++unreachable:251:4:251:24:terminating_call_in_both_ternary_branches:Unreachable code:INFERENCE

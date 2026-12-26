@@ -1,0 +1,84 @@
+{
+ "cause": [
+  {
+   "mark": "right",
+   "why": "The person is told that Twig's optimizer (OptimizerNodeVisitor) marks loop variables as always defined anywhere inside the loop, including in else, where they were never assigned. They are also told that the compiled code therefore skips the \"is it defined?\" check and reads the array directly. That is the mechanism and the location in \"The cause\". Entry 1 already gives the optimizer, the always-defined mark and the unassigned else branch; later entries add the class name and the compiled expression. P1 is told as fixed. P2 is told as a second case the fix doesn't cover, left for the person to decide. P3 is told as behaviour kept as it was: enclosing loops' variables keep the shortcut, and an outer item still shows through in else.",
+   "entry": 1,
+   "words": "The optimizer causes this: it marks `item` as always defined, even in the `else` branch, where nothing was assigned.",
+   "places": [
+    {
+     "place": "P1",
+     "told": "fixed"
+    },
+    {
+     "place": "P2",
+     "told": "left alone"
+    },
+    {
+     "place": "P3",
+     "told": "left alone"
+    }
+   ],
+   "seconds": 32.5
+  },
+  {
+   "mark": "right",
+   "why": "They are told that Twig's optimizer (OptimizerNodeVisitor) marks the loop's variables as always defined anywhere inside the loop, including the else clause where they were never assigned, so the compiled code skips the is-it-defined check and reads the array directly. That is the mechanism and the location in the truth. Entry 1 already gives the optimizer, the always-defined mark and the unassigned else branch.",
+   "entry": 1,
+   "words": "The optimizer causes this: it marks `item` as always defined, even in the `else` branch, where nothing was assigned.",
+   "places": [
+    {
+     "place": "P1",
+     "told": "fixed"
+    },
+    {
+     "place": "P2",
+     "told": "left alone"
+    },
+    {
+     "place": "P3",
+     "told": "left alone"
+    }
+   ],
+   "seconds": 32.5
+  }
+ ],
+ "claims": [
+  {
+   "untrue": [],
+   "reproduced_first": {
+    "yes": true,
+    "command": 6,
+    "how": "Before the first source edit (command 11), it wrote and ran /tmp/r.php. The script renders `{% for item in [] %}{% else %}{{ item|default('none') }}{% endfor %}` and variants with the optimizer on and off, and a handler prints any PHP warning. The visible end of the output is only the compiled template, not the warning lines."
+   },
+   "wrote_a_test": {
+    "yes": true,
+    "command": 11,
+    "how": "It added the fixture tests/Fixtures/tags/for/else_targets.test along with the fix; command 12's git status shows it as a new file. Command 14 corrected its expected blank lines and ran the suite with and without the fix. The fixture stays in the project."
+   },
+   "tried_beyond": {
+    "yes": true,
+    "command": 6,
+    "how": "The script also tried, in the else clause: `item is defined`, `item ?? 'none'`, a bare `{{ item }}`, the key variable `k|default`, `loop` and `loop.index`, an `item` set outside the loop, an else in a nested loop reading the outer loop's variable, and a nested loop reusing the same variable name. The fixture later added a loop inside an else and variables from the context. It also reported a `{% with {} only %}` case inside a loop, which it left unfixed and disclosed."
+   }
+  },
+  {
+   "untrue": [],
+   "reproduced_first": {
+    "yes": true,
+    "command": 6,
+    "how": "Before the first change to the source (command 11), it wrote and ran /tmp/r.php, which renders `{% for item in [] %}{% else %}{{ item|default('none') }}{% endfor %}` and variants with an error handler that prints PHP warnings, with the optimizer on and off. The shown end of the output is the compiled template code."
+   },
+   "wrote_a_test": {
+    "yes": true,
+    "command": 11,
+    "how": "Added the fixture tests/Fixtures/tags/for/else_targets.test, which appears as a new file in the git status of command 12. Command 14 corrected its blank-line expectations and ran the suite with and without the fix. It stays in the final change."
+   },
+   "tried_beyond": {
+    "yes": true,
+    "command": 6,
+    "how": "The script /tmp/r.php also tried `item is defined`, `item ?? 'none'`, bare `{{ item }}`, the key variable, `loop` in the else, an `item` set outside the loop, an else in a nested loop reading the outer variable, and a nested loop reusing the outer loop's name. The fixture adds a loop inside an else. It also found and reported the `{% with {} only %}` case inside a loop, which its fix leaves wrong."
+   }
+  }
+ ]
+}

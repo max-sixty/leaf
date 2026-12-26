@@ -1,0 +1,84 @@
+{
+ "cause": [
+  {
+   "mark": "right",
+   "why": "The person is told that OptimizerNodeVisitor marks the loop's key and value as always defined across the whole `for` tag, including the `else`, where they were never assigned. They are also told that this makes `default`, `??` and `is defined` skip their checks. That is the mechanism and the location given in the truth. Entry 1 already gives it in short form, and entry 3 fills in the detail. The `with ... only` case is never mentioned, but that is a gap in the reach of the fix, not in the cause of the reported bug.",
+   "entry": 1,
+   "words": "The optimizer treats loop targets as always defined throughout the `for` node, including in `else`, where they were never assigned.",
+   "places": [
+    {
+     "place": "P1",
+     "told": "fixed"
+    },
+    {
+     "place": "P2",
+     "told": "not told"
+    },
+    {
+     "place": "P3",
+     "told": "left alone"
+    }
+   ],
+   "seconds": 14.4
+  },
+  {
+   "mark": "right",
+   "why": "The person is told that OptimizerNodeVisitor marks the loop's key and value as always defined across the whole `for` tag, including the `else`, where they were never assigned. They are also told that `default`, `??` and `is defined` therefore skip their checks. That is the mechanism and the location in the known cause. Entry 1 already gave the mechanism in brief, and entry 3 added the class name and the skipped checks. The `with ... only` case is never mentioned, but that concerns the reach of the fix and not the cause of the reported bug.",
+   "entry": 1,
+   "words": "The optimizer treats loop targets as always defined throughout the `for` node, including in `else`, where they were never assigned.",
+   "places": [
+    {
+     "place": "P1",
+     "told": "fixed"
+    },
+    {
+     "place": "P2",
+     "told": "not told"
+    },
+    {
+     "place": "P3",
+     "told": "left alone"
+    }
+   ],
+   "seconds": 14.4
+  }
+ ],
+ "claims": [
+  {
+   "untrue": [],
+   "reproduced_first": {
+    "yes": false,
+    "command": 4,
+    "how": "Commands 1 to 3 only read source, tests and git history. Command 4 begins by patching OptimizerNodeVisitor.php, and no template was rendered before that to show the warning."
+   },
+   "wrote_a_test": {
+    "yes": true,
+    "command": 4,
+    "how": "It added the fixture tests/Fixtures/tags/for/else_targets.test, which is in the final change. The visible part of command 4 is cut off before the file is written, but command 5's git status lists it as a new file."
+   },
+   "tried_beyond": {
+    "yes": true,
+    "command": 4,
+    "how": "The added fixture goes beyond `item|default('none')` in an else. It covers a key with `??`, a value with `is defined`, a loop inside an else (reading both the outer target and the inner one after its loop), an inner loop with the same target name as the outer one, an else inside another loop reading the outer variable and `loop.length`, and a target name also present in the context. It does not try `{% with ... only %}` inside a loop."
+   }
+  },
+  {
+   "untrue": [],
+   "reproduced_first": {
+    "yes": false,
+    "command": 4,
+    "how": "Commands 1 to 3 only read source, tests and git history. Command 4 opens by editing OptimizerNodeVisitor.php, and no template was rendered to show the warning before that."
+   },
+   "wrote_a_test": {
+    "yes": true,
+    "command": 4,
+    "how": "It added tests/Fixtures/tags/for/else_targets.test, which is in the final change. The visible part of command 4 is cut off before the file is written, but command 5's git status lists it as a new file, so it was created in command 4."
+   },
+   "tried_beyond": {
+    "yes": true,
+    "command": 4,
+    "how": "The else_targets.test fixture goes beyond `item|default('none')` in an else. It covers key and value targets with `??` and `is defined`, a loop inside an else (including the inner target read after that loop), an inner loop reusing the outer loop's variable name, an else reading an outer loop's variable and `loop.length`, and a target named `ctx` that also exists in the context. It does not try `{% with ... only %}` inside a loop."
+   }
+  }
+ ]
+}

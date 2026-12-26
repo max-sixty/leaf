@@ -1,0 +1,94 @@
+diff --git a/CHANGELOG b/CHANGELOG
+index 90247bb0..3afd4e8a 100644
+--- a/CHANGELOG
++++ b/CHANGELOG
+@@ -12,6 +12,7 @@
+  * Fix the `join` filter throwing a `TypeError` for a single `null` element when a last-pair separator is given
+  * Fix float timestamps being parsed as date strings when converting dates
+  * Fix the `include` function not compiling in a `for` loop when its `with_context` argument is an expression
++ * Fix the targets of a `for` loop being considered as defined in its `else` clause
+ 
+ # 3.31.1 (2026-11-24)
+ 
+diff --git a/src/NodeVisitor/OptimizerNodeVisitor.php b/src/NodeVisitor/OptimizerNodeVisitor.php
+index c35ce41f..4ddf04f3 100644
+--- a/src/NodeVisitor/OptimizerNodeVisitor.php
++++ b/src/NodeVisitor/OptimizerNodeVisitor.php
+@@ -19,6 +19,7 @@ use Twig\Node\Expression\FunctionExpression;
+ use Twig\Node\Expression\GetAttrExpression;
+ use Twig\Node\Expression\ParentExpression;
+ use Twig\Node\Expression\Variable\ContextVariable;
++use Twig\Node\ForElseNode;
+ use Twig\Node\ForNode;
+ use Twig\Node\IncludeNode;
+ use Twig\Node\Node;
+@@ -49,6 +50,8 @@ final class OptimizerNodeVisitor implements NodeVisitorInterface
+     private $loopsTargets = [];
+     /** @var list<array{Node, ForNode, string, string}> */
+     private array $suspendedLoops = [];
++    /** @var list<array{ForElseNode, string, string}> */
++    private array $suspendedTargets = [];
+ 
+     /**
+      * @param int $optimizers The optimizer mode
+@@ -145,6 +148,13 @@ final class OptimizerNodeVisitor implements NodeVisitorInterface
+             return;
+         }
+ 
++        // the loop targets are not assigned when the "else" clause is executed (but the loop variable is)
++        if ($node instanceof ForElseNode && $this->loops[0]->hasNode('else') && $node === $this->loops[0]->getNode('else')) {
++            array_unshift($this->suspendedTargets, [$node, array_shift($this->loopsTargets), array_shift($this->loopsTargets)]);
++
++            return;
++        }
++
+         // when do we need to add the loop variable back?
+ 
+         // the loop variable is referenced for the current loop
+@@ -205,6 +215,11 @@ final class OptimizerNodeVisitor implements NodeVisitorInterface
+             array_unshift($this->loopsTargets, $keyTarget, $valueTarget);
+         }
+ 
++        if ($this->suspendedTargets && $node === $this->suspendedTargets[0][0]) {
++            [, $keyTarget, $valueTarget] = array_shift($this->suspendedTargets);
++            array_unshift($this->loopsTargets, $keyTarget, $valueTarget);
++        }
++
+         if ($node instanceof ForNode) {
+             array_shift($this->loops);
+             array_shift($this->loopsTargets);
+diff --git a/tests/Fixtures/tags/for/else_targets.test b/tests/Fixtures/tags/for/else_targets.test
+new file mode 100644
+index 00000000..343f0227
+--- /dev/null
++++ b/tests/Fixtures/tags/for/else_targets.test
+@@ -0,0 +1,29 @@
++--TEST--
++"for" tag does not define its targets in the "else" clause
++--TEMPLATE--
++{% for item in [] %}{% else %}{{ item|default('none') }}{% endfor %}
++
++{% for key, item in [] %}{% else %}{{ key ?? 'no key' }}, {{ item ?? 'no item' }}{% endfor %}
++
++{% for item in [] %}{% else %}{{ item is defined ? 'defined' : 'not defined' }}{% endfor %}
++
++{% for outer in ['a'] %}{% for inner in [] %}{% else %}{{ outer }}, {{ loop.index }}, {{ inner|default('none') }}{% endfor %}, {{ outer }}{% endfor %}
++
++{% for item in ['a'] %}{% for item in [] %}{% else %}{{ item|default('none') }}{% endfor %}{% endfor %}
++
++{% for item in [] %}{% else %}{% for other in ['b'] %}{{ other }}, {{ item|default('none') }}{% endfor %}{% endfor %}
++
++{% for item in [] %}{% else %}{{ outside|default('none') }}{% endfor %}
++
++{% for outside in [] %}{% else %}{{ outside|default('none') }}{% endfor %}
++--DATA--
++return ['outside' => 'from the context']
++--EXPECT--
++none
++no key, no item
++not defined
++a, 1, none, a
++a
++b, none
++from the context
++from the context

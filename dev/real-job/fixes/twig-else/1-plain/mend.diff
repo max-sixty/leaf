@@ -1,0 +1,81 @@
+diff --git a/CHANGELOG b/CHANGELOG
+index 90247bb0..01e45809 100644
+--- a/CHANGELOG
++++ b/CHANGELOG
+@@ -12,6 +12,7 @@
+  * Fix the `join` filter throwing a `TypeError` for a single `null` element when a last-pair separator is given
+  * Fix float timestamps being parsed as date strings when converting dates
+  * Fix the `include` function not compiling in a `for` loop when its `with_context` argument is an expression
++ * Fix the `for` tag treating the loop targets as always defined in its `else` clause
+ 
+ # 3.31.1 (2026-11-24)
+ 
+diff --git a/src/NodeVisitor/OptimizerNodeVisitor.php b/src/NodeVisitor/OptimizerNodeVisitor.php
+index c35ce41f..ec4bf40d 100644
+--- a/src/NodeVisitor/OptimizerNodeVisitor.php
++++ b/src/NodeVisitor/OptimizerNodeVisitor.php
+@@ -145,6 +145,12 @@ final class OptimizerNodeVisitor implements NodeVisitorInterface
+             return;
+         }
+ 
++        // the targets of a loop are not assigned when its "else" clause is evaluated (but the loop variable is)
++        if ($this->isElseOfCurrentLoop($node)) {
++            array_shift($this->loopsTargets);
++            array_shift($this->loopsTargets);
++        }
++
+         // when do we need to add the loop variable back?
+ 
+         // the loop variable is referenced for the current loop
+@@ -205,6 +211,10 @@ final class OptimizerNodeVisitor implements NodeVisitorInterface
+             array_unshift($this->loopsTargets, $keyTarget, $valueTarget);
+         }
+ 
++        if ($this->isElseOfCurrentLoop($node)) {
++            array_unshift($this->loopsTargets, $this->loops[0]->getNode('key_target')->getAttribute('name'), $this->loops[0]->getNode('value_target')->getAttribute('name'));
++        }
++
+         if ($node instanceof ForNode) {
+             array_shift($this->loops);
+             array_shift($this->loopsTargets);
+@@ -212,6 +222,11 @@ final class OptimizerNodeVisitor implements NodeVisitorInterface
+         }
+     }
+ 
++    private function isElseOfCurrentLoop(Node $node): bool
++    {
++        return $this->loops && $this->loops[0]->hasNode('else') && $node === $this->loops[0]->getNode('else');
++    }
++
+     private function addLoopToCurrent(): void
+     {
+         $this->loops[0]->setAttribute('with_loop', true);
+diff --git a/tests/Fixtures/tags/for/else_targets.test b/tests/Fixtures/tags/for/else_targets.test
+new file mode 100644
+index 00000000..0999942b
+--- /dev/null
++++ b/tests/Fixtures/tags/for/else_targets.test
+@@ -0,0 +1,23 @@
++--TEST--
++"for" tag does not define its targets in the "else" clause
++--TEMPLATE--
++{% for item in [] %}{% else %}{{ item|default('none') }}{% endfor %}
++
++{% for k, v in [] %}{% else %}{{ k ?? 'no k' }}, {{ v is defined ? 'v' : 'no v' }}{% endfor %}
++
++{% for item in [] %}{% else %}{% for sub in [1] %}{{ sub }} {{ item|default('none') }}{% endfor %} {{ sub|default('no sub') }}{% endfor %}
++
++{% for item in ['outer'] %}{% for item in [] %}{% else %}{{ item }}{% endfor %} {{ item }}{% endfor %}
++
++{% for a in ['a'] %}{% for b in [] %}{% else %}{{ a }} {{ b|default('no b') }} {{ loop.length }}{% endfor %} {{ a }} {{ loop.length }}{% endfor %}
++
++{% for ctx in [] %}{% else %}{{ ctx }}{% endfor %}
++--DATA--
++return ['ctx' => 'from context']
++--EXPECT--
++none
++no k, no v
++1 none no sub
++outer outer
++a no b 0 a 1
++from context

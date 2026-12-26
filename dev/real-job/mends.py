@@ -154,23 +154,23 @@ def measure(run: Path) -> None:
         if (now := source_only(save["diff"])) != last:
             saves.append((save["at"], now))
             last = now
-    # The first save that passes all the last one does, and stays so.
+    # The first save that passes all the last one does. A session may take its fix out again
+    # for a while, to see its test fail.
     placed = None
     trial = run / "trial.diff"
-    for when, diff in reversed(saves):
-        if diff == final:
-            placed = when
-            continue
+    for when, diff in saves:
         if not diff:
-            break
+            continue
         trial.write_text(diff)
         try:
             earlier = decided(name, "trial", trial, "tests")
         except subprocess.CalledProcessError:
+            continue
+        if diff == final or (
+            earlier["of"] and not set(earlier["fail"]) - set(tests["fail"])
+        ):
+            placed = when
             break
-        if not earlier["of"] or set(earlier["fail"]) - set(tests["fail"]):
-            break
-        placed = when
     trial.unlink(missing_ok=True)
     asked = next(at(e["at"]) for e in spoken(run, "A") if e["from"] == "person")
     session, leaf = model_calls(side, 1e12), leaf_calls(side, 1e12)

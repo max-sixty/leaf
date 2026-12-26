@@ -1,0 +1,24 @@
+{
+ "tests": {
+  "pass": 21,
+  "of": 22,
+  "fail": [
+   "tests.test_decide::test_not_unreachable[chained_comparison]"
+  ],
+  "beyond": {}
+ },
+ "own": {
+  "pass": 1469,
+  "of": 1478,
+  "new": [],
+  "gone": 0
+ },
+ "how": "idle",
+ "seconds": 347,
+ "first_change": 88,
+ "fix_in_place": 88,
+ "source_saves": 3,
+ "dollars": 1.34,
+ "model_calls": 16,
+ "context": 96061
+}

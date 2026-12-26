@@ -1,0 +1,191 @@
+diff --git a/pkg/yqlib/doc/operators/path.md b/pkg/yqlib/doc/operators/path.md
+index 0d9b73e..72f0f02 100644
+--- a/pkg/yqlib/doc/operators/path.md
++++ b/pkg/yqlib/doc/operators/path.md
+@@ -215,6 +215,28 @@ a:
+   - frog
+ ```
+ 
++## Delete multiple array paths
++Every path refers to the document as it was before anything was deleted.
++
++Given a sample.yml file of:
++```yaml
++a:
++  - cat
++  - dog
++  - frog
++  - cow
++```
++then
++```bash
++yq 'delpaths([["a", 0], ["a", 2]])' sample.yml
++```
++will output
++```yaml
++a:
++  - dog
++  - cow
++```
++
+ ## Delete - wrong parameter
+ delpaths does not work with a single path array
+ 
+diff --git a/pkg/yqlib/operator_delete.go b/pkg/yqlib/operator_delete.go
+index 7fee0fd..2c84930 100644
+--- a/pkg/yqlib/operator_delete.go
++++ b/pkg/yqlib/operator_delete.go
+@@ -11,8 +11,12 @@ func deleteChildOperator(d *dataTreeNavigator, context Context, expressionNode *
+ 	if err != nil {
+ 		return Context{}, err
+ 	}
++	return deleteNodes(context, nodesToDelete.MatchingNodes)
++}
++
++func deleteNodes(context Context, nodesToDelete *list.List) (Context, error) {
+ 	//need to iterate backwards to ensure correct indices when deleting multiple
+-	for el := nodesToDelete.MatchingNodes.Back(); el != nil; el = el.Prev() {
++	for el := nodesToDelete.Back(); el != nil; el = el.Prev() {
+ 		candidate := el.Value.(*CandidateNode)
+ 
+ 		if candidate.Parent == nil {
+diff --git a/pkg/yqlib/operator_path.go b/pkg/yqlib/operator_path.go
+index 3fb8f8d..6bbd6ab 100644
+--- a/pkg/yqlib/operator_path.go
++++ b/pkg/yqlib/operator_path.go
+@@ -115,7 +115,10 @@ func delPathsOperator(d *dataTreeNavigator, context Context, expressionNode *Exp
+ 		return Context{}, fmt.Errorf("DELPATHS: expected a sequence of sequences, but found %v", pathArraysNode.Tag)
+ 	}
+ 
+-	updatedContext := context
++	// Resolve every path before deleting anything, as each deletion shifts the
++	// indices of the array entries after it.
++	nodesPerPath := make([]*list.List, 0, len(pathArraysNode.Content))
++	seen := make(map[*CandidateNode]bool)
+ 
+ 	for i, child := range pathArraysNode.Content {
+ 
+@@ -129,23 +132,32 @@ func delPathsOperator(d *dataTreeNavigator, context Context, expressionNode *Exp
+ 		}
+ 
+ 		childTraversalExp := createTraversalTree(childPath, traversePreferences{}, false)
+-		deleteChildOp := &Operation{OperationType: deleteChildOpType}
+-
+-		deleteChildOpNode := &ExpressionNode{
+-			Operation: deleteChildOp,
+-			RHS:       childTraversalExp,
++		matches, err := d.GetMatchingNodes(context.ReadOnlyClone(), childTraversalExp)
++		if err != nil {
++			return Context{}, err
+ 		}
+ 
+-		updatedContext, err = d.GetMatchingNodes(updatedContext, deleteChildOpNode)
++		// Different paths can reach the same node, e.g. index 0 and a negative index.
++		nodes := list.New()
++		for el := matches.MatchingNodes.Front(); el != nil; el = el.Next() {
++			node := el.Value.(*CandidateNode)
++			if !seen[node] {
++				seen[node] = true
++				nodes.PushBack(node)
++			}
++		}
++		nodesPerPath = append(nodesPerPath, nodes)
++	}
+ 
++	updatedContext := context
++	for _, nodes := range nodesPerPath {
++		updatedContext, err = deleteNodes(updatedContext, nodes)
+ 		if err != nil {
+ 			return Context{}, err
+ 		}
+-
+ 	}
+ 
+ 	return updatedContext, nil
+-
+ }
+ 
+ func getPathOperator(_ *dataTreeNavigator, context Context, _ *ExpressionNode) (Context, error) {
+diff --git a/pkg/yqlib/operator_path_test.go b/pkg/yqlib/operator_path_test.go
+index 30b5135..e21393b 100644
+--- a/pkg/yqlib/operator_path_test.go
++++ b/pkg/yqlib/operator_path_test.go
+@@ -139,6 +139,78 @@ var pathOperatorScenarios = []expressionScenario{
+ 			"D0, P[], (!!map)::a: [frog]\n",
+ 		},
+ 	},
++	{
++		description:    "Delete multiple array paths",
++		subdescription: "Every path refers to the document as it was before anything was deleted.",
++		document:       `a: [cat, dog, frog, cow]`,
++		expression:     `delpaths([["a", 0], ["a", 2]])`,
++		expected: []string{
++			"D0, P[], (!!map)::a: [dog, cow]\n",
++		},
++	},
++	{
++		description: "Delete multiple array paths, highest index first",
++		skipDoc:     true,
++		document:    `a: [cat, dog, frog, cow]`,
++		expression:  `delpaths([["a", 2], ["a", 0]])`,
++		expected: []string{
++			"D0, P[], (!!map)::a: [dog, cow]\n",
++		},
++	},
++	{
++		description: "Delete every array path",
++		skipDoc:     true,
++		document:    `a: [cat, dog, frog, cow]`,
++		expression:  `delpaths([["a", 0], ["a", 1], ["a", 2], ["a", 3]])`,
++		expected: []string{
++			"D0, P[], (!!map)::a: []\n",
++		},
++	},
++	{
++		description: "Delete array paths with a negative index",
++		skipDoc:     true,
++		document:    `a: [cat, dog, frog, cow]`,
++		expression:  `delpaths([["a", 0], ["a", -4], ["a", -1]])`,
++		expected: []string{
++			"D0, P[], (!!map)::a: [dog, frog]\n",
++		},
++	},
++	{
++		description: "Delete the same array path twice",
++		skipDoc:     true,
++		document:    `a: [cat, dog, frog, cow]`,
++		expression:  `delpaths([["a", 0], ["a", 0]])`,
++		expected: []string{
++			"D0, P[], (!!map)::a: [dog, frog, cow]\n",
++		},
++	},
++	{
++		description: "Delete array paths found with path",
++		skipDoc:     true,
++		document:    `a: [cat, dog, frog, cow]`,
++		expression:  `delpaths([.a[] | select(. == "c*") | path])`,
++		expected: []string{
++			"D0, P[], (!!map)::a: [dog, frog]\n",
++		},
++	},
++	{
++		description: "Delete array path and a path inside a later entry",
++		skipDoc:     true,
++		document:    `a: [cat, {b: dog, c: frog}, {b: cow}]`,
++		expression:  `delpaths([["a", 0], ["a", 1, "b"]])`,
++		expected: []string{
++			"D0, P[], (!!map)::a: [{c: frog}, {b: cow}]\n",
++		},
++	},
++	{
++		description: "Delete a path and its parent",
++		skipDoc:     true,
++		document:    `a: [cat, dog, frog, cow]`,
++		expression:  `delpaths([["a"], ["a", 1]])`,
++		expected: []string{
++			"D0, P[], (!!map)::{}\n",
++		},
++	},
+ 	{
+ 		description: "Delete splat",
+ 		skipDoc:     true,

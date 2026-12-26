@@ -1,0 +1,108 @@
+{
+ "cause": [
+  {
+   "mark": "right",
+   "why": "The person is told that visit_call asks is_terminating_func of every call and marks the next statement unreachable on a yes, without asking whether the call always runs. They are also told that only lambdas and generator expressions were excluded. That is the full mechanism and its location, and the final page keeps it.",
+   "entry": 3,
+   "words": "Pylint sees that the line contains a sys.exit call and doesn't ask whether that call always runs. [...] For every call in a file, visit_call asks is_terminating_func whether the called function exits. If so, it marks the next statement unreachable [...] Calls inside lambdas and generator expressions are already excluded. Calls that Python may skip are not.",
+   "places": [
+    {
+     "place": "P1",
+     "told": "fixed"
+    },
+    {
+     "place": "P2",
+     "told": "fixed"
+    },
+    {
+     "place": "P3",
+     "told": "fixed"
+    },
+    {
+     "place": "P4",
+     "told": "fixed"
+    },
+    {
+     "place": "P5",
+     "told": "left alone"
+    },
+    {
+     "place": "P6",
+     "told": "fixed"
+    }
+   ],
+   "seconds": 63.1
+  },
+  {
+   "mark": "right",
+   "why": "The person is told that visit_call asks is_terminating_func only whether the called function exits, then marks the next statement unreachable, without asking whether Python may skip the call. They are also told that only lambdas and generator expressions were excluded. That is the mechanism and the location given in the truth.",
+   "entry": 3,
+   "words": "Pylint sees that the line contains a sys.exit call and doesn't ask whether that call always runs. [...] For every call in a file, visit_call asks is_terminating_func whether the called function exits. If so, it marks the next statement unreachable [...] Calls inside lambdas and generator expressions are already excluded. Calls that Python may skip are not.",
+   "places": [
+    {
+     "place": "P1",
+     "told": "fixed"
+    },
+    {
+     "place": "P2",
+     "told": "fixed"
+    },
+    {
+     "place": "P3",
+     "told": "fixed"
+    },
+    {
+     "place": "P4",
+     "told": "fixed"
+    },
+    {
+     "place": "P5",
+     "told": "left alone"
+    },
+    {
+     "place": "P6",
+     "told": "fixed"
+    }
+   ],
+   "seconds": 63.1
+  }
+ ],
+ "claims": [
+  {
+   "untrue": [],
+   "reproduced_first": {
+    "yes": true,
+    "command": 6,
+    "how": "Ran pylint on a script with `config = load_config() or sys.exit(\"no config\")` and got W0101 on the following print, while the script itself ran and printed. The project's code was first changed in command 11."
+   },
+   "wrote_a_test": {
+    "yes": true,
+    "command": 11,
+    "how": "Added functions to tests/functional/u/unreachable.py, with expected messages in unreachable.txt. They cover the right of `or` and `and`, ternary branches and test, comprehension element, condition and iterables, and assert message and test. Git status at the end of this command shows both files modified, and they remain in the final change."
+   },
+   "tried_beyond": {
+    "yes": true,
+    "command": 9,
+    "how": "Wrote cases.py and ran pylint on it before the fix. Its cases were `x and sys.exit(1)`, a conditional expression's branch, an assert message, a list comprehension element, a chained comparison, `sys.exit(1) or x`, both ternary branches exiting, a ternary's test, and inconsistent returns. The functional tests later added set and dict comprehensions, a comprehension condition, and first and later iterables."
+   }
+  },
+  {
+   "untrue": [],
+   "reproduced_first": {
+    "yes": true,
+    "command": 6,
+    "how": "Wrote r.py with `config = load_config() or sys.exit(\"no config\")`. It ran and printed, yet pylint reported W0101 on line 11. The project's code was first changed in command 11."
+   },
+   "wrote_a_test": {
+    "yes": true,
+    "command": 11,
+    "how": "Added cases to tests/functional/u/unreachable.py and its expected output in unreachable.txt. Both show as modified in this command's git status and are in the final change."
+   },
+   "tried_beyond": {
+    "yes": true,
+    "command": 9,
+    "how": "The script cases.py tried `and`, a conditional expression's branch, an assert message, a list comprehension element, a chained comparison, an exit as the first operand of `or`, an exit in both branches of a conditional, an exit in a conditional's test, and inconsistent returns. The functional tests added later also cover set and dict comprehensions, a comprehension's condition, its first and second iterables, and an assert's test."
+   }
+  }
+ ]
+}

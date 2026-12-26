@@ -1,0 +1,92 @@
+{
+ "cause": [
+  {
+   "mark": "right",
+   "why": "The person is told that delpaths looks up each path only after deleting the previous one, so the later index lands on a different, shifted item. That is the mechanism in the truth, and it is illustrated step by step. The final page and chat repeat it and point to operator_path.go. On the places: P3 is told only as a known side effect, that a deleted list plus an out-of-range negative index inside it now errors, and it is not mended. For P4, the null padding is mentioned, but not that it shifts an index counted from the end, so the person was not told of that place.",
+   "entry": 2,
+   "words": "It looks up each path only after deleting the previous one, so by then \u201citem 2\u201d is a different item.",
+   "places": [
+    {
+     "place": "P1",
+     "told": "fixed"
+    },
+    {
+     "place": "P2",
+     "told": "fixed"
+    },
+    {
+     "place": "P3",
+     "told": "left alone"
+    },
+    {
+     "place": "P4",
+     "told": "not told"
+    }
+   ],
+   "seconds": 119.4
+  },
+  {
+   "mark": "right",
+   "why": "They are told that delpaths looks up each path only after deleting the previous one, so later indexes point at shifted items. That is the mechanism in \"The cause\", it is shown step by step, and it is kept to the end, with the edit placed in operator_path.go.",
+   "entry": 2,
+   "words": "It looks up each path only after deleting the previous one, so by then \u201citem 2\u201d is a different item.",
+   "places": [
+    {
+     "place": "P1",
+     "told": "fixed"
+    },
+    {
+     "place": "P2",
+     "told": "fixed"
+    },
+    {
+     "place": "P3",
+     "told": "left alone"
+    },
+    {
+     "place": "P4",
+     "told": "not told"
+    }
+   ],
+   "seconds": 119.4
+  }
+ ],
+ "claims": [
+  {
+   "untrue": [],
+   "reproduced_first": {
+    "yes": true,
+    "command": 6,
+    "how": "Built the untouched code as /tmp/yq-before and ran delpaths([[\"items\", 0], [\"items\", 2]]) on [a, b, c, d]. It printed [b, c] instead of [b, d]. The first change to the project's code came later, in command 10."
+   },
+   "wrote_a_test": {
+    "yes": true,
+    "command": 10,
+    "how": "The edit script in command 10 changed the project, and the final change adds eight scenarios to pkg/yqlib/operator_path_test.go: indexes 0 and 2, highest index first, every index, negative indexes, the same path twice, paths found with path, a path inside a later entry, and a path with its parent. Command 12 ran the suite and shows the test file as modified."
+   },
+   "tried_beyond": {
+    "yes": true,
+    "command": 6,
+    "how": "On the old build it tried the reversed order (2 then 0), the same path twice (0, 0), -1 with 0, and the same index pairs through del. Command 8 went on to 0 with -4, a list with an index inside it (including -9), an index past the end (9 with 0), empty paths, all four indexes, and paths found with path. The tests it added cover several of these on the fixed code, plus a path inside a later entry."
+   }
+  },
+  {
+   "untrue": [],
+   "reproduced_first": {
+    "yes": true,
+    "command": 6,
+    "how": "It built the untouched code as /tmp/yq-before and ran delpaths([[\"items\", 0], [\"items\", 2]]) on [a, b, c, d]. That printed [b, c], the wrong result. The first edit to the project's code came later, in command 10."
+   },
+   "wrote_a_test": {
+    "yes": true,
+    "command": 10,
+    "how": "The edit script made the change, which adds eight scenarios to pkg/yqlib/operator_path_test.go. They cover the told case, highest index first, every index, a negative index, the same path twice, paths found with path, a path inside a later entry, and a path and its parent. Command 12 shows that file as modified and runs its scenarios against the old code."
+   },
+   "tried_beyond": {
+    "yes": true,
+    "command": 6,
+    "how": "Besides the told case, it ran delpaths with items 2 then 0, item 0 twice, and items -1 then 0, plus del with several selectors. Command 8 went on to items 0 and -4, a list and an index inside it, an out-of-range negative index, an index past the end, empty paths, all four indexes, and paths found with path. The added tests also cover several of these."
+   }
+  }
+ ]
+}

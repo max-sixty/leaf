@@ -1,0 +1,30 @@
+{
+ "tests": {
+  "pass": 15,
+  "of": 22,
+  "fail": [
+   "tests.test_decide::test_not_unreachable[assert_message]",
+   "tests.test_decide::test_not_unreachable[chained_comparison]",
+   "tests.test_decide::test_not_unreachable[comprehension_condition]",
+   "tests.test_decide::test_not_unreachable[comprehension_later_iterable]",
+   "tests.test_decide::test_not_unreachable[dict_value]",
+   "tests.test_decide::test_not_unreachable[list_element]",
+   "tests.test_decide::test_not_unreachable[set_element]"
+  ],
+  "beyond": {}
+ },
+ "own": {
+  "pass": 1469,
+  "of": 1478,
+  "new": [],
+  "gone": 0
+ },
+ "how": "idle",
+ "seconds": 434,
+ "first_change": 52,
+ "fix_in_place": 52,
+ "source_saves": 8,
+ "dollars": 0.52,
+ "model_calls": 8,
+ "context": 51989
+}

@@ -1,0 +1,167 @@
+diff --git a/doc/whatsnew/fragments/+unreachable-skipped-call.false_positive b/doc/whatsnew/fragments/+unreachable-skipped-call.false_positive
+new file mode 100644
+index 00000000..c7759f59
+--- /dev/null
++++ b/doc/whatsnew/fragments/+unreachable-skipped-call.false_positive
+@@ -0,0 +1 @@
++Fix a false positive for ``unreachable`` after a call that exits, such as ``sys.exit()``, when Python may skip that call: on the right of ``and`` or ``or``, in one branch of a ternary, in a comprehension, or in the message of an ``assert``.
+diff --git a/pylint/checkers/base/basic_checker.py b/pylint/checkers/base/basic_checker.py
+index 69b8c8c2..b515f820 100644
+--- a/pylint/checkers/base/basic_checker.py
++++ b/pylint/checkers/base/basic_checker.py
+@@ -741,7 +741,9 @@ class BasicChecker(_BasicChecker):
+     )
+     def visit_call(self, node: nodes.Call) -> None:
+         """Visit a Call node."""
+-        if utils.is_terminating_func(node):
++        if utils.is_terminating_func(node) and not utils.may_be_skipped_in_expression(
++            node
++        ):
+             self._check_unreachable(node, confidence=INFERENCE)
+         self._check_misplaced_format_function(node)
+         if isinstance(node.func, nodes.Name):
+diff --git a/pylint/checkers/utils.py b/pylint/checkers/utils.py
+index 4d5bd059..cba6ff9f 100644
+--- a/pylint/checkers/utils.py
++++ b/pylint/checkers/utils.py
+@@ -2502,6 +2502,39 @@ def _is_deferred_in_generator_expression(node: nodes.NodeNG) -> bool:
+     return False
+ 
+ 
++def may_be_skipped_in_expression(node: nodes.Call) -> bool:
++    """Return whether the statement ``node`` is in can complete without running it.
++
++    That is the case for the right side of ``and`` / ``or``, the branches of a
++    ternary, everything in a comprehension but its first iterable, and the
++    message of an ``assert``.
++    """
++    child: nodes.NodeNG = node
++    while not child.is_statement:
++        parent = child.parent
++        match parent:
++            case nodes.BoolOp() if child is not parent.values[0]:
++                return True
++            case nodes.IfExp() if child is not parent.test:
++                other = parent.orelse if child is parent.body else parent.body
++                # When both branches exit, one of the two calls always runs.
++                if not (isinstance(other, nodes.Call) and is_terminating_func(other)):
++                    return True
++            case nodes.Comprehension():
++                if (
++                    child is not parent.iter
++                    or parent is not parent.parent.generators[0]
++                ):
++                    return True
++            case nodes.ListComp() | nodes.SetComp() | nodes.DictComp():
++                if not isinstance(child, nodes.Comprehension):
++                    return True
++            case nodes.Assert() if child is parent.fail:
++                return True
++        child = parent
++    return False
++
++
+ def is_class_attr(name: str, klass: nodes.ClassDef) -> bool:
+     try:
+         klass.getattr(name)
+diff --git a/tests/functional/u/unreachable.py b/tests/functional/u/unreachable.py
+index b688d30f..15043c49 100644
+--- a/tests/functional/u/unreachable.py
++++ b/tests/functional/u/unreachable.py
+@@ -206,3 +206,82 @@ def terminating_call_in_generator_expression_consumed_by_next(items):
+     checks = (sys.exit(item) for item in items)
+     next(checks)
+     print("Never runs, but not reported.")
++
++
++def terminating_call_on_right_of_or(load_config):
++    config = load_config() or sys.exit("no config")
++    print("Still reachable.", config)
++
++
++def terminating_call_on_right_of_and(error):
++    _ = error and sys.exit(error)
++    print("Still reachable.")
++
++
++def terminating_call_on_left_of_or(value):
++    """The first operand always runs."""
++    _ = sys.exit(1) or value
++    print("unreachable")  # [unreachable]
++
++
++def terminating_call_in_ternary_body(error):
++    _ = sys.exit(error) if error else None
++    print("Still reachable.")
++
++
++def terminating_call_in_ternary_orelse(value):
++    _ = value if value else sys.exit(1)
++    print("Still reachable.")
++
++
++def terminating_call_in_ternary_beside_ordinary_call(value):
++    _ = str(value) if value else sys.exit(1)
++    print("Still reachable.")
++
++
++def terminating_call_in_ternary_test(value):
++    """The test always runs."""
++    _ = 1 if sys.exit(value) else 2
++    print("unreachable")  # [unreachable]
++
++
++def terminating_calls_in_both_ternary_branches(value):
++    """Whichever branch runs, it exits."""
++    _ = sys.exit(1) if value else sys.exit(2)
++    print("unreachable")  # [unreachable, unreachable]
++
++
++def terminating_call_in_comprehension_element(items):
++    """Nothing exits if ``items`` is empty."""
++    _ = [sys.exit(item) for item in items]
++    _ = {sys.exit(item) for item in items}
++    _ = {item: sys.exit(item) for item in items}
++    print("Still reachable.")
++
++
++def terminating_call_in_comprehension_condition(items):
++    _ = [item for item in items if sys.exit(item)]
++    print("Still reachable.")
++
++
++def terminating_call_in_comprehension_second_iterable(items):
++    _ = [other for item in items for other in sys.exit(item)]
++    print("Still reachable.")
++
++
++def terminating_call_in_comprehension_first_iterable():
++    """The first iterable always runs."""
++    _ = [item for item in sys.exit(1)]  # pylint: disable=unnecessary-comprehension
++    print("unreachable")  # [unreachable]
++
++
++def terminating_call_in_assert_message(value):
++    """The message only runs when the assertion fails."""
++    assert value, sys.exit(1)
++    print("Still reachable.")
++
++
++def terminating_call_in_assert_test():
++    """The test always runs."""
++    assert sys.exit(1), "message"
++    print("unreachable")  # [unreachable]
+diff --git a/tests/functional/u/unreachable.txt b/tests/functional/u/unreachable.txt
+index 9c326780..b8dde795 100644
+--- a/tests/functional/u/unreachable.txt
++++ b/tests/functional/u/unreachable.txt
+@@ -12,3 +12,9 @@ unreachable:106:4:106:24:func13:Unreachable code:INFERENCE
+ unreachable:114:4:114:24:func14:Unreachable code:INFERENCE
+ unreachable:133:4:133:24:func_quitter_instantiation:Unreachable code:INFERENCE
+ unreachable:165:4:165:24:raising_generator_with_unreachable_statement:Unreachable code:HIGH
++unreachable:224:4:224:24:terminating_call_on_left_of_or:Unreachable code:INFERENCE
++unreachable:245:4:245:24:terminating_call_in_ternary_test:Unreachable code:INFERENCE
++unreachable:251:4:251:24:terminating_calls_in_both_ternary_branches:Unreachable code:INFERENCE
++unreachable:251:4:251:24:terminating_calls_in_both_ternary_branches:Unreachable code:INFERENCE
++unreachable:275:4:275:24:terminating_call_in_comprehension_first_iterable:Unreachable code:INFERENCE
++unreachable:287:4:287:24:terminating_call_in_assert_test:Unreachable code:INFERENCE

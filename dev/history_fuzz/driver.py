@@ -231,7 +231,9 @@ class History(Races, Hands):
             # anything read the page went live as nothing.
             while self.saves and not self.holds(e["activation"], self.saves[0]):
                 self.saves.pop(0)
-            hold(self.saves, "version-holds-what-was-saved", e)
+            if not self.saves:
+                made = self.w.page / "revisions" / f"{e['activation'].split('-', 1)[1]}.json"
+                hold(False, "version-holds-what-was-saved", [e, made.read_text()[:1500], self.saved.layer, self.saved.digest()])
             hold(
                 not self.live or not self.live[-1].same(self.saves[0]),
                 "one-save-one-version",
@@ -1493,6 +1495,11 @@ class History(Races, Hands):
                 self.check_told(e)
                 if ref := (e.get("answer") or {}).get("ref"):
                     self.refs[e["id"]] = self.w.page, ref
+                asked = str(e.get("widget", "")).startswith("mq")
+                if asked and e["kind"] == "action" and not e["threads"]:
+                    # Fault 2 of `histories.md`, counted and played past.
+                    hold(KNOWN, "a-pick-is-told-with-the-thread-it-is-in", e)
+                    self.really["known: a pick told without its thread"] += 1
             self.check_threads_told(batch)
         carried = {e["id"] for batch in batches for e in batch["events"]}
         self.read_saves |= carried
@@ -2021,6 +2028,25 @@ class History(Races, Hands):
             may=self.valid(),
             activates=True,
         )
+
+    def step_reoffer(self, p):
+        """The agent edits a message that asks: to plain words, to the question again, or
+        to the question with other words for its options."""
+        page = self.page()
+        asked = [
+            m
+            for m in page.messages.values()
+            if m["author"] == "agent" and re.search(r"Which\?|Never mind", m["text"] or "")
+            and m["id"] not in page.withdrawn and not m["ephemeral"]
+        ]
+        if not asked:
+            return self.step_offer(p)
+        message = p.of(asked)
+        first = next(e for e in self.events if e["id"] == message["id"])["text"]
+        text = p.of(["Never mind, I'll use A.", first, first.replace(">B<", f">B{self.count}<")])
+        self.agent_does(p, "thread", "edit", self.w.page, message["id"], "--text", text,
+                        whole=["edit"], may=self.valid(), activates=True)
+        self.really["question taken out of its message" if "Never" in text else "question put again"] += 1
 
     def step_layer(self, p):
         """The agent changes the packages the page selects."""
@@ -2738,7 +2764,7 @@ class History(Races, Hands):
         want = {
             k: a["value"]
             for k, a in page.standing.winners().items()
-            if k[2] not in ("move", "decide") or k[1] in source.ids()
+            if (k[2] not in ("move", "decide") or k[1] in source.ids()) and k[0] not in page.moot
         }
         for widget in ("opt", "optm"):
             told = [
@@ -2840,6 +2866,8 @@ class History(Races, Hands):
             q = next(
                 (q for q in view["questions"] if q["id"] == f"widget:{widget}"), None
             )
+            message = next(m for m in page.messages.values() if widget in m["holds"])
+            hold(q or message["id"] in page.withdrawn, "a-question-its-message-asks", widget)
             touched = any(e.get("thread") == root for e in self.events)
             if q and not touched:
                 hold(
@@ -2847,6 +2875,8 @@ class History(Races, Hands):
                     "a-question-is-open-until-answered",
                     [q, page.standing.said],
                 )
+        gone = [q["id"] for q in view["questions"] if q["id"].startswith("widget:mq") and q["id"][7:] not in page.asks]
+        hold(not gone, "a-question-taken-out-is-asked-no-more", gone)
         for e in self.events:
             if e["kind"] == "edit" and e["message"] in page.thread_of:
                 messages[e["id"]] = page.thread_of[e["message"]]
@@ -3164,6 +3194,8 @@ ASKING = {
     History.step_revise: 12,
     History.step_draft: 4,
     History.step_ask: 5,
+    History.step_offer: 5,
+    History.step_reoffer: 6,
     History.step_press: 6,
     History.step_comment: 5,
     History.step_reply: 5,

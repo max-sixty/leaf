@@ -442,6 +442,8 @@ class Page:
         self.sources = sources
         # Each widget a message of the agent's holds, by its id: the thread it asks in.
         self.asks = {}
+        # Those an edit of the agent's took out, whose picks are owed no answer while out.
+        self.moot = set()
         self.closing = self.closes(events)
         self.brought = 0
         # The versions these events brought.
@@ -453,6 +455,9 @@ class Page:
         for message in self.messages.values():
             thread = self.threads[message["thread"]]
             thread["messages"].append(message)
+        picks = {e["id"] for e in events if e.get("widget") in self.moot}
+        for thread in self.threads.values():
+            thread["owed"] = [i for i in thread["owed"] if i not in picks]
         standing_task = {t["thread"] for t in self.tasks.values() if t["thread"]}
         self.shown = {}
         for root, thread in self.threads.items():
@@ -521,6 +526,12 @@ class Page:
                 return
             message["text"] = e["text"]
             thread = self.threads[message["thread"]]
+            if not user:
+                # The message asks what it holds now, and no longer what it held.
+                self.asks = {w: r for w, r in self.asks.items() if w not in message["holds"]}
+                before, message["holds"] = message["holds"], self.offers(e, message["thread"])
+                self.moot |= {*before} - {*message["holds"]}
+                self.moot -= {*message["holds"]}
             if user and message["id"] not in self.withdrawn:
                 thread["closed"] = None
                 thread["owed"].append(e["id"])
@@ -564,17 +575,23 @@ class Page:
             for r, t in self.threads.items()
         )
 
+    def offers(self, e, thread):
+        """The widgets a message of the agent's holds, each asking in its thread."""
+        offered = e.get("text") or "" if e["author"] == "agent" else ""
+        found = re.findall(r'<lf-options id="(\w+)"', offered)
+        self.asks |= {widget: thread for widget in found}
+        return found
+
     def say(self, e, thread, parent):
         self.thread_of[e["id"]] = thread
-        offered = e.get("text") or "" if e["author"] == "agent" else ""
-        for widget in re.findall(r'<lf-options id="(\w+)"', offered):
-            self.asks[widget] = thread
+        holds = self.offers(e, thread)
         self.messages[e["id"]] = {
             "id": e["id"],
             "thread": thread,
             "parent": parent,
             "author": e["author"],
             "text": e.get("text"),
+            "holds": holds,
             "emoji": e.get("emoji"),
             "ephemeral": e.get("ephemeral", False),
         }

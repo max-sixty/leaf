@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
+import { elementAt } from "../platform/refusals";
 import { servedJson } from "./console";
 import {
   dedupeFindings,
-  elementAt,
   formatConsoleFinding,
   hasFinding,
   makeFinding,

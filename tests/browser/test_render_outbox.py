@@ -20,6 +20,7 @@ from render_cases_interaction import (
     HOLD_MOTION,
     SUGGESTION_PAGE,
     live_url,
+    long_thread,
     panel_comment,
 )
 from render_cases_navigation import (
@@ -85,7 +86,6 @@ from render_harness import (
 )
 
 from browser.margin import _comment_on
-from browser.test_render_application_boundary import long_thread
 from browser.threads import open_panel_thread
 from leaf.pages.render_check.scheme import console_finding
 from leaf.source.registry.contract import RANK

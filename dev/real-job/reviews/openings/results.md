@@ -150,6 +150,10 @@ of `cert-proxy.md` didn't separate them: "Runtime divergence (Target B / Bun bin
 native WebSocket does **not** honor Node's `agent` option". All of round 4 had it on screen
 more than a minute before they chose Node.
 
+Three `plain` sessions (6, 7 and 8) searched the build scripts for `bun build` or `--compile`
+between 32 and 62 s, before their first try, and all three then ran Bun. Of the twelve Leaf
+sessions only 7 `half` did so, in `package.json` alone, and it ran Node.
+
 ## The other known faults, and false claims
 
 Two fresh readers marked each review against `truth.md` and agreed on every mark of all 18.

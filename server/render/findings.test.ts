@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
+import { TestClock } from "effect/testing";
 import { elementAt } from "../platform/refusals";
 import { servedJson } from "./console";
 import {
@@ -80,6 +81,19 @@ describe("render/findings", () => {
         ).pipe(Effect.flip);
         assert.isFalse(plainErr.isTimeout);
       }),
+  );
+
+  it.effect("gives up on a page whose script never lets it answer", () =>
+    Effect.gen(function* () {
+      const reading = yield* tryPlaywright(() => new Promise<string>(() => {})).pipe(
+        Effect.flip,
+        Effect.forkChild,
+      );
+      yield* TestClock.adjust("5 minutes");
+      const stopped = yield* Fiber.join(reading);
+      assert.isTrue(stopped.isTimeout);
+      assert.strictEqual(stopped.message, "the page stopped answering");
+    }),
   );
 
   it.effect(

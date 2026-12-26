@@ -1,31 +1,25 @@
 /**
- * Canonical typed render/browser finding and output-reading records.
- *
- * The browser pass emits structured records and raw outputs, deduplicated with Effect's
- * structural `Equal`. Their wording and severity live in `format-finding.ts`.
+ * The findings and output readings the browser checks take from a page.
+ * `format-finding.ts` words each finding and says whether it refuses.
  */
-import { Array as Arr, Equal, Schema } from "effect";
+import { Array as Arr, Equal } from "effect";
 
-export const RenderFindingSchema = Schema.Struct({
-  code: Schema.String,
-  at: Schema.optionalKey(Schema.String),
-  values: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-  widths: Schema.optionalKey(Schema.Tuple([Schema.Int, Schema.Int])),
-  samples: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
-});
+export interface RenderFinding {
+  readonly code: string;
+  readonly at?: string;
+  readonly values?: Readonly<Record<string, unknown>>;
+  readonly widths?: readonly [number, number];
+  readonly samples?: ReadonlyArray<string | null>;
+}
 
-export type RenderFinding = typeof RenderFindingSchema.Type;
-
-export const OutputReadingSchema = Schema.Struct({
-  tag: Schema.String,
-  id: Schema.String,
-  output: Schema.String,
-  contract: Schema.String,
-  value: Schema.Unknown,
-  document: Schema.optionalKey(Schema.String),
-});
-
-export type OutputReading = typeof OutputReadingSchema.Type;
+export interface OutputReading {
+  readonly tag: string;
+  readonly id: string;
+  readonly output: string;
+  readonly contract: string;
+  readonly value: unknown;
+  readonly document?: string;
+}
 
 export const makeFinding = (
   code: string,

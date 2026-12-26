@@ -494,9 +494,7 @@ export interface AuthoringElement {
   readonly tag: string;
   readonly attrs: Readonly<Record<string, string>>;
   readonly line: number;
-  readonly column: number;
   readonly content: ReadonlyArray<AuthoringNode>;
-  readonly markup?: string;
 }
 
 export type AuthoringNode = AuthoringElement | string;
@@ -1227,7 +1225,7 @@ export const parseSourceDocument = (
       const located = isSourceElement(element);
       const record = located ? recordByElement.get(element) : undefined;
       const attrs = record !== undefined ? record.attrs : elementAttrs(element);
-      const { line, column } = positionOf(element);
+      const { line } = positionOf(element);
       const svg = located && element.tagName === "svg";
       let nextOutput = output;
 
@@ -1246,26 +1244,12 @@ export const parseSourceDocument = (
           headElements.push({ line, direct });
         }
         const children: Array<AuthoringNode> = [];
-        const loc = element.sourceCodeLocation!;
-        const node: AuthoringElement = svg
-          ? {
-              tag: element.tagName,
-              attrs,
-              line,
-              column,
-              content: children,
-              markup: source.slice(
-                loc.startTag!.startOffset,
-                (loc.endTag ?? loc.startTag!).endOffset,
-              ),
-            }
-          : {
-              tag: element.tagName,
-              attrs,
-              line,
-              column,
-              content: children,
-            };
+        const node: AuthoringElement = {
+          tag: element.tagName,
+          attrs,
+          line,
+          content: children,
+        };
         output.push(node);
         nextOutput = children;
         if (record !== undefined) {

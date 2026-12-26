@@ -76,7 +76,7 @@ export const ownSessions = (): ReadonlySet<string> =>
  * directories.
  *
  * A harness started with the caller's identity reads itself as that session or its
- * child, and so does Leaf in it (`IDENTITY_VARIABLES` in `src/leaf/base/harness.py`).
+ * child, and so does Leaf in it (`HARNESS_IDENTITY_ENV_VARS` in `server/platform/env.ts`).
  * A harness adds a session's own plugin directory only where `PATH` lacks it, so the
  * caller's copy of a plugin, perhaps an older one, would run in the new session.
  */

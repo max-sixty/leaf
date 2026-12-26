@@ -276,7 +276,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("handles --all/omitted, thread paging with --after/--limit, summaries, constructed thread markup, and source-not-activated", async () => {
+  it("handles --all/omitted, thread paging with --after/--limit, summaries, and source-not-activated", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -407,9 +407,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           expect(page1.thread.about?.["name"]).toBe("Decision");
           expect(page1.content).toHaveLength(2);
           expect(page1.history.next_after).not.toBeNull();
-          expect(
-            (page1.content[1]?.["content"] as ReadonlyArray<unknown>).length,
-          ).toBeGreaterThan(0);
 
           const page2 = (yield* cmdPageState(pageDir, ids.tOpen, {
             after: page1.history.next_after!,
@@ -628,20 +625,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     thread,
   });
 
-  const constructionNodes = (
-    nodes: ReadonlyArray<unknown>,
-    out: Record<string, Record<string, unknown>> = {},
-  ) => {
-    for (const item of nodes) {
-      if (typeof item !== "object" || item === null) continue;
-      const rec = item as Record<string, unknown>;
-      const attrs = rec["attrs"] as Record<string, unknown> | undefined;
-      if (attrs && typeof attrs["id"] === "string") out[attrs["id"]] = rec;
-      if (Array.isArray(rec["content"])) constructionNodes(rec["content"], out);
-    }
-    return out;
-  };
-
   const openPage = (
     html: string,
     options?: {
@@ -848,7 +831,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("reads thread construction and drawings, and resolves every widget/event/task id consistently", async () => {
+  it("reads a thread's picks and drawings, and resolves every widget/event/task id consistently", async () => {
     await runScoped(
       Effect.gen(function* () {
         const p = yield* openPage(
@@ -893,11 +876,9 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         expect(String(msg0["text"]).startsWith("Choose a route.\n\n<lf-options")).toBe(
           true,
         );
-        const nodes = constructionNodes(msg0["content"] as ReadonlyArray<unknown>);
-        expect(
-          "selected" in (nodes["second"]!["attrs"] as Record<string, unknown>),
-        ).toBe(true);
-        expect(nodes["route"]!["edit"]).toEqual({ kind: "thread", thread: root.id });
+        expect(readRoute.state.map((r) => [r.widget, r.verb, r.detail])).toEqual([
+          ["route", "choose", { value: ["second"] }],
+        ]);
         expect((msg0["source"] as Record<string, unknown>)["event"]).toBe(root.id);
 
         const readDrawn = yield* p.state<ThreadPageState>(drawn.id);

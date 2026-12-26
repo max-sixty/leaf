@@ -10,7 +10,7 @@ import {
   type ObservationRecord,
   readObservations,
 } from "../../../../server/records/observations.ts";
-import { startReading } from "../../../../server/records/tasks-workflows.ts";
+import { startedItem } from "../../../../server/records/tasks-workflows.ts";
 import {
   buildThreads,
   isAnswer,
@@ -323,17 +323,17 @@ export const pageTimings = Effect.fn("logs.pageTimings")(function* (
     const add = (id: string, names: ReadonlyArray<string>) =>
       getOrInsert(marks, id, () => []).push(...names);
     let replyKind: string | null = null;
-    const start = startReading(event);
+    const started = startedItem(event);
     if (kind === "pickup") {
       const phase = event.phase === "failed" ? "failure" : event.phase;
       for (const id of event.events) add(id, [phase]);
     } else if (forkLines.has(identity)) {
       add(forkLines.get(identity)!, ["progress", "first_reply"]);
       replyKind = "progress";
-    } else if (start !== null) {
-      add(start.item, ["started"]);
+    } else if (started !== undefined) {
+      add(started, ["started"]);
       if (kind === "reply" && event.ephemeral) {
-        add(start.item, ["progress", "first_reply"]);
+        add(started, ["progress", "first_reply"]);
         replyKind = "progress";
       }
     } else if (kind === "reply" && event.author === "agent") {

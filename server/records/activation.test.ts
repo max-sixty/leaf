@@ -687,7 +687,7 @@ describe("records/activation", () => {
         expect(yield* fs.readFileString(pathService.join(pageDir, htmlRelPath))).toBe(
           BASE_PLAN_PAGE,
         );
-        const threads = buildThreads(removed.events, new Map());
+        const threads = buildThreads(removed.events, { within: new Map() });
         expect(threads.get("c1")?.anchor).toBeNull();
         expect(threads.get("c1")?.root.anchor).toEqual({ element: "flow" });
 

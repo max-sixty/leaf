@@ -450,7 +450,9 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
               Effect.timeoutOption(Duration.millis(10)),
             );
 
-          const fb = fallbackTitle(buildThreads([c2], new Map()).get(c2.id)!);
+          const fb = fallbackTitle(
+            buildThreads([c2], { within: new Map() }).get(c2.id)!,
+          );
           assert.strictEqual(fb, "Verify release checklist before shipping");
 
           // A reaction that opens a thread says no words, and a cut keeps whole characters.
@@ -476,7 +478,9 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
               .pipe(Effect.map((r) => r.record)),
           );
           assert.strictEqual(
-            fallbackTitle(buildThreads([opened, said], new Map()).get(opened.id)!),
+            fallbackTitle(
+              buildThreads([opened, said], { within: new Map() }).get(opened.id)!,
+            ),
             `x${"🍃".repeat(79)}…`,
           );
 

@@ -355,7 +355,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         session: "s",
       }),
     ];
-    const threads = buildThreads(events, new Map());
+    const threads = buildThreads(events, { within: new Map() });
     const sums = activeSummaries(events, threads).get("m1")!;
     expect(sums.map((s) => s.id)).toEqual(["s2", "s3"]);
   });
@@ -372,7 +372,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         ev({ seq: at + 1, revision: 1, ...record }),
       );
       const structure = threadStructure(events);
-      const threads = buildThreads(events, new Map(), structure);
+      const threads = buildThreads(events, { within: new Map() }, structure);
       const reading = threadMarkupReading(events, EMPTY_COMPOSED_REGISTRY, structure);
       return Object.fromEntries(unreadContent(events, threads, reading).get("c1")!);
     };
@@ -424,7 +424,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         text: "Single digit",
       }),
     ];
-    const threads = buildThreads(events, new Map());
+    const threads = buildThreads(events, { within: new Map() });
     expect([...threads.keys()]).toEqual(["abcdef01", "12345678", "00000001", "9"]);
     expect([...threadNames(events).keys()]).toEqual([
       "abcdef01",
@@ -470,7 +470,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         text: "Fixed!",
       }),
     ];
-    const threads = buildThreads(events, new Map());
+    const threads = buildThreads(events, { within: new Map() });
     const t = threads.get("c1")!;
     expect(progressCompletions(t).get("p1")?.id).toBe("a1");
     expect(settle(t).waiting).toHaveLength(0);
@@ -507,7 +507,7 @@ describe("a comment taken back after the agent posted a progress line", () => {
   });
   const undo = said("undo", "u1", 9, "user", { undoes: "c1" });
   const messages = (events: ReadonlyArray<EventRecord>) =>
-    buildThreads(events, new Map())
+    buildThreads(events, { within: new Map() })
       .get("c1")
       ?.msgs.map((message) => [message.id, message.withdrawn !== undefined]);
 
@@ -959,7 +959,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     const directFacts = widgetFacts(ed1, reading, page.projection, 0);
     expect((directFacts["names"] as Record<string, string>)["d1"]).toBe("Memo");
     expect(actionSummary(ed1)).toEqual({ form: "edit" });
-    const threads = buildThreads(events, reading.within);
+    const threads = buildThreads(events, reading);
     expect(anchorContext(threads.get("c1")!)).toBeNull();
 
     const constructed = constructedContent({

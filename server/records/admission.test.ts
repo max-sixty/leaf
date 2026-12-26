@@ -1642,7 +1642,7 @@ describe("an undo of an action the agent wasn't told of", () => {
       ...{ kind: "edit", author: "user", message: said.id },
       ...{ text, base: base.id },
     });
-    const messages = () => buildThreads(log, new Map()).get(said.id)!;
+    const messages = () => buildThreads(log, { within: new Map() }).get(said.id)!;
 
     const south = append(edit("South.", said));
     const west = append(edit("West.", south));

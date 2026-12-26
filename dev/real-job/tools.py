@@ -57,6 +57,7 @@ def looked(label, browser):
     if mark.exists() and mark.read_text() == print_:
         return
     mark.write_text(print_)
+    reading(label, window["shown"], window["url"].split("?")[0].split("#")[0])
     at = time.time()
     picture = HERE / "windows" / f"{label}-{at:.1f}.png"
     picture.parent.mkdir(exist_ok=True)
@@ -68,6 +69,51 @@ def looked(label, browser):
             json.dumps({"label": label, "at": at, **window, "picture": picture.name})
             + "\n"
         )
+
+
+# A person's pace: they read what was put in front of them since they last did something,
+# at 230 words a minute, before they write or press again. It takes them at least 20
+# seconds, and at most three minutes, since nobody reads all of a long page for one step.
+READ, LEAST, MOST = 230 / 60, 20, 180
+PRESSES = ("click", "dblclick", "press", "check", "uncheck", "select", "mousedown")
+
+
+def reading(label, text, kind):
+    """Count the words of `text` this person hasn't had before in their `kind` of window."""
+    mark = HERE / f".pace-{label}.json"
+    pace = json.loads(mark.read_text()) if mark.exists() else {}
+    had = pace.setdefault("had", {}).setdefault(kind, {})
+    now, new = {}, 0
+    for word in text.split():
+        now[word] = now.get(word, 0) + 1
+        if now[word] > had.get(word, 0):
+            had[word], new = now[word], new + 1
+    if kind == "chat":
+        pace["had"].pop("chat")
+    if new:
+        pace.setdefault("since", time.time())
+        pace["due"] = pace.get("due", 0) + new
+    mark.write_text(json.dumps(pace))
+
+
+def paced(label):
+    """Wait until they have read what they were given, and say how long that took."""
+    mark = HERE / f".pace-{label}.json"
+    pace = json.loads(mark.read_text()) if mark.exists() else {}
+    if "last" not in pace and "since" not in pace:
+        return 0
+    need = max(LEAST, min(MOST, pace.get("due", 0) / READ))
+    begun = max(pace.get("since", 0), pace.get("last", 0))
+    left = max(0, begun + need - time.time())
+    time.sleep(left)
+    return round(left, 1)
+
+
+def acted(label):
+    mark = HERE / f".pace-{label}.json"
+    pace = json.loads(mark.read_text()) if mark.exists() else {}
+    pace.pop("since", None)
+    mark.write_text(json.dumps({**pace, "due": 0, "last": time.time()}))
 
 
 def lines(path):
@@ -90,6 +136,7 @@ def news(label, desk, *, keep=True):
 
 def show(label, desk):
     said, now = news(label, desk), status(desk)
+    reading(label, "\n".join(said), "chat")
     print("\n\n".join(said) if said else "(nothing new in the chat)")
     if now["menu"]:
         print(f"\n[The terminal is asking you:]\n{now['menu']}")
@@ -134,6 +181,12 @@ def main():
     side = json.loads((HERE / "desk.json").read_text())[label]
     desk = pathlib.Path(side["desk"])
     started, code = time.time(), 0
+    acts = (
+        bool(args) and args[0] != "--screen"
+        if NAME == "chat"
+        else NAME == "browser" and args[:1] and args[0] in PRESSES
+    )
+    waited = paced(label) if side.get("pace") and acts else 0
     if NAME == "chat":
         if not args:
             show(label, desk)
@@ -173,17 +226,20 @@ def main():
         )
         show(label, desk)
     elif NAME == "away":
-        settled(desk, 1500, lambda all_, idle, _worked: idle >= 90 and all_ >= 240)
+        least = 3 if side.get("pace") else 90
+        settled(desk, 1500, lambda all_, idle, _worked: idle >= least and all_ >= 240)
         print("You are back at your desk. Your windows are as you left them.")
     else:
         code = subprocess.run([*side["browser"], *args], cwd=HERE).returncode
         if side.get("review") and args[:1] != ["screenshot"]:
             looked(label, side["browser"])
+    if acts:
+        acted(label)
     with (HERE / "used.jsonl").open("a") as log:
         log.write(
             json.dumps(
                 {"label": label, "tool": NAME, "args": args, "at": started,
-                 "until": time.time(), "code": code}
+                 "until": time.time(), "code": code, "read_for": waited}
             ) + "\n"
         )  # fmt: skip
     sys.exit(code)

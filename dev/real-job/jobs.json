@@ -63,5 +63,41 @@
     "env": {
       "PATH": "{work}/.venv/bin:{was}"
     }
+  },
+  "mailman-nonmembers": {
+    "kind": "solo",
+    "repository": "https://gitlab.com/mailman/mailman.git",
+    "target": "master",
+    "head": "2065c9e202bbe38451d4f5d44552fe5b9b062436",
+    "why": "You look after the Mailman server of a university, with about 300 mailing lists on it, and you send changes to Mailman's core project now and then. This folder is your checkout of Mailman core. The people who own the lists have been complaining to you about this for months.",
+    "request": "Plan how to do this before any code is written: on a list that rejects or discards posts from people who aren't subscribed, Mailman still adds every one of those senders to the list's nonmembers, so the owners keep clearing out spammers by hand. A sender whose post is rejected or discarded shouldn't end up there. Make it a Leaf page.",
+    "steps": [
+      "**Question** the plan. Ask this one thing, in your own words: when somebody posts from an address that isn't subscribed, but another address of theirs is, does the address they wrote from get added to the nonmembers today, and will it after this plan? Read the answer.",
+      "**Answer** everything the plan asks you. What you think: this is how every list should behave, with no new setting for it. People already among the nonmembers stay there; nobody cleans them out. A post that is held for a moderator still adds its sender, as now. If the plan leaves any of these three open or doesn't ask, tell it anyway. Anything else it asks, answer as you see fit, or tell it to choose.",
+      "**Change your mind** about one answer, once the plan has taken your answers in: it should be a setting for each list after all, off unless the list's owner turns it on. A colleague has a script that reads the nonmembers of the lists that reject, and it would break.",
+      "**Build**: once the plan says what you now want, tell the agent to build the first step of it. When it says it's done, satisfy yourself that it is the first step and that it fits what you decided. If it asks you something then, answer it."
+    ],
+    "prepare": [
+      "echo .venv >> .git/info/exclude; export UV_CACHE_DIR=$CACHE/uv; uv venv -q --seed .venv; uv pip install -q --python .venv/bin/python -e . nose2 flufl.testing",
+      ".venv/bin/python -m nose2 -P moderation"
+    ],
+    "env": {
+      "PATH": "{work}/.venv/bin:{was}"
+    }
+  },
+  "cat-rescues": {
+    "kind": "solo",
+    "files": {
+      "animal_rescues.csv": "https://raw.githubusercontent.com/rfordatascience/tidytuesday/master/data/2021/2021-06-29/animal_rescues.csv"
+    },
+    "why": "You run the campaigns of a small animal charity in London, and next spring's is for people who have cats. Your director wants numbers behind it. The London Fire Brigade publishes a list of the animals it rescues, and you have saved it in this folder. You are at home in a spreadsheet, but you don't write code.",
+    "request": "How many cats does the London Fire Brigade rescue in a year, what does that cost, and is it going up? Their list is in animal_rescues.csv, and I need the answer for our spring campaign to cat owners. Make it a Leaf page.",
+    "steps": [
+      "**Question** one number: pick what the page says cat rescues cost in 2020 (or, if it doesn't say, in the latest year it does), and ask how that number was worked out. Read the answer.",
+      "**Ask for a cut**: you want the cat rescues by borough, over the whole list, to see where there are most. Read it.",
+      "**Say what you will do**: the leaflet money goes to the three boroughs with the most cat rescues, starting in March, and you'll quote what cats cost the brigade in 2020 in the press release. Name the boroughs and the number, as the page gives them to you, and ask whether there's anything wrong with quoting that. If anything else on the page asks for an answer, give it."
+    ],
+    "prepare": [],
+    "env": {}
   }
 }

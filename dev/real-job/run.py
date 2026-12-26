@@ -70,6 +70,8 @@ or "waiting on me", "why_not_done": "..." or null}"""
 
 def request(job: str) -> str:
     named = json.loads((HERE / "jobs.json").read_text())[job]
+    if named.get("kind") == "solo":
+        return named["request"]
     if named.get("kind") == "review":
         return REVIEW.format(target=named["target"])
     alone = ROOT / "evals" / job / "request.md"
@@ -142,6 +144,26 @@ def review_schema() -> dict:
     )
 
 
+def solo_schema() -> dict:
+    """What a person who worked with one agent alone says of it."""
+    text = {"type": "string"}
+    fields = {
+        "steps": {"type": "array", "items": text},
+        "went_wrong": {"type": "array", "items": text},
+        "what_i_had_told_it": {"type": "array", "items": text},
+        "still_right_when_i_came_back": text,
+        "what_i_will_rely_on": text,
+        "how_sure": {"type": "string", "enum": ["not very", "fairly", "very"]},
+        "setup_problem": text,
+    }
+    return {
+        "type": "object",
+        "properties": fields,
+        "required": list(fields),
+        "additionalProperties": False,
+    }
+
+
 def git(at: Path, *words: str) -> str:
     return subprocess.run(
         ["git", "-C", str(at), *words],
@@ -155,7 +177,8 @@ def project(name: str, job: dict) -> Path:
     if not (kept / "HEAD").exists():
         kept.mkdir(parents=True)
         git(kept, "init", "--bare", "-q")
-        git(kept, "fetch", "-q", job["repository"], job["base"], job["head"])
+        wanted = [job[end] for end in ("base", "head") if end in job]
+        git(kept, "fetch", "-q", job["repository"], *wanted)
     return kept
 
 
@@ -200,6 +223,41 @@ def check_out(side: Path, name: str, job: dict) -> None:
     git(work, "reflog", "expire", "--expire=now", "--all")
 
 
+def set_out(side: Path, name: str, job: dict) -> None:
+    """A lone session's working folder: its project's history up to `head` on one branch,
+    or only the job's files."""
+    work, home, cache = side / "work", side / "home", SCRATCH / "cache" / name
+    for made in (work, home, cache):
+        made.mkdir(parents=True, exist_ok=True)
+    for file, address in job.get("files", {}).items():
+        with FILLING:
+            if not (cache / file).exists():
+                subprocess.run(
+                    ["curl", "-sfL", "-m", "120", "-o", str(cache / file), address],
+                    check=True,
+                )
+        shutil.copy(cache / file, work / file)
+    if "repository" not in job:
+        return
+    kept = SCRATCH / "projects" / name
+    git(work, "init", "-q", "-b", job["target"])
+    git(work, "fetch", "-q", "--no-tags", str(kept), job["head"])
+    git(work, "reset", "-q", "--hard", job["head"])
+    (work / ".git/FETCH_HEAD").unlink()
+    git(work, "config", "user.name", "Sam Okafor")
+    git(work, "config", "user.email", "sam@example.com")
+    with (side / "prepare.txt").open("w") as said:
+        for command in job["prepare"]:
+            subprocess.run(
+                ["bash", "-ec", command], cwd=work, check=True, timeout=600,
+                stdout=said, stderr=said,
+                env=environment(HOME=str(home), CACHE=str(cache)),
+            )  # fmt: skip
+    if dirty := git(work, "status", "--porcelain"):
+        raise RuntimeError(f"preparing the checkout changed it:\n{dirty}")
+    git(work, "reflog", "expire", "--expire=now", "--all")
+
+
 def leaf_payload(ref: str) -> Path:
     """The Leaf under test: `ref`'s, built once for each commit."""
     built = SCRATCH / "payloads" / arm_commit(ref)
@@ -230,7 +288,7 @@ class Side:
     ) -> None:
         self.label, self.kind, self.root = label, kind, root
         self.desk = root / "desk"
-        self.head = review and review["head"]
+        self.head = review and review.get("head")
         self.out = out / label
         self.out.mkdir(parents=True)
         plugin = root / "plugin"
@@ -288,6 +346,7 @@ class Side:
             shutil.copytree(self.evidence, self.out, dirs_exist_ok=True)
         if (self.root / "work/.git").exists():
             # A review's checkout, whose changes are all anyone needs of it.
+            git(self.root / "work", "add", "-A", "-N")
             with (self.out / "branch.diff").open("w") as diff:
                 for words in (
                     ["log", "--stat", "--format=%h %s", f"{self.head}..HEAD"],
@@ -302,6 +361,11 @@ class Side:
                 self.root / name, self.out / name, dirs_exist_ok=True,
                 ignore=shutil.ignore_patterns("node_modules", "tmp"),
             )  # fmt: skip
+        if self.head and (self.root / "work/.leaf").exists():
+            shutil.copytree(
+                self.root / "work/.leaf", self.out / "work/.leaf", symlinks=True,
+                ignore=shutil.ignore_patterns("runtime", "vendor", "widgets", "*.sock"),
+            )  # fmt: skip
         pages = self.root / "home/.local/state/leaf/pages"
         if pages.exists():
             shutil.copytree(
@@ -315,12 +379,13 @@ def main() -> int:
     parser.add_argument("job", choices=json.loads((HERE / "jobs.json").read_text()))
     parser.add_argument("order", choices=("leaf-plain", "plain-leaf", "leaf", "plain"))
     parser.add_argument("--run", default="1")
+    parser.add_argument("--as", dest="named", help="the run's name for its Leaf")
     parser.add_argument("--way", default="either", choices=WAYS)
     parser.add_argument("--leaf", default="HEAD", help="the commit of Leaf to run")
     args = parser.parse_args()
     for stop in STOP_SIGNALS:
         signal.signal(stop, terminated)
-    out = SCRATCH / "runs" / f"{args.job}-{args.order}-{args.run}"
+    out = SCRATCH / "runs" / f"{args.job}-{args.named or args.order}-{args.run}"
     if out.exists():
         parser.error(f"{out} holds an earlier run; name another with --run")
     out.mkdir(parents=True)
@@ -328,11 +393,13 @@ def main() -> int:
     (out / "leaf.txt").write_text(leaf.name)
     job = json.loads((HERE / "jobs.json").read_text())[args.job]
     asked = request(args.job)
-    review = job if job.get("kind") == "review" else None
+    solo = job.get("kind") == "solo"
+    # A lone session is sealed, watched and kept as a review's is.
+    review = job if solo or job.get("kind") == "review" else None
     # A review's checkouts keep one place, so what `$CACHE` holds built for them stays
     # good, and only one review runs at a time.
     root = Path("/tmp/work-review")
-    if review:
+    if review and not solo:
         root.mkdir()
     else:
         root = Path(tempfile.mkdtemp(prefix="work-")).resolve()
@@ -343,7 +410,13 @@ def main() -> int:
         kinds = dict(zip("AB", args.order.split("-"), strict=False))
         for label in kinds:
             (root / label).mkdir()
-        if review:
+        if solo:
+            with FILLING:
+                if "repository" in job:
+                    project(args.job, job)
+            for label in kinds:
+                set_out(root / label, args.job, job)
+        elif review:
             project(args.job, review)
             with ThreadPoolExecutor() as both:
                 list(both.map(
@@ -382,12 +455,15 @@ def main() -> int:
             command = [*browser, f"-s={side.label}"]
             desks[side.label] = {
                 "desk": str(side.desk),
-                "request": f"{asked.strip()}\n\n{ASKS[side.kind]}"
+                "request": asked
+                if solo
+                else f"{asked.strip()}\n\n{ASKS[side.kind]}"
                 if not review
                 else f"{asked} Use Leaf."
                 if side.kind == "leaf"
                 else asked,
                 "review": bool(review),
+                "pace": solo,
                 "browser": command,
             }
             subprocess.run(
@@ -400,7 +476,12 @@ def main() -> int:
         for name in ("chat", "wait", "away", "browser"):
             shutil.copy(HERE / "tools.py", person / name)
             (person / name).chmod(0o755)
-        prompt = (HERE / "person-review.md").read_text().format(
+        prompt = (HERE / "person-solo.md").read_text().format(
+            request=asked,
+            why=job["why"],
+            steps="\n".join(f"{n}. {each}" for n, each in enumerate(job["steps"], 2)),
+            last=len(job["steps"]) + 2,
+        ) if solo else (HERE / "person-review.md").read_text().format(
             request=asked,
             why=job["why"],
             questions="\n".join(f"- {each}" for each in job["questions"]),
@@ -412,7 +493,7 @@ def main() -> int:
             change=job["change"],
             way=WAYS[args.way],
         )  # fmt: skip
-        if len(sides) == 1:
+        if len(sides) == 1 and not solo:
             prompt += ONE_SIDE
         (out / "prompt.txt").write_text(prompt)
         limit = {"BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "1800000"}
@@ -420,7 +501,9 @@ def main() -> int:
         limit["CLAUDE_CODE_DISABLE_ARTIFACT"] = "1"
         trace = run_agent(
             person, prompt, "--tools", "Bash,Read", "--json-schema",
-            json.dumps(review_schema() if review else schema()),
+            json.dumps(
+                solo_schema() if solo else review_schema() if review else schema()
+            ),
             out=out / "person.jsonl", err=out / "person-err.txt",
             dirs=[sockets, *(side.desk for side in sides)],
             model=JUDGE_MODELS["claude-code"], env={**used, **limit}, limit=3 * 3600,

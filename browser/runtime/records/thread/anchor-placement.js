@@ -129,12 +129,6 @@ import { LAYOUT } from "../../lib/widget-events.js";
 
 
 
-
-
-
-
-
-
 const samePlacement = (
   a                                ,
   b                                ,
@@ -233,22 +227,19 @@ function createAnchorPlacement(
   // (`DRAFT`) through `get` reads it again as placement tells it placed again (`tell`),
   // and a reading of another doesn't, by its key (base/state-atom.js, `followKeys`).
   const placedKey = (key        ) => `placed:${key}`;
-  const moved = (keys                     ) => invalidateKeys([...keys].map(placedKey));
-  let pendingPlaced                                   = null;
-  let pendingAnchor                = null;
   let names = new Map                ();
-  // The threads the last reading placed: all of them, by id, by each quote their anchors
-  // name and by each section, the draft's anchor among them (`DRAFT`); and the threads
-  // placed again that placement has yet to tell.
+  // What the last reading placed: the threads, by id, and the drafts' anchors, the saved
+  // ones' and the comment box's (`DRAFT`), each filed by the quote it names and by its
+  // section; and what is placed again that placement has yet to tell.
   let threads                    = [];
-  let savedAnchors = new Map                ();
+  let drafts = new Map                ();
   let byQuote = new Map                     ();
   let bySection = new Map                     ();
   const unheard = new Set        ();
   const file = (map                          , key        , id        ) =>
     map.set(key, (map.get(key) ?? new Set()).add(id));
 
-  // A thread's or a saved draft's placement, as its anchor resolves now: in the message
+  // A thread's or a draft's placement, as its anchor resolves now: in the message
   // holding the element it names where the page doesn't hold it, and over its passage
   // the ranges `was` had where they still stand; a pointed row (`placePoints`) is a
   // presentation's to give. Each pass that places many anchors reads each widget's data
@@ -277,16 +268,6 @@ function createAnchorPlacement(
     });
   }
 
-  // The draft's anchor as it resolves now, a passage over the ranges `was` had where
-  // they still stand, as a thread's is (`place`), so the comment marks mark the draft's
-  // words from ranges a reading that moves nothing keeps, as it marks a thread's.
-  function placePending(was                                  , pass             ) {
-    const resolved = pendingAnchor ? resolveAnchor(pendingAnchor, pass) : null;
-    if (resolved?.kind === "passage")
-      resolved.ranges = liveRanges(was, resolved.segments);
-    return resolved;
-  }
-
   // Every placement as the page stands now, which its readers take through `get`
   // (`placedThread`, `pendingPlacement`).
   // Says whether it placed anything again.
@@ -303,16 +284,13 @@ function createAnchorPlacement(
     // reading as `placed` until the next read, not from a later publication.
     names = threadNames(all);
     threads = all;
-    savedAnchors = new Map(
-      saved.map(({ context, anchor }) => [SAVED + context, anchor]),
-    );
+    drafts = new Map(saved.map(({ context, anchor }) => [SAVED + context, anchor]));
+    if (pending) drafts.set(DRAFT, pending);
     byQuote = new Map();
     bySection = new Map();
-    pendingAnchor = pending;
     for (const [id, anchor] of [
       ...all.map((thread) => [thread.id, thread.anchor]         ),
-      [DRAFT, pendingAnchor]         ,
-      ...savedAnchors,
+      ...drafts,
     ]) {
       if (anchor?.quote) file(byQuote, anchor.quote, id);
       if (anchor?.element) file(bySection, anchor.element, id);
@@ -326,7 +304,7 @@ function createAnchorPlacement(
       const target = targetElement(placement) ?? placement.place;
       placed.set(thread.id, placement);
       if (!thread.resolved && !thread.anchor.part && target)
-        pointable.push({ id: thread.id, key: threadKey(thread), target, placement });
+        pointable.push({ key: threadKey(thread), target, placement });
     }
     const pointed = placePoints(pointable, new Set(all.map(threadKey)), pass);
     for (const { placement, key } of pointable) {
@@ -340,23 +318,14 @@ function createAnchorPlacement(
     }
     // A saved draft is placed as a thread is, so a picture drawing its part again, or
     // anything else that moves a thread, moves the draft's entry too.
-    for (const [id, anchor] of savedAnchors) {
+    for (const [id, anchor] of drafts) {
       const placement = place(anchor, before.get(id), false, pass);
       if (placement) placed.set(id, placement);
     }
-    const resolvedDraft = placePending(pendingPlaced, pass);
-    const pendingChanged = !samePlacement(
-      pendingPlaced ?? undefined,
-      resolvedDraft ?? undefined,
-    );
-    pendingPlaced = resolvedDraft;
-    // This reading placed every anchor, those a change placed again before it included:
-    // what placement had yet to tell, it tells with the rest.
     const again = new Set(unheard);
     unheard.clear();
     for (const id of new Set([...before.keys(), ...placed.keys()]))
       if (!samePlacement(before.get(id), placed.get(id))) again.add(id);
-    if (pendingChanged) again.add(DRAFT);
     return told(again);
   }
   // Every anchor placed again as the page stands now, from what placement follows, which
@@ -385,17 +354,7 @@ function createAnchorPlacement(
     if (!touched.size) return;
     const pass = readingPass();
     for (const id of touched) {
-      if (id === DRAFT) {
-        const was = pendingPlaced;
-        pendingPlaced = placePending(was, pass);
-        if (
-          sectioned.has(DRAFT) ||
-          !samePlacement(was ?? undefined, pendingPlaced ?? undefined)
-        )
-          unheard.add(DRAFT);
-        continue;
-      }
-      const anchor = names.get(id)?.anchor ?? savedAnchors.get(id);
+      const anchor = names.get(id)?.anchor ?? drafts.get(id);
       if (!anchor) continue;
       const was = placed.get(id);
       const placement = place(anchor, was, !anchor.quote, pass);
@@ -419,7 +378,7 @@ function createAnchorPlacement(
   // which those reading each through `get` read again, and say whether any was.
   function told(again                     ) {
     if (!again.size) return false;
-    moved(again);
+    invalidateKeys([...again].map(placedKey));
     return true;
   }
   return Object.freeze({
@@ -446,7 +405,7 @@ function createAnchorPlacement(
     // Where the comment box's anchor stands.
     pendingAt(get          ) {
       followKeys(get, [placedKey(DRAFT)]);
-      return pendingPlaced;
+      return placed.get(DRAFT);
     },
     tracks: (id        ) => names.has(id),
   });

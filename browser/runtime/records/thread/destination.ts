@@ -112,7 +112,6 @@ import { tabEntry } from "../../state/storage.js";
 import type { Side } from "@floating-ui/dom";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { ReaderDestinations } from "./primary-reader.js";
-import type { ThreadPlacements } from "./placement.js";
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
 // The tab's keys for the last two threads the user was in (`lastIn`, `before`).
 // The thread the user was last in, and the one before it, which the tab keeps, since a
@@ -468,7 +467,7 @@ export function createThreadDestinations({
   placeFirst = placeUnread,
   threadIdsAt,
 }: {
-  placedAt?: (get: AtomRead, id: string) => ReturnType<ThreadPlacements["placedAt"]>;
+  placedAt?: typeof placedThread;
   placeFirst?: (id: string) => void;
   threadIdsAt: (get: AtomRead, node: Element) => readonly string[];
 }) {

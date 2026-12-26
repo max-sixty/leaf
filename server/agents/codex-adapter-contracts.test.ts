@@ -2090,8 +2090,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
             yield* t.stopAdapterLease;
             const wComment = yield* t.comment("Wait on resume");
             const waitId = String(
-              (yield* cmdWait(t.pageDir, { maxPasses: 1, emit: () => Effect.void }))
-                .delivery!["id"],
+              (yield* cmdWait(t.pageDir, { maxPasses: 1 })).delivery!["id"],
             );
             assert.include(
               (yield* delivery.cmdDeliveryAck(waitId).pipe(Effect.flip)).message,

@@ -1,5 +1,5 @@
 /* Compiled from reader.ts by build/typescript.mjs; edit that file. */ /* What the reader holds in the browser that accessibility doesn't report, read for
-   `reader_state` (tests/render_harness.py). */
+   `readerState` (tests/e2e/journeys/render-check-readings.ts). */
 
 
 /** A caret's place in an editable: its offset in the editable's text, breaks counted,

@@ -85,18 +85,26 @@ interface DesktopReading {
   readonly from: string;
 }
 
-const isPinnedViewport: Effect.Effect<boolean> = Config.option(
+const isPinnedViewport: Effect.Effect<boolean, RefusedError> = Config.option(
   Config.String(PIN_VARIABLE),
 ).pipe(
   Effect.orElseSucceed(() => Option.none<string>()),
-  Effect.map((opt) => Option.isSome(opt) && opt.value === "fixed"),
+  Effect.flatMap((opt) => {
+    if (Option.isNone(opt) || opt.value === "") return Effect.succeed(false);
+    if (opt.value === "fixed") return Effect.succeed(true);
+    return Effect.fail(
+      new RefusedError({
+        reason: `${PIN_VARIABLE} takes only 'fixed', not ${JSON.stringify(opt.value)}`,
+      }),
+    );
+  }),
 );
 
 export const desktopViewport = Effect.fn("pageCheck.desktopViewport")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   DesktopReading,
-  PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   if (yield* isPinnedViewport) {
@@ -127,7 +135,7 @@ export const userEngine = Effect.fn("pageCheck.userEngine")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   "chromium" | "firefox",
-  PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   if (yield* isPinnedViewport) return "chromium";
@@ -138,11 +146,11 @@ export const userEngine = Effect.fn("pageCheck.userEngine")(function* (
     : "chromium";
 });
 
-const userScheme = Effect.fn("pageCheck.userScheme")(function* (
+export const userScheme = Effect.fn("pageCheck.userScheme")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   "light" | "dark",
-  PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   if (yield* isPinnedViewport) return "light";
@@ -197,7 +205,7 @@ interface BrowserRunSummary {
   readonly screens: SavedScreens | null;
 }
 
-const summarizeBrowserCheck = (
+export const summarizeBrowserCheck = (
   run: BrowserRunSummary,
   pathService: Path.Path,
 ): {

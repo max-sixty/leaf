@@ -8,7 +8,7 @@ import type * as WorkLists from "../../../in_page/work_lists.ts";
 import { openQuestions } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { serveQuestions } from "../../harness/pages.ts";
+import { CHANGE_SHAPES_PAGE, serveQuestions } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -99,16 +99,6 @@ const SHIP_CHOICE_TEXT =
   '<lf-option id="ship-friday" label="Ship Friday"><strong>Ship Friday</strong></lf-option>' +
   '<lf-option id="ship-wait" label="Wait a week"><strong>Wait a week</strong></lf-option>' +
   "</lf-options>";
-
-const CHANGE_SHAPES_PAGE = leafPage(
-  "retry policy",
-  `<h1 id="title">Retry policy</h1>
-<lf-suggestion id="sug-rewrite"><lf-old><p id="p-job">The worker retries a failed job three times.</p></lf-old><lf-new><p>The worker retries a failed job, then parks it.</p></lf-new></lf-suggestion>
-<lf-suggestion id="sug-insert"><lf-new><p>Parked jobs are listed on the run page.</p></lf-new></lf-suggestion>
-<lf-suggestion id="sug-delete"><lf-old><p id="p-logs">Retries are logged at debug level.</p></lf-old></lf-suggestion>
-<lf-group id="shapes-decision" label="How long should a parked job wait?"><h2 id="shapes-decision-h">How long should a parked job wait?</h2>
-<lf-options id="shapes-q"><lf-option id="wait-day" label="A day"><strong>A day</strong></lf-option><lf-option id="wait-week" label="A week"><strong>A week</strong></lf-option></lf-options></lf-group>`,
-);
 
 const WALKED_PAGE = leafPage(
   "many asks",

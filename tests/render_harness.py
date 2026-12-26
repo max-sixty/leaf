@@ -27,7 +27,6 @@ matching build is installed once with `playwright install chromium --only-shell`
 """
 
 import base64
-import difflib
 import gzip
 import hashlib
 import io
@@ -54,13 +53,10 @@ import pytest
 from in_page import (
     copy_outcomes,
     draft_drawing,
-    focus,
     keyboard,
     landing,
     panel_motion,
     question_counts,
-    reader,
-    rest,
     tab_drafts,
     thread_reading,
     version_picker,
@@ -100,7 +96,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.agents import presence as presence_model
 from leaf.base import leases as leases_model
-from leaf.base.findings import Finding, placed
+from leaf.base.findings import Finding
 from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check import scheme as render_check_model
 from leaf.source import render_probes as render_probes_model
@@ -124,7 +120,6 @@ from leaf_dev import browser as dev_browser
 from leaf_dev import gallery
 from leaf_dev.browser import (
     PANEL,
-    chromium_metrics,
     devtools,
     on_tab,
     open_menu,
@@ -1140,25 +1135,6 @@ def accessible_details(page, selector):
             if prop["name"] == "details"
             for related in prop["value"].get("relatedNodes", [])
         ]
-
-
-def plant_quiet_word(page, selector, holding):
-    """Hang a word for a user listening (`.lf-quiet`, the shape a widget's quiet word
-    takes) at the end of the first `selector` element whose text holds `holding`, and
-    return it as a locator."""
-    page.evaluate(
-        """([selector, holding]) => {
-          const holder = [...document.querySelectorAll(selector)]
-            .find((el) => el.textContent.includes(holding));
-          const word = Object.assign(document.createElement('span'), {
-            id: 'planted-quiet', className: 'lf-ui lf-quiet', textContent: 'quiet word',
-          });
-          word.dataset.lfGen = '1';
-          holder.append(word);
-        }""",
-        [selector, holding],
-    )
-    return page.locator("#planted-quiet")
 
 
 # The other direction of the same trip. Nothing a test writes into the page directory
@@ -3858,88 +3834,6 @@ def scroll_writes(page, steps, scroller="document.scrollingElement"):
     )
 
 
-def scroll_followers(writes, frames=None):
-    """The places a scroll writes on more than two of its `frames`, a gesture's frames
-    or a pass's steps, and on more than a third of them, as findings.
-
-    A position written from scroll events is written on every step, a frame behind the
-    browser, which carries a box that CSS lays out (an anchor, a sticky offset, a scroll
-    timeline) with the scroll itself. A state the scroll changes is written only where
-    the scroll crosses it, and a scroll crosses more as it goes further, as a section
-    shorter than a pass is current once each way for each of its two edges, or a tag
-    steps clear of each neighbour crossing beside it, so the scroll is allowed a share
-    of its frames. A write that changes nothing needs no reading here: the browser
-    fixture fails it wherever it happens (`write_watch.js`)."""
-    places = {}
-    for w in writes:
-        places.setdefault(w["key"], []).append(w)
-    found = []
-    for written in places.values():
-        first = written[0]
-        what = (
-            f"{first['type']} {first['attribute'] or ''} on {placed(first['target'])}"
-        )
-        on = {w["step"] for w in written}
-        if len(on) > max(2, (frames or 0) / 3):
-            found.append(f"{what} follows the scroll, written on {len(on)} steps")
-    return found
-
-
-def reader_state(page):
-    """Accessible content, controls, and their rendered boxes, plus focus and caret.
-
-    Compare two readings from the same journey, not a saved implementation snapshot.
-    Accessibility owns names, roles, values, and control states; Playwright's boxes
-    expose accessible element geometry, not every detail of painted text. Browser
-    focus affordances and visible fields' source/selection are read separately.
-    Hidden caches, wrapper classes, app-owned attributes, and equivalent styles are
-    irrelevant.
-    Node/listener retention belongs to `live_counts`, not this reading.
-    """
-    focused = page.locator(":focus")
-    native = reader.browser_state(page)
-    return [
-        *page.locator(":root").aria_snapshot(boxes=True).splitlines(),
-        "focus: "
-        + (focused.last.aria_snapshot(boxes=True) if focused.count() else "none"),
-        *("field: " + json.dumps(field) for field in native["fields"]),
-        *("keyboard stop: " + json.dumps(stop) for stop in native["stops"]),
-    ]
-
-
-def state_changes(before, after):
-    """Differences between two reader_state readings, with enough context to act."""
-    return [
-        line
-        for line in difflib.unified_diff(before, after, lineterm="", n=0)
-        if not line.startswith(("---", "+++", "@@"))
-    ]
-
-
-def live_counts(page):
-    """What the page's renderer holds after a full collection, as {what: count}: its DOM
-    nodes, those in its documents, comments included, and every detached node something
-    still retains, and its event listeners. A count that climbs across repetitions of one
-    gesture is a leak whether what it counts piles up in the page or behind it."""
-    with chromium_metrics(page) as metrics:
-        page.request_gc()
-        counts = metrics()
-    return {"nodes": counts["Nodes"], "event listeners": counts["JSEventListeners"]}
-
-
-def still_page(browser, url, width=1200):
-    """The page at `url` with reduced motion and a fixed wall-clock date.
-
-    Age labels stay fixed; timers, rendering and observer delivery still run. Tests
-    of timer behavior explicitly advance this context's controlled timer clock.
-    """
-    context = browser.new_context(
-        viewport={"width": width, "height": 900}, reduced_motion="reduce"
-    )
-    context.clock.set_fixed_time(time.time())
-    return open_page(browser, url, context=context)
-
-
 # The page's shared clock (`TICK_MS` in runtime/host/state-feed.js), which asks again after a
 # failed read and otherwise only repaints.
 TICK_MS = 2000
@@ -3954,90 +3848,6 @@ def ran_its_clock(page):
     page.evaluate(
         "ms => new Promise(resolve => setTimeout(resolve, ms))", TICK_MS + 500
     )
-
-
-# Two of the page's timer ticks (`TICK_MS`, host/state-feed.js), advanced explicitly so a
-# slow machine still executes the callbacks the reading covers.
-REST_SECONDS = 5
-
-
-def left_alone(page):
-    """Prepare a still_page and its Leaf frames for their reading: rendered, the focus
-    released and the pointer off its controls, and arrival notices retired. Advance its
-    controlled timer clock through every due callback while Date.now stays fixed.
-
-    The icon's peek also shows while the pointer rests on the icon or the
-    panel's field, or the focus on the icon, as after a press on the panel, so
-    both leave before the notices are waited out.
-    """
-
-    def prepare_children(parent):
-        for frame in parent.child_frames:
-            if leaf_frame(frame):
-                wait_until_ready(frame)
-                # A frame its parent doesn't draw has no rendering update to wait for:
-                # Firefox runs none in a hidden tab's frame, Chromium none in a closed
-                # disclosure's.
-                if frame.frame_element().evaluate("frame => frame.checkVisibility()"):
-                    rendered(frame)
-            prepare_children(frame)
-
-    rendered(page)
-    prepare_children(page.main_frame)
-    focus.release_focus(page)
-    page.mouse.move(2, 300)
-    deadline = time.monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
-    # A passing notice stands in the panel's empty field or in the icon's peek
-    # (transport/notifications.js).
-    notice = (
-        ".lf-floating-panel :is([data-lf-says='notice'], .lf-fp-peek[data-lf-shown])"
-    )
-    while any(frame.locator(notice).count() for frame in page.frames):
-        assert time.monotonic() < deadline, "the arrival notice never retired"
-        # still_page fixes Date.now but its timer clock otherwise runs in real time.
-        # Run every callback until the notice retires; fast_forward would skip ticks.
-        page.clock.run_for(100)
-    rendered(page)
-
-
-def at_rest(page):
-    """What the page does while nobody touches it, as findings: each place it writes,
-    each frame it asks for, each time it moves the focus, and each animation it runs
-    without end, in its own document and each one it frames, such as a live sample.
-
-    It starts once the still_page is `left_alone` and advances the timer clock through
-    `REST_SECONDS`, running each due callback. Frames are counted where they are asked
-    for, so a loop that writes nothing but still wakes the page every frame is named too."""
-    left_alone(page)
-    frames = page.frames
-    for frame in frames:
-        rest.arm(frame)
-    page.clock.run_for(REST_SECONDS * 1000)
-    findings = []
-    for frame in frames:
-        reading = rest.read(frame)
-        where = "" if frame == page.main_frame else f" in {urlsplit(frame.url).path}"
-        places = {
-            f"{w['type']} {w['attribute'] or ''} on {placed(w['target'])}"
-            for w in reading["writes"]
-        }
-        findings += [
-            *(f"{place} written at rest{where}" for place in sorted(places)),
-            *(
-                f"a frame asked for {site} ran {n} times at rest{where}"
-                for site, n in reading["frames"].items()
-            ),
-            *(
-                [f"the focus moved {reading['focus']} times at rest{where}"]
-                if reading["focus"]
-                else []
-            ),
-            *(
-                f"{animation} runs without end{where}"
-                for animation in reading["endless"]
-            ),
-        ]
-    return findings
 
 
 def _browser_engine(browser) -> str:

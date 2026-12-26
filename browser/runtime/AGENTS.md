@@ -33,8 +33,8 @@ behind it ends, and an absent value is a missing attribute. The margin departs f
 by design, since a new row fits around the rows already there
 (`annotations/annotation-overlay/margin-layout.js`).
 Checks: `tests/write_watch.js` fails a write that changes nothing, and
-`test_page_fixture_renders` checks every corpus page, its `scroll_findings` failing a
-value a scroll rewrites on every step.
+`tests/e2e/journeys/render-check-fixtures.spec.ts` checks every corpus page, its
+`scrollFindings` failing a value a scroll rewrites on every step.
 
 ### The library of shared web code
 

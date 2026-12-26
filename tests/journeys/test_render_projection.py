@@ -207,7 +207,7 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
     composed vocabulary has nothing to do — a card placed where it already is, a pick set to
     what it already holds, a body assigned the words it already reads.
 
-    The corpus cannot say this on its own: `test_page_fixture_renders` serves every page
+    The corpus cannot say this on its own: `tests/e2e/journeys/render-check-fixtures.spec.ts` serves every page
     under a log holding one note, so the fold is empty there and the reading passes
     without applying anything. This page is the log the examples haven't got, and the
     floor is that the state in force covers every verb the registry declares — a verb

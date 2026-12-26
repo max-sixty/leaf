@@ -112,12 +112,6 @@ def visual_widgets(tag="lf-test-visual"):
 GENERIC_VISUAL_WIDGETS = visual_widgets()
 
 
-def prefixed_visual_layer(*prefixes):
-    """The generic visual, its parts bounded by `prefixes` instead."""
-    entry = GENERIC_VISUAL_LAYER["lf-test-visual"]
-    return {"lf-test-visual": {**entry, "visual": {"prefixes": list(prefixes)}}}
-
-
 # Every supported structural diagram whose authored ids reach a drawn box. State
 # machines carry nested boxes and ER entities carry attribute tables, while sequence
 # and class diagrams exercise source ids outside the flowchart renderer.

@@ -372,27 +372,6 @@ QUESTION_WITH_CONTEXT_PAGE = leaf_page(
 {"".join(f"<p id='tail-{i}'>Later finding {i}. " + "Background. " * 18 + "</p>" for i in range(8))}
 """,
 )
-CHANGE_SHAPES_PAGE = leaf_page(
-    "retry policy",
-    """
-<h1 id="title">Retry policy</h1>
-<lf-suggestion id="sug-rewrite">
-  <lf-old><p id="p-job">The worker retries a failed job three times.</p></lf-old>
-  <lf-new><p>The worker retries a failed job, then parks it.</p></lf-new>
-</lf-suggestion>
-<lf-suggestion id="sug-insert">
-  <lf-new><p>Parked jobs are listed on the run page.</p></lf-new>
-</lf-suggestion>
-<lf-suggestion id="sug-delete">
-  <lf-old><p id="p-logs">Retries are logged at debug level.</p></lf-old>
-</lf-suggestion>
-<lf-group id="shapes-decision" label="How long should a parked job wait?"><h2 id="shapes-decision-h">How long should a parked job wait?</h2>
-<lf-options id="shapes-q">
-  <lf-option id="wait-day" label="A day"><strong>A day</strong></lf-option>
-  <lf-option id="wait-week" label="A week"><strong>A week</strong></lf-option>
-</lf-options></lf-group>
-""",
-)
 # A group that takes a pick and a paragraph beside it, so the diff below has one real
 # change to find while the generated add-option cell remains runtime chrome.
 THREAD_DIFF_PAGE = leaf_page(

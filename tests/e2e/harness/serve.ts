@@ -9,9 +9,15 @@ import readline from "node:readline";
 import { clearTimeout, setTimeout } from "node:timers";
 import type { HostReplyAddress, HostReplyOptions } from "../leaf-host/messages.ts";
 import type { LeafHost, PostedReply } from "./leaf-host.ts";
-import { type IsolatedSession, LEAF, REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
+import {
+  type IsolatedSession,
+  LEAF,
+  REPO_ROOT,
+  SERVED_TIMEOUT_MS,
+  VENV_PYTHON,
+} from "./session.ts";
 
-const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
+export const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
 ) as string[];
 
@@ -278,6 +284,7 @@ interface ServeOptions {
   readonly pageFilesDir?: string;
   readonly comments?: number;
   readonly lifetime?: "temporary" | "persistent";
+  readonly host?: string;
 }
 
 export interface ServedPage {
@@ -358,11 +365,13 @@ export async function startServer(
   env: NodeJS.ProcessEnv,
   lifetime: "temporary" | "persistent",
   port?: number,
+  host?: string,
 ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }> {
   const portArgs = port === undefined ? [] : ["--port", String(port)];
+  const hostArgs = host === undefined ? [] : ["--host", host];
   const child = spawn(
     LEAF,
-    ["server", "run", "--lifetime", lifetime, ...portArgs, pageDir],
+    ["server", "run", "--lifetime", lifetime, ...portArgs, ...hostArgs, pageDir],
     {
       cwd: REPO_ROOT,
       env,
@@ -445,8 +454,35 @@ export async function startServer(
   }
 }
 
+const PREPARE_AUTHORED_SCRIPT = `
+import json, sys
+from datetime import UTC, datetime
+from pathlib import Path
+from leaf_dev.example_data import named_source
+from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
+
+source_arg, target_arg = sys.argv[1], sys.argv[2]
+source = Path(source_arg) if Path(source_arg).is_file() else named_source(source_arg)
+target = Path(target_arg)
+fixture = read_fixture(source)
+prepare_page(target, fixture, leaf_in_process, current_note="t", earlier_note="t")
+log = target / "events.jsonl"
+lines = log.read_text(encoding="utf-8").splitlines()
+for index in range(len(lines) - 1, -1, -1):
+    event = json.loads(lines[index])
+    if event["kind"] == "version":
+        event["ts"] = datetime.now(UTC).isoformat(timespec="seconds")
+        lines[index] = json.dumps(event, separators=(",", ":"))
+        log.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+        break
+print(json.dumps({"versions": len(fixture.versions)}))
+`;
+
 export interface ServeFixture {
   (html: string, options?: ServeOptions): Promise<ServedPage>;
+  /** Prepare one authored example, fixture page, or generated `corpus` through
+   *  `dev/leaf_dev/page_fixtures.py` and serve it via the worker's `leafHost`. */
+  authored(sourceOrName: string): Promise<ServedPage>;
   readonly servers: readonly ServedPage[];
   stopAll(): Promise<void>;
 }
@@ -460,63 +496,25 @@ export function createServeFixture(
   const servers: ServedPage[] = [];
   let nextPageIndex = 0;
 
-  const serveFn = async (html: string, options?: ServeOptions): Promise<ServedPage> => {
-    // Allocate synchronously before the first await so concurrent `serve()` calls
-    // never collide on one page directory.
-    const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
-    const hasSessionPackage = (options?.packages ?? []).some((pkg) =>
-      path.isAbsolute(pkg),
-    );
-    if (hasSessionPackage) {
-      const selected = normalizePackages(
-        options?.packages?.map((pkg) =>
-          path.isAbsolute(pkg) ? `./${path.relative(sessionDir, pkg)}` : pkg,
-        ),
-        options?.reading ?? true,
-      );
-      await runLeaf(["page", "init", ...packageSelectionArgs(selected), pageDir], env, {
-        cwd: sessionDir,
-      });
-    } else {
-      await templates.copyTo(pageDir, options);
-    }
-    if (options?.pageFilesDir) {
-      fs.cpSync(options.pageFilesDir, path.join(pageDir, "page"), {
-        recursive: true,
-      });
-    }
-    fs.writeFileSync(path.join(pageDir, "index.html"), html, "utf8");
-    for (const [name, content] of Object.entries(options?.files ?? {})) {
-      const target = path.join(pageDir, name);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, content);
-    }
-    const stamped = await stampVersion(host, pageDir, "t", env);
-    if (stamped.revision !== 1) {
-      throw new Error(`expected initial revision 1, got ${stamped.revision}`);
-    }
-    fs.appendFileSync(
-      path.join(pageDir, "events.jsonl"),
-      (options?.events ?? []).map(carriedLine).join(""),
-    );
-    const running =
-      options?.lifetime === "persistent"
-        ? await startServer(pageDir, env, "persistent")
-        : await host.serve(pageDir, env);
+  const wrapRunning = (
+    pageDir: string,
+    running: { readonly baseUrl: string; stop(): Promise<void> },
+    version = 1,
+  ): ServedPage => {
     const served: ServedPage = {
-      url: authenticatedUrl(running.baseUrl, "versions/v1.html"),
+      url: authenticatedUrl(running.baseUrl, `versions/v${version}.html`),
       baseUrl: running.baseUrl,
       pageDir,
-      versionUrl(version: number) {
-        return authenticatedUrl(running.baseUrl, `versions/v${version}.html`);
+      versionUrl(v: number) {
+        return authenticatedUrl(running.baseUrl, `versions/v${v}.html`);
       },
-      async publish(version: number, nextHtml: string, note: string) {
+      async publish(v: number, nextHtml: string, note: string) {
         const source = nextHtml.replace(
           "</body>",
-          `<!-- test revision ${version} -->\n</body>`,
+          `<!-- test revision ${v} -->\n</body>`,
         );
         const digest = await readSourceDigest(host, pageDir, env);
-        const candidateDir = `${pageDir}.candidate-${version}`;
+        const candidateDir = `${pageDir}.candidate-${v}`;
         fs.mkdirSync(candidateDir);
         try {
           const existingPageAssets = path.join(pageDir, "page");
@@ -530,8 +528,8 @@ export function createServeFixture(
             candidateDir,
             digest,
           });
-          if (next.version !== version) {
-            throw new Error(`expected stamped version ${version}, got ${next.version}`);
+          if (next.version !== v) {
+            throw new Error(`expected stamped version ${v}, got ${next.version}`);
           }
           return next;
         } finally {
@@ -591,6 +589,53 @@ export function createServeFixture(
       stop: running.stop,
     };
     servers.push(served);
+    return served;
+  };
+
+  const serveFn = async (html: string, options?: ServeOptions): Promise<ServedPage> => {
+    // Allocate synchronously before the first await so concurrent `serve()` calls
+    // never collide on one page directory.
+    const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
+    const hasSessionPackage = (options?.packages ?? []).some((pkg) =>
+      path.isAbsolute(pkg),
+    );
+    if (hasSessionPackage) {
+      const selected = normalizePackages(
+        options?.packages?.map((pkg) =>
+          path.isAbsolute(pkg) ? `./${path.relative(sessionDir, pkg)}` : pkg,
+        ),
+        options?.reading ?? true,
+      );
+      await runLeaf(["page", "init", ...packageSelectionArgs(selected), pageDir], env, {
+        cwd: sessionDir,
+      });
+    } else {
+      await templates.copyTo(pageDir, options);
+    }
+    if (options?.pageFilesDir) {
+      fs.cpSync(options.pageFilesDir, path.join(pageDir, "page"), {
+        recursive: true,
+      });
+    }
+    fs.writeFileSync(path.join(pageDir, "index.html"), html, "utf8");
+    for (const [name, content] of Object.entries(options?.files ?? {})) {
+      const target = path.join(pageDir, name);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content);
+    }
+    const stamped = await stampVersion(host, pageDir, "t", env);
+    if (stamped.revision !== 1) {
+      throw new Error(`expected initial revision 1, got ${stamped.revision}`);
+    }
+    fs.appendFileSync(
+      path.join(pageDir, "events.jsonl"),
+      (options?.events ?? []).map(carriedLine).join(""),
+    );
+    const running =
+      options?.lifetime === "persistent"
+        ? await startServer(pageDir, env, "persistent", undefined, options.host)
+        : await host.serve(pageDir, env);
+    const served = wrapRunning(pageDir, running);
     for (let i = 0; i < (options?.comments ?? 0); i += 1) {
       await served.postEvent({
         kind: "comment",
@@ -603,6 +648,28 @@ export function createServeFixture(
 
   return Object.assign(serveFn, {
     servers,
+    async authored(sourceOrName: string): Promise<ServedPage> {
+      const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
+      const { versions } = await new Promise<{ versions: number }>(
+        (resolve, reject) => {
+          execFile(
+            VENV_PYTHON,
+            ["-P", "-c", PREPARE_AUTHORED_SCRIPT, sourceOrName, pageDir],
+            { cwd: REPO_ROOT, env, timeout: SERVED_TIMEOUT_MS },
+            (err, stdout, stderr) =>
+              err
+                ? reject(
+                    new Error(
+                      `serve.authored failed: ${stderr || stdout || err.message}`,
+                    ),
+                  )
+                : resolve(JSON.parse(stdout) as { versions: number }),
+          );
+        },
+      );
+      const running = await host.serve(pageDir, env);
+      return wrapRunning(pageDir, running, versions);
+    },
     async stopAll() {
       for (const server of servers.slice().reverse()) {
         await server.stop();

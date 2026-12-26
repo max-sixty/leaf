@@ -60,7 +60,7 @@ const NATIVE_CONTROLS = new Set(["input", "select", "textarea", "output"]);
  * page widget's own code, a data body such as a chart's or a diagram's, page media, or
  * native controls. Every other message posts without waiting on a browser.
  */
-const placesJudgedWidget = (
+export const placesJudgedWidget = (
   document: SourceDocument,
   registry: ComposedRegistry,
 ): boolean => {

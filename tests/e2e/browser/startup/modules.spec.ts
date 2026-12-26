@@ -15,6 +15,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { TYPED_PARTS_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -29,7 +30,7 @@ import {
   wordBox,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { pagePath, readiness, TYPED_PARTS_PAGE } from "./helpers.ts";
+import { pagePath, readiness } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

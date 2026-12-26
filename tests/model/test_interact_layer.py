@@ -3418,13 +3418,6 @@ def test_a_bundled_name_wins_over_a_same_named_project_path(tmp_path, monkeypatc
     assert local_registry["$layer"]["packages"] == ["./package-copies/diagram"]
 
 
-def layer_files_of_revision(page: Path, revision: int) -> dict[str, bytes]:
-    from leaf.source.revision_artifact import read_artifact
-
-    manifest = json.loads(read_artifact(page, revision).manifest)
-    return layer_model.selected_layer(manifest["layer"], page).files
-
-
 def test_a_package_restates_the_reactions_it_offers(tmp_path, monkeypatch):
     """The shipped reactions are the default layer's list, not core's, and a project's
     list replaces it whole, in the project's order, which the optional digit

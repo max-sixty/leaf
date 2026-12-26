@@ -78,6 +78,24 @@ of the eight pauses on `rest` were 95 to 98 s, so a slightly quicker reader woul
 skipped four checks of ten.
 A check costs the same when it waits: .032 to .062 on each.
 
+## Guides opened
+
+The lines are those of the session's own `SKILL.md`. No session says which line sent it, so
+these are the lines that ask for each guide. `reads.json` has each session's list with sizes.
+
+| guide                                           | when                                                                                                          | line that asks for it                                                          |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `SKILL.md`                                      | call 0, all six                                                                                               | the request says "Use Leaf"                                                    |
+| `SOUL.md`                                       | call 1, all six                                                                                               | 102, "read it before authoring or responding"                                  |
+| `page-authoring.md`                             | call 1, all six                                                                                               | "all of it, before writing a page or revising one"                             |
+| `authoring-questions.md`                        | call 1, all six                                                                                               | "when the page or your reply leaves anything for" the user                     |
+| `authoring-evidence.md`                         | call 1, all six                                                                                               | "before putting a capture, another image" and so on; none of the pages had one |
+| `handoff.md`                                    | call 1, `rest` and `main`                                                                                     | 120 and 193, "to serve and hand over the page"                                 |
+| `conversation-loop.md`                          | call 1 or 2, `rest` and `main`                                                                                | 114, "When to write", the line `guides` removed                                |
+| the diff package's instructions, page reference | call 2 or 3, all six                                                                                          | after `leaf page init --package diff`                                          |
+| `authoring-revisions.md`                        | the mend (call 13 to 15) on glab and ase `rest`; call 4 and 8, before the verdict, on ase `guides` and `main` | "before changing a handed-over page"                                           |
+| `page-checkpoints.md`                           | call 4, ase `guides` only (584 tokens)                                                                        | "before a pre-handover review, stamping"                                       |
+
 ## Statements that were false
 
 I ran each one marked false for ase on both of ASE's commits, or read it against the diff.

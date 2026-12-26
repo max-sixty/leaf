@@ -100,8 +100,8 @@ gh workflow run verify-website --ref YOUR_BRANCH
 
 Read the run's `website` job and confirm its head SHA matches the intended revision.
 The `website-verification-<run>-<attempt>` artifact retains the Worker/container log
-and any completed startup profile. The ordinary PR gate still runs the verifier;
-this dispatch supplies the same check when a reproduction needs its own runner.
+and any completed startup profile. A pull request's CI doesn't build the website, so run
+this for a change to the site build or the Worker before landing it.
 
 For a quicker check of the agent alone, `uv run leaf-dev journey run website-adapter` runs
 one real agent turn against the adapter on this machine, without the Worker, container

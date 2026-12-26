@@ -401,4 +401,79 @@ describe("agents/advice", () => {
       }),
     ),
   );
+
+  it.live(
+    "reports covered-rewrite (with stale-restated marked flag) on reply and check until fresh restated or matching text",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const { page, run, write, user } = yield* makePage(
+            '<lf-draft id="d1"><pre>Ship the flag dark.</pre></lf-draft>',
+          );
+          const edit = (text: string) =>
+            Effect.gen(function* () {
+              const state = (yield* run("page", "state", page)) as unknown as {
+                active: { revision: number };
+              };
+              yield* user({
+                kind: "action",
+                revision: state.active.revision,
+                widget: "d1",
+                verb: "edit",
+                detail: { value: text },
+                answered: true,
+              });
+            });
+          const writeDraft = (words: string, attrs = "") =>
+            write(document(`<lf-draft id="d1"${attrs}><pre>${words}</pre></lf-draft>`));
+          const heardMarked = Effect.gen(function* () {
+            const state = (yield* run("page", "state", page)) as unknown as {
+              active: { revision: number };
+            };
+            const asked = yield* user({
+              kind: "comment",
+              revision: state.active.revision,
+              text: "Reword the draft.",
+            });
+            const noted = yield* run(
+              "thread",
+              "reply",
+              answerRef(page, asked, null),
+              "--done",
+              "--text",
+              "Reworded.",
+            );
+            const checked = yield* run("page", "check", page);
+            const extract = (told: Told) =>
+              (told.findings ?? [])
+                .filter((f) => f.code === "covered-rewrite")
+                .map((f) => f.values["marked"]);
+            const fromReply = extract(noted);
+            const fromCheck = extract(checked);
+            assert.deepStrictEqual(fromReply, fromCheck);
+            return fromReply;
+          });
+
+          yield* edit("Cut the flag; backfill first.");
+          yield* writeDraft("Ship it to everyone.");
+          assert.deepStrictEqual(yield* heardMarked, [false]);
+          yield* writeDraft("Ship it to **everyone**.");
+          assert.deepStrictEqual(yield* heardMarked, [false]);
+          yield* writeDraft("Ship it to a tenth.", " restated");
+          assert.deepStrictEqual(yield* heardMarked, []);
+
+          yield* edit("Ship it on Monday.");
+          yield* writeDraft("Ship it to a half.", " restated");
+          yield* edit("Ship it on Tuesday.");
+          assert.deepStrictEqual(yield* heardMarked, [true]);
+          yield* writeDraft("Ship it on Tuesday.");
+          assert.deepStrictEqual(yield* heardMarked, []);
+
+          yield* writeDraft("Ship it next year.", " restated");
+          yield* edit("Ship it next May.");
+          assert.deepStrictEqual(yield* heardMarked, []);
+        }),
+      ),
+    300_000,
+  );
 });

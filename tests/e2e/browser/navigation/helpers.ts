@@ -202,18 +202,6 @@ export async function commentNote(page: Page, holder: string): Promise<Locator> 
 export const CHIPS = ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]";
 export const ROUTE_CHIPS = `${CHIPS}:not([data-lf-go-to-kind="Control"]):not([data-lf-go-to-kind="Field"])`;
 
-export const TARGETS_PAGE = leafPage(
-  "targets",
-  `
-<h1 id="t">Targets</h1>
-<p id="prose">A paragraph with enough words in it to select by dragging across, which
-is what raises the button the key then presses.</p>
-<figure id="fig"><svg viewBox="0 0 240 60" width="240" height="60" role="img"
-aria-label="sample"><rect x="2" y="2" width="236" height="56" fill="none"
-stroke="currentColor"></rect></svg><figcaption>A sample.</figcaption></figure>
-`,
-);
-
 export const DISCLOSED_PAGE = leafPage(
   "disclosed",
   `

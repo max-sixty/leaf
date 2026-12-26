@@ -732,15 +732,7 @@ const waitingInThread = (
     const message = msgs.get(record.message);
     if (message === undefined) continue;
     const list = asked.get(record.thread) ?? [];
-    list.push([
-      message.seq,
-      {
-        id: record.id,
-        text:
-          record.prompt.text ||
-          (typeof message.text === "string" ? message.text : null),
-      },
-    ]);
+    list.push([message.seq, { id: record.id, text: record.prompt.text }]);
     asked.set(record.thread, list);
   }
   return (thread, beforeSeq) =>
@@ -1092,7 +1084,8 @@ export interface DeliveryService {
     sessionId: string,
     expected: SessionLifecycle | null,
     options?: {
-      readonly deadline?: Duration.Input | undefined;
+      /** What is left of the caller's time, read again for each page. */
+      readonly remaining?: Effect.Effect<Duration.Duration> | undefined;
       readonly confirm?: boolean | undefined;
     },
   ) => Effect.Effect<ReadonlyArray<DeliveryBatch>>;
@@ -1199,7 +1192,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           const pageQuestions = questions.filter((q) => q.thread === null);
           const topics = threadTopics(
             speakingThreads,
-            heldBy(pageQuestions, durable.within),
+            heldBy(pageQuestions, durable.within, durable.registry),
           );
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];
@@ -1983,12 +1976,13 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       )(function* (payload, sessionId, expected, options) {
         const recorded: Array<DeliveryBatch> = [];
         for (const batch of payload.batches) {
+          const deadline = yield* options?.remaining ?? Effect.undefined;
           const ok = yield* withFsPathLock(
-            withPageTransaction(batch.page, { deadline: options?.deadline }, (txn) =>
+            withPageTransaction(batch.page, { deadline }, (txn) =>
               receiveOne(txn, batch, sessionId, {
                 expected,
                 confirm: options?.confirm ?? true,
-                deadline: options?.deadline,
+                deadline,
               }),
             ),
           ).pipe(

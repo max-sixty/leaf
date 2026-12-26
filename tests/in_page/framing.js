@@ -1,21 +1,22 @@
+/* Compiled from framing.ts by build/typescript.mjs; edit that file. */ /* Whether a page's frames show the insets their stylesheets state, and whether anything
+   the runtime draws stands among the page's own elements: questions the suite asks of
+   Leaf's own theme and widgets, in tests/e2e/browser/check/margins.spec.ts and
+   tests/journeys/test_render_check.py. */
+import { GENERATED, laidOutItems } from "/probes/layout.js";
+import { at, unique } from "/probes/locate.js";
+import { openRoots } from "/probes/open-roots.js";
 import { declarationFor, inChrome, servedElements } from "/runtime/check-api.js";
 import { builtIn, upFrom } from "/runtime/lib/shadow-tree.js";
-import { at, unique } from "./locate.js";
-import { openRoots } from "./open-roots.js";
 
-const generated = ".lf-ui, [data-lf-gen]";
-/** @param {Element | null} el */
-const declared = (el) =>
+const declared = (el                ) =>
   el !== null && (declarationFor(el) !== undefined || customElements.get(el.localName));
-/** @param {CSSStyleDeclaration} style */
-const frames = (style) =>
+const frames = (style                     ) =>
   ["1", "trim"].includes(style.getPropertyValue("--lf-block-frame").trim());
 
 // Markup containers keep the page's boxes; member containers keep only declared
 // member hosts. Their other descendants are implementation layout. Generated
 // apparatus stays module-owned in either case, including across a shadow host.
-/** @param {Element} el */
-const moduleOwnsBox = (el) => {
+const moduleOwnsBox = (el         ) => {
   for (
     let child = el, parent = upFrom(child);
     parent && parent.localName !== "body";
@@ -34,8 +35,7 @@ const moduleOwnsBox = (el) => {
 
 // Whether the widget nearest around an element draws a box of its own for what it holds.
 // One that draws none (`flow`), such as a group, leaves its blocks in the page's flow.
-/** @param {Element | null} el */
-const inWidgetBox = (el) => {
+const inWidgetBox = (el                ) => {
   for (let at = el; at && at.localName !== "body"; at = upFrom(at))
     if (declared(at)) return !at.hasAttribute("data-lf-flow");
   return false;
@@ -75,10 +75,10 @@ export function trappedMargins() {
   // Which document each box is in is openRoots', imported rather than restated: the
   // runtime's layer holds shadow roots of its own, and a `closest` written out here
   // stops at the first of them and calls what it finds the page's.
-  const px = (/** @type {string} */ v) => parseFloat(v) || 0;
+  const px = (v        ) => parseFloat(v) || 0;
   // The platform's own answer to "does a child's margin reach my edge, and can it get
   // past it": a box that establishes a formatting context keeps every margin inside.
-  const holds = (/** @type {CSSStyleDeclaration} */ s) =>
+  const holds = (s                     ) =>
     s.display === "flow-root" ||
     s.display === "inline-block" ||
     s.display.startsWith("table") ||
@@ -91,12 +91,13 @@ export function trappedMargins() {
   // The page's own boxes in this box's flow, in order. Out-of-flow children are not in
   // it, a floated one spends its margins rather than reserving them, a generated one is
   // the layer's paint, and a boxless child hands its own children to the flow.
-  /** @typedef {{node: Element, s: CSSStyleDeclaration, contents?: string[]} | {node?: never, s?: never, contents?: string[]}} FlowItem */
-  /** @typedef {{margin: number, child: string, through: string[]}} EdgeMargin */
-  /** @param {Element} el @returns {FlowItem[]} */
-  const flow = (el) => {
-    /** @type {FlowItem[]} */
-    const out = [];
+
+
+
+
+
+  const flow = (el         )             => {
+    const out             = [];
     for (const node of el.childNodes) {
       if (node instanceof Text) {
         if (node.data.trim()) out.push({});
@@ -115,7 +116,7 @@ export function trappedMargins() {
           });
         continue;
       }
-      if (node.matches(generated)) {
+      if (node.matches(GENERATED)) {
         out.push({});
         continue;
       }
@@ -127,8 +128,11 @@ export function trappedMargins() {
   // them, which is where a margin inside the frame reaches the frame's edge. The shared
   // trim follows every edge child, so a margin found on this path means the frame
   // itself has not declared (or something overrides the trim).
-  /** @param {FlowItem | undefined} kid @param {"above" | "below"} edge @param {string[]} [through] @returns {EdgeMargin | null} */
-  const edgeMargin = (kid, edge, through = []) => {
+  const edgeMargin = (
+    kid                      ,
+    edge                   ,
+    through           = [],
+  )                    => {
     if (!kid?.node) return null;
     const path = [...through, ...(kid.contents || [])];
     const side = edge === "above" ? "Top" : "Bottom";
@@ -170,8 +174,12 @@ export function trappedMargins() {
       if (s.display.includes("flex") || s.display.includes("grid")) continue;
       const kids = flow(el);
       if (!kids.length) continue;
-      /** @type {["above" | "below", "Top" | "Bottom", FlowItem | undefined, string][]} */
-      const edges = [
+      const edges
+
+
+
+
+          = [
         ["above", "Top", kids[0], "::before"],
         ["below", "Bottom", kids[kids.length - 1], "::after"],
       ];
@@ -209,17 +217,6 @@ export function trappedMargins() {
   return found;
 }
 
-// The items a flex or grid box lays out: its children the page put there and the box
-// places, which leaves out what is not drawn, what is out of flow, and the layer's own
-// generated boxes. The arrangement reading (layout.js) counts the same items.
-/** @param {Element} box */
-export const laidOutItems = (box) =>
-  [...builtIn(box, "children")].filter((child) => {
-    if (child.matches(generated)) return false;
-    const c = getComputedStyle(child);
-    return c.display !== "none" && c.position !== "absolute" && c.position !== "fixed";
-  });
-
 // A frame's trim can split a row either at a box declaring the frame itself or where
 // its edge passes through a wrapper: one item's margin goes and those beside it stay.
 // A stylesheet cannot ask a box for its display, so a flex or grid box declares
@@ -227,7 +224,7 @@ export const laidOutItems = (box) =>
 // it hasn't; unequal margins outside a frame's trim remain the author's placement.
 // Items are in one row when their margin boxes start (or end) on the same line.
 export function splitEdges() {
-  const px = (/** @type {string} */ v) => parseFloat(v) || 0;
+  const px = (v        ) => parseFloat(v) || 0;
   const found = [];
   for (const root of openRoots(document))
     for (const el of root.querySelectorAll("*")) {
@@ -237,26 +234,28 @@ export function splitEdges() {
       if (s.getPropertyValue("--lf-holds-edge").trim() === "1") continue;
       const items = laidOutItems(el);
       if (items.length < 2) continue;
-      /** @typedef {{edge: string, token: string, prop: "marginBlockStart" | "marginBlockEnd", item: Element, line: (box: DOMRectReadOnly, margin: number) => number}} ItemEdge */
+
+
+
+
+
+
+
       const edges = [
-        ...items.slice(0, 1).map(
-          /** @returns {ItemEdge} */ (item) => ({
-            edge: "above",
-            token: "--lf-frame-start",
-            prop: "marginBlockStart",
-            item,
-            line: (b, m) => b.top - m,
-          }),
-        ),
-        ...items.slice(-1).map(
-          /** @returns {ItemEdge} */ (item) => ({
-            edge: "below",
-            token: "--lf-frame-end",
-            prop: "marginBlockEnd",
-            item,
-            line: (b, m) => b.bottom + m,
-          }),
-        ),
+        ...items.slice(0, 1).map((item)           => ({
+          edge: "above",
+          token: "--lf-frame-start",
+          prop: "marginBlockStart",
+          item,
+          line: (b, m) => b.top - m,
+        })),
+        ...items.slice(-1).map((item)           => ({
+          edge: "below",
+          token: "--lf-frame-end",
+          prop: "marginBlockEnd",
+          item,
+          line: (b, m) => b.bottom + m,
+        })),
       ];
       for (const { edge, token, prop, item, line } of edges) {
         if (!frames(s) && s.getPropertyValue(token).trim() !== "1") continue;
@@ -313,8 +312,8 @@ export function apparatusAmongAuthored() {
   const found = [];
   // An element the page wrote stays the page's, whatever words a module fills it with.
   const served = servedElements();
-  /** @type {NodeListOf<Element & {parentElement: HTMLElement}>} */
-  const elements = document.querySelectorAll(`body :is(${generated})`);
+  const elements                                                       =
+    document.querySelectorAll(`body :is(${GENERATED})`);
   for (const el of elements) {
     const parent = el.parentElement;
     if (
@@ -322,7 +321,7 @@ export function apparatusAmongAuthored() {
       (!el.matches(".lf-ui") && inWidgetBox(parent)) ||
       (served.size &&
         ![...builtIn(parent, "children")].some((s) => s !== el && served.has(s))) ||
-      parent.closest(generated) ||
+      parent.closest(GENERATED) ||
       inChrome(parent) ||
       declared(parent) ||
       (served.size && !served.has(parent) && declared(upFrom(parent))) ||
@@ -330,7 +329,7 @@ export function apparatusAmongAuthored() {
     )
       continue;
     if (getComputedStyle(parent).display === "inline") continue;
-    found.push({ code: "apparatus-among-authored", at: at(el), parent: at(parent) });
+    found.push({ at: at(el), parent: at(parent) });
   }
   return unique(found);
 }

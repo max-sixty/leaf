@@ -1,10 +1,14 @@
 /** Words the check calls covered, and code it calls too faint to read. */
 import type { Page } from "playwright/test";
+import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { evaluateProbe, openPage } from "../../harness/waits.ts";
 
 test.use({ watchShifts: false });
+
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 
 interface CoveredWords {
   readonly at: string;
@@ -132,11 +136,6 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 +    return "over" if approvals > 12 else limit
 </pre></lf-diff>`;
 
-interface FaintSyntax {
-  readonly style: string;
-  readonly ratio: number;
-}
-
 /** Each code token painted too faint to read, as its colour scheme and declared ink. */
 async function unreadSyntax(page: Page): Promise<string[]> {
   const found: string[] = [];
@@ -144,10 +143,7 @@ async function unreadSyntax(page: Page): Promise<string[]> {
     await page.emulateMedia({ colorScheme });
     // The scheme's colours land through transitions; read where they end.
     await evaluateProbe(page, "finishMoving");
-    for (const { style, ratio } of await evaluateProbe<FaintSyntax[]>(
-      page,
-      "unreadSyntax",
-    )) {
+    for (const { style, ratio } of await renderedWords.call("unreadSyntax", page)) {
       expect(ratio).toBeLessThan(4.5);
       found.push(`${colorScheme} ${/--lf-syn-\w+/.exec(style)?.[0]}`);
     }

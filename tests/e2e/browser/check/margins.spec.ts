@@ -1,25 +1,18 @@
 /** Block margins at a frame's edge, and what the check's margin readings say of them. */
 import type { Page } from "playwright/test";
+import type * as Framing from "../../../in_page/framing.ts";
 import { openPanelThread } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
-import { evaluateProbe, openPage } from "../../harness/waits.ts";
+import { openPage } from "../../harness/waits.ts";
 import { CODE_PAGE } from "../anchors/helpers.ts";
 import { expectNear } from "../margin/helpers.ts";
 
 test.use({ watchShifts: false });
 
-interface TrappedMargin {
-  readonly id: string;
-  readonly at: string;
-  readonly child: string;
-  readonly frameDeclared: boolean;
-  readonly tag: string;
-  readonly chrome: boolean;
-}
-
-const trappedMargins = (page: Page) =>
-  evaluateProbe<TrappedMargin[]>(page, "trappedMargins");
+const framing = inPage<typeof Framing>("tests/in_page/framing.js");
+const trappedMargins = (page: Page) => framing.call("trappedMargins", page);
 
 /** An element's block margins, `[start, end]`, by its id. */
 const blockMargins = (page: Page, ids: readonly string[]) =>
@@ -203,7 +196,7 @@ test("block margins follow density, frames and the column", async ({ page, serve
       "group-frame",
       "framed-group",
     ];
-    expect(trapped.filter((f) => framed.includes(f.id))).toEqual([]);
+    expect(trapped.filter((f) => framed.includes(f.id ?? ""))).toEqual([]);
     expect(trapped).toContainEqual(
       expect.objectContaining({ id: "padded", child: "h2", frameDeclared: false }),
     );
@@ -272,9 +265,7 @@ test("a row at a frame's edge stops the trim that splits it by holding the edge"
   );
   await openPage(page, served.url);
   const split = async (id: string) =>
-    (await evaluateProbe<{ id: string; edge: string }[]>(page, "splitEdges")).filter(
-      (f) => f.id === id,
-    );
+    (await framing.call("splitEdges", page)).filter((f) => f.id === id);
   const tops = (name: string) =>
     page.evaluate(
       (name) =>

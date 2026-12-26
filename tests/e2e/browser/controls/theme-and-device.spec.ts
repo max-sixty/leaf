@@ -5,6 +5,7 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as ControlsThemeAndDevice from "../../../in_page/controls_theme_and_device.ts";
 import type * as MotionTiming from "../../../in_page/motion_timing.ts";
+import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import type * as ShownGeometry from "../../../in_page/shown_geometry.ts";
 import { openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -12,7 +13,6 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
-  evaluateProbe,
   heldFrames,
   openPage,
   panelMenu,
@@ -32,6 +32,7 @@ const controlsTheme = inPage<typeof ControlsThemeAndDevice>(
 const motionTiming = inPage<{
   readonly motionTime: (property: string) => ReturnType<typeof MotionTiming.motionTime>;
 }>("tests/in_page/motion_timing.js");
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 const shownGeometry = inPage<typeof ShownGeometry>("tests/in_page/shown_geometry.js");
 
 const SHADOW_VISUAL_WIDGET = fs.readFileSync(
@@ -1186,7 +1187,7 @@ test(
       expect(lum, `dark copy ${name}`).toBeLessThan(0.1);
     }
 
-    const unreadSyntax = await evaluateProbe<unknown[]>(page, "unreadSyntax");
+    const unreadSyntax = await renderedWords.call("unreadSyntax", page);
     expect(unreadSyntax).toEqual([]);
   },
 );

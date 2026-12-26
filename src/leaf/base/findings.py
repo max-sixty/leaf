@@ -781,19 +781,6 @@ _TEXT = {
             f"{at} puts {json_value(v['words'])} under .lf-ui, where no comment can reach it"
         ),
     ),
-    "form-control-words": lambda at, v: (
-        f"{at} says {json_value(v['words'])} inside a form control, where no selection"
-        " can reach it"
-    ),
-    "apparatus-among-authored": lambda at, v: (
-        f"{at}, which Leaf adds, stands among the page's own elements inside"
-        f" {v['parent']}, so the page's rules that read its structure, such as"
-        " :first-child or h2 + p, match differently"
-    ),
-    "unread-syntax": lambda at, v: (
-        f"code styled {json_value(v['style'])} reads at {v['ratio']:.1f}:1 against the"
-        " block it is set on"
-    ),
     "covered-words": lambda at, v: (
         f"{at} draws {json_value(v['words'])} in the same place as {v['under']}'s"
         f" {json_value(v['covered'])}; move one of them, or, where one is"

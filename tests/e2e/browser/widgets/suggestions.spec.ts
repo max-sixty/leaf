@@ -1,12 +1,13 @@
 /** Suggestions: margin controls and labels, accepting/rejecting/undoing a change,
  *  folding a decided change away, and recovering from a refused or ambiguous decision. */
 import type { Page, Route } from "playwright/test";
+import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import { expectCommentNotes, panelField, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
 import { NESTED_PROPOSAL_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
-  evaluateProbe,
   holdMatching,
   holdRoutes,
   marginsLaidOut,
@@ -26,6 +27,8 @@ import { unfoldedButton } from "../projection/helpers.ts";
 import { boxOf, expectAcceptAll, HOLD_MOTION } from "./helpers.ts";
 
 test.use({ watchShifts: false });
+
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 
 interface SugWindow extends Window {
   __lfHeld?: Animation[];
@@ -159,11 +162,7 @@ test("suggestion controls stay out of the column", async ({ page, serve }) => {
   expect(first!.bottom).toBeLessThanOrEqual(second!.top);
 
   const standsBy = async (widgetId: string) => {
-    const words = await evaluateProbe<PaintedWord[]>(
-      page,
-      "paintedWords",
-      `#${widgetId}`,
-    );
+    const words = await renderedWords.call("paintedWords", page, `#${widgetId}`);
     return rowFor(page, widgetId).evaluate((row, painted) => {
       const change = document.getElementById(
         (row as HTMLElement).dataset["lfMarginFor"]!,

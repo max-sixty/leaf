@@ -238,9 +238,8 @@ export function unreachableWords() {
     // attribute is safe to read as "not shown" because the browser drops it on
     // the reveal — a
     // hidden="until-found" word the user finds is a word this check sees
-    // again, at the moment it is on screen. The two sibling checks that ask what
-    // a box shows (render-probes/widgets.js, render-probes/words.js) spell
-    // the same pair.
+    // again, at the moment it is on screen. The sibling check that asks
+    // what a box shows (render-probes/words.js) spells the same pair.
     if (el.closest(".lf-quiet, [hidden]")) continue;
     found.push({
       code: "chrome-words",
@@ -249,29 +248,4 @@ export function unreachableWords() {
     });
   }
   return unique(found);
-}
-
-// A declared label inside a form control is out of reach whatever it is marked: WebKit
-// starts no pointer selection inside one, whatever its `user-select`, which is why
-// `selectableAttributes` marks a press as a span wearing its role (lib/controls.js). A
-// widget module reaching for <button> anyway puts its label where no selection can go.
-// The suite asks it of Leaf's own widgets over the shipped pages; an authored page has
-// never been found doing it.
-export function wordsInFormControls() {
-  const form = `button, ${TEXT_BOX}, input, select`;
-  return [...document.querySelectorAll("[data-lf-said]")]
-    .filter((el) => el.closest(form))
-    .map((el) => {
-      /** @type {Element | null} */
-      let widget = el;
-      while (widget && !widget.tagName.startsWith("LF-")) widget = widget.parentElement;
-      return widget
-        ? {
-            code: "form-control-words",
-            at: at(widget),
-            words: el.textContent.trim().slice(0, 40),
-          }
-        : null;
-    })
-    .filter(Boolean);
 }

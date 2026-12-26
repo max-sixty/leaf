@@ -1,11 +1,11 @@
 import { stuckBox } from "/runtime/check-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { clippingAxes } from "/runtime/lib/rect.js";
-import { closedOver, holdingElement, upFrom } from "/runtime/lib/shadow-tree.js";
+import { closedOver } from "/runtime/lib/shadow-tree.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { labelWords } from "/runtime/lib/words.js";
 import { at, atItem, place, unique } from "./locate.js";
-import { drawnPage, memo, openRoots } from "./open-roots.js";
+import { drawnPage, memo } from "./open-roots.js";
 
 // Words the page draws in the same place as other words, such as a settled group's
 // cards laid across the heading above them, which the user sees in the first second
@@ -146,35 +146,13 @@ const overlaps = (a, b) =>
   Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
   Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
 
-// Where the words under the element `selector` names are painted, one box per run:
-// the reading `coveredWords` compares, for a suite test asking what a box hides. It
-// sees what the user is shown, so a word said only to a screen reader (`.lf-quiet`),
-// whose text still lays out a line box past the pixel clipping it, hides nothing.
-/** @param {string} selector */
-export function paintedWords(selector) {
-  const { runs, painted } = wordRuns(document.querySelector(selector));
-  return runs.flatMap((run) => {
-    const box = painted(run);
-    return box && box.width > 1 && box.height > 1
-      ? [
-          {
-            left: box.left,
-            top: box.top,
-            right: box.right,
-            bottom: box.bottom,
-            text: run.text,
-          },
-        ]
-      : [];
-  });
-}
-
 /** @typedef {{el: Element, label: Element | null, text: string, node: Text, laid: DOMRect}} WordRun */
 
 // Each run of words under `root` that shows, with the box it is laid out in (`laid`),
 // and `painted`, which reads the part of that box a run paints, or null for none.
+// `tests/in_page/rendered_words.ts` reads the same runs.
 /** @param {Element | null} root */
-function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
+export function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
   /** @type {WordRun[]} */
   const runs = [];
   const styleOf = memo((el) => getComputedStyle(el));
@@ -342,118 +320,6 @@ function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
     for (const laid of rects) runs.push({ el, label, text, node, laid });
   }
   return { runs, painted };
-}
-
-// Inspect the theme's actual token paint, including declared widget shadow roots.
-// Shiki supplies styles; page CSS resolves their variables. A theme may intentionally
-// give a token the surrounding ink, so the suite checks legibility rather than requiring
-// every syntax category to look different. Group identical styles by painted surface.
-//
-// What a colour is comes back from the browser painting it, not from a parse of how it
-// wrote it down — getComputedStyle serializes a hex as rgb() in 0–255 and a color-mix as
-// color(srgb …) in 0–1, and a probe reading one as the other reports a ratio against a
-// colour nothing on the page is. Painting the backgrounds in order composites the
-// translucent ones the way the page does, over the white the browser paints under
-// everything, so a tint over a tint is the colour the user actually has behind the
-// glyphs. A marked passage is not among them: the highlight registry styles glyphs and
-// not boxes, so a mark is no element's background, and it is the user's own paint over a
-// page that had to be legible before they put it there.
-//
-// 4.5:1 is WCAG AA for body text, and body text is the threshold that applies — code is
-// 13px. Axe runs over this corpus too and passes it, which is not the same guarantee:
-// asked for colour-contrast alone on an example with a beige comment, it passed the
-// page without checking one of its spans.
-//
-// Which shadow roots it crosses into is openRoots' answer (that module says why it
-// crosses at all), which is the choice everything else here makes — colour is
-// asked of what the browser painted, so where it painted is too, and a root a widget
-// attached without declaring one still holds code the user has to read.
-export function unreadSyntax() {
-  const cx = canvas2D(document.createElement("canvas"), { willReadFrequently: true });
-  /** @param {...string} layers @returns {[number, number, number]} */
-  const paint = (...layers) => {
-    cx.clearRect(0, 0, 1, 1);
-    for (const c of ["white", ...layers]) {
-      cx.fillStyle = c;
-      cx.fillRect(0, 0, 1, 1);
-    }
-    const data = cx.getImageData(0, 0, 1, 1).data;
-    const pixel = new DataView(data.buffer, data.byteOffset, data.byteLength);
-    return [pixel.getUint8(0), pixel.getUint8(1), pixel.getUint8(2)];
-  };
-  const chan = (/** @type {number} */ v) =>
-    (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  const lum = (/** @type {[number, number, number]} */ [r, g, b]) =>
-    0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b);
-  /** @param {[number, number, number]} a @param {[number, number, number]} b */
-  const ratio = (a, b) => {
-    const left = lum(a),
-      right = lum(b);
-    return (Math.max(left, right) + 0.05) / (Math.min(left, right) + 0.05);
-  };
-  const under = (/** @type {Element} */ el) => {
-    const layers = [];
-    /** @type {Element | null} */
-    let a = el;
-    for (; a; a = upFrom(a)) layers.unshift(getComputedStyle(a).backgroundColor);
-    return layers;
-  };
-  const seen = new Set(),
-    found = new Map();
-  /** @param {Element} el @param {string} style @param {string} colour */
-  const check = (el, style, colour) => {
-    if (found.has(style)) return;
-    if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
-      return;
-    const layers = under(el);
-    const on = paint(...layers);
-    const ink = paint(...layers, colour);
-    const surface = `${style} ink ${ink} on ${on}`;
-    if (seen.has(surface)) return;
-    seen.add(surface);
-    const read = ratio(ink, on);
-    if (read < 4.5)
-      found.set(style, {
-        code: "unread-syntax",
-        style,
-        ratio: Math.round(read * 10) / 10,
-      });
-  };
-  for (const span of openRoots(document).flatMap((r) => {
-    /** @type {NodeListOf<HTMLElement>} */
-    const tokens = r.querySelectorAll("[data-lf-syn]");
-    return [...tokens];
-  })) {
-    const style = span.style.cssText;
-    if (found.has(style) || !span.textContent.trim()) continue;
-    check(span, style, getComputedStyle(span).color);
-  }
-  /** @param {AbstractRange} range */
-  const rangeText = (range) => {
-    const { startContainer, startOffset, endContainer, endOffset } = range;
-    if (startContainer === endContainer && startContainer instanceof Text)
-      return startContainer.data.slice(startOffset, endOffset);
-    const live = document.createRange();
-    live.setStart(startContainer, startOffset);
-    live.setEnd(endContainer, endOffset);
-    return live.toString();
-  };
-  for (const [name, highlight] of CSS.highlights) {
-    const match = name.match(/^lf-(?:token|syntax)-([\w-]+)$/);
-    if (!match) continue;
-    const style = `color: var(--lf-${match[1]});`;
-    if (found.has(style)) continue;
-    const checked = new Set();
-    for (const range of highlight) {
-      if (found.has(style)) break;
-      const el = holdingElement(range.startContainer);
-      if (!el || !el.isConnected || checked.has(el)) continue;
-      if (!rangeText(range).trim()) continue;
-      checked.add(el);
-      check(el, style, getComputedStyle(el, `::highlight(${name})`).color);
-    }
-  }
-  return [...found.values()];
 }
 
 // The smallest size the drawing idiom sets its labels at, in viewBox units

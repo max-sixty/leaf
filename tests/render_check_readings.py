@@ -7,7 +7,14 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 import tinycss2
-from in_page import aims, keyboard, render_check, thread_reading
+from in_page import (
+    aims,
+    keyboard,
+    render_check,
+    rendered_words,
+    thread_reading,
+    widget_audit,
+)
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     composed_sheet,
@@ -37,7 +44,6 @@ from render_harness import (
     state_changes,
 )
 
-from leaf.base.findings import Finding
 from leaf.pages.render_check.preview import own_tags
 from leaf.source.package import read_package
 from leaf_dev.browser import devtools
@@ -154,9 +160,12 @@ def unread_syntax(page):
     """Code tokens the page paints too faint to read, each with the colour scheme it
     was read in."""
     return [
-        (scheme, Finding.read(u))
+        (
+            scheme,
+            f"code styled {u['style']!r} reads at {u['ratio']}:1 against its block",
+        )
         for scheme in in_each_scheme(page)
-        for u in evaluate_probe(page, "unreadSyntax")
+        for u in rendered_words.unread_syntax(page)
     ]
 
 
@@ -588,7 +597,7 @@ def unshown_key_findings(page, source):
         findings += [
             f"<{command['tag']} id={command['id']!r}> {command['command']} declares "
             f"context keys and draws no key for it{where}"
-            for command in evaluate_probe(frame, "unshownContextKeys", tags)
+            for command in widget_audit.unshown_context_keys(frame, tags)
         ]
     return findings
 
@@ -611,7 +620,7 @@ def held_scroller_findings(page, source):
         findings += [
             f"<{box['tag']} id={box['id']!r}> {box['at']} holds {box['height']}px and "
             f"scrolls inside it{where}"
-            for box in evaluate_probe(frame, "heldScrollers", tags)
+            for box in widget_audit.held_scrollers(frame, tags)
         ]
     return findings
 

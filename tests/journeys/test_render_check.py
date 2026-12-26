@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from browser.margin import _refreshes_restate_no_margin_name
-from in_page import render_check, restore_cases
+from in_page import framing, render_check, rendered_words, restore_cases
 from interact_support import (
     WIDGET_FIXTURES,
     add_test_widget,
@@ -78,7 +78,6 @@ from render_harness import (
     OUTSTANDING,
     PageNotReady,
     at_rest,
-    evaluate_probe,
     leaf_page,
     margins_laid_out,
     names,
@@ -97,7 +96,6 @@ from render_harness import (
     wait_until_ready,
 )
 
-from leaf.base.findings import Finding
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check.preview import preview_server
 from leaf.source.revision_artifact import read_revision
@@ -488,17 +486,17 @@ def test_page_fixture_renders(browser, serve, source):
         "at rest": rest_findings(page),
         "framing": [
             str(finding)
-            for probe in ("trappedMargins", "splitEdges")
-            for finding in evaluate_probe(page, probe)
+            for finding in framing.trapped_margins(page) + framing.split_edges(page)
             if not finding["chrome"]
         ],
         "apparatus among authored": [
-            str(Finding.read(stray))
-            for stray in evaluate_probe(page, "apparatusAmongAuthored")
+            f"{stray['at']}, which Leaf adds, stands among the page's own elements in "
+            f"{stray['parent']}"
+            for stray in framing.apparatus_among_authored(page)
         ],
         "words in form controls": [
-            str(Finding.read(said))
-            for said in evaluate_probe(page, "wordsInFormControls")
+            f"{said['at']} says {said['words']!r} inside a form control"
+            for said in rendered_words.words_in_form_controls(page)
             # A page's own widget may let its button's words be quoted (`data-lf-said`).
             if set(re.findall(r"^<([\w-]+)", said["at"])) & BUNDLED_WIDGET_TAGS
         ],

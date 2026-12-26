@@ -19,6 +19,7 @@ from browser.test_render_commands import (
     unnamed_browser,
 )
 from conftest import LEAF_COMMAND
+from in_page import rendered_words
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
@@ -842,11 +843,10 @@ def test_render_reads_widget_chrome_where_it_stands(
     # Leaf's own modules (`test_page_fixture_renders`), not the gate's.
     assert [
         said
-        for said in render_probes_model.evaluate_probe(page, "wordsInFormControls")
+        for said in rendered_words.words_in_form_controls(page)
         if said["at"] == "<lf-option id=c-lax>"
     ] == [
         {
-            "code": "form-control-words",
             "at": "<lf-option id=c-lax>",
             "words": "Lax, host-only",
         }

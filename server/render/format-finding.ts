@@ -227,22 +227,6 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     (at, v) =>
       `${at} puts ${JSON.stringify(v["words"])} under .lf-ui, where no comment can reach it`,
   ),
-  "form-control-words": advice(
-    (at, v) =>
-      `${at} says ${JSON.stringify(v["words"])} inside a form control, where no selection` +
-      " can reach it",
-  ),
-  "apparatus-among-authored": advice(
-    (at, v) =>
-      `${at}, which Leaf adds, stands among the page's own elements inside` +
-      ` ${str(v, "parent")}, so the page's rules that read its structure, such as` +
-      " :first-child or h2 + p, match differently",
-  ),
-  "unread-syntax": advice(
-    (_at, v) =>
-      `code styled ${JSON.stringify(v["style"])} reads at ${num(v, "ratio").toFixed(1)}:1 against the` +
-      " block it is set on",
-  ),
   "covered-words": advice(
     (at, v) =>
       `${at} draws ${JSON.stringify(v["words"])} in the same place as ${str(v, "under")}'s` +

@@ -2,18 +2,14 @@ import {
   ADDRESSABLE,
   DIRECT_PRESSES,
   inChrome,
-  offered,
-  readAtom,
   drawsAbsentParts,
   pageDocument,
   inPage,
-  TEXT_BOX,
   takesLetters,
   typesText,
   visualPartProblems,
   visualParts,
 } from "/runtime/check-api.js";
-import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { innermostAt, under, upFrom } from "/runtime/lib/shadow-tree.js";
 import { at as locate } from "./locate.js";
 import { openRoots } from "./open-roots.js";
@@ -133,148 +129,6 @@ export const drawnVisuals = (declarations) =>
       ]),
   );
 
-// A pixel difference smaller than this is layout rounding.
-const ROUNDING = 1;
-
-// Whether the page shows an element: a node hidden once presented, as a tab strip
-// hides its inactive panels, is left out.
-/** @param {Element} element */
-const shown = (element) =>
-  element.isConnected && !element.closest("[hidden]") && element.checkVisibility();
-
-// How tall a block `heldScrollers` adds to a box: taller than any widget's own bound.
-const ADDED_BLOCK = 4000;
-const WRITTEN_IN = `input, select, ${TEXT_BOX}`;
-
-// Whether `box`'s CSS asks it to scroll vertically. Beside an `auto` inline axis CSS
-// computes a `visible` block axis to `auto`, so a box that scrolls only sideways reads
-// as a vertical scroller too; with its inline axis set back to `visible` for one read,
-// only an asked-for vertical scroll remains.
-/** @param {HTMLElement} box */
-const asksVerticalScroll = (box) => {
-  const style = box.getAttribute("style");
-  box.style.setProperty("overflow-x", "visible", "important");
-  const asked = userScrollport(getComputedStyle(box).overflowY);
-  if (style === null) box.removeAttribute("style");
-  else box.setAttribute("style", style);
-  return asked;
-};
-
-/** @param {Element} box */
-const overflowsVertically = (box) => box.scrollHeight > box.clientHeight + ROUNDING;
-
-// Each box in one of `tags`' widgets that holds its own height and scrolls inside it
-// without saying so. A widget in ordinary flow grows with its content, and a box that
-// needs a scroll of its own declares `--lf-holds-height: 1`, as a bounded block does
-// (browser/AGENTS.md, "The page holds still under the user's aim").
-//
-// A box that scrolls vertically now holds its height, whatever it asked for. A box
-// whose CSS asks for vertical scrolling but whose content fits is asked again with more
-// content: a tall block is added at its end and taken away in the same task, and a box
-// that then overflows kept a height its content did not decide, whether a theme's
-// height, a grid track or a percentage of a held parent set it. So an empty widget whose
-// rows the log has not supplied yet answers as a full one would, and a box that grows
-// into the block, from a minimum height or beside a taller sibling, is not named. A box
-// that asks only for sideways scrolling is not asked again, since its height may be its
-// drawing's.
-//
-// A box is its nearest Leaf widget's, across shadow roots, so a vendored component's
-// scroller answers to the widget that placed it. A field the user writes in keeps its
-// own box as they type, so form controls, text fields and editable regions are left
-// out. This writes the page, so only a page nothing reads again is read this way.
-/** @param {string[]} tags */
-export function heldScrollers(tags) {
-  const page = pageDocument();
-  if (!page) return [];
-  const own = new Set(tags);
-  const found = [];
-  for (const tree of openRoots(page))
-    for (const box of tree.querySelectorAll("*")) {
-      if (
-        !inPage(box) ||
-        !(box instanceof HTMLElement) ||
-        box.matches(WRITTEN_IN) ||
-        box.isContentEditable
-      )
-        continue;
-      const style = getComputedStyle(box);
-      if (
-        !userScrollport(style.overflowY) ||
-        /^(inline|contents|none)$/.test(style.display) ||
-        style.getPropertyValue("--lf-holds-height").trim() === "1" ||
-        !shown(box)
-      )
-        continue;
-      /** @type {Element | null} */
-      let owner = box;
-      while (owner && !owner.localName.startsWith("lf-")) owner = upFrom(owner);
-      if (!owner || !own.has(owner.localName)) continue;
-      let held = overflowsVertically(box);
-      if (!held && asksVerticalScroll(box)) {
-        const block = document.createElement("div");
-        block.style.cssText =
-          `display: block; flex: none; block-size: ${ADDED_BLOCK}px; ` +
-          "inline-size: 0; margin: 0; padding: 0; border: 0";
-        (box.shadowRoot ?? box).append(block);
-        held = overflowsVertically(box);
-        block.remove();
-      }
-      if (held)
-        found.push({
-          tag: owner.localName,
-          id: owner.id,
-          at: locate(box),
-          height: box.clientHeight,
-        });
-    }
-  return found;
-}
-
-// Each answer not yet given of a question one of `tags`' widgets asks whose keys answer it
-// from elsewhere (its `contextKeys`, which work wherever the user is in the question) and
-// which no place naming the question draws a key face for: the widget (`withKeys`' `badge`,
-// which names the command it shows a key of, effect-widget.ts), or a margin entry
-// answering it (features/contribution-controls.ts, `entryFace`). A key the page never
-// shows works only for a user who already knows it (extending-leaf.md, "Commands and
-// keyboard routes"). A given answer may show its receipt where its key stood. The widget
-// offers its question's answers whatever the user is on (records/questions/offered.ts),
-// and the question's name stands on the asking widget (state/work/source.ts,
-// `questionScope`), so the reading is the same wherever the user is. A dependency's
-// widget nested in one of `tags`' answers for its own questions.
-/** @param {string[]} tags */
-export function unshownContextKeys(tags) {
-  const own = new Set(tags);
-  const found = [];
-  const seen = new Set();
-  const questions = new Set(
-    [...document.querySelectorAll('[data-lf-key-scope*="question:"]')].flatMap((at) =>
-      (at.getAttribute("data-lf-key-scope") ?? "")
-        .split(" ")
-        .filter((name) => name.startsWith("question:")),
-    ),
-  );
-  for (const question of questions) {
-    // Each place that names the question: the widget, and controls standing for it
-    // elsewhere, as the margin entries it contributes.
-    const places = [
-      ...document.querySelectorAll(`[data-lf-key-scope~="${CSS.escape(question)}"]`),
-    ];
-    const owner = places.find((place) => own.has(place.localName));
-    if (!owner) continue;
-    for (const { answers } of offered(readAtom, question))
-      for (const { command, keys, chosen } of answers) {
-        if (!keys.length || chosen) continue;
-        const face = `[data-lf-key-for="${CSS.escape(command)}"]`;
-        if (places.some((place) => place.querySelector(face))) continue;
-        const key = `${owner.localName}#${owner.id}#${command}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        found.push({ tag: owner.localName, id: owner.id, command });
-      }
-  }
-  return found;
-}
-
 // What the press pass leaves unpressed: a link, which takes the user elsewhere rather
 // than doing something on the page, and a media player's own controls.
 const UNPRESSED = "a[href], [role='link'], audio, video";
@@ -304,8 +158,7 @@ const pressName = (control) => {
 // The next control in one of `tags`' widgets that the press pass
 // (`server/render/widget-quality.ts`) has yet to press, as the page stands now, or null
 // once none is left. A control is one the user presses directly (`DIRECT_PRESSES`) but
-// not one `UNPRESSED` names, and belongs to the nearest Leaf widget holding it, as a box
-// does in `heldScrollers`. `pressed` lists each control pressed so far as its widget
+// not one `UNPRESSED` names, and belongs to the nearest Leaf widget holding it. `pressed` lists each control pressed so far as its widget
 // and its name, so a control drawn again under the same name isn't pressed twice,
 // while a press that replaces a widget's controls, as a confirm does, leaves the new
 // ones to press next. Only a control the user could press now is chosen: shown,

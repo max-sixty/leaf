@@ -6,6 +6,7 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as PinReading from "../../../../dev/leaf_dev/in_page/pin_reading.ts";
 import type * as MarginPins from "../../../in_page/margin_pins.ts";
+import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import { textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -18,7 +19,6 @@ import {
   VENV_PYTHON,
 } from "../../harness/session.ts";
 import {
-  evaluateProbe,
   marginsLaidOut,
   openPage,
   panelControl,
@@ -42,6 +42,7 @@ import {
 } from "./helpers.ts";
 
 const marginPins = inPage<typeof MarginPins>("tests/in_page/margin_pins.js");
+const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 const pinReadingInPage = inPage<typeof PinReading>(
   "dev/leaf_dev/in_page/pin_reading.js",
 );
@@ -51,7 +52,7 @@ const PANEL = ".lf-floating-panel";
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
 const paintedWords = (page: Page, selector: string) =>
-  evaluateProbe<Edges[]>(page, "paintedWords", selector);
+  renderedWords.call("paintedWords", page, selector);
 const readAllEdges = (loc: Locator) =>
   loc.evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().toJSON() as Edges));
 const visibleEntries = (page: Page, target: string) =>

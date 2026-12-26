@@ -25,6 +25,13 @@ export interface Block {
   readonly reworded: string;
 }
 
+/** One act of the user's in the place's own widget, as another device sends it. */
+export interface Act {
+  readonly event: Readonly<Record<string, unknown>>;
+  /** The ids and field names whose values it changes. */
+  readonly sets: readonly string[];
+}
+
 /** What an arrival may act on. One a place leaves out has no such arrival. */
 export interface Subject {
   /** The root of the thread they are writing in, or whose message they edit. */
@@ -41,6 +48,13 @@ export interface Subject {
   };
   /** The `lf-draft` they are editing, and its words. */
   letter?: { readonly id: string; readonly words: string };
+  /** What another device may do in the widget they are in: answer it, where `question`
+   *  doesn't say how, give the answer they have given or are about to (`same`), press
+   *  Done, answer in words, or set another part of it, having read what they set here
+   *  (`part`) or not (`late`). */
+  acts?: Partial<Record<"answer" | "same" | "done" | "words" | "part" | "late", Act>>;
+  /** The suggestion whose words they are at. */
+  suggestion?: string;
   /** The data source that the block shows, and the value it changes to. */
   source?: string;
   next?: unknown;
@@ -63,9 +77,13 @@ export interface Place {
   readonly packages?: readonly string[];
   /** Whether the person types here. A drag or an open menu says false and brings `then`. */
   readonly types?: boolean;
+  /** Whether leaving the box takes what isn't an answer out of it, as a number's does. */
+  readonly settles?: boolean;
   /** Puts events or data on the page before it opens, and names what arrivals act on. */
-  readonly seed?: (served: ServedPage) => Promise<Subject>;
+  readonly seed?: (served: ServedPage, env: NodeJS.ProcessEnv) => Promise<Subject>;
   readonly subject?: Subject;
+  /** What the person set or wrote here before they went into the box. */
+  first?(rig: Rig): Promise<void>;
   /** Puts the person there, in an empty box. */
   enter(rig: Rig): Promise<void>;
   /** What a place without typing does once the arrival has landed, saying what went wrong. */
@@ -79,8 +97,17 @@ export interface Arrival {
   readonly from: "nobody" | "agent" | "device" | "leaf";
   /** Whether it can happen here. */
   readonly fits?: (place: Place, subject: Subject) => boolean;
+  /** Blocks it needs on the page, which stand above it, out of view. */
+  readonly brings?: readonly Block[];
+  /** What the person did elsewhere on the page before they went to the place. */
+  first?(rig: Rig): Promise<void>;
   /** Makes it arrive, and returns the ids of the user events it logged itself. */
   land(rig: Rig): Promise<readonly string[] | void>;
+  /** The ids and field names in the place's block whose values it changes. */
+  readonly sets?: (subject: Subject) => readonly string[];
+  /** What the person does here once it has landed, before they type on. It returns the ids
+   *  of the user events they meant to make. */
+  next?(rig: Rig): Promise<readonly string[] | void>;
   /** Whether the page can't be asked what it has taken in once this has landed. */
   readonly silent?: boolean;
 }
@@ -99,6 +126,15 @@ interface Field {
   readonly focused: boolean;
 }
 
+/** One control in the place's block: a field and its words, or a mark and whether it is on. */
+interface Value {
+  readonly at: string;
+  readonly within: readonly string[];
+  readonly value: string;
+  readonly words: boolean;
+  readonly held: boolean;
+}
+
 export interface Outcome {
   readonly place: string;
   readonly arrival: string;
@@ -113,8 +149,13 @@ export interface Outcome {
   readonly astray: string;
   /** User events in the log that neither they nor the arrival made. */
   readonly invented: readonly string[];
+  /** What they had set or written beside the box that changed though the arrival didn't
+   *  set it. */
+  readonly replaced: readonly string[];
   /** Pixels that the line above the block moved. */
   readonly moved: number | null;
+  /** Pixels that their box moved, where it stands in the block. */
+  readonly boxMoved: number | null;
   /** The revision the page showed after the arrival, of the newest the server had. */
   readonly shows: string;
   readonly fields: readonly Field[];
@@ -131,8 +172,9 @@ const filler = (id: string, words: string): Block => {
 /** The line above the block, which is what the person was reading. */
 const READING = "above-9";
 
-export const blocksOf = (place: Place): Block[] => [
+export const blocksOf = (place: Place, brought: readonly Block[] = []): Block[] => [
   { id: "title", html: '<h1 id="title">The week</h1>', reworded: "" },
+  ...brought,
   ...Array.from({ length: 10 }, (_, n) => filler(`above-${n}`, `Before it, ${n}.`)),
   place.block,
   ...Array.from({ length: 14 }, (_, n) => filler(`below-${n}`, `After it, ${n}.`)),
@@ -174,10 +216,48 @@ const FIELDS = `(() => {
   return found;
 })()`;
 
+const VALUES = `((id) => {
+  const deep = () => { let at = document.activeElement; while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement; return at; };
+  const held = deep();
+  const found = [];
+  const seen = new Map();
+  const walk = (root, within) => {
+    for (const node of root.querySelectorAll("*")) {
+      const ids = [];
+      for (let at = node; at; at = at.parentElement) if (at.id) ids.push(at.id);
+      const inside = [...ids, ...within];
+      if (node.shadowRoot) walk(node.shadowRoot, inside);
+      const input = node.matches("input:not([type=button], [type=submit], [type=hidden]), select, textarea, leaf-text, [contenteditable][role=textbox]");
+      if (!input && !node.matches("[aria-checked]")) continue;
+      const mark = !input || ["checkbox", "radio"].includes(node.type);
+      const name = [...inside].reverse().join("/") + " " + node.localName + " " + (node.getAttribute("name") ?? "") + (mark && input ? "=" + node.value : "");
+      const at = name + "#" + (seen.get(name) ?? 0);
+      seen.set(name, (seen.get(name) ?? 0) + 1);
+      found.push({ at, within: [...inside, node.getAttribute("name") ?? ""], value: mark ? String(input ? node.checked : node.getAttribute("aria-checked")) : String(node.value ?? node.innerText ?? ""), words: !mark && node.type !== "range" && node.localName !== "select", held: node === held });
+    }
+  };
+  const block = document.getElementById(id);
+  if (block) walk(block, [id]);
+  return found;
+})`;
+
+const valuesOf = (page: Page, id: string): Promise<Value[]> =>
+  page.evaluate(`${VALUES}(${JSON.stringify(id)})`);
+
 const topOf = (page: Page, id: string): Promise<number | null> =>
   page.evaluate((at) => {
     const node = document.getElementById(at);
     return node && Math.round(node.getBoundingClientRect().top);
+  }, id);
+
+/** Where their box stands, if it is in the block with this id. */
+const boxOf = (page: Page, id: string): Promise<number | null> =>
+  page.evaluate((within) => {
+    let at = document.activeElement;
+    const block = document.getElementById(within);
+    if (!at || !block?.contains(at)) return null;
+    while (at.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+    return Math.round(at.getBoundingClientRect().top);
   }, id);
 
 async function draftsOf(page: Page): Promise<string[]> {
@@ -224,11 +304,11 @@ export async function play(
 ): Promise<Outcome | null> {
   const notes: string[] = [];
   page.on("pageerror", (error) => notes.push(`error: ${String(error).slice(0, 200)}`));
-  let blocks = blocksOf(place);
+  let blocks = blocksOf(place, arrival.brings);
   const served = await serve(pageOf(blocks), {
     packages: ["ui", ...(place.packages ?? [])],
   });
-  const subject = { ...place.subject, ...(await place.seed?.(served)) };
+  const subject = { ...place.subject, ...(await place.seed?.(served, env)) };
   if (arrival.fits && !arrival.fits(place, subject)) return null;
   await page.addInitScript(KEYS);
   await openPage(page, served.baseUrl);
@@ -248,11 +328,15 @@ export async function play(
       await reviseSource(served, pageOf(blocks));
     },
   };
+  await arrival.first?.(rig);
+  await place.first?.(rig);
   await place.enter(rig);
   const typing = place.types !== false;
   if (typing && words === "begun") await page.keyboard.type(BEFORE, { delay: 25 });
   await page.waitForTimeout(REST);
   const stood = await topOf(page, READING);
+  const boxStood = await boxOf(page, place.block.id);
+  const set = await valuesOf(page, place.block.id);
   const since = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
   const theirs = new Set((await arrival.land(rig)) ?? []);
   if (!arrival.silent) {
@@ -262,6 +346,9 @@ export async function play(
   }
   await page.waitForTimeout(REST);
   const stands = await topOf(page, READING);
+  const boxStands = await boxOf(page, place.block.id);
+  let left = await valuesOf(page, place.block.id);
+  for (const id of (await arrival.next?.(rig)) ?? []) theirs.add(id);
   const shows = await shownOf(page, served);
 
   const typed = BEFORE + AFTER;
@@ -294,13 +381,18 @@ export async function play(
 
   const fields = (await page.evaluate(FIELDS)) as Field[];
   const drafts = await draftsOf(page).catch(() => []);
-  const made = (await served.readEvents()).filter(
+  const log = (await served.readEvents()) as LoggedEvent[];
+  const made = log.filter(
     (event: LoggedEvent) =>
       event.seq > since &&
       event.author === "user" &&
       !["read", "seen"].includes(event.kind) &&
       !theirs.has(String(event.id)),
-  ) as LoggedEvent[];
+  );
+  const reads = (event: LoggedEvent): string => {
+    const undone = log.find(({ id }) => id !== undefined && id === event["undoes"]);
+    return undone ? `undo of: ${says(undone)}` : says(event);
+  };
   const holds = (text: string) => typing && text.includes(typed);
   const everywhere = [
     ...fields.map(({ value }) => value),
@@ -312,6 +404,16 @@ export async function play(
       !place.own?.(event) &&
       !said(event).includes(typing ? rest.trim().slice(0, 12) : "\0"),
   );
+  if (!arrival.next) left = await valuesOf(page, place.block.id);
+  const sets = arrival.sets?.(subject) ?? [];
+  const replaced = set.flatMap(({ at, within, value, words: written, held }) => {
+    if (!typing || held || !value || within.some((id) => id && sets.includes(id)))
+      return [];
+    const now = left.find((each) => each.at === at);
+    if (now?.value === value) return [];
+    if (written ? everywhere.some((text) => text.includes(value)) : !now) return [];
+    return [`${at}: ${JSON.stringify(value)} → ${JSON.stringify(now?.value ?? null)}`];
+  });
   // An outage logs failed requests, which the harness would hold against the test.
   takeBrowserErrors(page);
   const verdict = !typing
@@ -334,12 +436,14 @@ export async function play(
     verdict,
     ran,
     astray,
-    invented: invented.map(says),
+    invented: invented.map(reads),
+    replaced,
     moved: stood === null || stands === null ? null : stands - stood,
+    boxMoved: boxStood === null || boxStands === null ? null : boxStands - boxStood,
     shows,
     fields,
     drafts,
-    logged: made.map(says),
+    logged: made.map(reads),
     notes: [...notes, ...wrong],
   };
 }
@@ -360,7 +464,12 @@ export function faults(outcome: Outcome): string[] {
     ...(["split", "lost", "broken"].includes(outcome.verdict) ? [outcome.verdict] : []),
     ...(outcome.ran ? [`ran ${JSON.stringify(outcome.ran)}`] : []),
     ...(outcome.invented.length ? [`logged ${outcome.invented.join("; ")}`] : []),
-    ...(Math.abs(outcome.moved ?? 0) > 24 ? [`moved ${outcome.moved}px`] : []),
+    ...(outcome.replaced?.length ? [`replaced ${outcome.replaced.join("; ")}`] : []),
+    // What grows between the line and the box can leave only one of them where it was.
+    ...(Math.min(Math.abs(outcome.moved ?? 0), Math.abs(outcome.boxMoved ?? Infinity)) >
+    24
+      ? [`moved ${outcome.moved}px`]
+      : []),
     ...outcome.notes.filter((note) => note.startsWith("error")),
   ];
 }

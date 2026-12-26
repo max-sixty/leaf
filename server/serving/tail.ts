@@ -8,9 +8,12 @@
  * Items of a list are matched by name, so an item that joins or moves near the front
  * of a long list sends that item. A diff by position, as Effect's `JsonPatch` makes,
  * sends every item after it too.
+ *
+ * A reading is remembered as the objects it was served from, so nothing may change a
+ * state once it is built: a tab would never be sent the change.
  */
 import { Predicate } from "effect";
-import { sha256Hex } from "../storage/state-home";
+import { randomBase64Url } from "../platform/util";
 
 export const REMEMBERED = 16;
 
@@ -64,6 +67,8 @@ const listChange = (
     const kept = names.filter((name) => before.has(name));
     const dropped = [...before.keys()].filter((name) => !after.has(name));
     const changed = kept.flatMap((name) => {
+      // Nearly every item is as it was, and this tells so far sooner than the walk does.
+      if (Bun.deepEquals(before.get(name), after.get(name))) return [];
       const patch = changesBetween(before.get(name), after.get(name), []);
       return patch.length > 0 ? [[name, patch] as const] : [];
     });
@@ -89,6 +94,10 @@ const listChange = (
   return JSON.stringify(held) === JSON.stringify(now) ? [] : [{ at, value: now }];
 };
 
+/** What `object` holds of its own at `key`, or undefined, which JSON leaves out. */
+const own = (object: Json, key: string): unknown =>
+  Object.hasOwn(object, key) ? object[key] : undefined;
+
 /** The changes that make the JSON value `held` into `now`, which stands at `at`. */
 const changesBetween = (
   held: unknown,
@@ -99,13 +108,14 @@ const changesBetween = (
   if (Array.isArray(held) && Array.isArray(now)) return listChange(held, now, at);
   if (!isJsonObject(held) || !isJsonObject(now)) return [{ at, value: now }];
   const changes: Array<TailPatchOp> = [];
-  for (const key of Object.keys(now)) {
-    if (!Object.hasOwn(held, key)) changes.push({ at: [...at, key], value: now[key] });
-    else if (held[key] !== now[key])
-      changes.push(...changesBetween(held[key], now[key], [...at, key]));
+  for (const [key, value] of Object.entries(now)) {
+    const before = own(held, key);
+    if (value !== undefined && value !== before)
+      changes.push(...changesBetween(before, value, [...at, key]));
   }
   for (const key of Object.keys(held))
-    if (!Object.hasOwn(now, key)) changes.push({ at: [...at, key] });
+    if (held[key] !== undefined && own(now, key) === undefined)
+      changes.push({ at: [...at, key] });
   return changes;
 };
 
@@ -114,22 +124,21 @@ const sourcesOf = (state: Json): Json =>
     ? state["data"]["sources"]
     : {};
 
-/** `state` as readings are compared: without its events, which a tail sends by `seq`,
- *  and with each data source's value, which may be large, as its revision. */
-const compared = ({ events: _events, ...state }: Json): string => {
-  const sources = sourcesOf(state);
-  const revisions = Object.entries(sources).map(([name, entry]) => [
+/** `state` as readings are kept and compared: without its events, which a tail sends by
+ *  `seq`, and with each data source's value, which may be large, as its revision. */
+const compared = ({ events: _events, ...state }: Json): Json => {
+  const revisions = Object.entries(sourcesOf(state)).map(([name, entry]) => [
     name,
     isJsonObject(entry) && "value" in entry
       ? { ...entry, value: entry["revision"] }
       : entry,
   ]);
-  return JSON.stringify({
-    ...state,
-    ...(revisions.length > 0
-      ? { data: { ...(state["data"] as Json), sources: Object.fromEntries(revisions) } }
-      : {}),
-  });
+  return revisions.length > 0
+    ? {
+        ...state,
+        data: { ...(state["data"] as Json), sources: Object.fromEntries(revisions) },
+      }
+    : state;
 };
 
 /** `op` with the value of a data source in place of the revision it was compared by. */
@@ -160,7 +169,7 @@ export interface TailStore {
 
 /** Create one `TailStore` holding at most `REMEMBERED` readings. */
 export const makeTailStore = (): TailStore => {
-  const readings = new Map<string, { throughSeq: number; reading: string }>();
+  const readings = new Map<string, { throughSeq: number; reading: Json }>();
 
   return {
     formatDelivery: (state, options) => {
@@ -169,31 +178,26 @@ export const makeTailStore = (): TailStore => {
       let whole = state;
       if (isJsonObject(browser) && isJsonObject(browser["basis"])) {
         const basis = browser["basis"];
-        const reading = compared(state);
-        const key = sha256Hex(reading).slice(0, 32);
+        const key = randomBase64Url(16);
         whole = { ...state, browser: { ...browser, basis: { ...basis, key } } };
 
+        const reading = compared(state);
         const held = heldBasis !== undefined ? readings.get(heldBasis) : undefined;
-        const current = { throughSeq: Number(basis["through_seq"] ?? 0), reading };
         if (heldBasis !== undefined && held !== undefined) {
           readings.delete(heldBasis);
           readings.set(heldBasis, held);
         }
-        readings.delete(key);
-        readings.set(key, current);
+        readings.set(key, { throughSeq: Number(basis["through_seq"] ?? 0), reading });
         for (const oldest of readings.keys()) {
           if (readings.size <= REMEMBERED) break;
           readings.delete(oldest);
         }
 
         if (held !== undefined) {
-          const patch =
-            heldBasis === key
-              ? []
-              : [
-                  ...changesBetween(JSON.parse(held.reading), JSON.parse(reading), []),
-                  { at: ["browser", "basis", "key"], value: key },
-                ].map((op) => withSourceValue(op, sourcesOf(state)));
+          const patch = [
+            ...changesBetween(held.reading, reading, []),
+            { at: ["browser", "basis", "key"], value: key },
+          ].map((op) => withSourceValue(op, sourcesOf(state)));
           const events = Array.isArray(state["events"]) ? state["events"] : [];
           return {
             since: { key: heldBasis },

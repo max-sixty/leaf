@@ -838,10 +838,7 @@ describe("server/pages/hosting", () => {
         );
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const srv = yield* startPageServer({
-              mode: "preview",
-              snapshot: snap.source,
-            });
+            const srv = yield* startPageServer({ snapshot: snap.source });
             expect(srv.url.startsWith("http://127.0.0.1:")).toBe(true);
           }),
         );

@@ -12,13 +12,10 @@ import type { ServingRuntimeService } from "./runtime";
 import type { SampleRegistry } from "./samples";
 import { READ_ONLY_MESSAGE, parsePostedJson, readBoundedBody } from "./security";
 
-type PageServerMode = "live" | "preview" | "publication";
-
 export interface PageRequestContext {
   readonly source: PageSource;
   readonly ownerSource: PageSource;
   readonly liveSamples: SampleRegistry;
-  readonly mode: PageServerMode;
   readonly pageRoot: string;
   readonly ownerRoot: string;
   readonly pageScope: string;
@@ -32,7 +29,6 @@ export interface PageRequestContext {
   readonly shutdownSignal: Deferred.Deferred<void>;
   readonly noteEventFindings: ((codes: ReadonlyArray<string>) => void) | undefined;
   readonly extraHead?: string | undefined;
-  readonly extraDeliveryHeaders?: Readonly<Record<string, string>> | undefined;
   readonly assetRoot?:
     | ((revision: number) => Effect.Effect<string | null, PageSourceError>)
     | undefined;

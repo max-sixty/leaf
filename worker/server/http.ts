@@ -32,6 +32,7 @@ import {
   notFound,
 } from "../../server/serving/context";
 import { deliveredResource, deliveryAddress } from "../../server/serving/delivery";
+import { PUBLIC_IMMUTABLE_ASSET_HEADERS } from "../../server/serving/http-policy";
 import {
   type PageHttpApp,
   type PageRouteServices,
@@ -283,10 +284,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       if (resource === undefined) return null;
       return yield* resourceResponse(resource, {
         "Leaf-Layer": artifact.layerIdentity,
-        "Cache-Control": "public, max-age=31536000, immutable",
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "*",
-        "Access-Control-Expose-Headers": "*",
+        ...PUBLIC_IMMUTABLE_ASSET_HEADERS,
       });
     });
 
@@ -352,7 +350,6 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
               source: holder.source,
               ownerSource: holder.source,
               liveSamples: holder.liveSamples,
-              mode: "publication",
               pageRoot,
               ownerRoot: pageRoot,
               pageScope: "",
@@ -368,7 +365,6 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
                 if (codes.length > 0) eventFindingCodes = codes;
               },
               extraHead: siteMetadata(pageRoot, pageEntry),
-              extraDeliveryHeaders: { "Leaf-Session": "active" },
               assetRoot: (rev) => publishedRevisionRoot(holder.source, pageEntry, rev),
               onFault: recordFault,
               dispatch,

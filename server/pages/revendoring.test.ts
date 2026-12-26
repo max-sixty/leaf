@@ -354,7 +354,6 @@ describe("server/pages/revendoring", () => {
         { url: "/", process: false },
       );
       const preview = yield* startPageServer({
-        mode: "preview",
         snapshot: snapshot.source,
       });
 

@@ -10,19 +10,19 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { ConfigProvider, Effect, Layer } from "effect";
+import { Effect, Layer } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { layerRoots } from "../../../../server/source/layer.ts";
-import { REPO_ROOT } from "../../lib/repo.ts";
+import { ASSETS_LOCK } from "../../lib/leaf-assets.ts";
 import {
-  ASSETS_LOCK,
   incomingFiles,
   mediaSource,
   namedSource,
   safeRealPath,
   sourcePackages,
-} from "./fixtures.ts";
+} from "../../lib/page-fixtures.ts";
+import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   diffSnapshots,
   snapshotWatched,
@@ -100,9 +100,9 @@ describe("preview input discovery and watching", () => {
 
   it("merges pinned .page/ assets with local .page/ edits (local wins)", async () => {
     const tmp = makeTemp();
-    const cache = path.join(tmp, "cache");
+    const assets = path.join(tmp, "assets");
     const source = path.join(tmp, "checkout", "examples", "sample.html");
-    const pinned = path.join(cache, "a-revision", "examples", "sample.page");
+    const pinned = path.join(assets, "examples", "sample.page");
     const lock = path.join(tmp, "checkout", ASSETS_LOCK);
     const writes: Record<string, string> = {
       [lock]: '{"repository": "max-sixty/leaf-assets", "revision": "a-revision"}',
@@ -115,15 +115,7 @@ describe("preview input discovery and watching", () => {
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, content);
     }
-    const files = await run(
-      incomingFiles(source).pipe(
-        Effect.provide(
-          ConfigProvider.layer(
-            ConfigProvider.fromEnvRecord({ LEAF_ASSETS_CACHE: cache }),
-          ),
-        ),
-      ),
-    );
+    const files = await run(incomingFiles(source, { assets }));
     const decoded = Object.fromEntries(
       [...files.entries()].map(([k, v]) => [k, new TextDecoder().decode(v)]),
     );

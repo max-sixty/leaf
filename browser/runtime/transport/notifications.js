@@ -329,7 +329,9 @@ export class Notifications extends Context.Service
           const stays = holds || Boolean(press && !background);
           const current             = {
             kind: "notice",
-            news: background ? { message, options } : null,
+            news: background
+              ? { message, options: { ...options, announce: false } }
+              : null,
             stopWatching: null,
           };
           seat = current;

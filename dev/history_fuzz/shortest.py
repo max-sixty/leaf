@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from hurried import Hurried
+from hurried import Hurried, Pick, Tab
 from playwright.sync_api import sync_playwright
 
 
@@ -65,7 +65,46 @@ def undone_words(h, tab):
     return kept and ["the comment box holds", kept, "the form shows", tab.js("fz.page().form")]
 
 
-PLAYS = {"undone-setting": undone_setting, "undone-words": undone_words}
+def refused_words_twice(h, tab):
+    """On a phone with no signal, answer in one's own words and then pick an option. On a
+    second device pick another option, and leave words in the same field. The phone comes
+    back, and its two late answers are refused."""
+    other = Tab(h, "B", h.context())
+    h.tabs.append(other)
+    h.pump(500)
+    tab.context.set_offline(True)
+    tab.offline = True
+    p = Pick([0] * 60)
+    h.act_own(tab, p, group="opt")
+    h.act_pick(tab, p, group="opt", option="ob")
+    h.act_own(other, p, send=False, group="opt")
+    h.pump(600)
+    h.act_pick(other, p, group="opt", option="oa")
+    h.pump(600)
+    h.settle()
+    holds = tab.js("fz.page().fields.opt")
+    return holds.count("w1") > 1 and ["the field holds", holds, "said", tab.js("fz.said")]
+
+
+def done_yet_asked(h, tab):
+    """Two tabs of one page. In the first, on a slow network, tick an option and clear it
+    again. In the second press Done meanwhile."""
+    other = Tab(h, "B", tab.context)
+    h.tabs.append(other)
+    h.pump(500)
+    tab.mode = "hold"
+    p = Pick([0] * 60)
+    h.act_pick(tab, p, group="optm", option="mc")
+    h.act_pick(tab, p, group="optm", option="mc")
+    h.act_done(other, p)
+    h.pump(600)
+    h.settle()
+    shows = [t.js("fz.page().done") for t in h.tabs]
+    says = [(e["verb"], e["detail"], e["answered"]) for e in h.mine()]
+    return any(shows) and not says[-1][-1] and ["Done is pressed", shows, "the log says", says]
+
+
+PLAYS = {"done-yet-asked": done_yet_asked, "refused-words-twice": refused_words_twice, "undone-setting": undone_setting, "undone-words": undone_words}
 
 
 def main():

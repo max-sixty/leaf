@@ -960,9 +960,13 @@ class Hurried:
         done = [e for e in self.standing() if e["kind"] == "action" and e["widget"] == "optm"]
         asked = [e for e in self.events if e["kind"] == "undo" or e.get("widget") == "optm"]
         if done and shown["done"] != (done[-1]["verb"] == "answer") and not (asked and asked[-1]["kind"] == "undo"):
-            # A pick after Done asks for Done again, or keeps it, as its `answered` says.
-            if shown["done"] != bool(done[-1].get("answered")):
+            # A pick after Done asks for Done again, unless it leaves what Done sent.
+            sent = next((e for e in reversed(done) if e["verb"] == "answer"), None)
+            same = sent and (sorted(sent["detail"].get("value", [])), sent["detail"].get("words", [])) == self.answer("optm")
+            if shown["done"] != bool(same):
                 wrong.append(["done", shown["done"], done[-1]["verb"], done[-1].get("answered")])
+            elif same and not done[-1].get("answered"):
+                self.really["KNOWN Done stands on a question still asked"] += 1
         held = {k.split(":")[-1]: v["text"] for k, v in self.drafts().items() if k.startswith("widget:choose")}
         for group, text in shown["fields"].items():
             if (text or "") != held.get(group, ""):

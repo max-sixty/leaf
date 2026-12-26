@@ -28,3 +28,35 @@ Newest first within each part. Each command runs from the root of this branch;
   stands on a5af692b79, with #11919 in.
 - **In an ordinary week**: yes for someone on a train or a phone, or whose server is
   restarting, who tries settings and undoes them. Rarely with the server beside them.
+
+### 2. Words refused from one device come back twice in the field
+
+- **What they were doing**: on a phone with no signal they answer a question in their own
+  words, then change their mind and pick an option. Meanwhile, on another device, they
+  pick a different option and leave some words in the same field.
+- **What they saw**: when the phone comes back both its answers are refused ("Not saved —
+  Changed elsewhere"), and the field holds the phone's words twice, once before and once
+  after the other device's: `Own w1 / Own w2 / Own w1`. Nothing is lost, but pressing
+  Enter sends the words twice.
+- **Shortest steps**: `python dev/history_fuzz/shortest.py refused-words-twice`
+- **How often**: 3 of 3 in one engine, 2 of 3 and 1 of 3 in the others.
+- **Where**: `giveBackWords` in `browser/runtime/records/draft-delivery.ts`. The pick had
+  already put the words back in the field. `given` sees that only where the draft *starts*
+  with them, and by then `adopt` (`records/drafts.ts`) has joined the other device's words
+  in front.
+- **Commit**: 5524712774, "Keep an answer given on another device when a late tap arrives
+  over it" (#11777), which began refusing late answers. Its parent holds 3 of 3.
+- **In an ordinary week**: rarely.
+
+## Small, and older than the last day
+
+- **Done stands pressed on a question that Questions still asks.** Two tabs of one page:
+  the first, on a slow network, ticks an option and clears it, and the second presses Done
+  meanwhile. Done stays pressed in both tabs, while the count of questions waiting still
+  holds this one and the log's last act says `answered: false`. Each act carries `answered`
+  as its own tab saw it, and the server never works it out again
+  (`server/records/events.md`, "Widget answers"). Play it with
+  `python dev/history_fuzz/shortest.py done-yet-asked`.
+- **`c` does nothing beside an open page search.** With the search left open and the focus
+  out of it, selecting words with the mouse shows the comment box, and `c` doesn't go to
+  it (`browser/runtime/dom/keyboard/key-reading.ts`). Also so on 9537fda3a7.

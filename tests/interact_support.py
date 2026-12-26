@@ -740,10 +740,6 @@ PAGE = f"""<!doctype html>
 </body>
 </html>
 """
-# PAGE's Plan section stands in a named group, so a widget a test writes there asks a
-# question (`question_sources.widget_groups`); a test opening the section matches
-# this.
-PLAN_OPENING = '<section id="plan">'
 # A test about a data widget's body, its visual parts, or the section one supplies
 # starts from FLOW_PAGE, which closes the Plan section with a diagram.
 FLOW_PAGE = PAGE.replace(
@@ -1215,12 +1211,6 @@ def stored_file(path):
 def acknowledged_through(page_dir):
     """The page's acknowledgement cursor (`transaction.acknowledged`), read off its log."""
     return transaction_model.acknowledged(read_events(page_dir))
-
-
-def acknowledge_through(page_dir, seq):
-    """Acknowledge the page's input through `seq`, as an ack does."""
-    with transaction_model.PageTransaction(page_dir) as page:
-        delivery_model.record_ack(page, seq)
 
 
 def read_record(path):

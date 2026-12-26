@@ -89,7 +89,11 @@ import {
   keySequenceModel,
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
-import { AdvertisesKeys, ScopeBindings, UnderFinger } from "../dom/keyboard/shown-keys.js";
+import {
+  AdvertisesKeys,
+  ScopeBindings,
+  UnderFinger,
+} from "../dom/keyboard/shown-keys.js";
 import { focusDestination, focused, focusLost } from "../dom/focus.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";

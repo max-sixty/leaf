@@ -23,7 +23,6 @@ import {
   BROWSER_DIRS,
   LAYER_TOP_FILES,
   RENDER_PROBES_DIR,
-  ServingRuntime,
 } from "../../../../server/serving/runtime.ts";
 import {
   elementAttrs,
@@ -441,17 +440,13 @@ const importReferencedMedia = Effect.fn("site.build.importReferencedMedia")(func
     Effect.mapError(asUserError),
   );
   if (candidate === null) return;
-  const runtime = yield* ServingRuntime;
-  const publicModules = new Set(runtime.source.keys());
   const missing = new Set<string>();
 
   for (const html of documents) {
     const result = yield* captureCandidateArtifact(
       pageDir,
       parseSourceDocument(html),
-      candidate.registry,
-      new Set(),
-      publicModules,
+      candidate,
     ).pipe(Effect.result);
     if (result._tag === "Failure" && result.failure._tag === "RefusedError") {
       for (const finding of result.failure.findings ?? []) {

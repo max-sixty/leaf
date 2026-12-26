@@ -99,7 +99,6 @@ const runCli = (
     const cli = makeTestCli(stdout);
 
     const result = yield* runLeafCommand(cli, args, {
-      version: "0.1.0-test",
       stderrApart: options?.stderrApart ?? false,
       writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
       writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
@@ -176,23 +175,17 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
     }),
   );
 
-  it.effect(
-    "keeps explicit --help, --version, and bare group help as plain text on stdout",
-    () =>
-      Effect.gen(function* () {
-        const versionRun = yield* runCli(["--version"]);
-        assert.strictEqual(versionRun.result.exitCode, 0);
-        assert.deepStrictEqual(versionRun.stdout, ["leaf 0.1.0-test"]);
+  it.effect("keeps explicit --help and bare group help as plain text on stdout", () =>
+    Effect.gen(function* () {
+      const helpRun = yield* runCli(["--help"]);
+      assert.strictEqual(helpRun.result.exitCode, 0);
+      assert.include(helpRun.stdout.join("\n"), "USAGE");
+      assert.include(helpRun.stdout.join("\n"), "page");
 
-        const helpRun = yield* runCli(["--help"]);
-        assert.strictEqual(helpRun.result.exitCode, 0);
-        assert.include(helpRun.stdout.join("\n"), "USAGE");
-        assert.include(helpRun.stdout.join("\n"), "page");
-
-        const bareGroup = yield* runCli(["page"]);
-        assert.strictEqual(bareGroup.result.exitCode, 0);
-        assert.include(bareGroup.stdout.join("\n"), "state");
-      }),
+      const bareGroup = yield* runCli(["page"]);
+      assert.strictEqual(bareGroup.result.exitCode, 0);
+      assert.include(bareGroup.stdout.join("\n"), "state");
+    }),
   );
 
   it.effect(
@@ -336,7 +329,6 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
       const helpOf = Effect.fnUntraced(function* (name: string) {
         const lines: Array<string> = [];
         yield* runLeafCommand(leaf, [name, "--help"], {
-          version: "test",
           writeStdout: (line) => Effect.sync(() => void lines.push(line)),
         });
         return lines.join("\n").replace(/^.*?\n(?=RESULT|EACH LINE)/s, "");
@@ -365,14 +357,12 @@ TYPES
       // resultCommand routes output through writeStdout and indents only when prettyJson is true.
       const compact: Array<string> = [];
       yield* runLeafCommand(leaf, ["either"], {
-        version: "test",
         writeStdout: (line) => Effect.sync(() => void compact.push(line)),
       });
       assert.deepStrictEqual(compact, ['{"ref":"a"}']);
 
       const pretty: Array<string> = [];
       yield* runLeafCommand(leaf, ["either"], {
-        version: "test",
         prettyJson: true,
         writeStdout: (line) => Effect.sync(() => void pretty.push(line)),
       });

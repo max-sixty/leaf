@@ -1,349 +1,222 @@
-"""Outside-in Bun server benchmarks (`leaf-dev bench --read server`).
+"""In-process Bun server microbenchmarks (`leaf-dev bench --read server`).
 
-Builds each generated page (`COLLECTIONS`) with `bin/leaf` under an isolated
-temporary directory (`XDG_STATE_HOME` / `XDG_CONFIG_HOME`) and measures process
-CPU time (least of `rounds`, interleaved across sizes) for four paths:
+Delegates page setup, microsecond `process.cpuUsage()` timing (`--cpu`), and
+deterministic Bun basic-block counting (`--count`, via `node:inspector`'s
+`Profiler.startPreciseCoverage`) to `dev/ts/bench-server.ts`, running this
+checkout's live TypeScript `server/` modules under an isolated temporary
+`XDG_STATE_HOME` / `XDG_CONFIG_HOME`:
 
-- `state`: warmed `GET /api/state` on a live temporary Bun server after a log
-  append invalidates `keptWork` (`psutil`);
-- `append`: posting a comment via `POST /api/event` on that live server (`psutil`);
-- `delivery`: `bin/leaf wait <page>` checking waiting input and building any
-  delivery (`os.wait4`);
-- `cold`: cold `bin/leaf page state <page>` (`os.wait4`).
+- `state`: `PageSource.stateFor(undefined)`, read right after `append` changes the
+  log (or unchanged on a page with no log);
+- `append`: admitting one more event like the log's last (`withPageTransaction`);
+- `delivery`: `Delivery.deliverable` + `batchData` + `recordDelivery` (asserting a
+  real non-empty delivery on every page whose log holds attention events);
+- `agent`: warm `cmdPageState(page)`;
+- `cold`: `cmdPageState(page)` against fresh `FileSystem` and `LiveAgentsLayer`
+  so `eventLogCache`, `RevisionCache`, and `keptWork` all miss;
+- `thread`: warm `cmdPageState(page, thread)` for the log's first comment;
+- `activate`: saving a changed `index.html` and running `activateSource(page)`.
 
-Growth exponents are fitted on CPU time via `_bench/report.py` (`exponent`) for a
-person to read; nothing passes or fails on a timing.
+A path's growth is fitted from its deterministic `blocks` count (`COUNT_FLOORS`),
+followed by its steepest function's where that is steeper (`steepest`); its CPU is
+a level for the reader and for `over_budget`.
 """
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Sequence
-from contextlib import ExitStack
-from itertools import count
+from collections.abc import Sequence
 from pathlib import Path
 
 import click
-import psutil
 
 from leaf_dev import ROOT
-from leaf_dev.arms import environment, run_leaf
+from leaf_dev.arms import environment
+from leaf_dev.commands._bench.counts import KEPT
 from leaf_dev.commands._bench.pages import COLLECTIONS, Collection
 from leaf_dev.commands._bench.report import (
     BUDGET_MS,
+    COUNT_FLOORS,
+    echo_functions,
     echo_unfitted,
     exponent,
     fits_growth,
-    interleaved,
-    lowest,
+    function_fits,
+    steepest,
     table,
 )
 from leaf_dev.example_data import file_bindings, file_companions
-from leaf_dev.page_fixtures import (
-    DEFAULT_PACKAGES,
-    PAGE_FILES_DIR,
-    package_selection_args,
-)
-from leaf_dev.page_io import launcher, read_events
-from leaf_dev.serving import PageClient
+from leaf_dev.page_fixtures import DEFAULT_PACKAGES, PAGE_FILES_DIR
 
-# Span 128..1600 in 3 wide steps (including REFERENCE=512) so each step clears CPU
-# and cold-startup jitter while keeping daily CI fast.
-SERVER_SIZES = (128, 512, 1600)
-SERVER_AXES = tuple(
-    "widgets boards cards options threads messages events revisions batch".split()
+# A server path takes a browser input's time on a page several times the size, so
+# the server's pages reach further in the same time.
+SERVER_SIZES = (128, 256, 512, 1024, 1600)
+SERVER_AXES = (
+    "widgets",
+    "boards",
+    "cards",
+    "options",
+    "threads",
+    "messages",
+    "events",
+    "revisions",
+    "batch",
 )
+# The page size a server path is held to its budget at: the size the browser's
+# inputs are held to theirs at, where a click shows the server's reading.
 REFERENCE = 512
-SERVER_PATHS = ("state", "append", "delivery", "cold")
-SERVER_ROUNDS = 2
-# Warmup clears JavaScriptCore JIT compilation before timed windows; repeats
-# average per-request GC and timer noise.
-HTTP_WARMUP = 6
-HTTP_REPEATS = 8
-# Per-step CPU floors (`exponent`): clear warm HTTP jitter and Bun CLI cold-start
-# variance while staying sensitive to real superlinear regressions.
-PATH_FLOORS_MS = {"state": 6.0, "append": 10.0, "delivery": 40.0, "cold": 40.0}
-_QUOTED = re.compile(r'"(?:[^"\\]|\\.)*"')
+SERVER_PATHS = ("state", "append", "delivery", "agent", "cold", "thread", "activate")
+# A click's paths: admitting its event and computing the reading the server answers
+# with. Root `AGENTS.md`, "Responsiveness", holds those two together to `BUDGET_MS`
+# at `REFERENCE` (`over_budget`).
+CLICK = ("append", "state")
+SERVER_ROUNDS = 3
+RUNNER = ROOT / "dev" / "ts" / "bench-server.ts"
 
 
-def _json_line(value: dict) -> str:
-    return json.dumps(value, separators=(",", ":"), sort_keys=True)
+def _bun_executable() -> str:
+    search = f"{Path.home() / '.bun' / 'bin'}:{os.environ.get('PATH', '')}"
+    bun = shutil.which("bun", path=search)
+    if bun is None:
+        raise click.ClickException("bun not found on PATH or ~/.bun/bin")
+    return bun
 
 
-def _append_jsonl(page: Path, lines: list[str]) -> None:
-    if lines:
-        with (page / "events.jsonl").open("a", encoding="utf-8") as log:
-            log.writelines(lines)
-        lines.clear()
-
-
-def _env(directory: Path) -> dict[str, str]:
-    return environment(
-        XDG_STATE_HOME=str(directory / "state"),
-        XDG_CONFIG_HOME=str(directory / "config"),
+def _run_ts(mode: str, plan: dict, env: dict[str, str]):
+    cmd = [
+        _bun_executable(),
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        f"--tsconfig-override={ROOT / 'dev' / 'tsconfig.json'}",
+        str(RUNNER),
+        mode,
+    ]
+    proc = subprocess.run(
+        cmd,
+        input=json.dumps(plan),
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env=env,
+        check=False,
     )
-
-
-def _cli(env: dict[str, str], *args: str, input_text: str | None = None) -> None:
-    run_leaf(ROOT, None, *args, env=env, check=True, input_text=input_text)
-
-
-def _cli_cpu_ms(env: dict[str, str], *args: str, allow_down: bool = False) -> float:
-    with tempfile.TemporaryFile() as stderr_file:
-        cmd = [str(launcher()), *args]
-        proc = subprocess.Popen(
-            cmd, env=env, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=stderr_file
+    if proc.returncode != 0:
+        raise click.ClickException(
+            f"bench-server {mode} failed (exit {proc.returncode}):\n"
+            f"{proc.stderr or proc.stdout}"
         )
-        try:
-            _, status, usage = os.wait4(proc.pid, 0)
-        except BaseException:
-            proc.kill()
-            proc.wait()
-            raise
-        rc = proc.returncode = os.waitstatus_to_exitcode(status)
-        stderr_file.seek(0)
-        err = stderr_file.read().decode("utf-8", errors="replace")
-    if rc == 0 or (allow_down and rc == 2 and "server is not running" in err):
-        return (usage.ru_utime + usage.ru_stime) * 1000
-    raise click.ClickException(f"leaf {' '.join(args)} exited {rc}:\n{err}")
-
-
-class _LiveServer:
-    """One temporary Bun page server (`bin/leaf server run --lifetime temporary`)."""
-
-    def __init__(self, page: Path, env: dict[str, str]) -> None:
-        self._stderr = tempfile.TemporaryFile()
-        cmd = [str(launcher()), "server", "run", "--lifetime", "temporary", str(page)]
-        self.proc = subprocess.Popen(
-            cmd,
-            env=env,
-            cwd=ROOT,
-            stdout=subprocess.PIPE,
-            stderr=self._stderr,
-            text=True,
-            start_new_session=True,
-        )
-        assert self.proc.stdout is not None
-        try:
-            ready = self.proc.stdout.readline()
-            if not ready:
-                self._stderr.seek(0)
-                err = self._stderr.read().decode("utf-8", errors="replace")
-                raise click.ClickException(f"server failed:\n{err}")
-            self.client = PageClient(json.loads(ready)["url"])
-            self.process = psutil.Process(self.proc.pid)
-        except BaseException:
-            self.close()
-            raise
-
-    def cpu_ms(self) -> float:
-        times = self.process.cpu_times()
-        return (times.user + times.system) * 1000
-
-    def close(self) -> None:
-        if self.proc.poll() is None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
-                self.proc.wait()
-        if self.proc.stdout is not None:
-            self.proc.stdout.close()
-        self._stderr.close()
-
-
-def _admit(page: Path, event: dict, client: PageClient, env: dict[str, str]) -> None:
-    if event.get("author", "user") == "user":
-        client.post(event)
-        return
-    if event["kind"] == "reply":
-        question = ["--question"] if event.get("question") else []
-        args = ["reply", str(page), event["parent"], *question]
-    elif event["kind"] == "summary":
-        args = [
-            "summarize",
-            str(page),
-            "--from",
-            event["from"],
-            "--through",
-            event["through"],
-        ]
-    else:
-        raise click.ClickException(f"unsupported bench event: {event}")
-    agent = {**env, "LEAF_AGENT": "Codex", "LEAF_SESSION_ID": "bench"}
-    _cli(agent, "thread", *args, "--text", event["text"])
-
-
-def _write_log(
-    page: Path,
-    commands: list[dict],
-    rev: int,
-    client: PageClient,
-    env: dict[str, str],
-) -> None:
-    """Admit the first event of each shape via `bin/leaf` and rename copies for the rest."""
-    admitted: dict[str, tuple[str, str, str]] = {}
-    ids: dict[str, str] = {}
-    copies: list[str] = []
-    for index, command in enumerate(commands):
-        raw = _json_line({"revision": rev, **command})
-        shape = _QUOTED.sub(lambda m: re.sub(r"\d+", "#", m[0]), raw)
-        line = _QUOTED.sub(lambda m: ids.get(m[0], m[0]), raw)
-        name = json.dumps(command.get("id", f"e{index:07x}"))
-        if shape not in admitted:
-            _append_jsonl(page, copies)
-            _admit(page, json.loads(line), client, env)
-            record = read_events(page)[-1]
-            del record["seq"]
-            ids[name] = json.dumps(record["id"])
-            admitted[shape] = line, _json_line(record), ids[name]
-            continue
-        first, record, own = admitted[shape]
-        names = dict(zip(_QUOTED.findall(first), _QUOTED.findall(line), strict=True))
-        names[own] = name
-        copies.append(_QUOTED.sub(lambda m, r=names: r.get(m[0], m[0]), record) + "\n")
-    _append_jsonl(page, copies)
-
-
-def _measure_http(
-    servers: dict[int, _LiveServer],
-    sizes: list[int],
-    rounds: int,
-    path: str,
-    call: Callable[[int, _LiveServer], object],
-) -> dict[int, dict[str, float]]:
-    for n in sizes:
-        for _ in range(HTTP_WARMUP):
-            call(n, servers[n])
-
-    def sample(n: int) -> float:
-        started = servers[n].cpu_ms()
-        for _ in range(HTTP_REPEATS):
-            call(n, servers[n])
-        return (servers[n].cpu_ms() - started) / HTTP_REPEATS
-
-    return lowest((n, {path: sample(n)}) for _, n in interleaved(rounds, sizes))
+    return json.loads(proc.stdout)
 
 
 def measure_server(
     collection: Collection,
     sizes: list[int],
     directory: Path,
-    template: Path,
-    rounds: int,
-) -> list[dict]:
-    """Build `collection`'s pages at `sizes` via `bin/leaf` and measure `state`,
-    `append`, `delivery`, and `cold` CPU time (in ms, least of `rounds`)."""
-    env = _env(directory)
-    pages, servers, revisions, held = {}, {}, {}, {}
-    with ExitStack() as stack:
-        for n in sorted(sizes):
-            authored, page = directory / f"{n}.html", directory / str(n)
-            shutil.copytree(template, page, symlinks=True)
-            companions = file_companions(authored)
-            if collection.files:
-                collection.files(authored, n, ROOT)
-            sources = collection.sources(n)
-            if companions.page.is_dir():
-                shutil.copytree(companions.page, page / "page")
-            (page / "index.html").write_text(sources[0], encoding="utf-8")
-            if companions.editable.is_dir():
-                files = page / PAGE_FILES_DIR
-                shutil.copytree(companions.editable, files)
-                for binding, path in file_bindings(authored).items():
-                    _cli(env, "file", "bind", str(page), binding, str(files / path))
-            for src_name, value in collection.data(n).items():
-                data = json.dumps(value)
-                _cli(env, "data", "set", str(page), src_name, input_text=data)
-            server = _LiveServer(page, env)
-            stack.callback(server.close)
-            server.client.state()
-            for source in sources[1:]:
-                (page / "index.html").write_text(source, encoding="utf-8")
-                server.client.state()
-            _write_log(page, collection.log(n), len(sources), server.client, env)
-            pages[n], servers[n], revisions[n] = page, server, len(sources)
-            held[n] = len(read_events(page))
-
-        def cli_pair(n: int) -> dict[str, float]:
-            p = str(pages[n])
-            return {
-                "delivery": _cli_cpu_ms(env, "wait", p, allow_down=True),
-                "cold": _cli_cpu_ms(env, "page", "state", p),
+    rounds: int = SERVER_ROUNDS,
+) -> tuple[list[dict], dict[int, dict[str, dict[str, int]]]]:
+    """Build `collection`'s pages at `sizes`, measure each server path's least
+    in-process Bun CPU time over `rounds` interleaved rounds (in ms), and count
+    the basic blocks and per-function hottest blocks it runs in one pass."""
+    directory.mkdir(parents=True, exist_ok=True)
+    packages = json.loads(DEFAULT_PACKAGES.read_text(encoding="utf-8"))
+    pages = []
+    for n in sizes:
+        authored = directory / f"{n}.html"
+        companions = file_companions(authored)
+        if collection.files:
+            collection.files(authored, n, ROOT)
+        pages.append(
+            {
+                "size": n,
+                "sources": collection.sources(n),
+                "pageDir": str(companions.page) if companions.page.is_dir() else None,
+                "editableDir": (
+                    str(companions.editable) if companions.editable.is_dir() else None
+                ),
+                "bindings": (
+                    dict(file_bindings(authored))
+                    if companions.editable.is_dir()
+                    else {}
+                ),
+                "data": dict(collection.data(n)),
+                "commands": collection.log(n),
             }
-
-        cli_least = lowest((n, cli_pair(n)) for _, n in interleaved(rounds, sizes))
-
-        markers = {}
-        for n in sizes:
-            servers[n].client.post({"kind": "seen", "revision": revisions[n]})
-            marker = read_events(pages[n])[-1]
-            del marker["seq"]
-            markers[n] = marker
-        tick = count()
-
-        def state_call(n: int, server: _LiveServer) -> object:
-            # Append one bookkeeping event so `pageWork`'s `keptWork` cache misses
-            # and `GET /api/state` measures the full fold.
-            _append_jsonl(
-                pages[n],
-                [_json_line({**markers[n], "id": f"s{next(tick):07x}"}) + "\n"],
-            )
-            return server.client.state()
-
-        state_least = _measure_http(servers, sizes, rounds, "state", state_call)
-        append_least = _measure_http(
-            servers,
-            sizes,
-            rounds,
-            "append",
-            lambda n, s: s.client.post(
-                {"kind": "comment", "revision": revisions[n], "text": "Bench comment."}
-            ),
         )
-    return [
-        {"n": n, "events": held[n], **state_least[n], **append_least[n], **cli_least[n]}
-        for n in sizes
-    ]
+    plan = {
+        "directory": str(directory),
+        "packages": packages,
+        "pageFilesDir": PAGE_FILES_DIR,
+        "rounds": rounds,
+        "keptFloor": KEPT,
+        "pages": pages,
+    }
+    env = environment(
+        XDG_STATE_HOME=str(directory / "state"),
+        XDG_CONFIG_HOME=str(directory / "config"),
+    )
+    rows: list[dict] = _run_ts("--cpu", plan, env)
+    counted = _run_ts("--count", plan, env)
+    for row in rows:
+        row.update(counted["blocks"][str(row["n"])])
+    functions = {int(n): per_path for n, per_path in counted["functions"].items()}
+    return rows, functions
+
+
+def over_budget(rows: list[dict]) -> str | None:
+    """Why a click's paths together take more than `BUDGET_MS` at `REFERENCE` in
+    `rows`, or None."""
+    at = next((row for row in rows if row["n"] == REFERENCE), None)
+    if at is None or not all(path in at for path in CLICK):
+        return None
+    total = sum(at[path] for path in CLICK)
+    if total <= BUDGET_MS:
+        return None
+    return (
+        f"{' + '.join(CLICK)} take {total:.0f} ms at {REFERENCE}, over {BUDGET_MS} ms"
+    )
 
 
 def bench_server(pages: Sequence[str], sizes: list[int], rounds: int | None) -> dict:
-    """Measure each Bun server path on each generated page, echo its table with
-    fitted growth exponents, and return the rows."""
+    """Time and count each Bun server path on each generated page in-process, echo
+    each page's table and any functions growing past their path's limit, and return
+    the rows."""
     rounds = rounds or SERVER_ROUNDS
-    header = f"Bun server paths, least CPU of {rounds} rounds ({HTTP_REPEATS} HTTP repeats)\n"
-    click.echo(header)
+    click.echo(f"Bun server paths of this checkout, least CPU of {rounds} rounds\n")
     results = {}
     with tempfile.TemporaryDirectory(prefix="leaf-bench-server-") as scratch:
-        root, template = Path(scratch), Path(scratch) / "_init"
-        pkgs = json.loads(DEFAULT_PACKAGES.read_text(encoding="utf-8"))
-        _cli(_env(root), "page", "init", *package_selection_args(pkgs), str(template))
+        root = Path(scratch)
         for name in pages:
-            rows = measure_server(
-                COLLECTIONS[name], sizes, root / name, template, rounds
+            rows, functions = measure_server(
+                COLLECTIONS[name], sizes, root / name, rounds
             )
             results[name] = rows
+            paths = [path for path in SERVER_PATHS if path in rows[0]]
+            readings = [*paths, *(f"{path} blocks" for path in paths)]
             sized = [row["n"] for row in rows]
             fits = {
-                p: exponent(sized, [r[p] for r in rows], PATH_FLOORS_MS[p])
-                for p in SERVER_PATHS
-            }
-            exponents = (
-                [("growth", fits, {}, SERVER_PATHS)] if fits_growth(sized) else []
-            )
-            cols = [(str(r["n"]), r) for r in rows]
-            click.echo(table(name, cols, ["events", *SERVER_PATHS], exponents))
-            echo_unfitted(sized)
-            at = next((r for r in rows if r["n"] == REFERENCE), None)
-            if at and at["append"] > BUDGET_MS:
-                msg = (
-                    f"  click: append takes {at['append']:.0f} ms at {REFERENCE}, "
-                    f"over {BUDGET_MS} ms"
+                reading: exponent(
+                    sized,
+                    [row[reading] for row in rows],
+                    COUNT_FLOORS["blocks"],
+                    script=True,
                 )
-                click.echo(msg)
+                for reading in readings[len(paths) :]
+            }
+            fitted = function_fits(functions, sized, script=True)
+            columns = [(str(row["n"]), row) for row in rows]
+            order = ["events", *(r for path in paths for r in (path, f"{path} blocks"))]
+            exponents = (
+                [("growth", fits, steepest(fits, fitted, "blocks"), readings)]
+                if fits_growth(sized)
+                else []
+            )
+            click.echo(table(name, columns, order, exponents))
+            echo_unfitted(sized)
+            echo_functions("", fitted, "blocks", readings)
+            if why := over_budget(rows):
+                click.echo(f"  click: {why}")
             click.echo()
     return results

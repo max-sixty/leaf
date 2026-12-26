@@ -25,10 +25,8 @@ option to click, reads none of that input, and the report names it as missing.
 
 `--read` chooses what is read, by default `count`, `cpu` and `paint`, and in Firefox
 `cpu`. With `--base` and no `--profile`, the default is `count` alone. A run beside a
-base answers for growth (root `AGENTS.md`, "Responsiveness"), where only browser counts
-carry growth fits; the browser timing passes, which take most of a run's time, report
-levels only. `--read server` fits growth on Bun process CPU time, since the server has
-no count pass.
+base answers for growth (root `AGENTS.md`, "Responsiveness"), and only counts carry
+growth fits; the timing passes, which take most of a run's time, report levels only.
 
 - `count` counts the work of the page's load and of each input in a tab of its own
   (`count_pass`): the blocks of script V8 runs, the elements Blink styles, its style
@@ -50,9 +48,10 @@ no count pass.
   `AGENTS.md` holds to BUDGET_MS. Each frame is timed as it is laid out, just before
   it paints (`leaf_dev.painted`). Each counts the requests and bytes it caused
   (`Traffic`).
-- `server` starts this checkout's Bun server via `bin/leaf` on each generated page,
-  with no browser, and measures CPU time and growth for `state`, `append`, `delivery`,
-  and `cold` (`measure_server`).
+- `server` runs this checkout's Bun `server/` modules in-process (`dev/ts/bench-server.ts`)
+  on each generated page, with no browser, and reads CPU time and deterministic basic-block
+  counts for `state`, `append`, `delivery`, `agent`, `cold`, `thread`, and `activate`
+  (`measure_server`).
 
 Each pass reads a POST its own way. The count and CPU passes read it from the page's
 Resource Timing, which every engine keeps and which adds no work to the main thread
@@ -61,12 +60,11 @@ to attribute every request in the window to its starter, and which names the POS
 attempt.
 
 Each reading is a row of its page's table, with a column for each size and arm. With
-three sizes or more, each browser count and each `--read server` CPU reading has an
-exponent `k` fitted from its growth across the sizes (`exponent`), printed as `n^k`,
-with `(> n^limit)` appended when `k` exceeds its `limit` (for example
-`n^1.89 (> n^1.5)`). A busy host slows the page but scarcely changes what the browser
-counts, so browser timing passes report levels only, with no growth fit. A span's
-script grows as fast as its steepest
+three sizes or more, each count has an exponent `k` fitted from its growth across the
+sizes (`exponent`), printed as `n^k`, with `(> n^limit)` appended when `k` exceeds the
+count's `limit` (for example `n^1.89 (> n^1.5)`). A busy host slows the page but
+scarcely changes what it counts, so two runs flag the same readings, and a time is a
+level for the reader, with no growth fit. A span's script grows as fast as its steepest
 function once the page is large enough. Where that function's exponent is steeper than
 the span's own, the span's `blocks` cell shows the span's growth and then the
 function's, as in `n^0.48, n^2.25 (> n^1.5)`, and checks the function's against the
@@ -180,7 +178,7 @@ SIZES = (32, 64, 128, 256)
     "--rounds",
     type=click.IntRange(1),
     help="Measure every page this many times, interleaved, and report each reading's "
-    "lowest [default: 1, or for the server 2; the count pass takes at least 2].",
+    "lowest [default: 1, or for the server 3; the count pass takes at least 2].",
 )
 @engine_option
 @base_option()

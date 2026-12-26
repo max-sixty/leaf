@@ -86,6 +86,8 @@ class Play(Troubles):
         self.acted: set[str] = set()
         self.last: dict[str, tuple] = {}
         self.undos = 0
+        # How often the server or a network has failed.
+        self.hurts = 0
         # Whether a form was set on one device and written anew as another was away.
         self.form_asleep = False
         # Letters and forms the agent has written anew.
@@ -302,6 +304,8 @@ class Play(Troubles):
             if not (view["place"] or "").startswith(place) or word not in words_in(view["text"] or ""):
                 self.say(d.name, "no longer has the box", view)
                 return word
+        if not d.offline and d.mode == "pass" and not self.broken and ending != "reload" and all(c.ended for c in self.commands):
+            entry["calm"] = self.hurts
         entry["ending"] = ending
         self.say(d.name, "ends", word, "with", ending, repr(view["text"]))
         self.count_as(f"ending: {ending}")
@@ -639,6 +643,12 @@ class Play(Troubles):
             self.found.append(Stop(rule, w, entry, "drafts", self.drafts(), "in the log", log, "the page said", [d.js("mx.said.slice(-6)") for d in self.devices]))
         if self.found:
             raise self.found[0]
+        files = [x for x in self.typed.items() if x[1]["place"] == "file"]
+        if files and len({x["device"] for _, x in files}) == 1:
+            # Words typed with nothing broken are saved by themselves, whatever failed before.
+            w, entry = files[-1]
+            if entry.get("calm") == self.hurts and entry["state"] != "forgiven" and "file" not in found.get(w, []):
+                raise Stop("words typed in a file that are never saved", w, entry, found.get(w), [d.js("mx.said.slice(-6)") for d in self.devices])
         for w, places in found.items():
             entry = self.typed.get(w)
             if not entry or entry["state"] == "forgiven" or entry["place"] not in ("comment", "reply"):
@@ -684,9 +694,6 @@ class Play(Troubles):
             if not wrong:
                 return
             if look == 16:
-                if any(d.js("mx.said.some((x) => x.includes('name no member of'))") for d in self.devices):
-                    for owed in self.expect.values():
-                        owed["trouble"] = "refused for an option that a version took out"
                 # What only loading the page again shows isn't lost, though it is counted.
                 self.count_as("a page that showed old answers until it was loaded again")
                 self.say("loaded again, as it shows", wrong)
@@ -704,7 +711,10 @@ class Play(Troubles):
             for d, state in zip(self.devices, states):
                 now = state[name] if key is None else state[name].get(key, "gone")
                 if now != owed["value"] and now != "gone":
-                    rule = "one double press counted as two" if owed["times"] == 2 else "an answer lost"
+                    rule = "an answer lost"
+                    if owed["times"] == 2:
+                        heard = any(e.get("widget") == owed["thing"] or e["kind"] == "undo" for e in self.events()[owed["since"] :])
+                        rule = "one double press counted as two" if heard else "a double press that records nothing"
                     return rule, name, key, "owed", owed, "but", d.name, "shows", now, self.last_acts(owed["thing"])
         for name in SLICES:
             if any(state[name] != states[0][name] for state in states):

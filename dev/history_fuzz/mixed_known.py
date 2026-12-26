@@ -23,8 +23,18 @@ def stop(h, wrong, rule, *what):
 SO_FAR = re.compile(r"(.*\s)?r\d+(\.(a(l(ly?( w?\d*)?)?)?)?)?", re.DOTALL)
 
 
+def taken_out(h, question):
+    """Whether what stands as a question's answer names an option that a version took out."""
+    acts = [e for e in h.standing() if e.get("widget") == question and e.get("verb") in ("choose", "answer")]
+    named = (acts[-1]["detail"].get("value") or []) if acts else []
+    return bool({*named} - {*h.source.questions[question]})
+
+
 def excused(h, rule, what):
     """Why something wrong is no fault, if it isn't."""
+    if what[0] in ("chosen", "done") and rule != "the devices show different answers" and taken_out(h, what[1]):
+        # Until the mend of found-mixed.md's first find is on main.
+        return "a question that refuses every answer once a picked option is taken out"
     if h.form_asleep and what[0] in ("fields", "used"):
         # Until #12058 is on main. Use sends the old setting as well, and stands for less.
         return "a form's setting from another device, come with a version"
@@ -45,7 +55,7 @@ def excused(h, rule, what):
 
 def lost(h, word, entry):
     """Why a word that stands nowhere is no fault, if it isn't."""
-    if "cut" in entry and entry["trouble"] == f"the other device writes {entry['kind']}":
+    if "cut" in entry and entry["kind"] != "letter" and entry["trouble"] == f"the other device writes {entry['kind']}":
         # One person's draft is one draft: sent from one device, it closes on the other.
         return "a box typed in on both devices at once, and sent from one"
     pressed = entry["trouble"].startswith("the other device presses")

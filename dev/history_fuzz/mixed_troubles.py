@@ -121,6 +121,7 @@ class Troubles:
         else:
             leaf.run("server", "stop", leaf.page)
         self.broken["server"] = time.monotonic()
+        self.hurts += 1
         if how == "updated":
             leaf.copy = next(c for c in mixed_leaf.COPIES if c != leaf.copy)
         if how in ("restarted", "updated"):
@@ -152,6 +153,7 @@ class Troubles:
             self.broken.pop(d.name, None)
         else:
             self.broken[d.name] = how
+            self.hurts += 1
 
     def mend(self, p):
         if self.broken:

@@ -7,6 +7,7 @@ import os
 import shutil
 import signal
 import subprocess
+import tempfile
 import time
 from contextlib import suppress
 from pathlib import Path
@@ -14,6 +15,8 @@ from pathlib import Path
 # The folders of Leaf a history moves between; it starts on the first.
 COPIES = [Path(p) for p in os.environ.get("MIXED_LEAF", str(Path(__file__).parents[2])).split(",")]
 BUN = str(Path(shutil.which("bun") or Path("~/.bun/bin/bun").expanduser()).parent)
+# Bun keeps what it made of each source file here by its content, which halves a command's time.
+CACHE = str(Path(tempfile.gettempdir()) / "leaf-mixed-bun")
 WAIT = 90
 
 
@@ -72,7 +75,7 @@ class Leaf:
             "HOME": str(self.root), "PATH": f"{BUN}:/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": str(self.root / "tmp"),
             "XDG_STATE_HOME": str(self.root / "state"), "XDG_CONFIG_HOME": str(self.root / "config"),
             "CLAUDE_CONFIG_DIR": str(self.root / "claude"), "CODEX_HOME": str(self.root / "codex"),
-            "LEAF_RENDER_PASS": "off", "NO_COLOR": "1",
+            "LEAF_RENDER_PASS": "off", "NO_COLOR": "1", "BUN_RUNTIME_TRANSPILER_CACHE_PATH": CACHE,
             "CLAUDE_CODE_SESSION_ID": "5e55105e-0000-4000-8000-000000000001", "CLAUDE_PID": holder, "LEAF_DELIVERS": holder,
         }
 

@@ -276,7 +276,6 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           ),
           (db) =>
             Effect.try(() => {
-              db.exec("PRAGMA busy_timeout = 500");
               const row = db
                 .query<
                   {

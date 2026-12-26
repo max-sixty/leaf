@@ -1242,9 +1242,8 @@ def test_release_name_matches_its_words_whatever_joins_them():
 def test_antigravity_journey_reads_idle_and_listening_from_page_state(
     tmp_path, monkeypatch
 ):
-    """`Antigravity.idle` and `Antigravity.listening` read `leaf page state`
-    rather than `src/leaf/` records, so they see Bun's `state@1.json` endpoint
-    and turn lifecycle without any `@66.antigravity` file."""
+    """`Antigravity.idle` and `Antigravity.listening` follow the session's turns
+    and its recorded endpoint through `leaf page state`."""
     from leaf_dev.arms import environment, run_leaf
     from leaf_dev.page_io import session_key
     from leaf_dev.review_scenario import prepare

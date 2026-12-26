@@ -11,7 +11,6 @@ import {
   FileSystem,
   Layer,
   Path,
-  Stream,
 } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -995,26 +994,21 @@ console.log(resp);
   );
 
   it.live(
-    "reads WAL conversation_summaries.db without leaving -wal/-shm, sees uncheckpointed WAL rows, and waits on busy_timeout",
+    "reads Antigravity's conversation_summaries.db idle, without leaving -wal/-shm, and with rows still in its -wal",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-agy-db-" });
 
-        const seedSummaryDb = (
-          subdir: string,
-          journalMode: "WAL" | "DELETE",
-          row: [string, string, number, string],
-        ) =>
+        const seedSummaryDb = (subdir: string, row: [string, string, number, string]) =>
           Effect.gen(function* () {
             const folder = pathService.join(dir, subdir);
             yield* fs.makeDirectory(folder, { recursive: true });
             const dbPath = pathService.join(folder, "conversation_summaries.db");
             const db = new Database(dbPath);
-            db.exec(`PRAGMA journal_mode = ${journalMode}`);
-            if (journalMode === "WAL") db.exec("PRAGMA wal_autocheckpoint = 0");
+            db.exec("PRAGMA journal_mode = WAL");
+            db.exec("PRAGMA wal_autocheckpoint = 0");
             db.run(`
               CREATE TABLE conversation_summaries (
                 conversation_id TEXT PRIMARY KEY,
@@ -1033,7 +1027,7 @@ console.log(resp);
           });
 
         // 1. WAL DB with no -wal/-shm in a read-only dir with URI-special characters.
-        const immutable = yield* seedSummaryDb("agy #1?%20 data", "WAL", [
+        const immutable = yield* seedSummaryDb("agy #1?%20 data", [
           "agy-immutable",
           "CASCADE_RUN_STATUS_RUNNING",
           1,
@@ -1053,7 +1047,7 @@ console.log(resp);
 
         // 2. Active WAL DB with an open writer and an uncheckpointed row in -wal.
         const liveWal = yield* Effect.acquireRelease(
-          seedSummaryDb("agy-live-wal", "WAL", [
+          seedSummaryDb("agy-live-wal", [
             "agy-wal",
             "CASCADE_RUN_STATUS_IDLE",
             0,
@@ -1062,16 +1056,6 @@ console.log(resp);
           ({ db }) => Effect.sync(() => db.close()),
         );
         assert.isTrue(yield* fs.exists(`${liveWal.dbPath}-wal`));
-
-        // 3. Transient writer lock on the read-only path (resolved by busy_timeout = 500).
-        const locked = yield* seedSummaryDb("agy-locked", "DELETE", [
-          "agy-locked",
-          "CASCADE_RUN_STATUS_IDLE",
-          0,
-          "Locked Title",
-        ]);
-        locked.db.close();
-        yield* fs.writeFileString(`${locked.dbPath}-wal`, "");
 
         const fakeProc = Layer.succeed(
           ProcessInfo,
@@ -1122,42 +1106,6 @@ console.log(resp);
               null,
             ),
             "Uncheckpointed WAL Title",
-          );
-
-          yield* bindSession("agy-locked", locked.folder);
-          const lockCode = `
-import { Database } from "bun:sqlite";
-const db = new Database(process.argv[1]);
-db.exec("BEGIN EXCLUSIVE");
-process.stdout.write("LOCKED\\n");
-await Bun.sleep(150);
-db.exec("ROLLBACK");
-db.close();
-`;
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const locker = yield* spawner.spawn(
-                ChildProcess.make(process.execPath, ["-e", lockCode, locked.dbPath], {
-                  stdin: "ignore",
-                  stdout: "pipe",
-                  stderr: "ignore",
-                }),
-              );
-              yield* locker.stdout.pipe(
-                Stream.decodeText(),
-                Stream.splitLines,
-                Stream.take(1),
-                Stream.runDrain,
-              );
-              assert.strictEqual(
-                yield* harnesses.sessionName(
-                  { harness: "antigravity", id: "agy-locked", generation: "g1" },
-                  null,
-                ),
-                "Locked Title",
-              );
-              assert.strictEqual(Number(yield* locker.exitCode), 0);
-            }),
           );
         }).pipe(
           Effect.provide(

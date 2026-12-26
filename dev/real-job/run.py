@@ -7,6 +7,7 @@ says what each part is and what a run leaves.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -19,7 +20,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from pathlib import Path
 
 import yaml
@@ -336,16 +337,17 @@ def lay_folder(work: Path, name: str, job: dict) -> None:
         kept = SCRATCH / "clones" / f"{name}-{clone['commit'][:12]}"
         with FILLING:
             if not kept.exists():
-                draft = kept.with_suffix(".draft")
-                shutil.rmtree(draft, ignore_errors=True)
-                draft.mkdir(parents=True)
+                # Its own, since a second `run.py` may be fetching the same one.
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                draft = Path(tempfile.mkdtemp(prefix=f"{kept.name}.", dir=kept.parent))
                 git(draft, "init", "-q")
                 git(draft, "fetch", "-q", "--depth", "1", clone["repository"],
                     clone["commit"])  # fmt: skip
                 paths = clone.get("paths", ["."])
                 git(draft, "checkout", "-q", "FETCH_HEAD", "--", *paths)
                 shutil.rmtree(draft / ".git")
-                draft.rename(kept)
+                with suppress(OSError):
+                    draft.rename(kept)
         shutil.copytree(kept, work, symlinks=True)
     for path in (work, *work.rglob("*")):
         if not path.is_symlink():
@@ -367,6 +369,22 @@ def ask_until_idle(side: "Side", asked: str, limit: float = 2400) -> None:
             break
         time.sleep(0.5)
     (side.out / "quiz-at.txt").write_text(str(time.time()))
+
+
+def last_call_done(side: "Side", limit: float = 60) -> None:
+    """Wait for what Leaf still asks the model as a turn ends: a question that the last
+    message left is put on the page several seconds after the session goes idle."""
+    limit, still = time.monotonic() + limit, 0
+    while time.monotonic() < limit and still < 10:
+        calls = {"sent": 0, "came": 0}
+        for path in side.root.glob("home/.claude/projects/**/calls.jsonl.record"):
+            for line in path.read_text().splitlines():
+                with contextlib.suppress(ValueError):
+                    told = json.loads(line).get("attachment") or {}
+                    for each in calls:
+                        calls[each] += each in told
+        still = still + 1 if calls["came"] >= calls["sent"] else 0
+        time.sleep(0.5)
 
 
 def as_left(side: "Side") -> None:
@@ -614,6 +632,7 @@ def main() -> int:
                     sides,
                 ))  # fmt: skip
             for side in sides:
+                last_call_done(side)
                 as_left(side)
             return 0
         if alone:

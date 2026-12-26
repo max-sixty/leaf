@@ -33,6 +33,15 @@ UNDER = """([x, y]) => {
   while (at?.shadowRoot?.elementFromPoint(x, y) &&
          at.shadowRoot.elementFromPoint(x, y) !== at)
     at = at.shadowRoot.elementFromPoint(x, y);
+  // Into a page shown in a frame, at the frame's own scale.
+  while (at?.localName === "iframe" && at.contentDocument) {
+    const box = at.getBoundingClientRect(), scale = box.width / at.offsetWidth || 1;
+    x = (x - box.left) / scale - at.clientLeft;
+    y = (y - box.top) / scale - at.clientTop;
+    const inner = at.contentDocument.elementFromPoint(x, y);
+    if (!inner) break;
+    at = inner;
+  }
   if (!at) return null;
   const up = (from, test) => {
     for (let el = from; el; el = el.parentElement ?? el.getRootNode().host)
@@ -114,6 +123,55 @@ IN_FIELD = """(wanted) => {
   if (!found) return false;
   at.setSelectionRange(found.index, found.index + found[0].length);
   return true;
+}"""
+# The browser's own find: every place the words stand, folded parts included, which it opens
+# as Chromium does. It marks the one it goes to.
+FIND = """([wanted, nth]) => {
+  const nodes = [], shut = (el) => el.localName === "details" && !el.open;
+  const up = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host;
+  const reads = (el) => {
+    if (getComputedStyle(el).visibility !== "visible") return false;
+    for (; el; el = up(el)) if (getComputedStyle(el).display === "none") return false;
+    return true;
+  };
+  const walk = (node) => {
+    if (node.nodeType === 3) {
+      const box = node.parentElement ?? node.getRootNode().host;
+      if (box && reads(box)) nodes.push(node);
+      return;
+    }
+    if (/^(SCRIPT|STYLE|TEMPLATE)$/.test(node.nodeName)) return;
+    for (const child of node.childNodes) walk(child);
+    if (node.shadowRoot) walk(node.shadowRoot);
+  };
+  walk(document.body);
+  let text = "", at = [];
+  for (const node of nodes)
+    for (let n = 0; n < node.data.length; n++) {
+      const c = /\\s/.test(node.data[n]) ? " " : node.data[n].toLowerCase().slice(0, 1);
+      if (c === " " && text.endsWith(" ")) continue;
+      text += c; at.push([node, n]);
+    }
+  const words = wanted.trim().replace(/\\s+/g, " ").toLowerCase(), found = [];
+  for (let from = text.indexOf(words); words && from >= 0;
+       from = text.indexOf(words, from + words.length)) found.push(from);
+  CSS.highlights.delete("found");
+  if (!found.length) return [0, 0];
+  const place = (nth - 1) % found.length, range = document.createRange();
+  range.setStart(...at[found[place]]);
+  const [last, n] = at[found[place] + words.length - 1];
+  range.setEnd(last, n + 1);
+  const held = range.startContainer.parentElement;
+  for (let el = held; el; el = up(el))
+    if (shut(el) && !el.querySelector(":scope > summary")?.contains(held)) el.open = true;
+  if (!globalThis.__found) {
+    globalThis.__found = new CSSStyleSheet();
+    __found.replaceSync("::highlight(found) { background: #ff9632; color: #000 }");
+    document.adoptedStyleSheets.push(__found);
+  }
+  CSS.highlights.set("found", new Highlight(range));
+  held?.scrollIntoView({ block: "center", behavior: "instant" });
+  return [place + 1, found.length];
 }"""
 HELD = """() => { const r = globalThis.__held; delete globalThis.__held;
   // `addRange` refuses words inside a shadow root, which a finger can select.
@@ -327,13 +385,21 @@ class Window:
         elif what == "clear":
             tab.keyboard.press("ControlOrMeta+a")
             tab.keyboard.press("Backspace")
+        elif what == "find":
+            nth, many = tab.evaluate(FIND, [args[0], int((args[1:] or ["1"])[0])])
+            self.notes.append(f"The browser's find: {nth} of {many}")
         elif what == "key":
             for each in args:
+                if each.lower() in ("control+f", "meta+f", "controlormeta+f"):
+                    raise ValueError('for the browser\'s own find: find "some words"')
                 tab.keyboard.press(each)
         elif what == "pick":
             field = tab.evaluate_handle("""() => { let at = document.activeElement;
-              while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-              return at; }""").as_element()
+              for (;;) {
+                const inner = (at?.shadowRoot ?? at?.contentDocument)?.activeElement;
+                if (!inner) return at;
+                at = inner;
+              } }""").as_element()
             if field.evaluate("(el) => el.localName") == "select":
                 field.select_option(label=args[0])
             else:
@@ -344,6 +410,10 @@ class Window:
                 self.tab = self.context.pages[-1]
             else:
                 tab.go_back()
+                if tab.url == "about:blank":
+                    # Nothing came before the page, so a person would open it again.
+                    tab.goto(self.address, wait_until="load")
+                    self.notes.append("That left the page, and you opened it again.")
         elif what == "reload":
             tab.reload()
         else:
@@ -453,7 +523,8 @@ HELP = {
   scroll down|up [N]      scroll by N windows (0.8 unless you say); add X Y to scroll what is there
   type "text"             type, wherever the cursor is
   clear                   select all in the field you are in, and delete it
-  key NAME …              press keys, such as Tab, Enter, Escape or Control+f
+  key NAME …              press keys, such as Tab, Enter or Escape
+  find "words" [N]        the browser's own find: how many there are, and go to the Nth
   pick "value"            choose in the system's own list or date picker, once it is open
   back                    the browser's back button""",
 }

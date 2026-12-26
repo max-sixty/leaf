@@ -415,10 +415,10 @@ test.describe("agent replies", () => {
         if (place === "phone") {
           await rendered(page);
           const host = page.locator(".lf-floating-panel");
-          const leaf = page.locator(".lf-fp-leaf");
+          const icon = page.locator(".lf-fp-icon");
           if ((await host.getAttribute("data-lf-open")) === null) {
-            await leaf.tap();
-            if ((await host.getAttribute("data-lf-open")) === null) await leaf.tap();
+            await icon.tap();
+            if ((await host.getAttribute("data-lf-open")) === null) await icon.tap();
           }
           const tab = page
             .locator(".lf-fp-controls .lf-fp-filters button")

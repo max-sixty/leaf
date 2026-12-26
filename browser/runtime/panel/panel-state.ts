@@ -50,7 +50,7 @@ import {
 import { dismissReply } from "../records/thread/replies.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { type ChromeRest, chromeRest } from "../state/storage.js";
-import { drawnPanelLeaf, hasAuthoredLeafIcon, panelAnchoredAtom } from "./leaf-icon.js";
+import { drawnPanelIcon, hasAuthoredIcon, panelAnchoredAtom } from "./icon.js";
 import {
   panelRouteKey,
   panelRouteOver,
@@ -102,8 +102,8 @@ export interface PanelUiState {
  *  pointer's press led the act, whether the pointer is coarse, and the thread, by key,
  *  that the user stood in as they left it. A way back (`goBack`) returns them to the row
  *  they stood on in the list (`row`), else the one leading to the view they left
- *  (`left`, by its route's key), else to the list, or to the Leaf icon where they left a
- *  reply for nothing else (`leaf`). */
+ *  (`left`, by its route's key), else to the list, or to the icon where they left a
+ *  reply for nothing else (`icon`). */
 export type PanelEntry = Readonly<{
   at: string;
   press: boolean;
@@ -550,7 +550,7 @@ export function createPanelStore(
 
 export type SearchMode = "" | "menu" | "threads" | "page";
 
-// Page-local rest state when `<lf-leaf-icon>` seats the panel, keeping the shared
+// Page-local rest state when `<lf-icon>` seats the panel, keeping the shared
 // `chromeRest` preference untouched while anchored. Pages without a seat never write
 // `anchoredRest` so cross-tab `chromeRest` sync stays intact; on a page with a seat,
 // an open row carries across fallback (and `onCurrentLocation` below carries an active
@@ -566,11 +566,11 @@ const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
       : get(chromeRest),
   (ctx, next) => {
     foldedOver.set(next === "mark" ? ctx.get(offeredWords) : null);
-    if (hasAuthoredLeafIcon()) anchoredRest.set(next);
+    if (hasAuthoredIcon()) anchoredRest.set(next);
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },
 );
-/** Folds the row to the Leaf icon or stands it, where the panel is drawn now. */
+/** Folds the row to the icon or stands it, where the panel is drawn now. */
 export const restPanel = (rest: ChromeRest) =>
   documentRuntime.registry.set(restAtom, rest);
 /** The same for a panel seated in the page, now or once its seat returns. */
@@ -656,20 +656,20 @@ export const panelSearch = (get: AtomRead = readAtom): SearchMode =>
         ? "threads"
         : "";
 // Room under or over the words for the handles a finger drags, and with it the row and
-// its gap where it opens above or below a seated Leaf icon rather than on the icon's line.
+// its gap where it opens above or below a seated icon rather than on the icon's line.
 const HANDLE_REACH = 32;
 const SEATED_REACH = HANDLE_REACH + 62;
 // Whether words a finger selects may unfold a folded panel to offer them: not where the
-// row would cover them, nor where the user folded it over them. A press on the Leaf icon
+// row would cover them, nor where the user folded it over them. A press on the icon
 // offers those, in the field under Threads. Read as words are offered rather than as
 // they scroll, so the row doesn't come and go under a scroll.
 const unfoldsToOffer = Atom.make((get) => {
   if (!offersToFinger(get) || get(offeredWords) === get(foldedOver.atom)) return false;
-  const leaf = drawnPanelLeaf()?.getBoundingClientRect();
+  const icon = drawnPanelIcon()?.getBoundingClientRect();
   const words = selectedBox();
-  if (!leaf || !words) return true;
+  if (!icon || !words) return true;
   const reach = get(panelAnchoredAtom) ? SEATED_REACH : HANDLE_REACH;
-  return words.bottom <= leaf.top - reach || words.top >= leaf.bottom + reach;
+  return words.bottom <= icon.top - reach || words.top >= icon.bottom + reach;
 });
 export const panelRow = (get: AtomRead = readAtom) => {
   const anchored = get(panelAnchoredAtom);
@@ -692,7 +692,7 @@ export const panelRow = (get: AtomRead = readAtom) => {
     response,
     held,
     canClose,
-    // Whether the panel returns to the Leaf icon once the view over it is put away.
+    // Whether the panel returns to the icon once the view over it is put away.
     restsFolded,
     folded,
     bareAnchored,

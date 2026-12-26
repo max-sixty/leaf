@@ -886,10 +886,7 @@ test("a narrow column's place reads on one line", async ({ page, serve }) => {
   await page.mouse.up();
 });
 
-test("the Leaf icon leaves a held card's place readable", async ({
-  browser,
-  serve,
-}) => {
+test("the icon leaves a held card's place readable", async ({ browser, serve }) => {
   const served = await serve(TALL_BOARD_PAGE);
   const page = await browser.newPage({
     viewport: { width: 390, height: 500 },
@@ -901,9 +898,9 @@ test("the Leaf icon leaves a held card's place readable", async ({
   await dragGrip(page, "#sq-card-0", [x + 24, 490], 8);
   await expect(held).toHaveAttribute("data-lf-hand", /Lane 0, /);
   const words = await readHand(held);
-  const leaf = await boxOf(page.locator(".lf-fp-leaf"));
-  expect(words.bottom).toBeGreaterThan(leaf.y);
-  expect(words.right).toBeLessThanOrEqual(leaf.x);
+  const icon = await boxOf(page.locator(".lf-fp-icon"));
+  expect(words.bottom).toBeGreaterThan(icon.y);
+  expect(words.right).toBeLessThanOrEqual(icon.x);
   await page.keyboard.press("Escape");
   await page.mouse.up();
 });

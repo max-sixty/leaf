@@ -98,7 +98,7 @@ export const Writing = UiAtom.share(
 const beaconEntry = (towards: Towards) =>
   contributionEntry({
     key: `beacon:${towards}`,
-    icon: KINDS.comment.icon,
+    symbol: KINDS.comment.symbol,
     label: WORDS[towards],
     behavior: "disclosure",
     rank: "reading",

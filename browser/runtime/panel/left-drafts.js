@@ -1,6 +1,6 @@
 /* Compiled from left-drafts.ts by build/typescript.mjs; edit that file. */ /* The first words of a draft the user left, said as they come back to the page.
 
-   The maintainer chose these words alone, over a pencil on the Leaf icon in place of its
+   The maintainer chose these words alone, over a pencil on the icon in place of its
    grey dot, over the pencil and the words together, and over the dot by itself. They
    stand for a notice's four seconds (transport/notifications.ts, `NOTICE_MS`) and leave
    with nothing in their place but the dot. Until then a press on them opens the draft.

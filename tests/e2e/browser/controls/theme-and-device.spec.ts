@@ -740,7 +740,7 @@ test("safe-area insets keep panel and Send clear of edges and shade adapts to da
   for (const width of [500, 420] as const) {
     await resized(page, width, 700);
     for (const opened of [false, true]) {
-      if (opened) await page.locator(".lf-fp-leaf").click();
+      if (opened) await page.locator(".lf-fp-icon").click();
       await panelSettled(page, opened);
       const box = await page.evaluate(() => {
         const r = document.querySelector(".lf-floating-panel")!.getBoundingClientRect();
@@ -799,11 +799,11 @@ for (const reading of [true, false]) {
       ["#own-field", "#field"],
     ] as const) {
       const drawn = await faceOf(page.locator(own));
-      const leafFace = await faceOf(page.locator(leaf));
+      const iconFace = await faceOf(page.locator(leaf));
       if (!reading) {
-        expect(drawn.paddingLeft).not.toBe(leafFace.paddingLeft);
+        expect(drawn.paddingLeft).not.toBe(iconFace.paddingLeft);
       } else {
-        expect(drawn).toEqual(leafFace);
+        expect(drawn).toEqual(iconFace);
       }
     }
     for (const own of ["#own", "#own-submit"] as const) {

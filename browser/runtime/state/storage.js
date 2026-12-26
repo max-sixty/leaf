@@ -279,7 +279,7 @@ export const annotationsHiddenAtom = pageEntry({
 
 // The floating panel's resting size (`row` or `mark`). Only reading-column pages
 // (`layout-column`, without `layout-workspace`) start as the row; workspaces and
-// custom-layout pages start folded to the Leaf icon so the panel clears full-viewport panes
+// custom-layout pages start folded to the icon so the panel clears full-viewport panes
 // and custom arrangements.
 const CHROME_RESTS = ["row", "mark"]         ;
 

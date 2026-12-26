@@ -18,7 +18,6 @@ async function listsOver(/** @type {"user" | "agent"} */ tab) {
   pushRoute({ view: "work-list" });
   selectWorkListTab(tab);
   const workLists = createWorkLists({
-    hasPrimaryReader: () => false,
     tellView: () => {},
   });
   return { workLists };

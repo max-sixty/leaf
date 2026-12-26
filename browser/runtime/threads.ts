@@ -450,7 +450,7 @@ export type PrimaryEvent =
     };
 
 // The reader the widget drawing it is, for as long as it stands connected: the page's
-// primary reader (records/thread/presentation.js) while it stands, which tells the view
+// primary reader (records/thread/destination.js) while it stands, which tells the view
 // each thread as the reader shows it (`Threads`, records/thread/primary-reader.js,
 // `heldThreadsAtom`) and asks it to show one (`Open`). A token numbers each, which the
 // view echoes in `ready` once it has committed the layout that answers it; a route Leaf
@@ -567,7 +567,7 @@ const PrimaryReaderMount = Mount.makeStream(
         yield* Effect.acquireRelease(
           Effect.sync(() =>
             whileConnected(owner, () =>
-              threads.registerThreadPresentation(owner, { reveal }),
+              threads.registerThreadPresentation(owner, reveal),
             ),
           ),
           (stop) => Effect.sync(stop),

@@ -558,6 +558,14 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(sessSet.exitCode, 0, sessSet.stderr || sessSet.stdout);
         assert.strictEqual(JSON.parse(sessSet.stdout).session, "cli-sess-1");
 
+        for (const path of [`${repoRoot}/no-such-folder`, yield* getMainTs]) {
+          const refused = yield* runMainCli(["session", "set", "--worktree", path], {
+            env: baseEnv,
+          });
+          assert.strictEqual(refused.exitCode, 2, refused.stdout);
+          assert.include(JSON.parse(refused.stdout).error, path);
+        }
+
         const sessList = yield* runMainCli(["session", "list"], { env: baseEnv });
         assert.strictEqual(sessList.exitCode, 0, sessList.stderr || sessList.stdout);
         assert.strictEqual(JSON.parse(sessList.stdout).sessions.length, 1);

@@ -801,24 +801,18 @@ const AttachEditor = Mount.makeStream(
             // editor, which would read them as text. Off the words, a browser drops a file
             // only where `dragover` is cancelled, and otherwise opens it itself.
             const box = editor.closest             (".lf-compose-seat") ;
-            box.addEventListener(
-              "dragover",
-              (event) => {
-                if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
-              },
-              options,
-            );
-            box.addEventListener(
-              "drop",
-              (event) => {
-                const pictures = picturesOf(event.dataTransfer?.files ?? []);
-                if (!pictures.length) return;
-                event.preventDefault();
-                focusDestination(editor, "return");
-                send(FieldMessage.Pasted({ pictures }));
-              },
-              { capture: true, signal },
-            );
+            const allowFiles = (event           ) => {
+              if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+            };
+            const takePictures = (event           ) => {
+              const pictures = picturesOf(event.dataTransfer?.files ?? []);
+              if (!pictures.length) return;
+              event.preventDefault();
+              focusDestination(editor, "return");
+              send(FieldMessage.Pasted({ pictures }));
+            };
+            box.addEventListener("dragover", allowFiles, options);
+            box.addEventListener("drop", takePictures, { capture: true, signal });
             if (args.cuts) titleWhereCut(editor, signal);
             const putMedia                           = (from, to, kept) =>
               send(FieldMessage.PutMedia({ from: [...from], to: [...to], send: kept }));

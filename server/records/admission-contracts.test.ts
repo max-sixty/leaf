@@ -136,20 +136,11 @@ const servedReading = (
   const revNumbers = Object.keys(docs)
     .map(Number)
     .sort((a, b) => a - b);
-  const revisions = new Map<
-    number,
-    {
-      readonly document: ReturnType<typeof parseSourceDocument>;
-      readonly registry: ComposedRegistry;
-    }
-  >();
   const readings = new Map<number, SourceReading>();
   for (const rev of revNumbers) {
-    const document = parseSourceDocument(docs[rev]!);
-    revisions.set(rev, { document, registry });
-    readings.set(rev, createSourceReading(document, registry));
+    readings.set(rev, createSourceReading(parseSourceDocument(docs[rev]!), registry));
   }
-  const view = createMemoryPageView({ revisions });
+  const view = createMemoryPageView({ revisions: readings });
   const events: Array<EventRecord> = [];
   commands.forEach((cmd, idx) => {
     const seq = idx + 1;
@@ -380,17 +371,19 @@ describe("Event admission contracts", () => {
     ).toBe("missing");
 
     // Multi-revision domain change: r1=large -> r2=small -> r3=large.
-    const large = parseSourceDocument(
-      '<lf-input-box id="input" shape="large"></lf-input-box>',
+    const large = createSourceReading(
+      parseSourceDocument('<lf-input-box id="input" shape="large"></lf-input-box>'),
+      registry,
     );
-    const small = parseSourceDocument(
-      '<lf-input-box id="input" shape="small"></lf-input-box>',
+    const small = createSourceReading(
+      parseSourceDocument('<lf-input-box id="input" shape="small"></lf-input-box>'),
+      registry,
     );
     const multiView = createMemoryPageView({
       revisions: new Map([
-        [1, { document: large, registry }],
-        [2, { document: small, registry }],
-        [3, { document: large, registry }],
+        [1, large],
+        [2, small],
+        [3, large],
       ]),
     });
     const action = ok(
@@ -403,14 +396,13 @@ describe("Event admission contracts", () => {
         detail: { payload: { count: 7 } },
       }),
     );
-    for (const [revision, docAtRev, remains] of [
+    for (const [revision, readingAtRev, remains] of [
       [1, large, true],
       [2, small, false],
       [3, large, true],
     ] as const) {
       expect(
-        pageReading(createSourceReading(docAtRev, registry), [action], revision)
-          .projection.actions.size > 0,
+        pageReading(readingAtRev, [action], revision).projection.actions.size > 0,
       ).toBe(remains);
     }
     expect(

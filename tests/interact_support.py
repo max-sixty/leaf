@@ -58,7 +58,6 @@ from leaf_support import (
     SERVICE_FILE,
     flocked,
     kernel_protocol,
-    kernel_registry,
     latest_revision,
     lock_is_held,
     now_iso,
@@ -587,15 +586,6 @@ def shipped_sheets() -> list[Path]:
         for sheet in sorted(root.rglob("*.css"))
         if "vendor" not in sheet.parts
     ]
-
-
-def shipped_core_registry() -> dict:
-    """The kernel registry with the core layer's declarations beside it, the layer
-    facts `page init` starts every composition from, unstamped."""
-    return {
-        **kernel_registry(),
-        **json.loads((ASSETS / "registry.json").read_text()),
-    }
 
 
 def shipped_payload():

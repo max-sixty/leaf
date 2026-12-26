@@ -80,7 +80,7 @@ HELPER = r"""() => {
     },
     focus: (at) => { const e = one(at); if (!e?.getClientRects().length) return false; if (!fits(e.getBoundingClientRect())) e.scrollIntoView({ block: "center", behavior: "instant" }); e.focus({ preventScroll: true }); return Boolean(near(deep(), "*") && (e === document.activeElement || e.contains(document.activeElement) || e === deep() || near(deep(), at))); },
     state: () => ({
-      chosen: Object.fromEntries(all("lf-options").map((g) => [g.id, [...g.querySelectorAll(":scope > lf-option[selected]")].map((o) => o.hasAttribute("data-lf-gen") ? "own" : o.id).sort()])),
+      chosen: Object.fromEntries(all("lf-options").map((g) => [g.id, [...new Set([...g.querySelectorAll(":scope > lf-option[selected]")].map((o) => o.hasAttribute("data-lf-gen") ? "own" : o.id))].sort()])),
       done: Object.fromEntries(all("lf-options").map((g) => [g.id, g.querySelector(".lf-done")?.getAttribute("aria-pressed") === "true"])),
       used: document.querySelector("#pg-use")?.getAttribute("aria-pressed") === "true",
       rows: Object.fromEntries([...document.querySelectorAll("#rows tbody tr[id]")].map((r) => [r.id, r.querySelector("[role=radio][aria-checked=true]")?.closest("[data-lf-answer]").dataset.lfAnswer ?? null])),

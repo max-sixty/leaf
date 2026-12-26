@@ -24,6 +24,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 STEPS = {"act": 11, "both": 4, "agent": 2, "undo": 1, "trouble": 2, "reload": 1, "rest": 2}
 STATE: dict = {}
+# What a history did, among the lines it says.
+ACT = re.compile(r" (types|presses|ends|trouble:|the agent writes:|loads the page) ?")
 
 
 def generate(seed):
@@ -167,7 +169,14 @@ def one(task):
             path.write_text(json.dumps(result, indent=1))
     elif result["rule"]:
         (out / "player" / f"{seed}.json").write_text(json.dumps(result, indent=1))
-    result.pop("log", None)
+    acts = [re.sub(r"[0-9a-f]{8}", "id", line.split(maxsplit=1)[1]) for line in result.pop("log", None) or [] if ACT.search(line)]
+    line = {"seed": seed, "outcome": "passed", "acts": acts}
+    if result["rule"]:
+        judged = not result["rule"].startswith("player")
+        kept = f"stopped/{path.name}" if judged else f"player/{seed}.json"
+        line.update(outcome="failed" if judged else "not judged", kinds=result["faults"] if judged else [result["rule"]], history=kept)
+    with open(out / "seeds.jsonl", "a") as f:
+        f.write(json.dumps(line) + "\n")
     with open(out / "results.jsonl", "a") as f:
         f.write(json.dumps(result) + "\n")
     return result
@@ -226,6 +235,9 @@ def main():
     out = (options.out or Path(tempfile.mkdtemp(prefix="mixed-"))).resolve()
     for name in ("stopped", "player"):
         (out / name).mkdir(parents=True, exist_ok=True)
+    for name in ("seeds.jsonl", "results.jsonl"):
+        # Another run into the same folder starts these files again.
+        (out / name).unlink(missing_ok=True)
     began, results = time.monotonic(), []
     tasks = [(options.seed + n, out, options.shrink) for n in range(options.histories)]
     with multiprocessing.get_context("spawn").Pool(options.jobs) as pool:

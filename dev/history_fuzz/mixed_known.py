@@ -57,6 +57,9 @@ def lost(h, word, entry):
         return "a form's field taken back by an undo"
     if undone and entry["kind"] == "letter" and later:
         return "an undone edit of the letter, with a later edit in its place"
+    if entry["kind"] == "letter" and later and any(f" {word}" in str(e.get("detail")) for e in events):
+        # The agent has both, each saved as the whole letter.
+        return "a letter saved after another save of it, which the later one stands over"
     if entry["kind"] == "field" and any(x["kind"] == "field" and x["name"] == entry["name"] and x["device"] != entry["device"] for x in h.typed.values()):
         return "a form's field typed in on both devices, where the later stands"
     return None

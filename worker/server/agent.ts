@@ -46,7 +46,7 @@ import {
 import { Harnesses, type HarnessInstance } from "../../server/agents/harnesses/index";
 import { Inference } from "../../server/agents/inference/index";
 import { CODEX_MODEL, isCodexRateLimited } from "../../server/agents/inference/types";
-import { formatOwnTaskChoices, formatUnanswered } from "../../server/agents/page-ops";
+import { formatUnanswered } from "../../server/agents/page-ops";
 import { Presence } from "../../server/agents/presence";
 import type { PageClaim, SessionLifecycle } from "../../server/agents/schemas";
 import {
@@ -230,13 +230,13 @@ const deliveryOwedUpdates = (
  * has it run a command for each.
  */
 const POSTED_WORDS =
-  "leaf.page posts your words in the visitor's thread itself: the first line you write " +
-  "in `commentary` as the line that `handling` has you post before you work, and your " +
-  "final message as your answer. Posting the answer checks the page you saved, as " +
-  "`leaf thread reply` does, and ends their update. So make every edit that the answer " +
-  "speaks of, then write it, without running `leaf thread reply`, `leaf page check` or " +
-  "`leaf task status` for it. Where two or more of the visitor's messages wait, answer " +
-  "each in its own thread with `leaf thread reply` instead.";
+  "Don't run `leaf thread reply`, `leaf task` or `leaf page check` for what the visitor " +
+  "wrote, whatever `handling` says: leaf.page does it. It posts the first line you write " +
+  "in `commentary` as the line that `handling` has you post before you work. It posts " +
+  "your final message as your answer, once it has checked the page you saved, and that " +
+  "ends their update. So make every edit that the answer speaks of, then write it. Only " +
+  "where two or more of the visitor's messages wait, answer each in its own thread with " +
+  "`leaf thread reply` instead.";
 
 const owesWords = (payload: DeliveryPayload): boolean =>
   payload.batches.some(({ events }) =>
@@ -866,67 +866,40 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       });
 
     /**
-     * Post `said`, the last message of `turns`, where one message waits for it: one with no
-     * answer or, failing that, one whose answer promised an edit and left it open as a task.
-     * Return what to tell the agent of anything that still waits.
+     * Post `said`, a turn's last message, as the answer where one message waits for it.
+     * Return what to tell the agent of an update that still has no answer.
      */
     const settle = (
       pageDir: string,
       sessionId: string,
-      turns: ReadonlySet<string>,
       said: string | undefined,
     ): Effect.Effect<string | null> =>
       Effect.gen(function* () {
         const owed = withPageTransaction(pageDir, {}, (tx) =>
           presence.readWork(pageDir, tx.events),
         ).pipe(
-          Effect.map(({ work }) => ({
-            answers: work.answers.filter((item) => item.delivery_session === sessionId),
-            tasks: work.durable.log.openOwnTasks.filter(
-              ({ start, thread: on }) => on !== null && turns.has(start?.turn ?? ""),
-            ),
-          })),
+          Effect.map(({ work }) =>
+            work.answers.filter((item) => item.delivery_session === sessionId),
+          ),
         );
         const told: Array<string> = [];
-        const identity = { agent: WEBSITE_AGENT, session: sessionId };
-        const { answers, tasks } = yield* owed;
-        const replies = answers.flatMap(({ answer }) =>
-          answer.kind === "reply" ? [{ address: answer, task: undefined }] : [],
+        const [ref, ...others] = (yield* owed).flatMap(({ answer }) =>
+          answer.kind === "reply" && answer.ref !== undefined ? [answer.ref] : [],
         );
-        const [place, ...others] =
-          replies.length > 0
-            ? replies
-            : tasks.map(({ id, thread: on }) => ({
-                address: { parent: on ?? undefined },
-                task: id,
-              }));
         if (said !== undefined && others.length > 0) {
           told.push(
             "Your last message is in no thread, since nothing says which of them it " +
               "answers. Say in each what it said there.",
           );
-        } else if (said !== undefined && place !== undefined) {
-          yield* placed((moved) =>
-            thread.postReply(pageDir, place.address, {
+        } else if (said !== undefined && ref !== undefined) {
+          yield* placed((place) =>
+            thread.postAnswer(ref, {
               text: said,
               done: true,
-              ...moved,
-              identity,
+              ...place,
+              identity: { agent: WEBSITE_AGENT, session: sessionId },
             }),
           ).pipe(
-            Effect.andThen(
-              place.task === undefined
-                ? Effect.void
-                : withPageTransaction(pageDir, {}, (tx) =>
-                    tx.appendAdmitted({
-                      kind: "task_status",
-                      author: "agent",
-                      ...identity,
-                      item: place.task,
-                      state: "done",
-                    }),
-                  ),
-            ),
             Effect.catch((error) =>
               Effect.sync(() =>
                 told.push(
@@ -938,13 +911,8 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           );
         }
         const left = yield* owed;
-        if (left.answers.length > 0) {
-          told.unshift(`${formatUnanswered(left.answers, pageDir)}.`);
-        }
-        if (left.tasks.length > 0) {
-          told.unshift(`${formatOwnTaskChoices(left.tasks, pageDir)}.`);
-        }
-        return left.answers.length + left.tasks.length === 0 ? null : told.join(" ");
+        if (left.length === 0) return null;
+        return [`${formatUnanswered(left, pageDir)}.`, ...told].join(" ");
       }).pipe(
         withDeps,
         Effect.orElseSucceed(() => null),
@@ -1158,10 +1126,9 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               silence,
               onNotification: observe,
             });
-          const turns = new Set([turnId]);
           let ended = yield* follow(params.buffered);
           for (let again = false; ended["status"] === "completed"; again = true) {
-            const owed = yield* settle(pageDir, threadId, turns, last);
+            const owed = yield* settle(pageDir, threadId, last);
             if (owed === null || again) break;
             yield* record("turn_left_unanswered");
             const pending: Array<JsonRpcMessage> = [];
@@ -1172,7 +1139,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               owed,
             ).pipe(withDeps);
             turnId = next.turnId;
-            turns.add(turnId);
             last = undefined;
             ended = yield* follow(pending);
           }

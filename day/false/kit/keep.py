@@ -20,7 +20,8 @@ for code, (side, page) in SETS[which][0].items():
         continue
     both, third = [json.loads(p.read_text()) for p in pair], json.loads(last.read_text())
     lines = json.loads((work / "pages" / f"{code}.json").read_text())["lines"]
-    written = flat(" ".join(p.read_text(errors="ignore") for p in (Path(source[side]) / page).rglob("*") if p.suffix in (".html", ".js", ".css", ".json") and p.name not in ("layer.json",)))
+    files = " ".join(p.read_text(errors="ignore") for p in (Path(source[side]) / page).rglob("*") if p.suffix in (".html", ".js", ".css", ".json") and p.name not in ("layer.json",))
+    written = flat(files) + " " + flat(re.sub(r"</?(?:b|i|a|em|strong|code|small|span)\b[^>]*>", "", files))  # a bold word doesn't break an author's sentence
     false = []
     for s in third["settled"]:
         if s["is"] != "false":

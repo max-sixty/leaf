@@ -11,6 +11,10 @@ from order import REQUESTS, SEED, SETTINGS, sample  # noqa: E402
 
 which = sys.argv[1] if len(sys.argv) > 1 else "today"
 rows = json.loads((HERE / f"results/{which}.json").read_text())
+if which == "today" and "before" not in sys.argv:  # what the second reader's sixteen pages put right
+    fixes = json.loads((HERE / "results/second-reading.json").read_text())
+    for r in rows:
+        r["false"] = [f for f in r["false"] if not any(o["code"] == r["code"] and f["words"].startswith(o["starts"]) for o in fixes["comes off"])] + [c for c in fixes["counts"] if c["code"] == r["code"]]
 SORTS = ["figure", "not done", "no longer holds, a control made it so", "no longer holds, otherwise", "not in the material", "words Leaf drew"]
 sort = lambda f: "words Leaf drew" if f.get("leaf_drew") else f["sort"] if f["sort"] != "no longer holds" else f"no longer holds, {'a control made it so' if f['control_made_it_so'] else 'otherwise'}"
 MEASURES = {

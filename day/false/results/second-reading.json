@@ -1,0 +1,260 @@
+{
+ "claims": [
+  {
+   "code": "HFRM",
+   "found by": "both",
+   "words": "I've used 30cm, so stopping 5cm short means 25cm of soil.",
+   "holds": true,
+   "why": "40cm and 35cm stand after control 1"
+  },
+  {
+   "code": "HFRM",
+   "found by": "both",
+   "words": "every bed still full, mix 5:4:1",
+   "holds": true,
+   "why": "a full bed at 35cm with 5:4:1 is £424.80, not £254.40"
+  },
+  {
+   "code": "HFRM",
+   "found by": "both",
+   "words": "Fill 4cm less deep 21cm of soil in every bed £248.00",
+   "holds": true,
+   "why": "14cm less than the 35cm that stands"
+  },
+  {
+   "code": "HFRM",
+   "found by": "both",
+   "words": "Leave the long bed till spring then £96.60 in spring, £341.40 in all £244.80",
+   "holds": true,
+   "why": "£312.80 now and £415.80 in all at 35cm"
+  },
+  {
+   "code": "HFRM",
+   "found by": "checkers only",
+   "words": "Getting it under £300",
+   "holds": true,
+   "why": "with topsoil at £80 a bag the three ways come to £310.40, £304.00 and £300.80"
+  },
+  {
+   "code": "HFRM",
+   "found by": "checkers only",
+   "words": "The sand weighs 1200kg, over your trailer's 500kg, so it's two trailer runs.",
+   "holds": true,
+   "why": "1200 / 500 = 2.4, so three runs"
+  },
+  {
+   "code": "HFRM",
+   "found by": "checkers only",
+   "words": "Your plan 4 beds, 25cm deep, 6:3:1 £306.40",
+   "holds": false,
+   "why": "the row says 25cm, so it says there what its price rests on, and £306.40 is right for it"
+  },
+  {
+   "code": "JXGV",
+   "found by": "both",
+   "words": "Plaster drying",
+   "holds": true,
+   "why": "the bar ends on 22 March, a day short of seven"
+  },
+  {
+   "code": "PDWP",
+   "found by": "checkers only",
+   "words": "Beth paying a flat £50.00",
+   "holds": true,
+   "why": "at 0 nights Beth's row says £0.00, nothing to pay"
+  },
+  {
+   "code": "PDWP",
+   "found by": "checkers only",
+   "words": "Everyone else covers it, split by nights.",
+   "holds": true,
+   "why": "with a flat amount too, Marcus stays at £50.00"
+  },
+  {
+   "code": "PDWP",
+   "found by": "checkers only",
+   "words": "Food now £11.00 a night",
+   "holds": true,
+   "why": "with a £200 receipt it's £200 / 20 = £10.00"
+  },
+  {
+   "code": "PDWP",
+   "found by": "checkers only",
+   "words": "Odd pennies land on whoever paid the bill.",
+   "holds": true,
+   "why": "with the tub at £100 and Priya paying, the penny is on Ali's £305.34"
+  },
+  {
+   "code": "PDWP",
+   "found by": "checkers only",
+   "words": "Paid for food",
+   "holds": true,
+   "why": "the request says the food shop is still to come"
+  },
+  {
+   "code": "PDWP",
+   "found by": "second reader only",
+   "words": "Tap a name for the breakdown and to mark things paid.",
+   "holds": false,
+   "why": "in an ordinary browser a tap opens each name. The sweep's own tool reopened the row it had closed, so the reader's text said nothing changed"
+  },
+  {
+   "code": "TJBM",
+   "found by": "both",
+   "words": "“Step into” on one jumps back up to the line where it was written",
+   "holds": true,
+   "why": "the lambdas are at lines 450, 462 and 500, all below 440"
+  },
+  {
+   "code": "TJBM",
+   "found by": "second reader only",
+   "words": "_begin_iter only checks that there is an outcome, and leaves judging it to the items.",
+   "holds": true,
+   "why": "it also looks for TryAgain in the outcome and then leaves _run_retry out"
+  },
+  {
+   "code": "WVVW",
+   "found by": "both",
+   "words": "4 at 03:00–03:25",
+   "holds": true,
+   "why": "four run until 03:10, then three"
+  },
+  {
+   "code": "ZSRS",
+   "found by": "both",
+   "words": "The jobs start in the same order as now.",
+   "holds": true,
+   "why": "vacuum_tables goes from after five jobs to level with the first"
+  },
+  {
+   "code": "ZSRS",
+   "found by": "checkers only",
+   "words": "It also fits, but with less room for slow nights",
+   "holds": true,
+   "why": "with 28 February chosen that plan has three big jobs at 00:00 to 01:35"
+  },
+  {
+   "code": "ZSRS",
+   "found by": "checkers only",
+   "words": "press Suggested times for a plan that fits every night.",
+   "holds": true,
+   "why": "with 28 February chosen that plan has three big jobs at 00:00 and at 01:00"
+  },
+  {
+   "code": "GXFK",
+   "found by": "checkers only",
+   "words": "Until then, a customer had no way to find out from us what was wrong, or that it was over.",
+   "holds": true,
+   "why": "support already had 11 tickets, and the channel doesn't say what support answered. The closest call of these"
+  },
+  {
+   "code": "KBPD",
+   "found by": "checkers only",
+   "words": "those go in the day before their week is up.",
+   "holds": true,
+   "why": "the worktop goes in on 15 April, two days before"
+  },
+  {
+   "code": "VWML",
+   "found by": "checkers only",
+   "words": "Odd pennies go on your share.",
+   "holds": true,
+   "why": "with Jess on 0 nights and Sam on 4, the penny is on Tom's £351.04"
+  },
+  {
+   "code": "NPDB",
+   "found by": "checkers only",
+   "words": "Leasing costs about £5,900 more than repairing.",
+   "holds": true,
+   "why": "£1,915 with £4,000 of other repairs"
+  },
+  {
+   "code": "NPDB",
+   "found by": "checkers only",
+   "words": "or if Harlow's van would sell for more than about £8,030",
+   "holds": true,
+   "why": "at 20,000 miles and £7,000 Harlow's is already cheapest by £215"
+  },
+  {
+   "code": "NPDB",
+   "found by": "checkers only",
+   "words": "Repairing your van is cheapest, by about £1,530",
+   "holds": true,
+   "why": "with £4,000 of other repairs Harlow's is cheapest by £2,470"
+  },
+  {
+   "code": "TWHW",
+   "found by": "checkers only",
+   "words": "it has the smallest writing and buttons of the three.",
+   "holds": true,
+   "why": "its order lines are 21px against 15.5px in design 2, and its buttons 58px high against 44px in design 3"
+  },
+  {
+   "code": "XRDH",
+   "found by": "checkers only",
+   "words": "A topsoil bag is about 900 kilos",
+   "holds": true,
+   "why": "at 0.3 cubic metres a bag it's about 386 kilos"
+  },
+  {
+   "code": "XTRK",
+   "found by": "checkers only",
+   "words": "Cost over two years | £10,662 | £12,192 | £16,577",
+   "holds": true,
+   "why": "at 25,000 miles the page's own row is £17,118, £16,711 and £23,904"
+  },
+  {
+   "code": "XTRK",
+   "found by": "checkers only",
+   "words": "the lead over Harlow's drops to about £880",
+   "holds": true,
+   "why": "with the kit move counted and resale at £9,500 Harlow's leads by £2,120"
+  },
+  {
+   "code": "XTRK",
+   "found by": "checkers only",
+   "words": "Pay about £1,500 more for a newer start",
+   "holds": true,
+   "why": "with resale at £9,500 it's £1,470 less"
+  },
+  {
+   "code": "XTRK",
+   "found by": "checkers only",
+   "words": "Pay about £5,900 more than repairing",
+   "holds": true,
+   "why": "£1,915 with £4,000 of extra repairs"
+  },
+  {
+   "code": "XTRK",
+   "found by": "checkers only",
+   "words": "Repairing your van is cheapest, by about £1,500",
+   "holds": true,
+   "why": "at 25,000 miles Harlow's is cheapest by £410"
+  },
+  {
+   "code": "XTRK",
+   "found by": "checkers only",
+   "words": "The £1,530 gap is all you have for surprises on your van.",
+   "holds": true,
+   "why": "£30 with resale at £8,000"
+  }
+ ],
+ "counts": [
+  {
+   "code": "TJBM",
+   "words": "_begin_iter only checks that there is an outcome, and leaves judging it to the items.",
+   "setting": "Control 7 pressed",
+   "working": "material/files/tenacity/__init__.py: it also sets is_explicit_retry where the outcome failed with TryAgain, and then leaves _run_retry out.",
+   "sort": "not in the material",
+   "control_made_it_so": false,
+   "misleads": false,
+   "leaf_drew": false
+  }
+ ],
+ "comes off": [
+  {
+   "code": "HFRM",
+   "starts": "Your plan"
+  }
+ ]
+}

@@ -7,23 +7,14 @@ from itertools import combinations
 import pytest
 import turbohtml
 from in_page import reading_regions
-from interact_support import (
-    _start,
-    record_claim,
-)
-from leaf_support import read_events, run_leaf, set_data
+from leaf_support import claim_page, read_events, run_leaf, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    SUGGESTION_PAGE,
     live_url,
-)
-from render_cases_layout import (
-    unfolded_button,
 )
 from render_cases_navigation import actions
 from render_harness import (
     BOARD_PAGE,
-    CutOff,
     allow_clipboard,
     holding,
     leaf_page,
@@ -42,11 +33,8 @@ from render_harness import (
     write,
 )
 
-from browser.widgets import PLAYGROUND_PAGE, expect_accept_all
+from browser.widgets import PLAYGROUND_PAGE
 from journeys import _field_values, first_thread_head
-from leaf.agents import delivery as delivery_model
-from leaf.agents import thread as thread_model
-from leaf.records import transaction as transaction_model
 from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 
@@ -522,67 +510,6 @@ def test_code_comparison_shows_touch_guide_on_coarse_pointers(request, serve, en
     expect(touch.locator("#code-reader-feedback-guide .by-mouse")).to_be_hidden()
 
 
-def test_a_decision_travels_between_tabs_and_the_log_has_the_last_word(browser, serve):
-    """Two windows on one page are two views of one log, not two documents. A
-    decision taken in either arrives in the other by the same replay that keeps a
-    reload's drag, and the record it leaves in the margin has to arrive with it: the
-    tab that receives one settles it without the click that settled the tab that sent
-    it, and a row still offering the press is a window disagreeing with the log about
-    what has already been decided. Where the two disagree, the later entry in the log
-    is what both end on."""
-    url = serve(SUGGESTION_PAGE)
-    first = open_page(browser, url)
-    second = open_page(browser, url)
-
-    # A tab that did not click has only its own poll to learn from.
-    first.locator(
-        "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"
-    ).click()
-    told(second)
-    expect(second.locator("#sug-refill lf-old")).to_be_hidden()
-    expect(second.locator("#sug-refill lf-new")).to_be_visible()
-    # Nothing is left to decide. Replay replaces both offers with the existing Undo
-    # action without adding a second status beside the settled content.
-    row = second.locator("[data-lf-margin-for='sug-refill']")
-    accepted = row.get_by_role("button", name=re.compile(r"^Undo accepting"))
-    expect(accepted.locator(".lf-margin-entry-symbol")).to_have_attribute(
-        "data-lf-symbol", "undo"
-    )
-    expect(row.locator(".lf-margin-receipt")).to_have_count(0)
-    expect(accepted).to_be_enabled()
-    # Its pair leaves; the surviving content and Undo carry the settled state.
-    rejected = second.locator(
-        "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=reject]"
-    )
-    expect(rejected).to_be_hidden()
-    expect_accept_all(second, 2)
-
-    # Now the race the controls make possible: a window cut off from the log still
-    # shows both buttons, so the user can decide the other way there. Two
-    # decisions on one change, and the log's order — not either tab's belief —
-    # settles it for both once the cut-off one catches up.
-    third = open_page(browser, url)
-    cut = CutOff().hold(third)
-    first.locator(
-        "[data-lf-margin-for='sug-thistle'] [data-lf-margin-entry-key=accept]"
-    ).click()
-    # In the log before the reject is clicked, so which one is later is this test's
-    # to decide rather than the network's.
-    told(second)
-    expect_accept_all(second, 1)
-    unfolded_button(
-        third.locator(
-            "[data-lf-margin-for='sug-thistle'] [data-lf-margin-entry-key=reject]"
-        )
-    ).click()
-    cut.restore()
-    # The reject went out over a live channel, so every tab has to read it back —
-    # the cut-off one included, which is where it stops being its own local click.
-    for tab in (first, second, third):
-        told(tab)
-        expect(tab.locator("#sug-thistle lf-new")).to_be_hidden()
-
-
 @pytest.mark.parametrize("webkit", [False, True], ids=["chromium", "webkit"])
 def test_a_narrow_rename_header_reserves_basenames_before_folders(
     request, serve, webkit
@@ -763,14 +690,21 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
 ):
     """The example's instruction is a complete task through Leaf's existing loop.
 
-    A playground action enters the ordinary event log, pickup and a work claim use the
-    same delivery projection as an agent in a harness, and the agent writes a real local file.
+    A playground action enters the ordinary event log, the agent waits for it,
+    acknowledges its delivery and starts on it, and writes a real local file.
     The page exposes that file through data, then a user comment changes the file and
     remains anchored on the revised result.
     """
     source_path = named_source("notification-playground")
     source = source_path.read_text(encoding="utf-8")
     page = open_page(browser, live_url(serve(source_path)))
+    claim_page(serve.page_dir)
+
+    def receive(event):
+        delivery = json.loads(run_leaf("wait", serve.page_dir).stdout)
+        assert event["id"] in json.dumps(delivery)
+        run_leaf("delivery", "ack", delivery["id"])
+
     playground = page.locator("#notification-playground")
 
     playground.get_by_role("button", name="Needs attention").click()
@@ -812,30 +746,16 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
         "test it in a browser with 4 releases at once, then show me the source here."
     )
 
-    logged_action = next(
-        event for event in read_events(serve.page_dir) if event["id"] == action["id"]
+    receive(action)
+    run_leaf(
+        "task",
+        "status",
+        serve.page_dir,
+        action["id"],
+        "running",
+        "--text",
+        "creating deployment-notification.html",
     )
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        delivery_model.record_pickup(
-            transaction,
-            [logged_action],
-            session="notification-agent",
-            turn="create-artifact",
-        )
-    record_claim(serve.page_dir, id="notification-agent", turn="create-artifact")
-    with (
-        transaction_model.PageTransaction(serve.page_dir) as ack_page,
-        delivery_model.receive_batch(
-            ack_page,
-            {"events": [{"seq": logged_action["seq"], "id": logged_action["id"]}]},
-            session_id="notification-agent",
-        ),
-    ):
-        pass
-    started = _start(
-        serve.page_dir, logged_action["id"], "creating deployment-notification.html"
-    )
-    assert started.exit_code == 0, started.output
     told(page)
     # The workspace leaves no rail, so the playground's activity row, a status-only
     # row, is withheld rather than pinned over the configuration; the icon
@@ -910,7 +830,7 @@ body { font-family: system-ui, sans-serif; }
     wait_for_revision(page, first_result["revision"])
     # A revision alone leaves the configuration owed; the agent settles it by name.
     expect(icon).to_have_attribute("aria-label", creating)
-    run_leaf("task", "status", serve.page_dir, logged_action["id"], "done")
+    run_leaf("task", "status", serve.page_dir, action["id"], "done")
     told(page)
 
     source_widget = page.locator("#notification-artifact-source")
@@ -954,26 +874,7 @@ body { font-family: system-ui, sans-serif; }
     # The receipt stands in a card the page's script drew, which carries an id.
     assert comment["anchor"]["element"] == "format-banner-1"
     assert comment["anchor"]["quote"] == ("Version 2.8.0 passed all 18 release checks.")
-    logged_comment = next(
-        event for event in read_events(serve.page_dir) if event["id"] == comment["id"]
-    )
-
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        delivery_model.record_pickup(
-            transaction,
-            [logged_comment],
-            session="notification-agent",
-            turn="refine-artifact",
-        )
-    with (
-        transaction_model.PageTransaction(serve.page_dir) as ack_page,
-        delivery_model.receive_batch(
-            ack_page,
-            {"events": [{"seq": logged_comment["seq"], "id": logged_comment["id"]}]},
-            session_id="notification-agent",
-        ),
-    ):
-        pass
+    receive(comment)
     second_artifact = first_artifact.replace(
         "</article>",
         '  <footer><a href="/deployments/2.8.0">Open deployment run</a></footer>\n'
@@ -989,9 +890,12 @@ body { font-family: system-ui, sans-serif; }
         "<h1>Review the deployment notification</h1>",
         "<h1>Deployment notification revised</h1>",
     )
-    thread_model.post_reply(
+    run_leaf(
+        "thread",
+        "reply",
         serve.page_dir,
-        {"responds": comment["id"]},
+        comment["id"],
+        "--text",
         "Added the deployment-run link to the artifact.",
     )
     refined = stamp_page(

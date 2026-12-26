@@ -13,7 +13,7 @@ from browser.navigation import (
 from browser.threads import open_panel_thread
 from in_page import focus, notices, render_navigation
 from interact_support import append_carried_log_record
-from leaf_support import read_events, set_data
+from leaf_support import page_state, read_events, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
     WORKSHOP_THREAD_EVENTS,
@@ -58,7 +58,6 @@ from render_harness import (
 )
 
 from journeys import expect_showing
-from leaf.base import server as server_model
 from leaf_dev.browser import PANEL_THREAD, show_resolved, text_field
 from leaf_dev.example_data import named_source
 
@@ -1682,8 +1681,8 @@ def test_an_addressed_link_leaves_the_user_at_its_destination(
     left. A link its author sends to a new tab opens there and names that context change
     even though the sequence activates the link without first moving focus through
     it."""
-    other_url, _ = other_leaf
-    destination = f"{other_url}/?t={server_model.host_key()}"
+    other_url, other_dir = other_leaf
+    destination = page_state(other_dir)["server"]["url"]
     page = open_page(
         browser,
         serve(
@@ -1724,8 +1723,8 @@ def test_an_external_link_wears_its_mark_and_opens_in_a_new_tab(
     """A link that leaves the page wears the mark after it and keeps the attributes its
     author wrote. With no `target` it opens in a new tab, as a Markdown link does, so
     the page stays where the reader left it; a `target` its author wrote stands."""
-    other_url, _ = other_leaf
-    destination = f"{other_url}/?t={server_model.host_key()}"
+    other_url, other_dir = other_leaf
+    destination = page_state(other_dir)["server"]["url"]
     url = serve(
         leaf_page(
             "external link",

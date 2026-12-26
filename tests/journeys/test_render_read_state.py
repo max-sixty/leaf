@@ -1,5 +1,6 @@
 """Durable user acknowledgement through the rendered Thread surfaces."""
 
+import json
 import time
 
 import pytest
@@ -27,7 +28,6 @@ from render_harness import (
     write,
 )
 
-from leaf.agents import thread as thread_model
 from leaf_dev.browser import PANEL_THREAD
 
 
@@ -298,20 +298,26 @@ def _box_height(locator):
 
 
 @pytest.mark.parametrize("origin", ["page", "reference"])
-def test_keyboard_first_unread_exposes_authored_reply(browser, serve, origin):
+def test_keyboard_first_unread_exposes_authored_reply(
+    browser, serve, origin, _bun_leaf_host
+):
     url = serve(PANEL_PAGE)
     panel_comment(serve.page_dir, "The earlier user thread.")
-    root = thread_model.cmd_comment(
-        serve.page_dir,
-        None,
-        None,
-        None,
-        "Choose the next step.\n\n"
-        '<lf-group id="read-decision" label="Which way?">\n<h3 id="read-decision-h">Which way?</h3>'
-        '<lf-options id="read-choice">'
-        '<lf-option id="read-yes">Yes</lf-option>'
-        '<lf-option id="read-no">No</lf-option>'
-        "</lf-options></lf-group>",
+    root = json.loads(
+        _bun_leaf_host.run(
+            "thread",
+            "create",
+            serve.page_dir,
+            "--title",
+            "The next step",
+            "--text",
+            "Choose the next step.\n\n"
+            '<lf-group id="read-decision" label="Which way?">\n<h3 id="read-decision-h">Which way?</h3>'
+            '<lf-options id="read-choice">'
+            '<lf-option id="read-yes">Yes</lf-option>'
+            '<lf-option id="read-no">No</lf-option>'
+            "</lf-options></lf-group>",
+        )
     )["id"]
     page = open_page(browser, url)
     if origin == "reference":
@@ -338,7 +344,7 @@ def test_keyboard_first_unread_exposes_authored_reply(browser, serve, origin):
 
 @pytest.mark.parametrize("opening", ["notice", "return"])
 def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
-    browser, serve, opening
+    browser, serve, opening, _bun_leaf_host
 ):
     """A reply landing in the diff thread the user had just written draws at once: the
     user stands on the thread their send left them on, and their question stays where it
@@ -375,7 +381,7 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
     rendered(page)
     question = thread.locator(".lf-msg").first
     stood = question.bounding_box()["y"]
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir, {"responds": root}, "The route-line answer is ready."
     )
     told(page)
@@ -394,7 +400,7 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
         }"""
     ), "Shift+Tab stayed in the thread, so the return proves nothing"
     height = _box_height(thread)
-    reply = thread_model.post_reply(
+    reply = _bun_leaf_host.post_reply(
         serve.page_dir, {"parent": root}, "And the old route can go."
     )
     told(page)
@@ -426,7 +432,7 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
 
 @pytest.mark.parametrize("under_panel", [True, False])
 def test_a_page_seat_the_open_panel_stands_over_is_not_read(
-    browser, serve, under_panel
+    browser, serve, under_panel, _bun_leaf_host
 ):
     """Exposure counts a message read once all of it has been shown. The open panel's
     view stands over the window's foot, so an answer in a page-side seat that reaches
@@ -462,7 +468,7 @@ def test_a_page_seat_the_open_panel_stands_over_is_not_read(
         page.locator("lf-diff .lf-page-thread").element_handle(),
     )
     open_threads(page)
-    reply = thread_model.post_reply(
+    reply = _bun_leaf_host.post_reply(
         serve.page_dir,
         {"responds": root},
         "The route-line answer is ready.",

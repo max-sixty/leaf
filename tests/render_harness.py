@@ -623,6 +623,7 @@ class _BunLeafHost:
         page_dir: Path,
         *,
         token: str = TOKEN,
+        port: int = 0,
         publication: dict | None = None,
     ) -> _BunTemporaryPageServer:
         operation: dict[str, object] = {
@@ -630,6 +631,7 @@ class _BunLeafHost:
             "pageDir": str(page_dir),
             "env": dict(os.environ),
             "token": token,
+            "port": port,
         }
         if publication is not None:
             operation["publication"] = publication
@@ -639,6 +641,42 @@ class _BunLeafHost:
     def stop(self, url: str) -> None:
         self._ask(f"stopping {url}", {"op": "stop", "url": url})
 
+    def run(self, *args: object) -> str:
+        """What a `leaf page`, `leaf data` or `leaf thread` command prints."""
+        words = [str(arg) for arg in args]
+        return self._ask(
+            f"leaf {' '.join(words)}",
+            {"op": "run", "args": words, "env": dict(os.environ)},
+        )
+
+    def post_reply(self, page_dir: Path, address: dict, text: str, **options) -> dict:
+        """Post the agent's reply to `address` (`parent`, `responds`) and return its
+        record. `options` are `HostReplyOptions`' (tests/e2e/leaf-host/messages.ts)."""
+        return json.loads(
+            self._ask(
+                f"posting a reply on {page_dir}",
+                {
+                    "op": "postReply",
+                    "pageDir": str(page_dir),
+                    "address": address,
+                    "options": {**options, "text": text},
+                    "env": dict(os.environ),
+                },
+            )
+        )
+
+    def pick_up(self, page_dir: Path, *event_ids: str) -> None:
+        """Record that the updates reached the session holding the page."""
+        self._ask(
+            f"picking up {event_ids} on {page_dir}",
+            {
+                "op": "pickUp",
+                "pageDir": str(page_dir),
+                "eventIds": event_ids,
+                "env": dict(os.environ),
+            },
+        )
+
     def set_clock(self, time_ms: int | None) -> None:
         self._ask(f"setting clock to {time_ms}", {"op": "setClock", "timeMs": time_ms})
 
@@ -647,12 +685,12 @@ class _BunLeafHost:
             if self._process.stdin is not None:
                 self._process.stdin.close()
         try:
-            self._process.wait(timeout=5)
+            self._process.wait(timeout=STATED_TIMEOUT)
         except subprocess.TimeoutExpired:
             with suppress(ProcessLookupError, PermissionError):
                 os.killpg(self._process.pid, signal.SIGTERM)
             with suppress(subprocess.TimeoutExpired):
-                self._process.wait(timeout=5)
+                self._process.wait(timeout=STATED_TIMEOUT)
         with suppress(OSError):
             self._replies.close()
         with suppress(OSError):

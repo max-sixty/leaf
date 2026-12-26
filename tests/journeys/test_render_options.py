@@ -182,15 +182,14 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     d = serve.page_dir
     claim_page(d)
 
-    def claim(subject, detail):
-        task = json.loads(
-            run_leaf("task", "create", d, subject, "--title", detail).stdout
-        )["id"]
-        run_leaf("task", "status", d, task, "running", "--text", detail)
+    def start(line):
+        opened = run_leaf("task", "create", d, "card-migration", "--title", line)
+        task = json.loads(opened.stdout)["id"]
+        run_leaf("task", "status", d, task, "running", "--text", line)
         told(page)
         return task
 
-    migrating = claim("card-migration", "checking the shard")
+    shard = start("checking the shard")
 
     card_button = page.locator(
         '[data-lf-margin-for="card-migration"] > .lf-margin-marker'
@@ -217,8 +216,8 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     expect(card_button).to_have_attribute("data-identity-probe", "kept")
 
     # A task opened on v2 belongs to v2 and does not appear in a pinned v1 page.
-    run_leaf("task", "status", d, migrating, "done")
-    migrating = claim("card-migration", "checking the fallback")
+    run_leaf("task", "status", d, shard, "done")
+    fallback = start("checking the fallback")
     expect(card_button).to_have_attribute(
         "aria-label", re.compile("checking the fallback")
     )
@@ -228,7 +227,7 @@ def test_a_widget_without_a_thread_says_what_the_agent_is_doing(browser, serve):
     ).to_have_count(0)
     pinned.close()
 
-    run_leaf("task", "status", d, migrating, "done")
+    run_leaf("task", "status", d, fallback, "done")
     stamp_page(d, work_page, "Local work complete")
     wait_for_revision(page, 3)
     expect(page.locator(".lf-msg-sending")).to_have_count(0)
@@ -340,7 +339,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     run_leaf("page", "export", d, "--runtime", "-o", exported)
     offline = browser.new_page()
     offline.goto(exported.as_uri(), wait_until="load")
-    wait_until_ready(offline)
+    wait_until_ready(offline, fixed_server=True)
     expect(offline.locator("#rollout .lf-settled")).to_contain_text(
         "Settled: Backfill first"
     )

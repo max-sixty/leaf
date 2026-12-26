@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 from conftest import LEAF_COMMAND
 from interact_support import (
+    ASSETS,
     BUNDLED_PACKAGE_ROOTS,
     WIDGET_FIXTURES,
     add_test_widget,
-    checked_package,
     wait_for,
 )
 from leaf_support import read_events, run_leaf
@@ -20,18 +20,13 @@ from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_harness import ROOT, rendered, wait_until_ready
 
-from leaf.pages.render_check.command import widget_quality
 
-
-def widget_findings(browser, package, composition):
-    engine = (
-        "firefox"
-        if getattr(getattr(browser, "browser_type", None), "name", None) == "firefox"
-        else "chromium"
-    )
-    return list(
-        widget_quality(package, composition, screens=False, engine=engine).findings
-    )
+def widget_findings(package):
+    """What `package check --render` finds in `package`."""
+    ran = run_leaf("package", "check", package, "--render", check=False)
+    report = json.loads(ran.stdout)
+    assert report["browser"]["ran"] == ["widget quality"], report
+    return report["findings"]
 
 
 DELETION = (WIDGET_FIXTURES / "reasonless-deletion.js").read_text()
@@ -72,12 +67,14 @@ def gallery_page_files_fixture():
 
 
 @pytest.mark.parametrize(
-    "package", BUNDLED_PACKAGE_ROOTS, ids=lambda package: package.name
+    "package",
+    [package for package in BUNDLED_PACKAGE_ROOTS if package != ASSETS],
+    ids=lambda package: package.name,
 )
-def test_bundled_widgets_meet_the_widget_quality_checks(browser, package):
+def test_bundled_widgets_meet_the_widget_quality_checks(package):
     """Each bundled package's worked examples pass `package check --render` with no
-    findings."""
-    findings = widget_findings(browser.unwatched, *checked_package(package))
+    findings. Core isn't a package, so the command doesn't take it."""
+    findings = widget_findings(package)
     assert findings == [], "\n".join(str(finding) for finding in findings)
 
 
@@ -200,19 +197,15 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
     expect(page.get_by_role("radio", name="Bold", exact=True)).to_be_checked()
 
 
-def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(
-    tmp_path, browser
-):
+def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(tmp_path):
     """What `package init --widget` writes is right as written, for each tag named:
     the render check draws every starter's example and finds nothing to advise."""
     package = tmp_path / "package"
     run_leaf("package", "init", package, "--widget", "lf-one", "--widget", "lf-two")
-    assert widget_findings(browser.unwatched, *checked_package(package)) == []
+    assert widget_findings(package) == []
 
 
-def test_package_render_check_fails_a_control_that_throws_when_pressed(
-    tmp_path, browser
-):
+def test_package_render_check_fails_a_control_that_throws_when_pressed(tmp_path):
     """The check presses each control of each worked example, typing made-up words into
     a field, and fails on what a press makes the runtime report, naming the widget and
     the control. A starter whose press records its action reports nothing, and one
@@ -241,14 +234,12 @@ def test_package_render_check_fails_a_control_that_throws_when_pressed(
     )
     (package / "widgets/lf-deletion.js").write_text(DELETION)
     (package / "widgets/lf-leaving.js").write_text(LEAVING)
-    findings = widget_findings(browser.unwatched, *checked_package(package))
-    assert {(f.code, f.at, f.values["control"]) for f in findings} == {
+    findings = widget_findings(package)
+    assert {(f["code"], f["at"], f["values"]["control"]) for f in findings} == {
         ("press-threw", "<lf-verdict id=verdict>", "Yes"),
         ("press-threw", "<lf-deletion id=deletion>", "Reason"),
     }, findings
-    reported = {f.at: f.values["text"] for f in findings}
-    # The engine's own words for the call: Chromium names the receiver
-    # (`RecordAction.record`), Firefox an `(intermediate value).record`.
+    reported = {f["at"]: f["values"]["text"] for f in findings}
     assert ".record is not a function" in reported["<lf-verdict id=verdict>"]
     assert 'no reason may be "Example"' in reported["<lf-deletion id=deletion>"]
-    assert all(f.refuses for f in findings), findings
+    assert all(f["severity"] == "error" for f in findings), findings

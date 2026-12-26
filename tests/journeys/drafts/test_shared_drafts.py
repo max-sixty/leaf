@@ -23,8 +23,6 @@ from render_harness import (
     write,
 )
 
-from leaf.serving.drafts import DRAFTS
-
 pytestmark = pytest.mark.shifts_unsurveyed
 
 SEAT_THREAD = "seat-thread"
@@ -173,7 +171,8 @@ def test_words_typed_on_a_reload_stand_over_a_resend_landing_after_a_rewrite(
     )
     holding(page, says["resent Kept"], 1, "the resend")
     refuse(sends[0])
-    DRAFTS.file(serve.page_dir / "drafts.json").unlink()
+    [stored] = serve.page_dir.glob("drafts@*.json")
+    stored.unlink()
     page.unroute("**/api/drafts")
     for route in reads:
         route.continue_()

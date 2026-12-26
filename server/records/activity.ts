@@ -442,7 +442,7 @@ const standWorkflows = (
     readonly held: boolean;
     readonly turn: Turn;
     readonly owed: ReadonlySet<string>;
-    readonly onIt: ReadonlyMap<string, string>;
+    readonly onIt: ReadonlyMap<string, FoldedMessage>;
   },
 ): readonly [
   Array<MutableWorkflowItem>,
@@ -515,10 +515,18 @@ const standWorkflows = (
           reason = "undelivered";
         }
       }
-      const onItTs = onIt.get(rest.input);
-      if (state === "waiting" && onItTs !== undefined) {
+      const progress = onIt.get(rest.input);
+      if (state === "waiting" && progress !== undefined) {
         state = "running";
-        ts = onItTs;
+        ts = progress.ts;
+        // No start says which turn holds it, so a dialog holds it as it does an update
+        // not started, unless another session said the line.
+        if (
+          turn.step === TERMINAL &&
+          (progress.session ?? null) === (present.claim_session ?? null)
+        ) {
+          reason = TERMINAL;
+        }
       }
     }
 
@@ -649,7 +657,7 @@ export const canonicalActivity = (
   work: WorkReading,
   now: DateTime.DateTime,
   turn: Turn,
-  onIt: ReadonlyMap<string, string>,
+  onIt: ReadonlyMap<string, FoldedMessage>,
 ): CanonicalActivity => {
   const handed = present.handover;
   const updates = work.updates.all;
@@ -906,8 +914,8 @@ export const canonicalActivity = (
 
 export const lined = (
   threads: ReadonlyMap<string, FoldedThread>,
-): Map<string, string> => {
-  const found = new Map<string, string>();
+): Map<string, FoldedMessage> => {
+  const found = new Map<string, FoldedMessage>();
   for (const thread of threads.values()) {
     const owed = updatesToAnswer(thread);
     if (owed.length === 0) continue;
@@ -923,7 +931,7 @@ export const lined = (
     }
     if (working !== null) {
       for (const turn of owed) {
-        if (turn.seq < working.seq) found.set(turn.id, working.ts);
+        if (turn.seq < working.seq) found.set(turn.id, working);
       }
     }
   }

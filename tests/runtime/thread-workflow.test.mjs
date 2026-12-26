@@ -268,7 +268,7 @@ test("On it carries the age of the agent's last word on the item, and nothing el
 
 // The fork's line is the agent's step under that word, live as the session's own
 // status line is.
-test("a fork's progress message is the thread's live step while its update reads On it", () => {
+test("a fork's progress message is the thread's step, live until its update waits in the terminal", () => {
   const root = {
     id: "root",
     kind: "comment",
@@ -285,19 +285,26 @@ test("a fork's progress message is the thread's live step while its update reads
     ts: "2026-11-05T10:00:03Z",
     ephemeral: true,
   };
-  const forked = workflow("root", { ...WORKING, taken_in: false });
-  const [record] = readThreadRecords(
-    [servedThread([root, line], { leading: forked.task })],
-    THREAD_BOARD,
-    new Map(),
-    [forked],
-    [],
-    [updateTask(forked, { state: "running" })],
-  );
-  const { working } = threadReading(record, "the agent");
-  assert.equal(working?.words, "Looking at the build");
-  assert.equal(working?.live, true);
-  assert.equal(working?.timestamp, line.ts);
+  const step = (standing) => {
+    const forked = workflow("root", { ...standing, taken_in: false });
+    const [record] = readThreadRecords(
+      [servedThread([root, line], { leading: forked.task })],
+      THREAD_BOARD,
+      new Map(),
+      [forked],
+      [],
+      [updateTask(forked, { state: "running", reason: standing.reason })],
+    );
+    const { working } = threadReading(record, "Claude");
+    return [working?.words, working?.timestamp, working?.live, working?.condition];
+  };
+  assert.deepEqual(step(WORKING), ["Looking at the build", line.ts, true, null]);
+  assert.deepEqual(step(TERMINAL), [
+    "Looking at the build",
+    line.ts,
+    false,
+    { text: "Waiting for you in Claude", voice: "leaf" },
+  ]);
 });
 
 // A started update's line is its start's, dated by it, so a restatement moves both.
@@ -377,6 +384,11 @@ test("an own task whose start stopped keeps its last line on the thread, no long
   };
   const later = working({ state: "running", reason: null, start: restated });
   assert.deepEqual([later.words, later.timestamp], [restated.text, restated.ts]);
+  const waiting = working({ state: "running", reason: "terminal" });
+  assert.deepEqual(
+    [waiting.words, waiting.live, waiting.condition],
+    [served.start.text, false, { text: "Waiting for you in the agent", voice: "leaf" }],
+  );
   const stopped = working({ state: "stalled", reason: "stopped" });
   assert.deepEqual(
     [stopped.words, stopped.live, stopped.condition],

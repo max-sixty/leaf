@@ -241,8 +241,8 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
 // working on one message while a question in the same thread waits on the user. A
 // message's work speaks before an own task's, and a proactive progress message, which
 // takes no request in hand, gives its own words.
-// `live` while the work runs; work whose turn ended or went stale without an answer
-// says so beside its last line. It stands where those words were said, at `position`,
+// `live` while the work runs; work that waits on a dialog in the agent's window, or
+// whose turn ended or went stale without an answer, says so beside its last line. It stands where those words were said, at `position`,
 // the original log position (`facePlaces`): as the face of the step there, or as a
 // face of its own (transcript.js).
 const STOPPED = new Set(["stopped", "quiet"]);
@@ -267,7 +267,8 @@ function workingMessage(
   // The line of the start on a task the agent opened itself on the thread: one running,
   // else one that stopped or went quiet, which keeps the line it last said.
   const ownTasks = thread.tasks.filter((item) => item.source.kind === "task");
-  const ownStart = ownTasks.find(inHand)?.start ?? null;
+  const ownRunning = ownTasks.find(inHand);
+  const ownStart = ownRunning?.start ?? null;
   const stoppedOwnTask =
     ownTasks.find((item) => item.state === "stalled" && item.start) ?? null;
   type Step = {
@@ -277,12 +278,20 @@ function workingMessage(
     condition: Said | null;
     agent: string | null | undefined;
   };
+  // Why the work in hand isn't moving, or null while it runs.
+  const waits = running
+    ? running.reason === null
+      ? null
+      : workflowWord(running, agent)
+    : ownRunning && ownRunning.reason !== null
+      ? ownTaskWord(ownRunning, agent)
+      : null;
   const progressStep: Step | null = lastProgress
     ? {
         words: lastProgress.body.plainText,
         position: lastProgress.sequence,
-        live: Boolean(running),
-        condition: null,
+        live: Boolean(running) && !waits,
+        condition: waits,
         agent: running?.agent,
       }
     : null;
@@ -290,8 +299,8 @@ function workingMessage(
     ? {
         words: runningLine.detail,
         position: runningLine.detail_seq,
-        live: true,
-        condition: null,
+        live: !waits,
+        condition: waits,
         agent: runningLine.agent,
       }
     : running
@@ -300,8 +309,8 @@ function workingMessage(
         ? {
             words: ownStart.text,
             position: ownStart.seq,
-            live: true,
-            condition: null,
+            live: !waits,
+            condition: waits,
             agent: null,
           }
         : stopped

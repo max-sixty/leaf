@@ -46,12 +46,16 @@ def steps(run: Path) -> list[tuple[float, int, str, str, str]]:
                     words := part.get(part["type"], "").strip()
                 ):
                     what = "T" if part["type"] == "thinking" else "S"
-                    found.append((at(record["timestamp"]) - start, held, what, words, ""))
+                    found.append(
+                        (at(record["timestamp"]) - start, held, what, words, "")
+                    )
     for call in calls(run):
         words = call["input"].get("command") or str(call["input"])
         what = "R" + "s" * call["sub"] + "!" * call["error"]
         took = f"({(call['ended'] or call['at']) - call['at']:.0f}s) "
-        found.append((call["at"] - start, call["context"], what, took + words, call["said"]))
+        found.append(
+            (call["at"] - start, call["context"], what, took + words, call["said"])
+        )
     return sorted(found)
 
 

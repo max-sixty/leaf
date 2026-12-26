@@ -478,7 +478,6 @@ export function createMarginCard({
   inventory,
   inventoryAtom,
   controlFor,
-  placedAt = placedThread,
   openPageThread,
   openInPanel,
   onClose,
@@ -486,7 +485,6 @@ export function createMarginCard({
   drawn,
   opening,
 }
-
 
 
 
@@ -707,7 +705,7 @@ export function createMarginCard({
       control,
       target: targetFor(entry),
       point: entryPoint(entry),
-      placement: placedAt(readAtom, thread.id),
+      placement: placedThread(readAtom, thread.id),
     };
   }
 

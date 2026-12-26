@@ -215,7 +215,6 @@ import { sameFields } from "../../base/snapshot.js";
 
 
 
-
 const CLOSED          = Object.freeze({ key: null, owner: null });
 const sameOptions = (a         , b         ) => a.key === b.key && a.owner === b.owner;
 
@@ -230,9 +229,6 @@ export function createMarginProjection({
   opening,
   supplyFocus,
 }
-
-
-
 
 
 
@@ -798,14 +794,15 @@ export function createMarginProjection({
   // before they stand, since it can own their entry's disclosure and its close retires
   // that fold, which would put them away again; whether the margin shows them at their
   // target now; and the user they covered put back on the control they left, as the row
-  // draws it again (`restoreEntryFocus`).
+  // draws it again (`landing`).
   const closeCard = () => {
     if (card.isOpen()) closePreview();
   };
   const reactionsShown = () => openOwner() === MARGIN_REACTIONS;
   function returnToCovered(target         , control         ) {
     const entry = pageInventory().find((candidate) => targetFor(candidate) === target);
-    if (entry) restoreEntryFocus(entry, savedEntry(control), retainUserIntent());
+    const id = entry && drawnId(entry, contributionEntryRecord(control));
+    if (entry && id) postLanding(entry.key, "control", { control: id });
   }
 
   function visibleMarginEntries() {
@@ -862,28 +859,22 @@ export function createMarginProjection({
   // (`followCard`), by row and id or by a widget's mark's outlet, so the next move can
   // tell whether the user stood on it and whether a draw replaced it.
 
-
-
   let lastOpener                   = null;
   const openerNow = (get          )                   => {
     const shown = card.selection(get);
     if (!shown) return null;
+    const { key } = shown.entry;
     const outlet = entryMarkOutlet(shown.entry);
-    return outlet
-      ? { entry: shown.entry.key, outlet }
-      : {
-          entry: shown.entry.key,
-          id: get(rowReading(shown.entry.key))?.opener ?? null,
-        };
+    return {
+      entry: key,
+      outlet,
+      id: outlet ? null : (get(rowReading(key))?.opener ?? null),
+    };
   };
   const openerNode = (ref                  ) =>
-    !ref
-      ? null
-      : ref.outlet !== undefined
-        ? markControl(null, ref.outlet)
-        : ref.id !== null
-          ? (controls.get(`${ref.entry}|${ref.id}`) ?? null)
-          : null;
+    (ref?.outlet
+      ? markControl(null, ref.outlet)
+      : controls.get(`${ref?.entry}|${ref?.id}`)) ?? null;
   const syncOpener = () => {
     lastOpener = openerNow(readAtom);
   };
@@ -1638,38 +1629,12 @@ export function createMarginProjection({
     if (under(node, preview())) return targetFor(card.selection(get)?.entry);
     return null;
   });
-  // The entry a margin control stands for, by its contribution's key and owner, which a
-  // redrawn row finds it again by (`restoreEntryFocus`).
-  const savedEntry = (control         )             => ({
-    key: contributionEntryRecord(control).key,
-    owner: contributionEntryRecord(control).owner ?? null,
-  });
-  // Puts the user back on the entry `focus` names in `entry`'s row, by its contribution's
-  // key and owner, now where it stands, else as the row draws it again (`landing`),
-  // while the intent holds.
-  function restoreEntryFocus(entry       , focus            , intent            ) {
-    const control = clusterMarginEntries(rowNamed(entry.key)?.element).find(
-      (candidate) =>
-        contributionEntryRecord(candidate).key === focus.key &&
-        (contributionEntryRecord(candidate).owner ?? null) === focus.owner,
-    );
-    if (control && focused(readAtom) === control) return true;
-    if (control) {
-      // Roving tabindex is painted in the margin's next layout frame. The semantic
-      // destination is already known here, so lend it a stop if that frame has not run.
-      intent.handoff(() => focusDestination(control, "return"));
-      return true;
-    }
-    const id = savedControl(entry, focus);
-    if (id) postLanding(entry.key, "control", { intent, control: id });
-    return false;
-  }
   // The id the rail draws a control under (margin-rail.js), from the key and owner its
   // contribution owner records: a contribution's by both, the rail's own by their keys,
   // a reading on the marker where the marker shows it.
-  function savedControl(
+  function drawnId(
     entry       ,
-    { key, owner }                                                    ,
+    { key, owner }                                            ,
   ) {
     if (!key) return null;
     if (owner) return controlId({ owner, key });

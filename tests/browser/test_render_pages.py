@@ -155,6 +155,21 @@ def test_sort_film_readout_and_narration(browser, serve):
     expect(note.locator("code")).to_have_text("buf")
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_sort_film_hides_option_click_hint_on_touch(request, serve, engine):
+    """Coarse-pointer readers do not see the desktop Option/Alt-click hint."""
+    eng = request.getfixturevalue(engine)
+    url = serve(named_source("rust-sort"))
+    desktop = open_page(eng, url)
+    expect(desktop.locator("#sort-film .sort-moment-hint")).to_be_visible()
+    touch = open_page(
+        eng,
+        url,
+        context=eng.new_context(viewport={"width": 402, "height": 714}, has_touch=True),
+    )
+    expect(touch.locator("#sort-film .sort-moment-hint")).to_be_hidden()
+
+
 def test_sort_source_lights_the_line_each_step_runs_and_holds_under_the_reader(
     browser, serve
 ):

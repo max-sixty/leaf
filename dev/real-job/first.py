@@ -1,9 +1,9 @@
 """Play only the first review of a change, with several sides under the same load.
 
-    uv run --frozen python dev/real-job/first.py prepare JOB ROUND
+    uv run --frozen python dev/real-job/first.py prepare JOB ROUND [SIDES]
     uv run --frozen python dev/real-job/first.py play JOB ROUND plain today
 
-`prepare` makes each side's checkout, home and Leaf. `play` starts the named sides together,
+`prepare` makes the named sides' (or every side's) checkout, home and Leaf. `play` starts the named sides together,
 sends each the rig's review request (`run.py`, `REVIEW`) and nothing more, and stops each one
 when its agent has been idle for 45 seconds with no command or subagent running, or 25
 minutes after the request. No person and no browser takes part: the page is opened once, after
@@ -13,6 +13,7 @@ the end, to keep the words a person could read on it.
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import sys
@@ -33,6 +34,7 @@ LEAF = {
     "today": "b0cf5fb815e379dec9f25aed22c633b90a490733",
     "none": "0a72098e1075565818871c214dff829d3c6d051d",
     "checks": "6b10344bd85e631ddcd18ccbaf849313d113a034",
+    "apart": "026bad92e0b4b4053edf609cf0428bb0ce4752a2",
 }
 SIDES = ("plain", *LEAF)
 LIMIT, QUIET = 25 * 60, 45
@@ -46,15 +48,16 @@ def at_of(name: str, number: str) -> Path:
     return SCRATCH / "roots" / f"{name}-{number}.json"
 
 
-def prepare(name: str, number: str) -> None:
+def prepare(name: str, number: str, sides: list[str]) -> None:
     job = job_of(name)
     root = Path(tempfile.mkdtemp(prefix="work-")).resolve()
-    for commit in LEAF.values():
-        leaf_payload(commit)
+    for side in sides:
+        if side in LEAF:
+            leaf_payload(LEAF[side])
     project(name, job)
     # Which letter a side has says nothing to the session about what it is.
     roots = {
-        side: str(root / letter) for side, letter in zip(SIDES, "ABCD", strict=True)
+        side: str(root / letter) for side, letter in zip(sides, "ABCDE", strict=False)
     }
 
     def make(side: str) -> None:
@@ -62,7 +65,7 @@ def prepare(name: str, number: str) -> None:
         check_out(Path(roots[side]), name, job)
 
     with ThreadPoolExecutor(2) as two:
-        list(two.map(make, SIDES))
+        list(two.map(make, sides))
     at_of(name, number).parent.mkdir(parents=True, exist_ok=True)
     at_of(name, number).write_text(json.dumps(roots, indent=1))
 
@@ -99,6 +102,18 @@ def commands_left(root: Path) -> list[str]:
     return left
 
 
+def agents_left(root: Path) -> list[str]:
+    """The background subagents a session started and hasn't been told have ended."""
+    started, told = [], ""
+    for file in root.glob("home/.claude/projects/*/*.jsonl"):
+        for line in file.read_text(errors="replace").splitlines():
+            if "async_launched" in line:
+                started += re.findall(r'"agentId":\s*"([\w-]+)"', line)
+            if "<task-notification>" in line:
+                told += line
+    return sorted({each for each in started if each not in told})
+
+
 def one(kind: str, root: Path, out: Path, job: dict, asked: str) -> None:
     leaf = kind != "plain"
     side = Side(
@@ -126,7 +141,7 @@ def one(kind: str, root: Path, out: Path, job: dict, asked: str) -> None:
                 ),
                 default=time.time(),
             )
-            still = state != "idle" or commands_left(root)
+            still = state != "idle" or commands_left(root) or agents_left(root)
             quiet = None if still else quiet or time.monotonic()
             if (
                 quiet
@@ -153,8 +168,6 @@ def read_pages(root: Path, out: Path) -> None:
         for x in (root / "evidence/screens.jsonl").read_text().splitlines()
     ]
     chat = (root / "desk/chat.jsonl").read_text()
-    import re
-
     found = re.findall(
         r"http://(?:127\.0\.0\.1|localhost|\[::1\]|[\w.-]+):\d+/[^\s\"'\\)>\x1b`*]+",
         "\n".join([*(s["screen"].replace("\n", " ") for s in screens), chat]),
@@ -189,7 +202,7 @@ def main() -> int:
     for stop in STOP_SIGNALS:
         signal.signal(stop, terminated)
     if args.what == "prepare":
-        prepare(args.job, args.round)
+        prepare(args.job, args.round, args.sides or list(SIDES))
         return 0
     job, asked = job_of(args.job), request(args.job)
     # A build cache of each side's own would fill the disk, so no side has one.

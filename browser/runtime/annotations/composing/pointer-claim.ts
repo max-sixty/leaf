@@ -30,6 +30,7 @@ import { inChrome } from "../../base/ui-marks.js";
 import { PRESSES } from "../../dom/control-selectors.js";
 import { pageModeStands } from "../../dom/page-modes.js";
 import { claimReleaseClick, onPress, pressHolds, pressing } from "../../dom/press.js";
+import { hearInputs } from "../../dom/user-inputs.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
@@ -295,10 +296,7 @@ export const pointerClaimLayer = Layer.effect(
       document.addEventListener(type, pointer, { capture: true, signal });
     for (const type of MOUSE_EVENTS)
       document.addEventListener(type, mouse, { capture: true, signal });
-    document.addEventListener("keydown", () => (tapped = null), {
-      capture: true,
-      signal,
-    });
+    hearInputs(() => (tapped = null), signal, ["keydown"]);
     // The root says which mode stands, for its touch-action. A touch listener that may
     // cancel holds every scroll for the main thread, so it listens only while one does.
     const root = document.documentElement;

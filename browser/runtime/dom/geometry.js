@@ -768,10 +768,10 @@ function insetBand(scroller         , inset                                  ) {
 // Leaf's minimum clearance in `--lf-landing-top` (base.css), which a floating editor's
 // override hides from the browser alone; taking the larger of it and the root's
 // `scroll-padding-top` honours a page's own `scroll-padding-top` while still clearing
-// Leaf's head room and root headers. The root's foot ends above the chrome there
-// (`footCover`), which never reaches the browser: as the root's `scroll-padding-bottom`,
-// a band across the whole window would have the browser's own reveals scroll the page
-// under a box stuck beside the panel. Callers that measure from the scroller's own box
+// Leaf's head room and root headers. The root's foot takes the larger of the page's own
+// `scroll-padding-bottom` and the reach of the chrome there (`footCover`), which never
+// reaches the browser: as the root's padding, a band across the whole window would have
+// the browser's own reveals scroll the page under a box stuck beside the panel. Callers that measure from the scroller's own box
 // take the clearance here rather than reading the style themselves.
 export function landingInsets(scroller         ) {
   const style = getComputedStyle(scroller);
@@ -784,7 +784,10 @@ export function landingInsets(scroller         ) {
       (Number.isNaN(top) ? padding.top : Math.max(padding.top, top)) +
       (root ? unpaintedHeaders() : 0),
     bottom: root
-      ? (footCover(style, coverBoxes(null, { rest: true })) ?? padding.bottom)
+      ? Math.max(
+          padding.bottom,
+          footCover(style, coverBoxes(null, { rest: true })) ?? 0,
+        )
       : padding.bottom,
   };
 }

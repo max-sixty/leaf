@@ -1160,7 +1160,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
   );
 
   it.live(
-    "takeMoved preserves the prior session and fails when owner lookup fails",
+    "a start in place of another session preserves that one and fails when owner lookup fails",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1234,7 +1234,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const reconnect = yield* Reconnect;
 
           const err = yield* reconnect
-            .takeMoved(newHarness, "sess-old", yield* Clock.currentTimeMillis, dir)
+            .serveResumed(newHarness, { replaced: "sess-old", directory: dir })
             .pipe(Effect.flip);
           assert.instanceOf(err, RefusedError);
           assert.include(err.reason, "owner unavailable");

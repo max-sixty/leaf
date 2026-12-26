@@ -1246,7 +1246,7 @@ export const register: Register = (on, options) => {
 
   on("session.end", async ($, e, next) => {
     if (holding || (await $.env.get("LEAF_CLEARED")))
-      await $.env.set("LEAF_CLEARED", e.sessionId);
+      await $.env.set("LEAF_CLEARED", e.reason === "clear" ? e.sessionId : "");
     named = wanted = undefined;
     generation++;
     begun.clear();

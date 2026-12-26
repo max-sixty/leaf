@@ -308,7 +308,10 @@ export interface SessionsService {
       readonly endedAt?: DateTime.Utc | undefined;
     },
   ) => Effect.Effect<boolean, LockedRecordError>;
-  readonly endSession: (sessionId: string) => Effect.Effect<void, LockedRecordError>;
+  readonly endSession: (
+    sessionId: string,
+    movedPages?: ReadonlyArray<string>,
+  ) => Effect.Effect<void, LockedRecordError>;
   readonly endHarnessInstance: (
     sessionId: string,
     options?: {
@@ -319,6 +322,7 @@ export interface SessionsService {
   readonly takeUp: (
     over: SessionLifecycle,
     owner: SessionOwner,
+    movedPages?: ReadonlyArray<string>,
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly carryOn: (
     over: SessionLifecycle,
@@ -499,8 +503,10 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       ): Effect.Effect<boolean, PlatformError.PlatformError> =>
         withFsPath(
           Effect.gen(function* () {
-            for (const { claim } of yield* readClaims(home, sessionId)) {
-              if (yield* pageStands(claim.page)) return true;
+            const moved = (yield* readLifecycle(sessionId))?.movedPages ?? [];
+            const named = yield* readClaims(home, sessionId);
+            for (const page of [...moved, ...named.map(({ claim }) => claim.page)]) {
+              if (yield* pageStands(page)) return true;
             }
             return false;
           }),
@@ -779,13 +785,17 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         );
       });
 
-      const endSessionLocked = (sessionId: string) =>
+      const endSessionLocked = (
+        sessionId: string,
+        movedPages?: ReadonlyArray<string>,
+      ) =>
         Effect.gen(function* () {
           const record = yield* readLifecycle(sessionId);
           if (record !== null) {
             const endedAt = yield* DateTime.now;
             yield* writeLifecycleLocked({
               ...record,
+              ...(movedPages && { movedPages }),
               endedAt,
               turn: closedTurnFor(record.turn, endedAt),
             });
@@ -795,11 +805,14 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const endSession = Effect.fn("Sessions.endSession")(function* (
         sessionId: string,
+        movedPages?: ReadonlyArray<string>,
       ): Effect.fn.Return<void, LockedRecordError> {
         if (!sessionId || (yield* sessionEntries(sessionId)).length === 0) {
           return;
         }
-        yield* withSessionLock(sessionId, () => endSessionLocked(sessionId));
+        yield* withSessionLock(sessionId, () =>
+          endSessionLocked(sessionId, movedPages),
+        );
       });
 
       const endHarnessInstance = Effect.fn("Sessions.endHarnessInstance")(function* (
@@ -855,6 +868,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
       const takeUp = Effect.fn("Sessions.takeUp")(function* (
         over: SessionLifecycle,
         owner: SessionOwner,
+        movedPages: ReadonlyArray<string> = [],
       ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
         return yield* withSessionLock(over.id, () =>
           Effect.gen(function* () {
@@ -869,6 +883,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const now = yield* DateTime.now;
             return yield* writeLifecycleLocked({
               ...current,
+              movedPages,
               owner,
               endedAt: null,
               beganAt: now,

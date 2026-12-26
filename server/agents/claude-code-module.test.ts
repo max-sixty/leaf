@@ -1574,6 +1574,9 @@ describe("agents/claude-code-module", () => {
     expect(yield* take(cc.cleared)).toBe("s2");
     yield* clear("s3");
     expect(yield* take(cc.cleared)).toBe("s3");
+    // As `/branch` and `/resume` end one.
+    yield* cc.emit("session.end", { reason: "resume", sessionId: "s4" });
+    expect(yield* take(cc.cleared)).toBe("");
   });
 
   test("the band draws no line for a developer preview", function* () {

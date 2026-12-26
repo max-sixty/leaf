@@ -76,6 +76,8 @@ const SessionLifecycleSchema = Schema.Struct({
   owner: SessionOwnerSchema,
   turn: TurnStateSchema,
   transcriptPath: Schema.optionalKey(Schema.String),
+  /** The pages another session took as this one was cleared or moved, until it resumes. */
+  movedPages: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type SessionLifecycle = typeof SessionLifecycleSchema.Type;
 

@@ -59,6 +59,7 @@ import {
   writeJsonFile as writeJson,
 } from "./test-helpers";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
+import { Hooks } from "./hooks";
 import { Reconnect } from "./reconnect";
 import {
   LIFECYCLE_SUFFIX,
@@ -681,14 +682,87 @@ describe("agents/session-lifecycle contracts", () => {
         });
       }
 
-      yield* inClaude(st, "s1", function* () {
-        yield* hook("claude-code", "SessionStart", "s1", { source: "resume" });
-        assert.strictEqual(yield* holder, "s3");
-      });
-
       // A second terminal had resumed s3 when the first cleared it.
       assert.deepStrictEqual(yield* clear("s3", "s4", process.ppid), ["", "s3"]);
       assert.deepStrictEqual(yield* clear("no-page", "s5"), ["", "s3"]);
+
+      // `/resume` in s3's own terminal ends it, which Leaf may hear only later.
+      yield* inClaude(st, "s1", function* () {
+        yield* hook("claude-code", "SessionStart", "s1", { source: "resume" });
+        assert.strictEqual(yield* holder, "s1");
+      });
+    },
+  );
+
+  liveTest(
+    "a session resumed after a clear takes its pages back once whoever holds them has ended",
+    "leaf-slc-clear-back-",
+    function* ({ dir, st }) {
+      const page = yield* makePage(dir, "cleared");
+      const own = yield* makePage(dir, "later");
+      const holders = Effect.forEach([page, own], (p) =>
+        readClaim(p).pipe(Effect.map((held) => held?.claim.id)),
+      );
+      const dispatch = (sid: string, source: string) =>
+        Hooks.use((h) =>
+          h.dispatchHook(
+            "claude-code",
+            { hook_event_name: "SessionStart", session_id: sid, source },
+            { ifClaimed: source === "resume" },
+          ),
+        );
+      const elsewhere = { extra: { CLAUDE_PID: String(process.ppid) } };
+      const resumeFirst = inClaude(st, "s1", function* () {
+        yield* dispatch("s1", "resume");
+        const held = yield* holders;
+        yield* endInst("s1");
+        return held;
+      });
+      yield* inClaude(st, "s1", function* () {
+        yield* cmdClaim(page);
+      });
+      yield* inClaude(
+        st,
+        "s2",
+        function* () {
+          yield* dispatch("s2", "clear");
+          // The cleared session's own end can come after the start that follows it.
+          yield* endInst("s1");
+          yield* cmdClaim(own, { alongside: true });
+        },
+        { extra: { LEAF_CLEARED: "s1" } },
+      );
+
+      // The later session goes on in another terminal, then a third one has the page.
+      yield* inClaude(
+        st,
+        "s2",
+        function* () {
+          yield* endInst("s2");
+          yield* dispatch("s2", "resume");
+          assert.deepStrictEqual(yield* resumeFirst, ["s2", "s2"]);
+          yield* endInst("s2");
+        },
+        elsewhere,
+      );
+      const third = () =>
+        inClaude(
+          st,
+          "s3",
+          function* () {
+            yield* cmdClaim(page);
+            assert.deepStrictEqual(yield* resumeFirst, ["s3", "s2"]);
+            yield* endInst("s3");
+          },
+          elsewhere,
+        );
+      yield* third();
+
+      assert.deepStrictEqual(yield* resumeFirst, ["s1", "s2"]);
+
+      // Having had it back, it has no more say over the page than any other session.
+      yield* third();
+      assert.deepStrictEqual(yield* resumeFirst, ["s3", "s2"]);
     },
   );
 

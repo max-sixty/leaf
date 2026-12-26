@@ -309,16 +309,17 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (event === "SessionStart") {
             const source = payload.source ?? "";
             const context: Array<string> = [];
-            if (source === "resume" && !spec.adapter) {
-              yield* reconnect.serveResumed(hooked);
-            } else if ((source === "clear" || source === "fork") && !spec.adapter) {
-              const moved =
-                source === "clear"
-                  ? yield* readEnv("LEAF_CLEARED")
-                  : yield* harnesses.movedFrom(hooked);
-              const cwd = payload.cwd ?? null;
-              const untaken = yield* reconnect.takeMoved(hooked, moved, startedMs, cwd);
-              yield* reconnect.serveResumed(hooked, { startedMs });
+            if (["resume", "clear", "fork"].includes(source) && !spec.adapter) {
+              const untaken = yield* reconnect.serveResumed(hooked, {
+                directory: payload.cwd,
+                replaced:
+                  source === "clear"
+                    ? yield* readEnv("LEAF_CLEARED")
+                    : source === "fork"
+                      ? yield* harnesses.movedFrom(hooked)
+                      : null,
+                startedMs: source === "resume" ? undefined : startedMs,
+              });
               context.push(...untaken.map((f) => f.text));
             }
             if (source === "compact" || source === "clear") {
@@ -726,7 +727,10 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         );
         const sid = normalized.session_id ?? "";
         const held = sid.length > 0 ? yield* claims.list(sid) : [];
-        const unclaimed = Boolean(options?.ifClaimed) && held.length === 0;
+        const own =
+          normalized.source === "resume" ? yield* sessions.readLifecycle(sid) : null;
+        const unclaimed =
+          options?.ifClaimed === true && held.length === 0 && !own?.movedPages?.length;
 
         if (unclaimed && (options?.watch || options?.pages || options?.fork)) {
           return;

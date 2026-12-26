@@ -635,12 +635,27 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
               if (changed || liveJson !== lastLiveJson) {
                 lastLiveJson = liveJson;
+                // Nobody has counted the questions of a page whose server is up with no
+                // listing out, so the session's name keeps the count it shows.
+                const uncounted = yield* Effect.findFirst(
+                  [...heldSet].filter(
+                    (page) => !live.some(([listed]) => listed === page),
+                  ),
+                  (page) =>
+                    Effect.all([
+                      pageServices.runningServer(page),
+                      pageServices.restartingService(page),
+                    ]).pipe(
+                      Effect.map((up) => up.some((service) => service !== undefined)),
+                      Effect.orElseSucceed(() => false),
+                    ),
+                );
                 const listingObj = yield* formatPagesListing(
                   sid,
                   claude,
                   live,
                   [...completionItems, ...lineInstructions],
-                  true,
+                  Option.isNone(uncounted),
                   waiting,
                 );
                 const serialized = JSON.stringify(listingObj);

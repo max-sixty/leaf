@@ -98,39 +98,6 @@
       ]
     },
     "answering": {
-      "reply": [
-        {
-          "text": "Where your instructions say to answer in a reply alone, do that. For anything else, say in `commentary` what you will change, and read what your answer rests on. Once you have tried the case most likely to prove your answer wrong, change the page, with every other part of it that the change makes untrue, and answer in one command, `<save> && leaf thread reply <answer.ref> --done <<'EOF'`, your words on the lines below it, then `EOF`. The `&&` keeps an answer from going out when its edit fails. Answer every question they asked, then say what changed and where it shows, in two or three sentences, and end as your instructions say under “What differs on leaf.page”. If the change rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`."
-        },
-        {
-          "when": {
-            "required": ["discussed"]
-          },
-          "text": "The user's decisions in `discussed` are what their message is about, so they left Questions when the user wrote and return there once you answer, unless an open task names them in `gates`. Where your answer is a `--task` that one of them waits on, such as what the user asked to see before deciding or carrying out an answer they gave in words, add `--gates <id>` for it: the decision then stays out of Questions until the task ends. Leave out one the user can decide now."
-        },
-        {
-          "when": {
-            "required": ["meaning"],
-            "properties": {
-              "meaning": {
-                "required": ["scope"],
-                "properties": {
-                  "scope": {
-                    "const": "thread"
-                  }
-                }
-              }
-            }
-          },
-          "text": "The widget is in a thread message: continue the work the user's answer selects or unblocks, and answer in that thread."
-        },
-        {
-          "when": {
-            "required": ["on_hold"]
-          },
-          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
-        }
-      ],
       "status": [
         {
           "when": {

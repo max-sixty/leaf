@@ -11,9 +11,9 @@ type Clauses = Readonly<Record<string, ReadonlyArray<Clause>>>;
 
 /**
  * A package restates an input's clauses as one list, so the site's lists repeat Leaf's
- * and replace only what every answer is told, and what a press that hands work over is.
- * They leave out Leaf's two clauses on asking about a press and changing the form it came
- * from, since the site's agent answers every press in one way.
+ * and replace only what a press is told that saves a choice or hands work over. They
+ * leave out Leaf's two clauses on asking about a press and changing the form it came
+ * from, since the site's agent answers every press in one way. A comment gets Leaf's own.
  */
 test("the site changes only how a visitor is answered", async () => {
   const leaf = {
@@ -24,6 +24,7 @@ test("the site changes only how a visitor is answered", async () => {
   const { handling, answering, ...others } = hostedRegistry.$events;
   expect(others).toEqual({});
   expect(Object.keys(handling)).toEqual(["action"]);
+  expect(Object.keys(answering)).toEqual(["status"]);
 
   const replaced: Array<string> = [];
   for (const [shape, clauses] of Object.entries(answering as Clauses)) {
@@ -40,7 +41,7 @@ test("the site changes only how a visitor is answered", async () => {
   const handedOver = action.filter(({ text }, index) => text !== told[index]!.text);
   expect(handedOver.map(({ when }) => when?.required)).toEqual([["command"]]);
   replaced.push(...handedOver.map(({ text }) => text));
-  expect(replaced).toHaveLength(4);
+  expect(replaced).toHaveLength(3);
 
   const instructions = await Bun.file(
     new URL("../hosted-agent.md", import.meta.url),

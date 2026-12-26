@@ -344,11 +344,3 @@ OWN_MARGIN_FURNITURE = WIDE_AND_NARROW_PAGE.replace(
     "<main class=\"layout-column\">\n<div id='own-rail' style='position: absolute; left: 100%;"
     " margin-left: 22px; top: 0; width: 160px; height: 600px'>Mine.</div>",
 )
-
-
-def __getattr__(name: str):
-    """What the tests still running Leaf's Python server import from here
-    (`old_server_support`)."""
-    import old_server_support
-
-    return getattr(old_server_support, name)

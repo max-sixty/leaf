@@ -3263,7 +3263,7 @@ def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
     page_dir, tmp_path
 ):
     """`comment_answer` returns edited reply text and handles `no_reply` and emoji."""
-    from interact_support import append_command, stamp_version
+    from old_server_support import append_command, stamp_version
 
     from leaf.agents import thread as thread_model
     from leaf_dev import ROOT, arrangement_eval, eval_pages
@@ -3317,7 +3317,7 @@ def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
     page_dir, tmp_path, monkeypatch
 ):
     """A Leaf reply edited after phase 3 reaches the brief; HTML keeps phase 3's chat."""
-    from interact_support import append_command, stamp_version
+    from old_server_support import append_command, stamp_version
 
     from leaf.agents import thread as thread_model
     from leaf_dev import ROOT, arrangement_eval
@@ -3390,7 +3390,7 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
     """`delivery_eval` reads folded edited text and handles `no_reply` and emoji."""
     from contextlib import contextmanager
 
-    from interact_support import append_command, stamp_version
+    from old_server_support import append_command, stamp_version
 
     from leaf.agents import thread as thread_model
     from leaf_dev import ROOT, delivery_eval

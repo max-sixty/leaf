@@ -9,10 +9,8 @@ import difflib
 import json
 import os
 import secrets
-import shlex
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import tempfile
@@ -40,7 +38,6 @@ from leaf_support import (
     read_events,
     read_json,
     run_leaf,
-    session_file,
     stop_page,
 )
 from page_probes import Finding
@@ -234,28 +231,6 @@ def pytest_configure(config):
         )
 
 
-def js_facts(command: str, files) -> str:
-    """What `tests/js_facts.mjs` reads with `command` out of the parsed modules `files`:
-    JSON for every command but `keydown`, whose lines are returned as printed."""
-    return subprocess.run(
-        ["node", str(ROOT / "tests" / "js_facts.mjs"), command, *map(str, files)],
-        capture_output=True,
-        text=True,
-        check=True,
-        cwd=ROOT,
-    ).stdout
-
-
-def shipped_sheets() -> list[Path]:
-    """The core's stylesheets and the bundled packages', less what they vendor."""
-    return [
-        sheet
-        for root in (ASSETS, BUNDLED_PACKAGES)
-        for sheet in sorted(root.rglob("*.css"))
-        if "vendor" not in sheet.parts
-    ]
-
-
 def shipped_payload():
     """Tracked and unignored candidate files a completed change would ship."""
     listed = subprocess.run(
@@ -291,20 +266,6 @@ def install_payload(destination):
     return destination
 
 
-@contextmanager
-def playing_starter():
-    """Play a detached start's starter: yields where its answer is read, and the two
-    descriptors `--starter` takes (`detached.start_detached`), the lock being one nothing
-    else waits for."""
-    reader, writer = os.pipe()
-    with (
-        open(reader, "rb") as answer,
-        open(writer, "wb") as told,
-        tempfile.TemporaryFile() as lock,
-    ):
-        yield answer, (told.fileno(), lock.fileno())
-
-
 # PAGE's decision is settled, so the page asks the user nothing. A test that needs a
 # question replaces this tag with a group that asks.
 PAGE_GROUP = '<lf-options id="plan-choice" settled>'
@@ -334,16 +295,6 @@ PAGE = f"""<!doctype html>
 </body>
 </html>
 """
-# A test about a data widget's body, its visual parts, or the section one supplies
-# starts from FLOW_PAGE, which closes the Plan section with a diagram.
-FLOW_PAGE = PAGE.replace(
-    "</section>",
-    """  <lf-diagram id="flow"><pre>
-graph LR
-  A --> B
-  </pre></lf-diagram>
-</section>""",
-)
 
 
 def package_path(path: Path) -> str:
@@ -354,11 +305,7 @@ def package_path(path: Path) -> str:
 def page_packages() -> tuple[str, ...]:
     """The integration page's package selection, resolved where it is initialized:
     Leaf's `reading` look, as an author's page lists it, and the vocabularies the
-    page uses.
-
-    FLOW_PAGE holds an lf-diagram, and the interact suite borrows lf-diagram and
-    lf-diff declarations from the vendored registry.
-    """
+    page uses."""
     return ("reading", package_path(COMMAND_HUB_PACKAGE), "diagram", "diff")
 
 
@@ -385,65 +332,10 @@ def found(findings, code: str, at: str | None = None, **values) -> list[Finding]
     ]
 
 
-def session_state(session: str) -> dict:
-    """What the server's hooks keep of `session` (`SessionState` in
-    server/agents/schemas.ts)."""
-    path = session_file(session, "state@1.json")
-    return json.loads(path.read_text()) if path.is_file() else {}
-
-
 def served_thread(browser: dict) -> dict:
     """The threads as the one view `browser` serves reads them."""
     [view] = browser["views"].values()
     return view["thread"]
-
-
-def release_held(host):
-    """Let an `under_codex` harness held with `finished` exit, by giving its
-    shell the line it waits for. The pipe stays open for `communicate`."""
-    os.write(host.stdin.fileno(), b"\n")
-
-
-SUGGESTION = """<lf-suggestion id="sug-refill">
-  <lf-old><p id="refill-rule">Refill every feeder each morning.</p></lf-old>
-  <lf-new><p id="refill-camera">Refill when the camera shows it half-empty.</p></lf-new>
-</lf-suggestion>
-"""
-
-
-def before_choice(page, markup):
-    """Insert a fixture before the base page's titled choice."""
-    start = '<lf-group id="plan-choice-decision" label="Which plan should lead?">'
-    return page.replace(start, markup + start)
-
-
-def _tasks(status, extra=""):
-    """A one-task tree whose task carries the given status and extra attributes."""
-    return (
-        '<lf-test-tasks id="tree">'
-        f'<lf-test-task id="t-parser" status="{status}"{extra}><strong>Parser</strong></lf-test-task>'
-        "</lf-test-tasks>"
-    )
-
-
-def _tasks_version(page_dir, status, extra=""):
-    (page_dir / "index.html").write_text(
-        PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + _tasks(status, extra))
-    )
-
-
-def _board(todo, done):
-    """A two-column board, each column given its cards as (id, attrs, title)."""
-
-    def card(c):
-        return f'<lf-card id="{c[0]}" label="{c[2]}"{c[1]}><strong>{c[2]}</strong></lf-card>'
-
-    return (
-        '<lf-board id="b1">'
-        f'<lf-column id="c-todo" label="Todo">{"".join(map(card, todo))}</lf-column>'
-        f'<lf-column id="c-done" label="Done">{"".join(map(card, done))}</lf-column>'
-        "</lf-board>"
-    )
 
 
 # A holder/slot family core has never heard of. <lf-trial> is decided by `adopt`,
@@ -456,10 +348,6 @@ def _board(todo, done):
 TRIAL_CACHE = """<lf-trial id="trial-cache">
   <lf-current id="cache-now"><p id="cache-daily">The cache is rebuilt nightly.</p></lf-current>
   <lf-proposed><p id="cache-hourly">Rebuild the cache each hour.</p></lf-proposed>
-</lf-trial>"""
-TRIAL_LOG = """<lf-trial id="trial-log">
-  <lf-current><p id="log-daily">Logs roll over at midnight.</p></lf-current>
-  <lf-proposed><p id="log-hourly">Roll logs over each hour.</p></lf-proposed>
 </lf-trial>"""
 PILOT_PURGE = """<lf-pilot id="pilot-purge">
   <lf-proposed><p id="purge-weekly">Purge the dead-letter queue weekly.</p></lf-proposed>
@@ -476,10 +364,6 @@ def deciding_verb(outcomes):
         },
         "unit": "widget",
     }
-
-
-def trial_version(*markup):
-    return PAGE.replace(PAGE_GROUP, "\n".join([*markup, PAGE_GROUP]))
 
 
 def trial_family(root: Path) -> None:
@@ -554,12 +438,6 @@ def socket_dir():
     shutil.rmtree(directory, ignore_errors=True)
 
 
-def available_loopback_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
-
-
 @pytest.fixture(autouse=True)
 def _no_page_outlives_its_test(tmp_path, isolated_session):
     """Nothing the suite put up is still up when the test that put it there ends.
@@ -600,20 +478,6 @@ def end_bridge(lock: Path) -> None:
         lambda: lock_is_held(lock),
         lambda held: not held,
         failure="a bridge outlived its test",
-    )
-
-
-def declare(page_dir, *, ts=None, **voice):
-    """Seed a `handover` as the log holds it, dated `ts` (now by default) and
-    spoken in `voice` (`agent`, `session`). Raw, so a test can date it in the past."""
-    return append_carried_log_record(
-        page_dir,
-        {
-            "kind": "handover",
-            "author": "agent",
-            **({"ts": ts} if ts else {}),
-            **voice,
-        },
     )
 
 
@@ -692,59 +556,6 @@ print("queued")
     }
 
 
-@pytest.fixture
-def under_codex(spawn, codex_program):
-    """A command run the way Codex runs one: a session process that stays for the
-    thread, and between it and the command a shell of the moment — which is what
-    a pipeline leaves there, and what Leaf must not mistake for the session.
-
-    `; exit` is what puts that shell there: a lone command is exec'd in place by
-    the shell wrapping it, which is why some command shapes would record the right
-    pid by accident. It also keeps the command's own status, where a `| cat`
-    would report the pipeline's last exit.
-    PYTHONHOME because a copied interpreter has no prefix beside it to find its
-    own standard library in. It is the copy's alone: the runner drops it before
-    the shell, so the command gets the environment the test gave it, and a
-    Python below it on another base, such as a prepared installation's, still
-    finds its own."""
-    runner = (
-        "import os, subprocess, sys; "
-        "os.environ.pop('PYTHONHOME'); "
-        "sys.exit(subprocess.run(['/bin/sh', '-c', sys.argv[-1]]).returncode)"
-    )
-
-    def start(
-        command, env, *, app_server=False, finished=None, **kwargs
-    ) -> subprocess.Popen:
-        # `app-server` is the whole difference between the app's shared harness and
-        # one session's own process — same program, same ancestry, one word in
-        # the argv — so it is the one factor this varies. The runner reads the
-        # last word either way, which is what keeps that the only difference.
-        hosting = ["app-server"] if app_server else []
-        shell_command = f"{command}; exit"
-        if finished is not None:
-            # Create `finished` once the command has, and keep the fake harness
-            # alive until a line or the end of its stdin. A test can then hand
-            # its lifetime to the worker before release (`release_held`); unlike
-            # a real task, this harness would otherwise die with its command. The
-            # worker holds the pipe's other end, so the harness also ends when the
-            # worker does, however it ends.
-            shell_command = (
-                f"{command}; result=$?; "
-                f"touch {shlex.quote(str(finished))}; "
-                "read -r released; "
-                "exit $result"
-            )
-            kwargs["stdin"] = subprocess.PIPE
-        return spawn(
-            [str(codex_program), "-c", runner, *hosting, shell_command],
-            env={**env, "PYTHONHOME": sys.base_prefix},
-            **kwargs,
-        )
-
-    return start
-
-
 def server_processes(page_dir) -> list[psutil.Process]:
     """The processes `hosting` started to serve the page, whether or not they serve yet.
     None is a child of the process that started it (`detached.start_detached`)."""
@@ -753,25 +564,6 @@ def server_processes(page_dir) -> list[psutil.Process]:
         for process in psutil.process_iter(["cmdline"])
         if {"_serve", str(page_dir.resolve())} <= set(process.info["cmdline"] or ())
     ]
-
-
-def start_server_command(page_dir, *flags, session_id="starter"):
-    """Run `server start` from a harness session, and wait for the command to return."""
-    return subprocess.run(
-        [
-            *LEAF_COMMAND,
-            "server",
-            "start",
-            *flags,
-            str(page_dir),
-        ],
-        env=os.environ
-        | {"CLAUDE_CODE_SESSION_ID": session_id, "CLAUDE_PID": str(os.getpid())},
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-        check=False,
-    )
 
 
 @pytest.fixture
@@ -805,9 +597,6 @@ def persistent_server(spawn, sessionless):
 
 
 # ---------- comment: the anchor written without a browser ----------
-
-
-SUGGESTED = before_choice(PAGE, SUGGESTION)
 
 
 def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
@@ -1016,16 +805,6 @@ def printed(output: str) -> tuple[dict, dict, list[dict]]:
     assert payload["acknowledge"] is not None
     [batch] = payload["batches"]
     return payload, batch, batch["events"]
-
-
-def answer_refs(delivery: dict) -> list[str]:
-    """The `answer.ref` of each update a delivery owes an answer, in order."""
-    return [
-        event["answer"]["ref"]
-        for batch in delivery["batches"]
-        for event in batch["events"]
-        if "answer" in event
-    ]
 
 
 def __getattr__(name: str):

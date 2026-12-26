@@ -558,11 +558,3 @@ def open_capture_area(page, *, touch=False):
     expect(surface.locator(".lf-region-selection")).to_be_hidden()
     panel_settled(page, open=False)
     return surface
-
-
-def __getattr__(name: str):
-    """What the tests still running Leaf's Python server import from here
-    (`old_server_support`)."""
-    import old_server_support
-
-    return getattr(old_server_support, name)

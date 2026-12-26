@@ -635,11 +635,9 @@ def _retire(process: subprocess.Popen) -> None:
 
     The handle a test keeps often names a launcher rather than the process doing
     the work: `leaf-dev preview` re-executes into `uv run`, which holds the
-    watcher as a child, and `under_codex`'s fake host holds the shell that runs
-    the command. Ending the handle alone leaves those running past the test and
-    the run, serving pages or watching the checkout. Closing the stdin a test
-    piped ends what waits on it, as a held `under_codex` shell does, even where
-    the test already ended the leader itself.
+    watcher as a child. Ending the handle alone leaves those running past the test
+    and the run, serving pages or watching the checkout. Closing the stdin a test
+    piped ends what waits on it, even where the test already ended the leader itself.
     """
     # Imported here: `interact_support` imports this module, and is loaded as the
     # plugin `pytest_plugins` names so that its assertions are rewritten.

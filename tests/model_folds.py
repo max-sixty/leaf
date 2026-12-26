@@ -34,11 +34,3 @@ def leaf_page(
 </body>
 </html>
 """
-
-
-def __getattr__(name: str):
-    """What the tests still running Leaf's Python server import from here
-    (`old_server_support`)."""
-    import old_server_support
-
-    return getattr(old_server_support, name)

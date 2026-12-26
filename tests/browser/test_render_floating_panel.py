@@ -3521,7 +3521,7 @@ def test_floating_status_records_feedback_only_when_its_words_show(
     slot, the menu's head and the folded peek. A draft, focus, or folded panel cannot
     claim them visible.
     """
-    from browser.threads import claim_for_codex
+    from old_server_support import claim_for_codex
 
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Can we simplify the logging?")

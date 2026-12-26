@@ -57,7 +57,6 @@ import {
   servePreview,
   sourceRoots,
 } from "./_preview/service.ts";
-import type { PreviewChanges, Watched } from "./_preview/watch.ts";
 
 const LAUNCHER = path.join(REPO_ROOT, "dev", "leaf-dev");
 const LEAF_BIN = path.join(REPO_ROOT, "bin", "leaf");
@@ -414,13 +413,14 @@ describe("PreviewService and --user lifecycle", () => {
 });
 
 describe("servePreview scripted watch loop and slot leasing", () => {
-  it("publishes .page/ edits, refuses competing edits, filters feedback, and survives malformed data", async () => {
+  it("publishes .page/ and newly-added $captures edits, refuses competing edits, and survives malformed data", async () => {
     const tmp = makeTemp();
     const source = write(
       path.join(tmp, "live.html"),
       doc("<main><p>v1</p></main>", '<link rel="stylesheet" href="/page/app.css">'),
     );
     const css = write(path.join(tmp, "live.page", "app.css"), "body { color: red; }\n");
+    const extraCapture = write(path.join(tmp, "extra.txt"), "capture-v1\n");
     write(path.join(tmp, "layer.json"), "[]\n");
     const pageDir = path.join(tmp, "slot-live");
 
@@ -428,49 +428,49 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     let watchDiscoveryCalls = 0;
     let workerThrowsOnce = true;
 
-    const scriptedChanges = (_watched: Watched): Effect.Effect<PreviewChanges> =>
-      Effect.succeed({
-        matches: () => true,
-        close: Effect.void,
-        nextBatch: () =>
-          Effect.sync(() => {
-            step += 1;
-            if (step === 1) {
-              return new Set([path.join(pageDir, "observations.jsonl")]);
-            }
-            if (step === 2) {
-              write(css, "body { color: blue; }\n");
-              return new Set([css]);
-            }
-            if (step === 3) {
-              return new Set([source]);
-            }
-            if (step === 4) {
-              write(path.join(tmp, "live.data.json"), "{broken json");
-              return new Set([path.join(tmp, "live.data.json")]);
-            }
-            if (step === 5) {
-              rmSync(path.join(tmp, "live.data.json"), { force: true });
-              write(
-                path.join(pageDir, "index.html"),
-                doc("<main><p>competing</p></main>"),
-              );
-              write(
-                source,
-                doc(
-                  "<main><p>v2</p></main>",
-                  '<link rel="stylesheet" href="/page/app.css">',
-                ),
-              );
-              return new Set([source]);
-            }
-            return new Set<string>();
-          }),
-      });
+    const scriptedTick = (): Effect.Effect<void> =>
+      Effect.sync(() => {
+        step += 1;
+        if (step === 1) {
+          write(path.join(pageDir, "observations.jsonl"), "{}\n");
+        } else if (step === 2) {
+          write(css, "body { color: blue; }\n");
+        } else if (step === 3) {
+          write(
+            source,
+            doc(
+              "<main><p>v1b</p></main>",
+              '<link rel="stylesheet" href="/page/app.css">',
+            ),
+          );
+        } else if (step === 4) {
+          write(path.join(tmp, "live.data.json"), "{broken json");
+        } else if (step === 5) {
+          write(
+            path.join(tmp, "live.data.json"),
+            JSON.stringify({ $captures: { extra: { file: "extra.txt" } } }),
+          );
+        } else if (step === 6) {
+          write(extraCapture, "capture-v2-updated\n");
+        } else if (step === 7) {
+          rmSync(path.join(tmp, "live.data.json"), { force: true });
+          write(
+            path.join(pageDir, "index.html"),
+            doc("<main><p>competing</p></main>"),
+          );
+          write(
+            source,
+            doc(
+              "<main><p>v2</p></main>",
+              '<link rel="stylesheet" href="/page/app.css">',
+            ),
+          );
+        }
+      }).pipe(Effect.andThen(Effect.sleep(Duration.millis(5))));
 
     const fiber = Effect.runFork(
       servePreview(source, pageDir, LEAF_BIN, REPO_ROOT, false, {
-        openChanges: scriptedChanges,
+        nextTick: scriptedTick,
         onWatchPaths: () => {
           watchDiscoveryCalls += 1;
         },
@@ -484,19 +484,23 @@ describe("servePreview scripted watch loop and slot leasing", () => {
       }).pipe(Effect.provide(PreviewLiveLayer)),
     );
 
-    for (let i = 0; i < 400 && step < 6; i += 1) {
+    for (let i = 0; i < 400 && step < 8; i += 1) {
       await Effect.runPromise(Effect.sleep(Duration.millis(50)));
     }
     await Effect.runPromise(Fiber.interrupt(fiber));
 
-    expect(step).toBeGreaterThanOrEqual(6);
+    expect(step).toBeGreaterThanOrEqual(8);
     expect(readFileSync(path.join(pageDir, "page", "app.css"), "utf8")).toBe(
       "body { color: blue; }\n",
     );
+    const { registry } = await runLive(readPageCandidate(pageDir));
+    const data = await runLive(readData(pageDir, registry));
+    expect(data.sources["extra"]?.value).toBe("capture-v2-updated\n");
     expect(readFileSync(path.join(pageDir, "index.html"), "utf8")).toContain(
       "competing",
     );
-    expect(watchDiscoveryCalls).toBe(3);
+    // Initial + step 2 (.page/app.css) + step 5 (add $captures) + step 6 (edit extra.txt) + step 7 (competing refusal).
+    expect(watchDiscoveryCalls).toBe(5);
     const obs = readObservations(pageDir);
     expect(
       obs.some((o) => o["type"] === "run_context" && o["purpose"] === "author-preview"),

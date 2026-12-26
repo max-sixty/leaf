@@ -1,4 +1,4 @@
-/** Input discovery, asset layering, and `openWatchFeed`-backed watch tests for preview. */
+/** Input discovery, asset layering, and snapshot-diff watch tests for preview. */
 import {
   mkdirSync,
   mkdtempSync,
@@ -24,8 +24,8 @@ import {
   sourcePackages,
 } from "./fixtures.ts";
 import {
-  openPreviewChanges,
-  Watched,
+  diffSnapshots,
+  snapshotWatched,
   watchPaths,
   workerIdentity,
   workerInputs,
@@ -78,9 +78,7 @@ describe("preview input discovery and watching", () => {
     const watchedSidecar = await run(watchPaths(source, REPO_ROOT, []));
     expect(watchedSidecar.paths.has(safeRealPath(sidecar))).toBe(true);
     expect(watchedSidecar.paths.has(safeRealPath(media))).toBe(true);
-    expect(watchedSidecar.relevant(safeRealPath(path.join(media, "fresh.png")))).toBe(
-      true,
-    );
+    expect(watchedSidecar.trees.has(safeRealPath(media))).toBe(true);
   });
 
   it("ignores unrelated ancestor layer.json for external sources", async () => {
@@ -136,7 +134,7 @@ describe("preview input discovery and watching", () => {
     });
   });
 
-  it("subscribes to a root covering every watched input without watching REPO_ROOT or .tmp", async () => {
+  it("watches checkout inputs and assets lock without walking REPO_ROOT or .tmp", async () => {
     const source = await run(namedSource("heat-loss"));
     const pkgs: Array<string> = JSON.parse(
       await Bun.file(path.join(REPO_ROOT, "examples", "layer.json")).text(),
@@ -144,23 +142,16 @@ describe("preview input discovery and watching", () => {
     const roots = await run(layerRoots(pkgs));
     const watched = await run(watchPaths(source, REPO_ROOT, roots));
 
-    const uncovered = [...watched.paths].sort().filter(
-      (p) =>
-        !watched.roots.some((root) => {
-          if (p === root) return true;
-          const rel = path.relative(root, p);
-          return rel.length > 0 && !rel.startsWith("..") && !path.isAbsolute(rel);
-        }),
-    );
-    expect(uncovered).toEqual([]);
-    expect(watched.roots.filter((r) => r.split(path.sep).includes(".tmp"))).toEqual([]);
+    expect(
+      [...watched.trees].filter((t) => t.split(path.sep).includes(".tmp")),
+    ).toEqual([]);
     expect(watched.paths.has(safeRealPath(path.join(REPO_ROOT, ASSETS_LOCK)))).toBe(
       true,
     );
-    expect(watched.roots.includes(safeRealPath(REPO_ROOT))).toBe(false);
+    expect(watched.trees.has(safeRealPath(REPO_ROOT))).toBe(false);
   });
 
-  it("discovers new server code, schemas, widgets, and companions under existing roots", async () => {
+  it("discovers new server code, schemas, widgets, and companions in watched trees", async () => {
     const tmp = makeTemp();
     const source = path.join(tmp, "examples", "page.html");
     mkdirSync(path.dirname(source), { recursive: true });
@@ -176,17 +167,14 @@ describe("preview input discovery and watching", () => {
 
     const readWatched = () => run(watchPaths(source, runtime, [layerRoot]));
     const initial = await readWatched();
-    const subscription = [...initial.roots];
     expect(initial.paths.has(existingServer)).toBe(true);
     expect(initial.paths.has(source)).toBe(true);
 
     const history = path.join(tmp, "examples", "page.jsonl");
     writeFileSync(history, "{}");
-    expect(initial.relevant(history)).toBe(false);
     expect((await readWatched()).paths.has(history)).toBe(false);
     const data = path.join(tmp, "examples", "page.data.json");
     writeFileSync(data, "{}");
-    expect(initial.relevant(data)).toBe(true);
     expect((await readWatched()).paths.has(data)).toBe(true);
 
     const ignored = path.join(serverDir, "README.md");
@@ -194,8 +182,11 @@ describe("preview input discovery and watching", () => {
     expect((await readWatched()).paths.has(ignored)).toBe(false);
 
     const addedServer = path.join(serverDir, "added.ts");
-    expect(initial.relevant(addedServer)).toBe(true);
+    const snapBefore = snapshotWatched(initial);
     writeFileSync(addedServer, "export const y = 2;\n");
+    expect(diffSnapshots(snapBefore, snapshotWatched(initial)).has(addedServer)).toBe(
+      true,
+    );
     expect((await readWatched()).paths.has(addedServer)).toBe(true);
     const idBefore = workerIdentity(runtime);
     writeFileSync(addedServer, "export const y = 3;\n");
@@ -212,24 +203,23 @@ describe("preview input discovery and watching", () => {
     const versionsDir = path.join(tmp, "examples", "versions");
     mkdirSync(versionsDir);
     const version = path.join(versionsDir, "page.v1.html");
-    expect(initial.relevant(version)).toBe(false);
     writeFileSync(version, "version");
     expect((await readWatched()).paths.has(version)).toBe(false);
 
     const widget = path.join(widgets, "lf-new.js");
-    expect(initial.relevant(widget)).toBe(true);
     writeFileSync(widget, "export {};");
     expect((await readWatched()).paths.has(safeRealPath(widget))).toBe(true);
 
     const custom = path.join(tmp, "examples", "page.page", "widgets", "lf-custom.js");
-    expect(initial.relevant(custom)).toBe(true);
+    const snapBeforeCustom = snapshotWatched(initial);
     mkdirSync(path.dirname(custom), { recursive: true });
     writeFileSync(custom, "export {};");
+    expect(
+      diffSnapshots(snapBeforeCustom, snapshotWatched(initial)).has(custom),
+    ).toBe(true);
     expect((await readWatched()).paths.has(custom)).toBe(true);
     unlinkSync(custom);
     expect((await readWatched()).paths.has(custom)).toBe(false);
-
-    expect((await readWatched()).roots).toEqual(subscription);
   });
 
   it("follows linked packages under their resolved paths", async () => {
@@ -265,21 +255,12 @@ describe("preview input discovery and watching", () => {
     ] as const) {
       const watched = await run(watchPaths(source, REPO_ROOT, [root]));
       expect(watched.paths.has(safeRealPath(followed))).toBe(true);
-      expect(watched.roots.every((r) => r === safeRealPath(r))).toBe(true);
-      const bad = [...watched.paths].filter(
-        (p) =>
-          p !== safeRealPath(p) ||
-          !watched.roots.some((sub) => {
-            if (p === sub) return true;
-            const rel = path.relative(sub, p);
-            return rel.length > 0 && !rel.startsWith("..") && !path.isAbsolute(rel);
-          }),
-      );
-      expect(bad).toEqual([]);
+      expect([...watched.paths].every((p) => p === safeRealPath(p))).toBe(true);
+      expect([...watched.trees].every((t) => t === safeRealPath(t))).toBe(true);
     }
   });
 
-  it("follows a nearer media directory when it arrives without moving roots", async () => {
+  it("follows a nearer media directory when it arrives", async () => {
     const tmp = makeTemp();
     const checkout = path.join(tmp, "checkout");
     const source = path.join(checkout, "examples", "developer", "page.html");
@@ -296,37 +277,30 @@ describe("preview input discovery and watching", () => {
     const nearerDir = path.join(path.dirname(source), "media");
     const before = await run(watchPaths(source, checkout, []));
     expect(before.paths.has(inherited)).toBe(true);
-    expect(before.paths.has(nearerDir)).toBe(true);
-    expect(before.relevant(path.join(nearerDir, "nearer.png"))).toBe(true);
+    expect(before.trees.has(nearerDir)).toBe(true);
 
+    const snapBefore = snapshotWatched(before);
     mkdirSync(nearerDir);
     const nearer = path.join(nearerDir, "nearer.png");
     writeFileSync(nearer, "nearer");
+    expect(diffSnapshots(snapBefore, snapshotWatched(before)).has(nearer)).toBe(true);
     const after = await run(watchPaths(source, checkout, []));
     expect(after.paths.has(nearer)).toBe(true);
     expect(after.paths.has(inherited)).toBe(false);
-    expect(after.roots).toEqual(before.roots);
   });
 
-  it("reports changed paths through openWatchFeed", async () => {
+  it("reports edited, added, and removed files while skipping staged temp files", () => {
     const tmp = makeTemp();
     const edited = path.join(tmp, "source.html");
     writeFileSync(edited, "<p>authored</p>");
-    const saw = await run(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const changes = yield* openPreviewChanges(
-            new Watched([tmp], new Set([edited]), new Set([tmp])),
-          );
-          writeFileSync(edited, "<p>edited</p>");
-          for (let i = 0; i < 10; i += 1) {
-            const batch = yield* changes.nextBatch(500);
-            if (batch.has(edited)) return true;
-          }
-          return false;
-        }),
-      ),
-    );
-    expect(saw).toBe(true);
+    const watched = { paths: new Set([edited]), trees: new Set([tmp]) };
+    const snap1 = snapshotWatched(watched);
+    writeFileSync(path.join(tmp, ".source.tmp"), "staged");
+    expect(diffSnapshots(snap1, snapshotWatched(watched)).size).toBe(0);
+    writeFileSync(edited, "<p>edited</p>");
+    const snap2 = snapshotWatched(watched);
+    expect(diffSnapshots(snap1, snap2).has(edited)).toBe(true);
+    unlinkSync(edited);
+    expect(diffSnapshots(snap2, snapshotWatched(watched)).has(edited)).toBe(true);
   });
 });

@@ -223,7 +223,7 @@ export const runCommand = (
   args: ReadonlyArray<string>,
   options: {
     readonly cwd?: string;
-    readonly input?: string | Uint8Array;
+    readonly input?: string;
     readonly env?: Readonly<Record<string, string | undefined>>;
     readonly inheritStderr?: boolean;
   } = {},
@@ -236,11 +236,7 @@ export const runCommand = (
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const inputBytes =
-        options.input === undefined
-          ? undefined
-          : typeof options.input === "string"
-            ? textEncoder.encode(options.input)
-            : options.input;
+        options.input === undefined ? undefined : textEncoder.encode(options.input);
       const handle = yield* spawner.spawn(
         ChildProcess.make(cmd, args, {
           ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
@@ -283,7 +279,7 @@ export const runCmd = (
   args: ReadonlyArray<string>,
   options: {
     readonly cwd?: string;
-    readonly input?: string | Uint8Array;
+    readonly input?: string;
     readonly env?: Readonly<Record<string, string | undefined>>;
   } = {},
 ): Effect.Effect<string, PreviewError, ChildProcessSpawner.ChildProcessSpawner> =>

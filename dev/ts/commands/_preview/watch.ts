@@ -1,20 +1,15 @@
 /**
- * Input discovery and native filesystem subscriptions for `leaf-dev preview`.
+ * Input discovery and file-stamp snapshots for `leaf-dev preview`.
  *
  * Resolves every authored, package, server, and worker input a preview follows,
  * excludes compiled `.js` siblings of `.ts` sources so compiling never re-triggers
- * the watcher, and delegates native watching, settle, directory-replacement re-arming,
- * and silent-watch fallback to `server/serving/page-inputs.ts:openWatchFeed`.
+ * a refresh, and snapshots file stamps across those paths and trees for the 1 s loop.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { Clock, Duration, Effect, Equal, Exit, FileSystem, Path, Scope } from "effect";
+import { Effect, FileSystem, Path } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
-import {
-  openWatchFeed,
-  WATCH_FALLBACK_INTERVAL,
-} from "../../../../server/serving/page-inputs.ts";
 import { filesIdentity } from "../../../../server/serving/runtime.ts";
 import { readPackageFiles } from "../../../../server/source/layer.ts";
 import {
@@ -47,26 +42,11 @@ import {
   withSuffix,
 } from "./fixtures.ts";
 
-/** Idle wake-up interval at which a preview checks its server and owning session. */
-const WATCH_INTERVAL_MS = Duration.toMillis(WATCH_FALLBACK_INTERVAL);
-const WATCH_COALESCE_MS = 20;
 const SKIP_DIRS = new Set([".git", "node_modules", "__pycache__", ".venv"]);
 
 const isInside = (child: string, parent: string): boolean => {
   const rel = path.relative(parent, child);
   return rel.length > 0 && !rel.startsWith("..") && !path.isAbsolute(rel);
-};
-
-const parentsOf = (filePath: string): Array<string> => {
-  const parents: Array<string> = [];
-  let current = path.dirname(filePath);
-  while (true) {
-    parents.push(current);
-    const next = path.dirname(current);
-    if (next === current) break;
-    current = next;
-  }
-  return parents;
 };
 
 /**
@@ -170,34 +150,14 @@ const readPackageInputPaths = (
     Effect.orElseSucceed(() => [] as Array<string>),
   );
 
-export class Watched {
-  readonly roots: ReadonlyArray<string>;
+export interface Watched {
   readonly paths: ReadonlySet<string>;
   readonly trees: ReadonlySet<string>;
-
-  constructor(
-    roots: ReadonlyArray<string>,
-    paths: ReadonlySet<string>,
-    trees: ReadonlySet<string>,
-  ) {
-    this.roots = roots;
-    this.paths = paths;
-    this.trees = trees;
-  }
-
-  relevant(changedPath: string): boolean {
-    if (this.paths.has(changedPath)) return true;
-    if (this.trees.has(changedPath)) return true;
-    for (const parent of parentsOf(changedPath)) {
-      if (this.trees.has(parent)) return true;
-    }
-    return false;
-  }
 }
 
 /**
- * Compute all inputs one preview follows (`paths`), the directories where new files
- * may arrive (`trees`), and the deduplicated subscribed `roots`.
+ * Compute all inputs one preview follows (`paths`) and the directories where new
+ * files may arrive (`trees`).
  */
 export const watchPaths = (
   source: string,
@@ -285,56 +245,11 @@ export const watchPaths = (
       ...discovering,
     ]);
 
-    const holders = new Set<string>();
-    for (const t of trees) {
-      holders.add(discovering.has(t) ? path.dirname(t) : t);
-    }
-    for (const p of layer) holders.add(p);
-    for (const p of page) holders.add(p);
-
-    const existing = new Set<string>();
-    for (const holder of holders) {
-      let current = holder;
-      while (!existsSync(current)) {
-        const next = path.dirname(current);
-        if (next === current) break;
-        current = next;
-      }
-      existing.add(safeRealPath(current));
-    }
-
-    const subscribed: Array<string> = [];
-    for (const candidate of [...existing].sort()) {
-      if (!subscribed.some((root) => isDir(root) && isInside(candidate, root))) {
-        subscribed.push(candidate);
-      }
-    }
-
-    const allPaths = new Set<string>([...layer, ...page]);
-    const resolvedTrees = new Set<string>([...trees].map(safeRealPath));
-    return new Watched(subscribed, allPaths, resolvedTrees);
+    return {
+      paths: new Set<string>([...layer, ...page]),
+      trees: new Set<string>([...trees].map(safeRealPath)),
+    };
   });
-
-/** Recursive input directories and shallow parents for replaceable single files. */
-export const watchRoots = (watched: Watched): Map<string, boolean> => {
-  const dirs = new Set(watched.roots.filter(isDir));
-  const roots = new Map<string, boolean>();
-  for (const entry of watched.roots) {
-    if (!dirs.has(entry)) {
-      roots.set(path.dirname(entry), false);
-    }
-  }
-  for (const dir of dirs) {
-    roots.set(dir, true);
-  }
-  return roots;
-};
-
-export interface PreviewChanges {
-  readonly nextBatch: (timeoutMs?: number) => Effect.Effect<Set<string>>;
-  readonly matches: (roots: ReadonlyMap<string, boolean>) => boolean;
-  readonly close: Effect.Effect<void>;
-}
 
 const fileStamp = (target: string): string | null => {
   try {
@@ -346,7 +261,7 @@ const fileStamp = (target: string): string | null => {
   }
 };
 
-const snapshotWatched = (watched: Watched): Map<string, string> => {
+export const snapshotWatched = (watched: Watched): Map<string, string> => {
   const stamps = new Map<string, string>();
   const recordFile = (full: string): void => {
     if (STAGED_NAME_RE.test(path.basename(full)) || stamps.has(full)) return;
@@ -364,7 +279,7 @@ const snapshotWatched = (watched: Watched): Map<string, string> => {
   return stamps;
 };
 
-const diffSnapshots = (
+export const diffSnapshots = (
   previous: ReadonlyMap<string, string>,
   current: ReadonlyMap<string, string>,
 ): Set<string> => {
@@ -377,88 +292,3 @@ const diffSnapshots = (
   }
   return changed;
 };
-
-const feedSpecFor = (
-  watched: Watched,
-): { readonly extraDirs: ReadonlyArray<string> } => {
-  const extraDirs = new Set<string>();
-  const walkTreeDirs = (root: string): void => {
-    if (!isDir(root)) return;
-    extraDirs.add(root);
-    for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const full = path.join(entry.parentPath, entry.name);
-      const parts = path.relative(root, full).split(path.sep);
-      if (parts.some((part) => SKIP_DIRS.has(part))) continue;
-      extraDirs.add(full);
-    }
-  };
-  for (const tree of watched.trees) walkTreeDirs(tree);
-  for (const entry of watched.roots) {
-    const dir = isDir(entry) ? entry : path.dirname(entry);
-    if (isDir(dir)) extraDirs.add(dir);
-  }
-  for (const p of watched.paths) {
-    const dir = isDir(p) ? p : path.dirname(p);
-    if (isDir(dir)) extraDirs.add(dir);
-  }
-  return { extraDirs: [...extraDirs].sort() };
-};
-
-/**
- * Subscribe to `watched` via `openWatchFeed` and report changed paths by comparing
- * file stamps on each wake (and at `WATCH_FALLBACK_INTERVAL` if the OS watcher drops
- * an in-place file edit). Inherits `openWatchFeed`'s arm settle and directory-replacement
- * re-arming without polling rapidly while idle.
- */
-export const openPreviewChanges = (
-  watched: Watched,
-): Effect.Effect<
-  PreviewChanges,
-  never,
-  Scope.Scope | FileSystem.FileSystem | Path.Path
-> =>
-  Effect.gen(function* () {
-    const parentScope = yield* Scope.Scope;
-    const childScope = yield* Scope.fork(parentScope);
-    const roots = watchRoots(watched);
-    let spec = feedSpecFor(watched);
-    let snapshot = snapshotWatched(watched);
-    let lastSnapshotAt = yield* Clock.currentTimeMillis;
-    const feed = yield* openWatchFeed(spec).pipe(Scope.provide(childScope));
-
-    const scan = Effect.gen(function* () {
-      const nextSpec = feedSpecFor(watched);
-      if (!Equal.equals(nextSpec, spec)) {
-        spec = nextSpec;
-        yield* feed.sync(spec);
-      }
-      const next = snapshotWatched(watched);
-      lastSnapshotAt = yield* Clock.currentTimeMillis;
-      const diff = diffSnapshots(snapshot, next);
-      snapshot = next;
-      return diff;
-    });
-
-    const nextBatch = (
-      timeoutMs: number = WATCH_INTERVAL_MS,
-    ): Effect.Effect<Set<string>> =>
-      Effect.gen(function* () {
-        const woke = yield* feed.awaitChange(Duration.millis(timeoutMs));
-        if (woke) {
-          yield* Effect.sleep(Duration.millis(WATCH_COALESCE_MS));
-          yield* feed.reset;
-          return yield* scan;
-        }
-        if ((yield* Clock.currentTimeMillis) - lastSnapshotAt < WATCH_INTERVAL_MS) {
-          return new Set<string>();
-        }
-        return yield* scan;
-      });
-
-    return {
-      nextBatch,
-      matches: (candidate) => Equal.equals(roots, candidate),
-      close: Scope.close(childScope, Exit.void),
-    };
-  });

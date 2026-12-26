@@ -21,6 +21,7 @@ import { BunServices } from "@effect/platform-bun";
 import {
   Cause,
   DateTime,
+  Duration,
   Effect,
   Equal,
   Exit,
@@ -75,7 +76,7 @@ import { WakeNotifier } from "../../../../server/serving/services.ts";
 import { LAYER_FILE, layerRoots } from "../../../../server/source/layer.ts";
 import { PACKAGES_DIR } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
-import { REPO_ROOT } from "../../lib/repo.ts";
+import { mergeBase, REPO_ROOT } from "../../lib/repo.ts";
 import { type DevToolsOverlay, startDevTools } from "./devtools.ts";
 import {
   compileTypescript,
@@ -105,13 +106,14 @@ import {
   toPreviewFailure,
 } from "./fixtures.ts";
 import {
-  openPreviewChanges,
-  type PreviewChanges,
+  diffSnapshots,
+  snapshotWatched,
   type Watched,
   watchPaths,
-  watchRoots,
   workerIdentity,
 } from "./watch.ts";
+
+const WATCH_INTERVAL = Duration.seconds(1);
 
 const WATCHER_NOTE = "server   preview (no task claim; stops with this process)";
 const SCRUBBED_IDENTITY_ENV: Readonly<Record<string, undefined>> = Object.fromEntries(
@@ -638,13 +640,7 @@ export const discardPreview = (
 
 export interface ServePreviewOptions {
   readonly devtoolsPort?: number | undefined;
-  readonly openChanges?: (
-    watched: Watched,
-  ) => Effect.Effect<
-    PreviewChanges,
-    never,
-    Scope.Scope | FileSystem.FileSystem | Path.Path
-  >;
+  readonly nextTick?: () => Effect.Effect<void>;
   readonly readWorkerIdentity?: (runtime: string) => string;
   readonly onWatchPaths?: (watched: Watched) => void;
 }
@@ -661,7 +657,7 @@ export const servePreview = (
   Effect.scoped(
     Effect.gen(function* () {
       const readWorker = options.readWorkerIdentity ?? workerIdentity;
-      const openChanges = options.openChanges ?? openPreviewChanges;
+      const nextTick = options.nextTick ?? (() => Effect.sleep(WATCH_INTERVAL));
       const leafRunner: LeafRunner = (args, inputText) =>
         runLeaf(launcher, runtime, args, inputText);
       const fs = yield* FileSystem.FileSystem;
@@ -693,7 +689,6 @@ export const servePreview = (
       }
 
       let service: PreviewService | undefined;
-      let changes: PreviewChanges | undefined;
 
       yield* Effect.gen(function* () {
         yield* compileTypescript(runtime);
@@ -743,7 +738,7 @@ export const servePreview = (
         let roots = yield* sourceRoots(source, runtime);
         let watched = yield* watchPaths(source, runtime, roots);
         options.onWatchPaths?.(watched);
-        changes = yield* openChanges(watched);
+        let snapshot = snapshotWatched(watched);
 
         const header =
           prepared !== undefined
@@ -762,15 +757,15 @@ export const servePreview = (
         );
 
         while (true) {
-          const reported = yield* changes.nextBatch();
+          yield* nextTick();
           if (yield* service.ended()) return;
           if (service.user && !(yield* service.running())) {
             yield* service.serveAgain();
           }
+          const next = snapshotWatched(watched);
+          const reported = diffSnapshots(snapshot, next);
+          snapshot = next;
           if (reported.size === 0) continue;
-          if (![...reported].some((changedPath) => watched.relevant(changedPath))) {
-            continue;
-          }
           if (reported.isDisjointFrom(watched.paths)) {
             const current = yield* watchPaths(source, runtime, roots).pipe(
               Effect.tap((w) => Effect.sync(() => options.onWatchPaths?.(w))),
@@ -823,12 +818,16 @@ export const servePreview = (
               return Effect.succeed<Watched | undefined>(undefined);
             }),
           );
-          if (rebuilt === undefined) continue;
-          if (!changes.matches(watchRoots(rebuilt))) {
-            yield* changes.close;
-            changes = yield* openChanges(rebuilt);
+          if (rebuilt !== undefined) {
+            watched = rebuilt;
+            const after = snapshotWatched(watched);
+            for (const key of [...snapshot.keys()]) {
+              if (!after.has(key)) snapshot.delete(key);
+            }
+            for (const [key, stamp] of after) {
+              if (!snapshot.has(key)) snapshot.set(key, stamp);
+            }
           }
-          watched = rebuilt;
           if (service.user && !(yield* service.running())) {
             yield* service.serveAgain();
           }
@@ -839,7 +838,6 @@ export const servePreview = (
       }).pipe(
         Effect.ensuring(
           Effect.gen(function* () {
-            if (changes !== undefined) yield* changes.close;
             if (service !== undefined) yield* service.stop();
           }),
         ),
@@ -1004,13 +1002,10 @@ export const serveVersions = (
     }
     const baseRef =
       base ||
-      (yield* runCmd("git", [
-        "-C",
-        REPO_ROOT,
-        "merge-base",
-        "HEAD",
-        "origin/main",
-      ])).trim();
+      (yield* Effect.try({
+        try: () => mergeBase(),
+        catch: toPreviewError,
+      }));
     const baseCommit = yield* resolveCommit(baseRef);
     yield* compileTypescript(REPO_ROOT);
     const dir = yield* runDirectory(path.join(REPO_ROOT, ".tmp", "preview-base"));

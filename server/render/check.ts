@@ -12,7 +12,6 @@ import { pageOrigin } from "../serving/service-record";
 import { isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { makeFinding, type RenderFinding } from "./findings";
-import { runPageCode } from "./page-code";
 import { PlaywrightOpError, type Viewport } from "./probes";
 import {
   outOfReachOnAPhone,
@@ -20,7 +19,7 @@ import {
   saveOpening,
   saveScreens,
 } from "./screens";
-import { type RenderReading, renderRevision } from "./version";
+import { renderPage, type RenderReading, renderRevision } from "./version";
 
 export interface BrowserPageCheckRequest {
   readonly url: string;
@@ -53,45 +52,50 @@ export const runBrowserPageCheck = (
 ) =>
   Effect.gen(function* () {
     const { desktop } = request;
+    const errors: Array<RenderFinding> = [];
     if (!request.render) {
       const stateHome = yield* StateHome;
       let saved: SavedScreens | undefined;
       const onPhone: Array<RenderFinding> = [];
-      const code = yield* runPageCode(browser, request.url, {
-        scheme: request.scheme,
+      const codeOnly = (page: Playwright.Page) =>
+        Effect.gen(function* () {
+          if (!request.screens) return;
+          // A screenshot that can't be saved fails the check as `browser-error`.
+          saved = yield* saveOpening(page, request.pageDir).pipe(
+            Effect.catchTag("PlatformError", (err) =>
+              Effect.fail(
+                new PlaywrightOpError({
+                  message: errorMessage(err),
+                  isTimeout: false,
+                  cause: err,
+                }),
+              ),
+            ),
+          );
+          onPhone.push(...(yield* outOfReachOnAPhone(page)));
+        }).pipe(Effect.provideService(StateHome, stateHome));
+      const stopped = yield* renderPage(browser, request.url, {
         viewport: desktop,
+        scheme: request.scheme,
+        servedTimeoutMs: request.servedTimeoutMs,
         liveOrigins,
-        timeoutMs: request.servedTimeoutMs,
-        ...(request.screens
-          ? {
-              then: (page) =>
-                Effect.gen(function* () {
-                  // R3: propagate screenshot/FS errors to `runPageCode` so plain
-                  // `page check` reports `browser-error` rather than dropping them.
-                  saved = yield* saveOpening(page, request.pageDir).pipe(
-                    Effect.catchTag("PlatformError", (err) =>
-                      Effect.fail(
-                        new PlaywrightOpError({
-                          message: errorMessage(err),
-                          isTimeout: false,
-                          cause: err,
-                        }),
-                      ),
-                    ),
-                  );
-                  onPhone.push(...(yield* outOfReachOnAPhone(page)));
-                }).pipe(Effect.provideService(StateHome, stateHome)),
-            }
-          : {}),
-      });
+        pageCode: errors,
+        codeOnly,
+      }).pipe(
+        Effect.map(({ findings }) => findings),
+        Effect.catch((error) =>
+          Effect.succeed([
+            makeFinding("browser-error", { values: { error: error.message } }),
+          ]),
+        ),
+      );
       return {
-        pageCode: [...code, ...onPhone],
+        pageCode: [...errors, ...stopped, ...onPhone],
         render: null,
         screens: saved ?? null,
       } satisfies BrowserPageCheck;
     }
 
-    const errors: Array<RenderFinding> = [];
     const runRender = hooks?.renderRevision ?? renderRevision;
     let reading: RenderReading = yield* runRender(browser, request.url, {
       desktop,
@@ -103,7 +107,7 @@ export const runBrowserPageCheck = (
 
     if (errors.length > 0 && !reading.complete) {
       return {
-        pageCode: errors,
+        pageCode: [...errors, ...reading.findings],
         render: null,
         screens: null,
       } satisfies BrowserPageCheck;

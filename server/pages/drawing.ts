@@ -18,12 +18,12 @@ import {
 } from "../records/markup-checks";
 import { writeVisuals } from "../records/render-reading";
 import { liveOtherPageOrigins } from "../render/check";
-import { readDrawnVisuals } from "../render/drawn-anchor";
 import {
   type FormattedRenderFinding,
   formatRenderFinding,
   renderFindingToSource,
 } from "../render/format-finding";
+import { readDrawnVisuals } from "../render/version";
 import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { WakeNotifier } from "../serving/services";

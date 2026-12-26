@@ -98,6 +98,20 @@ export interface RenderPageOptions<T = void> {
     PlaywrightOpError | ProbeTimeoutError | PageNotReadyError,
     FileSystem.FileSystem | Path.Path
   >;
+  /**
+   * Stop once the page's own code has run and `pageCode` holds what it reported, after
+   * this last look at the ready page.
+   */
+  readonly codeOnly?:
+    | ((
+        page: Playwright.Page,
+        registry: Readonly<Record<string, unknown>>,
+      ) => Effect.Effect<
+        void,
+        PlaywrightOpError | ProbeTimeoutError | PageNotReadyError,
+        FileSystem.FileSystem | Path.Path
+      >)
+    | undefined;
   /** Optional test hooks to simulate stalled stages or slow probes without monkeypatching. */
   readonly hooks?:
     | {
@@ -174,8 +188,7 @@ export const renderPage = <T = void>(
       const neverReady = (error: PageNotReadyError) =>
         Effect.gen(function* () {
           if (code !== undefined && pageCode !== undefined) {
-            const collected = yield* code.collect(page, error);
-            pageCode.push(...collected);
+            yield* code.collect(page, error);
             return done([]);
           }
           return notReady(error.stage, error.message);
@@ -186,7 +199,7 @@ export const renderPage = <T = void>(
         if (problem !== undefined) errors.push(problem);
       });
       collectPageExceptions(page, errors);
-      code = pageCode !== undefined ? attachPageCode(page) : undefined;
+      code = pageCode !== undefined ? attachPageCode(page, pageCode) : undefined;
 
       yield* standInOtherPages(page, options?.liveOrigins ?? []);
       yield* installWindowErrors(page, (error) => {
@@ -244,7 +257,7 @@ export const renderPage = <T = void>(
         const visualProviderProblems = yield* evaluateProbe<
           ReadonlyArray<Readonly<Record<string, unknown>>>
         >(page, "invalidVisualProviders", declarations);
-        if (visualProviderProblems.length > 0) {
+        if (visualProviderProblems.length > 0 && options?.codeOnly === undefined) {
           return {
             _tag: "invalidVisuals" as const,
             findings: [
@@ -305,9 +318,12 @@ export const renderPage = <T = void>(
         if (unready === undefined) {
           yield* rendered(page);
         }
-        const collected = yield* code.collect(page, unready);
-        pageCode.push(...collected);
+        yield* code.collect(page, unready);
         if (unready !== undefined) return done([]);
+        if (options?.codeOnly !== undefined) {
+          yield* options.codeOnly(page, registry);
+          return done([], true);
+        }
         for (let i = errors.length - 1; i >= 0; i--) {
           if (saysAgain(errors[i]!, pageCode)) {
             errors.splice(i, 1);
@@ -359,6 +375,36 @@ export const renderPage = <T = void>(
       return done(found, true, outputs, thenResult);
     }),
   );
+
+/**
+ * What each visual on a served page draws, for `leaf page state <page> <visual-id>`
+ * when no render check reading holds it; `undefined` where the page can't be read.
+ */
+export const readDrawnVisuals = (
+  browser: Playwright.Browser,
+  url: string,
+  options: Pick<RenderPageOptions, "viewport" | "liveOrigins">,
+) => {
+  let visuals: Readonly<Record<string, DrawnVisual>> | undefined;
+  return renderPage(browser, url, {
+    ...options,
+    pageCode: [],
+    codeOnly: (page, registry) =>
+      Effect.map(
+        evaluateProbe<Readonly<Record<string, DrawnVisual>>>(
+          page,
+          "drawnVisuals",
+          elementDeclarations(registry),
+        ),
+        (drawn) => {
+          visuals = drawn;
+        },
+      ),
+  }).pipe(
+    Effect.map(() => visuals),
+    Effect.orElseSucceed(() => undefined),
+  );
+};
 
 export interface RenderRevisionOptions {
   readonly servedTimeoutMs?: number | undefined;

@@ -37,14 +37,12 @@
    time the layer changed, and a rule reading it through a descendant combinator made
    Firefox visit every element: 2 to 3 s of Firefox's main thread on a page of 1.5
    million. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
 import {                stateOf } from "../base/state-atom.js";
 import { annotationsHiddenAtom } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import { GO_TO_OPEN,               } from "../dom/keyboard/key-reading.js";
-import { sayRan } from "../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
+import { declarePageCommand } from "../dom/keyboard/outside-keys.js";
 
 const hidden = stateOf(annotationsHiddenAtom);
 
@@ -67,32 +65,17 @@ function toggleAnnotations() {
 
 // The layer's row of the page's, reached through Go-to as `g H` and by a finger from the
 // menu's Annotations.
-declareKeys(
-  Atom.make((get)                      => {
-    const shown = !get(hidden.atom);
-    return [
-      {
-        scope: "page",
-        stands: "page",
-        title: null,
-        rows: [
-          {
-            command: TOGGLE,
-            title: shown ? "hide annotations" : "show annotations",
-            keys: [],
-            through: { command: GO_TO_OPEN, binding: "Shift+h" },
-            does: "runs",
-            touch: {
-              words: shown ? "Hide annotations" : "Show annotations",
-              group: "annotate",
-            },
-          },
-        ],
-      },
-    ];
-  }).pipe(Atom.withEquality(Equal.equals)),
-  (row, _scope, binding) => {
-    sayRan(row, binding);
-    toggleAnnotations();
-  },
-);
+declarePageCommand((get) => {
+  const shown = !get(hidden.atom);
+  return {
+    command: TOGGLE,
+    title: shown ? "hide annotations" : "show annotations",
+    keys: [],
+    through: { command: GO_TO_OPEN, binding: "Shift+h" },
+    does: "runs",
+    touch: {
+      words: shown ? "Hide annotations" : "Show annotations",
+      group: "annotate",
+    },
+  };
+}, toggleAnnotations);

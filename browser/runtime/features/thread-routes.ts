@@ -84,7 +84,6 @@ import {
   Atom,
   AtomRegistry,
   Effect,
-  Equal,
   Exit,
   Fiber,
   Option,
@@ -102,9 +101,8 @@ import { presented } from "../dom/geometry.js";
 import type { PageModesService } from "../dom/page-modes.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
-import { GO_TO_OPEN, type KeyScope } from "../dom/keyboard/key-reading.js";
-import { sayRan } from "../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
+import { declarePageCommand } from "../dom/keyboard/outside-keys.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { partLanding, threadRunsPast } from "../records/thread/placement.js";
 import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
@@ -1099,35 +1097,24 @@ export function createThreadRoutes(
   // through its passage or a row of Threads, so it has no touch row: opening the Leaf
   // menu takes the user out of the thread, so a menu row could only reopen it.
   const declareReturnKeys = () =>
-    declareKeys(
-      Atom.make((get): readonly KeyScope[] => {
+    declarePageCommand(
+      (get) => {
         const name = opening.returnTo(get);
-        return [
-          {
-            scope: "page",
-            stands: "page",
-            title: null,
-            rows: [
-              {
-                command: "thread.return",
-                title: "Back to last thread",
-                keys: [],
-                through: { command: GO_TO_OPEN, binding: "b" },
-                does:
-                  name !== null && threadNamed(name, get(threadStateAtom)) !== null
-                    ? "runs"
-                    : "unavailable",
-                travels: true,
-              },
-            ],
-          },
-        ];
-      }).pipe(Atom.withEquality(Equal.equals)),
-      (row, _scope, binding) => {
-        if (row.does !== "runs") return;
+        return {
+          command: "thread.return",
+          title: "Back to last thread",
+          keys: [],
+          through: { command: GO_TO_OPEN, binding: "b" },
+          does:
+            name !== null && threadNamed(name, get(threadStateAtom)) !== null
+              ? "runs"
+              : "unavailable",
+          travels: true,
+        };
+      },
+      () => {
         const name = opening.returnNow();
         if (name === null) return;
-        sayRan(row, binding);
         modes.leaveAll();
         void openPageThread(name, { part: "thread" });
       },

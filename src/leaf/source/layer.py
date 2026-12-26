@@ -608,8 +608,7 @@ def _held(record: dict, page_dir: Path) -> tuple[tuple[Package, ...], dict]:
 
 def forget_layers() -> None:
     """Drop every package, layer and vocabulary this process holds (`selected_layer`),
-    and the Leaf it read itself to be (`running_leaf`), which a layer names as its
-    producer (`runtime_selection.forget_tree`). What a page's memory keeps of its
+    and the Leaf it read itself to be (`running_leaf`). What a page's memory keeps of its
     copies and their layer was kept beside the shared packages this drops (`_held`), so
     the page's next read reads and composes them again."""
     global _shared
@@ -657,34 +656,6 @@ def files_identity(files: Mapping[str, bytes]) -> str:
         digest.update(len(data).to_bytes(8, "big"))
         digest.update(data)
     return f"sha256:{digest.hexdigest()}"
-
-
-def payload_python_inputs(root: Path) -> list[Path]:
-    """Code, schemas and dependencies a running Python process has loaded."""
-    return [
-        *sorted(path for path in (root / "src").rglob("*.py") if path.is_file()),
-        *sorted(path for path in (root / "src").rglob("*.json") if path.is_file()),
-        root / "server/serving/state.schema.json",
-        root / "server/records/interaction-batch.schema.json",
-        root / "browser/registry.json",
-        root / "browser/runtime/kernel-registry.json",
-        root / "pyproject.toml",
-        root / "uv.lock",
-    ]
-
-
-def payload_server_inputs(root: Path) -> list[Path]:
-    """The serving code, the browser runtime it serves (`runtime_selection`), and the
-    dependency manifests an init must restart to adopt."""
-    served = [
-        read_package(root / "browser", (RUNTIME_ENTRY,), RUNTIME_DIRS),
-        read_package(root / "dist/kernel", (RUNTIME_ENTRY,), ("runtime",)),
-        read_package(root / "server/render", (), ("render-probes",)),
-    ]
-    return [
-        *payload_python_inputs(root),
-        *(package.root / path for package in served for path in package.files),
-    ]
 
 
 _COMMIT_NAME = re.compile(r"[0-9a-f]{7,40}")

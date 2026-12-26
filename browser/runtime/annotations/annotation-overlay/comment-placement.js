@@ -227,6 +227,7 @@ import {
   shownRect,
   shownRectHeld,
 } from "../../dom/geometry.js";
+import { fits } from "../../readings/landing-scroll.js";
 import { markRoom } from "../../readings/mark-room.js";
 import { clamp, union } from "../../lib/rect.js";
 import { glideGoal, glideTo } from "../../dom/arrivals.js";
@@ -708,7 +709,7 @@ export function makeRoom(
   const { clear, extent, room, element } = near;
   const gap = subjectGap(room, side);
   const projection = scrollAxes(scroller).y.y;
-  if (!projection || extent.height + gap + height > boundary.height) return false;
+  if (!projection || !fits(extent.height + gap + height, boundary.height)) return false;
   // The scroll the glide has still to make, and how far it carries the subject.
   const goal = glideGoal(scroller);
   const ahead = goal === null ? 0 : reachable(scroller, goal - scroller.scrollTop);

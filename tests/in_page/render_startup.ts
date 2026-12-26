@@ -1,11 +1,17 @@
 /* What tests/journeys/test_render_startup.py draws inside the page. */
 import { textNodesUnder } from "/runtime/check-api.js";
 import { drawnByTheClock } from "../../dev/leaf_dev/in_page/clock.js";
-import { failSoft } from "/runtime/lib/failure.js";
+import { failureBox, reportFailure } from "/runtime/lib/failure.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 let version = 0;
 let healthy: number | null = null;
+
+// Shows and reports a failure as an element that draws itself does.
+const failIn = (element: HTMLElement, error: unknown) => {
+  element.replaceChildren(failureBox(element.localName, error));
+  reportFailure(element, error);
+};
 
 // An element that draws as the page's clock ticks, where what it shows has moved.
 const clockPaint = (paint: (element: HTMLElement) => void) =>
@@ -26,7 +32,7 @@ export function drawClockPaints(): void {
   customElements.define(
     "lf-clock-paint",
     clockPaint((element) => {
-      if (version) failSoft(element, new Error("paint broke"));
+      if (version) failIn(element, new Error("paint broke"));
     }),
   );
   customElements.define(
@@ -40,7 +46,7 @@ export function drawClockPaints(): void {
         new PendingTaskEvent(
           work.then(
             () => undefined,
-            (error: unknown) => failSoft(element, error),
+            (error: unknown) => failIn(element, error),
           ),
         ),
       );

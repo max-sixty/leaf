@@ -8,83 +8,8 @@ import {
 } from "/runtime/dom/dom-children.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
 import { shadowStage } from "/runtime/shadow-stage.js";
-import { showFailure } from "/runtime/lib/failure.js";
 
-test("failure replacement replaces children and supports native recovery", () => {
-  const host = document.createElement("test-widget");
-  const initial = document.createElement("p");
-  initial.textContent = "Before failure";
-  setChildren(host, [initial]);
-  showFailure(host, new Error("first failure"));
-  assert.equal(
-    host.querySelector(".lf-error-head")?.textContent,
-    "<test-widget> failed",
-  );
-  assert.equal(host.querySelector(".lf-error-reason")?.textContent, "first failure");
-  const native = document.createElement("p");
-  native.textContent = "Recovered native reading";
-  setChildren(host, [native]);
-  assert.equal(host.textContent, "Recovered native reading");
-  showFailure(host, new Error("second failure"));
-  assert.equal(
-    host.querySelector(".lf-error-head")?.textContent,
-    "<test-widget> failed",
-  );
-  assert.equal(host.querySelector(".lf-error-reason")?.textContent, "second failure");
-});
-
-test("repeating an identical failure leaves its box in place across every placement path", () => {
-  // Default replacement path: keeps the same node until message, source, or children change.
-  const host = document.createElement("test-widget");
-  showFailure(host, new Error("same failure"));
-  const first = host.firstElementChild;
-  showFailure(host, new Error("same failure"));
-  assert.equal(host.firstElementChild, first);
-  showFailure(host, new Error("same failure"), "");
-  assert.equal(host.firstElementChild, first);
-
-  // Adding a sibling beside the box or changing source/message replaces children again.
-  host.append(document.createElement("span"));
-  showFailure(host, new Error("same failure"));
-  const replacedAfterSibling = host.firstElementChild;
-  assert.notEqual(replacedAfterSibling, first);
-  assert.equal(host.childNodes.length, 1);
-
-  showFailure(host, new Error("same failure"), "line 1");
-  const withSource = host.firstElementChild;
-  assert.notEqual(withSource, replacedAfterSibling);
-  showFailure(host, new Error("same failure"), "line 1");
-  assert.equal(host.firstElementChild, withSource);
-
-  showFailure(host, new Error("different failure"), "line 1");
-  assert.notEqual(host.firstElementChild, withSource);
-
-  // Recovering and failing again with the same message places a fresh box.
-  host.replaceChildren();
-  showFailure(host, new Error("different failure"), "line 1");
-  assert.equal(host.firstElementChild?.classList.contains("lf-error"), true);
-
-  // Shadow stage path: keeps the exact box and data-lf-failed until restaged.
-  const stagedHost = document.createElement("test-widget");
-  document.body.append(stagedHost);
-  const view = document.createElement("p");
-  shadowStage(stagedHost, [view]);
-  showFailure(stagedHost, new Error("stage failure"));
-  const stagedBox = stagedHost.shadowRoot.querySelector(".lf-error");
-  assert.ok(stagedBox);
-  assert.equal(stagedHost.hasAttribute("data-lf-failed"), true);
-  showFailure(stagedHost, new Error("stage failure"));
-  assert.equal(stagedHost.shadowRoot.querySelector(".lf-error"), stagedBox);
-  assert.equal(stagedHost.hasAttribute("data-lf-failed"), true);
-  shadowStage(stagedHost, [view]);
-  showFailure(stagedHost, new Error("stage failure"));
-  const secondStagedBox = stagedHost.shadowRoot.querySelector(".lf-error");
-  assert.ok(secondStagedBox);
-  assert.notEqual(secondStagedBox, stagedBox);
-  stagedHost.remove();
-});
-
-test("a staged widget shows each failure in its stage and its next stage replaces it", () => {
+test("staging again keeps the renderer's sheets and dresses the stage once", () => {
   const host = document.createElement("test-widget");
   document.body.append(host);
   const view = document.createElement("p");
@@ -95,16 +20,11 @@ test("a staged widget shows each failure in its stage and its next stage replace
   // An embedded renderer owns its sheet; restaging adds Leaf's apparatus without
   // losing the renderer's face or accumulating copies on later draws.
   host.shadowRoot.adoptedStyleSheets = [rendererSheet];
-  for (const message of ["first failure", "second failure"]) {
-    showFailure(host, new Error(message));
-    const errors = host.shadowRoot.querySelectorAll(".lf-error");
-    assert.deepEqual(
-      [...errors].map((box) => [
-        box.querySelector(".lf-error-head")?.textContent,
-        box.querySelector(".lf-error-reason")?.textContent,
-      ]),
-      [["<test-widget> failed", message]],
-    );
+  for (const words of ["first box", "second box"]) {
+    const box = document.createElement("p");
+    box.textContent = words;
+    shadowStage(host, [box]);
+    assert.equal(box.isConnected, true);
     assert.equal(view.isConnected, false);
     shadowStage(host, [view]);
     assert.equal(
@@ -116,7 +36,7 @@ test("a staged widget shows each failure in its stage and its next stage replace
     assert.equal(host.shadowRoot.adoptedStyleSheets[0], rendererSheet);
     assert.notEqual(host.shadowRoot.adoptedStyleSheets.at(-1), rendererSheet);
     assert.equal(host.shadowRoot.querySelectorAll("style[data-lf-gen]").length, 1);
-    assert.equal(host.shadowRoot.querySelector(".lf-error"), null);
+    assert.equal(host.shadowRoot.querySelectorAll("p").length, 1);
     assert.equal(view.isConnected, true);
   }
   host.remove();

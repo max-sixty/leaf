@@ -338,3 +338,40 @@ export const diffSnapshots = (
   }
   return changed;
 };
+
+const isWatched = (file: string, watched: Watched): boolean => {
+  if (watched.paths.has(file)) return true;
+  for (const tree of watched.trees) {
+    if (isInside(file, tree)) return true;
+  }
+  return false;
+};
+
+/**
+ * Carry `snapshot` across a rebuilt `Watched` set without swallowing creations
+ * or deletions that happened inside previously watched inputs during a refresh.
+ */
+export const reconcileSnapshot = (
+  snapshot: Map<string, string>,
+  previous: Watched,
+  rebuilt: Watched,
+): void => {
+  for (const key of [...snapshot.keys()]) {
+    if (!isWatched(key, rebuilt)) snapshot.delete(key);
+  }
+  const addedTrees = new Set<string>();
+  for (const tree of rebuilt.trees) {
+    if (!previous.trees.has(tree)) addedTrees.add(tree);
+  }
+  const addedPaths = new Set<string>();
+  for (const p of rebuilt.paths) {
+    if (!isWatched(p, previous)) addedPaths.add(p);
+  }
+  if (addedTrees.size === 0 && addedPaths.size === 0) return;
+  const added = snapshotWatched({ paths: addedPaths, trees: addedTrees });
+  for (const [key, stamp] of added) {
+    if (!snapshot.has(key) && !isWatched(key, previous)) {
+      snapshot.set(key, stamp);
+    }
+  }
+};

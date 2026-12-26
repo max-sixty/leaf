@@ -1,9 +1,12 @@
 import { BunServices } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, FileSystem, Layer, Path } from "effect";
-import { RevisionCache } from "../source/revisions";
+import { runScrubbed } from "../platform/launcher-test-helpers";
+import { readEvents } from "../records/events";
+import { RevisionCache, revisionEvents } from "../source/revisions";
 import { pluginRoot } from "../storage/files";
 import { ServingRuntime } from "./runtime";
+import { inDirectory } from "./serving-test-helpers";
 
 /** The identity of this tree with `edited` holding one more byte. */
 const identity = Effect.fnUntraced(function* (edited?: string) {
@@ -152,5 +155,101 @@ describe("ServingRuntime.identity", () => {
       expect(results).toHaveLength(8);
       for (const vocab of results) expect(vocab).toBe(results[0]);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+});
+
+/** A copy of this Leaf, run as an installed one is, and the page it makes and serves. */
+const installedLeaf = Effect.fn("test.installedLeaf")(function* (
+  dir: string,
+  env: { readonly XDG_STATE_HOME: string },
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const root = yield* pluginRoot();
+  const copy = `${dir}/leaf`;
+  const page = `${dir}/page`;
+  for (const part of ["bin", "browser", "packages", "server"]) {
+    yield* fs.copy(`${root}/${part}`, `${copy}/${part}`);
+  }
+  const run = (args: ReadonlyArray<string>, from = copy) =>
+    runScrubbed(`${from}/bin/leaf`, args, { cwd: dir, env });
+  const leaf = Effect.fnUntraced(function* (...args: ReadonlyArray<string>) {
+    const { exitCode, stderr, stdout } = yield* run(args);
+    expect(exitCode, stderr || stdout).toBe(0);
+    return JSON.parse(stdout);
+  });
+  /** Write a version of the page that selects `packages`. */
+  const version = Effect.fnUntraced(function* (...packages: ReadonlyArray<string>) {
+    const selected = packages.flatMap((each) => ["--package", each]);
+    yield* leaf("page", "init", ...selected, page);
+    const words = `Wears ${packages.length} packages`;
+    yield* fs.writeFileString(
+      `${page}/index.html`,
+      `<!doctype html><html lang="en"><head><title>P</title></head><body><main><p>${words}</p></main></body></html>`,
+    );
+    yield* leaf("page", "stamp", page, "--text", words);
+  });
+  // The checkout stops the server, since a test may have removed the copy.
+  const serve = Effect.acquireRelease(leaf("server", "start", page), () =>
+    run(["server", "stop", page], root).pipe(Effect.scoped, Effect.orDie),
+  ).pipe(Effect.map(({ url }) => new URL(url)));
+  return { copy, page, run, serve, version };
+});
+
+const read = (url: URL) => Effect.promise(() => fetch(url).then((got) => got.text()));
+
+describe("a server's packages", () => {
+  it.live.each(["replaced", "removed"] as const)(
+    "an earlier version wears the packages its server started with (%s)",
+    (update) =>
+      inDirectory(
+        () => BunServices.layer,
+        (dir, env) =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const { copy, page, serve, version } = yield* installedLeaf(dir, env);
+            yield* fs.makeDirectory(`${dir}/project/widgets`, { recursive: true });
+            yield* fs.writeFileString(
+              `${dir}/project/widgets/helper.js`,
+              'export { Html } from "/vendor/effect-ui.js";\n',
+            );
+            yield* version("motion", "./project");
+            yield* version("reading");
+            const url = yield* serve;
+
+            const sheet = `${copy}/packages/motion/defaults.css`;
+            yield* fs.writeFileString(sheet, ".from-the-update {}");
+            if (update === "removed") {
+              yield* fs.remove(`${copy}/browser`, { recursive: true });
+              yield* fs.remove(`${copy}/packages`, { recursive: true });
+            }
+
+            const first = revisionEvents(yield* readEvents(page)).get(1)!;
+            const at = (path: string) =>
+              new URL(`${path}${url.search}`, new URL("revisions/", url));
+            const document = yield* read(at(`${first.activation}.html`));
+            const sheets = [...document.matchAll(/href="([^"]*theme[^"]*css)"/g)];
+            const css = yield* Effect.forEach(sheets, ([, href]) => read(at(href!)));
+            expect(css.join("")).toContain("lf-motion");
+            expect(css.join("")).not.toContain(".from-the-update");
+          }),
+      ),
+  );
+
+  it.live("a server starts beside a misshapen package its page doesn't select", () =>
+    inDirectory(
+      () => BunServices.layer,
+      (dir, env) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const { copy, page, run, serve, version } = yield* installedLeaf(dir, env);
+          yield* version("reading");
+          // An editor's lock file is a link to nowhere.
+          yield* fs.symlink("nobody@host", `${copy}/packages/diff/widgets/.#helper.js`);
+          expect(yield* read(yield* serve)).toContain("Wears 1 packages");
+          const refused = yield* run(["page", "init", "--package", "diff", page]);
+          expect(refused.exitCode).toBe(1);
+          expect(refused.stdout).toContain("must be a file or real directory");
+        }),
+    ),
   );
 });

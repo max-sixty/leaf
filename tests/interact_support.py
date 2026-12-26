@@ -332,14 +332,6 @@ def model_layer(*packages: str) -> dict:
     return incoming_registry(layer_model.layer_inputs(packages, base=ROOT))
 
 
-def queue_board_registry(registry: dict) -> dict:
-    """A page-owned queue that asks the user to move its cards, a question over
-    a position verb whose units are the cards it holds."""
-    registry = deepcopy(registry)
-    registry["lf-board"]["awaits"] = {"value": "move"}
-    return registry
-
-
 class ModelPage:
     """A page stated rather than stored, for a rule its markup decides.
 

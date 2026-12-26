@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The 2018 review dip</title>
+<meta name="description" content="Why review scores fell in March and April 2018, and whether they recovered.">
+<style>
+:root{color-scheme:light dark;
+--lf-paper:light-dark(#fff,#191919);--lf-ink:light-dark(#1c1f23,#ececec);--lf-accent:light-dark(#1f69bf,#6cacf2);
+--soft:light-dark(#5c636b,#a5abb2);--hair:light-dark(#dfe3e7,#383c40);--band:light-dark(#eef1f4,#26292d);
+--hot:light-dark(#d9541a,#e76624);--cool:light-dark(#257de0,#338ced);--plain:light-dark(#727a83,#99a1a9);
+--lf-col:42rem}
+body{background:var(--lf-paper);color:var(--lf-ink);font:1rem/1.6 var(--lf-sans)}
+h1{font-size:clamp(1.7rem,4.5vw,2.3rem);line-height:1.18;letter-spacing:-.02em;margin:2.5rem 0 1rem;text-wrap:balance}
+h2{font-size:1.3rem;line-height:1.3;letter-spacing:-.01em;margin:3.25rem 0 .6rem;text-wrap:balance}
+p{margin:0 0 1rem}
+.lede{font-size:1.125rem}
+a{color:var(--lf-accent)}
+figure{margin:1.75rem 0}
+figcaption{font-weight:600;line-height:1.4;margin-bottom:.6rem}
+figcaption span{display:block;font-weight:400;font-size:.875rem;color:var(--soft)}
+figure lf-chart+figcaption{margin-top:1.5rem}
+blockquote{margin:1.25rem 0;padding:0}
+blockquote p{margin:0}
+blockquote footer{font-size:.875rem;color:var(--soft)}
+table{border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{padding:.4rem .7rem;text-align:right;border-bottom:1px solid var(--hair)}
+th:first-child{text-align:left;padding-left:0;white-space:nowrap}
+thead th{font-weight:600;color:var(--soft);vertical-align:bottom;line-height:1.3}
+details{margin:1rem 0}
+summary{cursor:pointer;font-weight:600}
+#notes{margin-bottom:4rem}
+#notes li{margin-bottom:.5rem}
+</style>
+</head>
+<body>
+<main class="layout-column">
+<h1>Late deliveries caused the dip, and it was over by May 2018</h1>
+<p class="lede" id="answer">In February and March 2018 parcels spent much longer with the carriers, and one order in six arrived after its promised date, up from one in 26 the autumn before. The average score fell from 4.20 to 3.73 in March, then returned to 4.19 in May. Apart from two bad weeks around 1 June, it held there or higher through August, when the reviews end.</p>
+<p id="caveat">One thing to watch: late deliveries rose again in August 2018. Parcels weren’t slower that time. <a href="#august">The promised dates had become much shorter</a>.</p>
+
+<section id="dip">
+<h2>Scores fell when late deliveries rose</h2>
+<p>The worst week began on 19 March, when the average was 3.50 and a quarter of the reviews were for late orders. Customers whose orders came on time scored nearly as usual throughout.</p>
+<p>Two shorter dips look the same: one in December, after the November sales peak, and one for about two weeks around 1 June, when carriers slowed again. That one cleared by mid-June.</p>
+<figure id="fig-scores">
+<figcaption>Average review score<span>By week the review was created. Shaded: 5 March to 22 April 2018. The scale starts at 3.4.</span></figcaption>
+<lf-chart id="scores" data-height="270"><script type="text/plain">
+(() => { const S=[{"w": "2017-07-31", "all": 4.2, "ontime": 4.3, "late": 1.5, "n": 980}, {"w": "2017-08-07", "all": 4.16, "ontime": 4.3, "late": 2.5, "n": 992}, {"w": "2017-08-14", "all": 4.24, "ontime": 4.39, "late": 3.7, "n": 930}, {"w": "2017-08-21", "all": 4.25, "ontime": 4.34, "late": 2.7, "n": 1039}, {"w": "2017-08-28", "all": 4.21, "ontime": 4.33, "late": 3.1, "n": 925}, {"w": "2017-09-04", "all": 4.21, "ontime": 4.35, "late": 2.2, "n": 763}, {"w": "2017-09-11", "all": 4.24, "ontime": 4.36, "late": 3.0, "n": 1120}, {"w": "2017-09-18", "all": 4.16, "ontime": 4.32, "late": 3.2, "n": 1043}, {"w": "2017-09-25", "all": 4.14, "ontime": 4.32, "late": 4.2, "n": 979}, {"w": "2017-10-02", "all": 4.24, "ontime": 4.39, "late": 6.1, "n": 965}, {"w": "2017-10-09", "all": 4.13, "ontime": 4.24, "late": 4.0, "n": 955}, {"w": "2017-10-16", "all": 4.24, "ontime": 4.33, "late": 2.5, "n": 1092}, {"w": "2017-10-23", "all": 4.17, "ontime": 4.32, "late": 2.7, "n": 1200}, {"w": "2017-10-30", "all": 4.05, "ontime": 4.21, "late": 4.1, "n": 906}, {"w": "2017-11-06", "all": 4.04, "ontime": 4.26, "late": 5.4, "n": 1024}, {"w": "2017-11-13", "all": 4.11, "ontime": 4.31, "late": 4.3, "n": 904}, {"w": "2017-11-20", "all": 4.19, "ontime": 4.27, "late": 2.7, "n": 1278}, {"w": "2017-11-27", "all": 4.1, "ontime": 4.26, "late": 3.9, "n": 1498}, {"w": "2017-12-04", "all": 4.15, "ontime": 4.3, "late": 3.9, "n": 1838}, {"w": "2017-12-11", "all": 3.95, "ontime": 4.25, "late": 11.3, "n": 2033}, {"w": "2017-12-18", "all": 3.72, "ontime": 4.2, "late": 18.6, "n": 2088}, {"w": "2017-12-25", "all": 3.89, "ontime": 4.26, "late": 12.8, "n": 1351}, {"w": "2018-01-01", "all": 3.79, "ontime": 4.14, "late": 14.3, "n": 1036}, {"w": "2018-01-08", "all": 4.02, "ontime": 4.26, "late": 8.1, "n": 1439}, {"w": "2018-01-15", "all": 4.19, "ontime": 4.31, "late": 3.7, "n": 1303}, {"w": "2018-01-22", "all": 4.14, "ontime": 4.23, "late": 2.7, "n": 1698}, {"w": "2018-01-29", "all": 4.05, "ontime": 4.2, "late": 3.0, "n": 1694}, {"w": "2018-02-05", "all": 4.04, "ontime": 4.3, "late": 6.7, "n": 1483}, {"w": "2018-02-12", "all": 4.02, "ontime": 4.2, "late": 6.2, "n": 1186}, {"w": "2018-02-19", "all": 3.97, "ontime": 4.24, "late": 8.2, "n": 1788}, {"w": "2018-02-26", "all": 4.04, "ontime": 4.18, "late": 3.9, "n": 1561}, {"w": "2018-03-05", "all": 3.9, "ontime": 4.22, "late": 10.9, "n": 1691}, {"w": "2018-03-12", "all": 3.68, "ontime": 4.2, "late": 17.9, "n": 1679}, {"w": "2018-03-19", "all": 3.5, "ontime": 4.12, "late": 25.5, "n": 1972}, {"w": "2018-03-26", "all": 3.74, "ontime": 4.22, "late": 21.4, "n": 1604}, {"w": "2018-04-02", "all": 3.75, "ontime": 4.21, "late": 17.7, "n": 1961}, {"w": "2018-04-09", "all": 3.89, "ontime": 4.28, "late": 14.5, "n": 1908}, {"w": "2018-04-16", "all": 3.94, "ontime": 4.24, "late": 11.5, "n": 1619}, {"w": "2018-04-23", "all": 4.11, "ontime": 4.31, "late": 6.8, "n": 1746}, {"w": "2018-04-30", "all": 4.16, "ontime": 4.27, "late": 3.9, "n": 1637}, {"w": "2018-05-07", "all": 4.25, "ontime": 4.34, "late": 2.7, "n": 1875}, {"w": "2018-05-14", "all": 4.21, "ontime": 4.32, "late": 3.3, "n": 2078}, {"w": "2018-05-21", "all": 4.21, "ontime": 4.36, "late": 4.8, "n": 1530}, {"w": "2018-05-28", "all": 3.85, "ontime": 4.31, "late": 19.6, "n": 705}, {"w": "2018-06-04", "all": 4.02, "ontime": 4.3, "late": 13.4, "n": 1887}, {"w": "2018-06-11", "all": 4.23, "ontime": 4.25, "late": 1.4, "n": 1391}, {"w": "2018-06-18", "all": 4.36, "ontime": 4.37, "late": 0.5, "n": 1632}, {"w": "2018-06-25", "all": 4.31, "ontime": 4.34, "late": 0.6, "n": 1541}, {"w": "2018-07-02", "all": 4.33, "ontime": 4.37, "late": 1.2, "n": 1446}, {"w": "2018-07-09", "all": 4.31, "ontime": 4.37, "late": 1.1, "n": 1491}, {"w": "2018-07-16", "all": 4.19, "ontime": 4.37, "late": 3.7, "n": 376}, {"w": "2018-07-23", "all": 4.25, "ontime": 4.35, "late": 2.2, "n": 1828}, {"w": "2018-07-30", "all": 4.26, "ontime": 4.37, "late": 3.0, "n": 1823}, {"w": "2018-08-06", "all": 4.17, "ontime": 4.39, "late": 8.4, "n": 1906}, {"w": "2018-08-13", "all": 4.17, "ontime": 4.35, "late": 7.7, "n": 2045}, {"w": "2018-08-20", "all": 4.2, "ontime": 4.39, "late": 6.5, "n": 2003}, {"w": "2018-08-27", "all": 4.3, "ontime": 4.39, "late": 3.5, "n": 1602}];
+return {ariaLabel:"Weekly average review score, August 2017 to August 2018. All orders drop to 3.50 in the week of 19 March 2018 and recover by May; on-time orders stay between about 4.1 and 4.4.",
+x:{type:"utc",label:null,ticks:width<640?"3 months":"month",tickFormat:"%b %y"},
+y:{domain:[3.4,4.6],ticks:5,grid:true,label:null},
+marks:[Plot.rect([{a:"2018-03-05",b:"2018-04-22"}],{x1:"a",x2:"b",y1:3.4,y2:4.6,fill:"var(--band)"}),
+Plot.lineY(S,{x:"w",y:"ontime",stroke:"var(--plain)",strokeWidth:2}),
+Plot.lineY(S,{x:"w",y:"all",stroke:"var(--hot)",strokeWidth:2,title:d=>`Week of ${d.w}\nAll orders: ${d.all.toFixed(2)}\nOn time: ${d.ontime.toFixed(2)}\nReviews: ${d.n}`}),
+Plot.text([{x:"2018-03-19",y:4.5}],{x:"x",y:"y",text:()=>"Arrived on time",fill:"var(--lf-ink)",fontSize:13}),
+Plot.text([{x:"2018-04-12",y:3.55}],{x:"x",y:"y",text:()=>"All orders",textAnchor:"start",fill:"var(--lf-ink)",fontSize:13})]}})()
+</script></lf-chart>
+<figcaption>Share of those reviews that were for a late order<span>Same weeks, in percent</span></figcaption>
+<lf-chart id="lateshare" data-height="190"><script type="text/plain">
+(() => { const S=[{"w": "2017-07-31", "all": 4.2, "ontime": 4.3, "late": 1.5, "n": 980}, {"w": "2017-08-07", "all": 4.16, "ontime": 4.3, "late": 2.5, "n": 992}, {"w": "2017-08-14", "all": 4.24, "ontime": 4.39, "late": 3.7, "n": 930}, {"w": "2017-08-21", "all": 4.25, "ontime": 4.34, "late": 2.7, "n": 1039}, {"w": "2017-08-28", "all": 4.21, "ontime": 4.33, "late": 3.1, "n": 925}, {"w": "2017-09-04", "all": 4.21, "ontime": 4.35, "late": 2.2, "n": 763}, {"w": "2017-09-11", "all": 4.24, "ontime": 4.36, "late": 3.0, "n": 1120}, {"w": "2017-09-18", "all": 4.16, "ontime": 4.32, "late": 3.2, "n": 1043}, {"w": "2017-09-25", "all": 4.14, "ontime": 4.32, "late": 4.2, "n": 979}, {"w": "2017-10-02", "all": 4.24, "ontime": 4.39, "late": 6.1, "n": 965}, {"w": "2017-10-09", "all": 4.13, "ontime": 4.24, "late": 4.0, "n": 955}, {"w": "2017-10-16", "all": 4.24, "ontime": 4.33, "late": 2.5, "n": 1092}, {"w": "2017-10-23", "all": 4.17, "ontime": 4.32, "late": 2.7, "n": 1200}, {"w": "2017-10-30", "all": 4.05, "ontime": 4.21, "late": 4.1, "n": 906}, {"w": "2017-11-06", "all": 4.04, "ontime": 4.26, "late": 5.4, "n": 1024}, {"w": "2017-11-13", "all": 4.11, "ontime": 4.31, "late": 4.3, "n": 904}, {"w": "2017-11-20", "all": 4.19, "ontime": 4.27, "late": 2.7, "n": 1278}, {"w": "2017-11-27", "all": 4.1, "ontime": 4.26, "late": 3.9, "n": 1498}, {"w": "2017-12-04", "all": 4.15, "ontime": 4.3, "late": 3.9, "n": 1838}, {"w": "2017-12-11", "all": 3.95, "ontime": 4.25, "late": 11.3, "n": 2033}, {"w": "2017-12-18", "all": 3.72, "ontime": 4.2, "late": 18.6, "n": 2088}, {"w": "2017-12-25", "all": 3.89, "ontime": 4.26, "late": 12.8, "n": 1351}, {"w": "2018-01-01", "all": 3.79, "ontime": 4.14, "late": 14.3, "n": 1036}, {"w": "2018-01-08", "all": 4.02, "ontime": 4.26, "late": 8.1, "n": 1439}, {"w": "2018-01-15", "all": 4.19, "ontime": 4.31, "late": 3.7, "n": 1303}, {"w": "2018-01-22", "all": 4.14, "ontime": 4.23, "late": 2.7, "n": 1698}, {"w": "2018-01-29", "all": 4.05, "ontime": 4.2, "late": 3.0, "n": 1694}, {"w": "2018-02-05", "all": 4.04, "ontime": 4.3, "late": 6.7, "n": 1483}, {"w": "2018-02-12", "all": 4.02, "ontime": 4.2, "late": 6.2, "n": 1186}, {"w": "2018-02-19", "all": 3.97, "ontime": 4.24, "late": 8.2, "n": 1788}, {"w": "2018-02-26", "all": 4.04, "ontime": 4.18, "late": 3.9, "n": 1561}, {"w": "2018-03-05", "all": 3.9, "ontime": 4.22, "late": 10.9, "n": 1691}, {"w": "2018-03-12", "all": 3.68, "ontime": 4.2, "late": 17.9, "n": 1679}, {"w": "2018-03-19", "all": 3.5, "ontime": 4.12, "late": 25.5, "n": 1972}, {"w": "2018-03-26", "all": 3.74, "ontime": 4.22, "late": 21.4, "n": 1604}, {"w": "2018-04-02", "all": 3.75, "ontime": 4.21, "late": 17.7, "n": 1961}, {"w": "2018-04-09", "all": 3.89, "ontime": 4.28, "late": 14.5, "n": 1908}, {"w": "2018-04-16", "all": 3.94, "ontime": 4.24, "late": 11.5, "n": 1619}, {"w": "2018-04-23", "all": 4.11, "ontime": 4.31, "late": 6.8, "n": 1746}, {"w": "2018-04-30", "all": 4.16, "ontime": 4.27, "late": 3.9, "n": 1637}, {"w": "2018-05-07", "all": 4.25, "ontime": 4.34, "late": 2.7, "n": 1875}, {"w": "2018-05-14", "all": 4.21, "ontime": 4.32, "late": 3.3, "n": 2078}, {"w": "2018-05-21", "all": 4.21, "ontime": 4.36, "late": 4.8, "n": 1530}, {"w": "2018-05-28", "all": 3.85, "ontime": 4.31, "late": 19.6, "n": 705}, {"w": "2018-06-04", "all": 4.02, "ontime": 4.3, "late": 13.4, "n": 1887}, {"w": "2018-06-11", "all": 4.23, "ontime": 4.25, "late": 1.4, "n": 1391}, {"w": "2018-06-18", "all": 4.36, "ontime": 4.37, "late": 0.5, "n": 1632}, {"w": "2018-06-25", "all": 4.31, "ontime": 4.34, "late": 0.6, "n": 1541}, {"w": "2018-07-02", "all": 4.33, "ontime": 4.37, "late": 1.2, "n": 1446}, {"w": "2018-07-09", "all": 4.31, "ontime": 4.37, "late": 1.1, "n": 1491}, {"w": "2018-07-16", "all": 4.19, "ontime": 4.37, "late": 3.7, "n": 376}, {"w": "2018-07-23", "all": 4.25, "ontime": 4.35, "late": 2.2, "n": 1828}, {"w": "2018-07-30", "all": 4.26, "ontime": 4.37, "late": 3.0, "n": 1823}, {"w": "2018-08-06", "all": 4.17, "ontime": 4.39, "late": 8.4, "n": 1906}, {"w": "2018-08-13", "all": 4.17, "ontime": 4.35, "late": 7.7, "n": 2045}, {"w": "2018-08-20", "all": 4.2, "ontime": 4.39, "late": 6.5, "n": 2003}, {"w": "2018-08-27", "all": 4.3, "ontime": 4.39, "late": 3.5, "n": 1602}];
+return {ariaLabel:"Weekly share of reviews for late orders. Usually 2 to 5 percent, it peaks at 19 percent in December 2017 and 25.5 percent in the week of 19 March 2018, with smaller rises in early June and August.",
+x:{type:"utc",label:null,ticks:width<640?"3 months":"month",tickFormat:"%b %y"},
+y:{domain:[0,30],ticks:3,grid:true,label:null,tickFormat:d=>d+"%"},
+marks:[Plot.rect([{a:"2018-03-05",b:"2018-04-22"}],{x1:"a",x2:"b",y1:0,y2:30,fill:"var(--band)"}),
+Plot.lineY(S,{x:"w",y:"late",stroke:"var(--hot)",strokeWidth:2,title:d=>`Week of ${d.w}\nLate: ${d.late}%\nReviews: ${d.n}`})]}})()
+</script></lf-chart>
+</figure>
+</section>
+
+<section id="why">
+<h2>A few days late costs a customer’s goodwill</h2>
+<p>An order one to three days late loses a full point on average. After a week, most customers give one star. In March, late orders were 18% of reviews but 53% of the one- and two-star ones.</p>
+<figure id="fig-lateness">
+<figcaption>Average score by how late the order arrived<span>All delivered orders with a review, 2016–2018</span></figcaption>
+<lf-chart id="lateness" data-height="190"><script type="text/plain">
+(() => { const L=[{"b": "On time", "s": 4.29, "n": 89949}, {"b": "1–3 days late", "s": 3.29, "n": 1856}, {"b": "4–7 days late", "s": 2.1, "n": 1756}, {"b": "8+ days late", "s": 1.7, "n": 2798}];
+return {ariaLabel:"Average score by lateness: on time 4.29, one to three days late 3.29, four to seven days late 2.10, eight or more days late 1.70.",
+x:{domain:[1,5],ticks:[1,2,3,4,5],tickFormat:"d",label:null},y:{label:null,domain:L.map(d=>d.b)},
+marks:[Plot.barX(L,{x1:1,x2:"s",y:"b",fill:d=>d.b=="On time"?"var(--plain)":"var(--hot)",insetTop:7,insetBottom:7,title:d=>`${d.b}\nAverage: ${d.s.toFixed(2)}\nReviews: ${d.n.toLocaleString("en")}`}),
+Plot.text(L,{x:"s",y:"b",text:d=>d.s.toFixed(2),dx:6,textAnchor:"start",fill:"var(--lf-ink)",fontSize:13})]}})()
+</script></lf-chart>
+</figure>
+<p>Many were still waiting when they wrote. Three in four reviews of late orders are dated before the parcel arrived.</p>
+<blockquote id="quote" lang="pt"><p>“Ainda não recebi o produto, já passou do prazo e ninguém entra em contato pra dizer o que houve.”</p>
+<footer lang="en">“I still haven’t received the product, it’s past the deadline and nobody gets in touch to say what happened.” One star, Rio de Janeiro, 8 March 2018. The parcel was due on 6 March and arrived on 13 April.</footer></blockquote>
+</section>
+
+<section id="carriers">
+<h2>The delay was with the carriers, worst in Rio</h2>
+<p>Typical time from carrier pickup to the customer’s door rose from 7 days in August–October 2017 to 11 for orders placed in February and March. Sellers took about 3 days to hand parcels over in both periods, and promised dates were about 24 days out in both, so neither explains the change.</p>
+<figure id="fig-transit">
+<figcaption>Typical days in the carrier’s hands<span>Median, by week the carrier received the parcel</span></figcaption>
+<lf-chart id="transit" data-height="290"><script type="text/plain">
+(() => { const T=[{"w": "2017-07-31", "a": "All states", "d": 6.9}, {"w": "2017-08-07", "a": "All states", "d": 7.0}, {"w": "2017-08-14", "a": "All states", "d": 7.1}, {"w": "2017-08-21", "a": "All states", "d": 6.1}, {"w": "2017-08-28", "a": "All states", "d": 7.1}, {"w": "2017-09-04", "a": "All states", "d": 7.1}, {"w": "2017-09-11", "a": "All states", "d": 6.9}, {"w": "2017-09-18", "a": "All states", "d": 7.7}, {"w": "2017-09-25", "a": "All states", "d": 7.1}, {"w": "2017-10-02", "a": "All states", "d": 7.2}, {"w": "2017-10-09", "a": "All states", "d": 7.1}, {"w": "2017-10-16", "a": "All states", "d": 6.9}, {"w": "2017-10-23", "a": "All states", "d": 7.0}, {"w": "2017-10-30", "a": "All states", "d": 7.0}, {"w": "2017-11-06", "a": "All states", "d": 7.9}, {"w": "2017-11-13", "a": "All states", "d": 8.0}, {"w": "2017-11-20", "a": "All states", "d": 7.8}, {"w": "2017-11-27", "a": "All states", "d": 9.9}, {"w": "2017-12-04", "a": "All states", "d": 9.8}, {"w": "2017-12-11", "a": "All states", "d": 9.1}, {"w": "2017-12-18", "a": "All states", "d": 9.2}, {"w": "2017-12-25", "a": "All states", "d": 9.1}, {"w": "2018-01-01", "a": "All states", "d": 7.2}, {"w": "2018-01-08", "a": "All states", "d": 8.0}, {"w": "2018-01-15", "a": "All states", "d": 7.9}, {"w": "2018-01-22", "a": "All states", "d": 7.9}, {"w": "2018-01-29", "a": "All states", "d": 8.8}, {"w": "2018-02-05", "a": "All states", "d": 11.0}, {"w": "2018-02-12", "a": "All states", "d": 10.0}, {"w": "2018-02-19", "a": "All states", "d": 10.8}, {"w": "2018-02-26", "a": "All states", "d": 12.0}, {"w": "2018-03-05", "a": "All states", "d": 12.1}, {"w": "2018-03-12", "a": "All states", "d": 11.0}, {"w": "2018-03-19", "a": "All states", "d": 9.5}, {"w": "2018-03-26", "a": "All states", "d": 8.3}, {"w": "2018-04-02", "a": "All states", "d": 7.1}, {"w": "2018-04-09", "a": "All states", "d": 6.6}, {"w": "2018-04-16", "a": "All states", "d": 6.9}, {"w": "2018-04-23", "a": "All states", "d": 7.1}, {"w": "2018-04-30", "a": "All states", "d": 6.3}, {"w": "2018-05-07", "a": "All states", "d": 6.2}, {"w": "2018-05-14", "a": "All states", "d": 6.1}, {"w": "2018-05-21", "a": "All states", "d": 12.0}, {"w": "2018-05-28", "a": "All states", "d": 8.0}, {"w": "2018-06-04", "a": "All states", "d": 6.9}, {"w": "2018-06-11", "a": "All states", "d": 6.1}, {"w": "2018-06-18", "a": "All states", "d": 5.3}, {"w": "2018-06-25", "a": "All states", "d": 5.1}, {"w": "2018-07-02", "a": "All states", "d": 5.4}, {"w": "2018-07-09", "a": "All states", "d": 3.4}, {"w": "2018-07-16", "a": "All states", "d": 6.3}, {"w": "2018-07-23", "a": "All states", "d": 5.1}, {"w": "2018-07-30", "a": "All states", "d": 5.1}, {"w": "2018-08-06", "a": "All states", "d": 5.3}, {"w": "2018-08-13", "a": "All states", "d": 5.2}, {"w": "2017-07-31", "a": "Rio de Janeiro", "d": 7.1}, {"w": "2017-08-07", "a": "Rio de Janeiro", "d": 7.9}, {"w": "2017-08-14", "a": "Rio de Janeiro", "d": 9.1}, {"w": "2017-08-21", "a": "Rio de Janeiro", "d": 8.1}, {"w": "2017-08-28", "a": "Rio de Janeiro", "d": 8.1}, {"w": "2017-09-04", "a": "Rio de Janeiro", "d": 8.0}, {"w": "2017-09-11", "a": "Rio de Janeiro", "d": 9.1}, {"w": "2017-09-18", "a": "Rio de Janeiro", "d": 9.1}, {"w": "2017-09-25", "a": "Rio de Janeiro", "d": 8.1}, {"w": "2017-10-02", "a": "Rio de Janeiro", "d": 8.3}, {"w": "2017-10-09", "a": "Rio de Janeiro", "d": 7.9}, {"w": "2017-10-16", "a": "Rio de Janeiro", "d": 8.0}, {"w": "2017-10-23", "a": "Rio de Janeiro", "d": 8.1}, {"w": "2017-10-30", "a": "Rio de Janeiro", "d": 8.0}, {"w": "2017-11-06", "a": "Rio de Janeiro", "d": 8.2}, {"w": "2017-11-13", "a": "Rio de Janeiro", "d": 10.1}, {"w": "2017-11-20", "a": "Rio de Janeiro", "d": 10.9}, {"w": "2017-11-27", "a": "Rio de Janeiro", "d": 15.1}, {"w": "2017-12-04", "a": "Rio de Janeiro", "d": 15.8}, {"w": "2017-12-11", "a": "Rio de Janeiro", "d": 16.1}, {"w": "2017-12-18", "a": "Rio de Janeiro", "d": 17.7}, {"w": "2017-12-25", "a": "Rio de Janeiro", "d": 13.0}, {"w": "2018-01-01", "a": "Rio de Janeiro", "d": 11.9}, {"w": "2018-01-08", "a": "Rio de Janeiro", "d": 12.0}, {"w": "2018-01-15", "a": "Rio de Janeiro", "d": 11.9}, {"w": "2018-01-22", "a": "Rio de Janeiro", "d": 11.8}, {"w": "2018-01-29", "a": "Rio de Janeiro", "d": 12.8}, {"w": "2018-02-05", "a": "Rio de Janeiro", "d": 12.9}, {"w": "2018-02-12", "a": "Rio de Janeiro", "d": 11.8}, {"w": "2018-02-19", "a": "Rio de Janeiro", "d": 14.1}, {"w": "2018-02-26", "a": "Rio de Janeiro", "d": 21.8}, {"w": "2018-03-05", "a": "Rio de Janeiro", "d": 22.1}, {"w": "2018-03-12", "a": "Rio de Janeiro", "d": 22.9}, {"w": "2018-03-19", "a": "Rio de Janeiro", "d": 16.8}, {"w": "2018-03-26", "a": "Rio de Janeiro", "d": 12.5}, {"w": "2018-04-02", "a": "Rio de Janeiro", "d": 9.8}, {"w": "2018-04-09", "a": "Rio de Janeiro", "d": 9.9}, {"w": "2018-04-16", "a": "Rio de Janeiro", "d": 9.8}, {"w": "2018-04-23", "a": "Rio de Janeiro", "d": 8.7}, {"w": "2018-04-30", "a": "Rio de Janeiro", "d": 8.1}, {"w": "2018-05-07", "a": "Rio de Janeiro", "d": 7.3}, {"w": "2018-05-14", "a": "Rio de Janeiro", "d": 7.2}, {"w": "2018-05-21", "a": "Rio de Janeiro", "d": 15.2}, {"w": "2018-05-28", "a": "Rio de Janeiro", "d": 9.2}, {"w": "2018-06-04", "a": "Rio de Janeiro", "d": 8.3}, {"w": "2018-06-11", "a": "Rio de Janeiro", "d": 7.0}, {"w": "2018-06-18", "a": "Rio de Janeiro", "d": 6.2}, {"w": "2018-06-25", "a": "Rio de Janeiro", "d": 5.9}, {"w": "2018-07-02", "a": "Rio de Janeiro", "d": 6.4}, {"w": "2018-07-09", "a": "Rio de Janeiro", "d": 5.1}, {"w": "2018-07-16", "a": "Rio de Janeiro", "d": 6.4}, {"w": "2018-07-23", "a": "Rio de Janeiro", "d": 5.3}, {"w": "2018-07-30", "a": "Rio de Janeiro", "d": 5.3}, {"w": "2018-08-06", "a": "Rio de Janeiro", "d": 6.1}, {"w": "2018-08-13", "a": "Rio de Janeiro", "d": 5.3}, {"w": "2017-07-31", "a": "São Paulo", "d": 4.0}, {"w": "2017-08-07", "a": "São Paulo", "d": 4.0}, {"w": "2017-08-14", "a": "São Paulo", "d": 4.0}, {"w": "2017-08-21", "a": "São Paulo", "d": 3.1}, {"w": "2017-08-28", "a": "São Paulo", "d": 3.7}, {"w": "2017-09-04", "a": "São Paulo", "d": 5.1}, {"w": "2017-09-11", "a": "São Paulo", "d": 4.0}, {"w": "2017-09-18", "a": "São Paulo", "d": 4.1}, {"w": "2017-09-25", "a": "São Paulo", "d": 5.0}, {"w": "2017-10-02", "a": "São Paulo", "d": 5.1}, {"w": "2017-10-09", "a": "São Paulo", "d": 5.2}, {"w": "2017-10-16", "a": "São Paulo", "d": 4.0}, {"w": "2017-10-23", "a": "São Paulo", "d": 3.7}, {"w": "2017-10-30", "a": "São Paulo", "d": 4.2}, {"w": "2017-11-06", "a": "São Paulo", "d": 5.1}, {"w": "2017-11-13", "a": "São Paulo", "d": 5.9}, {"w": "2017-11-20", "a": "São Paulo", "d": 4.7}, {"w": "2017-11-27", "a": "São Paulo", "d": 6.0}, {"w": "2017-12-04", "a": "São Paulo", "d": 5.8}, {"w": "2017-12-11", "a": "São Paulo", "d": 5.9}, {"w": "2017-12-18", "a": "São Paulo", "d": 5.3}, {"w": "2017-12-25", "a": "São Paulo", "d": 5.9}, {"w": "2018-01-01", "a": "São Paulo", "d": 5.3}, {"w": "2018-01-08", "a": "São Paulo", "d": 4.6}, {"w": "2018-01-15", "a": "São Paulo", "d": 5.8}, {"w": "2018-01-22", "a": "São Paulo", "d": 5.0}, {"w": "2018-01-29", "a": "São Paulo", "d": 4.8}, {"w": "2018-02-05", "a": "São Paulo", "d": 7.5}, {"w": "2018-02-12", "a": "São Paulo", "d": 5.8}, {"w": "2018-02-19", "a": "São Paulo", "d": 6.1}, {"w": "2018-02-26", "a": "São Paulo", "d": 5.8}, {"w": "2018-03-05", "a": "São Paulo", "d": 7.0}, {"w": "2018-03-12", "a": "São Paulo", "d": 5.7}, {"w": "2018-03-19", "a": "São Paulo", "d": 4.9}, {"w": "2018-03-26", "a": "São Paulo", "d": 5.1}, {"w": "2018-04-02", "a": "São Paulo", "d": 4.0}, {"w": "2018-04-09", "a": "São Paulo", "d": 3.1}, {"w": "2018-04-16", "a": "São Paulo", "d": 3.9}, {"w": "2018-04-23", "a": "São Paulo", "d": 3.7}, {"w": "2018-04-30", "a": "São Paulo", "d": 4.3}, {"w": "2018-05-07", "a": "São Paulo", "d": 3.5}, {"w": "2018-05-14", "a": "São Paulo", "d": 3.5}, {"w": "2018-05-21", "a": "São Paulo", "d": 4.7}, {"w": "2018-05-28", "a": "São Paulo", "d": 5.4}, {"w": "2018-06-04", "a": "São Paulo", "d": 4.1}, {"w": "2018-06-11", "a": "São Paulo", "d": 4.0}, {"w": "2018-06-18", "a": "São Paulo", "d": 3.2}, {"w": "2018-06-25", "a": "São Paulo", "d": 3.2}, {"w": "2018-07-02", "a": "São Paulo", "d": 3.4}, {"w": "2018-07-09", "a": "São Paulo", "d": 2.1}, {"w": "2018-07-16", "a": "São Paulo", "d": 5.0}, {"w": "2018-07-23", "a": "São Paulo", "d": 3.2}, {"w": "2018-07-30", "a": "São Paulo", "d": 3.2}, {"w": "2018-08-06", "a": "São Paulo", "d": 3.4}, {"w": "2018-08-13", "a": "São Paulo", "d": 3.3}];
+return {ariaLabel:"Median days in transit by week. Rio de Janeiro rises to about 22 days in early March 2018, all states to 12, and São Paulo to about 7. All fall below their earlier levels by July.",
+x:{type:"utc",label:null,ticks:width<640?"3 months":"month",tickFormat:"%b %y"},
+y:{domain:[0,25],ticks:5,grid:true,label:null},
+color:{legend:true,domain:["All states","Rio de Janeiro","São Paulo"],range:["var(--plain)","var(--hot)","var(--cool)"]},
+marks:[Plot.lineY(T,{x:"w",y:"d",stroke:"a",strokeWidth:2,title:d=>`${d.a}\nWeek of ${d.w}\n${d.d} days`})]}})()
+</script></lf-chart>
+</figure>
+<p id="seller-or-carrier">With carrier times as they were in August–October 2017, 3.8% of the February and March orders would have been late instead of 16.6%. With seller handover times as they were, 16.4% would still have been late.</p>
+<p>Every large state got worse. Rio had 13% of the orders and 26% of the late ones.</p>
+<figure id="fig-states">
+<figcaption>Orders delivered late, by customer’s state<span>Grey: placed August–October 2017. Orange: placed February–March 2018. The 11 states with the most orders.</span></figcaption>
+<lf-chart id="states" data-height="360"><script type="text/plain">
+(() => { const G=[{"s": "Rio de Janeiro", "before": 5.1, "dip": 34.3, "n": 1743}, {"s": "Espírito Santo", "before": 4.5, "dip": 25.9, "n": 282}, {"s": "Bahia", "before": 10.3, "dip": 25.7, "n": 443}, {"s": "Santa Catarina", "before": 4.8, "dip": 21.8, "n": 501}, {"s": "Goiás", "before": 2.2, "dip": 17.8, "n": 287}, {"s": "Rio Grande do Sul", "before": 3.9, "dip": 16.4, "n": 770}, {"s": "Pernambuco", "before": 9.8, "dip": 15.8, "n": 228}, {"s": "Distrito Federal", "before": 4.1, "dip": 14.8, "n": 317}, {"s": "Minas Gerais", "before": 1.4, "dip": 14.7, "n": 1647}, {"s": "Paraná", "before": 1.2, "dip": 11.2, "n": 704}, {"s": "São Paulo", "before": 2.8, "dip": 8.4, "n": 5603}];
+const t=d=>`${d.s}\nAug–Oct 2017: ${d.before}%\nFeb–Mar 2018: ${d.dip}%`;
+return {ariaLabel:"Late share by state, before and during the dip. Rio de Janeiro rises from 5 to 34 percent, the largest; São Paulo from 3 to 8 percent, the smallest.",
+x:{domain:[0,38],ticks:4,grid:true,label:null,tickFormat:d=>d+"%"},y:{label:null,domain:G.map(d=>d.s)},
+marks:[Plot.ruleY(G,{x1:"before",x2:"dip",y:"s",stroke:"var(--hair)",strokeWidth:3}),
+Plot.dot(G,{x:"before",y:"s",r:5,fill:"var(--plain)",title:t}),
+Plot.dot(G,{x:"dip",y:"s",r:5,fill:"var(--hot)",title:t}),
+Plot.text(G,{x:"dip",y:"s",text:d=>Math.round(d.dip)+"%",dx:10,textAnchor:"start",fill:"var(--lf-ink)",fontSize:13})]}})()
+</script></lf-chart>
+</figure>
+<p>These files don’t name the carriers or say why they slowed. Your shipping records for February and March 2018 would.</p>
+</section>
+
+<section id="august">
+<h2>In August, shorter promises made more orders late</h2>
+<p>By August parcels were arriving faster than at any time in the previous year, typically in 7 days. But the typical promise had been cut from 24 days in June and July to 14, and late deliveries went from 2.3% to 6.2%.</p>
+<figure id="fig-promise">
+<figcaption>Days promised, and days in which nine in ten orders arrived<span>By week the order was placed, 2018. Where the lines meet, about one order in ten is late.</span></figcaption>
+<lf-chart id="promise" data-height="280"><script type="text/plain">
+(() => { const P=[{"w": "2018-01-01", "prom": 28.0, "act": 25.0, "late": 3.4}, {"w": "2018-01-08", "prom": 26.0, "act": 24.0, "late": 4.0}, {"w": "2018-01-15", "prom": 25.0, "act": 25.0, "late": 6.8}, {"w": "2018-01-22", "prom": 26.0, "act": 27.0, "late": 7.4}, {"w": "2018-01-29", "prom": 27.0, "act": 26.0, "late": 6.5}, {"w": "2018-02-05", "prom": 27.0, "act": 28.0, "late": 8.6}, {"w": "2018-02-12", "prom": 24.0, "act": 30.0, "late": 12.9}, {"w": "2018-02-19", "prom": 23.0, "act": 32.0, "late": 19.1}, {"w": "2018-02-26", "prom": 22.0, "act": 37.0, "late": 26.3}, {"w": "2018-03-05", "prom": 22.0, "act": 35.0, "late": 24.8}, {"w": "2018-03-12", "prom": 22.0, "act": 33.0, "late": 21.1}, {"w": "2018-03-19", "prom": 22.0, "act": 26.0, "late": 11.8}, {"w": "2018-03-26", "prom": 22.0, "act": 26.0, "late": 11.1}, {"w": "2018-04-02", "prom": 22.0, "act": 24.0, "late": 6.9}, {"w": "2018-04-09", "prom": 25.0, "act": 21.9, "late": 3.5}, {"w": "2018-04-16", "prom": 25.0, "act": 21.0, "late": 3.7}, {"w": "2018-04-23", "prom": 24.0, "act": 20.0, "late": 3.8}, {"w": "2018-04-30", "prom": 23.0, "act": 19.0, "late": 3.7}, {"w": "2018-05-07", "prom": 21.0, "act": 23.0, "late": 6.4}, {"w": "2018-05-14", "prom": 20.0, "act": 22.0, "late": 12.1}, {"w": "2018-05-21", "prom": 25.0, "act": 19.0, "late": 4.0}, {"w": "2018-05-28", "prom": 37.0, "act": 20.0, "late": 0.4}, {"w": "2018-06-04", "prom": 34.0, "act": 17.0, "late": 1.3}, {"w": "2018-06-11", "prom": 27.0, "act": 16.0, "late": 1.7}, {"w": "2018-06-18", "prom": 27.0, "act": 15.0, "late": 1.0}, {"w": "2018-06-25", "prom": 25.0, "act": 14.0, "late": 0.7}, {"w": "2018-07-02", "prom": 22.0, "act": 17.0, "late": 1.4}, {"w": "2018-07-09", "prom": 21.0, "act": 20.0, "late": 5.3}, {"w": "2018-07-16", "prom": 19.0, "act": 15.0, "late": 3.0}, {"w": "2018-07-23", "prom": 19.0, "act": 14.0, "late": 2.7}, {"w": "2018-07-30", "prom": 14.0, "act": 15.0, "late": 9.2}, {"w": "2018-08-06", "prom": 14.0, "act": 14.0, "late": 8.5}, {"w": "2018-08-13", "prom": 15.0, "act": 12.0, "late": 3.6}, {"w": "2018-08-20", "prom": 13.0, "act": 8.0, "late": 2.2}];
+const t=d=>`Week of ${d.w}\nPromised (median): ${d.prom} days\nNine in ten arrived in: ${d.act} days\nLate: ${d.late}%`;
+return {ariaLabel:"Median promised days against the days in which nine in ten orders arrived. In February and March 2018 actual exceeds promised. In June the promise is 37 days against 20. By early August both are about 14.",
+x:{type:"utc",label:null,ticks:width<640?"2 months":"month",tickFormat:"%b"},
+y:{domain:[0,42],ticks:4,grid:true,label:null},
+marks:[Plot.lineY(P,{x:"w",y:"prom",stroke:"var(--cool)",strokeWidth:2}),
+Plot.lineY(P,{x:"w",y:"act",stroke:"var(--hot)",strokeWidth:2,title:t}),
+Plot.text([{x:"2018-06-06",y:37}],{x:"x",y:"y",text:()=>"Promised",textAnchor:"start",fill:"var(--lf-ink)",fontSize:13}),
+Plot.text([{x:"2018-06-04",y:11}],{x:"x",y:"y",text:()=>"Nine in ten arrived",fill:"var(--lf-ink)",fontSize:13})]}})()
+</script></lf-chart>
+</figure>
+<p>Scores held at 4.21 in August, but there was little slack left if carriers slowed again. Had each August order been promised three more days, 2.9% would have been late; with five more, 1.6%. I’d add a few days, most of all ahead of November. These files can’t show whether longer promises would cost you sales.</p>
+</section>
+
+<section id="notes">
+<h2>Figures and method</h2>
+<details id="monthly"><summary>Month by month</summary>
+<table><thead><tr><th scope="col">Month</th><th scope="col">Reviews</th><th scope="col">Average score</th><th scope="col">1–2 stars</th><th scope="col">For late orders</th><th scope="col">Days promised</th><th scope="col">Days taken</th></tr></thead>
+<tbody>
+<tr><th scope=row>Aug 2017</th><td>4,503</td><td>4.22</td><td>12%</td><td>2.5%</td><td>23</td><td>10</td></tr>
+<tr><th scope=row>Sep 2017</th><td>4,199</td><td>4.18</td><td>12%</td><td>3.0%</td><td>23</td><td>10</td></tr>
+<tr><th scope=row>Oct 2017</th><td>4,424</td><td>4.18</td><td>12%</td><td>3.9%</td><td>23</td><td>10</td></tr>
+<tr><th scope=row>Nov 2017</th><td>4,786</td><td>4.11</td><td>13%</td><td>4.1%</td><td>23</td><td>13</td></tr>
+<tr><th scope=row>Dec 2017</th><td>7,982</td><td>3.93</td><td>19%</td><td>11.2%</td><td>28</td><td>13</td></tr>
+<tr><th scope=row>Jan 2018</th><td>6,179</td><td>4.06</td><td>15%</td><td>5.9%</td><td>26</td><td>12</td></tr>
+<tr><th scope=row>Feb 2018</th><td>6,101</td><td>4.01</td><td>16%</td><td>6.3%</td><td>25</td><td>14</td></tr>
+<tr><th scope=row>Mar 2018</th><td>7,803</td><td>3.73</td><td>23%</td><td>17.5%</td><td>22</td><td>13</td></tr>
+<tr><th scope=row>Apr 2018</th><td>7,287</td><td>3.92</td><td>19%</td><td>12.7%</td><td>24</td><td>9</td></tr>
+<tr><th scope=row>May 2018</th><td>7,458</td><td>4.19</td><td>12%</td><td>4.1%</td><td>22</td><td>9</td></tr>
+<tr><th scope=row>Jun 2018</th><td>6,715</td><td>4.20</td><td>12%</td><td>5.6%</td><td>28</td><td>8</td></tr>
+<tr><th scope=row>Jul 2018</th><td>5,634</td><td>4.29</td><td>10%</td><td>1.6%</td><td>20</td><td>7</td></tr>
+<tr><th scope=row>Aug 2018</th><td>8,987</td><td>4.21</td><td>12%</td><td>6.2%</td><td>14</td><td>7</td></tr>
+</tbody></table>
+<p>Scores go by the month the review was created. Days promised and taken are medians for delivered orders placed that month.</p>
+</details>
+<details id="method"><summary>How I counted</summary>
+<ul>
+<li>An order is late if it arrived on a later day than its estimated delivery date. Orders with no delivery date are left out of delivery figures; they were 2–3% of reviews before, during and after the dip.</li>
+<li>Comparing March 2018 with August–October 2017, the larger share of late orders accounts for about 0.28 of the 0.47-point fall. The rest is lower scores within each group: on-time orders averaged 4.18, down from 4.33, and late ones scored lower too.</li>
+<li>For the seller and carrier comparison, I replaced each order’s time at one stage with the time at the same rank in its state in August–October 2017, and kept its other stage and promised date. Seller time runs from payment approval to carrier pickup. The files have no handover deadline for sellers, so I can’t say how many missed theirs.</li>
+<li>There were 99,224 reviews, all matched to an order. Some share a review ID across several orders; counting each ID once changes no month from November 2017 to June 2018 by more than 0.01.</li>
+<li>Reviews run to 31 August 2018. Nothing here shows what happened after that.</li>
+</ul>
+</details>
+</section>
+</main>
+</body>
+</html>

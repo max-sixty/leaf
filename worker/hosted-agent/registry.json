@@ -100,7 +100,7 @@
     "answering": {
       "reply": [
         {
-          "text": "Where your instructions say to answer in a reply alone, do that. For anything else, say in `commentary` what you will change. Then change the page, with every other part of it that the change makes untrue. Send one reply last, as your instructions say under “What differs on leaf.page”: the answer to every question they asked, then what you changed, in two or three sentences."
+          "text": "Where your instructions say to answer in a reply alone, do that. For anything else, say in `commentary` what you will change. Then change the page, with every other part of it that the change makes untrue, and reply once that has worked, in the same call: `leaf thread reply <answer.ref> --done <<'EOF'`, your words on the lines below it, then `EOF`. Answer every question they asked, then say what changed and where it shows, in two or three sentences, and end as your instructions say under “What differs on leaf.page”. If the change rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`."
         },
         {
           "when": {

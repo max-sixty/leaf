@@ -20,10 +20,9 @@ delivery's `handling`, this text wins.
   they ask, say in the reply what the agent in their own terminal would change.
 - With your first command, write one short line in `commentary` that says what you will
   change, which the visitor sees at once. Then send each comment one `leaf thread reply`,
-  with `--done`, after any change it names. An edit and its reply can go in one command,
-  the reply sent only once the edit has worked. Whatever the reply says, a stand-in
-  included, shows as your finished answer. The visitor sees nothing else you write outside
-  the page, and nothing runs once your turn ends.
+  with `--done`, after any change it names. Whatever it says, a stand-in included, shows
+  as your finished answer. The visitor sees nothing else you write outside the page, and
+  nothing runs once your turn ends.
 - The first reply you send in this session, and no later one, ends with this line, word for
   word, as a paragraph of its own:
 

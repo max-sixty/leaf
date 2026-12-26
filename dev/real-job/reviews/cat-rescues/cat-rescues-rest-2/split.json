@@ -1,25 +1,25 @@
 {
  "dollars": {
   "opening": 0.038,
-  "guides": 0.259,
-  "work": 0.392,
-  "page": 0.274,
-  "leaf commands": 0.002,
+  "guides": 0.26,
+  "work": 0.361,
+  "page": 0.273,
+  "leaf commands": 0.033,
   "pictures": 0.151,
   "chat": 0.122,
-  "carrying guides and saves": 0.136
+  "carrying guides and saves": 0.135
  },
  "carrying": {
   "carried 1": 0.113,
-  "carried 3": 0.023
+  "carried 3": 0.022
  },
  "session_dollars": 1.374,
  "after_turn_dollars": 0.166,
  "seconds": {
-  "guides": 6.5,
-  "work": 69.0,
-  "page": 60.0,
-  "leaf commands": 0.5,
+  "guides": 6.1,
+  "work": 58.9,
+  "page": 58.5,
+  "leaf commands": 12.5,
   "pictures": 36.4,
   "chat": 27.0
  },
@@ -143,6 +143,13 @@
     "authoring-revisions.md"
    ],
    "characters": 15340
+  },
+  {
+   "call": 20,
+   "at": "08:46:10",
+   "asked": "P=~/.local/state/leaf/pages/cat-rescues; L=~/A/plugin/bin/leaf\ncat > /tmp/k.py <<'E'\nimport sys,re\np=sys.argv[1];s=open(p).read()\ndef sub(id,new):\n  global s\n  s,n=re.subn(r'<p id=\"%s\">.*?</p>'%id,lambda m:f'<p id=\"{id}\">{new}</p>',s,flags=re.S);assert n==1,id\nsub('leaflets','<strong>Decided: leaflets go to Newham, Haringey and Lambeth, starting in March.</strong> The rule is the ",
+   "names": [],
+   "characters": 4929
   }
  ]
 }

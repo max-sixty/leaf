@@ -2,24 +2,24 @@
  "dollars": {
   "opening": 0.038,
   "guides": 0.175,
-  "work": 0.225,
-  "page": 0.303,
-  "leaf commands": 0.016,
+  "work": 0.217,
+  "page": 0.294,
+  "leaf commands": 0.035,
   "pictures": 0.132,
   "chat": 0.086,
-  "carrying guides and saves": 0.084
+  "carrying guides and saves": 0.082
  },
  "carrying": {
   "carried 1": 0.062,
-  "carried 3": 0.022
+  "carried 3": 0.02
  },
  "session_dollars": 1.059,
  "after_turn_dollars": 0.209,
  "seconds": {
   "guides": 5.7,
-  "work": 39.7,
-  "page": 73.0,
-  "leaf commands": 3.2,
+  "work": 33.9,
+  "page": 65.4,
+  "leaf commands": 16.5,
   "pictures": 31.7,
   "chat": 21.2
  },

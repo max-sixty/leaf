@@ -28,11 +28,12 @@ GUIDE = re.compile(
     r"page reference|package list|/skills/leaf|/packages/|references/|SKILL\.md|ref\w*\.json|SOUL\.md|"
     r"\b(authoring|page|serving|picture|extending|conversation)-\w+\.md|"
     r"\b(handoff|threads|harnesses)\.md|"
-    r"leaf[\w ]* (--help|help)"
+    r"(leaf|\$\w+)[\w ]* (--help|help)"
 )
 PAGE = re.compile(r"index\.html|/pages/|\$\{?P\b|\.leaf/")
 SHOT = re.compile(r"playwright|screenshot|\.png|--render")
-LEAF = re.compile(r"(^|[\s;&|(/])leaf (page|server|task|thread|data|package|inbox|wait)")
+# A session often keeps the launcher's path in a variable, as in `$L page check`.
+LEAF = re.compile(r"(^|[\s;&|(/\"])(leaf|\$\{?\w+\}?)\"? (page|server|task|thread|data|package|inbox|wait)")
 
 
 def parts(command: str) -> list[str]:

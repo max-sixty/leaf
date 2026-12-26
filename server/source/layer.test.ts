@@ -5,6 +5,7 @@ import { FileLock } from "../platform/file-lock";
 import { type SourceFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
+import { type SourceDocument, parseSourceDocument } from "./html";
 import { RevisionCache } from "./revisions";
 import {
   cmdReference,
@@ -22,7 +23,12 @@ import {
   resolvePackages,
 } from "./layer";
 import { composeLayerFiles } from "./layer-sheets";
-import { KERNEL_PROTOCOL, MODULES, type RegistryObject } from "./registry";
+import {
+  KERNEL_PROTOCOL,
+  MODULES,
+  type RegistryObject,
+  declarationAdvice,
+} from "./registry";
 
 const writeJson = (fs: FileSystem.FileSystem, filePath: string, value: unknown) =>
   fs.writeFileString(filePath, JSON.stringify(value));
@@ -1027,5 +1033,141 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         );
         assert.strictEqual(yield* fs.readFileString(indexPath), originalHtml);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  /** The packages every example page draws on, composed as one layer. */
+  const shipped = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const root = yield* pluginRoot();
+    const read = (file: string) => fs.readFileString(pathService.join(root, file));
+    const packageNames = JSON.parse(
+      yield* read("examples/layer.json"),
+    ) as ReadonlyArray<string>;
+    const { registry } = yield* composePageFromSnapshots({
+      packages: yield* readLayerPackages({ packages: packageNames }, root),
+      packageNames,
+      pageRegistryPath: pathService.join(root, "examples/page/registry.json"),
+      pageWidgets: [],
+      layerPath: pathService.join(root, "examples/layer.json"),
+    });
+    return { root, read, registry: registry as Record<string, RegistryObject> };
+  });
+  const files = (root: string, patterns: ReadonlyArray<string>) =>
+    patterns.flatMap((pattern) => [...new Bun.Glob(pattern).scanSync(root)]);
+  const widgets = (declared: Readonly<Record<string, unknown>>) =>
+    Object.keys(declared).filter((tag) => tag.startsWith("lf-"));
+
+  it.live("checks each shipped widget's example alone, and has no title for it", () =>
+    Effect.gen(function* () {
+      const { registry } = yield* shipped;
+      const tags = widgets(registry);
+      assert.isTrue(tags.some((tag) => "example" in registry[tag]!));
+      assert.deepStrictEqual(declarationAdvice(registry, registry, "shipped"), []);
+      assert.deepStrictEqual(
+        tags.filter((tag) => "title" in registry[tag]!),
+        [],
+      );
+      const example = (tag: string) => ({
+        ...registry[tag]!,
+        example: `<${tag} id="shared"><pre>one/file.py</pre></${tag}>`,
+      });
+      const shared = { "lf-diff": example("lf-diff"), "lf-code": example("lf-code") };
+      assert.deepStrictEqual(
+        declarationAdvice(shared, { ...registry, ...shared }, "shared ids"),
+        [],
+      );
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "shows each shipped widget in an example, and names the gallery's in it",
+    () =>
+      Effect.gen(function* () {
+        const { read, registry, root } = yield* shipped;
+        const authoredTags = (doc: SourceDocument): ReadonlyArray<string> => [
+          ...doc.lfElements.map(({ tag }) => tag),
+          ...doc.samples.flatMap((sample) => authoredTags(sample.document)),
+        ];
+        const held = new Set<string>();
+        for (const page of files(root, [
+          "examples/*.html",
+          "examples/developer/*.html",
+          "tests/fixtures/pages/*.html",
+        ])) {
+          // The corpus is made from the others, so it can only repeat them.
+          if (page === "examples/corpus.html") continue;
+          for (const tag of authoredTags(parseSourceDocument(yield* read(page)))) {
+            held.add(tag);
+          }
+        }
+        assert.deepStrictEqual(
+          widgets(registry).filter((tag) => !held.has(tag)),
+          [],
+        );
+
+        const gallery = yield* read("examples/developer/feature-gallery.html");
+        const shown = authoredTags(parseSourceDocument(gallery));
+        const defaults = widgets(
+          JSON.parse(yield* read("packages/default/registry.json")),
+        );
+        assert.isNotEmpty(defaults);
+        assert.deepStrictEqual(
+          defaults.filter((tag) => !shown.includes(tag)),
+          [],
+        );
+
+        // Each feature's eyebrow lists code names, one for each element it shows but not
+        // for what the gallery draws its features in.
+        const own = JSON.parse(
+          yield* read("examples/developer/feature-gallery.page/registry.json"),
+        ) as Record<string, { readonly exhibit?: unknown }>;
+        const apparatus = Object.keys(own).filter((tag) => own[tag]!.exhibit);
+        const eyebrows = [
+          ...gallery.matchAll(/<p class="bg-feature-elements">([\s\S]*?)<\/p>/g),
+        ].map(([, names]) => names!.split("·").map((name) => name.trim()));
+        for (const names of eyebrows) {
+          for (const name of names) assert.match(name, /^[a-z][a-z0-9-]*$/);
+          assert.strictEqual(new Set(names).size, names.length, names.join());
+        }
+        const indexed = new Set(eyebrows.flat());
+        assert.isNotEmpty(apparatus);
+        assert.deepStrictEqual(
+          apparatus.filter((tag) => indexed.has(tag)),
+          [],
+        );
+        const drawn = [...gallery.matchAll(/<(lf-[a-z0-9-]+)[\s>]/g)].map(
+          ([, tag]) => tag!,
+        );
+        assert.deepStrictEqual(
+          drawn.filter((tag) => !apparatus.includes(tag) && !indexed.has(tag)),
+          [],
+        );
+      }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live("puts every optional package in some example's layer, by its name", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { read, root } = yield* shipped;
+      const covered = new Set<string>();
+      for (const manifest of files(root, [
+        "examples/{layer,*.layer}.json",
+        "examples/developer/*.layer.json",
+      ])) {
+        const names = JSON.parse(yield* read(manifest)) as ReadonlyArray<string>;
+        assert.isNotEmpty(names, manifest);
+        assert.isFalse(names.includes("ui") && names.includes("reading"), manifest);
+        assert.deepStrictEqual(
+          yield* resolvePackages(names, root),
+          names.map((name) => `${root}/packages/${name}`),
+        );
+        for (const name of names) covered.add(name);
+      }
+      const bundled = (yield* fs.readDirectoryEntries(`${root}/packages`))
+        .filter(({ name, type }) => type === "Directory" && name !== "default")
+        .map(({ name }) => name);
+      assert.deepStrictEqual([...covered].sort(), bundled.sort());
+    }).pipe(Effect.provide(BunServices.layer)),
   );
 });

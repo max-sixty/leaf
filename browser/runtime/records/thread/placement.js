@@ -320,12 +320,6 @@ export function lookupRegion   (
   return filing.byNode.get(region) ?? empty;
 }
 
-export function hasRegion   (filing                 , region              )          {
-  if (typeof region === "string") return filing.byId.has(region);
-  if ("tag" in region) return filing.bySource.has(region);
-  return filing.byNode.has(region);
-}
-
 export function nodeInRegion(node             , region              )          {
   if (!node) return false;
   if (typeof region !== "string" && !("tag" in region)) return under(node, region);

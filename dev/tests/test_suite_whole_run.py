@@ -29,7 +29,7 @@ def counts_line(tmp_path, *options, first, group=""):
     ran = subprocess.run(
         [
             *(sys.executable, "-m", "pytest", "-n", "2", "--dist", "loadgroup"),
-            *("-p", "leaf_dev.commands.suite._whole_run", "-p", "no:cacheprovider"),
+            *("-p", "leaf_dev.suite_whole_run", "-p", "no:cacheprovider"),
             *options,
         ],
         cwd=tmp_path,

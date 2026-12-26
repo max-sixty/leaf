@@ -8,7 +8,6 @@ Run from the repo root:
 import difflib
 import fcntl
 import functools
-import html
 import http.cookiejar
 import json
 import os
@@ -30,10 +29,8 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
-from datetime import UTC, datetime
 from functools import cache
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from importlib.metadata import packages_distributions, requires
 from pathlib import Path
 
 import psutil
@@ -68,8 +65,6 @@ from leaf_support import (
     version_revisions,
     write_json,
 )
-from packaging.requirements import Requirement
-from packaging.utils import canonicalize_name
 from pytest_regtest.snapshot_handler import (
     BaseSnapshotHandler,
     SnapshotHandlerRegistry,
@@ -150,11 +145,6 @@ BUNDLED_PACKAGE_ROOTS = [
     ASSETS,
     *sorted(path for path in BUNDLED_PACKAGES.iterdir() if path.is_dir()),
 ]
-COMMAND_SUBJECTS = (
-    '<lf-test-worker id="worker" state="waiting" target="goal"><strong>Worker</strong>'
-    '<lf-test-tree id="tree" source="project-worktrees"></lf-test-tree>'
-    "</lf-test-worker>"
-)
 
 # No path work: `leaf` is installed into the environment this interpreter runs
 # in, so a child of it imports the same modules the tests do.
@@ -3116,68 +3106,6 @@ def app_server_fixture():
     )
 
 
-class CodexRollout:
-    """A Codex task's transcript at `path`, in the records Codex writes. Each method
-    appends one, stamped now or at the datetime `at`, in UTC to the millisecond."""
-
-    def __init__(self, path: Path, session: str = "codex-thread"):
-        self.path = path
-        self.session = session
-        self.write("session_meta", id=session)
-
-    def write(self, kind: str, at: datetime | None = None, **payload) -> None:
-        written = (at or datetime.now(UTC)).astimezone(UTC)
-        stamp = written.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        with self.path.open("a") as stream:
-            stream.write(
-                json.dumps({"timestamp": stamp, "type": kind, "payload": payload})
-                + "\n"
-            )
-
-    def started(self, turn: str, at: datetime | None = None) -> None:
-        self.write("event_msg", at=at, type="task_started", turn_id=turn)
-
-    def completed(self, turn: str) -> None:
-        self.write("event_msg", type="task_complete", turn_id=turn)
-
-    def aborted(self, turn: str) -> None:
-        self.write("event_msg", type="turn_aborted", turn_id=turn)
-
-    def hooked(self, output: str) -> None:
-        """What a hook printed, `output`, entering the model's context, in the records
-        Codex 0.177.4 wrote: a prompt or tool hook's context as a developer message, a
-        Stop hook's reason as a user message holding a `hook_prompt` element."""
-        answer = json.loads(output)
-        stopped = "decision" in answer
-        text = (
-            f'<hook_prompt hook_run_id="stop:0">{html.escape(answer["reason"])}</hook_prompt>'
-            if stopped
-            else answer["hookSpecificOutput"]["additionalContext"]
-        )
-        self.write(
-            "response_item",
-            type="message",
-            role="user" if stopped else "developer",
-            content=[{"type": "input_text", "text": text}],
-        )
-
-    def tool_output(self, turn: str, output: str) -> None:
-        """A `leaf_delivery` tool output starting `turn`, in the record Codex
-        wrote (`notes/codex-integration.md`)."""
-        self.write(
-            "event_msg",
-            type="item_completed",
-            thread_id=self.session,
-            turn_id=turn,
-            item={
-                "type": "FunctionCallOutput",
-                "id": f"fco_{turn}",
-                "name": "leaf_delivery",
-                "output": output,
-            },
-        )
-
-
 # A page whose suggestion answers c1, which is the one shipped shape where the
 # gesture that settles a thread is made on a widget standing outside it.
 SETTLING_PAGE = PAGE.replace(
@@ -3279,83 +3207,3 @@ def adapter_lease(session_id):
     lease = leases_model.take_adapter_lease(session_id, _this_leaf())
     assert lease
     return lease
-
-
-EVERY_TURN_DEPENDENCIES = frozenset({"click"})
-"""The runtime dependencies (`[project.dependencies]`) a Leaf process may load where a
-harness starts it at every turn of every session it is installed in: a hook in a
-session holding no page, and a tool hook with nothing new to deliver. Importing any
-other dependency costs each such process milliseconds to tens of milliseconds."""
-
-_IMPORTERS = """\
-import json, sys
-
-_importers = {}
-
-
-class _Importers:
-    def find_spec(self, name, path=None, target=None):
-        if name in _importers:
-            return None
-        chain, frame = [], sys._getframe(1)
-        while frame:
-            _, leaf, source = frame.f_code.co_filename.rpartition("/src/leaf/")
-            if leaf:
-                chain.insert(0, f"leaf/{source}:{frame.f_lineno}")
-                if frame.f_code.co_name != "<module>":
-                    break
-            frame = frame.f_back
-        _importers[name] = " -> ".join(chain)
-
-
-sys.meta_path.insert(0, _Importers())
-"""
-
-_IMPORTED = """
-print("\\n" + json.dumps({name: _importers.get(name, "") for name in sys.modules}))
-"""
-
-
-def fresh_imports(program: str) -> tuple[str, dict[str, str]]:
-    """Run `program` in a fresh interpreter, whose `sys.modules` is the process's own,
-    and return what it printed and each module it imported, mapped to the Leaf lines
-    that first imported it: the innermost Leaf function on the stack, then each Leaf
-    module whose import led there (empty where no Leaf code did)."""
-    done = subprocess.run(
-        [sys.executable, "-c", _IMPORTERS + program + _IMPORTED],
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-    )
-    assert done.returncode == 0, done.stdout + done.stderr
-    printed, _, imported = done.stdout.rstrip("\n").rpartition("\n")
-    return printed, json.loads(imported)
-
-
-def unlisted_dependencies(
-    imported: dict[str, str], listed: frozenset[str]
-) -> dict[str, str]:
-    """Each runtime dependency (`[project.dependencies]`) among the modules
-    `fresh_imports` returned that `listed` doesn't name, with the Leaf lines that first
-    imported it."""
-    dependency_of = _runtime_dependency_of()
-    return {
-        dependency_of[module]: importer
-        for module, importer in imported.items()
-        if module in dependency_of and dependency_of[module] not in listed
-    }
-
-
-@cache
-def _runtime_dependency_of() -> dict[str, str]:
-    """Each top-level module of Leaf's runtime dependencies, mapped to the name its
-    distribution has in `[project.dependencies]`."""
-    runtime = {
-        canonicalize_name(Requirement(line).name) for line in requires("leaf") or ()
-    }
-    return {
-        module: canonicalize_name(name)
-        for module, names in packages_distributions().items()
-        for name in names
-        if canonicalize_name(name) in runtime
-    }

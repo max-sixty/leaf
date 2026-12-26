@@ -660,6 +660,49 @@ for (const logged of [false, true])
     },
   );
 
+const VAN =
+  '<lf-playground id="van" label="Which van?"><form><label>' +
+  '<input type="checkbox" name="lift"> Tail lift</label>' +
+  "<button>Book it</button></form></lf-playground>";
+for (const [act, control, lands, named] of [
+  ["pick", "#pick-b", "the act", "Not undone: Chose “Hold it”"],
+  ["pick", "#pick-b", "the act and its undo", null],
+  ["pick", "#pick-b", "neither", null],
+  ["setting", "#van input", "the act", "Not undone: Changed “Which van?”"],
+] as const)
+  test(
+    `a reload over a ${act} being taken back, where the log has ${lands}, says ${named ? "it stands" : "nothing"}`,
+    EVERY_ENGINE,
+    async ({ page, serve }) => {
+      const served = await serve(PAGE.replace("</lf-group>", `</lf-group>${VAN}`));
+      const undoLands = async () => {
+        const { id } = (await served.readEvents()).findLast(
+          ({ kind }) => kind === "action",
+        )!;
+        await served.postEvent({ kind: "undo", undoes: id, answered: false });
+      };
+      await openPage(page, served.baseUrl);
+      const held = await holdSends(page);
+      await page.locator(control).click();
+      const sent = await held.next();
+      await undo(page);
+      await rendered(page);
+      // The page never hears the answer.
+      if (lands !== "neither") await sent.fetch();
+      if (lands === "the act and its undo") await undoLands();
+      await restarting(page, () => page.reload());
+      await roundTrip(page);
+      const said = page.locator(".lf-fp-error-line");
+      if (named) {
+        await expect(said).toContainText(named);
+        expect(await taken(served)).toEqual([]);
+        await undoLands();
+      }
+      await expect(said).toHaveCount(0);
+      await held.release();
+    },
+  );
+
 test(
   "another tab taking the same reply back leaves the one before it",
   EVERY_ENGINE,

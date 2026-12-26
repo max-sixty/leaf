@@ -7,7 +7,7 @@
  * observation modules directly in-process over `dev/ts/lib/leaf-assets.ts` and
  * `dev/ts/lib/process.ts`. Product documents (`docs/*.html`) and the generated
  * corpus (`examples/corpus.html`) delegate their composition to `leaf_dev.docs`
- * and `leaf_dev.corpus` until those generators move off `src/leaf/`.
+ * and `leaf_dev.corpus`.
  */
 import {
   cpSync,

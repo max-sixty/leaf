@@ -81,17 +81,17 @@ export const replyThreadKey = (node                ) => {
 };
 
 // Revision admission asks about every reply the user is writing, including one they
-// left by Tab, through `get`. Persisted words alone are no such reply.
+// left by Tab, through `get`. Persisted words alone are no such reply, nor is one whose
+// box was put away, which nothing on the page then shows as unfinished.
 export const replyDraftsHold = (
   get          ,
   intact                                         ,
 ) =>
-  [...get(engagedAtom)].some(
-    (context) =>
-      isReply(context) &&
-      activeDraft(get, context) !== null &&
-      !intact(sessions().field(context, get) ?? undefined),
-  );
+  [...get(engagedAtom)].some((context) => {
+    if (!isReply(context) || activeDraft(get, context) === null) return false;
+    const field = sessions().field(context, get);
+    return field !== null && !intact(field);
+  });
 
 // Writing a reply is the reply's engagement, not the saved draft and not focus.
 // Native Tab walks its controls and the surrounding page without ending it.

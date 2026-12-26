@@ -263,6 +263,8 @@ export const engagedAtom                                 = engagements;
 
 
 
+
+
 export class EditorSessions extends Context.Service
 
 
@@ -423,8 +425,8 @@ export class EditorSessions extends Context.Service
                     carry(session, field, next);
                     session.last = next;
                     session.released = false;
-                    invalidate(presentedFields);
                   }
+                  if (handsOn) invalidate(presentedFields);
                   stopUnshown(session);
                 }),
             ),
@@ -849,9 +851,9 @@ export class EditorSessions extends Context.Service
         field: (key, get = readAtom) => {
           get(presentedFields);
           const session = live.get(key);
-          return session
-            ? ((presenting(session) ?? session.last)?.field ?? null)
-            : null;
+          if (!session) return null;
+          const field = presenting(session) ?? (session.released ? session.last : null);
+          return field?.field ?? null;
         },
         leave: (key) => registry.set(inside(key), false),
         release: (key, field) => {

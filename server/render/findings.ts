@@ -1,12 +1,8 @@
 /**
  * Canonical typed render/browser finding and output-reading records.
  *
- * Finding wording and severity live in `server/render/format-finding.ts`,
- * widget output checking lives in `server/render/output-findings.ts`, and
- * widget data/output contracts live in `server/source/data.ts` and
- * `server/source/registry.ts`. This module defines the raw pre-format
- * `RenderFinding` and `OutputReading` schemas and deduplicates findings with
- * Effect's structural `Equal`.
+ * The browser pass emits structured records and raw outputs, deduplicated with Effect's
+ * structural `Equal`. Their wording and severity live in `format-finding.ts`.
  */
 import { Array as Arr, Equal, Schema } from "effect";
 

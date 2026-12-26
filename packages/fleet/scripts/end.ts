@@ -16,14 +16,14 @@
  *   `claude stop` doesn't reach a session in a terminal, so that one gets SIGTERM, on
  *   which it runs its SessionEnd hooks and exits.
  * - **Codex**: the chat is archived through the Codex app's own App Server build. Codex
- *   lets one process write a chat, so archiving fails while the app has the chat loaded,
- *   which it may for a chat Fleet launched.
+ *   lets one process write a chat, so while the app has it open, as it has a chat Fleet
+ *   launched, the chat is asked to archive itself, with a tool the app gives it.
  * - **Antigravity**: the conversation is archived in the Antigravity app, which also
  *   stops a command it is running. The app doesn't know the conversations of `agy` CLI
  *   sessions.
  */
 import { homedir } from "node:os";
-import { FleetError, runCommand } from "./lib/command.ts";
+import { FleetError, message, runCommand } from "./lib/command.ts";
 import {
   antigravityCall,
   antigravityEndpoint,
@@ -34,6 +34,7 @@ import {
   leafPages,
   type ListedPage,
   ownSessions,
+  queueCodex,
   run,
   succeeded,
   withCodex,
@@ -89,10 +90,25 @@ async function endClaudeCode(session: string, env: Environment): Promise<string>
 }
 
 async function endCodex(session: string, env: Environment): Promise<string> {
-  await withCodex(homedir(), env, (request) =>
-    request("thread/archive", { threadId: session }),
-  );
-  return `Archived the chat; \`codex unarchive ${session}\` brings it back.`;
+  const back = `\`codex unarchive ${session}\` brings it back`;
+  try {
+    await withCodex(homedir(), env, (request) =>
+      request("thread/archive", { threadId: session }),
+    );
+  } catch (error) {
+    if (!message(error).includes("already has an active writer")) throw error;
+    queueCodex(
+      session,
+      "The user pressed End session on this chat in Leaf's Fleet. Archive this chat " +
+        "with the Codex app's `set_thread_archived` tool, and do nothing else.",
+      env,
+    );
+    return (
+      "Codex has the chat open, so the chat was asked to archive itself once its current " +
+      `turn ends; its row leaves Fleet then, and ${back}.`
+    );
+  }
+  return `Archived the chat; ${back}.`;
 }
 
 async function endAntigravity(session: string): Promise<string> {

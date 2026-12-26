@@ -2,7 +2,7 @@
  *  digit bindings and badges, and the ring around a decision. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "playwright/test";
+import type { Browser, Page } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import {
   expectCommentNotes,
@@ -19,7 +19,7 @@ import {
   serveQuestions,
   solidSvg,
 } from "../../harness/pages.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   availableCommands,
@@ -1390,6 +1390,73 @@ test("a pick made before the page read another device's leaves that standing, an
   await roundTrip(page);
   await expect(mark("felt")).toHaveAttribute("aria-checked", "true");
   await consumeBrowserErrors(page, httpErrorConsole(400), "ERR_INTERNET_DISCONNECTED");
+});
+
+/** A question two devices show, with "A gutter" typed on the laptop as its answer in the
+ *  user's own words and standing in the phone's field too. */
+async function wordsTypedOnTheLaptop(
+  browser: Browser,
+  laptop: Page,
+  serve: ServeFixture,
+) {
+  const served = await serve(
+    leafPage(
+      "Roof",
+      `<h1>Roof</h1><lf-group id="roof-q"><h2>What does it need?</h2><lf-options id="roof" multiple>
+<lf-option id="felt" label="Felt">Felt</lf-option>
+<lf-option id="tin" label="Tin">Tin</lf-option></lf-options></lf-group>`,
+    ),
+  );
+  const phone = await (await browser.newContext()).newPage();
+  for (const device of [laptop, phone]) await openPage(device, served.url);
+  const field = (device: Page) => textField(device.locator("#roof"));
+  await writeField(field(laptop), "A gutter");
+  await expect(field(phone)).toHaveJSProperty("value", "A gutter");
+  const recorded = async () =>
+    (await served.readEvents()).flatMap((event) =>
+      event.kind === "action" ? [[event.verb, event.detail]] : [],
+    );
+  return { phone, field, recorded };
+}
+
+test("Done takes words that were typed on another device", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const { phone, field, recorded } = await wordsTypedOnTheLaptop(browser, page, serve);
+  await phone
+    .locator("#roof")
+    .getByRole("button", { name: "Done", exact: true })
+    .click();
+  await expectQuestionsAnswered(page, "1/1");
+  await expect(field(page)).toHaveJSProperty("value", "");
+  const gutter = { value: [], words: ["A gutter"] };
+  expect(await recorded()).toEqual([
+    ["choose", gutter],
+    ["answer", gutter],
+  ]);
+});
+
+test("words sent late from another device leave a newer answer standing", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const { phone, field, recorded } = await wordsTypedOnTheLaptop(browser, page, serve);
+  await phone.context().setOffline(true);
+  await field(phone).press("Enter");
+  await expect(field(phone)).toHaveJSProperty("value", "");
+  await page.locator("#tin .lf-pick").click();
+  await roundTrip(page);
+  await phone.context().setOffline(false);
+  await expect(phone.locator("#roof .lf-compose-error")).toHaveText(
+    "Not saved — Changed elsewhere",
+  );
+  await expect(field(phone)).toHaveJSProperty("value", "A gutter");
+  await expect(page.locator("#tin")).toHaveAttribute("selected", "");
+  expect(await recorded()).toEqual([["choose", { value: ["tin"] }]]);
+  await consumeBrowserErrors(phone, httpErrorConsole(400), "ERR_INTERNET_DISCONNECTED");
 });
 
 test("a browser that refuses its store isn't refused over its own other tab", async ({

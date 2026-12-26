@@ -132,7 +132,8 @@ export async function whenArrived() {
 }
 
 /** How many declared arrivals have yet to land. A reader outside the page that waits
-    on `arrived` takes a fall in it as progress (render_probes.py, `HandoverProgress`). */
+    on `arrived` takes a fall in it as progress (`HandoverProgress` in
+    server/render/probes.ts). */
 export const arrivalsOutstanding = () => arriving.size;
 
 /** Run `work` once the page has presented, as an arrival the page answers for from

@@ -19,6 +19,7 @@ import { beforeEach, test } from "node:test";
 import "./boot.mjs";
 
 import { fragmentKey, fragmentUrl } from "/runtime/base/anchor-coordinate.js";
+import { drawingLink } from "/runtime/records/thread/message-links.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
   addressedElement,
@@ -159,6 +160,14 @@ test("a fragment names a widget's key, and the URL built for one reads back as i
   assert.equal(new URL(fragmentUrl(widget, "b/3")).hash, "#items:b/3");
   for (const hash of ["#items", "#:b/3", "#items:"])
     assert.equal(fragmentKey(hash), null, hash);
+});
+
+test("a drawing's link names the element, and the part or line, it was drawn on", () => {
+  const link = (anchor) =>
+    drawingLink({ root: { drawing: {}, anchor }, drawn_on: null }).href;
+  assert.equal(link({ element: "a:b c" }), "#a%3Ab%20c");
+  assert.equal(link({ element: "chart", part: "node:Q1" }), "#chart:node:Q1");
+  assert.equal(link({ element: "log", datum: "50%" }), "#log:50%25");
 });
 
 test("a fragment names an element by its id first, else a widget's key", () => {

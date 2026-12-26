@@ -1,6 +1,6 @@
 /**
  * Machine-scoped Leaf state home service, content-addressed keys, and
- * permission-preserving mode checks (`src/leaf/base/state.py`).
+ * permission-preserving mode checks.
  *
  * `StateHome` resolves `$XDG_STATE_HOME/leaf` (default `~/.local/state/leaf`)
  * once at layer construction, holds its mode at `0o700` without calling `chmod`
@@ -36,11 +36,11 @@ export const hmacSha256Hex = (key: string, input: string): string => {
   return hasher.digest("hex");
 };
 
-/** Filesystem-safe identity for a canonicalized page directory (`state.page_key`). */
+/** Filesystem-safe identity for a canonicalized page directory. */
 export const pageKeyOfCanonical = (canonicalPageDir: string): string =>
   sha256Hex(canonicalPageDir);
 
-/** Prefix shared by every state-home file belonging to `sessionId` (`state.session_key`). */
+/** Prefix shared by every state-home file belonging to `sessionId`. */
 export const sessionKey = (sessionId: string): string =>
   sha256Hex(sessionId).slice(0, 32);
 

@@ -163,9 +163,15 @@ const servedReading = (
     IDLE_PRESENCE,
     NOW,
   );
+  const viewed = new Map(
+    [...readings].map(([rev, reading]) => [
+      rev,
+      { reading, artifact: { resources: new Map() } },
+    ]),
+  );
   return {
     events,
-    browser: buildBrowserState(readings, events, activeRev, new Set([activeRev]), work),
+    browser: buildBrowserState(viewed, events, activeRev, new Set([activeRev]), work),
   };
 };
 
@@ -580,7 +586,7 @@ describe("Event admission contracts", () => {
     ]);
   });
 
-  it("words served history and undo rows accurately across removed questions, own words, value records, and Done", () => {
+  it("words served history rows accurately across removed questions, own words, value records, and Done", () => {
     const checkHistory = (rows: ReadonlyArray<unknown>) =>
       rows.forEach((row) =>
         expect(STATE_DEREF.validateSubschema(HISTORY_ROW_SCHEMA, row)).toBeNull(),
@@ -650,7 +656,7 @@ describe("Event admission contracts", () => {
       { form: "choice", chosen: ["Fast path", ...words] },
     ]);
 
-    // 3. Value records say raw value (not inner option text) in history and undo.
+    // 3. Value records say raw value (not inner option text) in history.
     const valWidget = (verb: string) => ({
       description: "Value widget.",
       attributes: {
@@ -681,9 +687,8 @@ describe("Event admission contracts", () => {
       ["e2", { form: "set", value: "7" }],
       ["e1", { form: "set", value: "team" }],
     ]);
-    expect(valBrowser.views["1"]?.undo[0]?.action).toEqual({ form: "set", value: "7" });
 
-    // 4. Done (`answer`) names options from the pick it confirmed in both history and undo.
+    // 4. Done (`answer`) names options from the pick it confirmed in history.
     const doneBrowser = servedReading(optsHtml(" multiple"), [
       {
         kind: "action",
@@ -697,7 +702,6 @@ describe("Event admission contracts", () => {
     checkHistory(doneBrowser.history);
     const answered = { form: "answer", chosen: ["Fast path", "Slow path"] };
     expect(doneBrowser.history[0]?.action).toEqual(answered);
-    expect(doneBrowser.views["1"]?.undo[0]?.action).toEqual(answered);
   });
 
   it("enforces HTTP undo ownership/schema, serializes concurrent double-undos, validates full reaction matrix, and preserves named dependencies", async () => {

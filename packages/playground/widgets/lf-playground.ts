@@ -1526,8 +1526,8 @@ export const Playground = Html.component({
       const next = tunedIn($.props.state);
       if (!unsent) {
         // An undo leaves nothing for a reload to send again.
-        const { kept } = $.props;
-        const over = kept?.unsent !== undefined && !same(kept.unsent, next);
+        const kept = $.props.kept?.unsent;
+        const over = isRecord(kept) && !same(kept, next);
         return $.evolve({ mine: next, logged: next, acted: false }).run(
           ...(over ? hold($.props, undefined) : []),
         );

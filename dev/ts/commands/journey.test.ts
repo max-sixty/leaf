@@ -23,6 +23,7 @@ import { composeDocument, deliveryAddress } from "../../../server/serving/delive
 import { parseSourceDocument } from "../../../server/source/html.ts";
 import { kernelRegistry } from "../../../server/source/registry.ts";
 import { sessionKey } from "../../../server/storage/state-home.ts";
+import { parseNodeOptionRequires } from "../lib/cli.ts";
 import {
   claudeCodeDebugRecords,
   claudeCodeRecords,
@@ -2013,6 +2014,105 @@ exec "${process.execPath}" -e '
         }),
       ),
     );
+  });
+
+  it("loads NODE_OPTIONS --require preloads on Bun and emits Playwright socket diagnostics without secrets", () => {
+    expect(
+      parseNodeOptionRequires(
+        '--max-old-space-size=4096 --require=/a/b.cjs --require "/c d/e.cjs" -r /f.cjs -r=/g.cjs',
+      ),
+    ).toEqual(["/a/b.cjs", "/c d/e.cjs", "/f.cjs", "/g.cjs"]);
+    expect(parseNodeOptionRequires("")).toEqual([]);
+
+    const transport = path.join(REPO_ROOT, "dev", "leaf_dev", "http_transport.cjs");
+    const helpRes = runCli(["--help"], { NODE_OPTIONS: `--require=${transport}` });
+    expect(helpRes.status, helpRes.stderr).toBe(0);
+    const enabledLines = helpRes.stderr
+      .split("\n")
+      .filter((l) => l.startsWith('{"component":"leaf-http-transport"'))
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(enabledLines.some((r) => r["event"] === "enabled")).toBe(true);
+
+    // Exercise loadNodeOptionRequires + Playwright APIRequestContext against a
+    // loopback HTTP server with socket reuse, a single ECONNRESET retry, cf-ray,
+    // and secret headers/query/cookies.
+    const probe = spawnSync(
+      process.execPath,
+      [
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        `--tsconfig-override=${path.join(REPO_ROOT, "dev", "tsconfig.json")}`,
+        "-e",
+        `
+import * as http from "node:http";
+import { Effect } from "effect";
+import * as pw from "playwright";
+import { loadNodeOptionRequires } from "./dev/ts/lib/cli.ts";
+
+await Effect.runPromise(loadNodeOptionRequires);
+let stateAttempts = 0;
+const server = http.createServer((req, res) => {
+  if (req.url === "/state") {
+    stateAttempts += 1;
+    if (stateAttempts === 1) {
+      req.socket.resetAndDestroy();
+      return;
+    }
+  }
+  res.writeHead(200, {
+    "content-type": "application/json",
+    "cf-ray": "a5154cdb1f254a77-LHR",
+    "set-cookie": "credential=secret-response-cookie",
+  });
+  res.end(JSON.stringify({ revision: "current" }));
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const port = server.address().port;
+const api = await pw.request.newContext();
+const origin = "http://127.0.0.1:" + port;
+const headers = { Authorization: "Bearer secret-auth", Cookie: "secret-cookie" };
+await api.get(origin + "/secret-path?token=secret-query", { headers });
+await api.get(origin + "/secret-path?token=secret-query", { headers });
+const retried = await api.get(origin + "/state", { headers, maxRetries: 1 });
+console.log(JSON.stringify({ port, status: retried.status(), stateAttempts }));
+await api.dispose();
+server.close();
+`,
+      ],
+      {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        env: { ...process.env, NODE_OPTIONS: `--require=${transport}` },
+      },
+    );
+    expect(probe.status, probe.stderr).toBe(0);
+    const meta = JSON.parse(probe.stdout.trim()) as {
+      readonly port: number;
+      readonly status: number;
+      readonly stateAttempts: number;
+    };
+    expect(meta.status).toBe(200);
+    expect(meta.stateAttempts).toBe(2);
+    expect(probe.stderr).not.toContain("secret-");
+    const records = probe.stderr
+      .split("\n")
+      .filter((l) => l.startsWith('{"component":"leaf-http-transport"'))
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(records.some((r) => r["event"] === "enabled")).toBe(true);
+    expect(
+      records.some((r) => r["event"] === "connect" && r["remotePort"] === meta.port),
+    ).toBe(true);
+    const responses = records.filter((r) => r["event"] === "response");
+    expect(responses).toHaveLength(3);
+    expect(responses[1]!["socket"]).toBe(responses[0]!["socket"]);
+    expect(responses[1]!["reused"]).toBe(true);
+    expect(responses[1]!["ray"]).toBe("a5154cdb1f254a77-LHR");
+    expect(
+      records.filter(
+        (r) => r["event"] === "request-error" && r["code"] === "ECONNRESET",
+      ),
+    ).toHaveLength(1);
   });
 });
 

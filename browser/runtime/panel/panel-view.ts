@@ -85,7 +85,7 @@ import {
   ScopeKeys,
   type ScopeKeysParts,
 } from "../dom/keyboard/shown-keys.js";
-import { actionPress } from "../lib/controls.js";
+import { actionPress, pressAttributes } from "../lib/controls.js";
 import { contents, noop, Press } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
@@ -140,6 +140,7 @@ import {
   LandOnReply,
   NextUnread,
   OfferUnread,
+  OpenNotice,
   OpenErrors,
   OpenGroup,
   OpenThreadRow,
@@ -931,6 +932,9 @@ export const PanelSearchField = Mount.makeStream(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         asSearchField(input);
+        // Kept here because the property reads null once the row has left the page, while
+        // the attribute still names it.
+        let named: Element | null = null;
         // The option the field names and the list it controls, as each draw tells it.
         const describe = (next: SearchFacts) =>
           Effect.gen(function* () {
@@ -940,8 +944,7 @@ export const PanelSearchField = Mount.makeStream(
                     yield* refs.lookup(PanelRowAnyRef.at(next.activeKey)),
                   )
                 : null;
-            if (input.ariaActiveDescendantElement !== row)
-              input.ariaActiveDescendantElement = row;
+            if (named !== row) input.ariaActiveDescendantElement = named = row;
             const controls = isListSearch(next.searchMode)
               ? Option.getOrNull(yield* refs.lookup(ListboxRef))
               : null;
@@ -952,8 +955,7 @@ export const PanelSearchField = Mount.makeStream(
           Stream.tap(describe),
           Stream.ensuring(
             Effect.sync(() => {
-              if (input.ariaActiveDescendantElement !== null)
-                input.ariaActiveDescendantElement = null;
+              if (named !== null) input.ariaActiveDescendantElement = null;
               if (input.ariaControlsElements !== null)
                 input.ariaControlsElements = null;
             }),
@@ -2087,6 +2089,7 @@ export const FloatingPanelView = (
       PageSent: ($, { raw, lands }) => $.run(SendPage.make({ raw, lands })),
       PressedSave: ($) => $.run(SavePage.make()),
       PressedFieldEnd: ($) => $.run(PressFieldEnd.make()),
+      PressedNotice: ($) => $.run(OpenNotice.make()),
       PressedReady: ($) => $.run(TakeLatest.make()),
       PressedWalkStop: ($, { destination }) => $.run(JumpToStop.make({ destination })),
       ReplySent: ($, { thread }) => $.run(LandOnReply.make({ thread })),
@@ -2408,9 +2411,17 @@ export const FloatingPanelView = (
             .key("peek")
             .class("lf-fp-peek")
             .attr("data-lf-shown", peek !== null ? "" : undefined)
-            .attr("data-lf-presses", peek?.opens ? "" : undefined)
-            .on("click", FloatingPanelMessage.PressedFieldEnd())
-            .children(peek === null ? [] : statusNodes(h, peek.words)),
+            .children(
+              peek === null
+                ? []
+                : peek.opens
+                  ? h.button
+                      .attrs(pressAttributes("inline", "lf-fp-peek-press"))
+                      .attr("data-lf-bare", "")
+                      .on("click", FloatingPanelMessage.PressedNotice())
+                      .children(statusNodes(h, peek.words))
+                  : statusNodes(h, peek.words),
+            ),
           actionPress(
             h,
             "mark",

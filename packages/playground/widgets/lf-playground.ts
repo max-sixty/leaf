@@ -999,8 +999,8 @@ type Parts = Readonly<{
 const attrOf = (node: SourceElement, name: string) =>
   (node.attrs[name] ?? "").toLowerCase();
 
-// A button that sends its form, as HTML decides it and as `structure.py` reads it for the
-// server (`_sends`).
+// A button that sends its form, as HTML decides it and as the server reads it
+// (`sendsForm` in server/source/html.ts).
 const sends = (node: SourceElement, form: SourceElement): boolean => {
   const type = attrOf(node, "type");
   const invokes = "commandfor" in node.attrs || "command" in node.attrs;
@@ -1765,7 +1765,13 @@ export const Playground = Html.component({
           h.div
             .key(id)
             .class("lf-popover lf-playground-said")
-            .attrs({ id, popover: "auto", role: "dialog", "aria-label": name })
+            .attrs({
+              id,
+              popover: "auto",
+              role: "dialog",
+              "aria-label": name,
+              "data-lf-gen": "1",
+            })
             .children(
               h.header.children(
                 h.p.class("lf-label").attr("data-lf-gen", "1").children(name),
@@ -1794,7 +1800,7 @@ export const Playground = Html.component({
                     press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
                 ),
               ),
-              drawSource(h, node),
+              drawSource(h, node, { attrs: { "data-lf-authored": "" } }),
               h.p
                 .class("lf-playground-said-with")
                 .attr("data-lf-gen", "1")

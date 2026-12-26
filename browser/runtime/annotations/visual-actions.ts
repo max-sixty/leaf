@@ -209,7 +209,7 @@ function standsFor(node: Element) {
 }
 
 /** The proxy standing for `anchor`, which a comment on a drawing's part returns to where
- *  the part can't take focus (composing/box-acts.js, `returnPlaces`). */
+ *  the part can't take focus (composing/box.js, `returnPlaces`). */
 export const visualActionAnchor = (anchor: Anchor | null | undefined) =>
   [...document.querySelectorAll(".lf-visual-action")].find((control) =>
     sameAnchor(anchorOf(control), anchor),
@@ -223,9 +223,8 @@ const NameGroup = relatedNote("VisualActions.name", seatElements, { standsFor })
 class RespondTo extends Command.Service<RespondTo>()("VisualActions.respond", {
   args: { anchor: TargetAnchor },
 }) {}
-export const visualActionsLayer = (
-  commentOnTarget: (target: { anchor: Anchor }) => void,
-) => RespondTo.toLayer(({ anchor }) => Effect.sync(() => commentOnTarget({ anchor })));
+export const visualActionsLayer = (open: (target: { anchor: Anchor }) => void) =>
+  RespondTo.toLayer(({ anchor }) => Effect.sync(() => open({ anchor })));
 
 const GroupMessage = UiSchema.TaggedEnum({ Pressed: { anchor: TargetAnchor } });
 

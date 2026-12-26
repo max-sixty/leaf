@@ -15,20 +15,20 @@
    `<title>`, which a revision leaves to the root, bringing its own title as data
    (features/version.ts, `versionedHeadNode`). A title the page's own script writes is
    the page's title from then on (`TitleWrites`), with the count still in front of it.
-   Delivery lists `lang` and `dir` under the head's marker (revision_delivery.py,
-   `compose_document`), so Effect UI's head takes both as its own from the start and
-   removes one the author removes, where it would otherwise put back the delivered value
-   (`effect/src/ui/html/internal/head.ts`, `makeSync`). It writes both each time the head
-   changes, so a value a page script set there stands until the head next changes: a
-   revision, a change in what waits on the user (the count in the tab's title), or a
-   sample changing its layout. It takes the delivered revision's, the count waiting
-   on the user and the settings the sample's host offered with the port as its props
-   (`LeafDocument`), and a revision's from `authoredRootAtom`. In a sample it draws
-   `HostedSample` (host/sample-child.ts), which hears the host for as long as it stands
-   and tells the root when the host asks for a window or a block. Its own `head` stays
-   the only one in the tree, since Effect UI folds the head by walking every instance
-   below the root once any other instance has one (`effect/src/ui/internal/headRun.ts`,
-   `Folding.run`).
+   Delivery lists `lang` and `dir` under the head's marker (`composeDocument` in
+   server/serving/delivery.ts), so Effect UI's head takes both as its own from the start
+   and removes one the author removes, where it would otherwise put back the delivered
+   value (`effect/src/ui/html/internal/head.ts`, `makeSync`). It writes both each time
+   the head changes, so a value a page script set there stands until the head next
+   changes: a revision, a change in what waits on the user (the count in the tab's
+   title), or a sample changing its layout. It takes the delivered revision's, the count
+   waiting on the user and the settings the sample's host offered with the port as its
+   props (`LeafDocument`), and a revision's from `authoredRootAtom`. In a sample it
+   draws `HostedSample` (host/sample-child.ts), which hears the host for as long as it
+   stands and tells the root when the host asks for a window or a block. Its own `head`
+   stays the only one in the tree, since Effect UI folds the head by walking every
+   instance below the root once any other instance has one
+   (`effect/src/ui/internal/headRun.ts`, `Folding.run`).
 
    Every chrome surface draws here as a child of `ChromeRoot`, and their order is
    deliberate: a CSS anchor positions a box only against a target laid out before it, so
@@ -127,7 +127,7 @@ import {
   BoxStands,
   LeaveBox,
 } from "./annotations/composing/box-view.js";
-import { CommentSeat } from "./annotations/composing/box.js";
+import { CommentBox, CommentSeat } from "./annotations/composing/box.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -595,7 +595,8 @@ const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLay
  *  application's widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
  *  document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
-  Layer.mergeAll(Drafts.layer, EditorSessions.layer, PageWalk.layer).pipe(
+  Layer.mergeAll(Drafts.layer, CommentBox.layer, PageWalk.layer).pipe(
+    Layer.provideMerge(EditorSessions.layer),
     Layer.provideMerge(coreClientLayer),
   ),
   pageDressingLayer,

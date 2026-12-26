@@ -896,7 +896,8 @@ class Claude:
             hold(len(named) <= 1 or i in self.unsure, "woken-twice-for-one-comment",
                  [sent, [[w["source"], round(w["at"] - self.began, 2), w["text"][:300]] for w in named]])
             left = [w for w in self.wakes if i in w["names"] and "your turn left" in w["text"]]
-            hold(len(left) <= 1, "reminded-twice-of-one-comment",
+            # A session that is handed it again may be reminded again (`reminded`).
+            hold(len(left) <= 1 or i in self.unsure, "reminded-twice-of-one-comment",
                  [sent, [[w["source"], round(w["at"] - self.began, 2), w["text"][:300]] for w in left]])
             late = i in self.heard_at and self.heard_at[i] - sent["at"]
             if self.wants(i):

@@ -674,12 +674,13 @@ export function capturePlace(region                       = null)               
   if (box.scrollTop === 0) view.start = true;
   // Focus names a place in what it stands over only where it rides with it.
   const held = focusInSight();
-  const byFocus =
+  const onHeld =
     held &&
-    (recentPlaceInput() === "focus" || (typesText(held) && !scrolledSinceFocus(box)));
-  const onHeld = byFocus || (held && pointsAt(held));
+    (recentPlaceInput() === "focus" ||
+      (typesText(held) && !scrolledSinceFocus(box)) ||
+      pointsAt(held));
   const at = onHeld ? held : recentPlaceInput() === "pointer" ? underPointer() : null;
-  const about = byFocus ? subjectOf(held) : null;
+  const about = at && held ? subjectOf(at, held) : null;
   const mark = about ?? at;
   const currentLocation = mark && placeHolder(mark);
   const body = region?.body ?? pageDocument();

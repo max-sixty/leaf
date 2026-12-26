@@ -593,11 +593,13 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   yield* registered(() =>
     declareOffFlowSurface(boxElement, {
       floats,
-      // The CSS anchor follows a scroll of the page at the next layout.
-      standing: () =>
-        get(solving.atom)
+      standing: () => {
+        const solved = get(solving.atom)
           ? until((read) => (read(solving.atom) ? null : read(placed.atom) !== null))
-          : (scrollDrawn()?.then(() => true) ?? null),
+          : null;
+        // The CSS anchor follows a scroll of the page at the next layout.
+        return scrollDrawn()?.then(() => solved ?? true) ?? solved;
+      },
       box: boxField,
       subject: () => {
         const anchor = subject();

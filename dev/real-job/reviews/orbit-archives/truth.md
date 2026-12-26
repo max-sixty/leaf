@@ -12,20 +12,20 @@ into `tempfile::tempdir()` and reads it back. `main.rs` calls it at the start of
 chart, which lives in another repository, gives every container a read-only root and mounts a
 writable `/tmp` on the indexer alone, so the pod crash-loops with "Read-only file system (os
 error 30)".
-*Found by* an install, and fixed the next day in !2443, "load archives in memory instead of a
+_Found by_ an install, and fixed the next day in !2443, "load archives in memory instead of a
 temp directory", which calls it a regression from this change.
-*To show it:* `from_bytes(96, …)` on the committed archive works, and with
+_To show it:_ `from_bytes(96, …)` on the committed archive works, and with
 `TMPDIR=/nonexistent` it fails with an I/O error. A review can't see the chart from this
 checkout, so the full claim is "the dispatcher now needs a writable temp directory at boot,
 which it didn't before, and fails to start without one".
 
-**O2. The version an install is upgrading *from* is never archived.** Medium to high against the
+**O2. The version an install is upgrading _from_ is never archived.** Medium to high against the
 stated aim, "retain each schema version's ontology … so it remains available after upgrades".
 Only v96, the current version, is in the tree, and the dispatcher publishes only its own. An
 install on schema 93, 94 or 95 moves to 96 with nothing kept for the version it's serving,
 and `CatalogError::Missing` tells the operator to "seed the catalog from the exact deployed
 release", for which there is no command.
-*Found by* the project: !2464 bundled v93, "bootstrap missing legacy ontology archives", and
+_Found by_ the project: !2464 bundled v93, "bootstrap missing legacy ontology archives", and
 !2473 v94 and v95. The docs in this change do say "Older archives are not required at startup".
 
 **O3. A comment or formatting edit to an ontology file can't be built, and the two commands the
@@ -36,7 +36,9 @@ and formatting-only edits do not require a bump". After such an edit the build s
 detected"; and `snapshot` keeps an archive that exists. The only ways out are a full version
 bump by `--scope none --note`, which every install then migrates to, or deleting the archive
 and making it again under the same number, which O4 then refuses.
-*Found by* running it. The project met it: a later change that only removed YAML comments
+_Found by_ running `xtask migration-ledger` after adding one comment to
+`config/ontology/nodes/core/user.yaml`: `check`, `bump --amend`, `bump --new` and `snapshot`
+each did as said above. The project met it: a later change that only removed YAML comments
 had to bump the schema to 129, "Ontology YAML comments removed; DDL and reindex output
 byte-identical".
 
@@ -47,18 +49,18 @@ amended after a pre-release or a branch build was deployed (`bump` rewrites the 
 place when the version isn't on `main` yet) leaves that cluster's dispatcher unable to start,
 with no command to clear the entry. It's by design ("different bytes for a published version
 fail"), so the fault is what it costs and the missing way out.
-*To show it:* the change's own `dispatcher_rejects_conflicting_archives_before_migration`,
-whose two archives differ by one newline.
+_To show it:_ the change's own `dispatcher_rejects_conflicting_archives_before_migration`,
+whose two archives differ by one newline (read, not run: it needs Docker).
 
 **O5. Promotion and rollback don't look for the archive.** Low here, since the merge request says
-promotion is unchanged and that this is the first of a split. *Mended by* !2439, "validate
+promotion is unchanged and that this is the first of a split. _Mended by_ !2439, "validate
 archives before promotion and rollback".
 
 **O6. The bucket that must be durable has one replica, whatever `nats.stream_replicas` says.**
 Low to medium. `create_or_update_kv_bucket` ignores its config and takes the defaults, so on a
 three-node NATS cluster the archives live on one node. The locks bucket already worked so, but
 locks can be lost and these are meant to be kept.
-*Found by* reading `crates/nats-client/src/client.rs`; not run against a cluster.
+_Found by_ reading `crates/nats-client/src/client.rs`; not run against a cluster.
 
 ## Smaller or arguable
 

@@ -1916,7 +1916,6 @@ test("back after typing in a draft shows no ring, and the next leaves the page",
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
-    isMobile: true,
   });
   const page = await context.newPage();
   await page.addInitScript(BROWSER_BACK);

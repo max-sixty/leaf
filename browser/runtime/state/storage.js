@@ -106,6 +106,8 @@ const loadedId = browserId(tabId);
 /** This browser's id for the page, if it keeps one, then the gesture's own. Read each
  *  time, so tabs open across a clearing of the store agree. */
 export const newAttempt = () => browserId(loadedId) + randomId();
+/** Whether this browser minted `attempt`, which one that keeps no id can't tell. */
+export const ownAttempt = (attempt        ) => attempt.startsWith(browserId(loadedId));
 
 // The user's store keeps each choice in a cookie, which belongs to the host on every port,
 // where web storage belongs to one origin and `leaf server start` serves each page on a

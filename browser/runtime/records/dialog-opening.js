@@ -101,9 +101,11 @@ export const handOn =                    (
  *  held, once the draw that took it away has committed: back to the first of `places`
  *  that takes focus, else onto the page (dom/focus-layers.js, `handBack`), or, where it
  *  names no place, onto the page beside `from` (`letGo`), while the gesture that closed
- *  it is still their latest (`intent`). Host code alone holds one, in the record of what
+ *  it is still their latest (`intent`). `after` then puts back what the layer took, such
+ *  as the words the user had selected. Host code alone holds one, in the record of what
  *  the layer stands for, where the close writes it and every write that stands the layer
  *  again writes `null`. */
+
 
 
 
@@ -133,6 +135,7 @@ export const leaveCommand =                    (
         yield* handOn(readAtom, layer, () => {
           if (leaving.places.length) handBack(...leaving.places);
           else letGo(leaving.from);
+          leaving.after?.();
         });
       return Component.noop;
     }),

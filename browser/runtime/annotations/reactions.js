@@ -7,7 +7,7 @@
    In a thread, `e` is the thread's: it opens the reactions of the agent's latest reply
    there (records/thread/reaction-strips.ts). The box draws its chips from the reactions in
    force on its target (composing/box-view.js, `boxChoices`) on a live page,
-   and a press of one reacts there (`reactOnBox`).
+   and a press of one reacts there (`reactHere`).
 
    The reactions in the margin are state the reactions alone write
    (margin-reactions.js), and everything else follows
@@ -64,7 +64,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
-import { getService } from "../base/document-context.js";
 import {                readAtom } from "../base/state-atom.js";
 import { focused, onCurrentLocation, pressLed } from "../dom/focus.js";
 import { handBack } from "../dom/focus-layers.js";
@@ -90,7 +89,6 @@ import { sameSegments, targetSegments } from "../readings/resolved-target.js";
 import { handOn } from "../records/dialog-opening.js";
 import { reactionAvailable, ThreadActions } from "../records/thread/actions.js";
 
-
 import { threadList, threadStateAtom } from "../records/thread/state.js";
 import { offlineInteractive, runtime } from "../state/context.js";
 import { reactionEmoji } from "../state/registry.js";
@@ -98,7 +96,7 @@ import { emojiChoices, reactionsAt } from "../state/thread/model.js";
 import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 
-import { boxAnchor, draftNow, openOptions } from "./composing/box.js";
+import { box, boxAnchor, CommentBox, targetAt } from "./composing/box.js";
 import {
   closeReactions,
   endReactions,
@@ -108,7 +106,6 @@ import {
   raiseReactions,
   standingReactions,
 } from "./margin-reactions.js";
-import { putAwayBox, targetAt } from "./composing/box-acts.js";
 import { commentTarget } from "./composing/comment-target.js";
 import {
   commentOnWords,
@@ -116,6 +113,11 @@ import {
   raiseSelection,
 } from "./composing/page-selection.js";
 import { Margin,                    } from "./overlay.js";
+
+
+
+
+
 
 // Whether a thread stands on `anchor`, both read from the page as it stands. A quote
 // stands only on the words it resolves to, so an edit beside them, which changes the
@@ -164,7 +166,8 @@ let offered                                                 = null;
 export const marginReactionsLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const { threadActions } = yield* ThreadActions;
+    const { threadActions: threads } = yield* ThreadActions;
+    const acting = { threads, comment: yield* CommentBox };
     const stand = (raised               ) => {
       offered?.unregister();
       offered =
@@ -184,7 +187,7 @@ export const marginReactionsLayer = Layer.effectDiscard(
             })),
             readings: [],
           }),
-          activate: (emoji) => void reactHere(emoji, raised.anchor, threadActions),
+          activate: (emoji) => void reactHere(emoji, raised.anchor, acting),
         });
     };
     const stops = [
@@ -364,24 +367,25 @@ export const MarginReactions = Html.component({
 // The keys and the presses
 // ---------------------------------------------------------------------------
 
-/** A press of a reaction in the comment box, which reacts on the box's target while
- *  reactions can be posted. An export posts nothing. */
-export function reactOnBox(emoji        , threadActions         ) {
-  void reactHere(emoji, draftNow()?.anchor ?? null, threadActions);
-}
 const anchorWord = (anchor        ) => {
   if (anchor.quote) return "the selection";
   const addressable = elementById(anchor.element);
   if (anchor.part) return visualPartLabel(addressable, anchor.part) ?? anchor.part;
   return kindWord(addressable) || "the element";
 };
-async function reactHere(emoji        , anchor               , threadActions         ) {
+/** A press of a reaction, in the margin or in the comment box, which reacts on `anchor`
+ *  while reactions can be posted. An export posts nothing. */
+export async function reactHere(
+  emoji        ,
+  anchor               ,
+  { threads, comment }        ,
+) {
   const choice = anchorChoices(anchor).find((choice) => choice.emoji === emoji);
   const revision = runtime.currentRevision;
   if (!choice || !anchor || revision === null || offlineInteractive) return;
   const sent = choice.inForce
-    ? threadActions.withdraw(choice.inForce)
-    : threadActions.react(
+    ? threads.withdraw(choice.inForce)
+    : threads.react(
         {
           kind: "comment",
           revision,
@@ -394,7 +398,7 @@ async function reactHere(emoji        , anchor               , threadActions    
   // The box goes as a box put away does, handing a user in it back to its subject; the
   // margin's reactions go as Escape puts them away, handing a user in them back to the
   // control they stood in place of.
-  putAwayBox();
+  comment.putAway();
   putAwayReactions(true);
   getSelection()?.removeAllRanges();
   await sent;
@@ -403,11 +407,15 @@ async function reactHere(emoji        , anchor               , threadActions    
 // Raise the reactions in the margin on the target the user has named, from where the user
 // stands, which their going may hand the user back to. The target's margin row may stand
 // where the target itself is off screen.
-function raise(margin               ) {
+function raise(
+  margin               ,
+  errors                                      ,
+  notifications                                             ,
+) {
   if (!reactionAvailable(readAtom) || readAtom(standingReactions)) return;
   const at = focused(readAtom);
   const anchor = commentTarget(readAtom)?.anchor;
-  const target = anchor && targetAt(anchor);
+  const target = anchor && targetAt(readAtom, anchor);
   // The card goes first, so the fold they give back is the one the user left.
   margin.closeCard();
   if (target)
@@ -416,10 +424,10 @@ function raise(margin               ) {
   // contribution makes.
   if (!margin.reactionsShown()) {
     endReactions();
-    getService(Errors).raiseError("That reaction target is no longer available");
+    errors.raiseError("That reaction target is no longer available");
     return;
   }
-  getService(Notifications).announce((get) =>
+  notifications.announce((get) =>
     ["React", sayKeys(get, (to) => to.scope === "reactions")]
       .filter(Boolean)
       .join(" — "),
@@ -482,19 +490,23 @@ export const reactionsLayer = Layer.merge(
   Layer.effectDiscard(
     Effect.gen(function* () {
       const margin = yield* Margin;
+      const comment = yield* CommentBox;
+      const errors = yield* Errors;
+      const notifications = yield* Notifications;
       yield* registered(() =>
         declareKeys(openKeys, (row, _scope, binding) => {
           // A fast `e` may arrive before the queued step that raises a completed
           // selection's box, so capture it now, or the command would advertise reactions
           // while opening none.
           const words = holdsSelectedWords(readAtom);
-          if (words && !draftNow()) raiseSelection();
+          if (words && !box.peek().on) raiseSelection(comment);
           // Where the selected words are offered to the panel's field rather than raised
           // in a box beside them, as on a page that draws its own annotations, the press
           // opens the box on them.
-          if (words && !draftNow()) commentOnWords();
-          if (draftNow()) openOptions({ focus: "reaction", method: "keyboard" });
-          else if (!words) raise(margin);
+          if (words && !box.peek().on) commentOnWords(comment);
+          if (box.peek().on)
+            comment.openOptions({ focus: "reaction", method: "keyboard" });
+          else if (!words) raise(margin, errors, notifications);
           sayRan(row, binding);
         }),
       );

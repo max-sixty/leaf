@@ -43,6 +43,7 @@ for (const engine of new Set(outcomes.map((o) => o.engine))) {
     const cells = unique("place").map((place) =>
       mine
         .filter((o) => o.place === place && o.arrival === arrival)
+        .sort((a, b) => b.words.localeCompare(a.words))
         .map(mark)
         .join(""),
     );

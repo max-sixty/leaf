@@ -5,7 +5,7 @@ import path from "node:path";
 export const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
 /** The merge base of `HEAD` and `origin/main`, as `leaf_dev.arms.merge_base` reads it. */
-export const mergeBase = (): string =>
-  execFileSync("git", ["-C", REPO_ROOT, "merge-base", "HEAD", "origin/main"], {
+export const mergeBase = (root: string = REPO_ROOT): string =>
+  execFileSync("git", ["-C", root, "merge-base", "HEAD", "origin/main"], {
     encoding: "utf8",
   }).trim();

@@ -446,7 +446,10 @@ export const SortFilm = Html.component({
                       h.span
                         .class("sort-moment-tail")
                         .children(
-                          ` of ${film.steps.length} · Option/Alt-click to comment`,
+                          ` of ${film.steps.length}`,
+                          h.span
+                            .class("sort-moment-hint")
+                            .children(" · Option/Alt-click to comment"),
                         ),
                     ),
                 ),

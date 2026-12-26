@@ -931,8 +931,9 @@ leaf-text.lf-response-control {
   display: none;
 }
 /* Other responses, the kit's popover over the field's end, where the ⋯ that opens them
-   stands, or the words that took its place, in the top layer so it stays out of each
-   anchored comment box's layout and clipping on every seat (annotations/composing/box-view.ts).
+   stands, or the words that took its place. A floating box draws them itself, and a box
+   in flow draws them in the top layer, clear of its seat's layout and clipping
+   (annotations/composing/box-view.ts).
    The row has no backing box: each choice's own button face stands on the page, as the
    field does. The user rejected a box, a bordered, shadowed card behind the row, as
    unneeded. The padding stays, clear, as room for each choice's focus ring inside the

@@ -68,17 +68,15 @@ const nativeViewport = window.visualViewport;
 if (!nativeViewport) throw new Error("Leaf requires an active visual viewport");
 export const visualViewport = nativeViewport;
 
-// The height above an on-screen keyboard, infinite with none up, which Safari can give too
-// large, and whether the keyboard is on its way out (dom/on-screen-keyboard.ts).
-const keyboard = { above: Infinity, going: false };
-export const setAboveKeyboard = (height: number, going: boolean) => {
-  keyboard.above = height;
+// Whether an on-screen keyboard is on its way out (dom/on-screen-keyboard.ts).
+const keyboard = { going: false };
+export const setKeyboardGoing = (going: boolean) => {
   keyboard.going = going;
 };
-// Of a window `height` tall, what the keyboard leaves: all of it once the keyboard is
-// going, since what is placed then stands there without it.
+// Of a window that shows `height`, what the keyboard leaves: all of it once the keyboard
+// is going, since what is placed then stands there without it.
 const aboveKeyboard = (height: number) =>
-  keyboard.going ? layoutWindow().bottom : Math.min(height, keyboard.above);
+  keyboard.going ? layoutWindow().bottom : height;
 
 /* Shared readings of the boxes the page actually shows.
 
@@ -649,14 +647,18 @@ export function sticks(
 // columns a landing's destination stands in (`across`), the band ends above it
 // (`footCover`) plus however far a scroll of the page that far carries the scroller up
 // before it first stops (`carried`), and the root's band brings the destination the
-// rest of the way clear.
+// rest of the way clear. `covered` is how far the chrome or an on-screen keyboard over
+// the scroller's foot raised the band's.
 export const landingBand = (
   scroller: Element,
   across: { left: number; right: number } | null = null,
 ) => {
-  const band = insetBand(scroller, landingInsets(scroller));
+  const { insets, covered } = coveredInsets(scroller);
+  const uncovered = insetBand(scroller, insets);
+  if (!uncovered) return null;
+  const band = { ...uncovered, covered };
   const root = document.documentElement;
-  if (!band || !across || scroller === root) return band;
+  if (!across || scroller === root) return band;
   const reach = footCover(
     getComputedStyle(root),
     coverBoxes(scroller, { rest: true }),
@@ -669,6 +671,7 @@ export const landingBand = (
       band.top,
       foot + carried(scroller, root, band.bottom - foot),
     );
+  band.covered = uncovered.bottom - band.bottom;
   return band;
 };
 // How far up from the window's foot a landing stops for an on-screen keyboard over it and
@@ -773,20 +776,21 @@ function insetBand(scroller: Element, inset: ReturnType<typeof scrollPadding>) {
 // a band across the whole window would have the browser's own reveals scroll the page
 // under a box stuck beside the panel. Callers that measure from the scroller's own box
 // take the clearance here rather than reading the style themselves.
-export function landingInsets(scroller: Element) {
+export const landingInsets = (scroller: Element) => coveredInsets(scroller).insets;
+function coveredInsets(scroller: Element) {
   const style = getComputedStyle(scroller);
   const padding = scrollPadding(style);
   const top = Number.parseFloat(style.getPropertyValue("--lf-landing-top"));
   const root = scroller === document.documentElement;
-  return {
+  const cover = root ? footCover(style, coverBoxes(null, { rest: true })) : null;
+  const insets = {
     ...padding,
     top:
       (Number.isNaN(top) ? padding.top : Math.max(padding.top, top)) +
       (root ? unpaintedHeaders() : 0),
-    bottom: root
-      ? (footCover(style, coverBoxes(null, { rest: true })) ?? padding.bottom)
-      : padding.bottom,
+    bottom: cover ?? padding.bottom,
   };
+  return { insets, covered: cover ?? 0 };
 }
 function scrollPadding(style: CSSStyleDeclaration) {
   const inset = (side: "Top" | "Right" | "Bottom" | "Left") =>

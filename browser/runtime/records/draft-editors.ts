@@ -325,6 +325,7 @@ export function captureDraftEditing(at: Element | null = focused(readAtom)) {
   if (!editor || !input || input !== at) return null;
   const scroll: [number, number] = [input.scrollLeft, input.scrollTop];
   return {
+    input,
     context: editor.ctx,
     mirrored: editor.mirrored,
     attempt: activeDraftRecord(editor.ctx)?.attempt,

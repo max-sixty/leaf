@@ -5,7 +5,14 @@ import { openPanelThread } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { openPage, rendered, scrollSettled, select } from "../../harness/waits.ts";
+import {
+  openPage,
+  rendered,
+  scrollSettled,
+  select,
+  told,
+} from "../../harness/waits.ts";
+import { appendComment } from "../threads/support.ts";
 
 test.use({ watchShifts: false });
 
@@ -81,6 +88,8 @@ test(
           '<lf-tab id="two" label="Two"><p>Other words.</p></lf-tab></lf-tabs>' +
           '<div class="pane" id="bare"><p id="scrolled">Words in a pane.</p>' +
           '<p class="tall"><button>After scrolled</button></p></div>' +
+          '<div class="pane"><p id="alone">Words alone in a pane.</p><p class="tall"></p></div>' +
+          "<p><button>After alone</button></p>" +
           '<section tabindex="-1"><div class="pane" id="across">' +
           '<p id="wide">Words in a wide box.</p></div></section>',
         {
@@ -94,10 +103,10 @@ test(
     const stops = () =>
       page.evaluate(() => document.querySelectorAll("[tabindex]").length);
     const before = await stops();
-    for (const words of ["plain", "panel", "inner", "scrolled"]) {
+    for (const words of ["plain", "panel", "inner", "scrolled", "alone"]) {
       await page.locator("#top").focus();
       await page.locator(`#${words}`).click();
-      const boxed = ["inner", "scrolled"].includes(words);
+      const boxed = ["inner", "scrolled", "alone"].includes(words);
       expect(await stops()).toBe(before + (boxed ? 1 : 0));
       await page.keyboard.press("Tab");
       const restarts = browserName === "webkit" && words === "panel";
@@ -411,5 +420,182 @@ test(
       await rendered(page);
       expect(await selected()).toBe(browserName === "webkit" ? "" : tabbed);
     }
+  },
+);
+
+test(
+  "the later clicks of a triple click leave the words typed in the thread its first opened",
+  ENGINES,
+  async ({ page, serve }) => {
+    const filler = "<p>Filler words here.</p>".repeat(40);
+    const served = await serve(
+      leafPage(
+        "Triple click",
+        `<h1>Triple click</h1>${filler}<p id="words">Everything follows the plan.</p>${filler}`,
+      ),
+    );
+    await page.setViewportSize({ width: 420, height: 800 });
+    await openPage(page, served.url);
+    const words = page.locator("#words");
+    await words.click({ position: { x: 30, y: 8 }, clickCount: 3 });
+    await page.keyboard.press("c");
+    await page.keyboard.type("Which plan?");
+    await page.keyboard.press("Enter");
+    await rendered(page);
+    await page.keyboard.press("g");
+    await page.keyboard.press("i");
+    const field = page.locator("leaf-text:focus");
+    await expect(field).toHaveAttribute("aria-label", /^Reply to/);
+    await page.keyboard.type("wren finch");
+    await page.mouse.click(414, 400);
+    await expect(field).toHaveCount(0);
+    await rendered(page);
+    await words.evaluate((at) =>
+      scrollBy({ top: at.getBoundingClientRect().top - 720, behavior: "instant" }),
+    );
+    await scrollSettled(page);
+    const at = await words.boundingBox();
+    await page.mouse.move(at!.x + 30, at!.y + 8);
+    for (const clickCount of [1, 2, 3]) {
+      await page.mouse.down({ clickCount });
+      await page.mouse.up({ clickCount });
+      await expect(field).toBeFocused();
+      await rendered(page);
+    }
+    await page.keyboard.type("x");
+    await expect(field).toHaveJSProperty("value", "wren finchx");
+  },
+);
+
+test(
+  "each of two quick clicks moves a page's own slides on",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Slides",
+        `<h1>Slides</h1><div id="slides"><p>One</p><p hidden>Two</p><p hidden>Three</p></div>
+<script type="module">
+  const slides = document.querySelector("#slides");
+  slides.addEventListener("mousedown", (event) => {
+    const slide = event.target.closest("p");
+    slide.hidden = true;
+    slide.nextElementSibling.hidden = false;
+  });
+</script>`,
+      ),
+    );
+    await openPage(page, served.url);
+    await page.locator("#slides p").first().dblclick();
+    await expect(page.locator("#slides p:visible")).toHaveText("Three");
+  },
+);
+
+test(
+  "the later clicks on a margin marker leave the words typed in the reply that covers it",
+  ENGINES,
+  async ({ browser, serve }) => {
+    const filler = "<p>Filler words here.</p>".repeat(40);
+    const served = await serve(
+      leafPage(
+        "Marker",
+        `<h1>Marker</h1>${filler}<div style="display:grid;grid-template-columns:1fr 1fr">` +
+          `<p id="words">The plan holds.</p><p>Beside it.</p></div>${filler}`,
+      ),
+    );
+    appendComment(served, "Which plan?", { anchor: { element: "words" } });
+    const page = await browser.newPage({
+      hasTouch: true,
+      viewport: { width: 500, height: 800 },
+    });
+    await openPage(page, served.url);
+    const marker = page.locator(".lf-margin-marker").first();
+    const wordsAt = async (y: number) => {
+      await page.locator("#words").evaluate(
+        (at, top) =>
+          scrollBy({
+            top: at.getBoundingClientRect().top - top,
+            behavior: "instant",
+          }),
+        y,
+      );
+      await scrollSettled(page);
+    };
+    await wordsAt(300);
+    await marker.click();
+    const field = page.locator('leaf-text[aria-label^="Reply to"]');
+    await field.click();
+    const typed = "wren finch ".repeat(16) + "end";
+    await page.keyboard.type(typed);
+    await rendered(page);
+    const top = (await field.boundingBox())!.y;
+    await page.mouse.click(4, 100);
+    await expect(field).toBeHidden();
+    await rendered(page);
+    await wordsAt(top + 10);
+    const at = (await marker.boundingBox())!;
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    for (const clickCount of [1, 2, 3]) {
+      await page.mouse.down({ clickCount });
+      await page.mouse.up({ clickCount });
+      await expect(field).toBeVisible();
+      await rendered(page);
+    }
+    const over = (await field.boundingBox())!;
+    expect(over.y).toBeLessThan(at.y);
+    await page.keyboard.type("x");
+    await expect(field).toHaveJSProperty("value", typed);
+    await page.close();
+  },
+);
+
+test(
+  "each of two quick clicks on Next thread steps a margin card on",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage("Steps", '<h1>Steps</h1><p id="words">The bracket holds two loads.</p>'),
+    );
+    for (const text of ["First.", "Second.", "Third.", "Fourth."])
+      appendComment(served, text, {
+        anchor: { element: "words", quote: "bracket holds" },
+      });
+    await openPage(page, served.url);
+    await page.locator("#words").click({ position: { x: 60, y: 8 } });
+    const card = page.locator(".lf-margin-preview");
+    const place = card.locator(".lf-margin-preview-position");
+    await expect(place).toHaveText("1/4");
+    await card.getByRole("button", { name: "Next thread" }).dblclick();
+    await expect(place).toHaveText("3/4");
+    await expect(card.locator(".lf-msg-body")).toHaveText("Third.");
+  },
+);
+
+test(
+  "the second click on Resolve leaves the thread that comes into its place",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Resolve",
+        '<h1>Resolve</h1><p id="words">The bracket holds two loads.</p>',
+      ),
+    );
+    for (const text of ["First.", "Second.", "Third."])
+      appendComment(served, text, {
+        anchor: { element: "words", quote: "bracket holds" },
+      });
+    await openPage(page, served.url);
+    await page.locator("#words").click({ position: { x: 60, y: 8 } });
+    const card = page.locator(".lf-margin-preview");
+    const resolve = card.getByRole("button", { name: "Resolve thread" });
+    await resolve.click();
+    await expect(card.locator(".lf-msg-body")).toHaveText("Second.");
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await told(page);
+    await expect(card.locator(".lf-msg-body")).toHaveText("Second.");
+    const events = await served.readEvents();
+    expect(events.filter(({ kind }) => kind === "resolve")).toHaveLength(1);
   },
 );

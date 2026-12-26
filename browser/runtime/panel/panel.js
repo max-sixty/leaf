@@ -401,8 +401,7 @@ import {
   documentHoldsKeysAtom,
 } from "../dom/focus.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
-import { claimReleaseClick, onPressAway, standsFor } from "../dom/press.js";
-import { holds } from "../lib/rect.js";
+import { onPressAway, standsFor } from "../dom/press.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
@@ -806,37 +805,7 @@ function panelCore({
       searchInput: shell                  ("input.lf-fp-search"),
     };
     const unstand = standNodes(at);
-    // Back can expose a menu command or the page itself. The browser counts
-    // clicks at mousedown. A continuation still aimed inside the old button
-    // can press that button again (Next match), never its replacement. Moving
-    // to a different target or starting a new run hands the pointer back.
-    let run                                                    = null;
-    const pressRun = (event            ) => {
-      const button =
-        event.button === 0 &&
-        event.target instanceof Element &&
-        host.contains(event.target)
-          ? event.target.closest("button")
-          : null;
-      if (
-        event.button === 0 &&
-        event.detail > 1 &&
-        run &&
-        button !== run.button.deref() &&
-        holds(run.box, event.clientX, event.clientY)
-      ) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        claimReleaseClick();
-        return;
-      }
-      run = button
-        ? { button: new WeakRef(button), box: button.getBoundingClientRect() }
-        : null;
-    };
     const listening = new AbortController();
-    const capture = { capture: true, signal: listening.signal };
-    document.addEventListener("mousedown", pressRun, capture);
     // A press that no part of the panel takes, as on its head or the field's padding,
     // leaves the user where they are, such as in a half-typed reply.
     const keepFocus = (event            ) => {

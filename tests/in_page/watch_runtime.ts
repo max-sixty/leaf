@@ -144,7 +144,11 @@ const checkApi = (): Promise<typeof Checks> =>
 const COMMAND_RAN: typeof Checks.COMMAND_INVOKED = "lf-command-invoked";
 const BEFORE_EDIT: typeof Checks.BEFORE_EDIT = "lf-before-edit";
 
+let checks: typeof Checks | null = null;
+
 const readings = {
+  /** Whether the page holds `words` as a draft it has yet to send its server. */
+  draftWaits: (words: string) => checks?.draftsWaiting().includes(words) ?? false,
   /** Whether the runtime's rendering has no update queued; true without a runtime. */
   updatesSettled: () => entry()?.lfRenderingState?.().updatesSettled ?? true,
   /** Where each box the runtime floats stands, by the owner's last-written placement
@@ -220,7 +224,7 @@ const readings = {
   async followReading(
     update: Parameters<typeof Checks.watchReadingContinuity>[0],
   ): Promise<typeof Checks.typesText | null> {
-    const checks = await checkApi().catch(() => null);
+    checks = await checkApi().catch(() => null);
     if (!checks) return null;
     if (!checks.readingIsContinuous()) update(false);
     checks.watchReadingContinuity(update);

@@ -44,6 +44,7 @@
    controls, the one just pressed among them, and the next press there would open it
    (browser/AGENTS.md, "Controls stay where the user aims"), so there it waits for
    `c`. */
+import { scrollDrawn } from "../../../dom/arrivals.js";
 import { pageRange } from "../../../dom/native-selection.js";
 import { cancelRender, nextRender, sizeObserver } from "../../../lib/frame-pass.js";
 import { sameAnchor } from "../../../base/anchor-coordinate.js";
@@ -70,6 +71,7 @@ import { floatingPlacement, floatingUi } from "../floating.js";
 import { surfaceGrip } from "../surface-grip.js";
 import {
   cardMeasure,
+  COMMENT_GAP,
   commentAttachment,
   commentReference,
   commentBoundary,
@@ -680,12 +682,22 @@ export function placeComment(boxElement: HTMLElement) {
   // inline, it is in flow and the browser's own reveals reach it.
   const undeclare = declareOffFlowSurface(boxElement, {
     floats,
-    standing: landing,
+    // The CSS anchor follows a scroll of the page at the next layout.
+    standing: () => landing() ?? scrollDrawn()?.then(() => true) ?? null,
     box: boxField,
     subject: () => {
       const anchor = subject();
       const found = resolveSubject(anchor);
       return targetRange(found) ?? pointIn(targetAt(anchor)) ?? targetElement(found);
+    },
+    // The height the box takes at the window's top, where it stands over its subject.
+    room: () => {
+      const field = boxPlacement.capture().side === "top" && boxField();
+      return field
+        ? field.getBoundingClientRect().bottom -
+            boxElement.getBoundingClientRect().top +
+            2 * COMMENT_GAP
+        : 0;
     },
     bringBack: () => {
       const anchor = subject();

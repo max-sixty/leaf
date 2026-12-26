@@ -23,10 +23,10 @@
  *   stuck box (dom/geometry.js, `stuckBox`) or a margin row Leaf anchors to words
  *   (scroll-containers.js, `scrollersOf`), or holds the passage being read, as a section a
  *   fragment landed on does.
- * - For a control on a surface floating over the page, as the comment box and a thread's
- *   card are, what the surface is about (off-flow.js, `subjectOf`), by its top, where the
- *   user sees it. It marks the place even where it is the passage being read, as a page's
- *   first heading is, unless it starts above the edge. Words only selected mark none.
+ * - While focus is on a surface floating over the page, as the comment box and a thread's
+ *   card are, the top of what that surface is about (off-flow.js, `subjectOf`). That marks
+ *   no place once a version removes it, while it is out of sight, or where it is the block
+ *   being read and starts above the edge.
  * - What the edge cuts where no words stand: a drawing, by how far through its height the
  *   edge cuts it, or a box scrolling its words on its own, by its top, so it keeps its
  *   place as it grows to show every line it holds. A pane that ends between the edge and
@@ -151,6 +151,8 @@ import { pointerAt } from "../base/pointer.js";
 
 
 
+
+
 // Where the landing edge stands in a box: `through` its height, and `below` its top.
 
 
@@ -167,6 +169,7 @@ const focusedPlace = (reading                                 ) => {
   const on = place?.on.deref();
   if (!place || !on) return null;
   const mark = subjectOf(on) ?? on;
+  if (place.mark ? mark !== place.mark.deref() : mark instanceof Element) return null;
   const node = placeHolder(mark);
   const { pointer, top: was } = place;
   return node?.checkVisibility() &&
@@ -671,13 +674,12 @@ export function capturePlace(region                       = null)               
   if (box.scrollTop === 0) view.start = true;
   // Focus names a place in what it stands over only where it rides with it.
   const held = focusInSight();
-  const onHeld =
+  const byFocus =
     held &&
-    (recentPlaceInput() === "focus" ||
-      (typesText(held) && !scrolledSinceFocus(box)) ||
-      pointsAt(held));
+    (recentPlaceInput() === "focus" || (typesText(held) && !scrolledSinceFocus(box)));
+  const onHeld = byFocus || (held && pointsAt(held));
   const at = onHeld ? held : recentPlaceInput() === "pointer" ? underPointer() : null;
-  const about = at && subjectOf(at);
+  const about = byFocus ? subjectOf(held) : null;
   const mark = about ?? at;
   const currentLocation = mark && placeHolder(mark);
   const body = region?.body ?? pageDocument();
@@ -693,6 +695,7 @@ export function capturePlace(region                       = null)               
     !under(currentLocationBody, currentLocation)
       ? {
           on: new WeakRef(at),
+          mark: mark instanceof Element ? new WeakRef(mark) : null,
           body: new WeakRef(body),
           region: containingReadingRegionFor(currentLocation)?.id,
           intent: retainUserIntent(onHeld ? { source: at } : {}),

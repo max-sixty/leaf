@@ -133,7 +133,7 @@ export interface Outcome {
   readonly astray: string;
   /** User events in the log that neither they nor the arrival made. */
   readonly invented: readonly string[];
-  /** Pixels that the line above the block moved. */
+  /** Pixels that what they were looking at moved (`watchedIn`). */
   readonly moved: number | null;
   /** The revision the page showed after the arrival, of the newest the server had. */
   readonly shows: string;
@@ -198,6 +198,14 @@ const FIELDS = `(() => {
   walk(document);
   return found;
 })()`;
+
+/** What the person looks at: the block they type in, or else the line above it. */
+const watchedIn = (page: Page, block: string): Promise<string> =>
+  page.evaluate(
+    ([own, line]) =>
+      document.getElementById(own!)?.contains(document.activeElement) ? own! : line!,
+    [block, READING],
+  );
 
 const topOf = (page: Page, id: string): Promise<number | null> =>
   page.evaluate((at) => {
@@ -295,7 +303,8 @@ export async function play(
     });
   await compose(COMPOSING);
   await page.waitForTimeout(REST);
-  const stood = await topOf(page, READING);
+  const watched = await watchedIn(page, place.block.id);
+  const stood = await topOf(page, watched);
   const since = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
   const held = (await page.evaluate(FIELDS)) as Field[];
   const landed = await arrival.land(rig);
@@ -307,7 +316,7 @@ export async function play(
     );
   }
   await page.waitForTimeout(REST);
-  const stands = await topOf(page, READING);
+  const stands = await topOf(page, watched);
   const shows = await shownOf(page, served);
 
   const rest = words === "begun" ? AFTER : BEFORE + AFTER;
@@ -375,8 +384,6 @@ export async function play(
       !place.own?.(event) &&
       !said(event).includes(typing ? rest.trim().slice(0, 12) : "\0"),
   );
-  // An outage logs failed requests, which the harness would hold against the test.
-  takeBrowserErrors(page);
   const verdict = !typing
     ? wrong.length
       ? "broken"
@@ -390,6 +397,9 @@ export async function play(
           ? "split"
           : "lost";
   const saved = verdict === "kept" ? await place.leave?.(rig) : undefined;
+  // An outage or a refused save logs failed requests, which the harness would hold
+  // against the test.
+  takeBrowserErrors(page);
   if (saved !== undefined)
     notes.push(
       ...[wanted, ...rig.brought]

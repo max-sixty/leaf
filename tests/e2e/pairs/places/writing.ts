@@ -23,6 +23,8 @@ const LONG = [
 ];
 const EDITED = "We leave on Saturday with the van, and the tents go in first.";
 
+const valueOf = (node: Element) => (node as HTMLTextAreaElement).value;
+
 const letter = (paragraphs: readonly string[]): Block => ({
   id: "letter",
   html: `<lf-draft id="letter"><pre>\n${paragraphs.join("\n\n")}</pre></lf-draft>`,
@@ -76,8 +78,13 @@ function draft(
     },
     async leave({ page, served }) {
       await page.keyboard.press("Escape");
-      await expect(page.locator("#letter leaf-text")).toHaveCount(0);
+      const field = page.locator("#letter leaf-text");
+      const refused = page.locator("#letter .lf-draft-status:visible");
+      await page.waitForTimeout(500);
       await told(page);
+      // A letter the agent took away can't be saved, so its box stands with the words.
+      if (await refused.count()) return (await field.evaluate(valueOf)) as string;
+      await expect(field).toHaveCount(0);
       const last = (await served.readEvents()).findLast(
         (event) => event["verb"] === "edit",
       );

@@ -10,7 +10,7 @@ the other end, and reports where Leaf lost their work, misled them, kept them wa
 without a reason or annoyed them. Load `/developing-leaf` for repository work.
 
 Each kind of run has instructions that its agent reads itself, after
-[`references/common.md`](references/common.md), which covers what they share:
+[`references/common.md`](references/common.md), which covers what all but a phone share:
 
 - [`references/day.md`](references/day.md): someone who already knows Leaf, at work for
   a day. It finds lost words and answers, and state that goes wrong over time.
@@ -64,9 +64,24 @@ what differs:
 - **For first sessions**: the job, such as a review or a plan; five projects of real size
   that a cloud machine can reach, on GitLab for instance; and the model for each.
 - **For a probe**: which promise.
-- **For a phone**: the person and their job, which phone, and two to four pages made for
-  that job, with who answers on them. No login goes on the phone's machine, so another
-  agent, or you, answers there as Claude, with `leaf` over SSH.
+- **For a phone**: the person and their job; the phone's SSH file; two to four pages made
+  for that job; and a folder for pictures. No login goes on the phone's machine, so a
+  second agent, which can be a cheaper model, answers on the pages
+  ([`references/phone-answers.md`](references/phone-answers.md)).
+
+### Put pages on a phone
+
+Have each page written before the phone starts, by an agent that sees only the person's
+request, as a folder holding `index.html` and `packages.txt`. When the phone is up
+(`dev/leaf-dev phone --help`), with the folders in `PAGES`:
+
+```bash
+COPYFILE_DISABLE=1 tar --no-xattrs -C PAGES -cz . | ssh -F SSHFILE phone 'mkdir -p round/src && tar -xz -C round/src'
+scp -F SSHFILE .claude/skills/play-users/scripts/phone-session.sh phone:round/
+ssh -F SSHFILE phone '. round/phone-session.sh; for page in round/src/*/; do serve_page "$page"; done'
+```
+
+Start both agents at once, since the phone ends five minutes after the last command.
 
 ## While they play
 

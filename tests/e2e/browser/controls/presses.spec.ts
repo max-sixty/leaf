@@ -643,61 +643,58 @@ test(
   },
 );
 
-test(
-  "a double tap that brings only its second click still presses a toggle",
-  ENGINES,
-  async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Fast taps",
-        '<lf-group id="ask"><h1>Which branches should I delete?</h1>' +
-          '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead>' +
-          '<tbody><tr id="old"><td>old</td></tr></tbody></table></lf-table></lf-group>' +
-          '<lf-group id="roof-ask"><h2>What does the roof need?</h2><lf-options id="roof">' +
-          '<lf-option id="felt" label="Felt">Felt, tacked down</lf-option></lf-options></lf-group>',
-      ),
-      { packages: ["default", "table"] },
-    );
-    await openPage(page, served.url);
-    const keep = page.getByRole("radio", { name: "Keep: old" });
-    const done = page.locator("#branches").getByRole("button", { name: "Done" });
-    for (const [toggle, state] of [
-      [keep, "aria-checked"],
-      [done, "aria-pressed"],
-      [page.locator("#felt .lf-pick"), "aria-checked"],
-    ] as const) {
-      await toggle.scrollIntoViewIfNeeded();
-      // What Safari sends for two quick taps of a finger.
-      await toggle.evaluate((el) => {
-        const { x, y, width, height } = el.getBoundingClientRect();
-        const init = {
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-          clientX: x + width / 2,
-          clientY: y + height / 2,
-        };
-        const finger = { ...init, isPrimary: true, pointerId: 7, pointerType: "touch" };
-        const mouse = (type: string, detail: number) =>
-          new MouseEvent(type, { ...init, detail });
-        for (const event of [
-          new PointerEvent("pointerdown", finger),
-          new PointerEvent("pointerup", finger),
-          new PointerEvent("pointerdown", { ...finger, pointerId: 8 }),
-          mouse("mousedown", 1),
-          mouse("mouseup", 1),
-          new PointerEvent("pointerup", { ...finger, pointerId: 8 }),
-          mouse("mousedown", 2),
-          mouse("mouseup", 2),
-          mouse("click", 2),
-          mouse("dblclick", 2),
-        ])
-          el.dispatchEvent(event);
-      });
-      await expect(toggle).toHaveAttribute(state, "true");
-    }
-  },
-);
+// What an iPhone's Safari sends for two quick taps of a finger: the second tap's click
+// alone, or the first tap's too, before it or after it.
+for (const clicks of [[2], [1, 2], [2, 1]])
+  test(
+    `two quick taps are one press of a toggle, their clicks counted ${clicks.join(", then ")}`,
+    ENGINES,
+    async ({ page, serve }) => {
+      const served = await serve(
+        leafPage(
+          "Quick taps",
+          '<lf-group id="ask"><h1>Which branches should I delete?</h1>' +
+            '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead>' +
+            '<tbody><tr id="old"><td>old</td></tr></tbody></table></lf-table></lf-group>' +
+            '<lf-group id="roof-ask"><h2>What does the roof need?</h2><lf-options id="roof">' +
+            '<lf-option id="felt" label="Felt">Felt, tacked down</lf-option></lf-options></lf-group>',
+        ),
+        { packages: ["default", "table"] },
+      );
+      await openPage(page, served.url);
+      for (const [toggle, state] of [
+        [page.getByRole("radio", { name: "Keep: old" }), "aria-checked"],
+        [
+          page.locator("#branches").getByRole("button", { name: "Done" }),
+          "aria-pressed",
+        ],
+        [page.locator("#felt .lf-pick"), "aria-checked"],
+      ] as const) {
+        await toggle.evaluate((el, counts) => {
+          el.scrollIntoView({ block: "center" });
+          const { x, y, width, height } = el.getBoundingClientRect();
+          const at = {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            clientX: x + width / 2,
+            clientY: y + height / 2,
+          };
+          const finger = { ...at, isPrimary: true, pointerType: "touch" };
+          for (const pointerId of [7, 8])
+            for (const type of ["pointerdown", "pointerup"])
+              el.dispatchEvent(new PointerEvent(type, { ...finger, pointerId }));
+          for (const detail of counts)
+            for (const type of ["mousedown", "mouseup", "click"])
+              el.dispatchEvent(new MouseEvent(type, { ...at, detail }));
+        }, clicks);
+        await expect(toggle).toHaveAttribute(state, "true");
+      }
+      await told(page);
+      const acts = (await served.readEvents()).filter(({ kind }) => kind === "action");
+      expect(acts).toHaveLength(3);
+    },
+  );
 
 test(
   "Enter held down a table's rows doesn't go on to press Done",

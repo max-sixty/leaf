@@ -75,6 +75,9 @@ const pointerMode = Atom.make((get)                     =>
 
 // A later press of a double or triple click that does nothing.
 const SPENT        = { drags: true, hear: () => {}, cancel: () => {} };
+// How soon after a tap, and how near it in CSS pixels, another makes the two a double one.
+const DOUBLE_TAP_MS = 500;
+const DOUBLE_TAP_SLOP = 24;
 
 const POINTER_EVENTS = [
   "pointerdown",
@@ -158,11 +161,20 @@ export const pointerClaimLayer = Layer.effect(
     let current                                                                  = null;
     // Whether the press before it was taken.
     let lastClaimed = false;
-    // What the first press of a double or triple click fell on, and whether it clicked.
-    // Safari leaves out the click of a finger's first tap when the next one comes fast,
-    // so the second's is the only one.
+    // What the first press of a double or triple click fell on.
     let first                          = null;
-    let clicked = false;
+    let finger = false;
+    let tapped                    = null;
+    // Whether a press is a later one of a double click. A finger's is told by the click
+    // before it, not by its count: Safari leaves out the first tap's click when the
+    // second comes fast, or sends it after the second's.
+    const later = (event            ) =>
+      finger
+        ? tapped !== null &&
+          event.timeStamp - tapped.timeStamp < DOUBLE_TAP_MS &&
+          Math.hypot(event.clientX - tapped.clientX, event.clientY - tapped.clientY) <
+            DOUBLE_TAP_SLOP
+        : event.detail > 1 && first !== null;
     const finish = () => {
       if (current) lastClaimed = current.claim !== null;
       current = null;
@@ -181,6 +193,7 @@ export const pointerClaimLayer = Layer.effect(
     const pointer = (event              ) => {
       const standing = mode();
       if (event.type === "pointerdown") {
+        finger = event.pointerType === "touch";
         if (!event.isPrimary) {
           // A second finger makes the touch a pan or a zoom, which doesn't always cancel
           // the first one's pointer.
@@ -224,10 +237,8 @@ export const pointerClaimLayer = Layer.effect(
       let claim = press?.claim ?? null;
       if (!claim && pressing()?.clickClaimed) return;
       const on = placeOf(event);
-      if (event.type === "mousedown" && (event.detail <= 1 || first === null)) {
-        first = on;
-        clicked = false;
-      }
+      const again = later(event);
+      if (event.type === "mousedown" && !again) first = on;
       // Design mode leaves a press on words to the browser, and Safari gives a link the
       // click of a tap on the words beside it.
       if (!claim && !standing && event.type === "click" && designStands())
@@ -235,8 +246,8 @@ export const pointerClaimLayer = Layer.effect(
       if (
         press &&
         !claim &&
-        event.detail > 1 &&
-        (lastClaimed || (clicked && (!samePlace(first, on) || toggles(on)))) &&
+        again &&
+        (lastClaimed || !samePlace(first, on) || toggles(on)) &&
         (begins || event.type === "mousedown")
       ) {
         claim = press.claim = SPENT;
@@ -246,8 +257,9 @@ export const pointerClaimLayer = Layer.effect(
         const at = registry.get(box.atom);
         if (at.on && at.arriving) comment.enter();
       }
+      if (event.type === "click") tapped = event;
       if (press && (event.type === "click" || event.type === "auxclick"))
-        press.done = clicked = true;
+        press.done = true;
       const modes = standing === "capture-area" || (standing && event.type === "click");
       if (claim?.drags || (!claim && modes && outside(event))) return take(event);
       if (!claim) return;

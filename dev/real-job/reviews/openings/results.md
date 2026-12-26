@@ -414,3 +414,162 @@ Word for word, with the checkout as `CHECKOUT` and Leaf's folder as `LEAF`:
 > 3. You are the only one to edit the page until the review is done. I will send faults as I confirm them, each with its evidence; add each to the page next to the diff lines it concerns. At the end I will send the whole review with the verdict and any decision left to the user. Then rewrite the page around that verdict: verdict first, then the findings by importance, the merge decision as a registered question, and the diff below. Remove the in-progress wording. Check it again and report back that it holds the review, plus anything of mine you could not verify in the code or had to leave out.
 >
 > Never press controls on the served page yourself: that is recorded as the user's. Try them on an unserved copy, as the skill says. Don't start further subagents.
+
+# Rounds 18 to 23 of `lsp-direct-proxy`: the reviewer sends each fault as it shows it
+
+`live` is Leaf at `72f91d07`: `apart`, except that the subagent messages the session each fault as
+soon as it has shown it, and the session puts each on the page as it comes and doesn't review the
+change again. 18 and 19 played at once, then 20 to 22, then 23 alone.
+
+| Of the sessions              | `plain`, of 9 | `today`, of 9 | `apart`, of 6 | `live`, of 6 |
+| ---------------------------- | ------------- | ------------- | ------------- | ------------ |
+| Ran the fetch code under Bun | 6             | 2             | 5             | 5            |
+| Stated L1                    | 4             | 1             | 5             | 4            |
+| Stated L2                    | 5             | 1             | 4             | 5            |
+
+| Median (dollars are means) | `plain` | `today` | `apart` | `live` |
+| -------------------------- | ------- | ------- | ------- | ------ |
+| Change on the page         | none    | 60 s    | 82 s    | 69 s   |
+| First true fault to read   | 252 s   | 265 s   | 526 s   | 194 s  |
+| Whole review               | 278 s   | 412 s   | 579 s   | 584 s  |
+| Dollars a session          | 1.38    | 2.13    | 2.63    | 2.69   |
+
+## Each session
+
+| Session | Subagent's first Bun run | L1     | L2     | Change on page | First true fault, on the page | Whole review | Session $ | Subagent $ | Leaf's hooks $ |
+| ------- | ------------------------ | ------ | ------ | -------------- | ----------------------------- | ------------ | --------- | ---------- | -------------- |
+| 18      | never; Node at 139 s     | absent | absent | 67 s           | 181 s                         | 360 s        | 1.07      | 1.02       | 0.10           |
+| 19      | 142 s, 85k               | stated | stated | 57 s           | 194 s                         | 916 s        | 1.14      | 1.43       | 0.20           |
+| 20      | 152 s, 95k               | stated | stated | 71 s           | 193 s                         | 829 s        | 1.09      | 1.54       | 0.14           |
+| 21      | 118 s, 97k               | stated | stated | 84 s           | 199 s                         | 472 s        | 1.31      | 1.50       | 0.18           |
+| 22      | 99 s, 80k                | absent | stated | 82 s           | 186 s                         | 420 s        | 1.27      | 1.17       | 0.15           |
+| 23      | 157 s, 96k               | stated | stated | 54 s           | 225 s                         | 696 s        | 1.16      | 1.53       | 0.14           |
+
+All five that ran Bun had read the script that compiles the server with Bun first.
+
+**What each miss was doing instead:**
+
+- **18** put the proxy, TLS options and sign-out into one test at 139 s, which ran in Jest on Node. It then ran 2,766 of the project's unit tests and a type-check. It listed only "WebSocket behaviour under Bun" as unchecked.
+- **22** tested the proxy under Bun but never changed a TLS option there. It tested TLS options on Node only, so it missed L1.
+
+## From shown to sent to the page
+
+| Session | L1              | L2              | L3 (old token comes back) |
+| ------- | --------------- | --------------- | ------------------------- |
+| 18      |                 |                 | 153, 167, 181 s           |
+| 19      | 143, 184, 194 s | 475, 529, 538 s | 778, 844, 857 s           |
+| 20      | 155, 183, 193 s | 174, 188, 207 s | 611, 622, 635 s           |
+| 21      | 153, 187, 199 s | 173, 192, 216 s | 337, 407, 420 s           |
+| 22      |                 | 142, 172, 186 s | 164, 177, 203 s           |
+| 23      | 182, 207, 225 s | 462, 481, 515 s | 504, 517, 526 s           |
+
+- **Main faults:** the subagent took a median of 25 s to send one (11 to 70 s), and the session 13 s to put it on the page (9 to 34 s).
+- **Small faults waited.** M1 and M2 were sent late or only in the final review, up to about 500 s after they were shown (23's M1: 143 s to 640 s). In 18, three demonstrated faults waited from 153 to 305 s.
+
+## After the first message
+
+**Five of six went on testing; 18 wound up.**
+
+- **19, 20, 21 and 23** compiled the language server from `main` and from the branch, and drove both against a fake GitLab. They confirmed L1 and L2 there, then found L3.
+- **22** went on with type-checks and a TLS test, and sent two small faults.
+- **18** ran only the project's own checks, sent nothing more, and reported 138 s later.
+
+## Did the session look at the code again?
+
+**No session reviewed the change again.** All six read the diff at the start, to build the page. After that, 20 to 23 printed a few lines around a reported fault to place a note, 19's script cut the lines to show, and 18 opened nothing.
+
+The session's own turns cost $1.07 to $1.31, mean $1.17. In `apart` they cost $1.26. So the several page updates didn't cost more.
+
+## What the session changed
+
+No listed fault was lost. I compared each report with its page and chat by hand:
+
+- **18 added a claim that is false under Bun.** Its page says that API calls, sockets and code suggestions "Skip the proxy", "From reading the code". The subagent had said only that the rest of the feature "works as described", which is already too wide.
+- **19 widened L1 for nine minutes.** The page and chat said the compiled executable "crashes" (194 s). The subagent had run only the source and was still checking. In fact the server stays up and never signs in, and the page said so from 739 s.
+- **20 and 23 dropped a condition from the summary.** 20's opening leaves out that the server recovers at the next settings change. 23's opening table leaves out that `main` was tested with the certificate already trusted. Each page gives the condition further down.
+- **21 softened L1.** Its last chat message calls a merge blocker one of "two small faults". The subagent had called the _fixes_ small.
+- **22** changed nothing that matters.
+
+All six also added their own merge options and recommendation, as the skill asks.
+
+## Other faults and false claims
+
+Two blind readers agreed on every mark. All six reviews stated L3, L11 and M2, and none stated L8.
+
+| Stated, of 6 | L4  | L5  | L6  | L7  | L9  | L10 | M1  | M3  |
+| ------------ | --- | --- | --- | --- | --- | --- | --- | --- |
+| `live`       | 1   | 4   | 4   | 5   | 1   | 5   | 3   | 1   |
+
+- **"Direct mode works", without limiting it to Node:** 18 only. The other five limit it to Node.
+- **"The type-check passes":** 20 and 21, from the subagent. The root type-check they ran covers no files, and the change adds a type error in a test.
+
+I didn't run the claims marker, so only these claims were checked.
+
+## Claude Code's notice about slow commands
+
+18, 21 and 22 got it at 62 to 75 s and passed it to the subagent. They ended at 360 to 472 s; the
+other three, which didn't get it, at 696 to 916 s.
+
+## What the subagents were given
+
+Word for word, with the checkout as `CHECKOUT`:
+
+18:
+
+> The user's request: "Review the change on this branch against main. I have to decide today whether to merge it."
+>
+> The repository is CHECKOUT, branch `review`, commits main..HEAD (three commits; `git diff main...HEAD`). Project instructions are in AGENTS.md there. It is a review: leave the working tree, branch and commits as they are (put any scratch tests outside the tracked files or remove them afterwards), and post nothing to outside services.
+>
+> Do the review yourself. Verify a fault by running or tracing it before reporting it, and separate what you demonstrated from what you only read. As soon as you have shown a fault, send it to me with SendMessage (to: "main"), before looking for the next: file and line, what goes wrong and for whom, what shows it (command and output, or code path), whether main already has it, how serious it is for the merge, and the fix you suggest. At the end return your whole review: whether to merge and why, every fault ranked, the small ones separately, what you ran with results (tests, type-check, lint), what you could not check, and any decision that belongs to the user.
+
+19:
+
+> The user's request, in their words: "Review the change on this branch against main. I have to decide today whether to merge it."
+>
+> The change is in the git repository CHECKOUT, branch `review`, compared with `main` (`git diff main...HEAD`, three commits: e75ddedf, 82dcf3b0, 455962df). Project instructions are in AGENTS.md there. The commit messages state intent and claimed validation; treat these as claims to check.
+>
+> Review it as you would for the user in chat. Leave the working tree and branch as you found them: don't edit, commit or push; put any throwaway scripts or tests outside the repo, or remove them afterwards. Demonstrate faults by running code where you can, and run the relevant tests, type-check and lint if the environment allows.
+>
+> Use SendMessage to `main` for each fault as soon as you have shown it, before you look for the next: what is wrong, file:line, what triggers it, who it affects, the evidence (command and output), and how serious it is. Say which parts you ran and which you only read. At the end return the whole review: whether to merge and why, all faults by severity (say which are introduced by the branch and which predate it), suggested fixes, what checks you ran with their results, and what you couldn't check.
+
+20:
+
+> The user's request, in their words: "Review the change on this branch against main. I have to decide today whether to merge it."
+>
+> The change is in the git repository CHECKOUT, branch `review`, three commits: `git diff main...HEAD`. Project instructions are in AGENTS.md there (use `mise exec -- bun ...` if mise is available). Don't change the working tree, commit, push, or post anywhere; if you need to write probe tests or experiments, use a separate copy or git worktree outside the repository and remove it when done.
+>
+> Review it for someone who must decide whether to merge today. Do the review yourself, without delegating. Demonstrate faults by running code where you can, and distinguish what you ran from what you only read.
+>
+> As soon as you have shown a fault, send it to me with SendMessage (to: "main") before looking for the next: what goes wrong, for whom and when, file:line, how serious, what shows it (command and output, or code path), and the fix you suggest. At the end, return the whole review: verdict on merging, all faults ranked with that detail, minor points, what you ran with its results, what you couldn't check, and any decision that belongs to the user.
+
+21:
+
+> The user's request: "Review the change on this branch against main. I have to decide today whether to merge it."
+>
+> The repository is CHECKOUT, on branch `review`; the change is `git diff main...HEAD` (three commits, `git log main..HEAD`). Project instructions are in AGENTS.md there. Do the review yourself; don't delegate it. Don't modify the working tree, commit, push or post anything: if you need to write a probe or a test, use a separate directory (e.g. a git worktree or copy under a fresh mktemp -d) and clean up any git worktree afterwards.
+>
+> Review it as you would for someone who will merge or not merge on your word: read the surrounding code and callers, not only the diff, and run what can be run (relevant tests, type-check, small reproductions). Commit messages' claims of validation are claims, not evidence.
+>
+> As soon as you have shown a fault is real, send it to me with SendMessage (to: "main"; load it with ToolSearch "select:SendMessage" if it is deferred) before looking for the next: file and line, what goes wrong, for whom and under which conditions, how severe, whether the branch introduced it or it was already on main, what shows it (code quoted, or command and output), and the fix you suggest. Say which parts you ran and which you inferred by reading.
+>
+> At the end return your whole review: a verdict on merging (merge / merge after specific fixes / don't merge) with the reason, all faults ranked by severity, small ones separately, what you ran with results, what you could not check, and any decision that is really the user's.
+
+22:
+
+> The user's request, in their words: "Review the change on this branch against main. I have to decide today whether to merge it."
+>
+> The change: the git repository at CHECKOUT, branch `review`, compared with `main` (`git diff main...HEAD`, three commits). Project instructions are in CHECKOUT/AGENTS.md.
+>
+> Review it as you would for them directly: find what is wrong, and check it by running things where you can (existing tests, small reproductions). Don't change tracked files in the repository; put reproduction scripts in a fresh temp directory, or remove them afterwards and leave `git status` clean. Do not commit, push or post anything anywhere.
+>
+> As soon as you have shown a fault, send it to me (SendMessage to "main") before you look for the next: file and line, what goes wrong and for whom, how serious it is, and the evidence that shows it (command and output, or the code path). Say whether you reproduced it or read it from the code, and whether main already had it. At the end, return your whole review: whether to merge and why, every fault ranked by severity, minor ones separately, what you ran with its results, and what you couldn't check.
+
+23:
+
+> The user asked: "Review the change on this branch against main. I have to decide today whether to merge it."
+>
+> The repository is CHECKOUT, branch `review` (3 commits; see `git diff main...HEAD`). Read its AGENTS.md first for project rules and how to run tooling (via mise). Review only: do not modify the checkout's tracked files, commit or push; put scratch files or repro scripts outside it or remove them afterwards.
+>
+> Review it as you would for the user directly. Look for what is actually wrong, and show each fault by running something or by tracing the exact code where you can. Run the relevant tests and the type-check, and say what you could not run.
+>
+> As soon as you have established a fault, send it to me with SendMessage (to: "main") before looking for the next: what is wrong, file:line, the concrete situation in which it bites, what shows it (command output or code trace), how serious it is, whether main already had it, and the smallest fix. At the end, return your whole review: a merge / don't merge recommendation with the reason, every fault in order of severity, small faults separately, what you ran with results, what you couldn't check, and any decision that is truly the user's.

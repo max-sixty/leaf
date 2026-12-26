@@ -138,8 +138,10 @@ const markedOver = (
   const near = el && overIn(el, `${mark}, ${over}`, within);
   return near && !near.matches(over) ? near : null;
 };
-export const inUi = (node: Node | null | undefined) =>
-  uiInside(isElement(node) ? node : node?.parentElement, null);
+export const inUi = (node: Node | null | undefined) => {
+  const near = node ? closestAcross(node, UI_MARKS) : null;
+  return near !== null && !near.matches(SAID);
+};
 
 // What Leaf draws: its chrome, and every node a widget or the runtime drew
 // (`data-lf-gen`).

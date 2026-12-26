@@ -1,0 +1,740 @@
+The --active fix now keeps the JSON format; you'll merge it once CI is green
+
+Commits d9ec79fd and 3b97d0ee on review, against main. Nothing is pushed.
+
+glab token list --active --output json now leaves out inactive tokens for users, groups and projects. The field names and value types are the same as on main, so existing scripts keep working.
+
+Merge review into main?
+
+You decided in chat: you'll merge it yourself, squashed into one commit, once the full CI pipeline is green on the MR. I'm leaving the branch as it is, and won't merge or push.
+
+Settled: Leave the branch as it is
+Which tests fail with the branch's old list.go
+
+I ran the new tests against each earlier list.go, in a separate copy.
+
+Test case	Branch's old code (d9ec79fd)	main's code
+Project, JSON	Fails	Passes
+Project, --active JSON (added)	Fails	Fails
+Group, JSON	Fails	Passes
+Group, --active JSON (added)	Fails	Fails
+Personal, JSON	Fails	Passes
+Personal, --active JSON (corrected)	Fails	Fails
+Personal, --active JSON, none active (added)	Passes	Fails
+
+The "none active" case passes on the old branch code because [] has no fields to get wrong. It guards against the original bug. The text table tests pass on all versions.
+
+What 3b97d0ee changes
+
+Changes in indentation are hidden here. The JSON tests now compare the whole output, so any change to a field name or value type fails.
+
+2 files
+internal/commands/token/list/
+list.go
++15 −7
+1
+1
+package list
+2
+2
+3
+3
+import (
+4
+	"slices"
+4
+5
+	"strconv"
+5
+6
+	"strings"
+6
+7
+	"time"
+153 unmodified lines
+160
+161
+	}
+161
+162
+	client := apiClient.Lab()
+162
+163
+164
+	var apiTokens any
+163
+165
+	var outputTokens Tokens
+164
+166
+	switch {
+165
+167
+	case o.user != "":
+10 unmodified lines
+176
+178
+		if err != nil {
+177
+179
+			return err
+178
+180
+		}
+181
+		if o.listActive {
+182
+			tokens = slices.DeleteFunc(tokens, func(t *gitlab.PersonalAccessToken) bool { return !t.Active })
+183
+		}
+184
+		apiTokens = tokens
+179
+185
+		outputTokens = make([]Token, 0, len(tokens))
+180
+186
+		for _, token := range tokens {
+181
+			if !o.listActive || token.Active {
+182
+187
+			outputTokens = append(outputTokens, Token{
+183
+188
+				ID:          strconv.FormatInt(token.ID, 10),
+184
+189
+				Name:        token.Name,
+7 unmodified lines
+192
+197
+				Scopes:      strings.Join(token.Scopes, ","),
+193
+198
+			})
+194
+199
+		}
+195
+		}
+196
+200
+	case o.group != "":
+197
+201
+		options := &gitlab.ListGroupAccessTokensOptions{}
+198
+202
+		tokens, err := gitlab.ScanAndCollect(func(p gitlab.PaginationOptionFunc) ([]*gitlab.GroupAccessToken, *gitlab.Response, error) {
+2 unmodified lines
+201
+205
+		if err != nil {
+202
+206
+			return err
+203
+207
+		}
+208
+		if o.listActive {
+209
+			tokens = slices.DeleteFunc(tokens, func(t *gitlab.GroupAccessToken) bool { return !t.Active })
+210
+		}
+211
+		apiTokens = tokens
+204
+212
+		outputTokens = make([]Token, 0, len(tokens))
+205
+213
+		for _, token := range tokens {
+206
+			if !o.listActive || token.Active {
+207
+214
+			outputTokens = append(outputTokens, Token{
+208
+215
+				ID:          strconv.FormatInt(token.ID, 10),
+209
+216
+				Name:        token.Name,
+7 unmodified lines
+217
+224
+				Scopes:      strings.Join(token.Scopes, ","),
+218
+225
+			})
+219
+226
+		}
+220
+		}
+221
+227
+	default:
+222
+228
+		repo, err := o.baseRepo()
+223
+229
+		if err != nil {
+7 unmodified lines
+231
+237
+		if err != nil {
+232
+238
+			return err
+233
+239
+		}
+240
+		if o.listActive {
+241
+			tokens = slices.DeleteFunc(tokens, func(t *gitlab.ProjectAccessToken) bool { return !t.Active })
+242
+		}
+243
+		apiTokens = tokens
+234
+244
+		outputTokens = make([]Token, 0, len(tokens))
+235
+245
+		for _, token := range tokens {
+236
+			if !o.listActive || token.Active {
+237
+246
+			outputTokens = append(outputTokens, Token{
+238
+247
+				ID:          strconv.FormatInt(token.ID, 10),
+239
+248
+				Name:        token.Name,
+8 unmodified lines
+248
+257
+			})
+249
+258
+		}
+250
+259
+	}
+251
+	}
+252
+260
+253
+261
+	if o.outputFormat == "json" {
+254
+		return o.io.PrintJSON(outputTokens)
+262
+		return o.io.PrintJSON(apiTokens)
+255
+263
+	}
+256
+264
+257
+265
+	table := createTablePrinter(outputTokens)
+internal/commands/token/list/
+list_test.go
++70 −29
+2 unmodified lines
+3
+3
+package list
+4
+4
+5
+5
+import (
+6
+	"encoding/json"
+7
+6
+	"testing"
+8
+7
+	"time"
+9
+8
+23 unmodified lines
+33
+32
+		name         string
+34
+33
+		cli          string
+35
+34
+		expectedOut  string
+35
+		expectedJSON string
+36
+36
+		wantErr      bool
+37
+37
+		wantStderr   string
+38
+38
+		setupMock    func(tc *gitlabtesting.TestClient)
+39
+39
+	}
+40
+40
+41
+	inactiveProjectToken := &gitlab.ProjectAccessToken{
+42
+		PersonalAccessToken: gitlab.PersonalAccessToken{
+43
+			ID:        1,
+44
+			Name:      "inactive",
+45
+			CreatedAt: parseTime("2024-07-07T07:00:00Z"),
+46
+			Active:    false,
+47
+		},
+48
+		AccessLevel: gitlab.GuestPermissions,
+49
+	}
+50
+41
+51
+	testProjectToken := &gitlab.ProjectAccessToken{
+42
+52
+		PersonalAccessToken: gitlab.PersonalAccessToken{
+43
+53
+			ID:          10179584,
+23 unmodified lines
+67
+77
+		{
+68
+78
+			name:         "list project access token as json",
+69
+79
+			cli:          "--output json",
+80
+			expectedJSON: `[{"id":10179584,"user_id":21973696,"name":"sadfsdfsdf","description":"example description","scopes":["api","read_api"],"created_at":"2024-07-07T07:59:35.767Z","expires_at":"2024-08-06","active":true,"revoked":false,"access_level":10}]`,
+70
+81
+			setupMock: func(tc *gitlabtesting.TestClient) {
+71
+82
+				tc.MockProjectAccessTokens.EXPECT().
+72
+83
+					ListProjectAccessTokens("OWNER/REPO", gomock.Any(), gomock.Any()).
+73
+84
+					Return([]*gitlab.ProjectAccessToken{testProjectToken}, noMorePages(), nil)
+74
+85
+			},
+75
+86
+		},
+87
+		{
+88
+			name:         "list active project access tokens as json",
+89
+			cli:          "--active --output json",
+90
+			expectedJSON: `[{"id":10179584,"user_id":21973696,"name":"sadfsdfsdf","description":"example description","scopes":["api","read_api"],"created_at":"2024-07-07T07:59:35.767Z","expires_at":"2024-08-06","active":true,"revoked":false,"access_level":10}]`,
+91
+			setupMock: func(tc *gitlabtesting.TestClient) {
+92
+				tc.MockProjectAccessTokens.EXPECT().
+93
+					ListProjectAccessTokens("OWNER/REPO", gomock.Any(), gomock.Any()).
+94
+					Return([]*gitlab.ProjectAccessToken{inactiveProjectToken, testProjectToken}, noMorePages(), nil)
+95
+			},
+96
+		},
+76
+97
+	}
+77
+98
+78
+99
+	for _, tc := range testCases {
+21 unmodified lines
+100
+121
+			if tc.expectedOut != "" {
+101
+122
+				assert.Equal(t, tc.expectedOut, out.OutBuf.String())
+102
+123
+			}
+103
+			if tc.cli == "--output json" {
+104
+				// For JSON output, verify it's valid JSON
+105
+				var result []map[string]any
+106
+				err := json.Unmarshal(out.OutBuf.Bytes(), &result)
+107
+				require.NoError(t, err)
+108
+				assert.Len(t, result, 1)
+124
+			if tc.expectedJSON != "" {
+125
+				assert.JSONEq(t, tc.expectedJSON, out.OutBuf.String())
+109
+126
+			}
+110
+127
+			assert.Empty(t, out.ErrBuf.String())
+111
+128
+		})
+5 unmodified lines
+117
+134
+		name         string
+118
+135
+		cli          string
+119
+136
+		expectedOut  string
+137
+		expectedJSON string
+120
+138
+		wantErr      bool
+121
+139
+		wantStderr   string
+122
+140
+		setupMock    func(tc *gitlabtesting.TestClient)
+123
+141
+	}
+124
+142
+143
+	inactiveGroupToken := &gitlab.GroupAccessToken{
+144
+		PersonalAccessToken: gitlab.PersonalAccessToken{
+145
+			ID:        1,
+146
+			Name:      "inactive",
+147
+			CreatedAt: parseTime("2024-07-07T07:00:00Z"),
+148
+			Active:    false,
+149
+		},
+150
+		AccessLevel: gitlab.GuestPermissions,
+151
+	}
+152
+125
+153
+	testGroupToken := &gitlab.GroupAccessToken{
+126
+154
+		PersonalAccessToken: gitlab.PersonalAccessToken{
+127
+155
+			ID:          10179685,
+23 unmodified lines
+151
+179
+		{
+152
+180
+			name:         "list group access token as json",
+153
+181
+			cli:          "--group GROUP --output json",
+182
+			expectedJSON: `[{"id":10179685,"user_id":21973881,"name":"sadfsdfsdf","description":"example description","scopes":["read_api"],"created_at":"2024-07-07T08:41:16.287Z","expires_at":"2024-08-06","active":true,"revoked":false,"access_level":10}]`,
+154
+183
+			setupMock: func(tc *gitlabtesting.TestClient) {
+155
+184
+				tc.MockGroupAccessTokens.EXPECT().
+156
+185
+					ListGroupAccessTokens("GROUP", gomock.Any(), gomock.Any()).
+157
+186
+					Return([]*gitlab.GroupAccessToken{testGroupToken}, noMorePages(), nil)
+158
+187
+			},
+159
+188
+		},
+189
+		{
+190
+			name:         "list active group access tokens as json",
+191
+			cli:          "--group GROUP --active --output json",
+192
+			expectedJSON: `[{"id":10179685,"user_id":21973881,"name":"sadfsdfsdf","description":"example description","scopes":["read_api"],"created_at":"2024-07-07T08:41:16.287Z","expires_at":"2024-08-06","active":true,"revoked":false,"access_level":10}]`,
+193
+			setupMock: func(tc *gitlabtesting.TestClient) {
+194
+				tc.MockGroupAccessTokens.EXPECT().
+195
+					ListGroupAccessTokens("GROUP", gomock.Any(), gomock.Any()).
+196
+					Return([]*gitlab.GroupAccessToken{inactiveGroupToken, testGroupToken}, noMorePages(), nil)
+197
+			},
+198
+		},
+160
+199
+	}
+161
+200
+162
+201
+	for _, tc := range testCases {
+21 unmodified lines
+184
+223
+			if tc.expectedOut != "" {
+185
+224
+				assert.Equal(t, tc.expectedOut, out.OutBuf.String())
+186
+225
+			}
+187
+			if tc.cli == "--group GROUP --output json" {
+188
+				// For JSON output, verify it's valid JSON
+189
+				var result []map[string]any
+190
+				err := json.Unmarshal(out.OutBuf.Bytes(), &result)
+191
+				require.NoError(t, err)
+192
+				assert.Len(t, result, 1)
+226
+			if tc.expectedJSON != "" {
+227
+				assert.JSONEq(t, tc.expectedJSON, out.OutBuf.String())
+193
+228
+			}
+194
+229
+			assert.Empty(t, out.ErrBuf.String())
+195
+230
+		})
+5 unmodified lines
+201
+236
+		name         string
+202
+237
+		cli          string
+203
+238
+		expectedOut  string
+239
+		expectedJSON string
+204
+240
+		wantErr      bool
+205
+241
+		wantStderr   string
+206
+242
+		setupMock    func(tc *gitlabtesting.TestClient)
+74 unmodified lines
+281
+317
+		{
+282
+318
+			name: "list personal access tokens as json",
+283
+319
+			cli:  "--user @me --output json",
+320
+			expectedJSON: `[
+321
+				{"id":9860015,"user_id":926857,"name":"awsssm","description":"example description 1","scopes":["api"],"created_at":"2024-05-29T07:25:56.846Z","expires_at":"2024-06-28","active":false,"revoked":false},
+322
+				{"id":9860076,"user_id":926857,"name":"glab","description":"example description 2","scopes":["api"],"created_at":"2024-05-29T07:34:14.044Z","expires_at":"2024-06-28","last_used_at":"2024-06-05T17:32:34.466Z","active":false,"revoked":false},
+323
+				{"id":10171440,"user_id":926857,"name":"api","description":"example description 3","scopes":["api"],"created_at":"2024-07-05T10:02:37.182Z","expires_at":"2024-08-04","last_used_at":"2024-07-07T20:02:49.595Z","active":true,"revoked":false}
+324
+			]`,
+284
+325
+			setupMock: func(tc *gitlabtesting.TestClient) {
+285
+326
+				tc.MockUsers.EXPECT().
+286
+327
+					CurrentUser(gomock.Any()).
+6 unmodified lines
+293
+334
+		{
+294
+335
+			name:         "list active personal access tokens as json",
+295
+336
+			cli:          "--user @me --active --output json",
+337
+			expectedJSON: `[{"id":10171440,"user_id":926857,"name":"api","description":"example description 3","scopes":["api"],"created_at":"2024-07-05T10:02:37.182Z","expires_at":"2024-08-04","last_used_at":"2024-07-07T20:02:49.595Z","active":true,"revoked":false}]`,
+296
+338
+			setupMock: func(tc *gitlabtesting.TestClient) {
+297
+339
+				tc.MockUsers.EXPECT().
+298
+340
+					CurrentUser(gomock.Any()).
+3 unmodified lines
+302
+344
+					Return(testPATs, noMorePages(), nil)
+303
+345
+			},
+304
+346
+		},
+347
+		{
+348
+			name:         "list active personal access tokens as json when none is active",
+349
+			cli:          "--user @me --active --output json",
+350
+			expectedJSON: `[]`,
+351
+			setupMock: func(tc *gitlabtesting.TestClient) {
+352
+				tc.MockUsers.EXPECT().
+353
+					CurrentUser(gomock.Any()).
+354
+					Return(testUser, nil, nil)
+355
+				tc.MockPersonalAccessTokens.EXPECT().
+356
+					ListPersonalAccessTokens(gomock.Any(), gomock.Any()).
+357
+					Return(testPATs[:2], noMorePages(), nil)
+358
+			},
+359
+		},
+305
+360
+	}
+306
+361
+307
+362
+	for _, tc := range testCases {
+21 unmodified lines
+329
+384
+			if tc.expectedOut != "" {
+330
+385
+				assert.Equal(t, tc.expectedOut, out.OutBuf.String())
+331
+386
+			}
+332
+			if tc.cli == "--user @me --output json" {
+333
+				// For JSON output, verify it's valid JSON
+334
+				var result []map[string]any
+335
+				err := json.Unmarshal(out.OutBuf.Bytes(), &result)
+336
+				require.NoError(t, err)
+337
+				assert.Len(t, result, 3)
+338
+			}
+339
+			if tc.cli == "--user @me --active --output json" {
+340
+				// For JSON output with --active flag, verify only active tokens are returned
+341
+				var result []map[string]any
+342
+				err := json.Unmarshal(out.OutBuf.Bytes(), &result)
+343
+				require.NoError(t, err)
+344
+				assert.Len(t, result, 1, "should only return 1 active token")
+345
+				// Verify the returned token is the active one
+346
+				assert.Equal(t, "10171440", result[0]["ID"])
+347
+				assert.Equal(t, "true", result[0]["Active"])
+387
+			if tc.expectedJSON != "" {
+388
+				assert.JSONEq(t, tc.expectedJSON, out.OutBuf.String())
+348
+389
+			}
+349
+390
+			assert.Empty(t, out.ErrBuf.String())
+350
+391
+		})
+Settled: fix the format before merging
+Claude awaits
+Claude awaits
+Comment…
+c

@@ -1,0 +1,25 @@
+{
+ "A": {
+  "minutes": 12.9,
+  "agent_minutes": 5.0,
+  "dollars": 1.65,
+  "dollars_of_leaf_hooks": 0.11,
+  "model_calls": 20,
+  "messages_in_chat": 3,
+  "messages_on_page": 0,
+  "words_typed": 310,
+  "presses": 3,
+  "approvals": 0,
+  "words_in_chat": 1067,
+  "words_on_page_shown": 2948,
+  "words_on_page_in_all": 2967,
+  "words_shown": 4015,
+  "words_in_all": 4034,
+  "minutes_of_reading_and_typing": 25.2,
+  "waiting": {
+   "minutes": 3.1,
+   "longest_seconds": 58
+  },
+  "versions_of_page": 4
+ }
+}

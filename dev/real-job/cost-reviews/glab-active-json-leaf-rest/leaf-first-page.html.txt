@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><title>--active JSON review</title>
+<meta name="description" content="Review of d9ec79fd: glab token list --active with JSON output">
+<link rel="stylesheet" href="/page/styles.css"></head>
+<body><main class="layout-column">
+<h1 id="title">Should <code>glab token list --active</code> JSON fix merge?</h1>
+<p class="meta">Commit <code>d9ec79fd</code> on <code>review</code>, against <code>main</code></p>
+<p id="verdict" class="verdict">No verdict yet. I'm running the checks below.</p>
+<section id="goal"><h2>What it sets out to do</h2>
+<p>You run <code>glab token list --active --output json</code> and get expired tokens too, because the JSON path prints the raw API list and only the table path is filtered. The commit prints the filtered list in both.</p></section>
+<section id="checks"><h2>What the verdict waits for</h2>
+<ul><li id="c-out">The JSON printed by <code>main</code> and by the branch, for the same tokens</li><li id="c-test">The package's tests, and whether the new one fails without the fix</li><li id="c-build">Build, vet and the wider token tests</li></ul></section>
+<section id="patch"><h2>The change</h2>
+<lf-diff id="review-patch" source="review-patch"></lf-diff></section>
+</main></body></html>

@@ -1,4 +1,4 @@
-/** What a Playwright worker (`harness/leaf-host.ts`) and its host (`main.ts`) exchange. */
+/** What a test worker (`harness/leaf-host.ts` or `tests/render_harness.py`) and its host (`main.ts`) exchange. */
 
 /** A test's environment, which stands in for that of a `leaf` process of its own. */
 export type HostSessionEnv = Readonly<Record<string, string | undefined>>;
@@ -28,7 +28,6 @@ export type HostOperation =
       readonly pageDir: string;
       readonly env: HostSessionEnv;
       readonly token?: string | undefined;
-      readonly port?: number | undefined;
       readonly publication?: Readonly<{ readonly agent: string }> | undefined;
     }
   | { readonly op: "events"; readonly pageDir: string; readonly env: HostSessionEnv }

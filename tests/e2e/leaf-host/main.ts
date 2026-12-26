@@ -1,9 +1,9 @@
 /**
- * One Bun process per Playwright worker that serves its tests' pages, runs the page and
- * data commands the harness needs, and drives the server-only thread, delivery, and
- * Codex-claim calls that have no CLI flag, through the modules `bin/leaf` runs. A `leaf`
- * process compiles Leaf's source and reads all it ships again each time it starts, which
- * took longer than most tests' own steps.
+ * One Bun process per Playwright or Python test worker that serves its tests' pages,
+ * runs the page and data commands the harness needs, and drives the server-only thread,
+ * delivery, and Codex-claim calls that have no CLI flag, through the modules `bin/leaf`
+ * runs. A `leaf` process compiles Leaf's source and reads all it ships again each time
+ * it starts, which took longer than most tests' own steps.
  *
  * Tests share only what no test can change: the loaded copy of Leaf and the serving
  * runtime prepared from it. Every service that holds a page, log, session or state home
@@ -70,24 +70,12 @@ const shared = await Effect.runPromise(
 
 const liveClock = Clock.Clock.defaultValue();
 let fixedClockMs: number | null = null;
-const hostClock: Clock.Clock = {
+const hostClock: Clock.Clock = Object.assign(Object.create(liveClock) as Clock.Clock, {
   currentTimeMillisUnsafe: () => fixedClockMs ?? liveClock.currentTimeMillisUnsafe(),
   currentTimeMillis: Effect.sync(
     () => fixedClockMs ?? liveClock.currentTimeMillisUnsafe(),
   ),
-  currentTimeNanosUnsafe: () =>
-    fixedClockMs !== null
-      ? BigInt(fixedClockMs) * 1_000_000n
-      : liveClock.currentTimeNanosUnsafe(),
-  currentTimeNanos: Effect.sync(() =>
-    fixedClockMs !== null
-      ? BigInt(fixedClockMs) * 1_000_000n
-      : liveClock.currentTimeNanosUnsafe(),
-  ),
-  monotonicTimeNanosUnsafe: () => liveClock.monotonicTimeNanosUnsafe(),
-  monotonicTimeNanos: liveClock.monotonicTimeNanos,
-  sleep: (duration) => liveClock.sleep(duration),
-};
+});
 
 /** Runs `effect` as a `leaf` process with `env` would, over the shared copy of Leaf. */
 const inSession = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>) =>
@@ -144,7 +132,6 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
         Effect.andThen(
           startTemporaryPageServer(request.pageDir, {
             token: request.token,
-            port: request.port,
             publication: request.publication,
           }),
         ),
@@ -258,8 +245,7 @@ if (typeof process.send === "function") {
     );
   });
 } else {
-  const fdFlag = process.argv.indexOf("--reply-fd");
-  const replyFd = fdFlag !== -1 ? Number(process.argv[fdFlag + 1]) : 1;
+  const replyFd = Number(process.argv[process.argv.indexOf("--reply-fd") + 1]);
   const encoder = new TextEncoder();
   const rl = readline.createInterface({
     input: process.stdin,

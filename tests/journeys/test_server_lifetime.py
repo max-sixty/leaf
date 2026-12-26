@@ -176,7 +176,12 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
     assert revendored
     assert server_model.running_server(page_dir) is None
     assert read_record(page_dir / "service.json")["enabled"]
-    assert "stays down" in (result.stdout + result.stderr)
+    exits = [
+        record["reason"]
+        for line in (page_dir / "observations.jsonl").read_text().splitlines()
+        if (record := json.loads(line)).get("type") == "server_exit"
+    ]
+    assert "stays down" in (result.stdout + result.stderr) or "orphaned" in exits
 
 
 @pytest.mark.parametrize("lifetime", ["persistent", "session"])

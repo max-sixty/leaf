@@ -251,7 +251,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
 
 
 def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosure(
-    browser, serve, monkeypatch
+    browser, serve
 ):
     """A margin entry keeps the margin entry family visible without promising a press.
 
@@ -443,7 +443,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     # Waiting is a server-folded phase now. Advance the page server's clock,
     # then let the ordinary state read advance the retained margin entry in place.
     sent_at = datetime.fromisoformat(logged_action["ts"])
-    hold_server_time(monkeypatch, sent_at + timedelta(minutes=3))
+    hold_server_time(sent_at + timedelta(minutes=3))
     write_handover(page_dir)
     told(page)
     expect(marker).to_have_attribute(

@@ -200,7 +200,7 @@ def starting_render_check(engine: str = "chromium"):
             )
         result = json.loads(line)
         if result.get("no_browser"):
-            raise NoBrowser(f"no browser launched: {result['no_browser']}")
+            raise NoBrowser(result["no_browser"])
         return result
 
     try:

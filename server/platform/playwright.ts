@@ -125,7 +125,7 @@ const loadPlaywright = (): Effect.Effect<PlaywrightModule, BrowserLaunchError> =
     try: () => import("playwright-core"),
     catch: (cause) =>
       new BrowserLaunchError({
-        message: `Failed to load playwright-core: ${cause instanceof Error ? cause.message : String(cause)}`,
+        message: `no browser launched: Failed to load playwright-core: ${cause instanceof Error ? cause.message : String(cause)}`,
         hint: "Rebuild server vendor bundles with `pnpm run build:browser`.",
         cause,
       }),

@@ -69,3 +69,32 @@ message's latest words too, so it's older than the port.
 
 **In an ordinary week?** Rarely: the agent has to edit its own question in the moments
 between the pick and its next hook.
+
+## 3. With no tab open, the second of two quick saves can stay unpublished
+
+**What the agent does.** It saves a page twice within a quarter of a second, with no tab
+open, as two edits in a row do.
+
+**What goes wrong.** The page's server puts the first save live and not the second, and
+looks at the page no more until something else moves. The next turn's end, a command
+that reads the page, or a tab that opens puts it live. Until then the page's row on other pages
+gives the title, questions and threads of the save before.
+
+**The steps.**
+
+```bash
+.venv/bin/python dev/history_fuzz/flurry.py 70 --pairs
+```
+
+**How often.** 3 of 70 pairs, and 3 of 40. None of 70 pairs or 150 longer runs with a
+tab open (`--tab`), whose own reads put the save live.
+
+**Where.** `withMoment` in `server/serving/page-source.ts` takes the token of the page's
+files inside `withActivatedPage`, after the source was read. A save between the two is in
+the token and not in the version, so `runRefresh` (`server/serving/listing-publisher.ts`)
+finds `reading === lastReading` and returns. With 150 ms put between the two, 8 of 12
+pairs stuck. With the token taken before the source was read, and the same 150 ms, none
+of 30 did. 8a8312a75 (#11516) shows it too (1 of 40), and the Python it ported took the
+two in the same order (`state_read`), so it's older than the port.
+
+**In an ordinary week?** Often, but nobody is likely to notice.

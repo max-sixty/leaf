@@ -39,6 +39,10 @@ def main():
     w, ran, wrong = h.w, collections.Counter(), []
     sent, over, doubt = {}, threading.Event(), set()
     handed = collections.Counter()
+    # The passes of the loop that handed each act over. A wait's delivery stands until it is
+    # acknowledged (`session-lifetime.md`), so a hook that opens another turn beside it is
+    # handed the same acts, and only a later pass hands an act twice.
+    passes, now = collections.defaultdict(set), 0
 
     def tab(n):
         r, k = random.Random(f"{a.seed}-{n}"), 0
@@ -77,6 +81,7 @@ def main():
             if last and ran["waits after the last"] > 6:
                 break
             ran["waits after the last"] += last
+            now += 1
             kill = not a.no_kills and not last and rng.random() < 0.3
             begun = w.begin("wait", w.page)
             hook = None
@@ -108,6 +113,7 @@ def main():
                 ran["handed by hooks"] += len(ids)
                 for i in ids:
                     handed[i] += 1
+                    passes[i].add(now)
             try:
                 said = w.finish(begun, timeout=25 if last or a.hooks else 60, kill_after=rng.random() * 1.2 if kill else None)
             except AssertionError:
@@ -129,11 +135,13 @@ def main():
                 wrong.append(f"one wait handed an act twice: {ids}")
             for i in set(ids):
                 handed[i] += 1
+                passes[i].add(now)
             ack = w.leaf("delivery", "ack", batch["id"])
             if ack.code:
                 wrong.append(f"an acknowledgement failed: {ack!r}"[:500])
         lost = [i for i in sent if not handed[i]]
-        twice = [i for i in sent if handed[i] > 1 and i not in doubt]
+        twice = [i for i in sent if len(passes[i]) > 1 and i not in doubt]
+        ran["handed by a wait and the hook beside it"] = sum(handed[i] > len(passes[i]) for i in sent)
         ran["sent"], ran["handed twice"] = len(sent), len([i for i in sent if handed[i] > 1])
         if lost:
             wrong.append(f"{len(lost)} never reached the agent: {[sent[i] for i in lost][:5]}")

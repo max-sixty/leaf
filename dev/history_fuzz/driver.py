@@ -754,7 +754,9 @@ class History(Races, Hands):
                 hold(q["answer"] and sorted(q["answer"].get("value") or []) == sorted(held["value"])
                      and q["answer"].get("words", []) == held["words"], rule, [q, held])
             if not stands:
-                hold(not (q["answer"] or {}).get("event"), rule, [q, held])
+                # A question asked again keeps the pick it had, which no longer answers it.
+                kept = (q["answer"] or {}).get("event")
+                hold(not kept or held and kept["id"] == held["id"], rule, [q, held])
         shown = {t["id"]: bool(t["resolved"]) for t in said["threads"]}
         hold(shown == {r: bool(page.threads[r]["closed"]) for r in page.shown}, rule, ["threads", shown])
         served = self.state()

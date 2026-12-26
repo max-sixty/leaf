@@ -94,7 +94,7 @@ const setupOldProtocol = (p: string, dir: string) =>
     const claims = yield* Claims;
     yield* claims.publish(p, yield* claims.prepare(s1Harness, p, dir));
     yield* cmdStamp(p, "stamped");
-    const srv = yield* startPageServer({ mode: "live", pageDir: p });
+    const srv = yield* startPageServer({ pageDir: p });
     const downgrade = () =>
       Effect.gen(function* () {
         const r = yield* readLayerRecord(p);
@@ -359,7 +359,7 @@ describe("Plugin payload, layer, and package journeys", () => {
           "index.html": leafPage("Installed", "<p>Words.</p>"),
         });
         expect((yield* activateSource(canon)).error).toBeNull();
-        const srv = yield* startPageServer({ mode: "live", pageDir: canon });
+        const srv = yield* startPageServer({ pageDir: canon });
 
         const idOf = () =>
           Effect.gen(function* () {
@@ -703,7 +703,7 @@ describe("Settled groups, reply markup, and wire journeys", () => {
         const body =
           'Fixed in `poll()`.\n\n<lf-diagram id="fix">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>';
         yield* c.ok(["thread", "reply", "--done", ref, "--text", body]);
-        const srv = yield* startPageServer({ mode: "live", pageDir: c.pageDir });
+        const srv = yield* startPageServer({ pageDir: c.pageDir });
         const res = yield* J.apiReq(srv, "/api/state");
         expect(res.status).toBe(200);
         const state = JSON.parse(res.text);

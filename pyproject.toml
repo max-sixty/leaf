@@ -297,6 +297,8 @@ seeked = "seeked"
 clonable = "clonable"
 # A simulator's device id, as `simctl` and safaridriver name it (leaf_dev/ios_safari.py).
 udid = "udid"
+# Chrome's first-run experience, as its `--disable-fre` switch names it.
+fre = "fre"
 # A variable in Pele's minified bundle that an edit in build/vendor.mjs names.
 ue = "ue"
 # markdown-it's table row token, which an edit in build/vendor.mjs names.

@@ -214,6 +214,8 @@ export const TALK: readonly Place[] = [
     name: "comment on a widget",
     ...packing,
     async enter({ page }) {
+      // Undo elsewhere scrolls to what it took back.
+      await page.locator("#patch").scrollIntoViewIfNeeded();
       await page.keyboard.press("s");
       await expect(page.locator(".lf-select-mode-hint")).not.toHaveCount(0);
       await page.keyboard.type(await hintCodeAt(page, "#patch"));

@@ -75,7 +75,7 @@ export interface ClaimsService {
   >;
   /**
    * Every claim on a page still here, or those that name `sessionId`, including one its
-   * session no longer holds by. A claim that can't be read is left out.
+   * session no longer holds by.
    */
   readonly list: (
     sessionId?: string,
@@ -319,7 +319,6 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         for (const { claim, payloadPath } of yield* withFsPath(
           readClaims(home, sessionId),
         )) {
-          if (claim === undefined) continue;
           if (!(yield* withFsPath(pageStands(claim.page)))) {
             yield* retireClaim(payloadPath, claim);
             continue;
@@ -335,9 +334,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
 
           let session = lifecycles.get(claim.id);
           if (session === undefined) {
-            session = yield* sessions
-              .readLifecycle(claim.id)
-              .pipe(Effect.orElseSucceed(() => null));
+            session = yield* sessions.readLifecycle(claim.id);
             lifecycles.set(claim.id, session);
           }
           resolved.push({ claim, session });

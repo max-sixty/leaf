@@ -202,7 +202,6 @@ const hasStateFields = (state: SessionState): boolean =>
 
 /**
  * The claims that name `sessionId`, found by its links, or every claim on the machine.
- * One that can't be read is left without its `claim`, since it may name the session.
  */
 export const readClaims = Effect.fn("sessions.readClaims")(function* (
   home: StateHome["Service"],
@@ -210,9 +209,9 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
 ): Effect.fn.Return<
   ReadonlyArray<{
     readonly payloadPath: string;
-    readonly claim: PageClaim | undefined;
+    readonly claim: PageClaim;
   }>,
-  PlatformError.PlatformError,
+  RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
@@ -227,7 +226,6 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
           ? [{ payloadPath, claim }]
           : [],
       ),
-      Effect.orElseSucceed(() => [{ payloadPath, claim: undefined }]),
     );
   });
   return claims.flat();
@@ -495,11 +493,12 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         withFsPath(
           Effect.gen(function* () {
             for (const { claim } of yield* readClaims(home, sessionId)) {
-              if (claim === undefined || (yield* pageStands(claim.page))) return true;
+              if (yield* pageStands(claim.page)) return true;
             }
             return false;
           }),
-        );
+          // A damaged claim may name the session.
+        ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.succeed(true)));
 
       const pruneStateForRestartLocked = (
         sessionId: string,
@@ -1198,7 +1197,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         let retired = 0;
         for (const filePath of files) {
           const record = yield* withFsPath(SESSION_LIFECYCLE.read(filePath)).pipe(
-            Effect.orElseSucceed(() => undefined),
+            Effect.catchTag("RecordCorruptError", () => Effect.undefined),
           );
           if (record === undefined) continue;
           const live = isSessionLive(record);

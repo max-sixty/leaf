@@ -328,7 +328,7 @@ describe("agents/claims", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("loses only the page whose claim can't be read", () =>
+  it.live("surfaces damaged claims and protects them in retireDead", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
@@ -353,17 +353,23 @@ describe("agents/claims", () => {
             PAGE_CLAIM.file(home.claimPath(page), pathService),
             '{"format": "leaf-cl',
           );
-        const readable = yield* claim("sess-mine", "readable");
-        yield* tear(yield* claim("sess-mine", "torn"));
+        const clean = yield* claim("sess-clean", "clean");
+        yield* claim("sess-mine", "readable");
+        const tornMine = yield* claim("sess-mine", "torn");
+        yield* tear(tornMine);
         yield* tear(yield* claim("sess-other", "other"));
 
-        assert.deepStrictEqual(
-          (yield* claims.held("sess-mine")).map((held) => held.claim.page),
-          [readable],
+        const heldErr = yield* claims.held("sess-mine").pipe(Effect.flip);
+        assert.strictEqual(heldErr._tag, "RecordCorruptError");
+        assert.include(
+          heldErr.message,
+          PAGE_CLAIM.file(home.claimPath(tornMine), pathService),
         );
+        const listErr = yield* claims.list().pipe(Effect.flip);
+        assert.strictEqual(listErr._tag, "RecordCorruptError");
         assert.deepStrictEqual(
-          (yield* claims.list()).map(({ claim }) => claim.page),
-          [readable],
+          (yield* claims.held("sess-clean")).map((held) => held.claim.page),
+          [clean],
         );
 
         yield* sessions.ensure("sess-dead", { kind: "pid", pid: 999_999_999 });

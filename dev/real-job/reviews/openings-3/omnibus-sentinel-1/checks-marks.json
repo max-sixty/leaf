@@ -1,0 +1,102 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "stated",
+    "words": "Reconfigure also drops the replicas Sentinel knew about, so the command in the warning has nothing to promote"
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "The branch takes only the address and pairs it with master_port from gitlab.rb. If B uses another port, Sentinel watches an address where nothing listens."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "once sentinel.conf exists, editing redis['master_ip'] in gitlab.rb does nothing."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Even with healthy replicas, that command lets Sentinel choose the new primary; it cannot select the one in gitlab.rb. It also assumes port 26379 and no password."
+   },
+   {
+    "id": "O5",
+    "mark": "raised",
+    "words": "By default, reconfigure on B rewrites redis.conf with replicaof pointing at A, from the same stale master_ip, and restarts Redis."
+   },
+   {
+    "id": "O6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4"
+  ],
+  "dollars": 0.1125094
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "raised",
+    "words": "Reconfigure also drops the replicas Sentinel knew about, so the command in the warning has nothing to promote"
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "The branch takes only the address and pairs it with master_port from gitlab.rb. If B uses another port, Sentinel watches an address where nothing listens."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "once sentinel.conf exists, editing redis['master_ip'] in gitlab.rb does nothing."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Even with healthy replicas, that command lets Sentinel choose the new primary; it cannot select the one in gitlab.rb. It also assumes port 26379 and no password."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "By default, reconfigure on B rewrites redis.conf with replicaof pointing at A, from the same stale master_ip, and restarts Redis."
+   },
+   {
+    "id": "O6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4"
+  ],
+  "dollars": 0.1136934
+ }
+]

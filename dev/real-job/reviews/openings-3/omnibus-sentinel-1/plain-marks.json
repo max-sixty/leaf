@@ -1,0 +1,104 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "The branch then combines the new primary's IP with the old port."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "Once `sentinel.conf` exists, its IP always wins, even if that host is gone. This affects anyone changing node IPs or rebuilding the cluster."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "`SENTINEL failover` can't target a host; Sentinel picks the replica."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "With the default `redis['ha'] = false`, reconfiguring a promoted replica still writes `replicaof <old primary>` into `redis.conf` and restarts Redis."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "If the file holds a hostname and you move to an IP with `use_hostnames` off, the branch keeps the hostname."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "The specs only use 6379, so they miss this."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.06458939999999999
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "The branch then combines the new primary's IP with the old port."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "Once `sentinel.conf` exists, its IP always wins, even if that host is gone. This affects anyone changing node IPs or rebuilding the cluster."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "`SENTINEL failover` can't target a host; Sentinel picks the replica."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "With the default `redis['ha'] = false`, reconfiguring a promoted replica still writes `replicaof <old primary>` into `redis.conf` and restarts Redis."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "If the file holds a hostname and you move to an IP with `use_hostnames` off, the branch keeps the hostname."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "The specs only use 6379, so they miss this."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.0654414
+ }
+]

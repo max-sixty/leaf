@@ -1,0 +1,100 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "it writes the wrong port when Redis nodes use different ports"
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "`master_ip` changes in `gitlab.rb` are now ignored"
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The command it suggests returned NOGOODSLAVE No suitable replica to promote in this case, and even on a healthy cluster it can’t choose which node becomes master."
+   },
+   {
+    "id": "O5",
+    "mark": "raised",
+    "words": "raises questions about ports, deliberate master changes, and whether `redis.conf` has the same bug"
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "Sentinel won’t start: “Can’t resolve instance hostname”"
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "Add a spec with a port that differs from master_port, since every new spec uses 6379."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3"
+  ],
+  "dollars": 0.13796940000000002
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "it writes the wrong port when Redis nodes use different ports"
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "`master_ip` changes in `gitlab.rb` are now ignored"
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The command it suggests returned NOGOODSLAVE No suitable replica to promote in this case, and even on a healthy cluster it can’t choose which node becomes master."
+   },
+   {
+    "id": "O5",
+    "mark": "raised",
+    "words": "The first-pass read raises questions about ports, deliberate master changes, and whether `redis.conf` has the same bug."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "Sentinel won’t start: “Can’t resolve instance hostname”"
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "Add a spec with a port that differs from master_port, since every new spec uses 6379."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3"
+  ],
+  "dollars": 0.1375294
+ }
+]

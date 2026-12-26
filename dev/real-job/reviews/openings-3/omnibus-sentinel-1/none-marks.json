@@ -1,0 +1,98 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "the live address is paired with the configured master_port, which is wrong if nodes use different ports."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "The new method uses the address in sentinel.conf whenever the file has one."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Even on a healthy cluster, Sentinel picks the replica, not the operator. The command also assumes port 26379 and no Sentinel password or TLS, all of which are configurable."
+   },
+   {
+    "id": "O5",
+    "mark": "raised",
+    "words": "redis.conf still takes replicaof from master_ip. If a replica has been promoted and you reconfigure that node, it is told to follow the old primary, which is already following it."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "If hostnames were on and are now off, the old hostname is copied into a config that forbids hostnames, and Sentinel exits at startup."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O3"
+  ],
+  "dollars": 0.1382374
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "the live address is paired with the configured master_port, which is wrong if nodes use different ports."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "It fixes the reported failover bug, but Sentinel then ignores later edits to `master_ip` in `gitlab.rb`."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Even on a healthy cluster, Sentinel picks the replica, not the operator. The command also assumes port 26379 and no Sentinel password or TLS, all of which are configurable."
+   },
+   {
+    "id": "O5",
+    "mark": "raised",
+    "words": "redis.conf still takes replicaof from master_ip. If a replica has been promoted and you reconfigure that node, it is told to follow the old primary, which is already following it."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "If hostnames were on and are now off, the old hostname is copied into a config that forbids hostnames, and Sentinel exits at startup."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O3"
+  ],
+  "dollars": 0.1381534
+ }
+]

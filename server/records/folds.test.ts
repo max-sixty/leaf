@@ -1286,6 +1286,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
           verb: "done",
           detail: {},
           answered: true,
+          says: "Marked answered",
         },
         {
           kind: "undo",
@@ -1321,7 +1322,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(withdrawn["id"]).toBe("done-empty");
     expect(withdrawn["kind"]).toBe("action");
     expect(withdrawn["widget"]).toBe("cl");
-    for (const kept of ["attempt", "attention", "facts", "meaning"]) {
+    for (const kept of ["attempt", "attention", "facts", "meaning", "says"]) {
       expect(Object.hasOwn(withdrawn, kept)).toBe(false);
     }
   });
@@ -1354,8 +1355,8 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     );
     const view = createMemoryPageView({
       revisions: new Map([
-        [1, { document: doc, registry: r1Reg }],
-        [2, { document: doc, registry: r2Reg }],
+        [1, createSourceReading(doc, r1Reg)],
+        [2, createSourceReading(doc, r2Reg)],
       ]),
     });
     const admitted = admitEvents(
@@ -1425,8 +1426,8 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     );
     const view = createMemoryPageView({
       revisions: new Map([
-        [1, { document: doc, registry: reg }],
-        [2, { document: doc, registry: reg }],
+        [1, createSourceReading(doc, reg)],
+        [2, createSourceReading(doc, reg)],
       ]),
     });
     const admitted = admitEvents(
@@ -1474,6 +1475,20 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
 void AuthoredOrders;
 void WorkReading;
+
+describe("pageWork", () => {
+  test("reads a log's own last event, not one another log held in its place under the same id", () => {
+    const reading = createSourceReading(
+      parseSourceDocument("<main><p>Words</p></main>"),
+      BOARD_AND_DRAFT_REG,
+    );
+    const root = { kind: "comment", id: "c1", seq: 1, author: "user", revision: 1 };
+    const said = (text: string) =>
+      pageWork([ev({ ...root, text })], reading, 1).threads.get("c1")?.root.text;
+    expect(said("Refused")).toBe("Refused");
+    expect(said("Admitted")).toBe("Admitted");
+  });
+});
 
 describe("questions a thread holds", () => {
   const within = new Map([

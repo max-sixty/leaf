@@ -25,7 +25,12 @@ import {
   sourceReading,
 } from "../source/data";
 import { boundPaths } from "../source/file-bindings";
-import { type LfElementRecord, type SourceDocument, quotedIn } from "../source/html";
+import {
+  type LfElementRecord,
+  type SourceDocument,
+  elementMarkup,
+  quotedIn,
+} from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { enclosingIds, enclosingOf } from "../source/passages";
 import { type SourceReading, asks, createSourceReading } from "../source/reading";
@@ -49,7 +54,12 @@ import {
   visualParts,
   withdrawingOutcome,
 } from "../source/registry";
-import { RevisionCache, listRevisions, loadRevision } from "../source/revisions";
+import {
+  type RevisionArtifact,
+  RevisionCache,
+  listRevisions,
+  loadRevision,
+} from "../source/revisions";
 import {
   type JsonSchemaObject,
   type JsonSchemaValidator,
@@ -153,10 +163,13 @@ export interface DataSourceReading {
   readonly error?: string;
 }
 
+type Resources = RevisionArtifact["resources"];
+
 export interface PageView {
   readonly isCandidate: boolean;
   readonly revisions: ReadonlyArray<number>;
   document(revision: number): SourceDocument;
+  resources(revision: number): Resources;
   reading(revision: number, registry: ComposedRegistry): SourceReading;
   registry(revision: number | null): ComposedRegistry | null;
   readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
@@ -166,13 +179,8 @@ export interface PageView {
 }
 
 export interface MemoryPageViewOptions {
-  readonly revisions?: ReadonlyMap<
-    number,
-    {
-      readonly document: SourceDocument;
-      readonly registry: ComposedRegistry;
-    }
-  >;
+  readonly revisions?: ReadonlyMap<number, SourceReading>;
+  readonly resources?: ReadonlyMap<number, Resources>;
   /** Every live revision, where `revisions` holds only those the gates read. */
   readonly live?: ReadonlyArray<number>;
   /** Shorthand for a single revision `[1]`. */
@@ -187,6 +195,7 @@ export interface MemoryPageViewOptions {
   readonly within?: ReadonlyMap<string, ReadonlyArray<string>>;
 }
 
+const EMPTY_RESOURCES: Resources = new Map();
 const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 const NO_SOURCES: ReadonlySet<string> = new Set();
 const EMPTY_SOURCES: ReadonlyMap<
@@ -195,25 +204,19 @@ const EMPTY_SOURCES: ReadonlyMap<
 > = new Map();
 
 export const createMemoryPageView = (options: MemoryPageViewOptions): PageView => {
-  const revMap = new Map<
-    number,
-    { readonly document: SourceDocument; readonly registry: ComposedRegistry }
-  >();
-  if (options.revisions !== undefined) {
-    for (const [rev, entry] of options.revisions) revMap.set(rev, entry);
-  } else if (options.document !== undefined) {
-    revMap.set(1, {
-      document: options.document,
-      registry: options.registry ?? EMPTY_COMPOSED_REGISTRY,
-    });
+  const revMap = new Map(options.revisions);
+  if (options.revisions === undefined && options.document !== undefined) {
+    revMap.set(
+      1,
+      createSourceReading(
+        options.document,
+        options.registry ?? EMPTY_COMPOSED_REGISTRY,
+      ),
+    );
   }
   const sortedRevs = [...revMap.keys()].sort((a, b) => a - b);
   const newestRev = sortedRevs.length > 0 ? sortedRevs[sortedRevs.length - 1]! : null;
   const fallbackRegistry = options.registry ?? null;
-  const readingCache = new Map<number, SourceReading>();
-  const within =
-    options.within ??
-    (newestRev !== null ? enclosingIds(revMap.get(newestRev)!.document) : EMPTY_WITHIN);
   const supplied = options.supplied ?? NO_SOURCES;
   const sources = options.sources ?? EMPTY_SOURCES;
 
@@ -227,20 +230,15 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
       }
       return entry.document;
     },
+    resources: (revision) => options.resources?.get(revision) ?? EMPTY_RESOURCES,
     reading(revision, registry) {
       const entry = revMap.get(revision);
       if (entry === undefined) {
         throw new Error(`PageView holds no revision r${revision}`);
       }
-      if (registry === entry.registry) {
-        let cached = readingCache.get(revision);
-        if (cached === undefined) {
-          cached = createSourceReading(entry.document, registry);
-          readingCache.set(revision, cached);
-        }
-        return cached;
-      }
-      return createSourceReading(entry.document, registry);
+      return registry === entry.registry
+        ? entry
+        : createSourceReading(entry.document, registry);
     },
     registry(revision) {
       if (revision !== null) {
@@ -250,7 +248,12 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
       if (newestRev !== null) return revMap.get(newestRev)!.registry;
       return fallbackRegistry;
     },
-    within,
+    get within() {
+      if (options.within !== undefined) return options.within;
+      return newestRev !== null
+        ? enclosingIds(revMap.get(newestRev)!.document)
+        : EMPTY_WITHIN;
+    },
     supplied,
     source(sourceName, registry) {
       const entry = sources.get(sourceName);
@@ -304,10 +307,8 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     const pathService = yield* Path.Path;
     const resolvedPageDir = yield* canonicalPath(pageDir);
     const revisions = listRevisions(events);
-    const revMap = new Map<
-      number,
-      { readonly document: SourceDocument; readonly registry: ComposedRegistry }
-    >();
+    const revMap = new Map<number, SourceReading>();
+    const resources = new Map<number, Resources>();
 
     const newest = revisions.at(-1);
     const named = batch.map((event) => event["revision"]);
@@ -324,18 +325,13 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     }
     for (const rev of revisions.filter((r) => r === newest || named.includes(r))) {
       const loaded = yield* loadRevision(resolvedPageDir, rev, events);
-      revMap.set(rev, {
-        document: loaded.reading.document,
-        registry: loaded.reading.registry,
-      });
+      revMap.set(rev, loaded.reading);
+      resources.set(rev, loaded.artifact.resources);
     }
 
     let fallbackRegistry: ComposedRegistry | null = null;
     if (options?.candidate !== undefined) {
-      revMap.set(options.candidate.revision, {
-        document: options.candidate.reading.document,
-        registry: options.candidate.reading.registry,
-      });
+      revMap.set(options.candidate.revision, options.candidate.reading);
     } else if (revisions.length === 0) {
       const candidate = yield* readPageCandidate(resolvedPageDir);
       fallbackRegistry = candidate !== null ? candidate.registry : null;
@@ -397,6 +393,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
     return createMemoryPageView({
       revisions: revMap,
+      resources,
       live:
         options?.candidate !== undefined
           ? [...revisions, options.candidate.revision]
@@ -1302,7 +1299,7 @@ const taskError = (
   return makeFinding("unknown-task", named);
 };
 
-export const admittingRegistry = (
+const admittingRegistry = (
   view: PageView,
   event: Readonly<Record<string, unknown>>,
 ): ComposedRegistry => {
@@ -1643,6 +1640,14 @@ const recordedFacts = (
     }
     const desc = described(page.reading, page.projection, event.anchor.element);
     if (desc !== null && Object.keys(desc).length > 0) facts["element"] = desc;
+  }
+  if (event.kind === "comment" && event.drawing !== undefined) {
+    const markup = elementMarkup(
+      readings.view.document(event.revision),
+      readings.view.resources(event.revision),
+      event.anchor?.element,
+    );
+    if (markup !== null) facts["markup"] = markup;
   }
   if (
     event.author === "user" &&

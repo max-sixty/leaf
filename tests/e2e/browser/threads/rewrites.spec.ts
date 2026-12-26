@@ -1455,10 +1455,13 @@ test("a card's message controls cover its head", async ({ browser, serve }) => {
     context,
     sent: "2025-09-24T10:44:00+00:00",
   });
-  await message.locator(".lf-msg-edit").tap();
+  // From the keyboard: Edit and Save share a place, so taps this close together would be
+  // one double tap.
+  await message.locator(".lf-msg-edit").press("Enter");
+  await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
   await page.keyboard.type(" Then the south one.");
   await sending(page, "the first rewrite", () =>
-    message.getByRole("button", { name: "Save", exact: true }).tap(),
+    page.keyboard.press("ControlOrMeta+Enter"),
   );
   await expect(message.locator(".lf-edited")).toBeVisible();
   const head = message.locator(".lf-msg-head");

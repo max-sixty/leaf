@@ -42,7 +42,6 @@ import {
   KERNEL_ASSET_FILES,
   type LayerFileResource,
   readPackageBytes,
-  readPublicModules,
 } from "../source/layer-sheets";
 import { type ComposedRegistry, MODULES } from "../source/registry";
 import {
@@ -109,7 +108,6 @@ export type ServingResource = LayerFileResource;
 export interface ExecutingArtifact {
   readonly artifact: RevisionArtifact;
   readonly document: SourceDocument;
-  readonly layerFiles: ReadonlyMap<string, LayerFileResource>;
   readonly resources: ReadonlyMap<string, ServingResource>;
   /** Local package copies under `<pageDir>/package-copies/...` frozen for child samples. */
   readonly packageCopies: ReadonlyMap<string, ReadonlyMap<string, Uint8Array>>;
@@ -410,7 +408,6 @@ export interface ServingRuntimeService {
   readonly identity: string;
   readonly source: ReadonlyMap<string, ServingResource>;
   readonly probes: ReadonlyMap<string, Uint8Array>;
-  readonly publicModules: ReadonlySet<string>;
   readonly executing: (
     artifact: RevisionArtifact,
     pageDir: string,
@@ -450,7 +447,6 @@ export class ServingRuntime extends Context.Service<
 
       const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS);
       const probes = yield* readProbes(rootDir);
-      const publicModules = yield* readPublicModules();
 
       const kernelBrowserFiles = new Map<string, Uint8Array>();
       const kernelWidgets = new Map<string, Uint8Array>();
@@ -649,7 +645,6 @@ export class ServingRuntime extends Context.Service<
             return {
               artifact,
               document,
-              layerFiles: layer.files,
               resources: selectResources(
                 layer.files,
                 browserRegistryBytes,
@@ -754,7 +749,6 @@ export class ServingRuntime extends Context.Service<
         identity: runtimeIdentity,
         source,
         probes,
-        publicModules,
         executing,
         executingByIdentity,
         layerMetadata,

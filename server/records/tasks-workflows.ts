@@ -1,6 +1,5 @@
 /**
- * Tasks, goals, read state, workflows (handovers), and `WorkReading`
- * (`src/leaf/records/{tasks,goals,read_state,workflows,work_reading}.py`).
+ * Tasks, goals, read state, workflows (handovers), and `WorkReading`.
  *
  * Pure TypeScript folds with zero I/O, zero Effect services, zero mutable
  * global `page_memory` caches, and zero in-place mutation of shared readings.
@@ -69,7 +68,7 @@ import {
 } from "./threads";
 
 // ============================================================================
-// Tasks (`src/leaf/records/tasks.py`)
+// Tasks
 // ============================================================================
 
 export type TaskSubject = ServedSubject;
@@ -396,7 +395,7 @@ export const ownTaskIds = (events: ReadonlyArray<EventRecord>): Set<string> => {
 };
 
 // ============================================================================
-// Goals (`src/leaf/records/goals.py`)
+// Goals
 // ============================================================================
 
 export const parentTaskError = (
@@ -451,7 +450,7 @@ export const goalSteps = (
 
 /**
  * The id of the record under each open goal that speaks for it, for each one
- * that doesn't speak for itself (`goals.goal_leads`).
+ * that doesn't speak for itself.
  */
 export const goalLeads = (
   steps: ReadonlyMap<string, ReadonlyArray<string>>,
@@ -493,7 +492,7 @@ export const waitsOnStep = (
   record.state === "waiting" && record.leading !== undefined && record.leading !== null;
 
 // ============================================================================
-// Read state (`src/leaf/records/read_state.py`)
+// Read state
 // ============================================================================
 
 const userMessageContent = (event: EventRecord): boolean =>
@@ -590,7 +589,7 @@ export const seenRevision = (
 };
 
 // ============================================================================
-// Workflows (`src/leaf/records/workflows.py`)
+// Workflows
 // ============================================================================
 
 export interface WorkflowStartEntry {
@@ -1137,7 +1136,7 @@ const handedOver = (params: {
 };
 
 // ============================================================================
-// WorkReading (`src/leaf/records/work_reading.py`)
+// WorkReading
 // ============================================================================
 
 const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
@@ -1285,13 +1284,13 @@ export class WorkReading {
 interface KeptWork {
   readonly revision: number;
   readonly length: number;
-  readonly last: string | undefined;
+  readonly last: EventRecord | undefined;
   readonly reading: WorkReading;
 }
 const keptWork = new WeakMap<SourceReading, KeptWork>();
 
 /**
- * Pure `WorkReading` factory for one log beside a revision (`work_reading.page_work`),
+ * Pure `WorkReading` factory for one log beside a revision,
  * taking a defensive copy of `events`. The latest reading of each source is kept, so
  * what a caller works out before it takes the page's log stands once it holds it,
  * unless the log moved (`Presence.readAhead`).
@@ -1302,7 +1301,7 @@ export const pageWork = (
   revision: number,
 ): WorkReading => {
   const { length } = events;
-  const last = events[length - 1]?.id;
+  const last = events[length - 1];
   const kept = keptWork.get(source);
   if (kept?.revision === revision && kept.length === length && kept.last === last) {
     return kept.reading;

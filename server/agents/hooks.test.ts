@@ -2,22 +2,21 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
   Clock,
-  ConfigProvider,
   DateTime,
   Deferred,
   Duration,
   Effect,
   Fiber,
   FileSystem,
-  Layer,
+  Option,
   Path,
+  PubSub,
+  Stream,
 } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
 import { TestClock } from "effect/testing";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
 import { openWatchFeed } from "../serving/page-inputs";
@@ -31,23 +30,19 @@ import {
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queueAgentLines } from "./agent-queue";
-import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken, waitingDelivery } from "./codex";
 import { runAdapter } from "./codex-adapter";
-import { Completions } from "./completions";
 import { Delivery, inlineDelivery, pointedDeliveryId } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { HookTransport, stopContinues } from "./hook-transport";
 import { Hooks } from "./hooks";
+import { makeHooksLayer } from "./hooks-test-helpers";
 import { readEvents } from "../records/events";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import type { SessionLifecycle } from "./schemas";
-import { ServerControl } from "./server-control";
 import { isTurnClosed, Sessions } from "./sessions";
-import { Thread } from "./thread";
-import { Wake } from "./wake";
 import {
   checkServerState,
   laterTurnWakes,
@@ -57,64 +52,6 @@ import {
   watchBetweenTurns,
   type WatchGateConfig,
 } from "./watch";
-
-const NoopServerControlLayer = Layer.succeed(
-  ServerControl,
-  ServerControl.of({
-    revive: () => Effect.undefined,
-    moveServer: () => Effect.void,
-  }),
-);
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
-
-const makeHooksLayer = (env: Record<string, string | undefined>) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    NoopServerControlLayer,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
-  const claimsEtc = Layer.mergeAll(
-    Claims.layer,
-    SandboxBridge.layer,
-    Completions.layer,
-  ).pipe(Layer.provideMerge(harnessesLayer));
-  const presenceLayer = Presence.layer.pipe(Layer.provideMerge(claimsEtc));
-  const deliveryLayer = Delivery.layer.pipe(Layer.provideMerge(presenceLayer));
-  const opsLayer = Layer.mergeAll(
-    Wake.layer,
-    Thread.layer,
-    Reconnect.layer,
-    HookTransport.layer,
-  ).pipe(Layer.provideMerge(deliveryLayer));
-  return Hooks.layer.pipe(
-    Layer.provideMerge(opsLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
 
 describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
   it("evaluates WatchGate (shouldWake, laterTurnWakes) and stopContinues accurately", () => {
@@ -237,7 +174,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hooks-test-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-hooks-test-",
+        });
         const stateHome = pathService.join(dir, "state");
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
@@ -555,7 +494,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-holds-jkl-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-holds-jkl-",
+        });
         const stateHome = pathService.join(dir, "state");
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
@@ -842,7 +783,24 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             }),
           );
 
-          // A first look or two may come of the lease each takes, which macOS can tell late.
+          // The system's own watch can tell late, or not at all, on a busy machine.
+          const home = yield* StateHome;
+          const written = yield* PubSub.unbounded<string>();
+          const tellsAll = FileSystem.WatchBackend.of({
+            register: (watched, _info, options) =>
+              Option.some(
+                Stream.unwrap(
+                  Effect.gen(function* () {
+                    const heard = yield* PubSub.subscribe(written);
+                    options?.onReady?.();
+                    return Stream.fromSubscription(heard).pipe(
+                      Stream.filter((file) => pathService.dirname(file) === watched),
+                      Stream.map((path) => ({ _tag: "Update" as const, path })),
+                    );
+                  }),
+                ),
+              ),
+          });
           const tenLooks = yield* Effect.forkChild(
             name === "pages follower"
               ? hooks.cmdPages({ session_id: "sess-own" }, "antigravity", {
@@ -854,13 +812,14 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
                   { hook_event_name: "Stop" },
                   { maxPasses: 10 },
                 ),
-          );
+          ).pipe(Effect.provideService(FileSystem.WatchBackend, tellsAll));
           // The clock stays short of the look each takes with nothing heard.
           const promptUntilTheyEnd = (sessionId: string, prompts: number) =>
             Effect.gen(function* () {
               for (let prompt = 0; prompt < prompts; prompt += 1) {
                 if (tenLooks.pollUnsafe() !== undefined) return;
                 yield* sessions.promptTurn(sessionId, `p-${prompt}`);
+                yield* PubSub.publish(written, `${home.sessionFiles(sessionId)}.json`);
                 yield* TestClock.withLive(Effect.sleep("10 millis"));
                 yield* TestClock.adjust("1 millis");
               }
@@ -878,7 +837,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const stateHome = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-resume-" });
+        const stateHome = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-resume-",
+        });
 
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;

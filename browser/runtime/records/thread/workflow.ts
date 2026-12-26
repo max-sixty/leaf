@@ -1,24 +1,24 @@
 /* Canonical browser reading of where work stands, in words.
 
-   Python says where every question, task and update's delivery (its
-   workflow) stands, in one vocabulary (`standing.py`): whose turn it is (`next_actor`),
-   `state` (waiting, running, stalled, later, on_hold, ended), the `reason` a state leaves out, and on an
-   update whether a turn has taken it in (`taken_in`). It names the record that speaks for
-   each thread (`leading`), the workflow each update's record stands by (`workflow`),
-   which thread each workflow stands in (`thread`) and the workflows strongest first
-   (`served_workflows`). The application publisher adds the unresolved local send after
-   the served ones (`local`); only a thread the user opened takes its leading record
-   from it. Every message, compact thread row and margin entry reads these values; none
-   decides again whose turn a thread is, whether work moves, or which workflow is
-   stronger. `strongestWorkflow` only places this tab's own sends against the served
-   order. A workflow's word is `workflowWord`, its last step's line `workflowStep`, and
-   its face on a control `progressFace`, on every surface; a thread's word is
-   `threadWord`'s (Resolved once settled, else `threadLeading`'s), which Threads states
-   as its status and the margin and Page Map as its line (`features/margin-model.js`,
-   `threadMarks`). Each word is said by the agent or by
-   Leaf (base/voice.js), and each word function takes `agent`, what the page calls its agent
-   (`semantic-state.agentAtom`), from its application-facing caller, so this model
-   stays free of application state. */
+   The server says where every question, task and update's delivery (its
+   workflow) stands, in one vocabulary (server/records/standing.ts): whose turn it is
+   (`next_actor`), `state` (waiting, running, stalled, later, on_hold, ended), the
+   `reason` a state leaves out, and on an update whether a turn has taken it in
+   (`taken_in`). It names the record that speaks for each thread (`leading`), the
+   workflow each update's record stands by (`workflow`), which thread each workflow
+   stands in (`thread`) and the workflows strongest first (`served_workflows`). The
+   application publisher adds the unresolved local send after the served ones (`local`);
+   only a thread the user opened takes its leading record from it. Every message,
+   compact thread row and margin entry reads these values; none decides again whose turn
+   a thread is, whether work moves, or which workflow is stronger. `strongestWorkflow`
+   only places this tab's own sends against the served order. A workflow's word is
+   `workflowWord`, its last step's line `workflowStep`, and its face on a control
+   `progressFace`, on every surface; a thread's word is `threadWord`'s (Resolved once
+   settled, else `threadLeading`'s), which Threads states as its status and the margin
+   and Page Map as its line (`features/margin-model.js`, `threadMarks`). Each word is
+   said by the agent or by Leaf (base/voice.js), and each word function takes `agent`,
+   what the page calls its agent (`semantic-state.agentAtom`), from its
+   application-facing caller, so this model stays free of application state. */
 import {
   ageSince,
   agentSays,
@@ -81,8 +81,8 @@ export const RESOLVED = leafSays("Resolved");
 // pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
 // in the agent's own window says so, whether the agent has started it or not, one a
 // harness gave up on says it wasn't answered, and an unpicked update on an unheld local
-// page says the page has no agent. A send the server hasn't taken says so while the
-// server can't be reached.
+// page says the page has no agent. A send the server hasn't taken says so while it can't
+// get through.
 export const workflowWord = (workflow: Workflow | null | undefined, agent: string) => {
   if (!workflow) return null;
   if (workflow.unsent) return leafSays("Not sent yet");
@@ -172,7 +172,7 @@ export const isPageWidgetWorkflow = (workflow: Workflow, revision: number | null
 
 // The strongest workflow: served workflows stay in the server's strongest-first order,
 // and a send this tab has not delivered (`local`) ranks below every served workflow. One
-// that the server can't be reached to take (`unsent`) ranks first, since only this tab
+// that can't get through to the server (`unsent`) ranks first, since only this tab
 // holds it, as with a rewrite of a message the agent already has.
 export const strongestWorkflow = (workflows: readonly Workflow[]) =>
   workflows.find((workflow) => workflow.unsent) ??

@@ -962,6 +962,8 @@ export function messageReading(
         }
       : null,
     editable: editable(message),
+    // Whether the user is taking the message back, which the log's answer settles.
+    withdrawing: Boolean(message.withdrawing),
     failure: message.failure ?? null,
     pending: Boolean(workflow?.local),
     // What a rewrite of the message is written over (`base` on an edit): its current

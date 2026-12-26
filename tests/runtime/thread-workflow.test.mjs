@@ -591,7 +591,7 @@ test("a pending reply shows on its message and leaves whose turn it is to the lo
   assert.equal(record.leading, resend);
 });
 
-test("a gesture taken back leaves its thread as the log will read it, sent or logged", () => {
+test("a gesture taken back before the log had it leaves its thread as it was", () => {
   const asked = { id: "root", kind: "comment", author: "user", text: "A", ts: "then" };
   const closed = { id: "closed", kind: "resolve", author: "user" };
   const sent = { author: "user", ts: "now", attempt: "sent" };
@@ -614,7 +614,7 @@ test("a gesture taken back leaves its thread as the log will read it, sent or lo
     const folded = foldThreads(
       [thread],
       [{ ...event, id: "pending:sent" }],
-      undoing("pending:sent", closing),
+      undoing("pending:sent", { unsent: true, closing }),
     );
     assert.deepEqual(drawn(folded), drawn([thread]), event.kind);
   }
@@ -622,91 +622,58 @@ test("a gesture taken back leaves its thread as the log will read it, sent or lo
   // The same once a reading holds the gesture and not yet its undo. A thread closed again
   // since keeps its newer closing.
   const later = { ...closed, id: "later" };
+  const closing = { thread: "root", resolved: closed };
   for (const [now, expected] of [
     [null, "closed"],
     [later, "later"],
   ]) {
     const logged = servedThread([asked, { ...reply, id: "e2" }], { resolved: now });
     assert.deepEqual(
-      drawn(
-        foldThreads([logged], [], undoing("e2", { thread: "root", resolved: closed })),
-      ),
+      drawn(foldThreads([logged], [], undoing("e2", { unsent: true, closing }))),
       [{ msgs: [asked], resolved: expected }],
     );
   }
 });
 
-test("a message taken back keeps its place, Deleted, only where a standing one answers it", () => {
-  const user = (id, parent, extra = {}) => ({
-    id,
-    kind: parent ? "reply" : "comment",
-    author: "user",
-    text: id,
-    ...(parent && { parent }),
-    ...extra,
-  });
-  const agent = (id, parent) => ({ ...user(id, parent), author: "agent" });
-  const left = (msgs, undone, tasks = []) =>
-    foldThreads([servedThread(msgs)], [], undone, [], tasks).flatMap(({ msgs }) =>
-      msgs.map(({ id, withdrawn }) => (withdrawn ? `${id} Deleted` : id)),
+test("a logged message being taken back stands as it was, marked, until the log answers", () => {
+  // Whether it keeps its place as Deleted or leaves with its thread is the log's to say,
+  // whatever stands on it (tests/gesture_cases.json holds the reading).
+  for (const name of ["a reply answered", "a reaction answered"]) {
+    const [served] = servedReading(name).threads;
+    const [pressed] = foldThreads([served], [], undoing("e3"));
+    assert.deepEqual(
+      pressed.msgs,
+      served.msgs.map((message) =>
+        message.id === "e3" ? { ...message, withdrawing: true } : message,
+      ),
+      name,
     );
-  // The middle of three replies leaves, whatever comes after it.
-  const three = [user("a"), user("b", "a"), user("c", "a"), user("d", "a")];
-  assert.deepEqual(left(three, undoing("c")), ["a", "b", "d"]);
-  // An answer holds the place of the message it answers, by the id this tab gave it too,
-  // and of the one above that.
-  const answered = [user("a"), user("b", "a", { attempt: "b" }), agent("c", "b")];
-  assert.deepEqual(left(answered, undoing("b")), ["a", "b Deleted", "c"]);
-  assert.deepEqual(left(answered.with(2, agent("c", "pending:b")), undoing("b")), [
-    "a",
-    "b Deleted",
-    "c",
-  ]);
-  assert.deepEqual(left(answered, new Map([...undoing("a"), ...undoing("b")])), [
-    "a Deleted",
-    "b Deleted",
-    "c",
-  ]);
-  // Taking back the last answer under a Deleted message takes both.
-  const above = {
-    ...user("b", "a"),
-    text: "",
-    withdrawn: { id: "u", ts: "", was: "b" },
+  }
+  // A reaction being taken back is in force nowhere, so a press on its emoji adds one
+  // rather than taking it back again: the chip on the agent's message, and the one that
+  // opened the thread on its passage.
+  const [answered] = servedReading("a reaction answered").threads;
+  const reacting = {
+    revision: 1,
+    registry: { $reactions: { emoji: ["❌", "👍"] } },
+    descriptors: new Map(),
+    messageBodies: new Map(),
   };
-  assert.deepEqual(left([user("a"), above, user("c", "b")], undoing("c")), ["a"]);
-  // A progress line holds nothing, unless the user answered it.
-  const progress = { ...agent("b", "a"), ephemeral: true };
-  assert.deepEqual(left([user("a"), progress], undoing("a")), []);
-  assert.deepEqual(left([user("a"), progress, user("c", "b")], undoing("a")), [
-    "a Deleted",
-    "b",
-    "c",
-  ]);
-  // Nothing stands on a message whose answers all go too, unless the agent opened a task.
-  const both = new Map([...undoing("a"), ...undoing("b")]);
-  assert.deepEqual(left([user("a"), user("b", "a")], both), []);
-  assert.deepEqual(
-    left([user("a")], undoing("a"), [
-      {
-        source: { kind: "task", id: "t", subject: { kind: "thread", id: "a" } },
-      },
-    ]),
-    ["a Deleted"],
-  );
-  const [{ msgs }] = foldThreads(
-    [
-      servedThread([
-        user("a", null, { emoji: "👍", text: undefined }),
-        agent("b", "a"),
-      ]),
-    ],
-    [],
-    undoing("a"),
-  );
-  assert.deepEqual(
-    [msgs[0].text, msgs[0].emoji, msgs[0].withdrawn],
-    ["", undefined, { id: "undo", ts: "now", was: "👍" }],
-  );
+  const inForce = (undone) => {
+    const [record] = readThreadRecords(
+      foldThreads([answered], [], undone),
+      reacting,
+      new Map(),
+      [],
+    );
+    const chips = record.msgs.find(({ id }) => id === "e2")?.reactions?.choices;
+    return [
+      chips?.flatMap(({ emoji, inForce }) => (inForce ? [emoji] : [])),
+      reactionsAt([record], () => true).map(({ id }) => id),
+    ];
+  };
+  assert.deepEqual(inForce(new Map()), [["👍"], ["e1"]]);
+  assert.deepEqual(inForce(new Map([...undoing("e3"), ...undoing("e1")])), [[], []]);
 });
 
 test("a rewrite taken back gives its message the rewrite before it", () => {
@@ -737,7 +704,12 @@ test("a rewrite taken back gives its message the rewrite before it", () => {
     return [text, content_version, edited?.id, edited?.was];
   };
   const sent = { ...edit("pending:x", undefined, "D"), author: "user" };
-  assert.deepEqual(left([sent], undoing("pending:x")), ["C", "e3", "e3", "B"]);
+  assert.deepEqual(left([sent], undoing("pending:x", { unsent: true })), [
+    "C",
+    "e3",
+    "e3",
+    "B",
+  ]);
   assert.deepEqual(left([], undoing("e3")), ["B", "e2", "e2", "A"]);
   assert.deepEqual(left([], new Map([...undoing("e3"), ...undoing("e2")])), [
     "A",

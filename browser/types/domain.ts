@@ -96,7 +96,8 @@ export type LocalEdit = Extract<Command, { kind: "edit" }> & {
 export type ThreadGesture = LocalMessage | LocalEdit | Resolution;
 /** A message as a served thread holds it (`Message` in `state.schema.json`): a logged
  * comment or reply naming its current content version. Its `edited` joins a rewrite
- * this tab has not sent yet, which has no `seq`. */
+ * this tab has not sent yet, which has no `seq`, and `withdrawing` marks one this tab
+ * is taking back, until the log answers. */
 type ServedMessage = Without<
   NonNullable<
     ServedState["browser"]
@@ -111,6 +112,7 @@ export type Message = Without<
   agent?: string | null;
   pending?: boolean;
   edited?: { id: string; seq?: number; ts: string; was: string; pending?: true };
+  withdrawing?: boolean;
   plainText?: string;
 };
 /** The id of the question or task that speaks for a thread (`standing.leading`), or

@@ -124,6 +124,8 @@ type LedgerEntry = {
   undoes: string | null;
   /** What the gesture reopened, or the gesture this undo takes back did (`Undoing`). */
   closing: Undoing["closing"];
+  /** Whether what an undo takes back was still being sent at the press. */
+  unsent: boolean;
   /** The pending id the gesture first named its thread through, kept once the log
    * renames it (`nameEvents`). */
   pendingName?: string;
@@ -540,14 +542,14 @@ const localRow = (item: Task): WorkListItem => ({
  * @param records each question and task by its id, in the inventory's order
  * @param sendingIn the record a send this tab has in flight publishes, by its thread
  * @param serving the strongest workflow serving each record (`servingIndex`)
- * @param undone what goes with the gestures being taken back, a task's row among it */
+ * @param stands whether what a gesture opened stands, by the gesture's id */
 function localWorkLists(
   served: WireWorkLists,
   local: readonly Task[],
   records: ReadonlyMap<string, Question | Task>,
   sendingIn: ReadonlyMap<string, string>,
   serving: ReadonlyMap<string, Workflow>,
-  undone: ReadonlyMap<string, Undoing>,
+  stands: (id: string) => boolean,
 ) {
   const inventoryAt = new Map([...records.keys()].map((id, at) => [id, at]));
   const ours = new Set<Question | Task>(local);
@@ -562,7 +564,7 @@ function localWorkLists(
     ...served.done,
   ]) {
     const record = records.get(item.id);
-    if (!record && undone.has(item.id)) continue;
+    if (!stands(item.id)) continue;
     if (!record) throw new Error(`Work-list item ${item.id} names no question or task`);
     const list = rowList(record);
     // A served update open in a thread this tab is sending to is the send's to answer,
@@ -811,15 +813,14 @@ export function createSemanticApplication({
     // What this tab's undos on their way take back, by each id it can go by here: the one
     // the undo names, its pending id and the log's.
     const undone: Map<string, Undoing> = new Map();
-    for (const { event, undoes, localId: id, timestamp: ts, closing } of local) {
+    for (const { event, undoes, unsent, closing } of local) {
       if (event.kind !== "undo") continue;
       const logged = admittedId(undoes, unresolved, events);
       for (const name of [event.undoes, undoes && PENDING + undoes, logged])
-        if (name) undone.set(name, { id, ts, closing });
+        if (name) undone.set(name, { unsent, closing });
     }
-    // A gesture taken back goes with the workflow it opened, and with its task unless the
-    // agent answered it.
-    const stands = ({ id }: { id: string }) => !undone.has(id);
+    // A gesture taken back before the log had it goes with the workflow and task it opens.
+    const stands = (id: string) => !undone.get(id)?.unsent;
     // The shown revision's server view, resolved here once for every reader of this
     // document's page state. Its basis is transport identity, which the adoption
     // boundary has already matched to the log reading; left in, a read that only moved
@@ -869,13 +870,7 @@ export function createSemanticApplication({
               ]
             : [],
     );
-    const folded = foldThreads(
-      view?.thread.threads ?? [],
-      gestures,
-      undone,
-      events,
-      view?.tasks,
-    );
+    const folded = foldThreads(view?.thread.threads ?? [], gestures, undone, events);
     const widgets = foldWidgetStates(document.authored, projection);
     const { memberships } = currentWidgetRelations(document.descriptors, widgets);
     const servedQuestions = ready
@@ -887,9 +882,7 @@ export function createSemanticApplication({
           gestureAnswers(local),
         )
       : [];
-    const servedTasks = ready
-      ? (view?.tasks ?? []).filter((task) => stands(task) || task.answer)
-      : [];
+    const servedTasks = ready ? (view?.tasks ?? []).filter(({ id }) => stands(id)) : [];
     const servedItems = recordIndex([...servedQuestions, ...servedTasks]);
     // The thread a gesture stands in. A message stands in the thread that draws it,
     // under its pending id or, once the log has it, its attempt. Until one does, a
@@ -954,7 +947,7 @@ export function createSemanticApplication({
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
       const turn = isTurnEvent(entry.event) ? entry.thread : null;
       const thread = threadOfEntry(entry);
-      if (!turn || thread === null || !stands(turn)) return null;
+      if (!turn || thread === null || !stands(turn.id)) return null;
       return {
         id: `pending:${entry.event.attempt}`,
         seq: entry.order,
@@ -988,7 +981,7 @@ export function createSemanticApplication({
       };
     };
     const servedWorkflows = (state?.workflows ?? []).filter(({ input }) =>
-      stands({ id: input }),
+      stands(input),
     );
     const sends = localUpdates([
       ...(unheld
@@ -1039,7 +1032,7 @@ export function createSemanticApplication({
         recordsById,
         sendingIn,
         servingIndex(workflows),
-        undone,
+        stands,
       ),
     };
     return {
@@ -1384,6 +1377,7 @@ export function createSemanticApplication({
                 resolved: resolved as NonNullable<Thread["resolved"]>,
               }
             : null,
+        unsent: Boolean(undoTarget),
         state: "sending",
         admitted: null,
         launching,

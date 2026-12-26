@@ -50,6 +50,8 @@ const PAGE = leafPage(
 );
 const ASKED = "Is seven years right?";
 const CONTROLS = ".lf-fp-thread-controls";
+// The messages the user isn't taking back.
+const STANDING = ".lf-msg:not([data-lf-withdrawing])";
 const undo = (page: Page) => page.keyboard.press("ControlOrMeta+z");
 
 // The page with one thread open in the panel, whose comment is the user's.
@@ -249,10 +251,11 @@ test(
     const held = await holdSends(page);
     await undo(page);
     await undo(page);
-    await expect(thread.locator(".lf-msg")).toHaveCount(2);
+    await expect(thread.locator(STANDING)).toHaveCount(2);
     await expect(reply).toHaveJSProperty("value", "Make it five.\n\nOr six.");
     await held.release();
     await answered(page, served, ["reply", "reply"]);
+    await expect(thread.locator(".lf-msg")).toHaveCount(2);
     await expect(thread.locator(".lf-msg").last()).toContainText("Noted.");
     await expect(reply).toHaveJSProperty("value", "Make it five.\n\nOr six.");
   },
@@ -279,7 +282,7 @@ for (const answers of [
         () => expect(panelThread(page, root)).toBeVisible(),
         () => expect(thread.locator(".lf-msg").first()).toContainText(ASKED),
         async () => {
-          await expect(thread.locator(".lf-msg")).toHaveCount(1);
+          await expect(thread.locator(STANDING)).toHaveCount(1);
           await expect(reply).toHaveJSProperty("value", "Make it five.");
         },
         () => expect(page.locator("#pick-a")).not.toHaveAttribute("selected"),
@@ -296,6 +299,7 @@ for (const answers of [
       await held.release();
       await answered(page, served, ["resolve", "edit", "reply", "action"]);
       for (const shows of drawn) await shows();
+      await expect(thread.locator(".lf-msg")).toHaveCount(1);
       expect((await draftTexts(page)).sort()).toEqual([
         "Is six years right?",
         "Make it five.",
@@ -352,7 +356,7 @@ test(
     await sending(page, "the reply", () => sendReply(page, "Make it five."));
     const held = await holdSends(page);
     await undo(page);
-    await expect(thread.locator(".lf-msg")).toHaveCount(1);
+    await expect(thread.locator(STANDING)).toHaveCount(1);
     await expect(reply).toHaveJSProperty("value", "Make it five.");
     await expect(page.locator(".lf-live")).toContainText("Undone: replied");
     // The server takes the undo, and the page goes before it hears.
@@ -404,8 +408,8 @@ test(
     await undo(page);
     await undo(page);
     await expect(page.locator("#pick-a")).not.toHaveAttribute("selected");
-    await expect(thread.locator(".lf-msg")).toHaveCount(1);
-    await expect(thread.locator(".lf-msg")).toContainText(ASKED);
+    await expect(thread.locator(STANDING)).toHaveCount(1);
+    await expect(thread.locator(STANDING)).toContainText(ASKED);
     await expect(thread.locator(".lf-edited")).toHaveCount(0);
     await expect(reply).toHaveJSProperty("value", "Make it five.");
     await held.release();
@@ -428,7 +432,7 @@ test(
 );
 
 test(
-  "a reply the agent answered reads Deleted in the press that takes it back",
+  "a reply the agent answered is marked in the press that takes it back, then Deleted",
   EVERY_ENGINE,
   async ({ page, serve }) => {
     const { served, thread, reply } = await openThreadOn(page, serve);
@@ -440,12 +444,12 @@ test(
     await expect(thread.locator(".lf-msg")).toHaveCount(3);
     const held = await holdSends(page);
     await undo(page);
-    const deleted = thread.locator(".lf-msg").nth(1).locator(".lf-msg-deleted");
-    await expect(deleted).toHaveText("Deleted");
+    const back = thread.locator(".lf-msg").nth(1);
+    await expect(back).toHaveAttribute("data-lf-withdrawing", "");
     await expect(reply).toHaveJSProperty("value", "Make it five.");
     await held.release();
     await answered(page, served, ["reply"]);
-    await expect(deleted).toHaveText("Deleted");
+    await expect(back.locator(".lf-msg-deleted")).toHaveText("Deleted");
     await expect(thread.locator(".lf-msg")).toHaveCount(3);
   },
 );

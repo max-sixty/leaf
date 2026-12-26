@@ -7,8 +7,9 @@ import { describe, expect, it } from "vitest";
 import { Delivery } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Presence } from "../agents/presence";
+import { Thread } from "../agents/thread";
 import { activateSource } from "../records/activation";
-import { readEvents } from "../records/events";
+import { readEvents, toEventRecord } from "../records/events";
 import { writeVisuals } from "../records/render-reading";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
@@ -16,6 +17,7 @@ import { makeTestPage, TEST_PAGE } from "../records/contract-test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { buildServedReading, neededRevisions } from "../serving/served-page";
 import { dataVersion, readData } from "../source/data";
+import { readPageCandidate } from "../source/layer";
 import { fitted } from "../source/passages";
 import { KERNEL_PROTOCOL } from "../source/registry";
 import {
@@ -261,15 +263,33 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           );
 
           const older = yield* makeScopedPage(
-            "<!doctype html><html><head><title>Old</title></head><body><section id='s'><p>hi</p></section></body></html>",
-            { packages: ["default"], protocol: KERNEL_PROTOCOL - 1 },
+            "<!doctype html><html><head><title>Old</title></head><body><section id='s'><h2>Plan</h2><p>hi</p></section></body></html>",
+            { packages: ["default"], protocol: KERNEL_PROTOCOL },
+          );
+          const olderLayer = makeCmdLayer(older.stateHome);
+          yield* cmdPageState(older.pageDir).pipe(Effect.provide(olderLayer));
+          const revsBefore = listRevisions(yield* readEvents(older.pageDir));
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          yield* fs.writeFileString(
+            pathService.join(older.pageDir, "layer.json"),
+            JSON.stringify({
+              format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+              packages: ["default"],
+            }),
+          );
+          yield* fs.writeFileString(
+            pathService.join(older.pageDir, "index.html"),
+            "<!doctype html><html><head><title>Old</title></head><body><section id='s'><h2>Plans</h2><p>hi</p></section></body></html>",
           );
           const olderErr = yield* cmdPageState(older.pageDir).pipe(
             Effect.flip,
-            Effect.provide(makeCmdLayer(older.stateHome)),
+            Effect.provide(olderLayer),
           );
           expect(olderErr._tag).toBe("RefusedError");
           expect(olderErr.message).toContain("page protocol");
+          expect(olderErr.message).toContain(`leaf page init ${older.pageDir}`);
+          expect(listRevisions(yield* readEvents(older.pageDir))).toEqual(revsBefore);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );
@@ -580,6 +600,105 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           expect(r2.title).toBe("Draft v2");
           expect(r2.source.live).toBe(true);
           expect(r2.source.digest).not.toBe(r1.source.digest);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("reports a terminal failure workflow's exact reply source and handed_back state", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { pageDir, stateHome } = yield* makeScopedPage(
+            '<!doctype html><html><head><title>Failure</title></head><body><main><section id="plan"><h2>Plan</h2><p>Body.</p></section></main></body></html>',
+            { packages: ["default"] },
+          );
+          const layer = makeCmdLayer(stateHome);
+
+          yield* Effect.gen(function* () {
+            const thread = yield* Thread;
+            yield* cmdStamp(pageDir, "v1");
+            const [source] = yield* withPageTransaction(pageDir, {}, (tx) =>
+              tx.appendRecords([
+                toEventRecord({
+                  kind: "comment",
+                  id: "user-input",
+                  seq: 0,
+                  author: "user",
+                  revision: 1,
+                  text: "A",
+                  ts: "2026-06-01T12:00:00+00:00",
+                  attention: true,
+                }),
+              ]),
+            );
+            const failure = yield* thread.failAnswer(
+              pageDir,
+              source!.id,
+              "turn_failed",
+              "The agent turn ended.",
+              { attempt: "response-attempt" },
+            );
+            expect(failure).not.toBeNull();
+
+            const state = (yield* cmdPageState(pageDir)) as WholePageState;
+            expect(state.workflows).toHaveLength(1);
+            const [workflow] = state.workflows;
+            expect([workflow!.state, workflow!.reason]).toEqual([
+              "waiting",
+              "handed_back",
+            ]);
+            expect(workflow!.failure).toEqual({
+              id: failure!.id,
+              attempt: "response-attempt",
+            });
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("points fresh page state only to readable authorities and offers page init for a missing directory", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* fs.realPath(
+            yield* fs.makeTempDirectoryScoped({ prefix: "leaf-fresh-state-" }),
+          );
+          const env = {
+            XDG_STATE_HOME: pathService.join(root, "state"),
+            LEAF_STDERR_APART: "0",
+          };
+
+          // Missing page directory offers `leaf page list` and `leaf page init <directory>`.
+          const missing = pathService.join(root, "missing");
+          const missingRes = yield* runMainCli(["page", "state", missing], { env });
+          expect(missingRes.exitCode).toBe(1);
+          expect(JSON.parse(missingRes.stdout)).toEqual({
+            error: `no page at ${missing}; name the page's whole directory, which \`leaf page list\` prints, or make one with \`leaf page init <directory>\``,
+            findings: [],
+          });
+
+          // Fresh `page init` (no index.html) points only to readable authorities.
+          const page = pathService.join(root, "fresh");
+          const initRes = yield* runMainCli(["page", "init", page], { env });
+          expect(initRes.exitCode).toBe(0);
+          const stateRes = yield* runMainCli(["page", "state", page], { env });
+          expect(stateRes.exitCode).toBe(0);
+          const state = JSON.parse(stateRes.stdout) as WholePageState;
+          expect(state.active).toBeNull();
+          expect(state.source.file).toBe("index.html");
+          expect(state.source.live).toBe(false);
+          expect(state.source.error).toContain("write index.html first");
+          expect(state.event_seq).toBe(0);
+          expect(state.data).toEqual({ dir: "data", errors: [] });
+
+          const candidate = yield* readPageCandidate(page);
+          expect(candidate).not.toBeNull();
+          const data = yield* readData(page, candidate!.registry);
+          expect(data.sources).toEqual({});
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );

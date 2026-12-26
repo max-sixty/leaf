@@ -7,6 +7,7 @@ import {
   canonicalPath,
   EVENTS_FILE,
   launcher,
+  PAGE_WRITTEN,
   pluginRoot,
   recordName,
   resolvePageDir,
@@ -136,5 +137,26 @@ describe("storage/files", () => {
         yield* writeFileDurable(durableExisting, encoder.encode("after\n"));
         assert.strictEqual((yield* fs.stat(durableExisting)).mode & 0o777, 0o644);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("PAGE_WRITTEN matches server/storage/page-storage.md", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const text = yield* fs.readFileString(
+        pathService.join(yield* pluginRoot(), "server", "storage", "page-storage.md"),
+      );
+      const section = text.split("\n## Files\n")[1]!.split("\n## ")[0]!;
+      const documented = new Set<string>();
+      for (const [, name] of section.matchAll(/^- `([^`]+)`/gm)) {
+        if (name!.startsWith("/") || name!.startsWith("<")) continue;
+        const slash = name!.indexOf("/");
+        documented.add(slash >= 0 ? name!.slice(0, slash) : name!);
+      }
+      assert.deepStrictEqual(
+        ["index.html", "page", ...PAGE_WRITTEN].sort(),
+        [...documented].sort(),
+      );
+    }).pipe(Effect.provide(BunServices.layer)),
   );
 });

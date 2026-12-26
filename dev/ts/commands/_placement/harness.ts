@@ -5,13 +5,24 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Duration, Effect, FileSystem, Option, type Path, Scope, Stream } from "effect";
+import {
+  Cause,
+  Duration,
+  Effect,
+  Exit,
+  FileSystem,
+  Option,
+  type Path,
+  Scope,
+  Stream,
+} from "effect";
 import { type CliError, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright-core";
 import { ensureTypescriptOutputs } from "../../../../build/typescript.mjs";
 import { SCRUBBED_IDENTITY_OVERLAY } from "../../../../server/agents/harnesses/types.ts";
 import {
+  firstLine,
   type HeldServerState,
   oneFrame,
   type PageNotReadyError,
@@ -239,20 +250,6 @@ const runArmLeaf = (armDir: string, stateDir: string, args: ReadonlyArray<string
     }),
   );
 
-const ARM_PATHS = [
-  "bin",
-  "browser",
-  "packages",
-  "server",
-  "skills",
-  "hooks",
-  "hooks.json",
-  "sidecars",
-  "package.json",
-  "leaf-distribution.json",
-  "worker/server",
-] as const;
-
 export const chooseArms = Effect.fn(function* (
   baseOption: Option.Option<string>,
   scratch: string,
@@ -277,7 +274,7 @@ export const chooseArms = Effect.fn(function* (
     "--others",
     "--exclude-standard",
     "--",
-    ...ARM_PATHS,
+    ".",
   ]);
   yield* tryUser(() => {
     for (const rel of new Set(listed.split("\0"))) {
@@ -306,19 +303,11 @@ export const chooseArms = Effect.fn(function* (
 
   const baseDir = path.join(scratch, "arms", "base");
   fs.mkdirSync(baseDir, { recursive: true });
-  const present = (yield* runGit(["ls-tree", "--name-only", baseCommit, ...ARM_PATHS]))
-    .split(/\s+/)
-    .filter(Boolean);
   const tar = path.join(scratch, "base.tar");
-  yield* runGit([
-    "archive",
-    "--worktree-attributes",
-    "-o",
-    tar,
-    baseCommit,
-    ...present,
-  ]);
-  yield* execProcess("tar", ["-x", "-f", tar, "-C", baseDir]);
+  yield* runGit(["archive", "--worktree-attributes", "-o", tar, baseCommit, "."]);
+  const extracted = yield* execProcess("tar", ["-x", "-f", tar, "-C", baseDir]);
+  if (extracted.code !== 0)
+    return yield* userError(`tar extract failed: ${extracted.stderr.trim()}`);
   yield* runArmLeaf(baseDir, path.join(scratch, "check-base"), ["--root"]);
   return { base: { directory: baseDir, commit: baseCommit }, head } as Arms;
 });
@@ -334,13 +323,12 @@ export const serveArmPage = Effect.fn(function* (
 ) {
   const stateDir = path.join(scratch, "state"),
     pageDir = path.join(scratch, "page");
-  const pkgs = DEFAULT_PACKAGES.filter((p) =>
-    fs.existsSync(path.join(arm.directory, "packages", p)),
-  );
   yield* runArmLeaf(arm.directory, stateDir, [
     "page",
     "init",
-    ...(pkgs.length ? pkgs.flatMap((p) => ["--package", p]) : ["--no-packages"]),
+    ...(DEFAULT_PACKAGES.length
+      ? DEFAULT_PACKAGES.flatMap((p) => ["--package", p])
+      : ["--no-packages"]),
     pageDir,
   ]);
   yield* tryUser(() =>
@@ -791,5 +779,25 @@ export const callInPage = <A>(
     return result as A;
   });
 
-export const formatErrorTrace = (error: unknown): string =>
-  error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error);
+type CapturedOutcome<A> =
+  | { readonly ok: true; readonly value: A }
+  | { readonly ok: false; readonly message: string; readonly trace: string };
+
+/** Run `eff`, capturing both typed failures and thrown defects while propagating interrupts. */
+export const captureOutcome = <A, E, R>(
+  eff: Effect.Effect<A, E, R>,
+): Effect.Effect<CapturedOutcome<A>, never, R> =>
+  Effect.gen(function* () {
+    const exit = yield* Effect.exit(eff);
+    if (Exit.isSuccess(exit)) {
+      return { ok: true as const, value: exit.value };
+    }
+    if (Cause.hasInterruptsOnly(exit.cause)) {
+      return yield* Effect.interrupt;
+    }
+    return {
+      ok: false as const,
+      message: firstLine(Cause.squash(exit.cause)),
+      trace: Cause.pretty(exit.cause),
+    };
+  });

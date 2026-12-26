@@ -537,12 +537,14 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
     posted = [
         event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
-    assert [event["anchor"] for event in posted] == [
-        {"element": "life", "part": "node:Queued"},
-        {"element": "shape", "part": "node:RUNNER"},
-        {"element": "path", "part": "node:A"},
-        {"element": "exchange", "part": "node:User"},
-        {"element": "model", "part": "node:Job"},
+    assert [
+        (event["anchor"]["element"], event["anchor"]["part"]) for event in posted
+    ] == [
+        ("life", "node:Queued"),
+        ("shape", "node:RUNNER"),
+        ("path", "node:A"),
+        ("exchange", "node:User"),
+        ("model", "node:Job"),
     ]
     # Each thread stands on its node: its margin entry is the node's, and the diagram
     # has none of its own.

@@ -592,7 +592,10 @@ export function applicationLayer({
           // only while the user hasn't moved on.
           startThread: (command: CreateComment) => {
             const intent = retainUserIntent();
-            const started = threadActions.create(command);
+            const started = threadActions.create({
+              ...command,
+              ...(command.anchor && { anchor: comment.shown(command.anchor) }),
+            });
             if (started)
               void threadActions.open(started.key, {
                 part: "thread",

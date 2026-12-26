@@ -2,7 +2,8 @@
 
 // Anchors are shallow records of primitive coordinates. When an emitter identifies a
 // subject, source_revision and datum describe the observed rendering; identity names
-// the subject across replacements. Every other field still distinguishes coordinates:
+// the subject across replacements. `shown`, which isn't primitive, is what the user saw
+// there and names nothing. Every other field still distinguishes coordinates:
 // a whole visual is not its part, and one quoted passage is not another.
 //
 // `anchorKey` is that identity as one string, the primitive fields in key order, so

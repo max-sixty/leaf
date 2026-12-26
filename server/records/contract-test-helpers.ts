@@ -84,6 +84,7 @@ export const makeTestAgentsLayer = (
         ConfigProvider.fromEnvRecord({
           ...SESSIONLESS_ENV,
           XDG_STATE_HOME: stateHome,
+          XDG_CONFIG_HOME: `${stateHome}/config`,
           ...env,
         }),
       ),

@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { createUndo } from "/runtime/records/undo.js";
 import { servedState } from "../served.mjs";
@@ -125,9 +126,9 @@ test("⌘Z takes the list's newest gesture once a reading logs the user's action
   const mine = { ...action("mine"), id: "e3", seq: before.length + 1 };
   const theirs = { ...action("theirs"), id: "e4", seq: before.length + 2 };
   applicationState.enqueue(action("mine"), "now");
-  assert.equal(offerUndo("mine").command, "history.undo");
+  assert.equal(offerUndo("mine").command(readAtom), "history.undo");
   applicationState.adopt(reading([...before, mine, theirs]));
   assert.equal(applicationState.entry("mine").state, "sending:logged");
-  assert.equal(offerUndo("mine").command, null);
-  assert.equal(offerUndo("theirs").command, "history.undo");
+  assert.equal(offerUndo("mine").command(readAtom), null);
+  assert.equal(offerUndo("theirs").command(readAtom), "history.undo");
 });

@@ -1570,12 +1570,19 @@ export const Playground = Html.component({
       // double one doesn't.
       if (same(mine, model.mine)) {
         if (!earlier || time - earlier.preset  < DOUBLE_MS) return $;
-        const names = earlier.names.filter((name) => name in settings);
-        if (!names.length) return $;
-        const had = pick(earlier.had, names);
-        const back = putBack(model.mine, { ...earlier, names, had });
-        const [next, commands] = press(props, model, back);
-        return $.set({ ...next, replaced: null }).run(...commands);
+        const part = (names                   ) => ({
+          ...earlier,
+          names,
+          had: pick(earlier.had, names),
+          left: pick(earlier.left, names),
+        });
+        const given = part(earlier.names.filter((name) => name in settings));
+        const rest = part(earlier.names.filter((name) => !(name in settings)));
+        if (!given.names.length) return $;
+        const [next, commands] = press(props, model, putBack(model.mine, given));
+        return $.set({ ...next, replaced: rest.names.length ? rest : null }).run(
+          ...commands,
+        );
       }
       const names = [...new Set([...(earlier?.names ?? []), ...Object.keys(settings)])];
       const had = {

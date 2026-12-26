@@ -5050,6 +5050,9 @@ test("a preset pressed again leaves what another one set", async ({ page, serve 
   await all.click();
   await expect(design).toBeChecked();
   await expect(radius).toHaveValue("0");
+  await page.getByRole("button", { name: "Flat" }).click();
+  await expect(radius).toHaveValue("12");
+  await expect(design).toBeChecked();
 });
 
 // An agent answers a press in the page, and on a phone everything else after the buttons is

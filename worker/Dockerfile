@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 # Each base follows its line's newest release: Node's LTS and Debian's stable release.
 # No tag names a Debian release, since such a tag stops updating once Debian moves
-# past it. Python stays on one minor version for helper scripts such as
-# `python3 -m json.tool` in `worker/hosted-agent.md`.
+# past it. Python stays on one minor version for the short scripts that the
+# hosted agent writes to read a page's data.
 FROM node:lts-slim AS codex
 
 # Installs only the Codex release that package.json pins among its development

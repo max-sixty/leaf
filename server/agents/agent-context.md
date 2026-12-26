@@ -37,9 +37,11 @@ keeps a turn going.
 - **A turn on Codex**: a pointer through `codex queue` (`deliveryPointerXml` in
   `delivery.ts`), or, from the website's host, the whole delivery as a tool output
   (`worker/server/agent.ts`).
-- **A new conversation on leaf.page**: where the agent is, what its work covers and how
-  to answer a visitor (`worker/hosted-agent.md`). The site's pages also select a package
-  that restates the clauses beside each input to match (`worker/hosted-agent/`).
+- **A new conversation on leaf.page**: what differs there from a page at home
+  (`worker/hosted-agent.md`), the skill's files for answering on an existing page, and
+  the page's source (`SKILL_FILES` in `worker/server/agent.ts`). The site's pages also
+  select a package that replaces the clauses for a press, since no project there can do
+  what it asks (`worker/hosted-agent/`).
 
 ### Background forks
 

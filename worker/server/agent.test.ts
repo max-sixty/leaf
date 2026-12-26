@@ -317,7 +317,17 @@ describe("worker/server/agent", () => {
                 model_reasoning_effort: "low",
               });
               const told = String(seenThreadStart[0]!["baseInstructions"]);
-              expect(told).toContain("leaf thread reply");
+              const install = pathService.resolve(import.meta.dirname, "../..");
+              for (const name of [
+                "worker/hosted-agent.md",
+                "skills/leaf/SKILL.md",
+                "skills/leaf/SOUL.md",
+                "skills/leaf/references/page-authoring.md",
+                "skills/leaf/references/authoring-revisions.md",
+              ]) {
+                const text = yield* fs.readFileString(pathService.join(install, name));
+                expect(told, name).toContain(text.trim());
+              }
               expect(told).toContain(BASIC_PAGE_HTML);
               expect(seenTurnStart).toHaveLength(1);
               expect(seenTurnStart[0]!["turnTrigger"]).toBe("leaf");

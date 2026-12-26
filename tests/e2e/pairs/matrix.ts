@@ -61,6 +61,8 @@ export interface Place {
   readonly name: string;
   readonly block: Block;
   readonly packages?: readonly string[];
+  /** The one engine that can play this, where the others can't. */
+  readonly only?: "chromium" | "firefox" | "webkit";
   /** Whether the person types here. A drag or an open menu says false and brings `then`. */
   readonly types?: boolean;
   /** Puts events or data on the page before it opens, and names what arrivals act on. */
@@ -68,7 +70,13 @@ export interface Place {
   readonly subject?: Subject;
   /** Puts the person there, in an empty box. */
   enter(rig: Rig): Promise<void>;
-  /** What a place without typing does once the arrival has landed, saying what went wrong. */
+  /** Types `words` some other way than key by key. `standing` leaves them unfinished, as
+   *  they are when the arrival lands. */
+  type?(rig: Rig, words: string, standing: boolean): Promise<void>;
+  /** Ends what had to wait for the arrival, before they type on. */
+  landed?(rig: Rig): Promise<void>;
+  /** What someone who wasn't typing does once the arrival has landed, or what else stands
+   *  after the typing, saying what went wrong. */
   then?(rig: Rig): Promise<string[]>;
   /** User events that being here makes by itself, such as a draft that saves. */
   readonly own?: (event: LoggedEvent) => boolean;
@@ -313,6 +321,7 @@ export async function play(
 ): Promise<Outcome | null> {
   const notes: string[] = [];
   page.on("pageerror", (error) => notes.push(`error: ${String(error).slice(0, 200)}`));
+  if (place.only && place.only !== browser.browserType().name()) return null;
   let blocks = blocksOf(place);
   const served = await serve(pageOf(blocks), {
     packages: ["ui", ...(place.packages ?? [])],
@@ -339,7 +348,9 @@ export async function play(
   };
   await place.enter(rig);
   const typing = place.types !== false;
-  if (typing && words === "begun") await page.keyboard.type(BEFORE, { delay: 25 });
+  const type = (text: string, standing: boolean) =>
+    place.type?.(rig, text, standing) ?? page.keyboard.type(text, { delay: 25 });
+  if (typing && words === "begun") await type(BEFORE, true);
   await page.waitForTimeout(REST);
   const stood = await topOf(page, READING);
   const boxStood = typing ? await boxOf(page, true) : null;
@@ -361,17 +372,18 @@ export async function play(
     await draftsOf(page).catch(() => []),
   );
 
+  await place.landed?.(rig);
+
   const typed = BEFORE + AFTER;
   const rest = words === "begun" ? AFTER : typed;
   let ran = "";
   let astray = "";
-  let wrong: string[] = [];
   if (typing) {
     await page.evaluate(
       () =>
         void ((window as unknown as { lfPairKeys: unknown[] }).lfPairKeys.length = 0),
     );
-    await page.keyboard.type(rest, { delay: 25 });
+    await type(rest, false);
     await page.waitForTimeout(REST);
     const keys = (await page.evaluate(
       () => (window as unknown as { lfPairKeys: unknown[] }).lfPairKeys,
@@ -384,9 +396,8 @@ export async function play(
       .filter(({ box, key }) => !box && key.length === 1)
       .map(({ key }) => key)
       .join("");
-  } else {
-    wrong = (await place.then?.(rig)) ?? [];
   }
+  const wrong = (await place.then?.(rig)) ?? [];
   await page.waitForTimeout(REST);
 
   const fields = (await page.evaluate(FIELDS)) as Field[];
@@ -401,7 +412,7 @@ export async function play(
   const later = changes(had, await valuesOf(page, place.block.id), drafts);
   const changed = [...landed, ...later]
     .filter((value) => !arrival.sets?.(value, subject))
-    .map(({ at, value }) => `${at}: ${value}`);
+    .map(({ at, value }) => `changed ${at}: ${value}`);
   const holds = (text: string) => typing && text.includes(typed);
   const everywhere = [
     ...fields.map(({ value }) => value),
@@ -436,7 +447,7 @@ export async function play(
     ran,
     astray,
     invented: invented.map(says),
-    changed: [...new Set(changed)],
+    changed: [...new Set(typing ? [...changed, ...wrong] : changed)],
     moved: boxStood && boxStands ? boxStands.top - boxStood.top : null,
     line: stood === null || stands === null ? null : stands - stood,
     panel: boxStood?.panel ?? false,
@@ -473,7 +484,7 @@ export function faults(outcome: Outcome): string[] {
     ...(["split", "lost", "broken"].includes(outcome.verdict) ? [outcome.verdict] : []),
     ...(outcome.ran ? [`ran ${JSON.stringify(outcome.ran)}`] : []),
     ...(outcome.invented.length ? [`logged ${outcome.invented.join("; ")}`] : []),
-    ...outcome.changed.map((what) => `changed ${what}`),
+    ...outcome.changed,
     ...(Math.abs(outcome.moved ?? 0) > LINE ? [`moved ${outcome.moved}px`] : []),
     ...(Math.abs(outcome.line ?? 0) > LINE && (outcome.panel || outcome.moved === null)
       ? [`moved the page ${outcome.line}px`]

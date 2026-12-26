@@ -3,7 +3,7 @@ import { expect } from "playwright/test";
 import { textField } from "../../harness/actions.ts";
 import type { Block, Place } from "../matrix.ts";
 
-const question: Block = {
+export const question: Block = {
   id: "which-ask",
   html:
     '<lf-group id="which-ask" label="When do we leave?"><h2 id="which-h">When do we leave?</h2><lf-options id="which">' +

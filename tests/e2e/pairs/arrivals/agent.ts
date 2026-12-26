@@ -150,6 +150,8 @@ export const AGENT: readonly Arrival[] = [
     name: "new data",
     from: "agent",
     fits: (_, subject) => subject.source !== undefined && subject.next !== undefined,
+    // A diff draws its lines as text the caret can walk, which reads as a box.
+    sets: ({ at }) => at.startsWith("div "),
     land: async ({ served, subject }) =>
       void (await served.setData(subject.source!, subject.next)),
   },

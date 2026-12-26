@@ -8,6 +8,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Duration, Effect, Exit, Fiber, Option, Queue, Scope } from "effect";
 import { cmdClaim, handoffPage, startManagedPageServer } from "../pages/hosting";
 import { FileLock } from "../platform/file-lock";
+import { sendUnixSocket } from "../platform/fs-ops";
 import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import { PageServices } from "../serving/service-record";
@@ -296,11 +297,26 @@ describe("agents/wait-hooks-journeys", () => {
               ReadonlyArray<Readonly<Record<string, unknown>>>
             >(),
           };
+          const sockPaths = {
+            s1: p.join(sockDir, `${process.pid}.sock`),
+            s2: p.join(sockDir, "4102.sock"),
+          };
+          const listeners: Record<
+            "s1" | "s2",
+            {
+              open: number;
+              barrier: { readonly id: string; readonly done: () => void } | null;
+              seen: boolean;
+            }
+          > = {
+            s1: { open: 0, barrier: null, seen: false },
+            s2: { open: 0, barrier: null, seen: false },
+          };
           for (const [pid, sid] of [
             [process.pid, "s1"],
             [4102, "s2"],
           ] as const) {
-            const sockPath = p.join(sockDir, `${pid}.sock`);
+            const sockPath = sockPaths[sid];
             yield* Effect.acquireRelease(
               Effect.sync(() =>
                 Bun.listen<{ buf: string }>({
@@ -308,6 +324,7 @@ describe("agents/wait-hooks-journeys", () => {
                   socket: {
                     open(s) {
                       s.data = { buf: "" };
+                      listeners[sid].open += 1;
                     },
                     data(s, chunk) {
                       s.data.buf += new TextDecoder().decode(chunk);
@@ -317,7 +334,24 @@ describe("agents/wait-hooks-journeys", () => {
                         .split("\n")
                         .filter(Boolean)
                         .map((l) => JSON.parse(l) as Readonly<Record<string, unknown>>);
-                      if (frames.length > 0) Queue.offerUnsafe(received[sid], frames);
+                      const st = listeners[sid];
+                      if (
+                        st.barrier !== null &&
+                        frames.length === 1 &&
+                        frames[0]?.["type"] === "barrier" &&
+                        frames[0]?.["id"] === st.barrier.id
+                      ) {
+                        st.seen = true;
+                      } else if (frames.length > 0) {
+                        Queue.offerUnsafe(received[sid], frames);
+                      }
+                      st.open -= 1;
+                      if (st.seen && st.open === 0 && st.barrier !== null) {
+                        const { done } = st.barrier;
+                        st.barrier = null;
+                        st.seen = false;
+                        done();
+                      }
                     },
                   },
                 }),
@@ -358,15 +392,43 @@ describe("agents/wait-hooks-journeys", () => {
                 });
                 assert.strictEqual(res.status, 200, await res.clone().text());
               });
+            let barrierSeq = 0;
+            // `POST /api/event` awaits `sendUnixSocket` before returning 200, so any wake
+            // already entered the Unix socket's FIFO accept queue. A follow-up barrier
+            // connection that waits until it and all earlier connections close drains any
+            // in-flight frame before polling.
+            const flushSocket = (sid: "s1" | "s2") =>
+              Effect.gen(function* () {
+                const id = String(++barrierSeq);
+                let done!: () => void;
+                const drained = new Promise<void>((resolve) => {
+                  done = resolve;
+                });
+                listeners[sid].barrier = { id, done };
+                listeners[sid].seen = false;
+                assert.isTrue(
+                  yield* sendUnixSocket(
+                    sockPaths[sid],
+                    `${JSON.stringify({ type: "barrier", id })}\n`,
+                    20_000,
+                  ),
+                );
+                yield* Effect.promise(() => drained).pipe(
+                  Effect.timeoutOrElse({
+                    duration: "20 seconds",
+                    orElse: () => Effect.die(`timed out flushing socket ${sid}`),
+                  }),
+                );
+              });
             const drain = (sid: "s1" | "s2", expectSome: boolean) =>
               expectSome
                 ? Queue.take(received[sid]).pipe(
                     Effect.timeoutOrElse({
-                      duration: "5 seconds",
+                      duration: "20 seconds",
                       orElse: () => Effect.die(`expected socket message on ${sid}`),
                     }),
                   )
-                : Effect.yieldNow.pipe(
+                : flushSocket(sid).pipe(
                     Effect.andThen(Queue.poll(received[sid])),
                     Effect.map((opt) => (Option.isSome(opt) ? opt.value : null)),
                   );

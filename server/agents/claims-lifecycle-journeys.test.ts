@@ -44,7 +44,6 @@ import {
 import { readLayerRecord } from "../source/layer";
 import { EVENTS_FILE, KERNEL_PROTOCOL, launcher } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
-import { markAgentLinesHeard, queuedAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { ATTENTION_OPENING } from "./hook-transport";
@@ -517,7 +516,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
         const claims = yield* Claims;
         yield* sessions.recordHookSeen("s1");
         yield* leafOk(["server", "start", page], env);
-        yield* markAgentLinesHeard("s1", yield* queuedAgentLines("s1"));
+        yield* sessions.takeQueuedLines("s1");
 
         for (const outage of ["first", "second"] as const) {
           yield* sessions.endHarnessInstance("s1");

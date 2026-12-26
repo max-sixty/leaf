@@ -3531,7 +3531,7 @@ def test_floating_status_records_feedback_only_when_its_words_show(
         write(field(page), "Keep my unfinished question")
     else:
         panel_menu(page)
-        page.locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
+        page.locator(".lf-fp-item", has_text="Fold to the icon").click()
         page.mouse.move(5, 5)
     progress = thread_model.post_reply(
         serve.page_dir,
@@ -4569,7 +4569,7 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     url = serve(LONG_PAGE, comments=1)
     page = floating(browser, url)
     panel_menu(page)
-    page.locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
+    page.locator(".lf-fp-item", has_text="Fold to the icon").click()
     panel = page.locator(".lf-floating-panel")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     expect(page.locator(".lf-fp-field")).to_be_hidden()
@@ -4724,7 +4724,7 @@ def test_folding_from_the_menu_draws_the_panel_folded_at_once(browser, serve):
     expect(dot).to_be_hidden()
     menu = panel_menu(page)
     expect(dot).to_be_visible()
-    menu.locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
+    menu.locator(".lf-fp-item", has_text="Fold to the icon").click()
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     expect(dot).to_be_visible()
 
@@ -5037,7 +5037,7 @@ def test_a_pointer_folds_the_panel_from_its_corner(browser, serve):
     page.mouse.move(card["x"] + 20, card["y"] + 6)
     expect(minimize).to_be_hidden()
     page.mouse.move(card["x"] + 20, card["y"] + card["height"] - 6)
-    expect(page.get_by_role("button", name="Fold to the Leaf icon")).to_be_visible()
+    expect(page.get_by_role("button", name="Fold to the icon")).to_be_visible()
     button = minimize.bounding_box()
     # It rides the bottom-left corner, standing out past it as every corner mark does.
     overhang = page.evaluate(
@@ -5834,7 +5834,7 @@ def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, ove
     expect(panel).to_have_attribute("data-lf-rest", "row")
 
     panel_menu(page, touch=True)
-    expect(fold).to_contain_text("Fold to the Leaf icon")
+    expect(fold).to_contain_text("Fold to the icon")
     fold.tap()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     rendered(page)
@@ -5973,7 +5973,7 @@ def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):
     # The fold waits while a page mode holds the row up to name it.
     page.keyboard.press("Escape")
     expect_design_mode(page, on=False)
-    panel_menu(page).locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
+    panel_menu(page).locator(".lf-fp-item", has_text="Fold to the icon").click()
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     expect(leaf).to_be_focused()
 
@@ -7950,7 +7950,7 @@ def test_writing_reaches_the_field_however_the_panel_stands(browser, serve):
     panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
     panel_menu(page)
-    page.locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
+    page.locator(".lf-fp-item", has_text="Fold to the icon").click()
     panel = page.locator(".lf-floating-panel")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     settled(page)

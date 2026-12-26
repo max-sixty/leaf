@@ -1,7 +1,7 @@
 /**
  * Locked `withPageTransaction` & `appendFdAtomic` tests:
  * - Cursor tracking (`acknowledged`, `unacknowledged`, `requiresAgentAttention`)
- * - Trailing-newline repair (valid JSON repaired on open vs torn fragment left untouched until append)
+ * - Trailing-newline repair (a whole event then counts, a torn fragment is skipped)
  * - Direct `appendFdAtomic` rollback on fsync failure AND error propagation when `ftruncate` fails
  * - `DuplicateEventIdError` rejection
  * - `SessionContext` persistence (stripped by `parseEvents`)
@@ -16,6 +16,7 @@ import { Effect, FileSystem, Layer, Path, PlatformError } from "effect";
 import { describe, expect, test, vi } from "vitest";
 import { jsonlLine } from "../platform/command-result";
 import { FileLock, LockTimeoutError } from "../platform/file-lock";
+import * as fsOps from "../platform/fs-ops";
 import { appendFdAtomic, fsyncDirectories } from "../platform/fs-ops";
 import * as platformUtil from "../platform/util";
 import { canonicalJsonBytes, sha256Digest } from "../source/html";
@@ -323,7 +324,50 @@ describe("withPageTransaction", () => {
     );
   });
 
-  test("leaves torn non-JSON and mid-UTF-8 tails untouched on open and separates them cleanly on append", async () => {
+  test("opens a log whose torn line can't be ended for want of room, and appends once it can", async () => {
+    const line1 = jsonlLine(
+      ev({ kind: "comment", id: "c1", revision: 1, text: "First", seq: 0 }),
+    );
+    const torn = '{"kind":"comment","id":"broken';
+    await withTempPage(`${line1}\n${torn}`, (pageDir) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const append = withPageTransaction(pageDir, {}, (tx) =>
+          tx.appendRecords([
+            ev({ kind: "comment", id: "c2", revision: 1, text: "Second", seq: 0 }),
+          ]),
+        );
+
+        const full = vi.spyOn(fsOps, "appendFdAtomic").mockImplementation((fd) =>
+          Effect.fail(
+            PlatformError.systemError({
+              _tag: "Unknown",
+              module: "FileSystem",
+              method: "append",
+              pathOrDescriptor: fd,
+            }),
+          ),
+        );
+        try {
+          const opened = yield* withPageTransaction(pageDir, {}, (tx) =>
+            Effect.succeed(tx.events),
+          );
+          expect(opened.map((e) => e.id)).toEqual(["c1"]);
+          expect((yield* Effect.exit(append))._tag).toBe("Failure");
+        } finally {
+          full.mockRestore();
+        }
+
+        expect((yield* append).map((e) => e.seq)).toEqual([3]);
+        expect(yield* fs.readFileString(path.join(pageDir, EVENTS_FILE))).toContain(
+          `${line1}\n${torn}\n{`,
+        );
+      }),
+    );
+  });
+
+  test("ends torn non-JSON and mid-UTF-8 tails on open, so what is appended after them is read", async () => {
     const line1 = jsonlLine({
       kind: "comment",
       id: "c1",
@@ -344,7 +388,7 @@ describe("withPageTransaction", () => {
         );
         expect(readOnlyEvents.map((e) => e.id)).toEqual(["c1"]);
         expect(yield* fs.readFileString(path.join(pageDir, EVENTS_FILE))).toBe(
-          `${line1}\n${torn}`,
+          `${line1}\n${torn}\n`,
         );
 
         const appended = yield* withPageTransaction(pageDir, {}, (tx) =>
@@ -362,7 +406,7 @@ describe("withPageTransaction", () => {
         expect(appended).toHaveLength(1);
         expect(appended[0]!.seq).toBe(3);
 
-        // Mid-UTF-8 torn byte sequence (`café` missing final byte) is also isolated cleanly on next append.
+        // Mid-UTF-8 torn byte sequence (`café` missing final byte) is ended the same way.
         const eventsPath = path.join(pageDir, EVENTS_FILE);
         const existingBytes = yield* fs.readFile(eventsPath);
         const tornUtf8 = utf8Encoder

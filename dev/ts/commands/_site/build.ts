@@ -41,7 +41,11 @@ import {
 } from "../../../../server/source/revisions.ts";
 import { extractJsImports } from "../../../../server/source/scripts.ts";
 import { MEDIA_DIR, MEDIA_TYPES } from "../../../../server/source/urls.ts";
-import { recordName } from "../../../../server/storage/files.ts";
+import {
+  DATA_DIR,
+  PAGE_STATE_FILES,
+  recordName,
+} from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
 import { initialState, writeLiveShell } from "../../../../worker/server/live-shell.ts";
 import {
@@ -86,18 +90,7 @@ const SESSION_ROUTE_DIRS = [
   "versions",
   RENDER_PROBES_DIR,
 ] as const;
-const MUTABLE_PAGE_NAMES = new Set([
-  "index.html",
-  "data",
-  "layer.json",
-  "events.jsonl",
-  "observations.jsonl",
-  "files.json",
-  "drafts.json",
-  "service.json",
-  "reader.json",
-  "preview.json",
-]);
+const MUTABLE_PAGE_NAMES = new Set(["index.html", DATA_DIR, ...PAGE_STATE_FILES]);
 
 const toPosix = (p: string): string => p.split(path.sep).join("/");
 const isFile = (p: string): boolean =>

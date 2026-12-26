@@ -810,7 +810,7 @@ export const revisionMoves = Effect.fn("sourceChecks.revisionMoves")(function* (
   };
 
   const moves: Record<string, ServedAnchor | null> = {};
-  for (const thread of buildThreads(events, previous.within).values()) {
+  for (const thread of buildThreads(events, previous).values()) {
     const anchor = thread.anchor;
     if (thread.resolved !== null || anchor === null) continue;
     const element = Predicate.isString(anchor.element) ? anchor.element : null;

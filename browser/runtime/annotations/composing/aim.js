@@ -51,7 +51,7 @@ import { offlineInteractive } from "../../state/context.js";
 import { designStands, designTarget, takesDesignPress } from "../design-mode.js";
 import { Margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
-import { CommentBox } from "./box.js";
+import { capturing, CommentBox } from "./box.js";
 import { choosingTarget, SelectMode } from "./select-mode.js";
 
 /** Whether Draw mode or Capture area stands, which take every press on the page. */
@@ -151,6 +151,7 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
           const at = elementFromPointAcross(x, y);
           return { ...NOTHING, crosshair: at && !leafSurface(at) ? at : null };
         }
+        if (capturing(get)) return NOTHING;
         // A finger doesn't hover: its last tap is not where it stands.
         if (coarsePointer.matches && !get(modifierHeld.atom)) return NOTHING;
         const hit = document.elementFromPoint(x, y);

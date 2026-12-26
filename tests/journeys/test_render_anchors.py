@@ -1186,7 +1186,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     """`diff_patch_cases.json` states what lf-diff can present, which it alone
     judges. The widget draws each accepted patch, under the row's paths, as inline
     text and as the manifest `patch_manifest.ts` builds from it (whose paths
-    `test_interact_document.py` checks), and refuses each row with a `widget` message
+    `server/pages/diff-manifest.test.ts` checks), and refuses each row with a `widget` message
     without hiding evidence: inline, quoting the patch it could not draw, and in a
     stored manifest, in the file it cannot draw. Every refusal reaches the author.
     The same page draws the samples above, which the table's rows do not reach."""

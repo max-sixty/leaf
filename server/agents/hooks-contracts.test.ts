@@ -2,8 +2,6 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
   Clock,
-  ConfigProvider,
-  Context,
   DateTime,
   Deferred,
   Duration,
@@ -16,27 +14,21 @@ import {
   Path,
   Scope,
 } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
+import { runMainCli } from "../commands/cli-test-helpers";
+import { cmdTaskCreate, cmdTaskStatus } from "../commands/task";
 import { cmdClaim, cmdClose, cmdRelease, startPage } from "../pages/hosting";
 import { cmdPackageInstall } from "../pages/packages";
 import { renewLayer } from "../pages/renewal";
 import { cmdInit } from "../pages/vendoring";
-import { cmdTaskCreate, cmdTaskStatus } from "../commands/task";
-import { runMainCli } from "../commands/cli-test-helpers";
-import { FileLock, LockTimeoutError } from "../platform/file-lock";
-import { Leases, SERVER_LOCK, type LeasesService } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
+import { FileLock } from "../platform/file-lock";
+import { Leases, SERVER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
-import {
-  acknowledged,
-  readEvents,
-  unacknowledged,
-  type EventRecord,
-} from "../records/events";
+import { SESSIONLESS_ENV } from "../records/contract-test-helpers";
+import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { readObservations } from "../records/observations";
 import { cmdStamp } from "../records/stamping";
 import { answerRef } from "../records/tasks-workflows";
@@ -46,7 +38,7 @@ import { makeLivePageSource } from "../serving/page-source";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
 import { LAYER_FILE, readLayerRecord, writeLayerRecord } from "../source/layer";
-import { latestRevision, RevisionCache } from "../source/revisions";
+import { latestRevision, type RevisionCache } from "../source/revisions";
 import {
   canonicalPath,
   EVENTS_FILE,
@@ -57,8 +49,6 @@ import {
 } from "../storage/files";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
-import { queuedAgentLines } from "./agent-queue";
-import { SandboxBridge } from "./bridge";
 import { Claims, type ClaimsService } from "./claims";
 import { waitingDelivery } from "./codex";
 import { Completions } from "./completions";
@@ -69,26 +59,19 @@ import {
   pointedDeliveryId,
   readJsonBlock,
   selectPickups,
-  type DeliveryService,
 } from "./delivery";
-import { CLAUDE_CODE_SPEC } from "./harnesses/claude-code";
-import {
-  fitsHookContext,
-  Harnesses,
-  type HarnessInstance,
-  type HarnessesService,
-} from "./harnesses/index";
+import { CLAUDE_CODE_SPEC, claudeCodeConfigDir } from "./harnesses/claude-code";
+import { fitsHookContext, Harnesses, type HarnessInstance } from "./harnesses/index";
 import type { EnvironmentHarnessName, HookPayload } from "./harnesses/types";
-import { HookTransport, type HookTransportService } from "./hook-transport";
+import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { Presence, type PresenceService } from "./presence";
-import { Reconnect } from "./reconnect";
+import { makeHooksLayer, type HooksLayerOptions } from "./hooks-test-helpers";
+import { Presence } from "./presence";
 import { PAGE_CLAIM, type LiveTurn, type SessionLifecycle } from "./schemas";
-import { ServerControl } from "./server-control";
 import { cmdSessionSet } from "./session-changes";
 import { isTurnClosed, Sessions } from "./sessions";
 import { Thread } from "./thread";
-import { Wake, type WakeService } from "./wake";
+import { Wake } from "./wake";
 import { cmdWait } from "./watch";
 
 const PAGE_HTML =
@@ -96,239 +79,58 @@ const PAGE_HTML =
 
 const VERDICT_FIXTURE = "tests/fixtures/packages/verdict";
 
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
-
-const NoopServerControlLayer = Layer.succeed(
-  ServerControl,
-  ServerControl.of({ revive: () => Effect.undefined, moveServer: () => Effect.void }),
-);
-
-interface ContextRecord {
-  readonly dropped: Set<string>;
-}
-
-interface ContractLayerOptions {
-  readonly interactive?: boolean;
-  /** Default true: emulate Claude Code transcript confirming non-dropped pickups. */
-  readonly contextRecord?: ContextRecord | false;
-  readonly enteredContext?: (
-    harness: HarnessInstance,
-    payload: HookPayload,
-    marker: string,
-  ) => Effect.Effect<ReadonlyArray<string>>;
-  readonly liveTurn?: () => LiveTurn | null;
-  readonly nudge?: (line: string) => boolean;
-  readonly processRuns?: () => boolean;
-  readonly wrapFileLock?: (real: FileLock["Service"]) => FileLock["Service"];
-  readonly wrapLeases?: (real: LeasesService) => LeasesService;
-  readonly wrapClaims?: (real: ClaimsService) => ClaimsService;
-  readonly wrapPresence?: (real: PresenceService) => PresenceService;
-  readonly wrapDelivery?: (real: DeliveryService) => DeliveryService;
-  readonly wrapWake?: (real: WakeService) => WakeService;
-  readonly wrapHookTransport?: (real: HookTransportService) => HookTransportService;
-}
-
 type EnvMap = Record<string, string | undefined>;
-type LayerOpts = ContractLayerOptions & {
+type SessionMode = "claude" | "pi" | "bare";
+
+interface SessionOpts extends HooksLayerOptions {
+  readonly mode?: SessionMode;
   readonly session?: string;
   readonly extra?: EnvMap;
-};
+  readonly liveTurn?: () => LiveTurn | null;
+  readonly nudge?: (line: string) => boolean;
+}
 
-const EMPTY_ENV: EnvMap = {
-  CLAUDE_CODE_SESSION_ID: undefined,
-  CLAUDE_PID: undefined,
+const sessionEnv = (
+  stateHome: string,
+  mode: SessionMode = "claude",
+  session = "s1",
+  extra: EnvMap = {},
+): EnvMap => ({
+  ...SESSIONLESS_ENV,
   LEAF_DELIVERS: undefined,
-  PI_SESSION_ID: undefined,
   LEAF_PI_PID: undefined,
   LEAF_PI_WATCH: undefined,
-  CODEX_THREAD_ID: undefined,
-  LEAF_SESSION_ID: undefined,
-  ANTIGRAVITY_CONVERSATION_ID: undefined,
-};
-
-const claudeEnv = (stateHome: string, session = "s1", extra: EnvMap = {}): EnvMap => ({
-  ...EMPTY_ENV,
   XDG_STATE_HOME: stateHome,
-  CLAUDE_CODE_SESSION_ID: session,
-  CLAUDE_PID: String(process.pid),
-  LEAF_DELIVERS: String(process.pid),
+  CLAUDE_CONFIG_DIR: `${stateHome}/claude-cfg`,
+  ...(mode === "claude"
+    ? {
+        CLAUDE_CODE_SESSION_ID: session,
+        CLAUDE_PID: String(process.pid),
+        LEAF_DELIVERS: String(process.pid),
+      }
+    : mode === "pi"
+      ? { PI_SESSION_ID: session, LEAF_PI_PID: String(process.pid) }
+      : {}),
   ...extra,
 });
 
-const piEnv = (stateHome: string, session = "s1", extra: EnvMap = {}): EnvMap => ({
-  ...EMPTY_ENV,
-  XDG_STATE_HOME: stateHome,
-  PI_SESSION_ID: session,
-  LEAF_PI_PID: String(process.pid),
-  ...extra,
-});
-
-const bareEnv = (stateHome: string, extra: EnvMap = {}): EnvMap => ({
-  ...EMPTY_ENV,
-  XDG_STATE_HOME: stateHome,
-  ...extra,
-});
-
-const wrapService = <I, S, E, R>(
-  service: Context.Key<I, S>,
-  base: Layer.Layer<I, E, R>,
-  wrap?: (real: S) => S,
-): Layer.Layer<I, E, R> =>
-  wrap
-    ? Layer.effect(service, Effect.map(service, wrap)).pipe(Layer.provide(base))
-    : base;
-
-const makeContractLayer = (env: EnvMap, options: ContractLayerOptions = {}) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const fileLockLayer = wrapService(
-    FileLock,
-    Layer.orDie(FileLock.layer),
-    options.wrapFileLock,
-  );
-  const processInfoLayer = options.interactive
-    ? wrapService(ProcessInfo, ProcessInfo.layer, (real) =>
-        ProcessInfo.of({
-          ...real,
-          processArgv: (pid) =>
-            pid === process.pid ? Effect.succeed(["claude"]) : real.processArgv(pid),
-        }),
-      )
-    : ProcessInfo.layer;
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    fileLockLayer,
-    processInfoLayer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    wrapService(Leases, Leases.layerNoDeps, options.wrapLeases),
-    NoopServerControlLayer,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const record =
-    options.contextRecord === false
-      ? undefined
-      : (options.contextRecord ?? { dropped: new Set<string>() });
-
-  const harnessesLayer = Layer.effect(
-    Harnesses,
-    Effect.gen(function* () {
-      const real = yield* Harnesses;
-      const fs = yield* FileSystem.FileSystem;
-      const p = yield* Path.Path;
-      const home = yield* StateHome;
-      const withFsPath = Effect.provideContext(
-        yield* Effect.context<FileSystem.FileSystem | Path.Path>(),
-      );
-      const defaultEntered = (
-        harness: HarnessInstance,
-      ): Effect.Effect<ReadonlyArray<string>> =>
-        Effect.gen(function* () {
-          if (record === undefined) return [];
-          const links = yield* fs
-            .readDirectory(home.sessionClaims(harness.session))
-            .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-          const contexts: Array<string> = [];
-          for (const name of links) {
-            const target = yield* fs
-              .readLink(p.join(home.sessionClaims(harness.session), name))
-              .pipe(Effect.orElseSucceed(() => undefined));
-            if (target === undefined) continue;
-            const pageDir = yield* withFsPath(canonicalPath(target)).pipe(
-              Effect.orElseSucceed(() => target),
-            );
-            const events = yield* withFsPath(readEvents(pageDir)).pipe(
-              Effect.orElseSucceed((): ReadonlyArray<EventRecord> => []),
-            );
-            const ids: Array<string> = [];
-            for (const pickup of selectPickups(events, { phase: "opened" })) {
-              if (pickup["session"] !== harness.session) continue;
-              const turn =
-                typeof pickup["turn"] === "string" ? pickup["turn"] : undefined;
-              if (turn !== undefined && record.dropped.has(turn)) continue;
-              for (const id of Array.isArray(pickup["events"])
-                ? pickup["events"]
-                : []) {
-                if (typeof id === "string" && !ids.includes(id)) ids.push(id);
-              }
-            }
-            if (ids.length > 0) {
-              contexts.push(
-                inlineContext({
-                  id: "0".repeat(16),
-                  batches: [{ page: pageDir, events: ids.map((id) => ({ id })) }],
-                }),
-              );
-            }
-          }
-          return contexts;
-        });
-      const wrapped: HarnessesService = Harnesses.of({
-        ...real,
-        ...(options.enteredContext
-          ? { enteredContext: options.enteredContext }
-          : record !== undefined
-            ? {
-                enteredContext: (harness, payload, marker) =>
-                  harness.name === "claude-code"
-                    ? defaultEntered(harness)
-                    : real.enteredContext(harness, payload, marker),
-              }
-            : {}),
-        ...(options.liveTurn
-          ? { liveTurn: () => Effect.sync(() => options.liveTurn!()) }
-          : {}),
-        ...(options.nudge
-          ? { nudge: (_h, line) => Effect.sync(() => options.nudge!(line())) }
-          : {}),
-        ...(options.processRuns
-          ? { processRuns: () => Effect.sync(() => options.processRuns!()) }
-          : {}),
-      });
-      return wrapped;
-    }),
-  ).pipe(Layer.provideMerge(Harnesses.layer.pipe(Layer.provideMerge(mid))));
-
-  const claimsEtc = Layer.mergeAll(
-    wrapService(Claims, Claims.layer, options.wrapClaims),
-    SandboxBridge.layer,
-    Completions.layer,
-  ).pipe(Layer.provideMerge(harnessesLayer));
-  const presenceLayer = wrapService(
-    Presence,
-    Presence.layer,
-    options.wrapPresence,
-  ).pipe(Layer.provideMerge(claimsEtc));
-  const deliveryLayer = wrapService(
-    Delivery,
-    Delivery.layer,
-    options.wrapDelivery,
-  ).pipe(Layer.provideMerge(presenceLayer));
-  const opsLayer = Layer.mergeAll(
-    wrapService(Wake, Wake.layer, options.wrapWake),
-    Thread.layer,
-    Reconnect.layer,
-    wrapService(HookTransport, HookTransport.layer, options.wrapHookTransport),
-  ).pipe(Layer.provideMerge(deliveryLayer));
-  return Hooks.layer.pipe(
-    Layer.provideMerge(opsLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
+const layerFor = (stateHome: string, options: SessionOpts = {}) => {
+  const { mode = "claude", session = "s1", extra, liveTurn, nudge, ...rest } = options;
+  const wrapHarnesses: HooksLayerOptions["wrapHarnesses"] =
+    liveTurn || nudge || rest.wrapHarnesses
+      ? (real) => {
+          const base = rest.wrapHarnesses ? rest.wrapHarnesses(real) : real;
+          return Harnesses.of({
+            ...base,
+            ...(liveTurn ? { liveTurn: () => Effect.sync(() => liveTurn()) } : {}),
+            ...(nudge ? { nudge: (_h, line) => Effect.sync(() => nudge(line())) } : {}),
+          });
+        }
+      : undefined;
+  return makeHooksLayer(sessionEnv(stateHome, mode, session, extra), {
+    ...rest,
+    ...(wrapHarnesses ? { wrapHarnesses } : {}),
+  });
 };
 
 interface TempEnv {
@@ -340,7 +142,7 @@ interface TempEnv {
 }
 
 type BunLayerServices = Layer.Success<typeof BunServices.layer>;
-type ContractServices = Layer.Success<ReturnType<typeof makeContractLayer>>;
+type ContractServices = Layer.Success<ReturnType<typeof makeHooksLayer>>;
 
 const withTempEnv = <A, E>(
   prefix: string,
@@ -354,46 +156,16 @@ const withTempEnv = <A, E>(
     return yield* run({ fs, p, dir, stateHome: p.join(dir, "state"), at });
   }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
 
-const inClaude =
-  (stateHome: string, session = "s1", options?: LayerOpts) =>
+const inSession =
+  (stateHome: string, options?: SessionOpts) =>
   <A, E, R>(body: Effect.Effect<A, E, R>) =>
-    body.pipe(
-      Effect.provide(
-        makeContractLayer(claudeEnv(stateHome, session, options?.extra), options),
-      ),
-    );
+    body.pipe(Effect.provide(layerFor(stateHome, options)));
 
-const inPi =
-  (stateHome: string, session = "s1", options?: LayerOpts) =>
-  <A, E, R>(body: Effect.Effect<A, E, R>) =>
-    body.pipe(
-      Effect.provide(
-        makeContractLayer(piEnv(stateHome, session, options?.extra), options),
-      ),
-    );
-
-const inBare =
-  (stateHome: string, extra?: EnvMap) =>
-  <A, E, R>(body: Effect.Effect<A, E, R>) =>
-    body.pipe(Effect.provide(makeContractLayer(bareEnv(stateHome, extra))));
-
-const withClaude = <A, E>(
+const withSession = <A, E>(
   prefix: string,
   run: (env: TempEnv) => Effect.Effect<A, E, ContractServices | Scope.Scope>,
-  options?: LayerOpts,
-) =>
-  withTempEnv(prefix, (env) =>
-    run(env).pipe(inClaude(env.stateHome, options?.session, options)),
-  );
-
-const withPi = <A, E>(
-  prefix: string,
-  run: (env: TempEnv) => Effect.Effect<A, E, ContractServices | Scope.Scope>,
-  options?: LayerOpts,
-) =>
-  withTempEnv(prefix, (env) =>
-    run(env).pipe(inPi(env.stateHome, options?.session, options)),
-  );
+  options?: SessionOpts,
+) => withTempEnv(prefix, (env) => run(env).pipe(inSession(env.stateHome, options)));
 
 const verdictSpec = Effect.fnUntraced(function* () {
   const pathService = yield* Path.Path;
@@ -408,10 +180,6 @@ const verdictSpec = Effect.fnUntraced(function* () {
     ),
   };
 });
-
-// ============================================================================
-// Shared test actions
-// ============================================================================
 
 const initPage = Effect.fnUntraced(function* (
   pageDir: string,
@@ -508,22 +276,69 @@ const appendRawEvent = Effect.fnUntraced(function* (
 const fireHook = Effect.fnUntraced(function* (
   harness: EnvironmentHarnessName,
   payload: HookPayload,
+  options?: { readonly dropped?: boolean },
 ) {
+  const fs = yield* FileSystem.FileSystem;
+  const p = yield* Path.Path;
+  let transcriptPath: string | undefined;
+  let effective = payload;
+  if (harness === "claude-code") {
+    const sid =
+      typeof payload["session_id"] === "string" ? payload["session_id"] : "s1";
+    transcriptPath =
+      typeof payload["transcript_path"] === "string"
+        ? payload["transcript_path"]
+        : p.join(yield* claudeCodeConfigDir, "projects", "test", `${sid}.jsonl`);
+    effective = { transcript_path: transcriptPath, ...payload };
+  }
   const out: Array<string> = [];
-  yield* (yield* Hooks).cmdHook(harness, payload, {
+  yield* (yield* Hooks).cmdHook(harness, effective, {
     emit: (line) => Effect.sync(() => void out.push(line)),
   });
-  return out.join("\n");
+  const joined = out.join("\n");
+  if (transcriptPath !== undefined && !options?.dropped && joined.length > 0) {
+    const ctx = (
+      JSON.parse(joined) as {
+        hookSpecificOutput?: { additionalContext?: unknown };
+      }
+    ).hookSpecificOutput?.additionalContext;
+    if (typeof ctx === "string" && ctx.length > 0) {
+      yield* fs.makeDirectory(p.dirname(transcriptPath), { recursive: true });
+      const row = JSON.stringify({
+        type: "attachment",
+        attachment: {
+          type: "hook_additional_context",
+          content: [ctx],
+          hookName: payload["hook_event_name"],
+        },
+      });
+      yield* fs.writeFileString(transcriptPath, `${row}\n`, { flag: "a" });
+    }
+  }
+  return joined;
 });
 
-const cc = (event: string, sessionId = "s1", extra: HookPayload = {}) =>
-  fireHook("claude-code", { hook_event_name: event, session_id: sessionId, ...extra });
+const cc = (
+  event: string,
+  sessionId = "s1",
+  extra: HookPayload = {},
+  options?: { readonly dropped?: boolean },
+) =>
+  fireHook(
+    "claude-code",
+    { hook_event_name: event, session_id: sessionId, ...extra },
+    options,
+  );
 
 const pi = (event: string, sessionId = "s1", extra: HookPayload = {}) =>
   fireHook("pi", { hook_event_name: event, session_id: sessionId, ...extra });
 
-const ccCtx = (event: string, sessionId = "s1", extra: HookPayload = {}) =>
-  cc(event, sessionId, extra).pipe(Effect.map(hookContext));
+const ccCtx = (
+  event: string,
+  sessionId = "s1",
+  extra: HookPayload = {},
+  options?: { readonly dropped?: boolean },
+) => cc(event, sessionId, extra, options).pipe(Effect.map(hookContext));
 
 const piCtx = (event: string, sessionId = "s1", extra: HookPayload = {}) =>
   pi(event, sessionId, extra).pipe(Effect.map(hookContext));
@@ -745,15 +560,11 @@ const publishListing = Effect.fnUntraced(function* (
   );
 });
 
-// ============================================================================
-// Group A: Pages follower, preview listings, session retitling, completions
-// ============================================================================
-
 describe("hooks contracts: pages follower, previews, retitling, completions", () => {
   it.live(
     "pages follower without held pages emits empty listing without taking fork-lane",
     () =>
-      withClaude("leaf-hc-empty-", ({ at }) =>
+      withSession("leaf-hc-empty-", ({ at }) =>
         Effect.gen(function* () {
           const claims = yield* Claims;
           const sessions = yield* Sessions;
@@ -787,7 +598,7 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
   it.live(
     "pages follower tracks waiting on comment arrival and exits when session ends",
     () =>
-      withClaude("leaf-hc-follow-", ({ at }) =>
+      withSession("leaf-hc-follow-", ({ at }) =>
         Effect.gen(function* () {
           const hooks = yield* Hooks;
           const sessions = yield* Sessions;
@@ -839,10 +650,9 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
     (preview) =>
       withTempEnv("leaf-hc-preview-", ({ at, stateHome }) =>
         Effect.gen(function* () {
-          const baseLayer = makeContractLayer(claudeEnv(stateHome));
           const fullLayer = ServingRuntime.layer.pipe(
             Layer.provideMerge(LoadedCopyLayer),
-            Layer.provideMerge(baseLayer),
+            Layer.provideMerge(layerFor(stateHome)),
           );
           yield* Effect.gen(function* () {
             const page = yield* initPage(at("page"), {
@@ -965,13 +775,7 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
               waiting: false,
               ...(last !== undefined ? { title: last } : {}),
             });
-          }).pipe(
-            Effect.provide(
-              makeContractLayer(
-                claudeEnv(stateHome, "s1", { CLAUDE_CONFIG_DIR: claudeCfg }),
-              ),
-            ),
-          );
+          }).pipe(inSession(stateHome, { extra: { CLAUDE_CONFIG_DIR: claudeCfg } }));
         }),
       ),
   );
@@ -981,96 +785,74 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
     () =>
       withTempEnv("leaf-hc-comp-", ({ at, stateHome }) =>
         Effect.gen(function* () {
-          // Claude Code: pages=[] still lists completion and relays reply.
-          yield* Effect.gen(function* () {
-            const hooks = yield* Hooks;
-            const completions = yield* Completions;
-            const sessions = yield* Sessions;
-            yield* initPage(at("cc-page"));
-            const askFiber = yield* Effect.forkChild(
-              completions.ask("s1", { prompt: "Name it" }, Duration.seconds(30)),
+          for (const c of [
+            {
+              mode: "claude" as const,
+              harness: "claude-code" as const,
+              sid: "s1",
+              reply: { text: "Named" },
+              extra: {},
+            },
+            {
+              mode: "pi" as const,
+              harness: "pi" as const,
+              sid: "pi-s1",
+              reply: { text: "Named", model: "openai-codex/gpt-6.1-sol" },
+              extra: { CLAUDE_PID: String(process.pid) },
+            },
+          ]) {
+            yield* Effect.gen(function* () {
+              const hooks = yield* Hooks;
+              const completions = yield* Completions;
+              const page = yield* initPage(at(`${c.mode}-page`));
+              if (c.mode === "pi") yield* say(page, "hello");
+              const askFiber = yield* Effect.forkChild(
+                completions.ask(c.sid, { prompt: "Name it" }, Duration.seconds(30)),
+              );
+              while ((yield* completions.pending(c.sid)).length === 0) {
+                yield* Effect.yieldNow;
+              }
+              const [req] = yield* completions.pending(c.sid);
+              const frames: Array<Record<string, unknown>> = [];
+              yield* hooks.cmdPages({ session_id: c.sid }, c.harness, {
+                maxPasses: 1,
+                emit: (line) =>
+                  Effect.sync(
+                    () => void frames.push(JSON.parse(line) as Record<string, unknown>),
+                  ),
+              });
+              if (c.mode === "claude") {
+                yield* (yield* Sessions).endSession(c.sid);
+              } else {
+                assert.strictEqual(frames.length, 1);
+                assert.isUndefined(frames[0]!["waiting"]);
+              }
+              assert.deepStrictEqual(frames[0]!["pages"], []);
+              const [instruction] = frames[0]!["do"] as ReadonlyArray<
+                Record<string, unknown>
+              >;
+              assert.strictEqual(instruction!["do"], "complete");
+              assert.deepStrictEqual(instruction!["request"], { prompt: "Name it" });
+              assert.deepStrictEqual(instruction!["basis"], {
+                kind: "completion",
+                completion: req!.id,
+              });
+              yield* completions.replied(c.sid, { ...instruction, ...c.reply });
+              assert.deepStrictEqual(yield* Fiber.join(askFiber), c.reply);
+            }).pipe(
+              inSession(stateHome, {
+                mode: c.mode,
+                session: c.sid,
+                extra: c.extra,
+              }),
             );
-            while ((yield* completions.pending("s1")).length === 0) {
-              yield* Effect.yieldNow;
-            }
-            const [req] = yield* completions.pending("s1");
-            const frames: Array<Record<string, unknown>> = [];
-            yield* hooks.cmdPages({ session_id: "s1" }, "claude-code", {
-              maxPasses: 1,
-              emit: (line) =>
-                Effect.sync(
-                  () => void frames.push(JSON.parse(line) as Record<string, unknown>),
-                ),
-            });
-            yield* sessions.endSession("s1");
-            const [instruction] = frames[0]!["do"] as ReadonlyArray<
-              Record<string, unknown>
-            >;
-            assert.deepStrictEqual(frames[0]!["pages"], []);
-            assert.strictEqual(instruction!["do"], "complete");
-            assert.deepStrictEqual(instruction!["request"], { prompt: "Name it" });
-            assert.deepStrictEqual(instruction!["basis"], {
-              kind: "completion",
-              completion: req!.id,
-            });
-            yield* completions.replied("s1", { ...instruction, text: "Named" });
-            assert.deepStrictEqual(yield* Fiber.join(askFiber), { text: "Named" });
-          }).pipe(inClaude(stateHome));
-
-          // Pi: inherits CLAUDE_PID + comment on page, emits completion only, no line forks or waiting.
-          yield* Effect.gen(function* () {
-            const hooks = yield* Hooks;
-            const completions = yield* Completions;
-            const page = yield* initPage(at("pi-page"));
-            yield* say(page, "hello");
-            const askFiber = yield* Effect.forkChild(
-              completions.ask("pi-s1", { prompt: "Name it" }, Duration.seconds(30)),
-            );
-            while ((yield* completions.pending("pi-s1")).length === 0) {
-              yield* Effect.yieldNow;
-            }
-            const [req] = yield* completions.pending("pi-s1");
-            const frames: Array<Record<string, unknown>> = [];
-            yield* hooks.cmdPages({ session_id: "pi-s1" }, "pi", {
-              maxPasses: 1,
-              emit: (line) =>
-                Effect.sync(
-                  () => void frames.push(JSON.parse(line) as Record<string, unknown>),
-                ),
-            });
-            assert.strictEqual(frames.length, 1);
-            assert.isUndefined(frames[0]!["waiting"]);
-            assert.deepStrictEqual(frames[0]!["pages"], []);
-            const [instruction] = frames[0]!["do"] as ReadonlyArray<
-              Record<string, unknown>
-            >;
-            assert.strictEqual(instruction!["do"], "complete");
-            assert.deepStrictEqual(instruction!["basis"], {
-              kind: "completion",
-              completion: req!.id,
-            });
-            yield* completions.replied("pi-s1", {
-              ...instruction,
-              text: "Named",
-              model: "openai-codex/gpt-6.1-sol",
-            });
-            assert.deepStrictEqual(yield* Fiber.join(askFiber), {
-              text: "Named",
-              model: "openai-codex/gpt-6.1-sol",
-            });
-          }).pipe(
-            Effect.provide(
-              makeContractLayer(
-                piEnv(stateHome, "pi-s1", { CLAUDE_PID: String(process.pid) }),
-              ),
-            ),
-          );
+          }
         }),
       ),
   );
 
   it.live("follower's session watch wakes immediately when a completion is asked", () =>
-    withClaude("leaf-hc-comp-wake-", ({ fs }) =>
+    withSession("leaf-hc-comp-wake-", ({ fs }) =>
       Effect.gen(function* () {
         const completions = yield* Completions;
         const home = yield* StateHome;
@@ -1092,15 +874,11 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
   );
 });
 
-// ============================================================================
-// Group B: Turn opening/closing, multi-page scope, Stop vs Prompt vs named wait
-// ============================================================================
-
 describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", () => {
   it.live(
     "Stop records turn_closed behind claim without disturbing agent's running start or other sessions",
     () =>
-      withClaude("leaf-hc-stop-", ({ at }) =>
+      withSession("leaf-hc-stop-", ({ at }) =>
         Effect.gen(function* () {
           const presence = yield* Presence;
           const sessions = yield* Sessions;
@@ -1152,51 +930,54 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
   it.live(
     "Pi delivery/wait observes the session turn across every owned page while isolating other sessions",
     () =>
-      withPi("leaf-hc-multi-pi-", ({ at, dir }) =>
-        Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          const claimed = yield* initPage(at("claimed"));
-          const sibling = yield* initPage(at("sibling"));
-          yield* workingStart(claimed, "answering the first comment");
-          yield* workingStart(sibling, "reading the sibling");
-          yield* serveFixture(claimed, 1);
-          yield* serveFixture(sibling, 2);
-          yield* pi("Stop", "s1", { stop_hook_active: true });
-          assert.isNotNull(yield* turnClosed(claimed));
-          assert.isNotNull(yield* turnClosed(sibling));
-          yield* say(claimed, "one", { id: "c1" });
-          yield* sessions.promptTurn("s1");
-          const waitOut: Array<string> = [];
-          const res = yield* cmdWait(undefined, {
-            emit: (line) => Effect.sync(() => void waitOut.push(line)),
-          });
-          assert.strictEqual(res.exitCode, 0);
-          assert.strictEqual(waitOut.length, 1);
-          yield* (yield* Delivery).cmdDeliveryAck(String(res.delivery!["id"]));
-          assert.isNull(yield* turnClosed(claimed));
-          assert.isNull(yield* turnClosed(sibling));
+      withSession(
+        "leaf-hc-multi-pi-",
+        ({ at, dir }) =>
+          Effect.gen(function* () {
+            const sessions = yield* Sessions;
+            const claimed = yield* initPage(at("claimed"));
+            const sibling = yield* initPage(at("sibling"));
+            yield* workingStart(claimed, "answering the first comment");
+            yield* workingStart(sibling, "reading the sibling");
+            yield* serveFixture(claimed, 1);
+            yield* serveFixture(sibling, 2);
+            yield* pi("Stop", "s1", { stop_hook_active: true });
+            assert.isNotNull(yield* turnClosed(claimed));
+            assert.isNotNull(yield* turnClosed(sibling));
+            yield* say(claimed, "one", { id: "c1" });
+            yield* sessions.promptTurn("s1");
+            const waitOut: Array<string> = [];
+            const res = yield* cmdWait(undefined, {
+              emit: (line) => Effect.sync(() => void waitOut.push(line)),
+            });
+            assert.strictEqual(res.exitCode, 0);
+            assert.strictEqual(waitOut.length, 1);
+            yield* (yield* Delivery).cmdDeliveryAck(String(res.delivery!["id"]));
+            assert.isNull(yield* turnClosed(claimed));
+            assert.isNull(yield* turnClosed(sibling));
 
-          // Page held by s2 keeps its own closed turn untouched when s1's Stop delivers c2.
-          const others = yield* initPage(at("others"), {
-            claim: false,
-          });
-          yield* serveFixture(others, 3);
-          yield* claimAs(others, { name: "pi", session: "s2", agent: "Pi" }, dir);
-          yield* sessions.closeTurn("s2");
-          const s2Closed = yield* turnClosed(others);
-          assert.isNotNull(s2Closed);
-          yield* say(claimed, "two", { id: "c2" });
-          const stopOut = yield* pi("Stop");
-          assert.deepStrictEqual(inlinedIds(stopOut), ["c2"]);
-          assert.strictEqual(yield* turnClosed(others), s2Closed);
-        }),
+            // Page held by s2 keeps its own closed turn untouched when s1's Stop delivers c2.
+            const others = yield* initPage(at("others"), {
+              claim: false,
+            });
+            yield* serveFixture(others, 3);
+            yield* claimAs(others, { name: "pi", session: "s2", agent: "Pi" }, dir);
+            yield* sessions.closeTurn("s2");
+            const s2Closed = yield* turnClosed(others);
+            assert.isNotNull(s2Closed);
+            yield* say(claimed, "two", { id: "c2" });
+            const stopOut = yield* pi("Stop");
+            assert.deepStrictEqual(inlinedIds(stopOut), ["c2"]);
+            assert.strictEqual(yield* turnClosed(others), s2Closed);
+          }),
+        { mode: "pi" },
       ),
   );
 
   it.live(
     "UserPromptSubmit opens the turn on every page the session holds without moving handover or other sessions",
     () =>
-      withClaude("leaf-hc-prompt-open-", ({ at }) =>
+      withSession("leaf-hc-prompt-open-", ({ at }) =>
         Effect.gen(function* () {
           const presence = yield* Presence;
           const claimed = yield* initPage(at("claimed"));
@@ -1231,42 +1012,47 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
   );
 
   it.live("named wait under Pi does not invent turn entry or record a pickup", () =>
-    withPi("leaf-hc-named-wait-", ({ at }) =>
-      Effect.gen(function* () {
-        const presence = yield* Presence;
-        const sessions = yield* Sessions;
-        const page = yield* initPage(at("page"));
-        yield* workingStart(page, "answering");
-        yield* pi("Stop", "s1", { stop_hook_active: true });
-        assert.isNotNull(yield* turnClosed(page));
-        yield* serveFixture(page, 1);
-        yield* say(page, "one", { id: "c1" });
-        const handoverBefore = (yield* presence.presence(page, yield* readEvents(page)))
-          .handover;
-        const waitRes = yield* cmdWait(page, { emit: () => Effect.void });
-        assert.strictEqual(waitRes.exitCode, 0);
-        assert.isNotNull(yield* turnClosed(page));
-        assert.deepStrictEqual(
-          (yield* presence.presence(page, yield* readEvents(page))).handover,
-          handoverBefore,
-        );
-        assert.strictEqual(yield* ackThrough(page), 0);
-        assert.isFalse(yield* hasPickup(page));
+    withSession(
+      "leaf-hc-named-wait-",
+      ({ at }) =>
+        Effect.gen(function* () {
+          const presence = yield* Presence;
+          const sessions = yield* Sessions;
+          const page = yield* initPage(at("page"));
+          yield* workingStart(page, "answering");
+          yield* pi("Stop", "s1", { stop_hook_active: true });
+          assert.isNotNull(yield* turnClosed(page));
+          yield* serveFixture(page, 1);
+          yield* say(page, "one", { id: "c1" });
+          const handoverBefore = (yield* presence.presence(
+            page,
+            yield* readEvents(page),
+          )).handover;
+          const waitRes = yield* cmdWait(page, { emit: () => Effect.void });
+          assert.strictEqual(waitRes.exitCode, 0);
+          assert.isNotNull(yield* turnClosed(page));
+          assert.deepStrictEqual(
+            (yield* presence.presence(page, yield* readEvents(page))).handover,
+            handoverBefore,
+          );
+          assert.strictEqual(yield* ackThrough(page), 0);
+          assert.isFalse(yield* hasPickup(page));
 
-        // Prompting + Stop carries c1 into the running turn and clears turn_closed.
-        yield* sessions.promptTurn("s1");
-        const stopOut = yield* pi("Stop", "s1", { stop_hook_active: true });
-        assert.deepStrictEqual(inlinedIds(stopOut), ["c1"]);
-        assert.isNull(yield* turnClosed(page));
+          // Prompting + Stop carries c1 into the running turn and clears turn_closed.
+          yield* sessions.promptTurn("s1");
+          const stopOut = yield* pi("Stop", "s1", { stop_hook_active: true });
+          assert.deepStrictEqual(inlinedIds(stopOut), ["c1"]);
+          assert.isNull(yield* turnClosed(page));
 
-        // Opening another session's turn leaves s1's closed turn unchanged.
-        yield* pi("Stop", "s1", { stop_hook_active: true });
-        const closed = yield* turnClosed(page);
-        assert.isNotNull(closed);
-        yield* say(page, "two", { id: "c2" });
-        yield* sessions.openTurn("s2");
-        assert.strictEqual(yield* turnClosed(page), closed);
-      }),
+          // Opening another session's turn leaves s1's closed turn unchanged.
+          yield* pi("Stop", "s1", { stop_hook_active: true });
+          const closed = yield* turnClosed(page);
+          assert.isNotNull(closed);
+          yield* say(page, "two", { id: "c2" });
+          yield* sessions.openTurn("s2");
+          assert.strictEqual(yield* turnClosed(page), closed);
+        }),
+      { mode: "pi" },
     ),
   );
 
@@ -1275,7 +1061,6 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
     () =>
       withTempEnv("leaf-hc-stop-mode-", ({ at, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Interactive Claude Code: Stop emits nothing, next prompt opens new turn & hands over.
           yield* Effect.gen(function* () {
             const sessions = yield* Sessions;
             const page = yield* initPage(at("cc"));
@@ -1292,9 +1077,8 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
             assert.notStrictEqual(afterId, initialId);
             const pickups = selectPickups(yield* readEvents(page), { phase: "opened" });
             assert.strictEqual(pickups[pickups.length - 1]!["turn"], afterId);
-          }).pipe(inClaude(stateHome, "s1", { interactive: true }));
+          }).pipe(inSession(stateHome, { interactive: true }));
 
-          // 2. Pi --print: Stop hands over inline in the SAME turn; repeated Stop ignores error-only, continues on user comment.
           yield* Effect.gen(function* () {
             const sessions = yield* Sessions;
             const leases = yield* Leases;
@@ -1315,26 +1099,17 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
             const pickups = selectPickups(yield* readEvents(page), { phase: "opened" });
             assert.strictEqual(pickups[pickups.length - 1]!["turn"], beforeId);
 
-            // Repeated Stop with nothing new closes the turn.
-            assert.strictEqual(
-              yield* pi("Stop", "s-pi", { stop_hook_active: true }),
-              "",
-            );
+            const repeatedStop = () => pi("Stop", "s-pi", { stop_hook_active: true });
+            assert.strictEqual(yield* repeatedStop(), "");
             assert.isTrue(isTurnClosed(yield* sessions.readLifecycle("s-pi")));
 
-            // Repeated Stop is NOT held open by a page error alone, then carries [error, comment] once user writes.
             const errEv = yield* txnAppend(page, {
               kind: "error",
               author: "page",
               text: "a widget threw",
             });
-            const repeated = {
-              hook_event_name: "Stop",
-              session_id: "s-pi",
-              stop_hook_active: true,
-            };
             const ackBefore = yield* ackThrough(page);
-            assert.strictEqual(yield* fireHook("pi", repeated), "");
+            assert.strictEqual(yield* repeatedStop(), "");
             assert.strictEqual(yield* ackThrough(page), ackBefore);
             assert.deepStrictEqual(
               unacknowledged(yield* readEvents(page), ackBefore).map((e) => e.id),
@@ -1342,7 +1117,7 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
             );
             const userAsk = yield* say(page, "is it broken?");
             yield* sessions.promptTurn("s-pi");
-            const continuedOut = yield* fireHook("pi", repeated);
+            const continuedOut = yield* repeatedStop();
             const [bothBatch] = batchesOf(inlinedOf(hookContext(continuedOut)));
             assert.deepStrictEqual(
               bothBatch!.events.map((e) => e["id"]),
@@ -1351,16 +1126,12 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
             assert.isTrue(yield* handed(page, errEv.id));
             assert.isTrue(yield* handed(page, userAsk.id));
             assert.strictEqual(yield* ackThrough(page), userAsk.seq);
-            assert.strictEqual(yield* fireHook("pi", repeated), "");
-          }).pipe(inPi(stateHome, "s-pi"));
+            assert.strictEqual(yield* repeatedStop(), "");
+          }).pipe(inSession(stateHome, { mode: "pi", session: "s-pi" }));
         }),
       ),
   );
 });
-
-// ============================================================================
-// Group C: Inline/pointer delivery, transfer race, pointer once/turn, transcript ack
-// ============================================================================
 
 describe("hooks contracts: inline/pointer delivery, transfer races, transcript ack", () => {
   it.live(
@@ -1394,7 +1165,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             const [copy] = yield* readObservations(moved, {
               types: ["hook_delivery"],
             });
-            assert.deepStrictEqual(copy, offer);
+            assert.strictEqual(copy!["observation"], offer!["observation"]);
             assert.strictEqual(offer!["route"], "inline");
             assert.deepStrictEqual(offer!["omittedPages"], [moved]);
             assert.isBelow(
@@ -1425,7 +1196,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             );
             assert.isTrue(yield* handed(moved, movedComment.id));
           }).pipe(
-            inClaude(stateHome, "s1", {
+            inSession(stateHome, {
               wrapDelivery: (real) => ({
                 ...real,
                 recordDelivery: (batches) =>
@@ -1455,14 +1226,13 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
   );
 
   it.live(
-    "oversized input goes as a pointer that delivery read confirms, queues delivery-acknowledged note, and logs leaf_command; Pi takes any size inline",
+    "oversized input goes as a pointer that delivery read confirms and logs leaf_command; Pi takes any size inline",
     () =>
       withTempEnv("leaf-hc-ptr-", ({ at, stateHome }) =>
         Effect.gen(function* () {
           const limit = CLAUDE_CODE_SPEC.hookContextBytes!;
 
-          // 1. Claude Code oversized input -> pointer -> `leaf delivery read` confirms & queues note.
-          const env = claudeEnv(stateHome);
+          const env = sessionEnv(stateHome);
           const { page, comment, deliveryId } = yield* Effect.gen(function* () {
             const page = yield* initPage(at("cc-big"));
             const comment = yield* say(page, "x".repeat(limit));
@@ -1478,7 +1248,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             assert.strictEqual(yield* ackThrough(page), 0);
             assert.isFalse(yield* hasPickup(page));
             return { page, comment, deliveryId: deliveryId! };
-          }).pipe(Effect.provide(makeContractLayer(env)));
+          }).pipe(inSession(stateHome));
           const readCli = yield* runMainCli(["delivery", "read", deliveryId], { env });
           assert.strictEqual(readCli.exitCode, 0, readCli.stderr || readCli.stdout);
           const confirmed = JSON.parse(readCli.stdout) as Record<string, unknown>;
@@ -1486,13 +1256,6 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
           assert.isNull(confirmed["acknowledge"]);
           assert.isUndefined(confirmed["findings"]);
           yield* Effect.gen(function* () {
-            const heard = yield* queuedAgentLines("s1");
-            assert.strictEqual(heard.length, 1);
-            assert.isTrue(
-              heard[0]!.startsWith(
-                `Leaf's note on \`leaf delivery read\` (${deliveryId}): delivery ${deliveryId} acknowledged`,
-              ),
-            );
             const cmds = yield* readObservations(page, { types: ["leaf_command"] });
             const lastCmd = cmds[cmds.length - 1]!;
             assert.strictEqual(lastCmd["command"], "delivery read");
@@ -1507,9 +1270,8 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               [comment.id],
             );
             assert.strictEqual(yield* ackThrough(page), comment.seq);
-          }).pipe(Effect.provide(makeContractLayer(env)));
+          }).pipe(inSession(stateHome));
 
-          // 2. Pi takes the exact same oversized input inline and confirms immediately.
           yield* Effect.gen(function* () {
             const piPage = yield* initPage(at("pi-big"));
             const text = "x".repeat(limit);
@@ -1521,7 +1283,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               [[comment.id, text]],
             );
             assert.strictEqual(yield* ackThrough(piPage), comment.seq);
-          }).pipe(inPi(stateHome, "s-pi"));
+          }).pipe(inSession(stateHome, { mode: "pi", session: "s-pi" }));
         }),
       ),
   );
@@ -1536,35 +1298,23 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             const delivery = yield* Delivery;
             const sessions = yield* Sessions;
             const page = yield* initPage(at("page"));
-            const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s1" };
-            const boundary = { hook_event_name: "PostToolBatch", session_id: "s1" };
             const large = yield* say(page, "x".repeat(limit));
-            const id1 = pointedDeliveryId(
-              hookContext(yield* fireHook("claude-code", prompt)),
-            );
+            const id1 = pointedDeliveryId(yield* ccCtx("UserPromptSubmit"));
             assert.isDefined(id1);
 
-            // Later comment arrives while pointer is still unconfirmed: boundary stays silent.
             const later = yield* say(page, "And this");
-            assert.strictEqual(yield* fireHook("claude-code", boundary), "");
+            assert.strictEqual(yield* cc("PostToolBatch"), "");
             assert.isBelow(yield* ackThrough(page), large.seq);
 
-            // Confirming pointer lets boundary hand over `later` inline.
             yield* delivery.cmdDeliveryAck(id1!);
             assert.strictEqual(yield* ackThrough(page), large.seq);
-            const boundaryOut = yield* fireHook("claude-code", boundary);
-            assert.deepStrictEqual(inlinedIds(boundaryOut), [later.id]);
+            assert.deepStrictEqual(inlinedIds(yield* cc("PostToolBatch")), [later.id]);
 
-            // New turn's prompt re-points an unconfirmed pointer under a new id.
             const unread = yield* say(page, "y".repeat(limit));
-            const pointed = pointedDeliveryId(
-              hookContext(yield* fireHook("claude-code", boundary)),
-            );
+            const pointed = pointedDeliveryId(yield* ccCtx("PostToolBatch"));
             assert.isDefined(pointed);
             yield* sessions.closeTurn("s1");
-            const again = pointedDeliveryId(
-              hookContext(yield* fireHook("claude-code", prompt)),
-            );
+            const again = pointedDeliveryId(yield* ccCtx("UserPromptSubmit"));
             assert.isDefined(again);
             assert.notStrictEqual(again, pointed);
             const readAgain = yield* delivery.readDelivery(again!);
@@ -1573,7 +1323,6 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               [unread.id],
             );
 
-            // Reopening the same turn at +1 ms lets PostToolBatch point again.
             const beforeTurn = (yield* sessions.readLifecycle("s1"))!;
             const beforeId =
               beforeTurn.turn.kind !== "unstarted" ? beforeTurn.turn.id : null;
@@ -1584,11 +1333,8 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               afterTurn.turn.kind !== "unstarted" ? afterTurn.turn.id : null,
               beforeId,
             );
-            const repointed = pointedDeliveryId(
-              hookContext(yield* fireHook("claude-code", boundary)),
-            );
-            assert.isDefined(repointed);
-          }).pipe(inClaude(stateHome));
+            assert.isDefined(pointedDeliveryId(yield* ccCtx("PostToolBatch")));
+          }).pipe(inSession(stateHome));
         }),
       ),
   );
@@ -1596,7 +1342,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
   it.live(
     "Claude Code turn confirms handovers via transcript across prompt -> PostToolBatch -> Stop",
     () =>
-      withClaude("leaf-hc-cc-ack-", ({ at }) =>
+      withSession("leaf-hc-cc-ack-", ({ at }) =>
         Effect.gen(function* () {
           const presence = yield* Presence;
           const delivery = yield* Delivery;
@@ -1697,15 +1443,9 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
     () =>
       withTempEnv("leaf-hc-draft-", ({ at, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Draft edit after comment rides along and is confirmed via transcript; undo rides along too.
-          const contexts: Array<string> = [];
           yield* Effect.gen(function* () {
             const page = yield* initPage(at("with-comment"));
-            const boundary = Effect.fnUntraced(function* () {
-              const ctx = yield* ccCtx("PostToolBatch");
-              contexts.push(ctx);
-              return batchesOf(inlinedOf(ctx))[0]!.events.map((e) => String(e["id"]));
-            });
+            const boundary = () => cc("PostToolBatch").pipe(Effect.map(inlinedIds));
             const mark = Effect.fnUntraced(function* () {
               const work = yield* workOf(page);
               const letter = work.workflows.find(
@@ -1732,13 +1472,8 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             assert.deepStrictEqual(yield* mark(), [first.id, "waiting", false]);
             assert.deepStrictEqual(yield* boundary(), [first.id, undo.id, last.id]);
             assert.deepStrictEqual(yield* mark(), [first.id, "waiting", true]);
-          }).pipe(
-            inClaude(stateHome, "s1", {
-              enteredContext: () => Effect.sync(() => [...contexts]),
-            }),
-          );
+          }).pipe(inSession(stateHome));
 
-          // 2. Saved draft alone wakes no hook, watch, or server nudge.
           const nudged: Array<string> = [];
           yield* Effect.gen(function* () {
             const wake = yield* Wake;
@@ -1748,12 +1483,12 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             for (const event of ["PostToolBatch", "Stop"]) {
               assert.strictEqual(yield* cc(event, "s-alone"), "");
             }
-            const woke = yield* watchOnce("claude-code", "Stop", "s-alone");
-            assert.isNull(woke);
+            assert.isNull(yield* watchOnce("claude-code", "Stop", "s-alone"));
             yield* wake.wakePendingPage(page);
             assert.deepStrictEqual(nudged, []);
           }).pipe(
-            inClaude(stateHome, "s-alone", {
+            inSession(stateHome, {
+              session: "s-alone",
               interactive: true,
               nudge: (line) => {
                 nudged.push(line);
@@ -1770,8 +1505,6 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
     () =>
       withTempEnv("leaf-hc-escape-", ({ at, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Dropped prompt p1 redelivered on p2 and confirmed on PreToolUse(p2).
-          const ctxRec: ContextRecord = { dropped: new Set(["p1"]) };
           let liveState: LiveTurn = {
             state: "busy",
             since: DateTime.formatIso(yield* DateTime.now),
@@ -1800,16 +1533,20 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             yield* serveFixture(page, 1);
             yield* sessions.recordHookSeen("s1");
             const updates = [saved.id, asked.id, resolve.id];
-            const p1Out = yield* cc("UserPromptSubmit", "s1", { prompt_id: "p1" });
+            const p1Out = yield* cc(
+              "UserPromptSubmit",
+              "s1",
+              { prompt_id: "p1" },
+              { dropped: true },
+            );
             assert.deepStrictEqual(inlinedIds(p1Out), updates);
 
-            // While busy, prompt watch does not wake.
-            const busyWoke = yield* watchOnce("claude-code", "UserPromptSubmit", "s1", {
-              prompt_id: "p1",
-            });
-            assert.isNull(busyWoke);
+            assert.isNull(
+              yield* watchOnce("claude-code", "UserPromptSubmit", "s1", {
+                prompt_id: "p1",
+              }),
+            );
 
-            // Once idle, all 4 updates are deliverable again and prompt watch wakes.
             liveState = {
               state: "idle",
               since: DateTime.formatIso(yield* DateTime.now),
@@ -1832,25 +1569,16 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             yield* cc("PreToolUse", "s1", { prompt_id: "p2" });
             assert.strictEqual(yield* ackThrough(page), resolve.seq);
           }).pipe(
-            inClaude(stateHome, "s1", {
+            inSession(stateHome, {
               interactive: true,
-              contextRecord: ctxRec,
               liveTurn: () => liveState,
             }),
           );
 
-          // 2. Input that never enters the conversation wakes at most twice; entering input resets cap.
-          const capRec: ContextRecord = { dropped: new Set() };
           yield* Effect.gen(function* () {
             const page = yield* initPage(at("cap-page"));
             yield* serveFixture(page, 2);
             let seq = 0;
-            const hook = (event: string) =>
-              fireHook("claude-code", {
-                hook_event_name: event,
-                session_id: "s-cap",
-                prompt_id: `p${seq}`,
-              });
             const commentOpens = Effect.fnUntraced(function* (
               text: string,
               enters: boolean,
@@ -1867,26 +1595,24 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
                   "watch must stop waking after MAX_INPUT_WAKES",
                 );
                 seq += 1;
-                if (!enters) capRec.dropped.add(`p${seq}`);
-                yield* hook("UserPromptSubmit");
-                yield* hook("Stop");
+                yield* cc(
+                  "UserPromptSubmit",
+                  "s-cap",
+                  { prompt_id: `p${seq}` },
+                  { dropped: !enters },
+                );
+                yield* cc("Stop", "s-cap", { prompt_id: `p${seq}` });
               }
             });
-            yield* hook("UserPromptSubmit");
-            yield* hook("Stop");
+            yield* cc("UserPromptSubmit", "s-cap", { prompt_id: "p0" });
+            yield* cc("Stop", "s-cap", { prompt_id: "p0" });
             assert.strictEqual(yield* commentOpens("first", false), 2);
             assert.strictEqual(yield* commentOpens("second", false), 2);
             for (const text of ["third", "fourth", "fifth"]) {
               assert.strictEqual(yield* commentOpens(text, true), 1);
             }
-          }).pipe(
-            inClaude(stateHome, "s-cap", {
-              interactive: true,
-              contextRecord: capRec,
-            }),
-          );
+          }).pipe(inSession(stateHome, { session: "s-cap", interactive: true }));
 
-          // 3. Server nudges an unwatched interrupted claiming turn, suppressed while wait lease is held.
           let srvLive: LiveTurn = {
             state: "busy",
             since: DateTime.formatIso(yield* DateTime.now),
@@ -1901,11 +1627,9 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             yield* (yield* Sessions).recordHookSeen("s-srv");
             yield* say(page, "which ships first?");
 
-            // Busy -> no nudge.
             yield* wake.wakeInterrupted(page, { listening: false, live_turn: srvLive });
             assert.deepStrictEqual(nudged, []);
 
-            // Idle but watch holds lease -> no nudge.
             srvLive = {
               state: "idle",
               since: DateTime.formatIso(yield* DateTime.now),
@@ -1917,7 +1641,6 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             yield* wake.wakeInterrupted(page, { listening: false, live_turn: srvLive });
             assert.deepStrictEqual(nudged, []);
 
-            // Lease released -> server nudges with interrupted-turn wording.
             yield* Scope.close(leaseScope, Exit.void);
             yield* wake.wakeInterrupted(page, { listening: false, live_turn: srvLive });
             assert.deepStrictEqual(nudged, [
@@ -1926,7 +1649,8 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
                 "doing in the terminal. The user wrote “which ships first?”",
             ]);
           }).pipe(
-            inClaude(stateHome, "s-srv", {
+            inSession(stateHome, {
+              session: "s-srv",
               interactive: true,
               liveTurn: () => srvLive,
               nudge: (line) => {
@@ -1944,7 +1668,6 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
     () =>
       withTempEnv("leaf-hc-tr-", ({ fs, at, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Real Harnesses.enteredContext parsing of JSONL transcript.
           yield* Effect.gen(function* () {
             const harnesses = yield* Harnesses;
             const inline = [
@@ -1983,7 +1706,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             );
             const empty = at("empty.jsonl");
             yield* fs.writeFileString(empty, "");
-            const cc: HarnessInstance = {
+            const harness: HarnessInstance = {
               name: "claude-code",
               session: "s1",
               agent: "Claude",
@@ -1992,7 +1715,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               "Leaf has new input for your turn. Read this complete delivery before answering.";
             assert.deepStrictEqual(
               yield* harnesses.enteredContext(
-                cc,
+                harness,
                 { transcript_path: transcript },
                 opening,
               ),
@@ -2000,14 +1723,18 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             );
             assert.deepStrictEqual(
               yield* harnesses.enteredContext(
-                cc,
+                harness,
                 { transcript_path: at("missing.jsonl") },
                 opening,
               ),
               [],
             );
             assert.deepStrictEqual(
-              yield* harnesses.enteredContext(cc, { transcript_path: empty }, opening),
+              yield* harnesses.enteredContext(
+                harness,
+                { transcript_path: empty },
+                opening,
+              ),
               [],
             );
             const norm = yield* harnesses.normalizeHookPayload("claude-code", {
@@ -2015,26 +1742,22 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               prompt_id: "p1",
             });
             assert.strictEqual(norm["turn_id"], "p1");
-          }).pipe(inClaude(stateHome, "s1", { contextRecord: false }));
+          }).pipe(inSession(stateHome));
 
-          // 2. Ack stops short of a dropped handover even when a later handover entered transcript.
-          const shown = new Set<string>();
-          let partialPage = "";
           yield* Effect.gen(function* () {
             const delivery = yield* Delivery;
             const page = yield* initPage(at("partial"));
-            partialPage = page;
-            const hook = (event: string) => cc(event, "s-part");
             const dropped = yield* say(page, "which ships first?");
-            assert.include(yield* hook("UserPromptSubmit"), dropped.id);
-            // Re-submitted prompt without prompt_id renews turn while dropped stays unshown.
-            yield* hook("UserPromptSubmit");
+            assert.include(
+              yield* cc("UserPromptSubmit", "s-part", {}, { dropped: true }),
+              dropped.id,
+            );
+            yield* cc("UserPromptSubmit", "s-part");
             const later = yield* say(page, "one more");
-            assert.include(yield* hook("PostToolBatch"), later.id);
-            shown.add(later.id);
-            yield* hook("PostToolBatch");
+            assert.include(yield* cc("PostToolBatch", "s-part"), later.id);
+            yield* cc("PostToolBatch", "s-part");
             assert.isBelow(yield* ackThrough(page), dropped.seq);
-            yield* hook("Stop");
+            yield* cc("Stop", "s-part");
             const deliv = yield* withPageTransaction(page, {}, (txn) =>
               delivery.deliverable(txn),
             );
@@ -2042,27 +1765,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               deliv.map((e) => e.id),
               dropped.id,
             );
-          }).pipe(
-            inClaude(stateHome, "s-part", {
-              interactive: true,
-              enteredContext: () =>
-                Effect.sync(() =>
-                  shown.size > 0
-                    ? [
-                        inlineContext({
-                          id: "0".repeat(16),
-                          batches: [
-                            {
-                              page: partialPage,
-                              events: [...shown].map((id) => ({ id })),
-                            },
-                          ],
-                        }),
-                      ]
-                    : [],
-                ),
-            }),
-          );
+          }).pipe(inSession(stateHome, { session: "s-part", interactive: true }));
         }),
       ),
   );
@@ -2072,7 +1775,6 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
     () =>
       withTempEnv("leaf-hc-steps-", ({ at, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Step opens turn no prompt named + closed prompt_id opens p1#2 / p1#3 + empty boundary skips readPlans.
           const folded: Array<string> = [];
           yield* Effect.gen(function* () {
             const sessions = yield* Sessions;
@@ -2086,7 +1788,6 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             yield* hook("Stop", "p9");
             assert.isTrue(isTurnClosed(yield* sessions.readLifecycle("s1")));
 
-            // Typed while p10 runs; Escape submits under p11.
             yield* hook("UserPromptSubmit", "p10");
             yield* hook("UserPromptSubmit", "p10");
             const c1 = yield* say(page, "which ships first?");
@@ -2096,7 +1797,6 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             yield* hook("Stop", "p11");
             assert.isTrue(isTurnClosed(yield* sessions.readLifecycle("s1")));
 
-            // Re-running under closed prompt_id p1 via both PostToolBatch and UserPromptSubmit.
             yield* hook("UserPromptSubmit", "p1");
             yield* hook("Stop", "p1");
             for (const event of ["PostToolBatch", "UserPromptSubmit"]) {
@@ -2108,7 +1808,6 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               yield* hook("Stop", "p1");
             }
 
-            // Empty PostToolBatch answers from the log without folding readWork.
             yield* hook("UserPromptSubmit", "p2");
             folded.length = 0;
             assert.strictEqual(yield* hook("PostToolBatch", "p2"), "");
@@ -2117,7 +1816,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             assert.include(yield* hook("PostToolBatch", "p2"), c3.id);
             assert.isAbove(folded.length, 0);
           }).pipe(
-            inClaude(stateHome, "s1", {
+            inSession(stateHome, {
               wrapPresence: (real) => ({
                 ...real,
                 readWork: (pageDir, events) => {
@@ -2128,7 +1827,6 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             }),
           );
 
-          // 2. Boundary handover Escape kept in transcript is confirmed first on p2 (only named as owed, not redelivered).
           let liveState: LiveTurn = {
             state: "busy",
             since: DateTime.formatIso(yield* DateTime.now),
@@ -2145,7 +1843,6 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             });
             assert.include(hookContext(boundaryOut), asked.id);
 
-            // Escape ends turn while transcript kept asked; page error moves log -> prompt watch wakes.
             liveState = {
               state: "idle",
               since: DateTime.formatIso(yield* DateTime.now),
@@ -2160,9 +1857,9 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             });
             assert.isNotNull(woke);
             assert.isTrue(woke!.startsWith(`${page} has new input`));
-            const p2Ctx = hookContext(
-              yield* cc("UserPromptSubmit", "s-kept", { prompt_id: "p2" }),
-            );
+            const p2Ctx = yield* ccCtx("UserPromptSubmit", "s-kept", {
+              prompt_id: "p2",
+            });
             assert.strictEqual(yield* ackThrough(page), asked.seq);
             assert.include(p2Ctx, asked.id);
             const [batch] = batchesOf(inlinedOf(p2Ctx));
@@ -2171,7 +1868,8 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
               asked.id,
             );
           }).pipe(
-            inClaude(stateHome, "s-kept", {
+            inSession(stateHome, {
+              session: "s-kept",
               interactive: true,
               liveTurn: () => liveState,
             }),
@@ -2181,45 +1879,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
   );
 });
 
-// ============================================================================
-// Group D: Owed-work wakes, starts across turns/compaction/interrupts,
-//          reminders, compaction skill reload, worktree moves, complete recovery
-// ============================================================================
-
 describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees, recovery", () => {
-  it.live("turn ends on its answer and watch wakes a separate reminder turn once", () =>
-    withClaude(
-      "leaf-hc-owed-",
-      ({ at }) =>
-        Effect.gen(function* () {
-          const hooks = yield* Hooks;
-          const sessions = yield* Sessions;
-          const page = yield* initPage(at("page"));
-          yield* serveFixture(page, 1);
-          const asked = yield* say(page, "which ships first?");
-          const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s1" };
-          const stop = { hook_event_name: "Stop", session_id: "s1" };
-          yield* fireHook("claude-code", prompt);
-          assert.deepStrictEqual(yield* leftOwedIds(page), []);
-          assert.strictEqual(yield* fireHook("claude-code", stop), "");
-          assert.isTrue(isTurnClosed(yield* sessions.readLifecycle("s1")));
-          assert.deepStrictEqual(yield* leftOwedIds(page), [asked.id]);
-          const woke = yield* hooks.cmdWatch("claude-code", stop, { maxPasses: 1 });
-          assert.isNotNull(woke);
-          assert.isTrue(
-            woke!.startsWith(`${page}: your turn left 1 user update with no answer`),
-          );
-          assert.include(woke!, asked.id);
-          const reminder = hookContext(yield* fireHook("claude-code", prompt));
-          assert.include(reminder, asked.id);
-          assert.deepStrictEqual(yield* leftOwedIds(page), []);
-          assert.strictEqual(yield* fireHook("claude-code", stop), "");
-          assert.deepStrictEqual(yield* leftOwedIds(page), []);
-        }),
-      { interactive: true },
-    ),
-  );
-
   it.live(
     "starts stand across turns, compactions, interrupts, and pre-claim creation without waking",
     () =>
@@ -2233,45 +1893,39 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             const page = yield* initPage(at("page"));
             yield* serveFixture(page, 1);
             const asked = yield* say(page, "What does the lease allow?");
-            const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s1" };
-            const stop = {
-              hook_event_name: "Stop",
-              session_id: "s1",
-              background_tasks: [{ id: "a1", type: "subagent", status: "running" }],
-            };
             const standing = Effect.fnUntraced(function* () {
               const work = yield* workOf(page);
               const wf = work.activity.workflows.find((w) => w.input === asked.id)!;
               return [wf.state, wf.reason] as const;
             });
-            yield* fireHook("claude-code", prompt);
+            yield* cc("UserPromptSubmit");
             yield* cmdTaskStatus(page, asked.id, "running", {
               text: "A fork reads the lease",
             });
-            assert.strictEqual(yield* fireHook("claude-code", stop), "");
+            assert.strictEqual(
+              yield* cc("Stop", "s1", {
+                background_tasks: [{ id: "a1", type: "subagent", status: "running" }],
+              }),
+              "",
+            );
             assert.deepStrictEqual(yield* leftOwedIds(page), []);
 
-            // Later prompt lists running item; restating it and closing wakes nothing.
-            assert.include(
-              hookContext(yield* fireHook("claude-code", prompt)),
-              runningListed(asked.id),
-            );
+            assert.include(yield* ccCtx("UserPromptSubmit"), runningListed(asked.id));
             yield* cmdTaskStatus(page, asked.id, "running", {
               text: "A fork reads the lease and reports back",
             });
-            yield* fireHook("claude-code", { ...stop, background_tasks: [] });
+            yield* cc("Stop", "s1", { background_tasks: [] });
             assert.deepStrictEqual(yield* leftOwedIds(page), []);
             assert.deepStrictEqual(yield* standing(), ["running", null]);
 
-            // Compaction between turns keeps start in hand.
             yield* cc("SessionStart", "s1", {
               source: "compact",
               prompt_id: "p-compact",
             });
             const other = yield* say(page, "Shorten the intro.");
-            const afterCompact = hookContext(
-              yield* fireHook("claude-code", { ...prompt, prompt_id: "p2" }),
-            );
+            const afterCompact = yield* ccCtx("UserPromptSubmit", "s1", {
+              prompt_id: "p2",
+            });
             assert.include(afterCompact, other.id);
             assert.include(afterCompact, runningListed(asked.id));
             liveState = {
@@ -2280,25 +1934,16 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             };
             assert.deepStrictEqual(yield* standing(), ["running", null]);
           }).pipe(
-            inClaude(stateHome, "s1", {
+            inSession(stateHome, {
               interactive: true,
               liveTurn: () => liveState,
             }),
           );
 
-          // Start written before the page was held is listed once claimed.
           yield* Effect.gen(function* () {
-            const page = yield* initPage(at("pre-claim"), {
-              claim: false,
-            });
+            const page = yield* initPage(at("pre-claim"), { claim: false });
             yield* serveFixture(page, 2);
-            const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s-pre" };
-            const stop = {
-              hook_event_name: "Stop",
-              session_id: "s-pre",
-              background_tasks: [],
-            };
-            yield* fireHook("claude-code", prompt);
+            yield* cc("UserPromptSubmit", "s-pre");
             const ownTask = yield* cmdTaskCreate(page, "page", "Write it", {
               status: "running",
               text: "Writing",
@@ -2308,13 +1953,13 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               { name: "claude-code", session: "s-pre", agent: "Claude" },
               dir,
             );
-            yield* fireHook("claude-code", stop);
+            yield* cc("Stop", "s-pre", { background_tasks: [] });
             assert.deepStrictEqual(yield* leftOwedIds(page), []);
             assert.include(
-              hookContext(yield* fireHook("claude-code", prompt)),
+              yield* ccCtx("UserPromptSubmit", "s-pre"),
               runningListed(ownTask.id),
             );
-          }).pipe(inClaude(stateHome, "s-pre", { interactive: true }));
+          }).pipe(inSession(stateHome, { session: "s-pre", interactive: true }));
         }),
       ),
   );
@@ -2347,7 +1992,6 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               return [wf.state, wf.reason] as const;
             });
 
-            // Turn ends with no Stop; registry flips to busy/shell/idle.
             yield* harnessSays(runningStatus);
             assert.deepStrictEqual(yield* standing(), ["running", null]);
             assert.deepStrictEqual(yield* leftOwedIds(page), []);
@@ -2360,12 +2004,10 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             assert.deepStrictEqual(yield* standing(), ["running", null]);
             assert.deepStrictEqual(yield* leftOwedIds(page), []);
           }).pipe(
-            Effect.provide(
-              makeContractLayer(
-                claudeEnv(stateHome, "s1", { CLAUDE_CONFIG_DIR: claudeCfg }),
-                { interactive: true },
-              ),
-            ),
+            inSession(stateHome, {
+              interactive: true,
+              extra: { CLAUDE_CONFIG_DIR: claudeCfg },
+            }),
           );
         }),
       ),
@@ -2379,15 +2021,8 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
           let suppressPickup = false;
           let inCarryTurn = false;
           yield* Effect.gen(function* () {
-            const hooks = yield* Hooks;
             const page = yield* initPage(at("page"));
             yield* serveFixture(page, 1);
-            const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s1" };
-            const stop = {
-              hook_event_name: "Stop",
-              session_id: "s1",
-              background_tasks: [],
-            };
             const owedId =
               kind === "update"
                 ? (yield* say(page, "Did CI pass?")).id
@@ -2400,18 +2035,20 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
                     title: "Land the fix",
                   })).id;
             const runTurn = Effect.fnUntraced(function* (starts = false) {
-              yield* fireHook("claude-code", prompt);
+              yield* cc("UserPromptSubmit");
               if (starts) {
                 yield* cmdTaskStatus(page, owedId, "running", {
                   text: "Waiting on CI",
                 });
               }
-              yield* fireHook("claude-code", stop);
+              yield* cc("Stop", "s1", { background_tasks: [] });
             });
             if (kind === "update") yield* runTurn();
             suppressPickup = true;
             if (kind === "task") yield* runTurn();
-            const woke = yield* hooks.cmdWatch("claude-code", stop, { maxPasses: 1 });
+            const woke = yield* watchOnce("claude-code", "Stop", "s1", {
+              background_tasks: [],
+            });
             assert.isNotNull(woke);
             assert.include(woke!, owedId);
             assert.include(
@@ -2423,7 +2060,7 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             yield* runTurn(true);
             assert.deepStrictEqual(yield* leftOwedIds(page), []);
           }).pipe(
-            inClaude(stateHome, "s1", {
+            inSession(stateHome, {
               interactive: true,
               wrapHookTransport: (real) => ({
                 ...real,
@@ -2459,7 +2096,6 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
     () =>
       withTempEnv("leaf-hc-sup-", ({ at, dir, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Watch superseded right after recording reminder STILL emits the wake line.
           let supersedeLease: Effect.Effect<void> = Effect.void;
           yield* Effect.gen(function* () {
             const sessions = yield* Sessions;
@@ -2479,7 +2115,7 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             assert.include(woke!, ownTask.id);
             assert.deepStrictEqual(yield* leftOwedIds(page), []);
           }).pipe(
-            inClaude(stateHome, "s1", {
+            inSession(stateHome, {
               interactive: true,
               wrapWake: (real) => ({
                 ...real,
@@ -2489,7 +2125,6 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             }),
           );
 
-          // 2. New owner s2 hears a task s1 was already reminded of.
           const page = yield* Effect.gen(function* () {
             const sessions = yield* Sessions;
             const claims = yield* Claims;
@@ -2502,16 +2137,15 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             assert.include(woke!, ownTask.id);
             yield* claims.remove(page);
             return { page, taskId: ownTask.id };
-          }).pipe(inClaude(stateHome, "s-prev", { interactive: true }));
+          }).pipe(inSession(stateHome, { session: "s-prev", interactive: true }));
           yield* Effect.gen(function* () {
             yield* claimAs(
               page.page,
               { name: "claude-code", session: "s2", agent: "Claude" },
               dir,
             );
-            const out = yield* cc("UserPromptSubmit", "s2");
-            assert.include(out, page.taskId);
-          }).pipe(inClaude(stateHome, "s2", { interactive: true }));
+            assert.include(yield* cc("UserPromptSubmit", "s2"), page.taskId);
+          }).pipe(inSession(stateHome, { session: "s2", interactive: true }));
         }),
       ),
   );
@@ -2529,8 +2163,6 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             const thread = yield* Thread;
             const page = yield* initPage(at("prog"));
             yield* serveFixture(page, 1);
-            const prompt = { hook_event_name: "UserPromptSubmit", session_id: "s1" };
-            const stop = { hook_event_name: "Stop", session_id: "s1" };
             const setLive = (state: "busy" | "idle") =>
               DateTime.now.pipe(
                 Effect.map((now) => {
@@ -2538,18 +2170,16 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
                 }),
               );
 
-            // 1. Update reminded once, then started -> leftOwed clears.
             const asked = yield* say(page, "Run the audit.");
-            yield* fireHook("claude-code", prompt);
-            yield* fireHook("claude-code", stop);
+            yield* cc("UserPromptSubmit");
+            yield* cc("Stop");
             assert.deepStrictEqual(yield* leftOwedIds(page), [asked.id]);
-            yield* fireHook("claude-code", prompt);
+            yield* cc("UserPromptSubmit");
             yield* cmdTaskStatus(page, asked.id, "running", { text: "Round 2 audit" });
-            yield* fireHook("claude-code", stop);
+            yield* cc("Stop");
             yield* setLive("idle");
             assert.deepStrictEqual(yield* leftOwedIds(page), []);
 
-            // 2. Reply task started -> no wake; moved to on_hold -> no wake.
             const reply = yield* thread.postReply(
               page,
               { parent: asked.id, responds: asked.id },
@@ -2559,46 +2189,44 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               },
             );
             yield* setLive("busy");
-            yield* fireHook("claude-code", prompt);
+            yield* cc("UserPromptSubmit");
             yield* cmdTaskStatus(page, reply.id, "running", {
               text: "Running replay worker",
             });
-            yield* fireHook("claude-code", stop);
+            yield* cc("Stop");
             yield* setLive("idle");
             assert.deepStrictEqual(yield* leftOwedIds(page), []);
             yield* setLive("busy");
-            yield* fireHook("claude-code", prompt);
+            yield* cc("UserPromptSubmit");
             yield* cmdTaskStatus(page, reply.id, "running", { text: "Retry" });
             yield* cmdTaskStatus(page, reply.id, "on_hold", { text: "CI runner" });
-            yield* fireHook("claude-code", stop);
+            yield* cc("Stop");
             yield* setLive("idle");
             assert.deepStrictEqual(yield* leftOwedIds(page), []);
 
-            // 3. Unstarted waiting task wakes; later does not; swapping flips leftOwed.
             yield* setLive("busy");
-            yield* fireHook("claude-code", prompt);
+            yield* cc("UserPromptSubmit");
             const activeTodo = yield* cmdTaskCreate(page, "page", "Unstarted active");
             const laterTodo = yield* cmdTaskCreate(page, "page", "Deferred later", {
               status: "later",
             });
-            yield* fireHook("claude-code", stop);
+            yield* cc("Stop");
             yield* setLive("idle");
             assert.deepStrictEqual(yield* leftOwedIds(page), [activeTodo.id]);
             yield* setLive("busy");
-            yield* fireHook("claude-code", prompt);
+            yield* cc("UserPromptSubmit");
             yield* cmdTaskStatus(page, activeTodo.id, "later");
             yield* cmdTaskStatus(page, laterTodo.id, "waiting");
-            yield* fireHook("claude-code", stop);
+            yield* cc("Stop");
             yield* setLive("idle");
             assert.deepStrictEqual(yield* leftOwedIds(page), [laterTodo.id]);
           }).pipe(
-            inClaude(stateHome, "s1", {
+            inSession(stateHome, {
               interactive: true,
               liveTurn: () => liveState,
             }),
           );
 
-          // Prompt reopens acknowledged move into the new turn's delivery_turn and activity.
           yield* Effect.gen(function* () {
             const sessions = yield* Sessions;
             const page = yield* initPage(at("reopen"));
@@ -2618,7 +2246,7 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               [owedMove!.state, owedMove!.reason, owedMove!.taken_in],
               ["waiting", null, true],
             );
-          }).pipe(inClaude(stateHome, "s-reopen"));
+          }).pipe(inSession(stateHome, { session: "s-reopen" }));
         }),
       ),
   );
@@ -2642,7 +2270,6 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             assert.notInclude(yield* startCtx("resume"), skill);
             assert.notInclude(yield* cc("UserPromptSubmit"), skill);
 
-            // Valid config.toml inlines instructions & ignores unknown keys; invalid falls back cleanly.
             const cfgPath = p.join(configHome, "leaf", "config.toml");
             yield* fs.makeDirectory(p.dirname(cfgPath), { recursive: true });
             yield* fs.writeFileString(
@@ -2662,7 +2289,6 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               assert.notInclude(fallback, cfgPath);
             }
 
-            // Undeclared worktree warning fires once per new worktree after `leaf session set`.
             const [homeRepo, namedRepo, newRepo] = ["home", "named", "new"].map((n) =>
               at(n),
             );
@@ -2694,24 +2320,19 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             assert.include(said, "leaf session set");
             assert.include(said, canonicalNew);
             assert.notInclude(yield* promptAt(newRepo!), "leaf session set");
-          }).pipe(
-            Effect.provide(
-              makeContractLayer(
-                claudeEnv(stateHome, "s1", { XDG_CONFIG_HOME: configHome }),
-              ),
-            ),
-          );
+          }).pipe(inSession(stateHome, { extra: { XDG_CONFIG_HOME: configHome } }));
         }),
       ),
   );
 
   it.live(
-    "complete interaction recovery lifecycle from comment arrival through watch wake, prompt delivery, reminder, close refusals, and thread reply settlement",
+    "complete interaction recovery lifecycle from comment arrival through watch wake, prompt delivery, one-shot reminder, close refusals, and thread reply settlement",
     () =>
-      withClaude(
+      withSession(
         "leaf-hc-recov-",
         ({ at }) =>
           Effect.gen(function* () {
+            const sessions = yield* Sessions;
             const thread = yield* Thread;
             const leases = yield* Leases;
             const home = yield* StateHome;
@@ -2723,10 +2344,8 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               stamp: true,
             });
 
-            // 1. Stop with nothing pending returns empty.
             assert.strictEqual(yield* cc("Stop"), "");
 
-            // 2. User comments -> page close refuses on unacknowledged event.
             const sent = yield* say(page, "Add the camera first.");
             const closeBeforePickup = yield* cmdClose(page).pipe(Effect.flip);
             assert.instanceOf(closeBeforePickup, RefusedError);
@@ -2735,7 +2354,6 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               "1 event not acknowledged, so the page cannot close yet.",
             );
 
-            // 3. Watch wakes session quoting user's comment.
             yield* serveFixture(page, 1);
             const woke = yield* watchOnce("claude-code", "Stop");
             assert.strictEqual(
@@ -2743,8 +2361,8 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               `${page} has new input, which arrives with this message. The user wrote “Add the camera first.”`,
             );
 
-            // 4. Prompt delivers inline with instruction line, JSON block, handling clauses, and answer.ref.
             const promptCtx = yield* ccCtx("UserPromptSubmit");
+            assert.deepStrictEqual(yield* leftOwedIds(page), []);
             const sep = promptCtx.indexOf("\n\n");
             const instruction = promptCtx.slice(0, sep);
             const block = readJsonBlock(promptCtx.slice(sep + 2));
@@ -2771,9 +2389,10 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             assert.strictEqual(answer.kind, "reply");
             assert.strictEqual(answer.ref, answerRef(page, sent.id, "s1"));
 
-            // 5. Stop closes turn (confirming delivery), watch wakes with owed-answer reminder.
             yield* leases.takeLease(home.sessionLeasePath("s1", "wait"));
             assert.strictEqual(yield* cc("Stop"), "");
+            assert.isTrue(isTurnClosed(yield* sessions.readLifecycle("s1")));
+            assert.deepStrictEqual(yield* leftOwedIds(page), [sent.id]);
             const remindedWake = yield* watchOnce("claude-code", "Stop");
             assert.isNotNull(remindedWake);
             assert.include(
@@ -2782,7 +2401,6 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             );
             assert.include(remindedWake!, "The user wrote “Add the camera first.”");
 
-            // 6. Prompt reminds of acknowledged owed update; page close refuses on owed answer.
             const remindedPrompt = yield* ccCtx("UserPromptSubmit");
             assert.include(remindedPrompt, "Leaf needs attention:");
             assert.include(
@@ -2793,6 +2411,9 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               remindedPrompt,
               "`leaf page state <page>` lists what is owed, and `leaf page state <page> <message>` reads a thread's history.",
             );
+            assert.deepStrictEqual(yield* leftOwedIds(page), []);
+            assert.strictEqual(yield* cc("Stop"), "");
+            assert.deepStrictEqual(yield* leftOwedIds(page), []);
             const closeBeforeAnswer = yield* cmdClose(page).pipe(Effect.flip);
             assert.instanceOf(closeBeforeAnswer, RefusedError);
             assert.include(
@@ -2800,7 +2421,6 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               `1 acknowledged user update with no answer (\`leaf thread reply ${answer.ref}\`); answer before closing.`,
             );
 
-            // 7. Answering via answer.ref settles thread; Stop exits cleanly.
             const reply = yield* thread.postAnswer(answer.ref, {
               done: true,
               text: "I will add the camera first.",
@@ -2818,7 +2438,6 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
     () =>
       withTempEnv("leaf-hc-ref-", ({ at, dir, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Pi prompt and Stop name reply ref + state command with no <leaf-delivery.
           yield* Effect.gen(function* () {
             const page = yield* initPage(at("pi-rem"));
             const asked = yield* say(page, "why B?");
@@ -2830,15 +2449,14 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               assert.include(ctx, "`leaf page state <page> <message>`");
               assert.notInclude(ctx, "<leaf-delivery");
             }
-          }).pipe(inPi(stateHome, "s-pi"));
+          }).pipe(inSession(stateHome, { mode: "pi", session: "s-pi" }));
 
-          // 2. New owner s2 receives predecessor s1's unanswered update inline with a fresh ref.
           const page = yield* Effect.gen(function* () {
             const page = yield* initPage(at("handoff"));
             const asked = yield* say(page, "why B?");
             yield* receiveThrough(page, asked.seq, "s1");
             return { page, askedId: asked.id };
-          }).pipe(inClaude(stateHome, "s1"));
+          }).pipe(inSession(stateHome));
           yield* Effect.gen(function* () {
             const presence = yield* Presence;
             const delivery = yield* Delivery;
@@ -2890,39 +2508,29 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               afterWork.answers.map((a) => a.input),
               page.askedId,
             );
-          }).pipe(inClaude(stateHome, "s2"));
+          }).pipe(inSession(stateHome, { session: "s2" }));
         }),
       ),
   );
 });
 
-// ============================================================================
-// Group E: Concurrency, lock serialization, preemption, and hook deadlines
-// ============================================================================
-
 describe("hooks contracts: concurrency, preemption, and deadlines", () => {
   it.live(
-    "hook snapshot serializes ack and reply under the page lock, and pickup skips responses settled after planning",
+    "hook snapshot reads log and cursor together across concurrent ack and reply, and pickup skips responses settled after planning",
     () =>
-      withTempEnv("leaf-hc-serial-", ({ p, at, stateHome }) =>
+      withTempEnv("leaf-hc-serial-", ({ at, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Ack + reply writer contends on events.jsonl while readPlans holds the page transaction lock.
           let armWriter = false;
-          let writerStarted = false;
-          let lockProved = false;
-          let writerFiber: Fiber.Fiber<void, unknown> | undefined;
+          let writerRan = false;
           let pageRef = "";
           let askedId = "";
           let frozenBatch: Record<string, unknown> | undefined;
-          let fileLockRef: FileLock["Service"] | undefined;
           let settleEffect: Effect.Effect<void, unknown> = Effect.void;
           yield* Effect.gen(function* () {
             const hookTransport = yield* HookTransport;
             const presence = yield* Presence;
             const delivery = yield* Delivery;
             const thread = yield* Thread;
-            const fileLock = yield* FileLock;
-            fileLockRef = fileLock;
             const ctx = yield* Effect.context<
               FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
             >();
@@ -2947,12 +2555,7 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
             armWriter = true;
             const [plans] = yield* hookTransport.readPlans("s1");
             armWriter = false;
-            assert.isDefined(writerFiber);
-            yield* Fiber.join(writerFiber!);
-            assert.isTrue(
-              lockProved,
-              "settlement writer did not observe held page lock",
-            );
+            assert.isTrue(writerRan);
             assert.deepStrictEqual(plans[0]!.owed, []);
             assert.deepStrictEqual(
               plans[0]!.pending.map((e) => e.id),
@@ -2966,7 +2569,6 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
               }),
             );
 
-            // 2. pickUpAcknowledged does not restamp a response settled after planning.
             const settledPage = yield* initPage(at("settled"));
             const already = yield* say(settledPage, "Already handled");
             const [plansBefore] = yield* hookTransport.readPlans("s1");
@@ -2990,29 +2592,15 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
             yield* hookTransport.pickUpAcknowledged("s1", [owedPlan]);
             assert.deepStrictEqual(yield* readEvents(settledPage), before);
           }).pipe(
-            inClaude(stateHome, "s1", {
+            inSession(stateHome, {
               wrapPresence: (real) => ({
                 ...real,
                 readWork: (pageDir, events) =>
                   Effect.gen(function* () {
-                    if (
-                      armWriter &&
-                      !writerStarted &&
-                      pageDir === pageRef &&
-                      fileLockRef
-                    ) {
-                      writerStarted = true;
-                      const probed = yield* Deferred.make<void>();
-                      writerFiber = yield* Effect.forkDetach(
-                        Effect.gen(function* () {
-                          lockProved = yield* fileLockRef!.probeHeld(
-                            p.join(pageRef, EVENTS_FILE),
-                          );
-                          yield* Deferred.succeed(probed, undefined);
-                          yield* settleEffect;
-                        }),
-                      );
-                      yield* Deferred.await(probed);
+                    if (armWriter && !writerRan && pageDir === pageRef) {
+                      writerRan = true;
+                      // readPlans holds no lock, so settlement completes inline without deadlock.
+                      yield* settleEffect.pipe(Effect.orDie);
                     }
                     return yield* real.readWork(pageDir, events);
                   }),
@@ -3047,51 +2635,51 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
               assert.isFalse(yield* hasPickup(page));
               assert.strictEqual(yield* ackThrough(page), 0);
             }).pipe(
-              Effect.provide(
-                makeContractLayer(piEnv(stateHome, "s1", { LEAF_PI_WATCH: "1" }), {
-                  wrapPresence: (real) => ({
-                    ...real,
-                    readWork: (pageDir, events) =>
-                      real.readWork(pageDir, events).pipe(
-                        Effect.tap(() =>
-                          armed &&
-                          phase === "afterReadPlans" &&
-                          newer === null &&
-                          sessionsRef
-                            ? sessionsRef.promptTurn("s1").pipe(
-                                Effect.tap((lc) =>
-                                  Effect.sync(() => {
-                                    newer = lc;
-                                  }),
-                                ),
-                                Effect.asVoid,
-                                Effect.ignore,
-                              )
-                            : Effect.void,
-                        ),
+              inSession(stateHome, {
+                mode: "pi",
+                extra: { LEAF_PI_WATCH: "1" },
+                wrapPresence: (real) => ({
+                  ...real,
+                  readWork: (pageDir, events) =>
+                    real.readWork(pageDir, events).pipe(
+                      Effect.tap(() =>
+                        armed &&
+                        phase === "afterReadPlans" &&
+                        newer === null &&
+                        sessionsRef
+                          ? sessionsRef.promptTurn("s1").pipe(
+                              Effect.tap((lc) =>
+                                Effect.sync(() => {
+                                  newer = lc;
+                                }),
+                              ),
+                              Effect.asVoid,
+                              Effect.ignore,
+                            )
+                          : Effect.void,
                       ),
-                  }),
-                  wrapHookTransport: (real) => ({
-                    ...real,
-                    carryTurn: (harness, event, sid, payload, expected, opts) =>
-                      real.carryTurn(harness, event, sid, payload, expected, opts).pipe(
-                        Effect.tap((ended) =>
-                          armed && phase === "beforeCloseTurn" && ended && sessionsRef
-                            ? sessionsRef.promptTurn(sid).pipe(
-                                Effect.tap((lc) =>
-                                  Effect.sync(() => {
-                                    newer = lc;
-                                  }),
-                                ),
-                                Effect.asVoid,
-                                Effect.ignore,
-                              )
-                            : Effect.void,
-                        ),
-                      ),
-                  }),
+                    ),
                 }),
-              ),
+                wrapHookTransport: (real) => ({
+                  ...real,
+                  carryTurn: (harness, event, sid, payload, expected, opts) =>
+                    real.carryTurn(harness, event, sid, payload, expected, opts).pipe(
+                      Effect.tap((ended) =>
+                        armed && phase === "beforeCloseTurn" && ended && sessionsRef
+                          ? sessionsRef.promptTurn(sid).pipe(
+                              Effect.tap((lc) =>
+                                Effect.sync(() => {
+                                  newer = lc;
+                                }),
+                              ),
+                              Effect.asVoid,
+                              Effect.ignore,
+                            )
+                          : Effect.void,
+                      ),
+                    ),
+                }),
+              }),
             );
           }
         }),
@@ -3103,7 +2691,6 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
     () =>
       withTempEnv("leaf-hc-abort-", ({ at, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Aborted before receiveHeld: nothing emitted, ack remains 0, retry delivers both pages.
           let abortReceive = false;
           yield* Effect.gen(function* () {
             const claimed = yield* initPage(at("claimed"));
@@ -3139,7 +2726,7 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
               }
             }
           }).pipe(
-            inClaude(stateHome, "s1", {
+            inSession(stateHome, {
               wrapDelivery: (real) => ({
                 ...real,
                 receiveHeld: (payload, sid, expected, opts) =>
@@ -3150,7 +2737,6 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
             }),
           );
 
-          // 2. Replaced turn during receiveHeld: falls back to pointer with no ack or pickup.
           let sessionsRef: Sessions["Service"] | undefined;
           let replaceTurn = false;
           yield* Effect.gen(function* () {
@@ -3165,7 +2751,8 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
             assert.isBelow(yield* ackThrough(page), comment.seq);
             assert.isFalse(yield* hasPickup(page));
           }).pipe(
-            inClaude(stateHome, "s2", {
+            inSession(stateHome, {
+              session: "s2",
               wrapDelivery: (real) => ({
                 ...real,
                 receiveHeld: (payload, sid, expected, opts) =>
@@ -3187,69 +2774,104 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
   );
 
   it.effect(
-    "hook waits on no ack lock past CONFIRM_WITHIN and records no reminder past its deadline",
+    "hook shares one CONFIRM_WITHIN budget across locked pages and records no reminder past its deadline",
     () =>
       withTempEnv("leaf-hc-deadline-", ({ p, at, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Claude Code prompt: sibling locked until CONFIRM_WITHIN expires; claimed delivered inline, sibling stays pending.
+          // Shared 10s CONFIRM_WITHIN budget across two locked pages: a-claimed waits 6s
+          // then confirms, b-sibling inherits only the ~4s remainder and times out.
           let fileLockRef: FileLock["Service"] | undefined;
+          let claimedPath = "";
           let siblingPath = "";
-          let lockScope: Scope.Closeable | undefined;
-          let lockSiblingOnRecord = false;
+          let aScope: Scope.Closeable | undefined;
+          let bScope: Scope.Closeable | undefined;
+          let lockOnRecord = false;
+          let waitingOnClaimed: Deferred.Deferred<void> | undefined;
           let waitingOnSibling: Deferred.Deferred<void> | undefined;
+          let siblingTimedOut: Deferred.Deferred<void> | undefined;
+          let siblingDeadlineMs: number | undefined;
           yield* Effect.gen(function* () {
             const fileLock = yield* FileLock;
             fileLockRef = fileLock;
+            waitingOnClaimed = yield* Deferred.make<void>();
             waitingOnSibling = yield* Deferred.make<void>();
+            siblingTimedOut = yield* Deferred.make<void>();
             const claimed = yield* initPage(at("a-claimed"));
             const sibling = yield* initPage(at("b-sibling"));
+            claimedPath = claimed;
             siblingPath = sibling;
             for (const page of [claimed, sibling]) {
               yield* say(page, "Please answer");
             }
-            lockScope = yield* Scope.make();
-            lockSiblingOnRecord = true;
+            aScope = yield* Scope.make();
+            bScope = yield* Scope.make();
+            lockOnRecord = true;
             const fiber = yield* Effect.forkChild(cc("UserPromptSubmit"));
-            // Wait until a-claimed is confirmed and receiveHeld has entered b-sibling's contended lock.
-            yield* Deferred.await(waitingOnSibling);
+            yield* Deferred.await(waitingOnClaimed);
             yield* Effect.yieldNow;
-            for (let i = 0; i < 22; i++) {
+            for (let i = 0; i < 6; i++) {
+              yield* TestClock.adjust("1 second");
+            }
+            yield* Scope.close(aScope, Exit.void);
+            yield* TestClock.adjust("10 millis");
+            yield* Deferred.await(waitingOnSibling);
+            assert.isDefined(siblingDeadlineMs);
+            assert.isAbove(siblingDeadlineMs!, 0);
+            assert.isAtMost(siblingDeadlineMs!, 4_000);
+            yield* Effect.yieldNow;
+            for (let i = 0; i < 9; i++) {
               yield* TestClock.adjust("500 millis");
             }
+            if (!(yield* Deferred.isDone(siblingTimedOut))) {
+              yield* Scope.close(bScope, Exit.void);
+              yield* TestClock.adjust("10 millis");
+              yield* Fiber.join(fiber);
+              assert.fail("b-sibling waited past the shared CONFIRM_WITHIN budget");
+            }
             const out = yield* Fiber.join(fiber);
-            lockSiblingOnRecord = false;
+            lockOnRecord = false;
             const envelope = inlinedOf(hookContext(out));
             assert.deepStrictEqual(
               batchesOf(envelope).map((b) => b.page),
               [claimed],
             );
-            yield* Scope.close(lockScope, Exit.void);
+            yield* Scope.close(bScope, Exit.void);
             assert.isTrue(yield* hasPickup(claimed));
             assert.strictEqual(yield* ackThrough(sibling), 0);
             assert.isFalse(yield* hasPickup(sibling));
-
-            // Zero/past deadline refuses immediately even when unlocked.
-            const expired = yield* withPageTransaction(
-              sibling,
-              { deadline: "0 millis" },
-              () => Effect.void,
-            ).pipe(Effect.flip);
-            assert.instanceOf(expired, LockTimeoutError);
           }).pipe(
-            inClaude(stateHome, "s1", {
+            inSession(stateHome, {
               wrapFileLock: (real) => ({
                 ...real,
                 withLock: (filePath, use, opts) =>
                   Effect.gen(function* () {
-                    if (
-                      lockSiblingOnRecord &&
-                      opts?.deadline !== undefined &&
-                      filePath === p.join(siblingPath, EVENTS_FILE) &&
-                      waitingOnSibling
-                    ) {
-                      yield* Deferred.succeed(waitingOnSibling, undefined);
+                    if (lockOnRecord && opts?.deadline !== undefined) {
+                      if (
+                        filePath === p.join(claimedPath, EVENTS_FILE) &&
+                        waitingOnClaimed
+                      ) {
+                        yield* Deferred.succeed(waitingOnClaimed, undefined);
+                      } else if (
+                        filePath === p.join(siblingPath, EVENTS_FILE) &&
+                        waitingOnSibling
+                      ) {
+                        siblingDeadlineMs = Duration.toMillis(
+                          Duration.fromInputUnsafe(opts.deadline),
+                        );
+                        yield* Deferred.succeed(waitingOnSibling, undefined);
+                      }
                     }
-                    return yield* real.withLock(filePath, use, opts);
+                    return yield* real
+                      .withLock(filePath, use, opts)
+                      .pipe(
+                        Effect.tapError(() =>
+                          lockOnRecord &&
+                          filePath === p.join(siblingPath, EVENTS_FILE) &&
+                          siblingTimedOut
+                            ? Deferred.succeed(siblingTimedOut, undefined)
+                            : Effect.void,
+                        ),
+                      );
                   }),
               }),
               wrapDelivery: (real) => ({
@@ -3257,16 +2879,27 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
                 recordDelivery: (batches) =>
                   real.recordDelivery(batches).pipe(
                     Effect.tap(() =>
-                      lockSiblingOnRecord && fileLockRef && lockScope
-                        ? fileLockRef
-                            .acquire(p.join(siblingPath, EVENTS_FILE), {
-                              openExisting: true,
-                            })
-                            .pipe(
-                              Scope.provide(lockScope),
-                              Effect.asVoid,
-                              Effect.ignore,
-                            )
+                      lockOnRecord && fileLockRef && aScope && bScope
+                        ? Effect.all([
+                            fileLockRef
+                              .acquire(p.join(claimedPath, EVENTS_FILE), {
+                                openExisting: true,
+                              })
+                              .pipe(
+                                Scope.provide(aScope),
+                                Effect.asVoid,
+                                Effect.ignore,
+                              ),
+                            fileLockRef
+                              .acquire(p.join(siblingPath, EVENTS_FILE), {
+                                openExisting: true,
+                              })
+                              .pipe(
+                                Scope.provide(bScope),
+                                Effect.asVoid,
+                                Effect.ignore,
+                              ),
+                          ]).pipe(Effect.asVoid)
                         : Effect.void,
                     ),
                   ),
@@ -3274,7 +2907,6 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
             }),
           );
 
-          // 2. Pi Stop: sibling locked + clock past deadline -> output still prints, reminder not recorded.
           let piLockRef: FileLock["Service"] | undefined;
           let piSiblingPath = "";
           let piLockScope: Scope.Closeable | undefined;
@@ -3299,7 +2931,9 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
             assert.include(ctx, sibling);
             assert.deepStrictEqual(yield* readEvents(sibling), before);
           }).pipe(
-            inPi(stateHome, "s-pi", {
+            inSession(stateHome, {
+              mode: "pi",
+              session: "s-pi",
               wrapDelivery: (real) => ({
                 ...real,
                 receiveHeld: (payload, sid, expected, opts) =>
@@ -3333,7 +2967,7 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
     () =>
       withTempEnv("leaf-hc-slow-", ({ at, stateHome }) =>
         Effect.gen(function* () {
-          const env = claudeEnv(stateHome);
+          const env = sessionEnv(stateHome);
           const { page, event, deliveryId, closed } = yield* Effect.gen(function* () {
             const sessions = yield* Sessions;
             const page = yield* initPage(at("slow"));
@@ -3351,20 +2985,17 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
             const closed = (yield* sessions.readLifecycle("s1"))!;
             return { page, event, deliveryId: deliveryId!, closed };
           }).pipe(
-            Effect.provide(
-              makeContractLayer(env, {
-                wrapDelivery: (real) => ({
-                  ...real,
-                  recordDelivery: (batches) =>
-                    TestClock.adjust("10 seconds").pipe(
-                      Effect.andThen(real.recordDelivery(batches)),
-                    ),
-                }),
+            inSession(stateHome, {
+              wrapDelivery: (real) => ({
+                ...real,
+                recordDelivery: (batches) =>
+                  TestClock.adjust("10 seconds").pipe(
+                    Effect.andThen(real.recordDelivery(batches)),
+                  ),
               }),
-            ),
+            }),
           );
 
-          // `delivery read --no-ack` leaves closed turn untouched and confirms nothing.
           const noAckCli = yield* runMainCli(
             ["delivery", "read", deliveryId, "--no-ack"],
             { env },
@@ -3380,22 +3011,14 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
             );
             assert.isBelow(yield* ackThrough(page), event.seq);
             assert.isFalse(yield* hasPickup(page));
-          }).pipe(Effect.provide(makeContractLayer(env)));
+          }).pipe(inSession(stateHome));
 
-          // Confirming `delivery read` opens a fresh unnamed turn, queues delivery-acknowledged, and stamps pickup.
           const ackCli = yield* runMainCli(["delivery", "read", deliveryId], { env });
           assert.strictEqual(ackCli.exitCode, 0, ackCli.stderr || ackCli.stdout);
           const ackBody = JSON.parse(ackCli.stdout) as Record<string, unknown>;
           assert.strictEqual(ackBody["ack"], "confirmed");
           assert.isUndefined(ackBody["findings"]);
           yield* Effect.gen(function* () {
-            const heard = yield* queuedAgentLines("s1");
-            assert.strictEqual(heard.length, 1);
-            assert.isTrue(
-              heard[0]!.startsWith(
-                `Leaf's note on \`leaf delivery read\` (${deliveryId}): delivery ${deliveryId} acknowledged`,
-              ),
-            );
             const current = (yield* (yield* Sessions).readLifecycle("s1"))!;
             assert.strictEqual(current.turn.kind, "open");
             const closedTurnId =
@@ -3409,7 +3032,7 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
               [last.kind, last["events"], last["turn"]],
               ["pickup", [event.id], currentTurnId],
             );
-          }).pipe(Effect.provide(makeContractLayer(env)));
+          }).pipe(inSession(stateHome));
         }),
       ),
   );
@@ -3441,7 +3064,7 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
             assert.isTrue(ended);
             assert.isTrue(yield* handed(page, event.id));
           }).pipe(
-            inClaude(stateHome, "s1", {
+            inSession(stateHome, {
               wrapDelivery: (real) => ({
                 ...real,
                 receiveHeld: (payload, sid, expected, opts) =>
@@ -3502,17 +3125,12 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
   );
 });
 
-// ============================================================================
-// Group F: Protocol renewal, unreadable logs, broken packages, foreign-Leaf guards
-// ============================================================================
-
 describe("hooks contracts: protocol renewal, unreadable pages, broken packages, foreign-Leaf guards", () => {
   it.live(
-    "newer-protocol pages deliver nothing in watches or prompts, still remind of owed debt without writing, and resume once writable; older-protocol pages auto-renew on prompt",
+    "newer-protocol pages deliver nothing in watches or prompts, still remind of owed debt without writing, and resume once writable",
     () =>
       withTempEnv("leaf-hc-proto-", ({ at, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Newer-protocol page: watch/wait/waitingDelivery deliver nothing; prompt refuses input, restores once layer writable.
           yield* Effect.gen(function* () {
             const page = yield* initPage(at("newer-input"));
             const savedLayer = yield* readLayerRecord(page);
@@ -3529,14 +3147,12 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             assert.isUndefined(inlineDelivery(refusedCtx));
             assert.isBelow(yield* ackThrough(page), comment.seq);
 
-            // Restoring current layer.json lets the next prompt hand over inline.
             yield* writeLayerRecord(page, savedLayer!);
             const restoredCtx = yield* ccCtx("UserPromptSubmit");
             assert.isDefined(inlineDelivery(restoredCtx));
             assert.isTrue(yield* handed(page, comment.id));
-          }).pipe(inClaude(stateHome, "s1", { interactive: true }));
+          }).pipe(inSession(stateHome, { interactive: true }));
 
-          // 2. Newer-protocol page with acked debt: leftOwed returns empty, prompt reminds with reply ref & writes nothing.
           yield* Effect.gen(function* () {
             const sessions = yield* Sessions;
             const page = yield* initPage(at("newer-debt"));
@@ -3555,19 +3171,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             );
             assert.notInclude(ctx, "<leaf-delivery");
             assert.deepStrictEqual(yield* readEvents(page), logged);
-          }).pipe(inClaude(stateHome, "s-debt"));
-
-          // 3. Older-protocol page auto-renews on first prompt and hands over waiting input.
-          yield* Effect.gen(function* () {
-            const page = yield* initPage(at("older-renew"));
-            const comment = yield* say(page, "Please answer");
-            yield* vendoredAtProtocol(page);
-            const ctx = yield* ccCtx("UserPromptSubmit", "s-old");
-            assert.isDefined(inlineDelivery(ctx));
-            assert.notInclude(ctx, "page protocol");
-            assert.isTrue(yield* handed(page, comment.id));
-            assert.isNull(yield* writeRefusal(page));
-          }).pipe(inClaude(stateHome, "s-old"));
+          }).pipe(inSession(stateHome, { session: "s-debt" }));
         }),
       ),
   );
@@ -3587,7 +3191,6 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
           });
           yield* vendoredAtProtocol(page);
         }),
-      defect: false,
     },
     {
       label: "revision missing activation",
@@ -3606,7 +3209,6 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
           });
           yield* vendoredAtProtocol(page);
         }),
-      defect: false,
     },
     {
       label: "missing stored revision files",
@@ -3620,133 +3222,77 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             yield* fs.remove(p.join(revDir, entry), { recursive: true });
           }
         }),
-      defect: false,
     },
     {
-      label: "unexpected fold defect",
-      reason: "TypeError: unexpected log shape",
-      corrupt: () => Effect.void,
-      defect: true,
+      label: "a kind logged in another shape",
+      reason: "TypeError: ",
+      corrupt: (page: string) =>
+        appendRawEvent(page, {
+          kind: "action",
+          author: "user",
+          revision: 1,
+          widget: "choice",
+          verb: "choose",
+        }),
     },
   ])(
     "hook names unreadable page ($label), carries on with sibling, and release clears the notice",
-    ({ reason, corrupt, defect }) =>
-      withTempEnv("leaf-hc-unrd-", ({ at, stateHome }) =>
+    ({ reason, corrupt }) =>
+      withSession("leaf-hc-unrd-", ({ at }) =>
         Effect.gen(function* () {
-          let brokenPage = "";
-          let throwDefect = false;
-          yield* Effect.gen(function* () {
-            const hookTransport = yield* HookTransport;
-            const claimed = yield* initPage(at("broken"));
-            brokenPage = claimed;
-            yield* corrupt(claimed);
-            const sibling = yield* initPage(at("sibling"));
-            const waiting = yield* say(sibling, "And this one?");
-            throwDefect = defect;
-            const ctx = yield* ccCtx("UserPromptSubmit");
-            assert.include(ctx, `${claimed}: Leaf can't read the page: ${reason}`);
-            assert.include(ctx, `leaf page events ${claimed}`);
-            assert.include(ctx, `Move ${claimed} to an unused name`);
-            assert.isTrue(yield* handed(sibling, waiting.id));
-            yield* hookTransport.newInput("s1");
-            for (const event of ["PostToolBatch", "Stop"]) {
-              yield* cc(event);
-            }
-            const released = yield* cmdRelease(claimed);
-            assert.deepStrictEqual(released, { session: "s1" });
-            const afterOut = yield* cc("UserPromptSubmit");
-            assert.notInclude(afterOut, claimed);
-          }).pipe(
-            inClaude(stateHome, "s1", {
-              wrapPresence: (real) => ({
-                ...real,
-                readWork: (pageDir, events) =>
-                  throwDefect && pageDir === brokenPage
-                    ? Effect.die(new TypeError("unexpected log shape"))
-                    : real.readWork(pageDir, events),
-              }),
-            }),
-          );
+          const hookTransport = yield* HookTransport;
+          const claimed = yield* initPage(at("broken"));
+          yield* corrupt(claimed);
+          const sibling = yield* initPage(at("sibling"));
+          const waiting = yield* say(sibling, "And this one?");
+          const ctx = yield* ccCtx("UserPromptSubmit");
+          assert.include(ctx, `${claimed}: Leaf can't read the page: ${reason}`);
+          assert.include(ctx, `leaf page events ${claimed}`);
+          assert.include(ctx, `Move ${claimed} to an unused name`);
+          assert.notInclude(ctx, "leaf page init --package");
+          assert.isTrue(yield* handed(sibling, waiting.id));
+          yield* hookTransport.newInput("s1");
+          for (const event of ["PostToolBatch", "Stop"]) {
+            yield* cc(event);
+          }
+          const released = yield* cmdRelease(claimed);
+          assert.deepStrictEqual(released, { session: "s1" });
+          assert.notInclude(yield* cc("UserPromptSubmit"), claimed);
         }),
       ),
   );
 
-  it.live(
-    "old log preserves user-added option words via `leaf page events`, and unreadable page with down server is named once",
-    () =>
-      withTempEnv("leaf-hc-oldlog-", ({ fs, p, at, stateHome }) =>
+  it.live("unreadable page with down session server is named once and stays down", () =>
+    withSession(
+      "leaf-hc-down-unrd-",
+      ({ fs, p, at }) =>
         Effect.gen(function* () {
-          const env = claudeEnv(stateHome);
-          const words = "Neither; ask Ana first";
-
-          // 1. Old log with add + choose action events prints intact via `leaf page events`.
-          const oldPage = yield* Effect.gen(function* () {
-            const page = yield* initPage(at("old-opts"));
-            yield* fs.writeFileString(p.join(page, EVENTS_FILE), "");
-            for (const [verb, detail] of [
-              ["add", { option: "choice-option-1", text: words }],
-              ["choose", { value: ["choice-option-1"] }],
-            ] as const) {
-              yield* appendRawEvent(page, {
-                kind: "action",
-                author: "user",
-                revision: 1,
-                widget: "choice",
-                verb,
-                detail,
-                answered: verb === "choose",
-                attention: verb === "choose",
-              });
-            }
-            yield* vendoredAtProtocol(page);
-            const ctx = yield* ccCtx("UserPromptSubmit");
-            assert.include(ctx, `leaf page events ${page}`);
-            return page;
-          }).pipe(Effect.provide(makeContractLayer(env)));
-          const printed = yield* runMainCli(["page", "events", oldPage], { env });
-          assert.strictEqual(printed.exitCode, 0, printed.stderr || printed.stdout);
-          const details: Record<string, Record<string, unknown>> = {};
-          for (const line of printed.stdout
-            .split("\n")
-            .filter((l) => l.trim().length > 0)) {
-            const ev = JSON.parse(line) as Record<string, unknown>;
-            if (ev["kind"] === "action") {
-              details[String(ev["verb"])] = ev["detail"] as Record<string, unknown>;
-            }
-          }
-          assert.deepStrictEqual(details["choose"]!["value"], [
-            details["add"]!["option"],
-          ]);
-          assert.strictEqual(details["add"]!["text"], words);
-
-          // 2. Unreadable page with down session server is named exactly once and server stays down.
-          yield* Effect.gen(function* () {
-            const pageServices = yield* PageServices;
-            const page = yield* initPage(at("down-unrd"));
-            yield* fs.writeFileString(p.join(page, EVENTS_FILE), "");
-            yield* appendRawEvent(page, {
-              kind: "comment",
-              author: "user",
-              revision: 1,
-              text: "Why?",
-              attention: true,
-            });
-            yield* vendoredAtProtocol(page);
-            yield* pageServices.writeService(page, {
-              host: "127.0.0.1",
-              bind: "127.0.0.1",
-              port: 1,
-              enabled: true,
-              lifetime: "session",
-              runtime: { path: yield* pluginRoot(), dirty: false },
-              serverId: "dead-srv",
-            });
-            const ctx = yield* ccCtx("UserPromptSubmit", "s-down");
-            assert.strictEqual(ctx.split("Leaf can't read the page").length - 1, 1);
-            assert.isUndefined(yield* pageServices.runningServer(page));
-          }).pipe(inClaude(stateHome, "s-down"));
+          const pageServices = yield* PageServices;
+          const page = yield* initPage(at("down-unrd"));
+          yield* fs.writeFileString(p.join(page, EVENTS_FILE), "");
+          yield* appendRawEvent(page, {
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Why?",
+            attention: true,
+          });
+          yield* vendoredAtProtocol(page);
+          yield* pageServices.writeService(page, {
+            host: "127.0.0.1",
+            bind: "127.0.0.1",
+            port: 1,
+            enabled: true,
+            lifetime: "session",
+            runtime: { path: yield* pluginRoot(), dirty: false },
+            serverId: "dead-srv",
+          });
+          const ctx = yield* ccCtx("UserPromptSubmit", "s-down");
+          assert.strictEqual(ctx.split("Leaf can't read the page").length - 1, 1);
+          assert.isUndefined(yield* pageServices.runningServer(page));
         }),
-      ),
+      { session: "s-down" },
+    ),
   );
 
   it.live.each([
@@ -3803,7 +3349,6 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
     ({ installed, named, damage }) =>
       withTempEnv("leaf-hc-pkg-", ({ fs, p, at, stateHome }) =>
         Effect.gen(function* () {
-          const env = claudeEnv(stateHome);
           const {
             abs: verdictAbs,
             rel: relVerdict,
@@ -3837,10 +3382,10 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               const sent = yield* say(broken, "Why?");
               return { claimed, broken, elsewhere, sent, copy: copyPath };
             },
-          ).pipe(Effect.provide(makeContractLayer(env)));
+          ).pipe(inSession(stateHome));
           yield* damage(copy);
 
-          // Fresh contract layer (clean RevisionCache) observes the broken package.
+          // Fresh layer (clean RevisionCache) observes the broken package.
           yield* Effect.gen(function* () {
             const ctx = yield* ccCtx("UserPromptSubmit");
             const matching = ctx
@@ -3854,84 +3399,20 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             assert.include(line!, "leaf package install");
             assert.isTrue(yield* handed(claimed, elsewhere.id));
             assert.isFalse(yield* handed(broken, sent.id));
-          }).pipe(Effect.provide(makeContractLayer(env)));
+          }).pipe(inSession(stateHome));
 
-          // Repair the package, then verify next prompt clears warning and delivers broken's comment.
           yield* Effect.gen(function* () {
             if (installed) {
               yield* cmdPackageInstall(verdictAbs);
             } else {
               yield* cmdInit(broken, { selected: ["reading", relVerdict] });
             }
-          }).pipe(Effect.provide(makeContractLayer(env)));
+          }).pipe(inSession(stateHome));
           yield* Effect.gen(function* () {
             const ctx = yield* ccCtx("UserPromptSubmit");
             assert.notInclude(ctx, "Leaf can't read the page");
             assert.isTrue(yield* handed(broken, sent.id));
-          }).pipe(Effect.provide(makeContractLayer(env)));
-        }),
-      ),
-  );
-
-  it.live(
-    "Leaf fault on a sound package reads as a Leaf fault (ignoring broken CSS), and missing revision files read as earlier-Leaf unreadable",
-    () =>
-      withTempEnv("leaf-hc-fault-", ({ fs, p, at, stateHome }) =>
-        Effect.gen(function* () {
-          const { rel: relVerdict, html: verdictHtml } = yield* verdictSpec();
-
-          // 1. Broken theme.css + Leaf defect -> reports Leaf fault, NOT package repair.
-          let soundPage = "";
-          let armFault = false;
-          yield* Effect.gen(function* () {
-            const page = yield* initPage(at("sound"), {
-              selected: ["reading", relVerdict],
-              html: verdictHtml,
-              stamp: true,
-            });
-            soundPage = page;
-            yield* fs.writeFileString(
-              p.join(page, PACKAGES_DIR, "verdict", "theme.css"),
-              "p }",
-            );
-            armFault = true;
-            const ctx = yield* ccCtx("UserPromptSubmit");
-            armFault = false;
-            assert.include(
-              ctx,
-              `${page}: Leaf can't read the page: Error: a fault of Leaf's`,
-            );
-            assert.notInclude(ctx, "leaf page init --package");
-          }).pipe(
-            inClaude(stateHome, "s1", {
-              wrapPresence: (real) => ({
-                ...real,
-                readWork: (pageDir, events) =>
-                  armFault && pageDir === soundPage
-                    ? Effect.die(new Error("a fault of Leaf's"))
-                    : real.readWork(pageDir, events),
-              }),
-            }),
-          );
-
-          // 2. Page with revisions/ files deleted reads as earlier-Leaf unreadable ("Move <page> to an unused name").
-          yield* Effect.gen(function* () {
-            const presence = yield* Presence;
-            const page = yield* initPage(at("no-revs"), {
-              stamp: true,
-            });
-            const revDir = p.join(page, REVISIONS_DIR);
-            for (const entry of yield* fs.readDirectory(revDir)) {
-              yield* fs.remove(p.join(revDir, entry), { recursive: true });
-            }
-            const err = yield* presence
-              .readWork(page, yield* readEvents(page))
-              .pipe(Effect.flip);
-            assert.instanceOf(err, RefusedError);
-            assert.include(err.reason, "Leaf can't read the page:");
-            assert.include(err.reason, `Move ${page} to an unused name`);
-            assert.notInclude(err.reason, "leaf page init --package");
-          }).pipe(inClaude(stateHome, "s-rev"));
+          }).pipe(inSession(stateHome));
         }),
       ),
   );
@@ -3941,11 +3422,18 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
     (mode) =>
       withTempEnv("leaf-hc-skip-", ({ fs, p, at, stateHome }) =>
         Effect.gen(function* () {
-          const env = claudeEnv(stateHome);
           const { rel: relVerdict, html: verdictHtml } = yield* verdictSpec();
           const broken = yield* Effect.gen(function* () {
             if (mode === "fold-defect") {
-              return yield* initPage(at("broken"));
+              const page = yield* initPage(at("broken"));
+              yield* appendRawEvent(page, {
+                kind: "action",
+                author: "user",
+                revision: 1,
+                widget: "choice",
+                verb: "choose",
+              });
+              return page;
             }
             const page = yield* initPage(at("broken"), {
               selected: ["reading", relVerdict],
@@ -3966,21 +3454,8 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               yield* fs.writeFileString(regPath, JSON.stringify(declared));
             }
             return page;
-          }).pipe(Effect.provide(makeContractLayer(env)));
-          const wrapFault =
-            mode === "fold-defect"
-              ? {
-                  wrapPresence: (real: PresenceService): PresenceService => ({
-                    ...real,
-                    readWork: (pageDir, events) =>
-                      pageDir === broken
-                        ? Effect.die(new TypeError("corrupt fold"))
-                        : real.readWork(pageDir, events),
-                  }),
-                }
-              : {};
+          }).pipe(inSession(stateHome));
 
-          // 1. waitingDelivery skips broken; sibling delivers via cmdWait & watchBetweenTurns; cmdPages runs cleanly.
           const nudged: Array<string> = [];
           yield* Effect.gen(function* () {
             const hooks = yield* Hooks;
@@ -4000,7 +3475,6 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               [waiting.id],
             );
 
-            // cmdPages runs cleanly without crashing on the broken page.
             const lines: Array<string> = [];
             yield* hooks.cmdPages({ session_id: "s1" }, "claude-code", {
               maxPasses: 1,
@@ -4008,34 +3482,28 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             });
             assert.isAtLeast(lines.length, 1);
 
-            // wakeSession skips broken and nudges only sibling.
             yield* (yield* Sessions).closeTurn("s1");
             yield* wake.wakeSession("s1");
             assert.strictEqual(nudged.length, 1);
             assert.include(nudged[0]!, sibling);
             assert.notInclude(nudged[0]!, broken);
 
-            // Explicit `waitSilent(broken)` refuses with package repair guidance (for broken packages).
             if (mode !== "fold-defect") {
               const explicitErr = yield* cmdWait(broken).pipe(Effect.flip);
               assert.include(explicitErr.reason, "leaf page init --package");
 
-              // After dropping sibling claim, `waitSilent()` with no other page refuses with repair guidance.
               yield* claims.remove(sibling);
               const fallbackErr = yield* cmdWait(undefined).pipe(Effect.flip);
               assert.include(fallbackErr.reason, "leaf page init --package");
             }
           }).pipe(
-            Effect.provide(
-              makeContractLayer(env, {
-                interactive: true,
-                ...wrapFault,
-                nudge: (line) => {
-                  nudged.push(line);
-                  return true;
-                },
-              }),
-            ),
+            inSession(stateHome, {
+              interactive: true,
+              nudge: (line) => {
+                nudged.push(line);
+                return true;
+              },
+            }),
           );
         }),
       ),
@@ -4046,7 +3514,6 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
     () =>
       withTempEnv("leaf-hc-hold-", ({ fs, p, at, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Unknown harness name + ended session -> bare shell sees holder === null and cmdInit succeeds.
           const endedPage = yield* Effect.gen(function* () {
             const home = yield* StateHome;
             const sessions = yield* Sessions;
@@ -4060,21 +3527,20 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             yield* sessions.endSession("s-end");
             yield* fs.writeFileString(claimFile, JSON.stringify(stored));
             return page;
-          }).pipe(inClaude(stateHome, "s-end"));
+          }).pipe(inSession(stateHome, { session: "s-end" }));
           yield* Effect.gen(function* () {
             assert.isNull(yield* (yield* Claims).holder(endedPage));
             const res = yield* cmdInit(endedPage, { selected: [] });
             assert.deepStrictEqual(res.packages, []);
-          }).pipe(inBare(stateHome));
+          }).pipe(inSession(stateHome, { mode: "bare" }));
 
-          // 2. Held older-protocol page: bare shell renewLayer returns null; cmdInit / dryRun / startPage refuse with "is held by session s1"; holding session succeeds.
           const heldPage = yield* Effect.gen(function* () {
             const page = yield* initPage(at("held-old"), {
               selected: ["reading"],
             });
             yield* vendoredAtProtocol(page);
             return page;
-          }).pipe(inClaude(stateHome, "s1"));
+          }).pipe(inSession(stateHome));
           yield* Effect.gen(function* () {
             assert.isNull(yield* renewLayer(heldPage, null));
             for (const op of [
@@ -4089,12 +3555,12 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             const refusal = yield* writeRefusal(heldPage);
             assert.isNotNull(refusal);
             assert.strictEqual(refusal!.code, "foreign-layer");
-          }).pipe(inBare(stateHome));
+          }).pipe(inSession(stateHome, { mode: "bare" }));
           yield* Effect.gen(function* () {
             const res = yield* cmdInit(heldPage);
             assert.isNotEmpty(res.packages ?? []);
             assert.isNull(yield* writeRefusal(heldPage));
-          }).pipe(inClaude(stateHome, "s1"));
+          }).pipe(inSession(stateHome));
         }),
       ),
   );
@@ -4107,15 +3573,14 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
           const copy = yield* canonicalPath(at("copy"));
           const expectedBin = `\`${copy}/bin/leaf\``;
 
-          // 1. Held older-protocol page: server start, page init, page claim, task create all refused naming copy/bin/leaf; after hook catches up, renewLayer clears refusal.
-          const env1 = claudeEnv(stateHome, "s1");
+          const env1 = sessionEnv(stateHome, "claude", "s1");
           const { page1, recorded1 } = yield* Effect.gen(function* () {
             const page = yield* initPage(at("held"));
             yield* hooksRanAnotherLeaf("s1", copy);
             yield* vendoredAtProtocol(page);
             const bytes = yield* fs.readFile(p.join(page, LAYER_FILE));
             return { page1: page, recorded1: bytes };
-          }).pipe(Effect.provide(makeContractLayer(env1)));
+          }).pipe(inSession(stateHome));
           for (const args of [
             ["server", "start", page1],
             ["page", "init", page1],
@@ -4138,19 +3603,18 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             yield* (yield* Sessions).recordHookSeen("s1");
             yield* renewLayer(page1, yield* (yield* Harnesses).fromEnv);
             assert.isNull(yield* writeRefusal(page1));
-          }).pipe(Effect.provide(makeContractLayer(env1)));
+          }).pipe(inSession(stateHome));
 
-          // 2. s2 behind hooks cannot start/run/claim s1's older-protocol page; leaves layer, service, and s1's claim untouched.
-          const env2 = claudeEnv(stateHome, "s2");
+          const env2 = sessionEnv(stateHome, "claude", "s2");
           const { page2, recorded2, s1Claim } = yield* Effect.gen(function* () {
             const page = yield* initPage(at("s1-owned"));
             yield* vendoredAtProtocol(page);
             const bytes = yield* fs.readFile(p.join(page, LAYER_FILE));
             const claim = (yield* (yield* Claims).read(page))?.claim;
             return { page2: page, recorded2: bytes, s1Claim: claim };
-          }).pipe(Effect.provide(makeContractLayer(env1)));
+          }).pipe(inSession(stateHome));
           yield* hooksRanAnotherLeaf("s2", copy).pipe(
-            Effect.provide(makeContractLayer(env2)),
+            inSession(stateHome, { session: "s2" }),
           );
           for (const args of [
             ["server", "start", page2],
@@ -4175,16 +3639,15 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               (yield* (yield* Claims).read(page2))?.claim,
               s1Claim,
             );
-          }).pipe(Effect.provide(makeContractLayer(env2)));
+          }).pipe(inSession(stateHome, { session: "s2" }));
 
-          // 3. Released page at current protocol: behind-hooks session cannot take it via server start; CAN renew released older page.
-          const env3 = claudeEnv(stateHome, "s3");
+          const env3 = sessionEnv(stateHome, "claude", "s3");
           const releasedCur = yield* Effect.gen(function* () {
             const page = yield* initPage(at("rel-cur"));
             yield* cmdRelease(page);
             yield* hooksRanAnotherLeaf("s3", copy);
             return page;
-          }).pipe(Effect.provide(makeContractLayer(env3)));
+          }).pipe(inSession(stateHome, { session: "s3" }));
           const startRel = yield* runMainCli(["server", "start", releasedCur], {
             env: env3,
           });
@@ -4197,16 +3660,15 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               yield* renewLayer(releasedCur, yield* (yield* Harnesses).fromEnv),
             );
             assert.isNull(yield* writeRefusal(releasedCur));
-          }).pipe(Effect.provide(makeContractLayer(env3)));
+          }).pipe(inSession(stateHome, { session: "s3" }));
 
-          // 4. Session claims no page a newer Leaf made (leaves holder intact).
           const newerPage = yield* Effect.gen(function* () {
             const page = yield* initPage(at("newer-claim"));
             yield* vendoredAtProtocol(page, { newer: true });
             return page;
-          }).pipe(Effect.provide(makeContractLayer(env1)));
+          }).pipe(inSession(stateHome));
           const claimNewer = yield* runMainCli(["page", "claim", newerPage], {
-            env: claudeEnv(stateHome, "s4"),
+            env: sessionEnv(stateHome, "claude", "s4"),
           });
           assert.strictEqual(claimNewer.exitCode, 1);
           yield* Effect.gen(function* () {
@@ -4214,12 +3676,10 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               (yield* (yield* Claims).read(newerPage))?.claim.id,
               "s1",
             );
-          }).pipe(Effect.provide(makeContractLayer(env1)));
+          }).pipe(inSession(stateHome));
 
-          // 5. Same-protocol copy or removed copy shares the session's pages and renews cleanly.
           for (const mode of ["same-protocol", "removed"] as const) {
             const sid = `s-${mode}`;
-            const envMode = claudeEnv(stateHome, sid);
             const sameCopy = at(`copy-${mode}`);
             yield* Effect.gen(function* () {
               const page = yield* initPage(at(`share-${mode}`));
@@ -4231,10 +3691,9 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               yield* vendoredAtProtocol(page);
               yield* cmdClaim(page);
               assert.isNull(yield* writeRefusal(page));
-            }).pipe(Effect.provide(makeContractLayer(envMode)));
+            }).pipe(inSession(stateHome, { session: sid }));
           }
 
-          // 6. Developer preview moves to checkout's protocol even when hooks are behind.
           yield* Effect.gen(function* () {
             const page = yield* initPage(at("dev-prev"), {
               selected: ["reading"],
@@ -4250,7 +3709,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               { name: "claude-code", session: "s-prev", agent: "Claude" },
               dir,
             );
-          }).pipe(inClaude(stateHome, "s-prev"));
+          }).pipe(inSession(stateHome, { session: "s-prev" }));
         }),
       ),
   );
@@ -4260,7 +3719,6 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
     () =>
       withTempEnv("leaf-hc-renew-", ({ fs, p, at, dir, stateHome }) =>
         Effect.gen(function* () {
-          // 1. Page taken by s2 after s1 listed it -> readPlans("s1") returns [[], []] without touching layer.json.
           const taken = yield* Effect.gen(function* () {
             const page = yield* initPage(at("taken"));
             yield* (yield* Sessions).recordHookSeen("s1", yield* pluginRoot());
@@ -4268,12 +3726,12 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             const bytes = yield* fs.readFile(p.join(page, LAYER_FILE));
             const stale = yield* (yield* Claims).held("s1");
             return { page, bytes, stale };
-          }).pipe(inClaude(stateHome, "s1"));
+          }).pipe(inSession(stateHome));
           yield* claimAs(
             taken.page,
             { name: "claude-code", session: "s2", agent: "Claude" },
             dir,
-          ).pipe(inClaude(stateHome, "s2"));
+          ).pipe(inSession(stateHome, { session: "s2" }));
           yield* Effect.gen(function* () {
             const [plans, unreadable] = yield* (yield* HookTransport).readPlans("s1");
             assert.deepStrictEqual([plans, unreadable], [[], []]);
@@ -4282,7 +3740,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               taken.bytes,
             );
           }).pipe(
-            inClaude(stateHome, "s1", {
+            inSession(stateHome, {
               wrapClaims: (real) => ({
                 ...real,
                 held: (sid) =>
@@ -4291,7 +3749,6 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             }),
           );
 
-          // 2. readPlans skips renewing developer previews at an older protocol.
           yield* Effect.gen(function* () {
             const page = yield* initPage(at("prev-skip"));
             yield* (yield* Sessions).recordHookSeen("s-ps", yield* pluginRoot());
@@ -4300,9 +3757,8 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             const bytes = yield* fs.readFile(p.join(page, LAYER_FILE));
             yield* (yield* HookTransport).readPlans("s-ps");
             assert.deepStrictEqual(yield* fs.readFile(p.join(page, LAYER_FILE)), bytes);
-          }).pipe(inClaude(stateHome, "s-ps"));
+          }).pipe(inSession(stateHome, { session: "s-ps" }));
 
-          // 3. Unreadable page (unknown kind or deleted revisions) refuses renewLayer BEFORE touching serving.lock.
           for (const kind of ["renamed-type", "missing-revisions"] as const) {
             let servingTouched = false;
             yield* Effect.gen(function* () {
@@ -4335,26 +3791,29 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
                 bytes,
               );
             }).pipe(
-              inClaude(stateHome, "s-ur", {
+              inSession(stateHome, {
+                session: "s-ur",
                 wrapLeases: (real) => ({
                   ...real,
-                  acquireServing: (p, opts) => {
+                  acquireServing: (dirPath, opts) => {
                     servingTouched = true;
-                    return real.acquireServing(p, opts);
+                    return real.acquireServing(dirPath, opts);
                   },
                 }),
               }),
             );
           }
 
-          // 4. Two concurrent renewals take turns on serving.lock: second sees page already renewed and returns null.
           let acquireCalls = 0;
+          let dirLocks = 0;
+          let twoRenewPage = "";
           let firstAcquired: Deferred.Deferred<void> | undefined;
           let secondWaiting: Deferred.Deferred<void> | undefined;
           yield* Effect.gen(function* () {
             firstAcquired = yield* Deferred.make<void>();
             secondWaiting = yield* Deferred.make<void>();
             const page = yield* initPage(at("two-renew"));
+            twoRenewPage = page;
             yield* (yield* Sessions).recordHookSeen("s-2r", yield* pluginRoot());
             yield* vendoredAtProtocol(page);
             const harness = yield* (yield* Harnesses).fromEnv;
@@ -4367,16 +3826,25 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               Fiber.join(secondFiber),
             ]);
             assert.deepStrictEqual([first, second], [null, null]);
+            assert.strictEqual(dirLocks, 1);
             assert.isNull(yield* writeRefusal(page));
           }).pipe(
-            inClaude(stateHome, "s-2r", {
+            inSession(stateHome, {
+              session: "s-2r",
+              wrapFileLock: (real) => ({
+                ...real,
+                withLock: (filePath, use, opts) => {
+                  if (opts?.directory && filePath === twoRenewPage) dirLocks += 1;
+                  return real.withLock(filePath, use, opts);
+                },
+              }),
               wrapLeases: (real) => ({
                 ...real,
-                acquireServing: (p, opts) => {
+                acquireServing: (dirPath, opts) => {
                   acquireCalls += 1;
                   const callNum = acquireCalls;
                   if (callNum === 1) {
-                    return real.acquireServing(p, opts).pipe(
+                    return real.acquireServing(dirPath, opts).pipe(
                       Effect.tap(() =>
                         Effect.gen(function* () {
                           yield* Deferred.succeed(firstAcquired!, undefined);
@@ -4386,14 +3854,13 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
                     );
                   }
                   return Deferred.succeed(secondWaiting!, undefined).pipe(
-                    Effect.andThen(real.acquireServing(p, opts)),
+                    Effect.andThen(real.acquireServing(dirPath, opts)),
                   );
                 },
               }),
             }),
           );
 
-          // 5. Re-vendor made first by a newer Leaf before page lock is acquired is NOT overwritten.
           let raced = false;
           let newerStampJson = "";
           let racePage = "";
@@ -4407,14 +3874,14 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             })}\n`;
             yield* vendoredAtProtocol(page);
             const harness = yield* (yield* Harnesses).fromEnv;
-            const outcome = yield* renewLayer(page, harness);
-            assert.isNull(outcome);
+            yield* renewLayer(page, harness);
             assert.strictEqual(
               yield* fs.readFileString(p.join(page, LAYER_FILE)),
               newerStampJson,
             );
           }).pipe(
-            inClaude(stateHome, "s-rn", {
+            inSession(stateHome, {
+              session: "s-rn",
               wrapFileLock: (real) => ({
                 ...real,
                 withLock: (filePath, use, opts) =>

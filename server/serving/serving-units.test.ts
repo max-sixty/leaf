@@ -46,6 +46,7 @@ import {
   pageListingPath,
   pagesReading,
   startListingPublisher,
+  unreadThreadHeaders,
 } from "./listing-publisher";
 import { type NewsFrame, makeLivePageSource } from "./page-source";
 import { ServingRuntime } from "./runtime";
@@ -435,6 +436,36 @@ describe("server/serving/handover", () => {
 });
 
 describe("server/serving/listing-publisher & lifetime", () => {
+  it("names a thread's newest unread message when its id is all digits", () => {
+    const message = (id: string, seq: number) => ({
+      kind: "comment" as const,
+      id,
+      seq,
+      ts: "2026-12-25T17:00:00+00:00",
+      author: "agent" as const,
+      attention: false,
+      revision: 1,
+      text: "Update",
+      content_version: id,
+    });
+    const headers = unreadThreadHeaders([
+      {
+        id: "05311e6e",
+        title: "Build status",
+        anchor: null,
+        msgs: [message("05311e6e", 2), message("26420026", 3)],
+        resolved: null,
+        gone_element: null,
+        outlet: null,
+        summaries: [],
+        unread: { "05311e6e": "05311e6e", "26420026": "26420026" },
+        leading: null,
+        drawn_on: null,
+      },
+    ]);
+    expect(headers.map((thread) => thread.last_unread)).toEqual(["26420026"]);
+  });
+
   it("publishes page listings, verifies server.lock for neighbors, cleans dead listings, and detects service stop/replace", async () => {
     const layer = NoopWakeLayer.pipe(Layer.provideMerge(BaseDeps));
 
@@ -645,6 +676,107 @@ describe("server/serving/listing-publisher & lifetime", () => {
             onFileChange: Effect.succeed(Stream.never),
           });
           yield* Deferred.await(sentAgain);
+        }),
+      ).pipe(Effect.provide(pages)),
+    );
+  });
+
+  const quietWake = Layer.succeed(WakeNotifier, {
+    wakePage: () => Effect.void,
+    wakeInterrupted: () => Effect.void,
+    wakeRetryAt: () => Effect.succeed(null),
+    nameAdmittedThread: () => Effect.void,
+    titleUntitledThreads: () => Effect.succeed(true),
+  });
+  const commentedPage = Effect.fnUntraced(function* (agoMs: number) {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-listed-" });
+    yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
+    const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
+    yield* fs.writeFileString(
+      pathService.join(pageDir, "index.html"),
+      "<!doctype html><html><head><title>Listed</title></head><body><main><p>Hello</p></main></body></html>",
+    );
+    yield* activateSource(pageDir);
+    const sent = DateTime.subtract(yield* DateTime.now, { milliseconds: agoMs });
+    yield* fs.writeFileString(
+      pathService.join(pageDir, "events.jsonl"),
+      `${JSON.stringify({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Still there?",
+        attention: true,
+        id: "c0000001",
+        ts: DateTime.formatIso(sent),
+      })}\n`,
+      { flag: "a" },
+    );
+    return pageDir;
+  });
+  const listedActivity = Effect.fnUntraced(function* (pageDir: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const file = yield* pageListingPath(pageDir);
+    if (!(yield* fs.exists(file))) return null;
+    const { activity } = JSON.parse(yield* fs.readFileString(file)) as {
+      readonly activity: { readonly state: string; readonly reason: string | null };
+    };
+    return `${activity.state} ${activity.reason}`;
+  });
+
+  it("lists a comment as undelivered once two minutes pass, though only the clock moved", async () => {
+    const pages = Layer.mergeAll(ServingRuntime.layer, quietWake).pipe(
+      Layer.provideMerge(BaseDeps),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const pageDir = yield* commentedPage(115_000);
+          const source = yield* makeLivePageSource(pageDir);
+          yield* source.stateFor(undefined);
+          yield* startListingPublisher({
+            pageDir,
+            serverId: "srv",
+            url: "http://127.0.0.1:12345/abcd/",
+            readListing: source.pageListing,
+            onFileChange: Effect.succeed(Stream.never),
+          });
+          const seen: Array<string | null> = [];
+          while (seen.at(-1) !== "stalled undelivered") {
+            const listed = yield* listedActivity(pageDir);
+            if (listed !== (seen.at(-1) ?? null)) seen.push(listed);
+            yield* Effect.sleep("20 millis");
+          }
+          expect(seen).toEqual(["waiting null", "stalled undelivered"]);
+        }),
+      ).pipe(Effect.provide(pages)),
+    );
+  });
+
+  it("goes on listing a page after a defect in reading it", async () => {
+    const pages = Layer.mergeAll(ServingRuntime.layer, quietWake).pipe(
+      Layer.provideMerge(BaseDeps),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const pageDir = yield* commentedPage(0);
+          const source = yield* makeLivePageSource(pageDir);
+          let reads = 0;
+          yield* startListingPublisher({
+            pageDir,
+            serverId: "srv",
+            url: "http://127.0.0.1:12345/abcd/",
+            readListing: Effect.suspend(() =>
+              (reads += 1) === 1
+                ? Effect.die(new Error("the fold broke"))
+                : source.pageListing,
+            ),
+          });
+          while ((yield* listedActivity(pageDir)) === null) {
+            yield* Effect.sleep("20 millis");
+          }
         }),
       ).pipe(Effect.provide(pages)),
     );

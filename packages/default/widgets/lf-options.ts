@@ -959,6 +959,11 @@ export const Options = Html.component({
   },
 });
 
+// A phone stops counting taps as a double one before a slow double tap ends, so a
+// finger's is timed here. It is long because an answer cleared by mistake goes unseen,
+// while one that didn't clear is only pressed again.
+const DOUBLE_TAP_MS = 1000;
+
 /** What the group hears on its own `<lf-options>` that its view's handlers can't take. */
 const ShowChoice = Mount.makeStream(
   "ShowChoice",
@@ -970,7 +975,17 @@ const ShowChoice = Mount.makeStream(
       // thread (annotations/composing/box.ts). Where the group takes no pick now, the
       // click stays the page's, so those words still open theirs.
       let picked: Element | null = null;
+      let pickedAt = 0;
       let words = false;
+      // Safari says a finger's click is a mouse's, so its press says what pressed.
+      let finger = false;
+      host.addEventListener(
+        "pointerdown",
+        (event) => {
+          finger = event.pointerType === "touch";
+        },
+        { signal },
+      );
       host.addEventListener(
         "click",
         (event) => {
@@ -999,8 +1014,12 @@ const ShowChoice = Mount.makeStream(
           if (aimed === option && onPage && !option.matches(":focus-within"))
             focusDestination(option, "press");
           picked = option;
+          const doubled = finger
+            ? event.timeStamp - pickedAt < DOUBLE_TAP_MS
+            : event.detail > 1;
+          pickedAt = event.timeStamp;
           // A double press on one option is one press; a later one can take the pick back.
-          if (event.detail > 1 && first === option) return;
+          if (doubled && first === option) return;
           say(OptionsMessage.Picked({ id: option.id }));
         },
         { signal },

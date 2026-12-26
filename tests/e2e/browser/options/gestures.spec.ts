@@ -579,6 +579,28 @@ test("a double press on an option is one press", BOTH, async ({ page, serve }) =
   await roundTrip(page);
 });
 
+test(
+  "a slow double tap on an option is one press, and a later tap takes it back",
+  { tag: "@webkit" },
+  async ({ browser, browserName, serve }) => {
+    test.skip(browserName === "firefox", "Playwright's Firefox has no finger");
+    const page = await browser.newPage({ hasTouch: true });
+    await page.clock.install();
+    await openPage(page, (await serve(yesNoPage({ one: "", some: "multiple" }))).url);
+    for (const group of ["one", "some"]) {
+      const mark = page.locator(`#${group}-a > [part~=mark]`);
+      await mark.tap();
+      await page.clock.runFor(700);
+      await mark.tap();
+      expect(await pickedOptions(page, group)).toBe("a");
+      await page.clock.runFor(1200);
+      await mark.tap();
+      expect(await pickedOptions(page, group)).toBe("");
+    }
+    await page.close();
+  },
+);
+
 for (const [earlier, first, later] of [
   ["first-b", "b", ""],
   ["later-b", "", "b"],

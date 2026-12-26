@@ -437,29 +437,18 @@ export interface Change {
   readonly after: EventMap["action"] | null;
 }
 
-/** `Map` with amortized O(1) `last()` via a lazily-pruned insertion-order tail. */
+/** A `Map` whose newest entry is read without walking the others. */
 class LastMap<V> extends Map<string, V> {
   private readonly order: Array<string> = [];
 
-  constructor() {
-    super();
-  }
-
   override set(key: string, value: V): this {
-    if (!this.has(key)) {
-      if (this.size === 0) this.order.length = 0;
-      this.order.push(key);
-    }
+    if (!this.has(key)) this.order.push(key);
     return super.set(key, value);
   }
 
   last(): V | null {
-    if (this.size === 0) {
-      this.order.length = 0;
-      return null;
-    }
-    while (this.order.length > 0) {
-      const key = this.order[this.order.length - 1]!;
+    while (this.size > 0) {
+      const key = this.order.at(-1)!;
       if (this.has(key)) return this.get(key)!;
       this.order.pop();
     }
@@ -467,14 +456,7 @@ class LastMap<V> extends Map<string, V> {
   }
 }
 
-const mapLast = <V>(map: Map<string, V> | undefined): V | null => {
-  if (map === undefined) return null;
-  if (map instanceof LastMap) return map.last();
-  if (map.size === 0) return null;
-  let last: V | null = null;
-  for (const value of map.values()) last = value;
-  return last;
-};
+const mapLast = <V>(map: LastMap<V> | undefined): V | null => map?.last() ?? null;
 
 /**
  * Single authoritative walk of which actions stand in force at each
@@ -483,11 +465,11 @@ const mapLast = <V>(map: Map<string, V> | undefined): V | null => {
 export class InForce {
   readonly inside: ReadonlyMap<string, ReadonlySet<string>>;
   readonly floors = new Map<string, number>();
-  private readonly at = new Map<string, Map<string, EventMap["action"]>>();
+  private readonly at = new Map<string, LastMap<EventMap["action"]>>();
   private readonly coordByKey = new Map<string, Coordinate>();
   private readonly coordOfId = new Map<string, string>();
   private readonly resting = new Map<string, Set<string>>();
-  private readonly sent = new Map<string, Map<string, EventMap["action"]>>();
+  private readonly sent = new Map<string, LastMap<EventMap["action"]>>();
 
   constructor(within: ReadonlyMap<string, ReadonlyArray<string>>) {
     this.inside = contents(within);
@@ -674,22 +656,18 @@ const usersResolve = (closing: EventRecord): boolean =>
 
 interface ClosureEntry {
   readonly place: number;
+  readonly id: string;
   readonly closes: boolean;
   readonly event: EventRecord;
-  removed: boolean;
 }
 
 class ClosureHistory {
   private readonly held = new Map<string, Array<ClosureEntry>>();
-  private readonly activeByEvent = new Map<string, Array<ClosureEntry>>();
+  private readonly threadByEvent = new Map<string, FoldedThread>();
 
   standing(thread: FoldedThread): EventRecord | null {
     const entries = this.held.get(thread.id);
-    if (entries === undefined) return null;
-    while (entries.length > 0 && entries[entries.length - 1]!.removed) {
-      entries.pop();
-    }
-    if (entries.length === 0) return null;
+    if (entries === undefined || entries.length === 0) return null;
     const last = entries[entries.length - 1]!;
     return last.closes ? last.event : null;
   }
@@ -699,7 +677,6 @@ class ClosureHistory {
     const out: Array<EventRecord> = [];
     for (let i = entries.length - 1; i >= 0; i--) {
       const entry = entries[i]!;
-      if (entry.removed) continue;
       if (!entry.closes) break;
       out.push(entry.event);
     }
@@ -716,7 +693,6 @@ class ClosureHistory {
     let reopening: EventRecord | null = null;
     for (let i = entries.length - 1; i >= 0; i--) {
       const entry = entries[i]!;
-      if (entry.removed) continue;
       if (!entry.closes) {
         reopening = entry.event.kind === "reopen" ? entry.event : null;
       } else if (
@@ -734,32 +710,23 @@ class ClosureHistory {
     out: ReadonlyArray<string>,
   ): void {
     for (const identity of out) {
-      const active = this.activeByEvent.get(identity);
-      if (active !== undefined) {
-        this.activeByEvent.delete(identity);
-        for (const entry of active) entry.removed = true;
+      const thread = this.threadByEvent.get(identity);
+      if (thread !== undefined) {
+        this.threadByEvent.delete(identity);
+        const entries = this.held.get(thread.id)!;
+        entries.splice(
+          entries.findLastIndex((each) => each.id === identity),
+          1,
+        );
       }
     }
     for (const [thread, event, closes] of put) {
       const entries = getOrInsert(this.held, thread.id, () => []);
       const place = Predicate.isNumber(event.seq) ? event.seq : Infinity;
-      const entry: ClosureEntry = {
-        place,
-        closes,
-        event,
-        removed: false,
-      };
-      while (entries.length > 0 && entries[entries.length - 1]!.removed) {
-        entries.pop();
-      }
-      if (entries.length === 0 || entries[entries.length - 1]!.place <= place) {
-        entries.push(entry);
-      } else {
-        let after = entries.length - 1;
-        while (after >= 0 && entries[after]!.place > place) after--;
-        entries.splice(after + 1, 0, entry);
-      }
-      getOrInsert(this.activeByEvent, event.id, () => []).push(entry);
+      const entry: ClosureEntry = { place, id: event.id, closes, event };
+      const after = entries.findLastIndex((each) => each.place <= place);
+      entries.splice(after + 1, 0, entry);
+      this.threadByEvent.set(entry.id, thread);
     }
   }
 }

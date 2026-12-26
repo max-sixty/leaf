@@ -35,6 +35,7 @@ import {
   type EventRecord,
   type FoldedMessage,
   type PageLog,
+  getOrInsert,
   requiresAgentAttention,
   unacknowledged,
 } from "../records/events";
@@ -743,16 +744,8 @@ const waitingInThread = (
     ]);
     asked.set(record.thread, list);
   }
-  if (asked.size === 0) return () => [];
-  return (thread, beforeSeq) => {
-    const list = asked.get(thread);
-    if (list === undefined) return [];
-    const out: Array<{ readonly id: string; readonly text: string | null }> = [];
-    for (const [seq, question] of list) {
-      if (seq < beforeSeq) out.push(question);
-    }
-    return out;
-  };
+  return (thread, beforeSeq) =>
+    (asked.get(thread) ?? []).filter(([seq]) => seq < beforeSeq).map(([, q]) => q);
 };
 
 const buildBatchThreads = (
@@ -776,14 +769,7 @@ const buildBatchThreads = (
     const tids = Array.isArray(event["threads"])
       ? (event["threads"] as ReadonlyArray<string>)
       : [];
-    for (const tid of tids) {
-      let list = capturedByThread.get(tid);
-      if (list === undefined) {
-        list = [];
-        capturedByThread.set(tid, list);
-      }
-      if (list[list.length - 1] !== event) list.push(event);
-    }
+    for (const tid of tids) getOrInsert(capturedByThread, tid, () => []).push(event);
     if (event["kind"] === "action" && typeof event["widget"] === "string") {
       const tid = widgets.get(event["widget"]);
       if (tid !== undefined) {
@@ -825,8 +811,7 @@ const buildBatchThreads = (
     if (thread === undefined) continue;
     let summaries = summariesFor.get(tid) ?? [];
     const prior = thread.msgs.filter((m) => !deliveredSeqs.has(m.seq));
-    const resolveOnly =
-      !whole && inThread.length > 0 && inThread.every((ev) => ev["kind"] === "resolve");
+    const resolveOnly = !whole && inThread.every((ev) => ev["kind"] === "resolve");
 
     const allActions = actionsByThread.get(tid) ?? [];
     let acted = allActions;
@@ -1247,10 +1232,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               };
             }
 
-            const asked =
-              isUserThreadReply(event) || speaking.has(event.id)
-                ? tids.flatMap((tid) => inThread(tid, event.seq))
-                : [];
+            const asked = tids.flatMap((tid) => inThread(tid, event.seq));
             const waiting =
               aboutWidget !== null && event.kind === "action"
                 ? aboutWidget(event.widget)

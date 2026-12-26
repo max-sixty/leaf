@@ -375,10 +375,15 @@ export async function play(
   if (arrival.fits && !arrival.fits(place, subject)) return null;
   await page.addInitScript(KEYS);
   await openPage(page, served.baseUrl);
-  await page
-    .locator(`#${place.block.id}`)
-    .evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
-  await rendered(page);
+  const arrive = async () => {
+    await page
+      .locator(`#${place.block.id}`)
+      .evaluate((node) =>
+        node.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+    await rendered(page);
+  };
+  await arrive();
   const rig: Rig = {
     page,
     served,
@@ -392,7 +397,10 @@ export async function play(
       await reviseSource(served, pageOf(blocks));
     },
   };
-  await arrival.first?.(rig);
+  if (arrival.first) {
+    await arrival.first(rig);
+    await arrive();
+  }
   await place.first?.(rig);
   await place.enter(rig);
   const typing = place.types !== false;

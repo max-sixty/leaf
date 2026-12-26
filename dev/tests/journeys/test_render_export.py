@@ -16,12 +16,11 @@ from interact_support import (
     COMPOSITE_TIMEOUT,
     STATED_TIMEOUT,
     append_carried_log_record,
-    fetch,
     install_payload,
     wait_for,
-    woken,
 )
 from journeys.test_render_export import _reachable
+from old_server_support import fetch, woken
 from playwright.sync_api import expect
 from render_harness import (
     REPLAYED_PAGE,

@@ -9,7 +9,6 @@ from in_page import render_application_boundary, thread_reading, widget_preparat
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
-    append_command,
 )
 from leaf_support import read_events
 from playwright.sync_api import expect
@@ -372,8 +371,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
             '<lf-local id="thread-local" choice="idle"></lf-local>',
         },
     )
-    append_command(
-        serve.page_dir,
+    serve.post_event(
         {
             "kind": "action",
             "author": "user",

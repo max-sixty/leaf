@@ -83,7 +83,8 @@ its own session and page.
 Brief a worker for what the page needs: the evidence behind each finding, and for a
 decision, the question, options titled by their results, and what shows each result
 (`authoring-questions.md`, "What a question holds"). Put the page and task id in the brief
-so the worker updates the task's line and ends it.
+so the worker updates the task's line and ends it. A subagent that reviews code gets the
+brief in `SKILL.md`, "Author the page", instead.
 
 Where your work is in Git worktrees other than the one you work in, such as your
 subagents', or in branches on `origin` with no worktree here, name them all with

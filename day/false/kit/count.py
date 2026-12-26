@@ -7,7 +7,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parents[1]
 sys.path.insert(0, str(HERE / "kit"))
-from order import REQUESTS, SEED, SETTINGS  # noqa: E402
+from order import REQUESTS, SEED, SETTINGS, sample  # noqa: E402
 
 which = sys.argv[1] if len(sys.argv) > 1 else "today"
 rows = json.loads((HERE / f"results/{which}.json").read_text())
@@ -65,6 +65,8 @@ TODAY = json.loads((HERE / "results/settings.json").read_text())["requests"]
 if which == "today":
     table([r for r in rows if r["request"] in TODAY], f"Requests with settings as today's pages were written ({', '.join(TODAY)})")
     table([r for r in rows if r["request"] not in TODAY], "The rest")
+if "but-sample" in sys.argv:  # until the second reader's verdicts are in, the sample's pages are counted above but not shown one by one
+    rows = [r for r in rows if r["code"] not in sample()]
 print("\n### By request: pages with something false, false claims\n\n| | Leaf | Plain |\n|---|---|---|")
 for q in REQUESTS:
     cell = lambda s: f"{sum(bool(r['false']) for r in rows if r['request'] == q and r['side'] == s)} of 2, {sum(len(r['false']) for r in rows if r['request'] == q and r['side'] == s)}"

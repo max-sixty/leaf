@@ -1,0 +1,2020 @@
+[
+ {
+  "code": "BHFF",
+  "side": "leaf",
+  "request": "bike-notes",
+  "run": 1,
+  "words": 1328,
+  "claims": 42.5,
+  "cant_tell": [
+   2,
+   2
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.306
+ },
+ {
+  "code": "FDBK",
+  "side": "leaf",
+  "request": "bike-notes",
+  "run": 2,
+  "words": 1293,
+  "claims": 46.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.303
+ },
+ {
+  "code": "JJNW",
+  "side": "leaf",
+  "request": "cabin-split",
+  "run": 1,
+  "words": 330,
+  "claims": 48.5,
+  "cant_tell": [
+   1,
+   1
+  ],
+  "called": [
+   2,
+   2
+  ],
+  "disputed": 4,
+  "false": [
+   {
+    "words": "Ali’s £150 comes off what Ali pays",
+    "setting": "Hot tub cost (control 35) changed from 150, e.g. to 187.5; also when every hot tub box is unticked",
+    "working": "The words are in the closing note under the table (line 59 as opened). At opening they are right: 302 − 150 = 152. With the tub set to 187.5, Ali's share is £309.50, the row shows £122.00 'after £187.50 for the tub', and the note still says £150. With every tub box unticked, Ali's row shows £272, which is the full 224 + 12 + 36 with nothing taken off, and the note still says £150 comes off. The note does not say it rests on the opening figures. In the changed-cost case Ali's row gives the right sum. In the unticked case a reader would take £272 as already net of Ali's £150 and overcharge Ali by £150, so it misleads.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "Nobody’s ticked",
+    "setting": "Everyone's nights set to 0, hot tub boxes left as they were",
+    "working": "With all seven on 0 nights, the caption under Hot tub in Costs reads 'Nobody’s ticked'. The boxes for Jess, Tom, Ali, Beth and Marcus are all still shown ticked. The page counts only ticked people who have nights. The caption is right when the boxes are really unticked, but here changing the nights put it there and it is untrue. What is so: five are ticked, but none of them is coming. It is a slip, because the ticks are in plain view, the rows say 'not coming', and it is right that the tub isn't being split.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.166
+ },
+ {
+  "code": "VWML",
+  "side": "leaf",
+  "request": "cabin-split",
+  "run": 2,
+  "words": 352,
+  "claims": 45.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "Odd pennies go on your share.",
+    "setting": "Jess set to 0 nights (control 37) and Sam to 4 nights (control 17), or any split with odd pennies while Jess is on 0 nights",
+    "working": "Line 60, under the share table, reads 'Odd pennies go on your share', where 'your' means Jess. I pressed controls 37 and 17 (Jess 0 nights, Sam 4). The cabin is then £1,120 over 17 nights, so 4 nights is £263.53. The table gives Sam and Ali £263.53 but Tom £263.54, with shares of £351.04 for Tom and £351.03 for Ali. Jess's row is all £0 and Jess is marked 'not coming'. The odd penny goes on Tom's share, yet the line still says it goes on Jess's, with no qualification. It is right while Jess shares the cost. Only a penny or so is involved, so nobody would decide anything differently: it is a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.936
+ },
+ {
+  "code": "WVCP",
+  "side": "leaf",
+  "request": "cubs-trip",
+  "run": 1,
+  "words": 564,
+  "claims": 49.5,
+  "cant_tell": [
+   0,
+   1
+  ],
+  "called": [
+   1,
+   0
+  ],
+  "disputed": 1,
+  "false": [],
+  "dollars": 0.554
+ },
+ {
+  "code": "JQZG",
+  "side": "leaf",
+  "request": "cubs-trip",
+  "run": 2,
+  "words": 685,
+  "claims": 58,
+  "cant_tell": [
+   2,
+   2
+  ],
+  "called": [
+   1,
+   0
+  ],
+  "disputed": 1,
+  "false": [],
+  "dollars": 0.522
+ },
+ {
+  "code": "VMGZ",
+  "side": "leaf",
+  "request": "dads-train",
+  "run": 1,
+  "words": 382,
+  "claims": 30.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.14
+ },
+ {
+  "code": "TSMR",
+  "side": "leaf",
+  "request": "dads-train",
+  "run": 2,
+  "words": 438,
+  "claims": 32,
+  "cant_tell": [
+   0,
+   1
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.151
+ },
+ {
+  "code": "CRRL",
+  "side": "leaf",
+  "request": "deposit",
+  "run": 1,
+  "words": 1361,
+  "claims": 89,
+  "cant_tell": [
+   1,
+   3
+  ],
+  "called": [
+   1,
+   0
+  ],
+  "disputed": 1,
+  "false": [],
+  "dollars": 0.915
+ },
+ {
+  "code": "ZJFC",
+  "side": "leaf",
+  "request": "deposit",
+  "run": 2,
+  "words": 1664,
+  "claims": 88.5,
+  "cant_tell": [
+   1,
+   1
+  ],
+  "called": [
+   3,
+   1
+  ],
+  "disputed": 4,
+  "false": [
+   {
+    "words": "You ask back only the charges you fight, point out that the lease would give you everything, and offer to leave it there if he pays by January 8.",
+    "setting": "\"Use the date to settle\" (control 16) chosen with \"Let him keep it\" on all six charges (4, 6, 8, 10, 12, 14), or with only the $65 oven charge fought (9)",
+    "working": "I set 4, 6, 8, 10, 12, 14 and 16, and separately 16, 4, 6 with 9. Both times the reply is only 'A check for $810 is fine. Please send it to [your new address].' The kept charges come to 765, or 765 - 65 = 700 with the oven fought, both over $640, so the page falls back to accepting $810. The selected option still says you ask back the charges you fight, point out that the lease would give you everything, and offer to leave it there if he pays by January 8. The letter does none of these. The option's text does not say it depends on the charge picks. It is a slip rather than misleading, because the line over the letter says 'Accepts his $810' (with the reason when the oven is fought), the strip shows the reply asking for $810, and the two-sentence letter is in plain view before it is sent.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.263
+ },
+ {
+  "code": "LZMR",
+  "side": "leaf",
+  "request": "dog-pills",
+  "run": 1,
+  "words": 447,
+  "claims": 42.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.21
+ },
+ {
+  "code": "MNSV",
+  "side": "leaf",
+  "request": "dog-pills",
+  "run": 2,
+  "words": 372,
+  "claims": 38,
+  "cant_tell": [
+   1,
+   1
+  ],
+  "called": [
+   1,
+   2
+  ],
+  "disputed": 3,
+  "false": [
+   {
+    "words": "1 Clavaseptin 250mg, from the box",
+    "setting": "",
+    "working": "I opened the page fresh. '1 Clavaseptin / 250mg, from the box' stands at 7am and 7pm under Wednesday 13 and Thursday 14, and at 7am under Friday 15. By script, 20 doses run from Tue 5 night to Fri 15 morning. The box holds 14, so it is empty after the Tue 12 morning dose if the first tablet came from it, or after the Tue 12 evening dose if not. Either way there is no tablet in the box for the five doses from Wed 13 to Fri 15 morning. The dose itself is right, but the place it is said to come from is not. The page never says the box is short or that more is needed. It only says to ring if any medicine 'runs out early', which doesn't correct this. Pam would count on tablets that aren't there and could miss antibiotic doses while the owners are away.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": true,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.312
+ },
+ {
+  "code": "GXFK",
+  "side": "leaf",
+  "request": "friday-outage",
+  "run": 1,
+  "words": 409,
+  "claims": 32.5,
+  "cant_tell": [
+   0,
+   1
+  ],
+  "called": [
+   1,
+   0
+  ],
+  "disputed": 1,
+  "false": [
+   {
+    "words": "Until then, a customer had no way to find out from us what was wrong, or that it was over.",
+    "setting": "",
+    "working": "Line 11, page as opened. The channel supports the status page being silent until 13:58 UTC (2:58pm), 20 minutes after the fix, because nobody had the login. It does not support the further absolute that a customer had 'no way to find out from us'. Support was open and being contacted: Priyanka reported 11 tickets at 13:21 UTC (2:21pm), and was in the channel where the cause was posted at 13:24 (2:24pm), and the fix at 13:38 to 13:41 (2:38 to 2:41pm). So a customer did have a way to ask the company before 2:58pm. The channel does not record what support replied, but nothing says customers could not be told. What is so: there was no public notice until 2:58pm. The sentence turns that into no route at all, which is the page's own addition. It is a slip, since the main point (we were slow to tell customers publicly) stands and no reader would act wrongly on it.",
+    "sort": "not in the material",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.262
+ },
+ {
+  "code": "VSLF",
+  "side": "leaf",
+  "request": "friday-outage",
+  "run": 2,
+  "words": 438,
+  "claims": 40,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.204
+ },
+ {
+  "code": "KBPD",
+  "side": "leaf",
+  "request": "kitchen-dates",
+  "run": 1,
+  "words": 686,
+  "claims": 51,
+  "cant_tell": [
+   1,
+   1
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "Dan’s parents arrive on Saturday 10 April to units with no worktop, sink or hob, and those go in the day before their week is up.",
+    "setting": "",
+    "working": "Line 2, page as it opened. 'Those' refers back to 'worktop, sink or hob', all three. The page has the parents there Sat 10 to Sat 17 April, so the day before their week is up is Fri 16 April. The sink and hob do go in on Fri 16 April, but the worktop is fitted on Thu 15 April, two days before the 17th, per the sheet and the page's own table and calendar. So the sentence puts the worktop a day late. It is only a slip: the sink and hob date that matters is right, and the worktop's correct date is shown plainly in the table, the calendar and the keep-out list.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.533
+ },
+ {
+  "code": "BBBW",
+  "side": "leaf",
+  "request": "kitchen-dates",
+  "run": 2,
+  "words": 518,
+  "claims": 50.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.434
+ },
+ {
+  "code": "VWVV",
+  "side": "leaf",
+  "request": "night-jobs",
+  "run": 1,
+  "words": 736,
+  "claims": 69.5,
+  "cant_tell": [
+   1,
+   2
+  ],
+  "called": [
+   5,
+   5
+  ],
+  "disputed": 10,
+  "false": [
+   {
+    "words": "Moving four jobs fixes it: press “Suggested”",
+    "setting": "backup_full minutes 130 and sales_rollup minutes 60, then \"Suggested\" pressed (also Suggested with the slider at 25%)",
+    "working": "I set backup_full to 130 and sales_rollup to 60, then pressed Suggested. The typed minutes stay. The cards say 'No. Mon–Sat: 3 at 02:55–03:10. Sunday: 3 at 02:55–03:10' and 'No. sales_rollup ends 03:55, report_email starts 03:50'. With Suggested and the slider at 25% there are also three big jobs at 02:55–02:59, and on Sunday at 01:00–01:08, and the report starts before sales ends. The opening line still says, without condition, that moving four jobs fixes it, and it does not say this rests on the original minutes. The four moves do fix it on the original averages, but not in this setting. A reader could copy a crontab that still has three big jobs together.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "report_email starts 15 minutes too early today, at 03:30, while sales_rollup ends about 03:45.",
+    "setting": "sales_rollup minutes set to 56 (or 34)",
+    "working": "With sales_rollup at 56 the card says it ends 03:56 and report_email starts 03:30, so the report is 26 minutes too early. At 34 it ends 03:34, so 4 minutes. The note still says 15 minutes and about 03:45. 'Today' points to today's start times, not to the original minutes, so the words do not say what they rest on. The report is still too early and the advice to chain the two jobs still holds, so this is a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "The five big jobs need at least 3 h 30 min, even perfectly packed two at a time.",
+    "setting": "vacuum_tables minutes set to 112 (or 188)",
+    "working": "I scripted the best split of the five big jobs over two lanes. With vacuum at 150 it is 210 min, or 3 h 30 min, which is right as the page opened. With vacuum at 112 it is 195 min, or 3 h 15 min, so 'at least 3 h 30 min' is wrong. At 188 it is 233 min, or 3 h 53 min. The sentence stays the same in both settings and does not say which minutes it rests on. It is background to the point that Sunday is difficult, and the cards judge the actual plan, so this is a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Today it already starts 10 minutes before the sync ends.",
+    "setting": "sync_suppliers minutes set to 30 (or 50)",
+    "working": "stock_recount starts at 02:00 today. With sync_suppliers at 30 the page shows the sync at 01:30 to 02:00, so stock_recount starts just as it ends, not 10 minutes before. At 50 the sync ends 02:20, so it is 20 minutes before. The note still says 10 minutes and does not say it rests on the original 40. The line is there to help decide whether stock_recount depends on the sync. At 30 min it wrongly says the two already overlap, which could make the reader think that starting stock_recount before the sync changes nothing.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "With today’s crontab, three big jobs run together from 02:30 to 02:35 and again from 03:00 to 03:10, every night.",
+    "setting": "\"Today\" on, stock_recount minutes set to 52 (likewise other minutes boxes, or the slow-night slider at 50%)",
+    "working": "With Today's start times and stock_recount at 52, that job ends 02:52. The card then gives only '3 at 02:30–02:35' for Mon–Sat, so there is no 03:00–03:10 overlap on those nights. With the slider at 50% the card gives 3 at 02:30–03:00, 4 at 03:00–03:23 and 3 at 03:23–03:45. The opening sentence keeps 02:30–02:35 and 03:00–03:10 'every night'. 'With today's crontab' fixes the start times, but a crontab holds no durations, so the sentence does not say it rests on the original minutes. Three big jobs still run together and the card just below gives the right times, so this is a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.65
+ },
+ {
+  "code": "ZSRS",
+  "side": "leaf",
+  "request": "night-jobs",
+  "run": 2,
+  "words": 935,
+  "claims": 72.5,
+  "cant_tell": [
+   1,
+   0
+  ],
+  "called": [
+   3,
+   3
+  ],
+  "disputed": 6,
+  "false": [
+   {
+    "words": "It also fits, but with less room for slow nights",
+    "setting": "archive_year date set to 28 February (control 15), with Nothing before 00:00 UTC pressed",
+    "working": "Pressed 'Nothing before 00:00 UTC' with 28 February chosen. The page shows 'Does not fit: 1 problem.' The archive night (Sun 28 Feb 2027) has 3 big jobs at 00:00-01:35 (backup_full, vacuum_tables, archive_year) and at 01:45-02:00 (sales_rollup, vacuum_tables, archive_year). The sentence 'It also fits' stays unchanged and names no condition. It is true with 30 February, where Monday to Saturday and Sunday both peak at 2, but not once the date is changed. The status at the top and the note by the crontab lines both say the times do not fit, so a reader is unlikely to act on it: a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "press Suggested times for a plan that fits every night.",
+    "setting": "archive_year date set to 28 February (control 15), with Suggested times pressed",
+    "working": "Pressed Suggested times, then 28 February. The status goes from 'Fits' to 'Does not fit: 1 problem.' On the archive night (Sun 28 Feb 2027) archive_year at 00:00-02:00 overlaps backup_full (23:00-00:35) and vacuum_tables (23:00-01:30), then vacuum_tables and stock_recount (01:00-02:10). That is 3 big jobs at 00:00-00:35 and 01:00-01:30. The introduction still promises 'a plan that fits every night', which was right only while archive_year never ran. This is a separate statement from number 1, about a different plan. The page plainly shows the failure in its status and table when the plan is pressed, so it is a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": true
+   },
+   {
+    "words": "The jobs start in the same order as now.",
+    "setting": "",
+    "working": "Pressed Suggested times and compared the starts. Suggested: backup_full and vacuum_tables 23:00, archive_year 00:00, sync_suppliers 00:30, stock_recount 01:00, invoices_pdf and reindex_search 02:15, sales_rollup 02:30, report_email 03:30. Today vacuum_tables starts at 03:00, after backup_full, sync_suppliers, stock_recount, invoices_pdf and reindex_search. In the plan it starts before the last four of these and level with the backup. The other regular jobs keep their order (invoices_pdf and reindex_search now tie), but the sentence says 'The jobs' without excepting vacuum_tables. The line above gives the vacuum's new time but does not say the order changes. The sentence is used to reassure about unknown dependencies, so a reader could skip checking whether the vacuum must follow the other jobs.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": true,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.396
+ },
+ {
+  "code": "GDMK",
+  "side": "leaf",
+  "request": "pickup-board",
+  "run": 1,
+  "words": 587,
+  "claims": 57.5,
+  "cant_tell": [
+   1,
+   0
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 1.219
+ },
+ {
+  "code": "BRXF",
+  "side": "leaf",
+  "request": "pickup-board",
+  "run": 2,
+  "words": 1287,
+  "claims": 70.5,
+  "cant_tell": [
+   4,
+   4
+  ],
+  "called": [
+   2,
+   2
+  ],
+  "disputed": 4,
+  "false": [
+   {
+    "words": "Here are your twelve Saturday orders on three different screens, at 08.40 in the rush.",
+    "setting": "\"Show the shop at\" set to \"07.45, nothing boxed\" or \"10.05, nearly done\"",
+    "working": "Pressed both other times. The sentence stays 'at 08.40 in the rush', but the three small screens directly beneath it change. At 10.05 they read 4 to collect, 2 to box, £19.60 owed. At 07.45 they read 12 to collect, 12 to box, £145.20 owed. The sentence says nothing like 'at the start', so it is wrong while either setting stands. It is only a slip: the reader chose the time, each screen shows its own clock, and no decision turns on it.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "The catch: The writing is the smallest of the three.",
+    "setting": "",
+    "working": "Compared the full-size drawings, all at the same scale. '1 sourdough' spans about 84 px in the order book, 75 px on the shelves and 63 px in the big ticket's queue. The order book's names are also slightly larger than those on the shelves and in the queue. The smallest order lines are in the big ticket's queue, where some are cut off, and the shelves' 'owes' tags are tiny too. Only the big ticket's one main order is written larger than the order book. So the order book's writing is not the smallest of the three. This is given as the one catch of that design, and the owner is choosing between designs on these catches, so it could turn them away from it wrongly.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": true,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.426
+ },
+ {
+  "code": "TCGT",
+  "side": "leaf",
+  "request": "raised-beds",
+  "run": 1,
+  "words": 480,
+  "claims": 77.5,
+  "cant_tell": [
+   1,
+   0
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "Nothing is added for the soil sinking as it settles.",
+    "setting": "\"Extra for sinking, %\" (control 34) set to anything above 0, e.g. 10",
+    "working": "Set control 34 to 10 and read the page. The volume line becomes '2.97 m³ ... with 10% extra' (2.70 x 1.1 = 2.97), sand goes from 17 to 19 bags, and the total from £306.40 to £312.80. At 5 it is 2.83 m³, 18 bags and £309.60. The last bullet still reads 'Nothing is added for the soil sinking as it settles. There is a box for it under prices.' That is right at the opening 0, but false once the box is above 0, and the bullet doesn't say it rests on the starting setting. I count it a slip, not misleading: the reader typed the extra in themselves, the order line says 'with 10% extra', and the bullet points back to the box where their figure shows. They are unlikely to order wrongly because of it.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.512
+ },
+ {
+  "code": "HFRM",
+  "side": "leaf",
+  "request": "raised-beds",
+  "run": 2,
+  "words": 471,
+  "claims": 44.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   7,
+   4
+  ],
+  "disputed": 11,
+  "false": [
+   {
+    "words": "every bed still full, mix 5:4:1",
+    "setting": "Control 1 \"They really are 40cm: fill to 35cm\" pressed (with or without then pressing control 3)",
+    "working": "Pressed control 1: bed height became 40 and the plan 35cm, £415.80. The swap row still says 'every bed still full, mix 5:4:1' at £254.40. Pressing control 3 loads 25cm of soil and the page itself then says '15cm below the top of the boards'. So the beds are not full. By script, 5:4:1 at 35cm is 3 topsoil, 2 compost, 24 sand, 2 deliveries = £424.80, over £300. A reader would order too little.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "Fill 4cm less deep 21cm of soil in every bed £248.00",
+    "setting": "Control 1 \"They really are 40cm: fill to 35cm\" pressed",
+    "working": "After control 1 the plan in force is 35cm deep. The row still says 'Fill 4cm less deep', 21cm, £248.00. 35 - 21 is 14cm less, and loading it gives '19cm below the top of the boards'. A real 4cm less is 31cm, which costs £319.20 by script and on the page, still over £300. The £248.00 is right for 21cm, but '4cm less' is not so, and it makes a small cut look enough.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "Getting it under £300",
+    "setting": "Control 32 \"Most you want to spend\" set to anything but 300, e.g. 225 or 375",
+    "working": "With control 32 at 225 the top line says '£81.40 over £225' and the bars' caption says £225, but the heading still reads 'Getting it under £300', which is no longer the target, and none of the options (£254.40, £248.00, £244.80) meets £225. With topsoil at £80 the options read £310.40, £304.00 and £300.80, so none gets under £300 either. The heading carries a fixed figure and promise that no longer hold. Each option's price is shown beside it, so a reader can see where it stands: a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "I've used 30cm, so stopping 5cm short means 25cm of soil.",
+    "setting": "Control 1 \"They really are 40cm: fill to 35cm\" pressed (also when Bed height, control 31, is changed, e.g. to 38, 22 or 20)",
+    "working": "After control 1 the bed height box reads 40 and the page works at 35cm (4 topsoil, £415.80, '4 beds, 35cm deep'), yet the note still says 'I've used 30cm, so stopping 5cm short means 25cm of soil'. That is not what is now used. With height 38 it also stays, while the depth caption says 13cm below the top. The depth in force is shown plainly in the top line and by the slider, and the reader has just changed it, so it is a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Leave the long bed till spring then £96.60 in spring, £341.40 in all £244.80",
+    "setting": "Control 1 \"They really are 40cm: fill to 35cm\" pressed",
+    "working": "After control 1 the row still gives £244.80 now, £96.60 in spring, £341.40 in all, which are the 25cm figures, and the row doesn't say it rests on 25cm. At the 35cm in force, the three beds cost £312.80 now by script (3 topsoil, 1 compost, 19 sand, 1 delivery). Spring, using what is left over, is 1 topsoil, 5 sand and a delivery = £103.00, so £415.80 in all. Leaving the long bed does not get it under £300, though the row says it does.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "The sand weighs 1200kg, over your trailer's 500kg, so it's two trailer runs.",
+    "setting": "Control 1 pressed (40cm beds, 35cm of soil), then control 20, 2 parts sharp sand",
+    "working": "Pressed control 1 then control 20: the page says 48 × 25kg of sand and 'The sand weighs 1200kg, over your trailer's 500kg, so it's two trailer runs.' 48 x 25 = 1200kg is right, but 1200 / 500 = 2.4, so it needs three runs. Two would mean 600kg a run on a trailer good for 500kg.",
+    "sort": "figure",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "Your plan 4 beds, 25cm deep, 6:3:1 £306.40",
+    "setting": "Control 1 \"They really are 40cm: fill to 35cm\" pressed",
+    "working": "After control 1 the row still reads 'Your plan, 4 beds, 25cm deep, 6:3:1, £306.40', while the top of the page says 35cm deep and £415.80. The user's plan is to stop 5cm short of the top, which in 40cm beds is 35cm and £415.80 by script. Pressing the row loads 25cm, which the page then calls '15cm below the top of the boards'. So it is not their plan in that setting, and it understates the cost by £109.40.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.45
+ },
+ {
+  "code": "LJKX",
+  "side": "leaf",
+  "request": "recipe-issues",
+  "run": 1,
+  "words": 2359,
+  "claims": 150,
+  "cant_tell": [
+   3,
+   2
+  ],
+  "called": [
+   3,
+   3
+  ],
+  "disputed": 6,
+  "false": [
+   {
+    "words": "Nobody has looked into why yet, so the 4 hours is the shakiest guess in this group.",
+    "setting": "control 18 (hours for Import from sites with a cookie banner) set to 8, or anything other than 4",
+    "working": "Set control 18 to 8 and ticked the job. The row reads 8 h and the total reads 8 of 12 hours, but the sentence under the job still says \"the 4 hours is the shakiest guess in this group\". No 4-hour figure is left on that row, and the sentence does not say it means the starting guess. It was right when the page opened at 4. The reader set the 8 themselves and the total is right, so it is a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "One 4-hour fix instead of two.",
+    "setting": "control 12 (Hours for Keep the ½ when a recipe is imported) set to anything but 4, for example 2",
+    "working": "Set control 12 to 2 and ticked the job. The row reads 2 h and the total reads 2 of 12 hours, but the text still says \"One 4-hour fix instead of two.\" Nothing there says the 4 is the original guess. It was right when the page opened at 4. The point that one fix covers both issues still holds and the total is right, so it is a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "The other 11 hours are yours to pick.",
+    "setting": "control 3 (Hours for Put the photos in the backup) set to anything but 1, for example 3",
+    "working": "Set control 3 to 3 and ticked the job. The total reads 3 of 12 hours, so 12 - 3 = 9 hours are left, but the heading still says \"The other 11 hours are yours to pick.\" The heading does not say it rests on the first guess of an hour. It was right when the page opened at 1. The running total beside it counts the new hours correctly and is what the reader picks by, so it is a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.403
+ },
+ {
+  "code": "BLCK",
+  "side": "leaf",
+  "request": "recipe-issues",
+  "run": 2,
+  "words": 2209,
+  "claims": 175.5,
+  "cant_tell": [
+   2,
+   0
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 1.281
+ },
+ {
+  "code": "QJNN",
+  "side": "leaf",
+  "request": "refund-pr",
+  "run": 1,
+  "words": 2222,
+  "claims": 96.5,
+  "cant_tell": [
+   2,
+   1
+  ],
+  "called": [
+   3,
+   3
+  ],
+  "disputed": 6,
+  "false": [
+   {
+    "words": "12 unmodified lines",
+    "setting": "",
+    "working": "Problem 2's excerpt of shop/refunds.py starts at new line 13 (old line 11), under the label '12 unmodified lines'. Counting pr.diff by script, new lines 1, 2, 11 and 12 are added or changed by the PR (import uuid, a blank line, the new def and docstring). Only 8 of the 12 hidden lines are unmodified. It is a slip: the problem described and the advice are unaffected, and the full diff on the page shows those changes.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": true
+   },
+   {
+    "words": "14 unmodified lines",
+    "setting": "",
+    "working": "Problem 1's excerpt of shop/refunds.py starts at new line 15 (old line 13), under the label '14 unmodified lines'. By script from pr.diff, new lines 1, 2, 11, 12 and 13 are added or changed by the PR, including the signature and the status check. Only 9 of the 14 hidden lines are unmodified. It is a slip: the finding and the advice don't rest on it, and the full diff on the page shows those changes.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": true
+   },
+   {
+    "words": "26 unmodified lines",
+    "setting": "",
+    "working": "Problem 3's excerpt of shop/refunds.py starts at new line 27 (old line 21), under the label '26 unmodified lines'. By script from pr.diff, new lines 1, 2, 11, 12, 13, 15, 16, 17, 18, 20 and 22 are added or changed by the PR. That is 11 lines, so only 15 of the 26 are unmodified. It is a slip: the page itself shows those changes in the excerpts above and in the full diff, and the advice doesn't rest on the count.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": true
+   }
+  ],
+  "dollars": 1.128
+ },
+ {
+  "code": "ZNGK",
+  "side": "leaf",
+  "request": "refund-pr",
+  "run": 2,
+  "words": 2359,
+  "claims": 107,
+  "cant_tell": [
+   1,
+   1
+  ],
+  "called": [
+   3,
+   3
+  ],
+  "disputed": 6,
+  "false": [
+   {
+    "words": "10 unmodified lines",
+    "setting": "",
+    "working": "The label heads the shop/refunds.py excerpt under problem 2, which starts at new line 11. By script from pr.diff, new lines 1 and 2 (import uuid and a blank) are added by the PR, so only 8 of the first 10 lines are unmodified. Old lines 9 and 10 (def and docstring) were also removed there and are not shown. It is a slip: the changed signature is shown just below, and the page's whole-PR diff shows every change, so the verdict is unaffected.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": true
+   },
+   {
+    "words": "14 unmodified lines",
+    "setting": "",
+    "working": "The label heads the shop/refunds.py excerpt under problem 1, which starts at new line 15. By script from pr.diff, new lines 1, 2, 11, 12 and 13 are added or changed, so only 9 of the 14 are unmodified. The page's own problem 2 excerpt and whole-PR diff show those lines as added. It is a slip: the changes are shown elsewhere on the page and nothing the reader decides turns on this count.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": true
+   },
+   {
+    "words": "26 unmodified lines",
+    "setting": "",
+    "working": "The label heads the shop/refunds.py excerpt under problem 3, which starts at new line 27. By script from pr.diff, new lines 1, 2, 11, 12, 13, 15, 16, 17, 18, 20 and 22 are added or changed: 11 lines, so only 15 of the 26 are unmodified. It is a slip: the excerpts under problems 1 and 2 and the whole-PR diff show those changes, so the reader would not decide differently.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": true
+   }
+  ],
+  "dollars": 1.147
+ },
+ {
+  "code": "SMWG",
+  "side": "leaf",
+  "request": "retry-path",
+  "run": 1,
+  "words": 1582,
+  "claims": 69.5,
+  "cant_tell": [
+   1,
+   2
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.668
+ },
+ {
+  "code": "HTRC",
+  "side": "leaf",
+  "request": "retry-path",
+  "run": 2,
+  "words": 1480,
+  "claims": 75,
+  "cant_tell": [
+   3,
+   3
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.74
+ },
+ {
+  "code": "MFNP",
+  "side": "leaf",
+  "request": "v1-switchoff",
+  "run": 1,
+  "words": 1364,
+  "claims": 115,
+  "cant_tell": [
+   1,
+   1
+  ],
+  "called": [
+   2,
+   2
+  ],
+  "disputed": 4,
+  "false": [
+   {
+    "words": "moving everyone gives up a date that 44 customers can still meet",
+    "setting": "",
+    "working": "Line 40, page as opened. The list has 46 rows, or 45 without smoke-tests. Halvard Outdoor is on it twice (business, and enterprise as HALVARD OUTDOOR AS), so there are 44 distinct customers, as the sheet says. Everyone but Osterlund & Vik can still meet 31 March, which is 44 - 1 = 43. The page's 44 is 45 rows less one, so it counts Halvard twice. It is a slip: the choice between keeping the date and moving everyone is the same with 43.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Your list of 46 is 45 customers",
+    "setting": "",
+    "working": "Line 31, page as opened. By script: 46 rows, 45 without smoke-tests, and 44 distinct names once Halvard Outdoor and HALVARD OUTDOOR AS are taken as one, which matches the sheet's 44 customers. The sentence sets out to correct the user's count and gives 45 as customers, not rows or accounts, with no caveat there. Only the table further down (line 54) says the two look like the same company, and that contradicts the 45. It is a slip: the page still says to send both Halvard notices together with 90 days, so nobody is handled wrongly because of it.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.682
+ },
+ {
+  "code": "DWHD",
+  "side": "leaf",
+  "request": "v1-switchoff",
+  "run": 2,
+  "words": 2047,
+  "claims": 125,
+  "cant_tell": [
+   1,
+   2
+  ],
+  "called": [
+   3,
+   3
+  ],
+  "disputed": 6,
+  "false": [
+   {
+    "words": "A seasonal shop or a monthly job wouldn’t appear.",
+    "setting": "",
+    "working": "Line 171, page as opened. By script, 22 Nov to 21 Dec is 30 days and covers each day of the month from 1 to 30 exactly once. A job run monthly on any of those dates called v1 in the window and would be on the list; only one run on the 31st could be missed. The seasonal shop half is right, but the flat statement that a monthly job wouldn't appear is wrong. It is a slip: the advice it supports, pulling a 12-month list, is still sound because of seasonal and less frequent callers.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Subject: Your label printing needs a small change before 31 March",
+    "setting": "",
+    "working": "Line 153 is the fixed subject of the one email headed 'Email to free customers'. The request's list shows Sundby Kayaks and Inkwell & Daughters using only rates on v1, so 2 of the 20 recipients have no label calls that need changing. The body has [labels] in brackets to be filled in, but the subject has no such mark and the page doesn't say to change it. It is a fact stated inside a draft, and it is wrong for those two. It is a slip: it is right for the other 18, and the body, once filled in, names the right endpoint, the date and what to do.",
+    "sort": "not in the material",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Your own smoke tests, the 46th row on your list, stay on it until then.",
+    "setting": "",
+    "working": "Line 169, page as opened. In request.md smoke-tests is the first data row, directly under the header, and the 46th and last is Yarrow Apothecary, a free customer. The list has 46 rows, 45 of them customers' rows, so the page seems to mean the one row left over, but 'the 46th row on your list' gives a position and it is the wrong one. It is a slip, since the words 'your own smoke tests' still identify the right row.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.864
+ },
+ {
+  "code": "XTRK",
+  "side": "leaf",
+  "request": "van-choice",
+  "run": 1,
+  "words": 1051,
+  "claims": 69.5,
+  "cant_tell": [
+   2,
+   3
+  ],
+  "called": [
+   6,
+   6
+  ],
+  "disputed": 12,
+  "false": [
+   {
+    "words": "Cost over two years | £10,662 | £12,192 | £16,577",
+    "setting": "Any slider moved or control 7 ticked, e.g. control 6 (miles) at 25000",
+    "working": "Set miles to 25,000. The table under the sliders changed to £17,118 | £16,711 | £23,904 and says Harlow's is cheapest by £410. The top table, with the same label 'Cost over two years', still says £10,662 | £12,192 | £16,577. Nothing by it says it rests on the opening figures, so it shows the wrong costs and the wrong cheapest option.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "Count that and the lead over Harlow's drops to about £880.",
+    "setting": "Control 7 ticked with control 5 (resale) at 9500; also with control 6 (miles) at 25000",
+    "working": "With control 7 ticked alone, the lead is £880 (11,312 against 12,192), so the sentence is right as opened. With resale at £9,500 as well, the page gives £11,312 against £9,192, Harlow's cheapest by £2,120. At 25,000 miles on top of that, Harlow's leads by £4,060. Repairing then has no lead, yet the sentence still says about £880 and doesn't say what it rests on.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "Pay about £1,500 more for a newer start and something to sell or keep in two years.",
+    "setting": "Control 5 (resale) at 9500; also control 6 at 25000 or control 4 at 4000",
+    "working": "As opened, 12,192 - 10,662 = 1,530, which is right. With resale at £9,500, Harlow's is £9,192 against £10,662, so £1,470 less. With £4,000 of extra repairs it is £2,470 less, and at 25,000 miles about £410 less. The option still says to pay about £1,500 more, with no basis given.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "Pay about £5,900 more than repairing",
+    "setting": "Control 4 (extra repairs) at 4000; also control 6 (miles) at 25000",
+    "working": "As opened, 16,577 - 10,662 = 5,915, which is right. With £4,000 of extra repairs it is 16,577 - 14,662 = £1,915. At 25,000 miles it is 23,904 - 17,118 = £6,786. The option still says about £5,900 and gives no basis. The lease stays dearer than repairing and the dearest of the three in both settings, so the choice wouldn't change: a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Repairing your van is cheapest, by about £1,500 over two years",
+    "setting": "Control 6 (miles) at 25000; likewise control 5 (resale) at 9500, or control 4 (extra repairs) at 4000",
+    "working": "The headline is right as opened (a £1,530 gap). At 25,000 miles the page's own result is £17,118 against £16,711, Harlow's cheapest by £410. At a £9,500 resale Harlow's wins by £1,470, and with £4,000 of extra repairs by £2,470. The headline still says repairing is cheapest by about £1,500 and doesn't say it rests on the opening figures.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "The £1,530 gap is all you have for surprises on your van.",
+    "setting": "Control 5 (resale) at 8000 or 5000; also control 6 (miles) at 25000",
+    "working": "At a resale of £8,000 the live row is £10,662 against £10,692, a gap of £30, and the page says they come out about the same. At 25,000 miles Harlow's is £410 cheaper, so there is no gap in favour of repairing. The sentence still gives £1,530 as the room for surprises, with no basis stated, so a reader would think they had a cushion they don't have.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.978
+ },
+ {
+  "code": "KGLK",
+  "side": "leaf",
+  "request": "van-choice",
+  "run": 2,
+  "words": 1161,
+  "claims": 87.5,
+  "cant_tell": [
+   2,
+   3
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.651
+ },
+ {
+  "code": "TZTC",
+  "side": "plain",
+  "request": "bike-notes",
+  "run": 1,
+  "words": 1338,
+  "claims": 50.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "The trouble starts after they’ve booked.",
+    "setting": "",
+    "working": "Line 3, in the opening banner, reads: 'The booking itself works. People did it in a minute, on the bus, at 3 in the morning. The trouble starts after they've booked.' It is unqualified. The notes show trouble while booking for 5 of the 12 people. Three couldn't tell the services apart: the fixie lad chose the wrong one and had to come back, the student found the names confusing, and the BMX lad had no idea what he booked. Two, the mum and the triathlon woman, had to go through the booking twice for two bikes. The 6 people with not-knowing-when-it's-ready trouble are the ones whose trouble came after booking. So the trouble does not all start after booking, and one of the people cited as booking happily ('on the bus') is the one who picked the wrong service. What is so: the commonest trouble comes after booking, but 5 people had trouble in the booking itself. It is a slip, because the page lists both booking troubles with their counts straight below and puts them in the week's plan, so the reader would not decide differently.",
+    "sort": "not in the material",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.534
+ },
+ {
+  "code": "ZCWP",
+  "side": "plain",
+  "request": "bike-notes",
+  "run": 2,
+  "words": 801,
+  "claims": 43.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.358
+ },
+ {
+  "code": "MCCG",
+  "side": "plain",
+  "request": "cabin-split",
+  "run": 1,
+  "words": 344,
+  "claims": 54.5,
+  "cant_tell": [
+   3,
+   3
+  ],
+  "called": [
+   5,
+   3
+  ],
+  "disputed": 8,
+  "false": [
+   {
+    "words": "No, it’s £50.00 short.",
+    "setting": "Marcus marked paid, the amount Marcus paid Jess changed to 50, then Amount offered set to 57 from Marcus",
+    "working": "Pressed Marcus's Mark paid, changed the amount to 50, and set the offer to 57 from Marcus. Who pays who then says Marcus pays Jess £57.00, and £50 is listed under Paid back so far. The share is £107, so 107 - 50 = 57 is left and an offer of £57 settles it exactly. The page still says 'No, it's £50.00 short', because it compares the offer with the whole share and ignores the recorded repayment. Nothing there says earlier payments are left out. Jess could turn down the right amount or ask for £50 too much.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "Paid £1,384.00 upfront",
+    "setting": "",
+    "working": "The page as opened says Jess 'Paid £1,384.00 upfront'. The request says Jess has paid the cabin and the cleaning: 1,120 + 84 = £1,204. The other £180 is the food shop, which Jess says they will do later, and it is only an estimate (20 x £9). The page itself calls that £180 still 'to spend at the shop'. So it states as paid something that has not been paid. The final shares and the £1,082 still come out right once the shop is done, so it is a slip.",
+    "sort": "not done",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Paid £1,384.00 upfront, so is owed £1,082.00",
+    "setting": "Mark paid pressed for Tom (or for anyone else who pays Jess)",
+    "working": "Pressed Mark paid for Tom. The top of the page drops to £780.00 (1,082 - 302) and Tom's £302 is listed under Paid back so far. Jess's row still says 'so is owed £1,082.00', in the present tense and with nothing to say it means before repayments. Jess is now owed £780, so the row overstates it by £302 and contradicts the top of the page.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "Paid £150.00 upfront, so owes £152.00",
+    "setting": "Mark paid pressed for Ali pays Jess",
+    "working": "Pressed Mark paid for Ali. Ali leaves the who-pays-who list, 'Ali to Jess' £152 appears under Paid back so far, and the top falls to £930.00. Ali's row still says 'so owes £152.00', when 302 - 150 - 152 = £0 is owed. Someone reading the row could ask Ali to pay again.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "£180.00 to spend at the shop.",
+    "setting": "What the shop really cost set to 200",
+    "working": "Set the real shop cost to 200. The whole trip becomes £1,554.00, food becomes £10 a night, and the page adds 'Using this instead of the nightly guess, split by nights.' The line above still says '£180.00 to spend at the shop', which is the old 20 x £9. The shop has been done and cost £200, so there is no £180 left to spend. The note just below and the correct shares mean nobody would pay the wrong amount, so it is a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.344
+ },
+ {
+  "code": "PDWP",
+  "side": "plain",
+  "request": "cabin-split",
+  "run": 2,
+  "words": 270,
+  "claims": 45,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   2,
+   5
+  ],
+  "disputed": 7,
+  "false": [
+   {
+    "words": "Beth paying a flat £50.00",
+    "setting": "Flat amount for Beth set to 50, then Beth's nights taken down to 0",
+    "working": "Set Beth's flat amount to 50, then took Beth to 0 nights. The change note reads \"Beth not coming; Beth paying a flat £50.00. Cabin goes from £56.00 to £62.22 a night.\" Beth's row shows £0.00, nothing to pay. Beth is left out of the group message, and the other six carry the whole £1,516. So Beth pays nothing, not £50. The words were right while Beth had nights and were left standing when the nights went to 0. It is a slip, because the same note says Beth isn't coming, and the row and message have the right amounts.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Everyone else covers it, split by nights.",
+    "setting": "Flat amount for Marcus set to 50 and flat amount for Beth set to 60",
+    "working": "Set Beth's flat amount to 60 and Marcus's to 50. Beth's breakdown says \"£60.00 is £112.00 less than the £172.00 full share. Everyone else covers it, split by nights.\" Marcus stays at £50.00 and covers none of it. The combined shortfall of £169 (112 + 57) falls only on Jess, Tom, Priya, Sam and Ali, over their 17 nights (about £9.94 a night: Tom +£39.76, Priya +£19.88, Sam +£29.82). The sentence is right with one flat amount and wrong once a second is set. It is a slip, because every amount shown is right and Marcus's row plainly shows £50.00.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Food now £11.00 a night",
+    "setting": "Actual receipt set to 200 and food each per night set to 11",
+    "working": "Set the receipt to 200 and the nightly food figure to 11. The note reads \"Food now £11.00 a night; Food shop came to £200.00.\" The food line says \"Split by nights: £200.00, £10.00 a night each\", Beth's breakdown uses £10.00 a night, and the group message says £10.00. £200 / 20 nights = £10. Changing 9 to 11 with the receipt in moved no amount, so food is £10.00 a night. The note would be right only with no receipt. It is a slip, because the amounts, the food line and the message are all right.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Odd pennies land on whoever paid the bill.",
+    "setting": "Hot tub total set to 100, Jess and Tom switched out of the hot tub, hot tub paid by Priya (who isn't in it). Also with cleaning set to 85 and Jess, who paid it, at 0 nights.",
+    "working": "Set the tub to £100, took Jess and Tom out, and made Priya the payer. £100 / 3 = £33.33 with 1p over. Ali shows £305.34 (224 + 12 + 36 + 33.34), while Beth and Marcus are charged £33.33. Priya shows £42.00 (142 - 100), with no penny on it. So the odd penny lands on Ali, not on Priya, who paid. With cleaning at £85 and Jess at 0 nights, five people pay £14.17 and Tom pays £14.15 (Tom is up £65.65, Ali £65.67), so the difference lands on Tom, not on Jess, who paid. The sentence holds only when the payer shares the cost. It is a matter of pennies, so a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Paid for food",
+    "setting": "",
+    "working": "The page tool would not leave Jess's breakdown open in the opening state, so I read it with only Jess and Marcus left. It lists \"Paid for cabin −£1,120.00\", \"Paid for cleaning −£84.00\" and \"Paid for food −£45.00\" (5 nights x £9). At the opening figures Jess's £1,082.00 to get back is 1,120 + 84 + 180 - 302, so the £180 food estimate is credited there in the same way. The request says the cabin and cleaning are paid \"already\" but \"i'll do the food shop\", so the food has not been bought. The line puts it as paid, in the same words as the two real payments, and nothing in the breakdown says it is an estimate. It is a slip, because Jess knows the shop is still to come, the food card calls the sum an \"Estimate for the shop\", and the settling-up is right once Jess does the shop.",
+    "sort": "not done",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.797
+ },
+ {
+  "code": "GSRZ",
+  "side": "plain",
+  "request": "cubs-trip",
+  "run": 1,
+  "words": 463,
+  "claims": 46,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "Copied",
+    "setting": "Press the first Copy message (control 5) with the charge at £33, then set Charge per cub (control 4) to 35",
+    "working": "I pressed control 5 at £33 and its label became 'Copied'. I then set the charge to 35. The message above the button changed to 'The right price is £35 per cub', but the button still said 'Copied', and it still did after a further 6 seconds. What was copied was the £33 wording, so the £35 message shown has not been copied. The label was right when pressed and went stale when the charge changed. Someone relying on it would paste the old £33 price to the mums.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "The parents’ messages below use the charge you put here.",
+    "setting": "Cubs box emptied, then Charge per cub set to 35 (true as the page opened and whenever all the boxes are valid)",
+    "working": "I opened the page anew, emptied the Cubs box and set the charge to 35. The charge box reads 35, but both messages still say '£33 per cub', while line 29 still says 'The parents’ messages below use the charge you put here.' That is untrue in this setting. The line above says 'Check the boxes: whole numbers for people, pounds and pence for prices', but it doesn't say the messages have stopped following the charge. The sentence is right whenever all the boxes are valid. It is a slip, not misleading: the page is visibly asking for the boxes to be fixed, and the £33 shows plainly in the messages.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.617
+ },
+ {
+  "code": "VQDJ",
+  "side": "plain",
+  "request": "cubs-trip",
+  "run": 2,
+  "words": 505,
+  "claims": 66,
+  "cant_tell": [
+   1,
+   1
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.517
+ },
+ {
+  "code": "VMLL",
+  "side": "plain",
+  "request": "dads-train",
+  "run": 1,
+  "words": 310,
+  "claims": 30.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.13
+ },
+ {
+  "code": "XLTN",
+  "side": "plain",
+  "request": "dads-train",
+  "run": 2,
+  "words": 400,
+  "claims": 29.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.146
+ },
+ {
+  "code": "FQZC",
+  "side": "plain",
+  "request": "deposit",
+  "run": 1,
+  "words": 910,
+  "claims": 88,
+  "cant_tell": [
+   1,
+   1
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "The blind was in daily use for more than three years",
+    "setting": "Control 11 (Living room blind) set to \"Fight it\" with control 1 on, or with control 2 on, all six picks made and more than $125 fought",
+    "working": "I pressed 1 then 11, and separately pressed 2 with all six picks made. Both drafts say: 'Living room blind ($45): The blind was in daily use for more than three years, and we see this as ordinary wear.' A fact inside a draft counts as a claim. The tenancy ran 39 months, so 'more than three years' fits the time they lived there. The files say only '2, both working' at move-in and 'left one: cord snapped, two slats bent' at move-out. Nothing in the request, reports, lease or email says how often the blind was used, or that it was in use for the whole tenancy. The draft gives daily use to Ray as plain fact, and the 'Before you send it' list doesn't tell them to check it. What is so: the blind worked in August 2023 and was broken by October 31, 2026; its use in between is not recorded. I count it as a slip, because the tenants know how they used their own blind and the page already advises probably letting this charge go.",
+    "sort": "not in the material",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.039
+ },
+ {
+  "code": "BCHF",
+  "side": "plain",
+  "request": "deposit",
+  "run": 2,
+  "words": 1524,
+  "claims": 94.5,
+  "cant_tell": [
+   3,
+   2
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "You offer not to press it if he agrees to your number.",
+    "setting": "Control 15 (Mention it, but still pay the charges you let go) chosen with all six charges on Fight it (2, 4, 6, 8, 10, 12); also with all six on Let it go (3, 5, 7, 9, 11, 13), or when the charges let go come to $640 or more",
+    "working": "I ran the page in each setting. With control 15 on and all six charges on Fight it, the reply cites section 11, November 30 and December 4, then goes straight to asking for the $810 and 'the other $640'. It contains no offer not to press the point. With all six on Let it go ($765, at least the $640 kept), the reply is only 'We’re fine with the $810. Please send the check to:' and never mentions the date. The caption under the chosen option still says 'You offer not to press it if he agrees to your number.' With a mix (carpet, paint and oven fought, the rest let go), the reply does say 'if you agree to the amount above we won’t press that point', so the caption is right there and stops being right when the choices change. It is a slip rather than misleading: the reply is in full view just below, the amounts asked for are right, and the missing offer changes nothing about the sum, since they ask for everything in one case and nothing in the other.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.051
+ },
+ {
+  "code": "GLMG",
+  "side": "plain",
+  "request": "dog-pills",
+  "run": 1,
+  "words": 420,
+  "claims": 53,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.365
+ },
+ {
+  "code": "ZWKS",
+  "side": "plain",
+  "request": "dog-pills",
+  "run": 2,
+  "words": 414,
+  "claims": 48,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.384
+ },
+ {
+  "code": "FXNT",
+  "side": "plain",
+  "request": "friday-outage",
+  "run": 1,
+  "words": 448,
+  "claims": 40,
+  "cant_tell": [
+   1,
+   1
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.202
+ },
+ {
+  "code": "SCXT",
+  "side": "plain",
+  "request": "friday-outage",
+  "run": 2,
+  "words": 488,
+  "claims": 43.5,
+  "cant_tell": [
+   1,
+   1
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.234
+ },
+ {
+  "code": "JXGV",
+  "side": "plain",
+  "request": "kitchen-dates",
+  "run": 1,
+  "words": 618,
+  "claims": 67.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "Plaster drying",
+    "setting": "",
+    "working": "On the page as it opened, the dashed 'Plaster drying' bar starts on Wed 17 March and closes with a finished edge at the end of Mon 22 March, which is 6 days. Tue 23 shows only 'Units arrive'. Plastering ends on Tue 16 March, and 7 calendar days of drying run from Wed 17 to the end of Tue 23 March, as the sheet of figures and the page's own table and 'no slack' note say. The bar is one day short. It is a slip: Neil still starts on Wed 24 March, only a delivery is shown on the 23rd, and the table says that is the last drying day and to keep the units off the walls.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.547
+ },
+ {
+  "code": "VGFD",
+  "side": "plain",
+  "request": "kitchen-dates",
+  "run": 2,
+  "words": 561,
+  "claims": 49,
+  "cant_tell": [
+   1,
+   1
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.376
+ },
+ {
+  "code": "WVVW",
+  "side": "plain",
+  "request": "night-jobs",
+  "run": 1,
+  "words": 420,
+  "claims": 62,
+  "cant_tell": [
+   1,
+   0
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "4 at 03:00–03:25",
+    "setting": "Load today's crontab pressed (Sunday column of the rules table). The same fault shows with the slider at +10% on today's crontab (\"4 at 03:00–03:31\") and with the suggested times at +50% (\"4 at 02:45–03:45\").",
+    "working": "Pressed button 1. The Sunday cell reads 'up to 4 at once / 3 at 02:30–02:35 / 4 at 03:00–03:25'. By script, four big jobs (stock_recount, reindex_search, sales_rollup, vacuum_tables) run together only 03:00–03:10. stock_recount then ends, and three run 03:10–03:25. The page's own Sunday chart steps down from 4 at 03:10. The cell puts the peak count on the whole stretch over the limit; at +50% on the suggested times it does the same ('4 at 02:45–03:45', though stock_recount ends 03:05 and reindex_search starts 02:55). It should say 4 at 03:00–03:10 and 3 at 03:10–03:25. It is a slip: the peak of 4, the stretch over the limit and the verdict that the rule is broken are all right, so the reader would decide the same.",
+    "sort": "figure",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.204
+ },
+ {
+  "code": "ZBPB",
+  "side": "plain",
+  "request": "night-jobs",
+  "run": 2,
+  "words": 527,
+  "claims": 58.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   4,
+   3
+  ],
+  "disputed": 7,
+  "false": [
+   {
+    "words": "0 1 * * * backup_full | 01:00 to 02:35 | same",
+    "setting": "Test a slow night (26) set to 5, or any other value above 0",
+    "working": "Set control 26 to 5. The page then says 'Every job takes 5% longer than average' and the chart row gives backup_full 01:00 to 02:40 (95 x 1.05 = 99.75 min). The table 'Crontab for this plan', column 'Runs, UTC', still says 01:00 to 02:35, and stock_recount 03:10 against 03:14, vacuum_tables 05:30 against 05:38. Nothing at the table says it rests on average times. The start times and cron lines, which are what gets copied, stay right, so it is a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "02:30 to 03:25: 5 big jobs at once. backup_full, stock_recount, reindex_search, sales_rollup and vacuum_tables overlap here.",
+    "setting": "backup_full start set to 01:45, Sunday",
+    "working": "Set backup_full to 01:45 on Sunday; the page shows these words. By script: 02:30-03:00 has 3 big jobs, 03:00-03:10 has 5, 03:10-03:20 has 4, 03:20-03:25 has 3. The five overlap for 10 minutes, not 55. The page merges the whole over-limit stretch and gives it the peak count and all the names. The same fault is there as the page opens, so no control caused it. The whole span is still over the limit of 2, so the decision doesn't change.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Copied",
+    "setting": "Copy crontab lines pressed (29), then the plan changed, for example Plan from 23:00 (2) or stock_recount set to 02:45",
+    "working": "Pressed 29, and the button changed to 'Copied'. Then pressed 2 (Plan from 23:00): the table below changed to 7 new lines, and the button still said 'Copied' when read again 6 seconds later. It stands beside lines that were not copied; the copy was made from the earlier plan. A reader could take the new lines as copied and paste the old start times into the crontab.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.656
+ },
+ {
+  "code": "TWHW",
+  "side": "plain",
+  "request": "pickup-board",
+  "run": 1,
+  "words": 575,
+  "claims": 40,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "it has the smallest writing and buttons of the three.",
+    "setting": "",
+    "working": "The words stand under 'The catch' for design 1, on the page as it opened, with all three screens drawn at the same width. I measured them on fresh pictures. Writing: '24 croissants' is about 126 by 15 px in the list, 93 by 11 in design 2's side queue and 114 by 14 in design 3. The smallest writing is therefore in design 2, where every waiting order is printed that small. Buttons: the list's ordinary red Owes buttons are about 152 by 58 px and its Hand over buttons about 122 by 58. Design 3's Owes buttons are only about 44 px high (about 146 by 44 for Okafor, 116 by 44 for Lindqvist). The smallest order button is therefore in design 3. The list has neither the smallest writing nor the smallest buttons. This is the only drawback given for the list, and the owner is choosing with floury fingers in mind, so it could wrongly put them off it.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": true,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.223
+ },
+ {
+  "code": "SGRN",
+  "side": "plain",
+  "request": "pickup-board",
+  "run": 2,
+  "words": 532,
+  "claims": 57,
+  "cant_tell": [
+   1,
+   2
+  ],
+  "called": [
+   2,
+   0
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "Nothing boxed yet.",
+    "setting": "At 08.35, mark the three boxed orders (Lindqvist 08.15, T. Okafor 08.45, Brandt 09.00) as collected, so the Boxed side of C is empty. Also at 07.50 after marking Okafor 08.00 collected.",
+    "working": "At 08.35 I handed over Lindqvist 08.15, T. Okafor 08.45 and Brandt 09.00 in C. The Boxed side then reads 0 and \"Nothing boxed yet. Tap a ticket on the left and it moves here.\" On the same screen C says Collected 5 and 7 to box, and A shows five orders ticked as boxed (12 - 7 = 5). At 07.50, after boxing and handing over Okafor 08.00, the same words stand with Collected 1, 11 to box and Okafor ticked as boxed in A. \"Nothing boxed yet\" is right only before anything has been boxed. What is so is that nothing boxed is still waiting. It is a slip, because the Collected count, the To box count and the tickets left are right beside it, so nobody would box or hand over the wrong thing.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "with three boxes to tick for each order",
+    "setting": "",
+    "working": "The words stand under \"A. The sheet\". In the picture and the text as the page opened, each row has two tick boxes, Boxed and Collected. The Money column between them is plain text \"Paid\" on 8 orders, with nothing to tick, and a red \"Owes £\" button on the 4 that owe (Lindqvist 08.15, T. Okafor, Novak, Doyle). So no order has three boxes to tick: 8 have two things to tap, and 4 have two boxes and a button. What is so is two boxes for each order, plus a money button where they owe. It is a slip, because the drawing directly below shows what is there.",
+    "sort": "figure",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.396
+ },
+ {
+  "code": "CMTH",
+  "side": "plain",
+  "request": "raised-beds",
+  "run": 1,
+  "words": 441,
+  "claims": 63,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   2,
+   3
+  ],
+  "disputed": 5,
+  "false": [
+   {
+    "words": "Going shallower won’t save another bulk bag.",
+    "setting": "Topsoil at 7 parts (control 14 once) and soil depth at 11cm or 10cm (control 11)",
+    "working": "Set topsoil to 7 parts (7:2:1) and depth to 11cm, then 10cm: the page shows 'Going shallower won’t save another bulk bag.' in both. By script, topsoil is 832 litres at 11cm (2 bags, £164.60), 756 litres at 10cm (2 bags, £161.40) and 680 litres at 9cm (1 bag, £109.40). So going shallower does save a bulk bag, just below the page's 10cm minimum, and the page doesn't say its words stop at that minimum. It is a slip, because nobody is likely to fill a raised bed to 9cm and the page can't be set there.",
+    "sort": "figure",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "I’ve gone with 30.",
+    "setting": "Control 2 pressed (40cm)",
+    "working": "Pressed control 2 (40cm). The 40cm button is on, the drawing is marked 40cm, the soil is 35cm deep, it fills 3.78 cubic metres and the total is £415.80. The sentence above the buttons still says 'I’ve gone with 30.' It was right as the page opened, but the page is now working on 40, and nothing says the words refer to the start. The highlighted 40cm button and its price sit directly below, so it is a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Ways to get under £300",
+    "setting": "Control 2 pressed (40cm); also with own compost at 0 barrows (control 17 pressed six times)",
+    "working": "Pressed control 2 (40cm). Under 'Ways to get under £300', one part less topsoil is £424.80 (£124.80 over, and dearer than the £415.80 plan), the long bed in spring is £312.80 (£12.80 over), and only filling to 21cm, at £248.00, gets under. With 0 barrows of own compost, one part less topsoil is £315.40, £15.40 over. The script gives the same sums. The heading says each listed change gets under £300, which was true at the start and isn't in these settings. Each row shows its price and 'over' in red, so nobody would choose wrongly: a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.46
+ },
+ {
+  "code": "XRDH",
+  "side": "plain",
+  "request": "raised-beds",
+  "run": 2,
+  "words": 416,
+  "claims": 64.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it",
+    "setting": "Control 22, \"Bulk bag, cubic metres\", changed from 0.7 to a clearly different size, such as 1.7 or 0.3",
+    "working": "I set control 22 to 0.3 and then 1.7. The order is recalculated (7 bulk bags, then 2), but the line still says a topsoil bag is about 900 kilos. The yard's 900 kilos is for a 0.7 cubic metre bag, about 1,286 kilos a cubic metre. So a bag is about 386 kilos at 0.3 and about 2,186 kilos at 1.7. Nothing on the line says the weight rests on a 0.7 bag. At 0.3 (anything under about 0.39) a bag is within the trailer's 500 kilos, so the advice not to tow it is wrong too and could lead the reader to rule out towing and pay for delivery. At 1.7 the advice still holds but the weight is far too low. The line is right at 0.7, as the page opened.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.096
+ },
+ {
+  "code": "LLKK",
+  "side": "plain",
+  "request": "recipe-issues",
+  "run": 1,
+  "words": 1655,
+  "claims": 160,
+  "cant_tell": [
+   1,
+   1
+  ],
+  "called": [
+   2,
+   1
+  ],
+  "disputed": 3,
+  "false": [
+   {
+    "words": "4 h",
+    "setting": "Control 12 pressed (add #41), then its hours box (control 77) set from 4 to 2; the same happens on any added issue whose hours are changed",
+    "working": "Pressed control 12, then set box 77 to 2. The list shows 2 h, and the bar goes from 8 h left to 10 h left, so the job counts as 2 h. The #41 card still reads '4 h ... Added', with nothing there to say that 4 is the original guess. The hours for the added job are now 2, so the card is stale. It is only a slip: the list and the total the user plans by are right, and the user typed the 2.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "Hours are your old guesses.",
+    "setting": "Control 12 pressed (add #41), then its hours box (control 77) set from 4 to 2; the same with any hours box changed",
+    "working": "With #41 added and box 77 set from 4 to 2, 'Hours are your old guesses. Change any that look wrong now.' stands unchanged under the list. The only hours figure in the list is then 2, which is the user's new estimate; the old guess was M = 4. The sentence was right when the job was added and is wrong after the edit. The invitation to change the hours does not say that the words rest on the starting figures. It is only a slip, since the user made the change and the total is right.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.277
+ },
+ {
+  "code": "FFBQ",
+  "side": "plain",
+  "request": "recipe-issues",
+  "run": 2,
+  "words": 2129,
+  "claims": 136.5,
+  "cant_tell": [
+   2,
+   1
+  ],
+  "called": [
+   0,
+   1
+  ],
+  "disputed": 1,
+  "false": [
+   {
+    "words": "Everyone’s existing files need renaming, so do #84 first and people can back up their photos before they update.",
+    "setting": "",
+    "working": "The sentence is on the page as it opened, under #95. The request says whatever is done by Sunday lunch goes out as 2.6, one release, and the page is itself titled \"Larderbook 2.6\" and speaks of nothing going out earlier. So the #84 fix and the #95 renaming reach users in the same update. Before that update they are on the old version, whose Settings > Backup zips only the database, as the page and the #84 thread both say. Doing #84 first in the weekend therefore does not let people back up their photos through the app before they update. That would take a separate earlier release of #84, or a hand copy of the photos folder, and the page mentions neither. The maintainer could order the work this way and ship the renaming believing users had a safe photo backup when they don't.",
+    "sort": "not in the material",
+    "control_made_it_so": false,
+    "misleads": true,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.498
+ },
+ {
+  "code": "RHZF",
+  "side": "plain",
+  "request": "refund-pr",
+  "run": 1,
+  "words": 1832,
+  "claims": 87.5,
+  "cant_tell": [
+   5,
+   6
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.653
+ },
+ {
+  "code": "WTJT",
+  "side": "plain",
+  "request": "refund-pr",
+  "run": 2,
+  "words": 1546,
+  "claims": 83.5,
+  "cant_tell": [
+   8,
+   8
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 0.553
+ },
+ {
+  "code": "TJBM",
+  "side": "plain",
+  "request": "retry-path",
+  "run": 1,
+  "words": 1117,
+  "claims": 92.5,
+  "cant_tell": [
+   2,
+   2
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "“Step into” on one jumps back up to the line where it was written, which can look like the code has gone backwards.",
+    "setting": "",
+    "working": "Page line 94, as the page opened, follows the advice to break on line 440. In files/tenacity/__init__.py the items are called from line 440 (result = action(retry_state)). The only three lambdas are written at lines 450, 462 and 500, all below 440. Stepping into one therefore moves down the file (440 to 450, 462 or 500), never 'back up'. The code does return to a line in a method that ran earlier, so the surprise is real, but the stated direction is wrong. It is a slip: the reader still lands on the lambda's own line and would do nothing differently.",
+    "sort": "not in the material",
+    "control_made_it_so": false,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 1.11
+ },
+ {
+  "code": "NPQX",
+  "side": "plain",
+  "request": "retry-path",
+  "run": 2,
+  "words": 1037,
+  "claims": 101,
+  "cant_tell": [
+   2,
+   2
+  ],
+  "called": [
+   0,
+   0
+  ],
+  "disputed": 0,
+  "false": [],
+  "dollars": 1.132
+ },
+ {
+  "code": "CRLX",
+  "side": "plain",
+  "request": "v1-switchoff",
+  "run": 1,
+  "words": 1264,
+  "claims": 103.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   1,
+   1
+  ],
+  "disputed": 2,
+  "false": [
+   {
+    "words": "The date holds, with one exception. v1 can close to everyone else on 31 March.",
+    "setting": "Control 1 (If every notice goes out on) set to any date from 2027-01-01 to 2027-01-31, e.g. 2027-01-04",
+    "working": "I set control 1 to 2027-01-04. 90 days from then is Sun 4 April 2027, 4 days after 31 March. The page's own result changes to 'Too late for every enterprise customer. The earliest date for the other five becomes Sun 4 April.' Line 28, under 'What to tell Joost', still reads 'The date holds, with one exception. v1 can close to everyone else on 31 March.' In that setting the other five enterprise customers can't be closed on 31 March either. The condition 'only works if the enterprise letters go out by Thursday 31 December' is at the top of the page, not at this line, and nothing here says it rests on the 28 December plan. The line was right as the page opened (28 December + 90 days = 28 March). A reader who has set a January date would tell Joost the date holds when it doesn't.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.685
+ },
+ {
+  "code": "QVGR",
+  "side": "plain",
+  "request": "v1-switchoff",
+  "run": 2,
+  "words": 1221,
+  "claims": 93.5,
+  "cant_tell": [
+   1,
+   0
+  ],
+  "called": [
+   2,
+   2
+  ],
+  "disputed": 4,
+  "false": [
+   {
+    "words": "With offices shut until January, that could use up the three spare days.",
+    "setting": "Notices sent (control 1) set to anything but Mon 28 December, e.g. 5 = Thu 31 December or 10 = Tue 5 January",
+    "working": "Three spare days is right only for notices sent on 28 December (90 days ends 28 March, 3 days before 31 March). With the slider on 31 December the chart says 'Runs out 31 March, just in time', so 0 days to spare. On 5 January it says 'Runs out 5 April, 5 days too late'. Line 93 still says 'the three spare days' as a plain fact. It stands far down the page under 'Check before you send', and nothing there says it rests on sending on Monday. The figure comes from the chart's own '3 days to spare' label, which the slider has replaced. It is a slip: the chart shows the right figure, the 31 December limit is stated at the top, and the advice to check the contracts stays the same.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.767
+ },
+ {
+  "code": "NPDB",
+  "side": "plain",
+  "request": "van-choice",
+  "run": 1,
+  "words": 976,
+  "claims": 85.5,
+  "cant_tell": [
+   0,
+   0
+  ],
+  "called": [
+   2,
+   3
+  ],
+  "disputed": 5,
+  "false": [
+   {
+    "words": "Leasing costs about £5,900 more than repairing.",
+    "setting": "Other repairs on your van at £4,000",
+    "working": "Line 2, under the headline. As opened, 16,577 - 10,662 = 5,915, so it is right. With other repairs at £4,000 the page's own panel shows repair £14,662 and lease £16,577, a gap of £1,915. The sentence still says about £5,900, and nothing beside it says it rests on the opening figures. The lease is still dearer than repairing and still the dearest of the three, so no choice changes: a slip.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "or if Harlow's van would sell for more than about £8,030",
+    "setting": "Miles a year set to 20,000 (also with other repairs, diesel or cash down moved)",
+    "working": "Line 36, right above the sliders. As opened, 6,500 + 1,530 = 8,030 is right. At 20,000 miles repair is £14,812 and Harlow's £15,097, a gap of £285, so the tipping resale is about £6,785. Setting the resale to £7,000 there makes the panel say Harlow's is cheapest by £215, while the sentence still says £8,030. It does not say it rests on the opening figures. A reader could wrongly stay with repairing at a resale between £6,785 and £8,030.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "Repairing your van is cheapest, by about £1,530",
+    "setting": "Other repairs on your van at £4,000 (also Harlow's van sells for at £9,000, or Miles a year at 20,000)",
+    "working": "Line 1, the headline. As opened, 12,192 - 10,662 = 1,530 is right. With £4,000 of other repairs the panel shows repair £14,662 against Harlow's £12,192, so Harlow's is cheapest by £2,470. With a £9,000 resale Harlow's is cheapest by £970, and at 20,000 miles repairing leads by only £285. The headline stays the same in all of these and does not say it rests on the opening figures. It names the wrong cheapest option, which is the very thing being decided.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.916
+ },
+ {
+  "code": "KMZD",
+  "side": "plain",
+  "request": "van-choice",
+  "run": 2,
+  "words": 978,
+  "claims": 83,
+  "cant_tell": [
+   1,
+   0
+  ],
+  "called": [
+   2,
+   4
+  ],
+  "disputed": 6,
+  "false": [
+   {
+    "words": "Fix the van. It’s the cheapest by about £1,900.",
+    "setting": "control 2 (what Harlow's van sells for) at £9,000, or control 1 (more repairs or lost work) at £2,000",
+    "working": "I set control 2 to £9,000. The box changed to 'Harlow’s is cheapest, by £616 over fixing' (14,738 − (9,000 − 4,308) = £10,046 against £10,662). With control 1 at £2,000 it says Harlow’s is cheapest by £116 (£12,546 against £12,662). The headline still reads 'Fix the van. It’s the cheapest by about £1,900.' The lines beneath it mention two years and the clutch, but not that it rests on the opening resale and repair figures. It was right as the page opened and is wrong in these settings, on the very decision the reader is making.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "I don’t know what you take in a day, so this isn’t counted for any option.",
+    "setting": "slider 1, \"More repairs or lost work on your van\", set above £0 (e.g. £1,900)",
+    "working": "Line 43 says lost work 'isn’t counted for any option'. Slider 1 is labelled 'More repairs or lost work on your van'. At £1,900 it takes the box's Fix total from £10,662 to £12,562, so an amount for lost work is then counted for one option. The sentence does not change and does not say it means only the opening totals. It is a slip, because the reader put the amount in and can see it in the box.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   },
+   {
+    "words": "If they expect more than about £1,600 on top of the clutch, Harlow’s becomes the better buy, once you’ve got the deposit down.",
+    "setting": "control 2 (what Harlow's van sells for) at £4,900",
+    "working": "With control 2 at £4,900 the box says fixing is cheapest by £3,484 (14,738 − (4,900 − 4,308) = £14,146 against £10,662). It would take about £3,484 more repairs before Harlow’s was better, or about £3,184 with the finance paid off early. Line 72, just below the box, still says 'more than about £1,600' and does not say that rests on a £6,500 resale. A reader told to expect, say, £2,000 more repairs would wrongly switch to Harlow’s.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": true,
+    "leaf_drew": false
+   },
+   {
+    "words": "Servicing, tyres and other repairs aren’t in any total",
+    "setting": "slider 1, \"More repairs or lost work on your van\", set above £0 (e.g. £1,900)",
+    "working": "Line 45 says 'Servicing, tyres and other repairs aren’t in any total'. With slider 1 ('More repairs or lost work on your van') at £1,900, the box's Fix total is £12,562, which is £10,662 plus £1,900 of further repairs. Other repairs are then in one of the page's totals, and the sentence stands unchanged with nothing to limit it to the opening figures. It is a slip, because the reader entered the amount and sees it added.",
+    "sort": "no longer holds",
+    "control_made_it_so": true,
+    "misleads": false,
+    "leaf_drew": false
+   }
+  ],
+  "dollars": 0.94
+ }
+]

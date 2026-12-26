@@ -64,5 +64,59 @@
     "env": {
       "PATH": "{work}/.venv/bin:{was}"
     }
+  },
+  "lsp-direct-proxy": {
+    "kind": "review",
+    "repository": "https://gitlab.com/gitlab-org/editor-extensions/gitlab-lsp.git",
+    "target": "main",
+    "base": "c36254e645dbc4204eee23fc18b6252f380586c6",
+    "head": "455962df9d9b5bc9f9c626e898641f4ece34a0d7",
+    "why": "You maintain the networking code of GitLab's language server, which VS Code, JetBrains and other editors start for everyone who uses GitLab in them. If you merge a mistake here, people lose GitLab in their editor, and you are the one who has to explain it.",
+    "questions": [
+      "Something about why it is as it is: the API client spreads `...this.#fetchOptionsArgs()` into every call. Ask why it does that, when it could just pass the options.",
+      "A case: ask what happens when somebody changes the setting while a workflow is already running."
+    ],
+    "fix": "have the agent mend the finding you think matters most, on the branch. If the review found nothing worth mending, have it add a test that a request still goes through the proxy when the mode is set to `inherit` in so many words, and not just left out.",
+    "prepare": [
+      "export CI=1 PATH=/srv/tools/bin:$PATH MISE_DATA_DIR=/srv/tools/mise MISE_CACHE_DIR=$HOME/.cache/mise MISE_TRUSTED_CONFIG_PATHS=/ MISE_OFFLINE=1 MISE_EXEC_AUTO_INSTALL=false MISE_NOT_FOUND_AUTO_INSTALL=false; [ -f $CACHE/built.tar ] || { mise exec -- bun install --frozen-lockfile; TURBO_TELEMETRY_DISABLED=1 mise exec -- bun run turbo run build; git ls-files -z -oi --exclude-standard | tar --null -T - -cf $CACHE/built.tar; }",
+      "tar xf $CACHE/built.tar"
+    ],
+    "env": {
+      "PATH": "/srv/tools/bin:{was}",
+      "MISE_DATA_DIR": "/srv/tools/mise",
+      "MISE_CACHE_DIR": "{home}/.cache/mise",
+      "MISE_TRUSTED_CONFIG_PATHS": "/",
+      "MISE_OFFLINE": "1",
+      "MISE_EXEC_AUTO_INSTALL": "false",
+      "MISE_NOT_FOUND_AUTO_INSTALL": "false"
+    }
+  },
+  "orbit-archives": {
+    "kind": "review",
+    "repository": "https://gitlab.com/gitlab-org/orbit/knowledge-graph.git",
+    "target": "main",
+    "base": "0936a87f71582ae909a243cfdc3199ceb2b5396c",
+    "head": "ebddb0e7b3311b9071cfb91339b18fff49c5393b",
+    "why": "You are one of the few people who run Orbit's indexing service, and you're on call this week. If you merge a mistake here, upgrades go wrong for everyone who installs the next release, and you are the one who gets called.",
+    "questions": [
+      "Something about what a part does: ask why `publish` loads the stored archive again when the key already exists.",
+      "A case: ask what happens when two dispatchers start at the same time during a rollout."
+    ],
+    "fix": "have the agent mend the finding you think matters most, on the branch. If the review found nothing worth mending, have it add a test that an archive with a file outside its `ontology/` folder is refused.",
+    "prepare": [
+      "[ -d $CACHE/target ] || { export DUCKDB_DOWNLOAD_LIB=1; cargo test --locked --no-run -p ontology -p orbit-migrations -p xtask; cargo test --locked --no-run -p indexer --lib; cargo build --locked -p orbit-server; cp -a target $CACHE/target; }",
+      "[ -d target ] || cp -al $CACHE/target target",
+      "export DUCKDB_DOWNLOAD_LIB=1; cargo test --locked --no-run -p ontology -p orbit-migrations -p xtask; cargo test --locked --no-run -p indexer --lib; cargo build --locked -p orbit-server"
+    ],
+    "env": {
+      "PATH": "/srv/tools/bin:{was}",
+      "DUCKDB_DOWNLOAD_LIB": "1",
+      "MISE_DATA_DIR": "/srv/tools/mise",
+      "MISE_CACHE_DIR": "{home}/.cache/mise",
+      "MISE_TRUSTED_CONFIG_PATHS": "/",
+      "MISE_OFFLINE": "1",
+      "MISE_EXEC_AUTO_INSTALL": "false",
+      "MISE_NOT_FOUND_AUTO_INSTALL": "false"
+    }
   }
 }

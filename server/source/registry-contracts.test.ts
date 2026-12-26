@@ -42,11 +42,7 @@ import {
   writeJson,
   writePage,
 } from "./registry-test-helpers";
-import {
-  listRevisions,
-  loadRevision,
-  RevisionCache,
-} from "./revisions";
+import { listRevisions, loadRevision, RevisionCache } from "./revisions";
 import {
   checkSchema,
   dereferenceSchema,

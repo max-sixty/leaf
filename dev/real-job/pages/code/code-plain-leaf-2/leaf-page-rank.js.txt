@@ -1,0 +1,34 @@
+// The rule in src/db/dir.rs and src/db/stream.rs, restated for the explorer.
+const HOUR = 3600, DAY = 24 * HOUR, WEEK = 7 * DAY;
+export const DIRS = [
+  { id: "api", path: "~/work/api", rank: 12, age: 3 * DAY, seen: "3 days ago" },
+  { id: "docs", path: "~/archive/api-docs", rank: 40, age: 20 * DAY, seen: "20 days ago" },
+  { id: "src", path: "~/work/api/src", rank: 30, age: HOUR / 2, seen: "30 min ago" },
+  { id: "rapid", path: "~/play/rapid", rank: 3, age: HOUR / 3, seen: "20 min ago" },
+  { id: "web", path: "~/work/web", rank: 8, age: 5 * HOUR, seen: "5 hours ago" },
+  { id: "old", path: "~/old/api", rank: 50, age: 10 * DAY, seen: "10 days ago", gone: true },
+];
+export const weight = (age) => (age < HOUR ? 4 : age < DAY ? 2 : age < WEEK ? 0.5 : 0.25);
+export function mismatch(path, words) {
+  let rest = path.toLowerCase();
+  for (let i = words.length - 1; i >= 0; i--) {
+    const at = rest.lastIndexOf(words[i]);
+    if (at < 0) return i === words.length - 1 ? `no “${words[i]}” in the path` : `no “${words[i]}” before “${words[i + 1]}”`;
+    if (i === words.length - 1 && rest.slice(at + words[i].length).includes("/"))
+      return `“${words[i]}” is not in the last folder`;
+    rest = rest.slice(0, at);
+  }
+  return null;
+}
+export function run(query, here) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  let won = false;
+  return DIRS.map((d) => ({ ...d, weight: weight(d.age), score: d.rank * weight(d.age) }))
+    .sort((a, b) => b.score - a.score)
+    .map((d) => {
+      const why = mismatch(d.path, words) ?? (d.gone ? "no longer on disk" : d.path === here ? "you are already here" : null);
+      const state = why ? "out" : won ? "next" : "win";
+      if (state === "win") won = true;
+      return { ...d, state, why };
+    });
+}

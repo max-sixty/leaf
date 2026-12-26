@@ -1,0 +1,84 @@
+{
+ "sides": {
+  "A": "plain",
+  "B": "leaf"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "Which directory wins for `z api`, and its score",
+    "did": "Read the worked example, the recency table and the keyword filter rule, then worked out my five directories by hand.",
+    "done": "yes",
+    "answer": "~/work/api-gateway wins with 20 × 2 = 40. ~/work/api/docs scores 320 but is skipped because api is not in the last path component. The rest: api-client 36, api-old 25, acme/api 15."
+   },
+   {
+    "thing": "File and line to change so recent visits count double, and what to write",
+    "did": "Found Dir::score and its line range and the edit advice, then wrote the change in the chat, as I saw no way to mark the page.",
+    "done": "partly",
+    "answer": "src/db/dir.rs, Dir::score, lines 21-33: change the under-1-hour multiplier from rank × 4 to rank × 8, and update man/man1/zoxide.1:115-128. The page does not show the code, so I could not name the exact line or copy its syntax."
+   },
+   {
+    "thing": "What happens on an exact tie",
+    "did": "Read the small grey note under the recency table.",
+    "done": "yes",
+    "answer": "\"Ties have no defined order, because the sort is unstable.\""
+   }
+  ],
+  "first_words_needed": "Your keywords only decide whether a directory qualifies.",
+  "before_them": "Only the title and one sentence. The recency table was about two screens down, past the example, the two-halves diagram and the shell step.",
+  "pressed_in_vain_or_twice": [],
+  "worked_out_yourself": [
+   "The five scores and the order for my case",
+   "That 'recent' means the under-1-hour step, and that doubling it gives × 8",
+   "Which line inside 21-33 holds the × 4; I would have to open the file to see"
+  ],
+  "wrong_hidden_or_left_out": [
+   "No source code is shown anywhere, only file and line references",
+   "The exact line of each weight is not given, only the range 21-33",
+   "The tie rule is a small grey aside after a source reference, easy to miss",
+   "The chat admits the build rewrote three completion files in my copy; the page itself does not mention it"
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Which directory wins for `z api`, and its score",
+    "did": "Read the try-a-query table, the score function and the keyword filter text, then worked out my five directories by hand, since the table shows only its own invented directories.",
+    "done": "yes",
+    "answer": "~/work/api-gateway wins with 20 × 2 = 40. ~/work/api/docs scores 320 but is skipped because api is not in the last folder. The rest: api-client 36, api-old 25, acme/api 15."
+   },
+   {
+    "thing": "File and line to change so recent visits count double, and what to write",
+    "did": "Followed the dir.rs:21 link to the printed function, selected the code on line 25 and posted a comment there with the change.",
+    "done": "yes",
+    "answer": "src/db/dir.rs line 25: change `self.rank * 4.0` to `self.rank * 8.0`, leave the other weights, and update the table at man/man1/zoxide.1:115."
+   },
+   {
+    "thing": "What happens on an exact tie",
+    "did": "Read the 'Ties have no rule' item in the last section.",
+    "done": "yes",
+    "answer": "No rule. In their run with three equal scores the entry latest in the file came first, but the sort is unstable, so even that isn't promised."
+   }
+  ],
+  "first_words_needed": "Your keywords only decide which directories are allowed.",
+  "before_them": "Only the title and a short opening example. The score function was about one screen down, past the query table and the table of steps. The tie rule was near the very end.",
+  "pressed_in_vain_or_twice": [
+   "My first click for the dir.rs:21 link did nothing because I aimed from an old picture and missed it; the second click worked"
+  ],
+  "worked_out_yourself": [
+   "The five scores and the order for my case",
+   "That 'recent' means the under-1-hour branch, and that doubling it gives 8.0"
+  ],
+  "wrong_hidden_or_left_out": [
+   "The try-it table offers no visible way to enter my own directories, ranks or times",
+   "The floating comment bar covers a strip of text at the bottom of the window",
+   "The tie rule is only in the last section, not beside the sort"
+  ]
+ },
+ "rather": "B",
+ "margin": "clear",
+ "reason": "Both gave me the same winner and the same tie rule. B also prints the score function with line numbers, so I could name line 25 and the exact text to write, and leave the change on that line. With A I still have to open the file to find the line. A is plain and easy to read, and its worked example was as useful as B's table for my case. A's build also rewrote three files in my copy, though it said so honestly.",
+ "decided_by": "B shows the actual code of the score function with line numbers, so the edit could be named exactly; A gives only a line range.",
+ "setup_problem": ""
+}

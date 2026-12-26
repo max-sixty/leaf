@@ -1,0 +1,26 @@
+import { run } from "/page/rank.js";
+function draw() {
+  const form = document.getElementById("try-form");
+  if (!form) return;
+  const f = new FormData(form);
+  const rows = run(String(f.get("query") ?? ""), String(f.get("here") ?? ""));
+  document.getElementById("try-rows").replaceChildren(...rows.map((d) => {
+    const tr = document.createElement("tr");
+    tr.id = `dir-${d.id}`;
+    tr.className = d.state;
+    const said = d.state === "win" ? "you land here" : d.state === "next" ? "matches, scores lower" : d.why;
+    for (const [text, num] of [[d.path], [d.rank, 1], [d.seen], [`× ${d.weight}`, 1], [d.score.toFixed(1), 1], [said]]) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      if (num) td.className = "num";
+      tr.append(td);
+    }
+    return tr;
+  }));
+  const win = rows.find((d) => d.state === "win");
+  document.getElementById("try-result").textContent = win ? `cd ${win.path}` :
+    rows.some((d) => d.why === "you are already here") ? "you are already in the only match" : "no match found";
+}
+document.body.addEventListener("input", (e) => { if (e.target.closest("#try-form")) draw(); });
+document.addEventListener("lf-page-interface", draw);
+draw();

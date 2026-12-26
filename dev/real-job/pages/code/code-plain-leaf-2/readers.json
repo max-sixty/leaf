@@ -1,0 +1,115 @@
+[
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Shows the actual numbered source for the score, sort, keyword filter and aging, with the key lines highlighted. I can see the code I am about to change without opening the repository, and the file references in the tables link to it.",
+    "page": "right",
+    "where": "The code blocks under 'The score', 'The keyword filter' and 'How ranks grow and shrink'"
+   },
+   {
+    "what": "A working query box shows each directory's score and why it was skipped or chosen. Trying 'api work' gave 'no match found' with a reason per row, which made it obvious that sorting comes before matching and that keyword order matters.",
+    "page": "right",
+    "where": "'Try a query' section near the top, with the input, preset buttons and six-row table"
+   },
+   {
+    "what": "Gives concrete guidance per kind of change, including numbered steps for ranking better matches higher, keeping the disk check last and lazy, and leaving sort_by_score alone. This is more actionable than the other page's terse table, and it is the main reason the margin is small.",
+    "page": "left",
+    "where": "'What to edit for your change' section, especially 'Better matches rank higher, such as exact names first'"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "The actual Rust code for the score, sort, keyword filter and aging is shown with real line numbers and key lines highlighted, and the step table's references jump to it. I could see exactly what I would be changing without opening the repository.",
+    "page": "left",
+    "where": "Sections 'The score', 'The keyword filter' and 'How ranks grow and shrink', linked from the 'What happens, in order' table"
+   },
+   {
+    "what": "A working query box re-evaluates six directories and gives the reason each one loses. Typing 'src' or pressing 'work api' moved the winner while the rows stayed in order, which made it obvious that keywords filter and do not rank.",
+    "page": "left",
+    "where": "'Try a query', just under the opening paragraph"
+   },
+   {
+    "what": "The change guidance is more practical: numbered steps for making better matches rank higher, keeping the slow disk check last, leaving sort_by_score alone because zoxide edit uses it, and the old db.zo format caveat. This is better advice than the left page's terse table and kept the choice close.",
+    "page": "right",
+    "where": "'What to edit for your change', especially 'Better matches rank higher, such as exact names first'"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "For me: the actual Rust functions (score, sort_by_score, stream, filter_by_keywords, age) are shown with real line numbers and the key lines highlighted. I could see exactly what I would be changing without opening each file.",
+    "page": "right",
+    "where": "The code blocks under 'The score', 'The keyword filter' and 'How ranks grow and shrink'"
+   },
+   {
+    "what": "For me: a working query box shows why each directory is skipped or wins. Pressing 'work api' or 'api, from ~/play/rapid' moved the winner while the rows stayed in score order, which made 'sort first, then filter' obvious. It says it was checked against a real build.",
+    "page": "right",
+    "where": "'Try a query', just below the opening paragraph"
+   },
+   {
+    "what": "For me: one compact table gives the six stages, what each decides and its file and line, many of them linked to the code further down. It directly answers 'where everything happens', and a matching table later lists each kind of change and what else it reaches.",
+    "page": "right",
+    "where": "The 'What happens, in order' table, and the 'Where to make your change' table near the end"
+   },
+   {
+    "what": "In its favour: the advice per kind of change is more practical, with numbered steps for ranking better matches higher, a note to keep the disk check last, and a warning to leave sort_by_score alone. But it only cites file and line in prose and shows no code, so I would have to look everything up myself.",
+    "page": "left",
+    "where": "'What to edit for your change', especially 'Better matches rank higher, such as exact names first'"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "The real Rust source for scoring, sorting, keyword filtering and aging is on the page, with line numbers and the key lines highlighted. I could see exactly what I would be changing without opening the repository.",
+    "page": "left",
+    "where": "The code blocks under 'The score', 'The keyword filter' and 'How ranks grow and shrink'"
+   },
+   {
+    "what": "One compact table lists the six steps in order, each with what it decides and its file and line. Many of those references are links that jump to the code further down. This answers 'where does everything happen' at a glance.",
+    "page": "left",
+    "where": "The 'What happens, in order' table, just below the query demo"
+   },
+   {
+    "what": "The advice per kind of change is more practical. It gives numbered steps for making better matches rank higher, says to keep the disk check last and lazy, and says to leave sort_by_score alone because zoxide edit uses it. This was the strongest point for the other page, though it shows no source code and its file references are plain text.",
+    "page": "right",
+    "where": "The 'What to edit for your change' section, especially 'Better matches rank higher, such as exact names first'"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

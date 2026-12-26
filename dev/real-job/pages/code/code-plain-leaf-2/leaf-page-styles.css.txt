@@ -1,0 +1,27 @@
+:root{color-scheme:light dark;--lf-paper:light-dark(#fbfbf9,#16191b);--lf-ink:light-dark(#1d2326,#e3e6e4);--lf-accent:light-dark(#0b6b63,#6cc9be);
+--line:light-dark(#d9dcd8,#343a3d);--soft:light-dark(#586166,#9ca6a8);--win:light-dark(#dcefe9,#1d3d38);--lf-sans:system-ui,"Segoe UI",sans-serif}
+body{background:var(--lf-paper);color:var(--lf-ink);font:16px/1.55 var(--lf-sans);margin:0}
+main{padding-block:2rem 5rem;--lf-measure:54rem}
+h1{font-size:1.75rem;line-height:1.2;margin:0 0 .6rem;letter-spacing:-.01em}
+h2{font-size:1.25rem;margin:2.75rem 0 .5rem}h3{font-size:1rem;margin:1.5rem 0 .3rem}
+p{margin:.6rem 0;max-width:44rem}.quiet{color:var(--soft);font-size:.9rem}
+code{font-family:var(--lf-mono);font-size:.88em}
+a{color:var(--lf-accent)}
+table{border-collapse:collapse;width:100%;font-size:.92rem;line-height:1.45}
+th{text-align:left;font-weight:600;color:var(--soft);font-size:.82rem}
+th,td{padding:.5rem .9rem .5rem 0;border-bottom:1px solid var(--line);vertical-align:top}
+tbody th{color:inherit;font-size:inherit}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#try form{display:flex;flex-wrap:wrap;gap:.6rem 1.5rem;margin:1rem 0 .5rem}
+#try .field{display:flex;align-items:center;gap:.5rem}
+#try .field input,#try .field select{font:inherit;font-family:var(--lf-mono);font-size:.9rem;color:inherit;background:transparent;border:1px solid var(--soft);border-radius:4px;padding:.35rem .5rem}
+#try .field input{width:9rem}#try option{background:var(--lf-paper)}
+#try .presets{display:flex;flex-wrap:wrap;gap:.4rem;margin:.3rem 0 .8rem}
+#try .set{font:inherit;font-family:var(--lf-mono);font-size:.85rem;color:var(--lf-accent);background:none;border:1px solid var(--line);border-radius:4px;padding:.25rem .6rem;cursor:pointer}
+#try table{min-width:42rem}#try td:first-child{font-family:var(--lf-mono);font-size:.86rem}
+#try td:first-child,#try th:first-child{padding-left:.6rem}#try td:last-child{width:15rem}
+#try .out{color:var(--soft)}#try .win{background:var(--win);font-weight:600}
+#try-result{font-family:var(--lf-mono);font-weight:600}
+#steps table,#change table{min-width:40rem}
+#traps li{margin:.8rem 0;max-width:46rem}#traps ul{padding-left:1.1rem}
+details{margin:.8rem 0}summary{cursor:pointer;color:var(--lf-accent)}

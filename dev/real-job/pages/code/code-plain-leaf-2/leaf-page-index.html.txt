@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How zoxide ranks</title>
+<meta name="description" content="How zoxide picks a directory, where each step lives in the source, and what to touch when changing the ranking.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/explorer.js"></script>
+</head>
+<body>
+<main class="layout-column">
+<h1>How zoxide decides which directory you meant</h1>
+<lf-toc id="contents" max-level="2"></lf-toc>
+<p id="answer">You type <code>z api</code>, meaning <code>~/work/api</code>, which you have visited 12 times. You land in <code>~/play/rapid</code>, visited 3 times, because you were there 20 minutes ago and “rapid” contains “api”. <strong>Your keywords only decide which directories are allowed. Among those, the highest score wins, and the score is visits × recency.</strong> How well a name matches never counts.</p>
+
+<section id="try-it">
+<h2>Try a query</h2>
+<lf-playground id="try">
+<form id="try-form">
+<label class="field" for="try-query">z <input id="try-query" name="query" value="api" autocomplete="off" spellcheck="false"></label>
+<label class="field" for="try-here">typed from <select id="try-here" name="here"><option value="~">~</option><option>~/play/rapid</option><option>~/work/api</option><option>~/archive/api-docs</option></select></label>
+</form>
+<div class="presets">
+<button class="set" type="button" id="set-work" commandfor="try" command="--set" value="query=work+api">work api</button>
+<button class="set" type="button" id="set-order" commandfor="try" command="--set" value="query=api+work">api work</button>
+<button class="set" type="button" id="set-src" commandfor="try" command="--set" value="query=work+src">work src</button>
+<button class="set" type="button" id="set-here" commandfor="try" command="--set" value="query=api&amp;here=~/play/rapid">api, from ~/play/rapid</button>
+</div>
+<p>Result: <output id="try-result"></output></p>
+<div class="lf-scroll" id="try-scroll"><table id="try-table">
+<thead><tr><th>Directory</th><th class="num">Rank</th><th>Last visit</th><th class="num">Recency</th><th class="num">Score</th><th>Outcome</th></tr></thead>
+<tbody id="try-rows"></tbody></table></div>
+</lf-playground>
+<p class="quiet">The six directories are invented. The table is a JavaScript restatement of the Rust rule; it gave the same results as a build of this checkout on 819 test queries. The rows never reorder as you type, because sorting happens before keywords are looked at.</p>
+</section>
+
+<section id="steps">
+<h2>What happens, in order</h2>
+<div class="lf-scroll"><table id="steps-table">
+<thead><tr><th>Step</th><th>What it decides</th><th>Where</th></tr></thead>
+<tbody>
+<tr id="step-shell"><th scope="row">1. Shell function</th><td>If the single argument is a directory you could <code>cd</code> to, go there. The database is never asked.</td><td><code>templates/*.txt</code>, e.g. <a href="#code-shell:123"><code>bash.txt:123</code></a></td></tr>
+<tr id="step-load"><th scope="row">2. Load</th><td>Reads all of <code>db.txt</code>: one line each of timestamp, rank, path.</td><td><code>src/db/mod.rs:45</code>, <code>:318</code></td></tr>
+<tr id="step-sort"><th scope="row">3. Score and sort</th><td>Sorts every entry by rank × recency weight.</td><td><a href="#code-stream:12"><code>stream.rs:12</code></a> → <a href="#code-sort:257"><code>mod.rs:257</code></a> → <a href="#code-score:21"><code>dir.rs:21</code></a></td></tr>
+<tr id="step-filter"><th scope="row">4. Filter</th><td>Walks down from the top score, skipping entries that fail the keywords, <code>--base-dir</code>, the exclude list, or an is-it-on-disk check.</td><td><a href="#code-walk:26"><code>stream.rs:26</code></a>, keywords at <a href="#code-match:83"><code>:83</code></a></td></tr>
+<tr id="step-pick"><th scope="row">5. Pick</th><td>Takes the first survivor that is not the directory you are in. <code>zi</code> sends all survivors to fzf instead, in the same order.</td><td><a href="#code-first:75"><code>query.rs:75</code></a>; fzf at <code>query.rs:38</code></td></tr>
+<tr id="step-learn"><th scope="row">6. Learn</th><td>After the <code>cd</code>, the shell hook runs <code>zoxide add</code>: rank + 1, last visit = now. If ranks add up to too much, all are shrunk.</td><td><code>src/cmd/add.rs:20</code> → <a href="#code-add:184"><code>mod.rs:184</code></a>, <a href="#code-age:210"><code>:210</code></a></td></tr>
+</tbody></table></div>
+</section>
+
+<section id="score">
+<h2>The score</h2>
+<p>This function is the whole ranking formula. <code>rank</code> is the stored visit count, scaled down whenever aging runs. The score is worked out afresh on every query.</p>
+<p class="quiet"><code>src/db/dir.rs:21</code></p>
+<lf-code id="code-score" lines="21-33"><pre><code class="language-rust">pub fn score(&amp;self, now: Epoch) -&gt; Rank {
+    // The older the entry, the lesser its importance.
+    let duration = now.saturating_sub(self.last_accessed);
+    if duration &lt; HOUR {
+        self.rank * 4.0
+    } else if duration &lt; DAY {
+        self.rank * 2.0
+    } else if duration &lt; WEEK {
+        self.rank * 0.5
+    } else {
+        self.rank * 0.25
+    }
+}</code></pre></lf-code>
+<p>The weight drops in steps. With rank 10, a directory scores 20 just before the 24-hour mark and 5 just after it.</p>
+<p class="quiet"><code>src/db/mod.rs:256</code></p>
+<lf-code id="code-sort" lines="256-259" hi="257-258"><pre><code class="language-rust">pub fn sort_by_score(&amp;mut self, now: Epoch) {
+    self.dirs.sort_unstable_by(|dir1, dir2| dir1.score(now).total_cmp(&amp;dir2.score(now)));
+    self.dirty = true;
+}</code></pre></lf-code>
+<p class="quiet"><code>src/db/stream.rs:11</code></p>
+<lf-code id="code-stream" lines="11-15" hi="12"><pre><code class="language-rust">pub fn stream&lt;'a&gt;(db: &amp;mut Database&lt;'a&gt;, options: StreamOptions) -&gt; impl Iterator&lt;Item = Dir&lt;'a&gt;&gt; {
+    db.sort_by_score(options.now);
+    let idxs = (0..db.dirs().len()).rev();
+    Stream { db, idxs, options }
+}</code></pre></lf-code>
+</section>
+
+<section id="matching">
+<h2>The keyword filter</h2>
+<p>Matching ignores case and reads right to left. The last keyword must appear in the last folder of the path, and each earlier keyword must appear somewhere before it. Any substring will do. The function returns only yes or no, so the ranking cannot tell an exact name from a fragment.</p>
+<p class="quiet"><code>src/db/stream.rs:83</code></p>
+<lf-code id="code-match" lines="83-109" hi="91,93,102"><pre><code class="language-rust">fn filter_by_keywords(&amp;self, path: &amp;str) -&gt; bool {
+    let (keywords_last, keywords) = match self.options.keywords.split_last() {
+        Some(split) =&gt; split,
+        None =&gt; return true,
+    };
+
+    let path = util::to_lowercase(path);
+    let mut path = path.as_str();
+    match path.rfind(keywords_last) {
+        Some(idx) =&gt; {
+            if path[idx + keywords_last.len()..].contains(path::is_separator) {
+                return false;
+            }
+            path = &amp;path[..idx];
+        }
+        None =&gt; return false,
+    }
+
+    for keyword in keywords.iter().rev() {
+        match path.rfind(keyword) {
+            Some(idx) =&gt; path = &amp;path[..idx],
+            None =&gt; return false,
+        }
+    }
+
+    true
+}</code></pre></lf-code>
+<details id="walk-details"><summary>The walk that applies all four filters, and the final pick</summary>
+<p class="quiet"><code>src/db/stream.rs:26</code></p>
+<lf-code id="code-walk" lines="26-55" hi="30,34,38,44"><pre><code class="language-rust">fn next(&amp;mut self) -&gt; Option&lt;Dir&lt;'b&gt;&gt; {
+    while let Some(idx) = self.idxs.next() {
+        let dir = &amp;self.db.dirs()[idx];
+
+        if !self.filter_by_keywords(&amp;dir.path) {
+            continue;
+        }
+
+        if !self.filter_by_base_dir(&amp;dir.path) {
+            continue;
+        }
+
+        if !self.filter_by_exclude(&amp;dir.path) {
+            self.db.swap_remove(idx);
+            continue;
+        }
+
+        // Exists queries are slow, this should always be checked last.
+        if !self.filter_by_exists(&amp;dir.path) {
+            if dir.last_accessed &lt; self.options.ttl {
+                self.db.swap_remove(idx);
+            }
+            continue;
+        }
+
+        return Some(dir.clone());
+    }
+
+    None
+}</code></pre></lf-code>
+<p class="quiet"><code>src/cmd/query.rs:75</code></p>
+<lf-code id="code-first" lines="75-86" hi="81"><pre><code class="language-rust">fn query_first&lt;'a&gt;(&amp;self, stream: impl Iterator&lt;Item = Dir&lt;'a&gt;&gt;, now: Epoch) -&gt; Result&lt;()&gt; {
+    let handle = &amp;mut io::stdout();
+
+    let mut stream = stream.peekable();
+    stream.peek().context("no match found")?;
+    let dir = stream
+        .find(|dir| Some(dir.path.as_ref()) != self.exclude.as_deref())
+        .context("you are already in the only match")?;
+
+    let dir = if self.score { dir.display().with_score(now) } else { dir.display() };
+    writeln!(handle, "{dir}").pipe_exit("stdout")
+}</code></pre></lf-code>
+</details>
+<details id="shell-details"><summary>The shell function that runs first (bash)</summary>
+<p class="quiet"><code>templates/bash.txt:118</code></p>
+<lf-code id="code-shell" lines="118-136" hi="123,134"><pre><code class="language-bash"># shellcheck disable=SC2199
+if [[ $# -eq 0 ]]; then
+    __zoxide_cd ~
+elif [[ $# -eq 1 &amp;&amp; $1 == '-' ]]; then
+    __zoxide_cd "${OLDPWD}"
+elif [[ $# -eq 1 ]] &amp;&amp; (\builtin cd -- "$1") &amp;&gt;/dev/null; then
+    __zoxide_cd "$1"
+elif [[ $# -eq 2 &amp;&amp; $1 == '--' ]]; then
+    __zoxide_cd "$2"
+elif [[ ${@: -1} == "${__zoxide_z_prefix}"?* ]]; then
+    # shellcheck disable=SC2124
+    \builtin local result="${@: -1}"
+    __zoxide_cd "{{ "${result:${#__zoxide_z_prefix}}" }}"
+else
+    \builtin local result
+    # shellcheck disable=SC2312
+    result="$(\command zoxide query --exclude "$(__zoxide_pwd)" -- "$@")" &amp;&amp;
+        __zoxide_cd "${result}"
+fi</code></pre></lf-code>
+<p>The other shells follow the same pattern with small differences, so a change here means editing each template.</p>
+</details>
+</section>
+
+<section id="learning">
+<h2>How ranks grow and shrink</h2>
+<p class="quiet"><code>src/db/mod.rs:181</code></p>
+<lf-code id="code-add" lines="181-189" hi="184-185"><pre><code class="language-rust">match self.dirs.iter().position(|dir| dir.path == path.as_ref()) {
+    Some(idx) =&gt; {
+        let dir = &amp;mut self.dirs[idx];
+        dir.rank = (dir.rank + by).max(0.0);
+        dir.last_accessed = now;
+        self.dirty = true;
+    }
+    None =&gt; self.add_unchecked(path, by.max(0.0), now),
+}</code></pre></lf-code>
+<p>When the ranks add up to more than <code>_ZO_MAXAGE</code> (10,000 by default, <code>src/config.rs:72</code>), every rank is scaled so the total becomes 90% of that. Anything left below 1 is deleted.</p>
+<p class="quiet"><code>src/db/mod.rs:210</code></p>
+<lf-code id="code-age" lines="210-225" hi="211,216,220"><pre><code class="language-rust">pub fn age(&amp;mut self, max_age: Rank) {
+    let total_age = self.dirs.iter().map(|dir| dir.rank).sum::&lt;Rank&gt;();
+    if total_age &lt;= max_age {
+        return;
+    }
+
+    let factor = 0.9 * max_age / total_age;
+    for idx in (0..self.dirs.len()).rev() {
+        let dir = &amp;mut self.dirs[idx];
+        dir.rank *= factor;
+        if dir.rank &lt; 1.0 {
+            self.dirs.swap_remove(idx);
+        }
+    }
+    self.dirty = true;
+}</code></pre></lf-code>
+<p>Other writers of rank:</p>
+<ul>
+<li id="writer-edit"><code>zoxide edit</code> adds or subtracts 1 but leaves the last-visit time alone (<code>src/cmd/edit.rs:16</code>, <code>src/db/mod.rs:127</code>).</li>
+<li id="writer-import">Imports set a starting rank. Autojump ranks are squeezed to at most 1 with a last visit of 0 (<code>src/import/autojump.rs:53</code>), Atuin entries count 1 each (<code>src/import/atuin.rs:66</code>), and duplicates are summed (<code>src/db/mod.rs:227</code>).</li>
+</ul>
+</section>
+
+<section id="change">
+<h2>Where to make your change</h2>
+<div class="lf-scroll"><table id="change-table">
+<thead><tr><th>To change</th><th>Edit</th><th>What else it reaches</th></tr></thead>
+<tbody>
+<tr id="change-recency"><th scope="row">How fast old visits fade</th><td><a href="#code-score:21"><code>dir.rs:21</code></a></td><td>The smallest change. It also moves <code>query --score</code>, the fzf score column and the order in <code>zoxide edit</code>, which all call the same function. The table in <code>man/man1/zoxide.1:115</code> needs updating.</td></tr>
+<tr id="change-quality"><th scope="row">Better matches rank higher</th><td><a href="#code-match:83"><code>stream.rs:83</code></a>, <a href="#code-stream:12"><code>stream.rs:12</code></a> and <a href="#code-sort:256"><code>mod.rs:256</code></a></td><td>The largest change. The filter must return a quality, and it must be known before the sort. <code>zoxide edit</code> uses the same sort with no keywords. Displayed scores won’t explain the order unless they include the quality too.</td></tr>
+<tr id="change-visit"><th scope="row">What a visit is worth</th><td><code>src/cmd/add.rs:20</code></td><td>Aging. Its total of 10,000 and its floor of 1 both assume a visit is worth 1.</td></tr>
+<tr id="change-signal"><th scope="row">A new stored signal</th><td><code>src/db/mod.rs:274</code> and <code>:318</code></td><td>The file format has no version. A third number before the path is read as part of the path by today’s parser, so older binaries would misread the file without an error.</td></tr>
+<tr id="change-forget"><th scope="row">What gets forgotten</th><td><a href="#code-age:210"><code>mod.rs:210</code></a>, <code>stream.rs:141</code></td><td>The second is separate from aging: a directory missing from disk is dropped once its last visit is over 90 days old, when a query walks past it.</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="traps">
+<h2>What could catch you out</h2>
+<ul>
+<li id="trap-tests"><strong>No test covers ranking.</strong> The 18 tests that run by default pass, but none checks the score, the sort order, aging or merging duplicates. Fourteen cover the keyword filter. You could flip the weights and stay green, so add ordering tests first.</li>
+<li id="trap-write"><strong>A successful query rewrites the database.</strong> Sorting marks it as changed (<a href="#code-sort:258"><code>mod.rs:258</code></a>), so the sorted order is saved. If the order comes to depend on keywords, that order gets saved too.</li>
+<li id="trap-ties"><strong>Ties have no rule.</strong> With three equal scores, the entry latest in the file came first. The sort is an unstable one, so even that isn’t promised. Coarser scores would make ties common.</li>
+<li id="trap-first"><strong>Aging can delete the directory you just visited.</strong> With <code>_ZO_MAXAGE=100</code> and ranks already totalling 100, adding a new directory shrank its rank from 1 to 0.89 and removed it in the same command. Smaller visit values would make this more common.</li>
+<li id="trap-man"><strong>The man page is wrong about aging.</strong> It says the total frecency is compared with the limit (<code>man/man1/zoxide.1:106</code>). The code sums raw ranks, without recency (<a href="#code-age:211"><code>mod.rs:211</code></a>).</li>
+<li id="trap-range"><strong>Scores and ranks have fixed ranges.</strong> Stored ranks are held between 0.01 and 9,999,999.99 with two decimals (<code>mod.rs:20</code>, <code>:281</code>). Displayed scores stop at 9,999.0 (<code>dir.rs:61</code>), though sorting uses the real value.</li>
+<li id="trap-fzf"><strong><code>zi</code> depends on the score’s printed width.</strong> It cuts exactly 7 characters off fzf’s answer to recover the path (<code>query.rs:60</code>), so a wider score column would corrupt it. Setting <code>_ZO_FZF_OPTS</code> also replaces the default <code>--no-sort</code>, which lets fzf reorder your ranking (<code>query.rs:90</code>). I read these two in the code; fzf isn’t installed here, so I didn’t run them.</li>
+</ul>
+<p class="quiet">Everything else above was read in this checkout (0.11.0) and the scoring, filtering, aging and tie behaviour run against a build of it. The optional <code>nix-dev</code> shell tests were not run.</p>
+</section>
+</main>
+</body>
+</html>

@@ -4,16 +4,16 @@
  */
 import { DateTime, Effect, FileSystem, Option, Predicate } from "effect";
 import { Flag } from "effect/cli";
-import hooksJson from "../../../../hooks/hooks.json";
-import { NUDGE_OPENING } from "../../../../server/agents/harnesses/types.ts";
-import { shellQuote } from "../../../../server/platform/util.ts";
-import { parseJsonlObjects } from "../../../../server/records/events.ts";
+import hooksJson from "../../../hooks/hooks.json";
+import { NUDGE_OPENING } from "../../../server/agents/harnesses/types.ts";
+import { shellQuote } from "../../../server/platform/util.ts";
+import { parseJsonlObjects } from "../../../server/records/events.ts";
 import {
   type ObservationInstant,
   observationTime,
   parseAwareInstant,
-} from "../../../../server/records/observations.ts";
-import { userError } from "../../lib/cli.ts";
+} from "../../../server/records/observations.ts";
+import { userError } from "./cli.ts";
 
 const CD_PREFIX = /^cd \S+ && /;
 const SHOWN = 200;
@@ -21,7 +21,7 @@ const REQUEST_LINE = /^(\S+) \[DEBUG\] \[API REQUEST\] \S+ .*source=(\S+)/;
 const FIRST_BYTE_LINE = /^(\S+) \[DEBUG\] \[API:timing\] first byte after (\d+)ms/;
 const LEAF_HOOK_LINE =
   /^(\S+) \[DEBUG\] Hooks: (\S+) .*\(plugin leaf@[^)]*\) finished with status \d+ \((\d+)ms\)/;
-const LEAF_WAKE =
+export const LEAF_WAKE =
   hooksJson.hooks.Stop.flatMap((g) => g.hooks).find(
     (h): h is typeof h & { readonly rewakeSummary: string } => "rewakeSummary" in h,
   )?.rewakeSummary ?? "Leaf wake";
@@ -114,7 +114,7 @@ export const localIso = (instant: ObservationInstant): string =>
     ),
   );
 
-const instantS = (ts: string): number => Number(instantUs(ts)) / 1_000_000;
+export const instantS = (ts: string): number => Number(instantUs(ts)) / 1_000_000;
 
 const callLabel = (part: ContentPart): string => {
   const args = part.input ?? {};
@@ -486,6 +486,10 @@ export const transcriptRecords = Effect.fn("logs.transcriptRecords")(function* (
 const isContentPart = (value: unknown): value is ContentPart =>
   Predicate.isObject(value) && typeof value["type"] === "string";
 
+/** Whether a Claude Code transcript record ends a turn. */
+export const endsTurn = (record: Readonly<Record<string, unknown>>): boolean =>
+  record["subtype"] === "turn_duration" || "interruptedMessageId" in record;
+
 export const claudeCodeRecords = (
   native: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): Array<PhaseRecord> => {
@@ -494,7 +498,7 @@ export const claudeCodeRecords = (
   for (const record of native) {
     const at = record["timestamp"];
     if (typeof at !== "string") continue;
-    if (record["subtype"] === "turn_duration" || "interruptedMessageId" in record) {
+    if (endsTurn(record)) {
       records.push({ type: "turn_end", received_at: at });
     }
     const type = record["type"];

@@ -11,6 +11,7 @@ import { cmdExport } from "../pages/exporting";
 import { cmdInit } from "../pages/vendoring";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
+import { withPageTransaction } from "../records/transaction";
 import { analyzeCss } from "../source/css";
 import * as cssModule from "../source/css";
 import {
@@ -1382,6 +1383,57 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
           "lf-note": { description: "A." },
         });
         expect(withPageReg.exec).not.toBe(serving.exec);
+      }),
+    ));
+
+  it("exports with the exporting Leaf's runtime rather than the capturing Leaf's", () =>
+    runTemp((temp, fs, path) =>
+      Effect.gen(function* () {
+        const pageDir = path.join(temp, "page");
+        yield* cmdInit(pageDir, { selected: [] });
+        yield* fs.writeFileString(path.join(pageDir, "index.html"), PAGE);
+        const act = yield* activateSource(pageDir);
+        expect(act.error).toBeNull();
+        yield* withPageTransaction(pageDir, {}, (tx) =>
+          tx.appendAdmitted({
+            kind: "version",
+            author: "agent",
+            version: 1,
+            revision: act.revision!,
+            text: "Exported",
+          }),
+        );
+
+        const baseRuntime = yield* ServingRuntime;
+        const marker = "/* the exporting Leaf's runtime */";
+        const markerBytes = enc.encode(marker);
+        const exporterRuntime = ServingRuntime.of({
+          ...baseRuntime,
+          executing: (artifact, dir) =>
+            baseRuntime.executing(artifact, dir).pipe(
+              Effect.map((exec) => {
+                const prepaint = exec.resources.get("/runtime/prepaint.js")!;
+                const combined = new Uint8Array(
+                  prepaint.data.byteLength + markerBytes.byteLength,
+                );
+                combined.set(prepaint.data, 0);
+                combined.set(markerBytes, prepaint.data.byteLength);
+                const nextResources = new Map(exec.resources);
+                nextResources.set("/runtime/prepaint.js", {
+                  ...prepaint,
+                  data: combined,
+                });
+                return { ...exec, resources: nextResources };
+              }),
+            ),
+        });
+
+        const out = path.join(temp, "export.html");
+        yield* cmdExport(pageDir, out, { version: 1, runtime: true }).pipe(
+          Effect.provideService(ServingRuntime, exporterRuntime),
+        );
+        const html = (yield* fs.readFileString(out)).replace(/^\uFEFF/, "");
+        expect(decodeExportBundle(html).document).toContain(marker);
       }),
     ));
 });

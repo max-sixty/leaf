@@ -408,14 +408,15 @@ const ShowCards = Command.make(
     }),
 );
 
-// Leaves an answered card for the one at `next`, unless the user is in a field of the
-// deck's that holds words they haven't sent.
+// Leaves an answered card for the one at `next`, unless the user is in one of its text
+// boxes with words they haven't sent. A `leaf-text` empties or closes as it sends, so
+// one that holds words has some unsent, which a page's own field doesn't say.
 const LeaveCard = Command.make("LeaveDeckCard", { args: { next: Index } }, ({ next }) =>
   Effect.map(findDeck, (deck) => {
     const at = focused();
     const writing =
-      at?.matches("leaf-text, textarea, input:not([type=radio], [type=checkbox])") &&
-      (at                    ).value.trim() &&
+      at?.matches("leaf-text") &&
+      (at                                      ).value.trim() &&
       under(at, deck?.host);
     return writing ? Component.noop : Msg.Left({ next });
   }),

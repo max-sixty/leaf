@@ -1,0 +1,36 @@
+a line's point         hover         figures shown: True  selected: ''
+a line's point         click         figures shown: False selected: ''
+a line's point         double-click  figures shown: False selected: ''
+a line's point         c             figures shown: True  selected: ''
+a line's point         click then c  figures shown: False selected: ''
+a bar                  hover         figures shown: True  selected: ''
+a bar                  click         figures shown: False selected: ''
+a bar                  double-click  figures shown: False selected: ''
+a bar                  c             figures shown: True  selected: ''
+a bar                  click then c  figures shown: False selected: ''
+a table's cell         hover         figures shown: False selected: ''
+a table's cell         click         figures shown: False selected: ''
+a table's cell         double-click  figures shown: False selected: '25,729'
+a table's cell         c             figures shown: False selected: ''
+a table's cell         click then c  figures shown: False selected: ''
+-0.59 in a sentence    hover         figures shown: False selected: ''
+-0.59 in a sentence    click         figures shown: False selected: ''
+-0.59 in a sentence    double-click  figures shown: False selected: '0.59'
+-0.59 in a sentence    c             figures shown: False selected: ''
+-0.59 in a sentence    click then c  figures shown: False selected: ''
+2018-03 in a sentence  hover         figures shown: False selected: ''
+2018-03 in a sentence  click         figures shown: False selected: ''
+2018-03 in a sentence  double-click  figures shown: False selected: '2018'
+2018-03 in a sentence  c             figures shown: False selected: ''
+2018-03 in a sentence  click then c  figures shown: False selected: ''
+
+a line's point, c                    reached the agent on: null
+a line's point, click then c         reached the agent on: {"element": "line", "part": "point:0;x=2014-07-14T19:59:00Z;y=22"}
+a bar, c                             reached the agent on: null
+a bar, click then c                  reached the agent on: {"element": "bars", "part": "point:0;x1=0;x2=-34;y=Texas"}
+a table's cell, c                    reached the agent on: null
+a table's cell, click then c         reached the agent on: null
+-0.59 in a sentence, c               reached the agent on: null
+-0.59 in a sentence, click then c    reached the agent on: null
+2018-03 in a sentence, c             reached the agent on: null
+2018-03 in a sentence, click then c  reached the agent on: null

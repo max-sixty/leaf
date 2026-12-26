@@ -1,0 +1,69 @@
+diff --git a/ase/calculators/vasp/create_input.py b/ase/calculators/vasp/create_input.py
+diff --git a/ase/test/calculator/vasp/test_vasp_incar.py b/ase/test/calculator/vasp/test_vasp_incar.py
+index 58696da78..37dce91df 100644
+--- a/ase/test/calculator/vasp/test_vasp_incar.py
++++ b/ase/test/calculator/vasp/test_vasp_incar.py
+@@ -1,6 +1,7 @@
+ # from os.path import join
+ from unittest import mock
+
++import numpy as np
+ import pytest
+
+ from ase.atoms import Atoms
+@@ -106,3 +107,55 @@ def test_m_constr_key(vaspinput_factory, tmpdir) -> None:
+         'M_CONSTR = 2*0.0000 2*1.5000 2*0.0000\nLNONCOLLINEAR = .TRUE.\n'
+     )
+     check_written_incar(parameters, expected_output, vaspinput_factory, tmpdir)
++
++
+…@…('ispin', [None, 2])
+…@…('initial_magmoms', [None, [5.0, 5.0, 5.0]])
+…@…(
++    'magmom, expected_magmom',
++    [
++        ([1, 2, 3], '1*1.0000 1*3.0000 1*2.0000'),
++        ((1, 2, 3), '1*1.0000 1*3.0000 1*2.0000'),
++        (np.array([1, 2, 3]), '1*1.0000 1*3.0000 1*2.0000'),
++        ([0, 2.5, 0], '2*0.0000 1*2.5000'),
++        ([1.0, 2, 3], '1*1.0000 1*3.0000 1*2.0000'),
++    ],
++    ids=['int-list', 'int-tuple', 'int-array', 'int-first', 'float-first'],
++)
++def test_magmom_number_types(
++    magmom, expected_magmom, initial_magmoms, ispin, vaspinput_factory, tmpdir
++):
++    """Test that `magmom` is handled regardless of the types of its values.
++
++    It must be sorted like the atoms, switch on ISPIN, and take precedence over
++    the initial magnetic moments of the atoms.
++    """
++    # The atoms are reordered to H, H, O in the VASP input.
++    atoms = Atoms('HOH', positions=[[0, 0, 0], [0, 0, 1], [0, 0, 2]])
++    if initial_magmoms is not None:
++        atoms.set_initial_magnetic_moments(initial_magmoms)
++    parameters = {'magmom': magmom}
++    if ispin is not None:
++        parameters['ispin'] = ispin
++    calc = vaspinput_factory(**parameters)
++    calc.initialize(atoms)
++    calc.write_incar(atoms, tmpdir)
++    with open(tmpdir / 'INCAR') as fd:
++        lines = fd.read().splitlines()
++    assert sorted(lines) == ['ISPIN = 2', f'MAGMOM = {expected_magmom}']
++
++
++def test_noncollinear_int_magmom(vaspinput_factory, tmpdir):
++    """Test that nested integer `magmom` is sorted and flattened."""
++    atoms = Atoms('HOH', positions=[[0, 0, 0], [0, 0, 1], [0, 0, 2]])
++    calc = vaspinput_factory(
++        magmom=[[0, 0, 1], [0, 0, 2], [0, 0, 3]], lnoncollinear=True
++    )
++    calc.initialize(atoms)
++    calc.write_incar(atoms, tmpdir)
++    with open(tmpdir / 'INCAR') as fd:
++        lines = fd.read().splitlines()
++    assert sorted(lines) == [
++        'LNONCOLLINEAR = .TRUE.',
++        'MAGMOM = 2*0.0000 1*1.0000 2*0.0000 1*3.0000 2*0.0000 1*2.0000',
++    ]

@@ -1,0 +1,95 @@
+The first wait stays at level 30
+
+Decided 26 December 2026: we won't ship level 40. Any retest has two conditions:
+
+First, check how players were assigned. Start with players under 30 rounds: level 40 has 28,876 of them and level 30 has 28,044, a gap the wait shouldn't cause. No one is named for this yet.
+Include revenue. This test had none.
+
+Out of every 1,000 new players, about 190 came back on day 7 when the first wait was at level 30, and about 182 when it was at level 40. The evidence leans against level 40 rather than settling it, and nothing in the file clearly improved to make up for the drop.
+
+Why level 30 stays
+Players who came back	Level 30	Level 40	Change, in points
+Day 7	19.02%	18.20%	−0.82
+Day 1	44.82%	44.23%	−0.59
+
+Across all players, the day-7 drop is unlikely to be chance (p = 0.002). Among players with 30 or more rounds it is about the same size but less certain (p = 0.11), so the evidence leans against level 40 rather than settling it. The day-1 drop points the same way but could be chance (p = 0.07). The file has no revenue, so it can't show whether level 40 earned more.
+
+Settled: Keep the wait at level 30
+With 30 or more rounds, level 40 still trails, less clearly
+
+If each level takes at least one round, players with fewer than 30 rounds never got far enough for the two versions to differ. Leaving them out keeps the players the change could affect.
+
+30 or more rounds	Level 30	Level 40	Change, in points
+Players	16,656	16,613	
+Day 7	43.88%	43.00%	−0.87
+Day 1	80.10%	80.18%	+0.09
+
+The day-7 change has a 95% interval of −1.94 to +0.19, so a small gain is possible (p = 0.11). Day 1 shows no difference.
+
+The two groups are almost the same size here. The extra level-40 players are all among those with fewer than 30 rounds: 28,876 against 28,044. The wait shouldn't cause that, so it points to a problem with assignment or logging, and it makes this comparison a useful check on the full one.
+
+Don't raise the cutoff to 40 or 50 rounds, even though the loss looks bigger there. By then the level-30 wait has already affected who keeps playing, so the groups are no longer alike.
+
+The groups are uneven, but that probably isn't hiding a gain
+
+Level 40 has 45,489 players and level 30 has 44,700, a gap of 789. If players were meant to be split 50/50, chance alone would give a gap this big less than 1% of the time. Something in assignment or logging may have treated the groups differently, so the exact size of the loss is less certain than its range suggests.
+
+As a stress test, suppose all 789 extra players were stray records who never came back, and remove them. Level 40 still trails by 0.50 points on day 7. The loss would then be borderline (p = 0.06), but there is still no sign of a gain. Day 1 is less sturdy: the same removal turns its −0.59 into +0.19, which is also within chance.
+
+Change in retention from moving the wait to level 40, in percentage points. Lines show 95% intervals; left of zero means level 40 is worse.
+Day 7
+Day 7, 789 removed
+Day 1
+−1.5
+−1.0
+−0.5
+0.0
+0.5
+points →
+Most of the loss is among players with 40–99 rounds
+
+Each row counts players who played that many rounds and came back on day 7, as a share of everyone in their group. Apart from rounding, the changes add up to the full −0.82.
+
+Rounds played	Level 30	Level 40	Change, in points
+0–9	0.64%	0.64%	+0.01
+10–29	2.03%	1.85%	−0.18
+30–39	1.09%	0.96%	−0.13
+40–99	5.45%	4.83%	−0.61
+100 or more	9.82%	9.91%	+0.10
+
+Treat this as a description, not a cause. The wait can affect who lands in each band from 30 rounds up, and it shouldn't explain the loss at 10–29 rounds. Rounds played isn't level reached, since players can replay a level, and the test itself may shift how many rounds people play.
+
+Moving the wait didn't get people to play more either. The typical (median) player finished 17 rounds with level 30 and 16 with level 40. The averages are 51.3 and 51.2, once one level-30 player with 49,854 rounds is left out. That player stays in the retention figures, where they count as one person.
+
+What the file can't tell you
+Whether level 40 changed purchases, ad views or anything after day 7.
+When the test ran, how players were assigned, or whether 50/50 was the intended split.
+How I worked this out
+
+I used all 90,189 rows of test.csv. Each player ID appears once and no player is in both groups. Day 7 is 8,502 of 44,700 against 8,279 of 45,489; day 1 is 20,034 against 20,119. P-values are two-sided two-proportion z-tests, with no correction for looking at two measures. The day-7 result would survive one. Intervals are 95%, unpooled.
+
+Doubts about the value -0.59
+
+The first wait stays at level 30 › Why level 30 stays
+
+−0.59
+Me
+3m ago
+
+is that one real?
+
+Claude
+3m ago
+
+Can't tell. The drop was measured, but it's small enough to be chance: p = 0.07, and the 95% interval runs from −1.24 to +0.06 points, so no change at all is still plausible.
+
+It's also fragile. If the 789 extra level-40 players were stray records who never came back, day 1 flips to +0.19, also within chance. I left that out before and have added it under the uneven groups.
+
+I wouldn't count day 1 for or against level 40. My advice to keep level 30 rests on day 7 (−0.82, p = 0.002), which stays negative in that same stress test, though borderline (p = 0.06).
+
+Reply…
+c
+1 comment
+Respond to chart · Change in retention from moving the wait to level 40, in percentage points. Lines show 95% intervals; left of zero means level 40 is worse.
+Respond to y axis
+Respond to x axis, points

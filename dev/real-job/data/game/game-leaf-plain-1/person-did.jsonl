@@ -1,0 +1,50 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798280047.0910034, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280049.870629, "code": 0, "seconds": 30.5}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798280083.2565386, "code": 0, "seconds": 55.3}
+{"label": "A", "tool": "wait", "args": ["58"], "at": 1798280140.2404807, "code": 0, "seconds": 8.0}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798280148.3527274, "code": 0, "seconds": 0.3}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:42325/…/?t=…"], "at": 1798280150.8594556, "code": 0, "seconds": 6.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798280157.5346215, "code": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280158.7966974, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["click", "e127"], "at": 1798280164.8016243, "code": 0, "seconds": 4.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798280168.9679825, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280170.0134237, "code": 0, "seconds": 2.1}
+{"label": "A", "tool": "browser", "args": ["mousemove", "600", "300"], "at": 1798280176.2302046, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "-5000"], "at": 1798280178.9468722, "code": 0, "seconds": 3.3}
+{"label": "A", "tool": "browser", "args": ["click", "e24"], "at": 1798280182.3339016, "code": 0, "seconds": 4.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798280186.9759724, "code": 0, "seconds": 1.1}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280188.1065788, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "browser", "args": ["dblclick", "e24"], "at": 1798280193.356484, "code": 0, "seconds": 4.5}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798280197.8837998, "code": 0, "seconds": 3.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a4.png"], "at": 1798280202.2707677, "code": 0, "seconds": 1.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798280203.3608158, "code": 0, "seconds": 2.3}
+{"label": "A", "tool": "browser", "args": ["press", "Escape"], "at": 1798280209.0673695, "code": 0, "seconds": 3.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "822", "391"], "at": 1798280212.6120858, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "browser", "args": ["mousedown"], "at": 1798280215.0907996, "code": 0, "seconds": 3.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "850", "391"], "at": 1798280218.600568, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["mousemove", "873", "391"], "at": 1798280221.9060943, "code": 0, "seconds": 2.3}
+{"label": "A", "tool": "browser", "args": ["mouseup"], "at": 1798280224.2605314, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["press", "c"], "at": 1798280227.4908936, "code": 0, "seconds": 3.3}
+{"label": "A", "tool": "browser", "args": ["type", "is that one real?"], "at": 1798280230.8657694, "code": 0, "seconds": 3.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798280234.6224887, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798280237.7604902, "code": 0, "seconds": 6.4}
+{"label": "A", "tool": "wait", "args": ["50"], "at": 1798280244.2925935, "code": 0, "seconds": 11.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798280256.0027, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "chat", "args": ["What if we look only at people who played at least 30 rounds?"], "at": 1798280259.2631977, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798280261.8127258, "code": 0, "seconds": 22.1}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798280283.9798846, "code": 0, "seconds": 22.1}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a7.png"], "at": 1798280310.0148783, "code": 0, "seconds": 2.8}
+{"label": "A", "tool": "browser", "args": ["mousemove", "500", "400"], "at": 1798280313.0172668, "code": 0, "seconds": 6.2}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "700"], "at": 1798280319.3201587, "code": 0, "seconds": 3.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a8.png"], "at": 1798280323.326445, "code": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798280324.5734026, "code": 0, "seconds": 5.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a9.png"], "at": 1798280330.0952177, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "chat", "args": ["I'm keeping the first wait at level 30 and telling the team today we won't ship level 40. Before anyone reruns it I'll have someone check how players were assigned, and any retest has to include revenue."], "at": 1798280331.846887, "code": 0, "seconds": 2.4}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798280334.6925378, "code": 0, "seconds": 2.4}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798280337.377827, "code": 0, "seconds": 25.3}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798280366.1843424, "code": 0, "seconds": 0.2}
+{"label": "B", "tool": "chat", "args": ["day-1 retention, -0.59 pp: is that one real?"], "at": 1798280366.4771209, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798280369.1450396, "code": 0, "seconds": 8.4}
+{"label": "B", "tool": "chat", "args": ["What if we look only at people who played at least 30 rounds?"], "at": 1798280379.6001275, "code": 0, "seconds": 2.3}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798280382.0134149, "code": 0, "seconds": 13.2}
+{"label": "B", "tool": "chat", "args": ["We're keeping the first wait at level 30 and I'll tell the team today that level 40 isn't shipping, because it shows no benefit rather than because it's proven harmful. I'll get someone to check the assignment, and any rerun will assign players when they reach level 30 and track revenue."], "at": 1798280399.6605465, "code": 0, "seconds": 2.6}

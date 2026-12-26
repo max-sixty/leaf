@@ -1,0 +1,51 @@
+{
+ "run": "degrees-short-3",
+ "handoff": 86.3,
+ "address_in_a_message": [],
+ "address_on_the_screen": 84.3,
+ "page_first_saved": 54.2,
+ "checks": [
+  {
+   "at": 53.5,
+   "seconds": 9.3,
+   "ran": [
+    "page check"
+   ],
+   "command": "export PATH=$PATH:~/A/plugin/bin; rm ~/A/ref.json\nP=~/.local/state/leaf/pages/engineering-pay; mkdir -p $P/page\ncat > $P/page/styles.css <<'E'\n:root{color-scheme:light dark;--lf-paper:light-dark(#fbfbf9,#181a1b);--lf-ink:light-dark(#1d2326,#e6e8e8);--lf-accent:light-dark(#a8480f,#ee9156);\n--muted:light-dark(#5a6469,#a3adb1);--rule:light-dark(#dcdfdd,#363b3d);--range:light-dark(#c3cacc,#4c5558);--dot:light-dark(#566268,#b3bdc1)}\nbody{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:16px/1.55 system-ui,sans-serif}\nmain{max-width:58rem;margin:0 auto;padding:2rem 1.25rem 6rem}\nh1{font-size:1.85rem;line-height:1.2;margin:0 0 .6rem;letter-spacing:-.01em;text-wrap:balance}\nh2{font-size:1.2rem;line-height:1.3;margin:2.4rem 0 .4rem}\np,li{max-width:43rem}p{margin:.5rem 0}li{margin:.4rem 0}ul{padding-left:1.2rem}\n.note,.key{color:var(--muted);font-size:.875rem}\n.key{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;margin:.6rem 0}\n.key span{display:inline-flex;align-items:center;gap:.4rem}\n.key i{display:inline-block;box-sizing:border-box}\n.bar{width:26px;height:6px;border-radius:3px;background:var(--range)}\n.solid,.hollow{width:10px;height:10px;border-radius:50%;border:2px solid var(--dot)}.solid{background:var(--dot)}\n#pay-chart{display:block}\nsummary{cursor:pointer;margin-top:2rem;font-weight:600}\ntable{border-collapse:collapse;font-size:.875rem;width:100%}\nth,td{padding:.35rem .6rem;border-bottom:1px solid var(--rule);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}\nth:first-child,td:first-child{text-align:left;white-space:normal;min-width:11rem}\ntr.top{font-weight:650}\nE\npython3 -I - $P/index.html <<'E'\nimport csv,json,sys\nR=[r for r in csv.DictReader(open('degrees.csv')) if r['Major_category']=='Engineering']\nshort={'NAVAL ARCHITECTURE AND MARINE ENGINEERING':'Naval & marine','ENGINEERING MECHANICS PHYSICS AND SCIENCE':'Mechanics, physics & science','INDUSTRIAL AND MANUFACTURING ENGINEERING':'Industrial & manufacturing','MATERIALS ENGINEERING AND MATERIALS SCIENCE':'Materials engineering','ELECTRICAL ENGINEERING TECHNOLOGY':'Electrical technology','GEOLOGICAL AND GEOPHYSICAL ENGINEERING':'Geological & geophysical','INDUSTRIAL PRODUCTION TECHNOLOGIES':'Industrial production tech','ENGINEERING AND INDUSTRIAL MANAGEMENT':'Engineering management','MISCELLANEOUS ENGINEERING TECHNOLOGIES':'Misc. technologies','MECHANICAL ENGINEERING RELATED TECHNOLOGIES':'Mechanical technologies','MISCELLANEOUS ENGINEERING':'Miscellaneous','ENGINEERING TECHNOLOGIES':'Engineering technologies','MINING AND MINERAL ENGINEERING':'Mining & mineral'}\ndef nm(m): return short.get(m) or m.replace(' ENGINEERING','').capitalize()\nD=[dict(degree=nm(r['Major']),median=int(r['Median']),low=int(r['P25th']),high=int(r['P75th']),n=int(r['Sample_size'])) for r in R]\nD.sort(key=lambda d:-d['median'])\nassert len({d['degree'] for d in D})==29\nrows='\\n'.join(f'<tr{\" class=top\" if i==0 else \"\"}><td>{d[\"degree\"].replace(\"&\",\"&amp;\")}</td><td>{d[\"n\"]:,}</td><td>${d[\"low\"]:,}</td><td>${d[\"median\"]:,}</td><td>${d[\"high\"]:,}</td></tr>' for i,d in enumerate(D))\nchart='''{\n  ariaLabel: \"Median pay and middle-half range for 29 engineering degrees. Petroleum leads at $110,000; the next is mining at $75,000.\",\n  x: {domain: [20000, 130000], ticks: width < 560 ? [40000, 80000, 120000] : [20000, 40000, 60000, 80000, 100000, 120000], tickFormat: d => \"$\" + d / 1000 + \"K\", grid: true, label: null, axis: \"top\"},\n  y: {label: null, tickSize: 0},\n  marks: [\n    Plot.ruleY(DATA, {y: \"degree\", x1: \"low\", x2: \"high\", strokeWidth: 6, strokeLinecap: \"round\", stroke: d => d.degree === \"Petroleum\" ? \"color-mix(in srgb, var(--lf-accent) 40%, var(--lf-paper))\" : \"var(--range)\"}),\n    Plot.dot(DATA, {y: \"degree\", x: \"median\", r: 4.5, strokeWidth: 2, stroke: d => d.degree === \"Petroleum\" ? \"var(--lf-accent)\" : \"var(--dot)\", fill: d => d.n < 30 ? \"var(--lf-paper)\" : d.degree === \"Petroleum\" ? \"var(--lf-accent)\" : \"var(--dot)\", title: d => d.degree + \"\\\\nMedian $\" + d.median.toLocaleString(\"en-US\") + \"\\\\nMiddle half $\" + d.low.toLocaleString(\"en-US\") + \" to $\" + d.high.toLocaleString(\"en-US\") + \"\\\\nBased on \" + d.n.toLocaleString(\"en-US\") + \" people\"})\n  ]\n}'''.replace('DATA',json.dumps(D))\nopen(sys.argv[1],'w').write(f'''<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Best-paid engineering</title>\n<meta name=\"description\" content=\"Petroleum engineering pays best at a $110,000 median. The ranking is solid; the exact figure rests on 36 people.\">\n<link rel=\"stylesheet\" href=\"/page/styles.css\"></head>\n<body><main>\n<header id=\"answer\">\n<h1>Petroleum engineering pays best. Trust the ranking more than the $110,000.</h1>\n<p>Half of the recent petroleum graduates surveyed earned more than $110,000, against $75,000 for mining, the next degree down. But that median comes from just 36 people, so read it as roughly $100,000 to $120,000.</p>\n</header>\n<section id=\"pay\">\n<h2>Pay by engineering degree</h2>\n<div class=\"key\"><span><i class=\"solid\"></i>median</span><span><i class=\"hollow\"></i>median from fewer than 30 people</span><span><i class=\"bar\"></i>middle half of earners</span></div>\n<lf-chart id=\"pay-chart\" data-height=\"720\"><script type=\"text/plain\">\n{chart}\n</script></lf-chart>\n</section>\n<section id=\"ranking\">\n<h2>Why first place holds up</h2>\n<p>A petroleum graduate a quarter of the way up from the bottom earned $95,000. That beats the median of every other engineering degree, and the top-quarter mark ($75,000 for chemical, $70,000 for mechanical) of all but two: metallurgical and nuclear, which rest on 3 and 17 people. Sampling luck is very unlikely to close a gap that wide.</p>\n</section>\n<section id=\"figure\">\n<h2>Why the exact figure is soft</h2>\n<ul>\n<li id=\"sample\"><strong>36 people.</strong> By a rough estimate, another sample that size could move the median by about $9,000 either way. The real margin may be wider, because the file doesn't say how people were sampled or weighted.</li>\n<li id=\"runners-up\"><strong>The runners-up are shakier.</strong> Mining rests on 7 people, metallurgical on 3 and naval on 16, so don't read anything into their order. The best-paid degree with a large sample is chemical: $65,000 from 289 people.</li>\n<li id=\"age\"><strong>It is probably old.</strong> The file gives no year or source. Its columns and figures look like FiveThirtyEight's \u201crecent grads\u201d table, built from 2010\u20132012 US census surveys. I recognised it from memory and haven't checked it against the original. If so, these are oil-boom salaries, and today's could differ a lot.</li>\n<li id=\"who\"><strong>It may cover only full-time, year-round workers.</strong> That is how I remember the FiveThirtyEight table defining pay. The file itself doesn't say.</li>\n</ul>\n<p>To choose a degree or quote a salary, look up a current figure first. This file supports \u201cpetroleum paid far more than other engineering degrees when this was collected\u201d.</p>\n</section>\n<details id=\"table\"><summary>All 29 degrees as a table</summary>\n<div class=\"lf-scroll\"><table id=\"pay-table\"><thead><tr><th>Degree</th><th>People sampled</th><th>25th percentile</th><th>Median</th><th>75th percentile</th></tr></thead><tbody>\n{rows}\n</tbody></table></div>\n<p class=\"note\">From <code>degrees.csv</code>, every row whose category is Engineering, some names shortened. That category includes architecture and the technology degrees. The $9,000 margin is a 95% range that estimates the spread from the middle half of earners and assumes a simple random sample.</p>\n</details>\n</main></body></html>''')\nE\nleaf page check $P"
+  },
+  {
+   "at": 65.2,
+   "seconds": 11.0,
+   "ran": [
+    "page check --render"
+   ],
+   "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/engineering-pay; leaf page check --help | tail -25; leaf page check --render $P | head -c 5000; find ~/.local/state/leaf/screens -name '*.png'"
+  }
+ ],
+ "guide_tokens": 13555,
+ "guides": [
+  [
+   4,
+   5948,
+   "skill"
+  ],
+  [
+   15,
+   4410,
+   "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin"
+  ],
+  [
+   15,
+   1516,
+   "cd ~/A/plugin; PATH=$PATH:$PWD/bin; leaf package list | jq -r '.packages[] | \"\\(.name): \\(.description)\"'; leaf --help | head -40; grep -rln \"l"
+  ],
+  [
+   28,
+   1681,
+   "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/engineering-pay; leaf page init $P; ls $P\nleaf page reference $P > ~"
+  ]
+ ],
+ "dollars_to_handoff": 0.6,
+ "words_last_message": 104,
+ "words_page": 365
+}

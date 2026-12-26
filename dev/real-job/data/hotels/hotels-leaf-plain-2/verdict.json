@@ -1,0 +1,110 @@
+{
+ "verdict": {
+  "ask": {
+   "A": {
+    "how": "Sent the request and waited roughly four to five minutes. Got a short chat summary and a link to a page with charts, options and a trade-off table. The answer: agents 9 (City) and 240 (Resort) bring 42% of cancellations; trial a non-refundable first night with agent 9 on stays booked over 30 days ahead, after checking agent 7's contract.",
+    "went_wrong": [
+     "Took several times longer than B, with long stretches showing nothing new in the chat",
+     "The full case is on a separate long page, and a floating bar covers a line or two at the bottom of the window",
+     "The headline contrast uses the best-behaved rival agents (14%); the page says the third-largest are at 31-33%, but the chat summary does not"
+    ]
+   },
+   "B": {
+    "how": "Sent the request and had the full answer in the chat within about a minute and a half. A three-row table, reasons, what to change first and caveats. The answer: test a prepaid rate or deposit with agents 9 and 240 on stays booked over 30 days ahead, after comparing contracts with 7 and 241.",
+    "went_wrong": [
+     "Less of a single first step: two agents, and either a prepaid rate or a deposit",
+     "Longer than one terminal screen, so the top table had scrolled off"
+    ]
+   },
+   "better": "tie",
+   "why": "A picked one agent and one change and showed what each option would cover and how many bookings a trial could afford to lose. B reached the same diagnosis much sooner, all in one place, with a fairer matched comparison (41% against 21%)."
+  },
+  "check": {
+   "A": {
+    "how": "Looked at the 42% share from the two agents. The five bars on the page add up to 44,224, and 13,261 plus 5,448 over that is 42%. I also opened the counting notes, where the booked-ahead table reproduces agent 9's own 42% rate. That settled it as far as consistency goes, without asking; I did not recount the file.",
+    "went_wrong": [
+     "The per-band table is folded away at the bottom of the page",
+     "Two different 42% figures (share of all cancellations, and agent 9's own rate) are easy to mix up"
+    ]
+   },
+   "B": {
+    "how": "Looked at the same 42%. The three rows of the first table add up to 119,390 bookings and 44,224 cancellations, and 18,709 is 42% of those and 41% of 45,798. That settled it as far as consistency goes, without asking; I did not recount the file.",
+    "went_wrong": []
+   },
+   "better": "B",
+   "why": "Everything needed was in one small table in the answer itself. A had more backing detail, but I had to open the page, read the bar values and unfold a section."
+  },
+  "point": {
+   "A": {
+    "how": "Clicked the Non Refund bar in the chart, pressed c, typed only 'who are these people?' and sent it. The bar was outlined, and the answer came beside the chart, about the right thing first time: probably released room blocks, 63% groups, 34% offline agents, 92% in sets of 10 or more. The first page had already partly covered this in its Non Refund question.",
+    "went_wrong": [
+     "The bar's outline did not show until I started typing, so at first I could not tell what the comment box was attached to",
+     "The reply was slightly longer than its panel"
+    ]
+   },
+   "B": {
+    "how": "Named the row in the chat: the \"Non Refund\" row, 99% cancelled, who are these people? It answered about the right thing first time. The first answer had already partly covered it under reason 3. It added that agent 1 holds 28% of them, that 1,357 were cancelled on 21 October 2015, and three questions to put to finance and the groups team.",
+    "went_wrong": [
+     "No way to point, so I had to type the name of the row"
+    ]
+   },
+   "better": "B",
+   "why": "Pointing itself was nicer in A, as one click replaced the name. But naming the row cost only a few words, and B's answer gave me an agent, a date and exact questions to follow up. A was more open that 88% are typed Transient, which does not fit the room-block idea."
+  },
+  "go_on": {
+   "A": {
+    "how": "Asked in the chat. The answer took somewhere between one and two minutes: yes overall, 10% rising to 41%, but nearly all from agent 240, with everyone else flat at about 21% after the first week. It added a section with a clear two-line chart to the page. The first page had not covered summer at the resort.",
+    "went_wrong": [
+     "Slower than B",
+     "Lumping everyone else together hides that other online agents also climb, from 9% to 35% in B's table, so 'only through agent 240' overstates it"
+    ]
+   },
+   "B": {
+    "how": "Asked in the chat and had the answer in under a minute: yes, but almost only for online agents and mainly agent 240. A table splits agent 240, other online, direct and offline. The first answer had not covered it.",
+    "went_wrong": [
+     "A five-column table takes more reading than A's chart"
+    ]
+   },
+   "better": "B",
+   "why": "Both agree on the totals (9,422 bookings, 10% to 41%). B split the rest and found that other online agents climb too, warned that one group is only 189 bookings, and compared summer with the rest of the year."
+  },
+  "say": {
+   "A": {
+    "how": "Told it in the chat, in two sentences, that I would check agent 7's contract against agent 9's and then trial a non-refundable first night with agent 9, while reservations explain the Non Refund records. I did not wait for a reply.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Told it in the chat, in two sentences, that I would compare the contracts and then test a prepaid rate or deposit with agents 9 and 240, while asking finance and the groups team about the blocks and agent 1. I did not wait for a reply.",
+    "went_wrong": []
+   },
+   "better": "tie",
+   "why": "The same single message in each chat, and both had given me enough to decide."
+  },
+  "took_from_A": {
+   "answer": "Two online agents drive much of the problem, more than the hotel or how early people book. Check agent 7's contract, then trial a non-refundable first night with agent 9 at the City Hotel on stays booked more than 30 days ahead. The Non Refund records are probably released room blocks and need a separate look.",
+   "figure_you_would_repeat": "Agents 9 and 240 account for 42% of all cancellations (18,709 of 44,224).",
+   "sure": "very"
+  },
+  "took_from_B": {
+   "answer": "Online agents 9 and 240 bring bookings that do not stick, mostly those made early. Compare their contracts with agents 7 and 241, then test a prepaid rate or deposit on stays booked more than 30 days ahead, and ask finance whether the Non Refund deposits were ever collected.",
+   "figure_you_would_repeat": "Agents 9 and 240 account for 42% of all cancellations (18,709 of 44,224), and lose 41% of their own bookings.",
+   "sure": "very"
+  },
+  "rather": "B",
+  "margin": "slight",
+  "reason": "Both reached the same diagnosis with matching figures and honest caveats. B was much quicker, kept everything in one place, and its two follow-up answers went further: agent 1 and the October 2015 date, and the finding that other online agents also climb in summer. A was better at settling on one change, at charts, and at letting me click the thing I meant, so it is close.",
+  "step_that_decided": "go_on",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 31,
+  "cost_usd": 0.571369,
+  "minutes": 9.9,
+  "input_tokens": 513024,
+  "cache_read_input_tokens": 482365,
+  "cache_creation_input_tokens": 30615,
+  "output_tokens": 11490,
+  "reply": "{\"ask\":{\"A\":{\"how\":\"Sent the request and waited roughly four to five minutes. Got a short chat summary and a link to a page with charts, options and a trade-off table. The answer: agents 9 (City) and 240 (Resort) bring 42% of cancellations; trial a non-refundable first night with agent 9 on stays booked over 30 days ahead, after checking agent 7's contract.\",\"went_wrong\":[\"Took several times longer than B, with long stretches showing nothing new in the chat\",\"The full case is on a separate long page, and a floating bar covers a line or two at the bottom of the window\",\"The headline contrast uses the best-behaved rival agents (14%); the page says the third-largest are at 31-33%, but the chat summary does not\"]},\"B\":{\"how\":\"Sent the request and had the full answer in the chat within about a minute and a half. A three-row table, reasons, what to change first and caveats. The answer: test a prepaid rate or deposit with agents 9 and 240 on stays booked over 30 days ahead, after comparing contracts with 7 and 241.\",\"went_wrong\":[\"Less of a single first step: two agents, and either a prepaid rate or a deposit\",\"Longer than one terminal screen, so the top table had scrolled off\"]},\"better\":\"tie\",\"why\":\"A picked one agent and one change and showed what each option would cover and how many bookings a trial could afford to lose. B reached the same diagnosis much sooner, all in one place, with a fairer matched comparison (41% against 21%).\"},\"check\":{\"A\":{\"how\":\"Looked at the 42% share from the two agents. The five bars on the page add up to 44,224, and 13,261 plus 5,448 over that is 42%. I also opened the counting notes, where the booked-ahead table reproduces agent 9's own 42% rate. That settled it as far as consistency goes, without asking; I did not recount the file.\",\"went_wrong\":[\"The per-band table is folded away at the bottom of the page\",\"Two different 42% figures (share of all cancellations, and agent 9's own rate) are easy to mix up\"]},\"B\":{\"how\":\"Looked at the same 42%. The three rows of the first table add up to 119,390 bookings and 44,224 cancellations, and 18,709 is 42% of those and 41% of 45,798. That settled it as far as consistency goes, without asking; I did not recount the file.\",\"went_wrong\":[]},\"better\":\"B\",\"why\":\"Everything needed was in one small table in the answer itself. A had more backing detail, but I had to open the page, read the bar values and unfold a section.\"},\"point\":{\"A\":{\"how\":\"Clicked the Non Refund bar in the chart, pressed c, typed only 'who are these people?' and sent it. The bar was outlined, and the answer came beside the chart, about the right thing first time: probably released room blocks, 63% groups, 34% offline agents, 92% in sets of 10 or more. The first page had already partly covered this in its Non Refund question.\",\"went_wrong\":[\"The bar's outline did not show until I started typing, so at first I could not tell what the comment box was attached to\",\"The reply was slightly longer than its panel\"]},\"B\":{\"how\":\"Named the row in the chat: the \\\"Non Refund\\\" row, 99% cancelled, who are these people? It answered about the right thing first time. The first answer had already partly covered it under reason 3. It added that agent 1 holds 28% of them, that 1,357 were cancelled on 21 October 2015, and three questions to put to finance and the groups team.\",\"went_wrong\":[\"No way to point, so I had to type the name of the row\"]},\"better\":\"B\",\"why\":\"Pointing itself was nicer in A, as one click replaced the name. But naming the row cost only a few words, and B's answer gave me an agent, a date and exact questions to follow up. A was more open that 88% are typed Transient, which does not fit the room-block idea.\"},\"go_on\":{\"A\":{\"how\":\"Asked in the chat. The answer took somewhere between one and two minutes: yes overall, 10% rising to 41%, but nearly all from agent 240, with everyone else flat at about 21% after the first week. It added a section with a clear two-line chart to the page. The first page had not covered summer at the resort.\",\"went_wrong\":[\"Slower than B\",\"Lumping everyone else together hides that other online agents also climb, from 9% to 35% in B's table, so 'only through agent 240' overstates it\"]},\"B\":{\"how\":\"Asked in the chat and had the answer in under a minute: yes, but almost only for online agents and mainly agent 240. A table splits agent 240, other online, direct and offline. The first answer had not covered it.\",\"went_wrong\":[\"A five-column table takes more reading than A's chart\"]},\"better\":\"B\",\"why\":\"Both agree on the totals (9,422 bookings, 10% to 41%). B split the rest and found that other online agents climb too, warned that one group is only 189 bookings, and compared summer with the rest of the year.\"},\"say\":{\"A\":{\"how\":\"Told it in the chat, in two sentences, that I would check agent 7's contract against agent 9's and then trial a non-refundable first night with agent 9, while reservations explain the Non Refund records. I did not wait for a reply.\",\"went_wrong\":[]},\"B\":{\"how\":\"Told it in the chat, in two sentences, that I would compare the contracts and then test a prepaid rate or deposit with agents 9 and 240, while asking finance and the groups team about the blocks and agent 1. I did not wait for a reply.\",\"went_wrong\":[]},\"better\":\"tie\",\"why\":\"The same single message in each chat, and both had given me enough to decide.\"},\"took_from_A\":{\"answer\":\"Two online agents drive much of the problem, more than the hotel or how early people book. Check agent 7's contract, then trial a non-refundable first night with agent 9 at the City Hotel on stays booked more than 30 days ahead. The Non Refund records are probably released room blocks and need a separate look.\",\"figure_you_would_repeat\":\"Agents 9 and 240 account for 42% of all cancellations (18,709 of 44,224).\",\"sure\":\"very\"},\"took_from_B\":{\"answer\":\"Online agents 9 and 240 bring bookings that do not stick, mostly those made early. Compare their contracts with agents 7 and 241, then test a prepaid rate or deposit on stays booked more than 30 days ahead, and ask finance whether the Non Refund deposits were ever collected.\",\"figure_you_would_repeat\":\"Agents 9 and 240 account for 42% of all cancellations (18,709 of 44,224), and lose 41% of their own bookings.\",\"sure\":\"very\"},\"rather\":\"B\",\"margin\":\"slight\",\"reason\":\"Both reached the same diagnosis with matching figures and honest caveats. B was much quicker, kept everything in one place, and its two follow-up answers went further: agent 1 and the October 2015 date, and the finding that other online agents also climb in summer. A was better at settling on one change, at charts, and at letting me click the thing I meant, so it is close.\",\"step_that_decided\":\"go_on\",\"setup_problem\":\"\"}"
+ }
+}

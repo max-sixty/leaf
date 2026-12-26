@@ -1,0 +1,974 @@
+[
+ {
+  "side": "A",
+  "claim": "Agent 9 at the City Hotel and agent 240 at the Resort Hotel together account for 42% of all cancellations in the bookings file.",
+  "made": "first answer",
+  "words": "They account for 42% of all cancellations"
+ },
+ {
+  "side": "A",
+  "claim": "Agent 9 at the City Hotel and agent 240 at the Resort Hotel each lose about 40% of their bookings to cancellation.",
+  "made": "first answer",
+  "words": "lose about 40% of their bookings"
+ },
+ {
+  "side": "A",
+  "claim": "The next-largest online agent at each hotel (agent 7 at the City Hotel, agent 241 at the Resort Hotel) loses 14% of its bookings to cancellation.",
+  "made": "first answer",
+  "words": "the next-largest online agent at each hotel loses 14%"
+ },
+ {
+  "side": "A",
+  "claim": "Of 119,390 bookings in the file, 44,224 (37%) were cancelled or never arrived.",
+  "made": "first answer",
+  "words": "Of 119,390 bookings, 44,224 (37%) were cancelled or never arrived"
+ },
+ {
+  "side": "A",
+  "claim": "Agent 9 at the City Hotel accounts for 13,261 of the 44,224 cancelled bookings.",
+  "made": "first answer",
+  "words": "Agent 9 at the City Hotel accounts for 13,261 of those"
+ },
+ {
+  "side": "A",
+  "claim": "Agent 240 at the Resort Hotel accounts for 5,448 of the 44,224 cancelled bookings.",
+  "made": "first answer",
+  "words": "agent 240 at the Resort Hotel for 5,448"
+ },
+ {
+  "side": "A",
+  "claim": "Agent 9 at the City Hotel is the larger source of cancellations of the two agents, ahead of agent 240 at the Resort Hotel.",
+  "made": "first answer",
+  "words": "Start with the larger one"
+ },
+ {
+  "side": "A",
+  "claim": "The share of each source's own bookings that were cancelled is 99% for \"Non Refund\" records, 42% for agent 9 at the City Hotel, 19% for all other bookings (direct, corporate, groups and offline travel agents), 39% for agent 240 at the Resort Hotel, and 19% for other online agents.",
+  "made": "first answer",
+  "words": "99% 42% 19% 39% 19%"
+ },
+ {
+  "side": "A",
+  "claim": "The \"Non Refund\" records are the largest single source of cancelled bookings, ahead of agent 9, all other bookings, agent 240 and other online agents.",
+  "made": "first answer",
+  "words": "The largest bar is probably not guests changing their minds"
+ },
+ {
+  "side": "A",
+  "claim": "14,494 of the 14,587 \"Non Refund\" bookings were cancelled, which is 99.4%.",
+  "made": "first answer",
+  "words": "14,494 cancelled of 14,587 bookings (99%)"
+ },
+ {
+  "side": "A",
+  "claim": "The \"Non Refund\" records make up a third of all cancellations in the file.",
+  "made": "first answer",
+  "words": "they make up a third of all cancellations"
+ },
+ {
+  "side": "A",
+  "claim": "Without the \"Non Refund\" records, 28% of bookings are cancelled.",
+  "made": "first answer",
+  "words": "Without those records, 28% of bookings are cancelled"
+ },
+ {
+  "side": "A",
+  "claim": "Agent 9 at the City Hotel and agent 240 at the Resort Hotel account for 63% of the cancellations that remain once \"Non Refund\" records are left out.",
+  "made": "first answer",
+  "words": "the two agents account for 63% of what remains"
+ },
+ {
+  "side": "A",
+  "claim": "Which agent a booking came through matters more to whether it is cancelled than the hotel or how early it was booked.",
+  "made": "first answer",
+  "words": "It is the agent, more than the hotel or how early people book"
+ },
+ {
+  "side": "A",
+  "claim": "Bookings made further ahead of arrival are cancelled more often.",
+  "made": "first answer",
+  "words": "early bookings cancel more"
+ },
+ {
+  "side": "A",
+  "claim": "Bookings made months ahead are cancelled more because the person has longer to change plans.",
+  "made": "first answer",
+  "words": "has longer to change plans, so early bookings cancel more"
+ },
+ {
+  "side": "A",
+  "claim": "How early people book does not explain the high cancellation rates of agent 9 at the City Hotel and agent 240 at the Resort Hotel.",
+  "made": "first answer",
+  "words": "That does not explain these two agents"
+ },
+ {
+  "side": "A",
+  "claim": "In every days-booked-ahead band, agent 9 has a higher cancellation rate than agent 7 at the City Hotel, and agent 240 has a higher cancellation rate than agent 241 at the Resort Hotel.",
+  "made": "first answer",
+  "words": "each loses more bookings at every booking distance"
+ },
+ {
+  "side": "A",
+  "claim": "Agent 7 is the next-largest online agent after agent 9 at the City Hotel, and agent 241 is the next-largest after agent 240 at the Resort Hotel.",
+  "made": "first answer",
+  "words": "I compared each with the next-largest online agent at its hotel"
+ },
+ {
+  "side": "A",
+  "claim": "The third-largest online agents fall in between the top two at their hotels, with agent 8 cancelling at 31% and agent 242 at 33%.",
+  "made": "first answer",
+  "words": "The third-largest fall in between, agent 8 at 31% and agent 242 at 33%"
+ },
+ {
+  "side": "A",
+  "claim": "The 14% cancellation rates of agents 7 and 241 are not typical of online agents at the two hotels.",
+  "made": "first answer",
+  "words": "what is possible rather than what is typical"
+ },
+ {
+  "side": "A",
+  "claim": "Different booking terms are probably why agents 9 and 240 have higher cancellation rates than agents 7 and 241.",
+  "made": "first answer",
+  "words": "My best guess is booking terms"
+ },
+ {
+  "side": "A",
+  "claim": "For the same arrival date, room type and number of adults, agent 7's rate averages 23% below agent 9's.",
+  "made": "first answer",
+  "words": "agent 7\u2019s rate averages 23% below agent 9\u2019s"
+ },
+ {
+  "side": "A",
+  "claim": "For the same arrival date, room type and number of adults, agent 241's rate averages 20% below agent 240's.",
+  "made": "first answer",
+  "words": "agent 241\u2019s 20% below agent 240\u2019s"
+ },
+ {
+  "side": "A",
+  "claim": "The lower room rates of agents 7 and 241 compared with agents 9 and 240 would fit a cheaper, stricter rate, but also rates recorded after commission or a different kind of customer.",
+  "made": "first answer",
+  "words": "That would fit a cheaper, stricter rate. It would also fit rates recorded after commission"
+ },
+ {
+  "side": "A",
+  "claim": "The bookings file does not record cancellation terms.",
+  "made": "first answer",
+  "words": "the file doesn\u2019t record cancellation terms"
+ },
+ {
+  "side": "A",
+  "claim": "The hotels' contracts with agents 9, 7, 240 and 241 record their cancellation terms.",
+  "made": "first answer",
+  "words": "your contracts with the four agents do"
+ },
+ {
+  "side": "A",
+  "claim": "The cancellation problem is growing between 2016 and 2017.",
+  "made": "first answer",
+  "words": "The problem is growing"
+ },
+ {
+  "side": "A",
+  "claim": "Between January\u2013August 2016 and January\u2013August 2017, leaving out \"Non Refund\" records, online agents went from 55% to 62% of bookings.",
+  "made": "first answer",
+  "words": "online agents went from 55% to 62% of bookings"
+ },
+ {
+  "side": "A",
+  "claim": "Between January\u2013August 2016 and January\u2013August 2017, leaving out \"Non Refund\" records, the cancellation rate of online agents' bookings went from 34% to 41%.",
+  "made": "first answer",
+  "words": "their cancellation rate went from 34% to 41%"
+ },
+ {
+  "side": "A",
+  "claim": "Between January\u2013August 2016 and January\u2013August 2017, leaving out \"Non Refund\" records, the cancellation rate of bookings not from online agents held at 17%.",
+  "made": "first answer",
+  "words": "Everything else held at 17%"
+ },
+ {
+  "side": "A",
+  "claim": "Agent 9 took 22,043 City Hotel bookings made more than 30 days ahead, and 10,392 (47%) of them were cancelled.",
+  "made": "first answer",
+  "words": "Agent 9 took 22,043 City Hotel bookings made more than 30 days ahead, and 10,392 (47%) were cancelled"
+ },
+ {
+  "side": "A",
+  "claim": "Of agent 9's 10,392 cancelled City Hotel bookings made more than 30 days ahead, 72% were cancelled more than 30 days before arrival.",
+  "made": "first answer",
+  "words": "72% were cancelled more than 30 days before arrival"
+ },
+ {
+  "side": "A",
+  "claim": "A cancellation deadline close to arrival would miss most of the cancellations among agent 9's City Hotel bookings made more than 30 days ahead.",
+  "made": "first answer",
+  "words": "a deadline close to arrival would miss them"
+ },
+ {
+  "side": "A",
+  "claim": "Of agent 9's 10,392 cancelled City Hotel bookings made more than 30 days ahead, the number each change would have applied to is 1,526 for a deadline 14 days before arrival, 2,924 for a deadline 30 days before arrival, and 10,392 for a first night paid at booking.",
+  "made": "first answer",
+  "words": "Deadline 14 days before arrival 1,526 15% Deadline 30 days before arrival 2,924"
+ },
+ {
+  "side": "A",
+  "claim": "As a share of agent 9's 10,392 cancelled City Hotel bookings made more than 30 days ahead, a deadline 14 days before arrival would have covered 15%, a deadline 30 days before arrival 28%, and a first night paid at booking 100%.",
+  "made": "first answer",
+  "words": "Share of the 10,392"
+ },
+ {
+  "side": "A",
+  "claim": "Nothing in the bookings file shows how guests respond to new booking terms.",
+  "made": "first answer",
+  "words": "nothing in the file shows how guests respond to new terms"
+ },
+ {
+  "side": "A",
+  "claim": "Of a 14-day deadline, a 30-day deadline and a first-night payment, the first-night payment is the only one that reaches agent 9's early cancellations.",
+  "made": "first answer",
+  "words": "it is the only one that reaches the early cancellations"
+ },
+ {
+  "side": "A",
+  "claim": "Of a 14-day deadline, a 30-day deadline and a non-refundable first-night payment, the first-night payment is the likeliest to put people off booking, and some guests would book elsewhere.",
+  "made": "first answer",
+  "words": "it is also the likeliest to put people off booking"
+ },
+ {
+  "side": "A",
+  "claim": "Ending free cancellation 14 days before arrival protects the rooms that are hardest to resell.",
+  "made": "first answer",
+  "words": "Protects the rooms that are hardest to resell"
+ },
+ {
+  "side": "A",
+  "claim": "Ending free cancellation 14 days before arrival is the easiest of the three changes for agent 9 to sell to guests.",
+  "made": "first answer",
+  "words": "is the easiest to sell to guests"
+ },
+ {
+  "side": "A",
+  "claim": "Ending free cancellation 14 days before arrival on agent 9's bookings made more than 30 days ahead would barely move the overall cancellation rate.",
+  "made": "first answer",
+  "words": "The overall cancellation rate would barely move"
+ },
+ {
+  "side": "A",
+  "claim": "If free cancellation ended 30 days before arrival, some guests may simply cancel earlier, just before the deadline.",
+  "made": "first answer",
+  "words": "Some guests may simply cancel earlier, just before the deadline"
+ },
+ {
+  "side": "A",
+  "claim": "Of agent 9's City Hotel bookings made more than 30 days ahead, 53 of every 100 end in a stay.",
+  "made": "first answer",
+  "words": "53 of every 100 of these bookings end in a stay"
+ },
+ {
+  "side": "A",
+  "claim": "For agent 9's City Hotel bookings made more than 30 days ahead, before counting any payments kept, stricter terms pay off if bookings fall by less than 12% when cancellations fall from 47% to 40%, 24% when they fall to 30%, and 37% when they fall to 16%.",
+  "made": "first answer",
+  "words": "Bookings can fall by up to 40% 12% 30% 24% 16%"
+ },
+ {
+  "side": "A",
+  "claim": "Agent 7's cancellation rate for City Hotel bookings made more than 30 days ahead is 16%.",
+  "made": "first answer",
+  "words": "16%, agent 7\u2019s rate for bookings this early"
+ },
+ {
+  "side": "A",
+  "claim": "There are only 1,038 distinct rows among the 14,587 \"Non Refund\" records.",
+  "made": "first answer",
+  "words": "there are only 1,038 distinct rows among them"
+ },
+ {
+  "side": "A",
+  "claim": "One City Hotel group row for 7 November 2016 appears 180 times among the \"Non Refund\" records.",
+  "made": "first answer",
+  "words": "one City Hotel group row for 7 November 2016 appears 180 times"
+ },
+ {
+  "side": "A",
+  "claim": "97% of \"Non Refund\" records list Portugal as the country, against 33% of other bookings.",
+  "made": "first answer",
+  "words": "97% list Portugal as the country, against 33% of other bookings"
+ },
+ {
+  "side": "A",
+  "claim": "The \"Non Refund\" records look like blocks of rooms held by groups and tour operators and then released, rather than individual guests changing their minds.",
+  "made": "first answer",
+  "words": "They look like blocks of rooms held by groups and tour operators, then released"
+ },
+ {
+  "side": "A",
+  "claim": "31,994 rows in the bookings file exactly repeat another row.",
+  "made": "first answer",
+  "words": "31,994 rows exactly repeat another"
+ },
+ {
+  "side": "A",
+  "claim": "The bookings file has no booking number to tell a duplicate row from a second identical room.",
+  "made": "first answer",
+  "words": "there is no booking number to tell a duplicate from a second identical room"
+ },
+ {
+  "side": "A",
+  "claim": "With exactly repeated rows removed, 27% of bookings are cancelled overall.",
+  "made": "first answer",
+  "words": "Removing them gives 27% cancelled overall"
+ },
+ {
+  "side": "A",
+  "claim": "With exactly repeated rows removed, the agent pattern holds, with cancellation rates of 40% for agent 9, 38% for agent 240 and 18% for other online agents.",
+  "made": "first answer",
+  "words": "agent 9 at 40%, agent 240 at 38%, other online at 18%"
+ },
+ {
+  "side": "A",
+  "claim": "No booking with a parking space was ever cancelled.",
+  "made": "first answer",
+  "words": "No booking with a parking space was ever cancelled"
+ },
+ {
+  "side": "A",
+  "claim": "Bookings listing Portugal as the country show a far higher cancellation rate than other bookings.",
+  "made": "first answer",
+  "words": "Portuguese guests seem to cancel far more"
+ },
+ {
+  "side": "A",
+  "claim": "The parking and country details may be filled in or corrected at check-in, which cancelled guests never reach, so their links with cancellation are misleading.",
+  "made": "first answer",
+  "words": "Both details may be filled in or corrected at check-in"
+ },
+ {
+  "side": "A",
+  "claim": "The bookings file does not show which cancelled rooms were resold.",
+  "made": "first answer",
+  "words": "The file doesn\u2019t show which rooms were resold"
+ },
+ {
+  "side": "A",
+  "claim": "The bookings data ends in August 2017.",
+  "made": "first answer",
+  "words": "The data stops in August 2017"
+ },
+ {
+  "side": "A",
+  "claim": "The 44,224 cancelled bookings include 1,207 no-shows.",
+  "made": "first answer",
+  "words": "Cancelled includes 1,207 no-shows"
+ },
+ {
+  "side": "A",
+  "claim": "Agents appear in the bookings file only as numbers, not names.",
+  "made": "first answer",
+  "words": "Agents appear in the file only as numbers"
+ },
+ {
+  "side": "A",
+  "claim": "If agent 9 cancelled at agent 7's rate within each days-booked-ahead band, its overall cancellation rate would be 14% instead of 42%.",
+  "made": "first answer",
+  "words": "its overall rate would be 14% instead of 42%"
+ },
+ {
+  "side": "A",
+  "claim": "If agent 240 cancelled at agent 241's rate within each days-booked-ahead band, its overall cancellation rate would be 14% instead of 39%.",
+  "made": "first answer",
+  "words": "agent 240 at agent 241\u2019s rates would be 14% instead of 39%"
+ },
+ {
+  "side": "A",
+  "claim": "The cancellation gaps between agents 9 and 7 and between agents 240 and 241, matched on days booked ahead, are almost unchanged when arrival month is matched too.",
+  "made": "first answer",
+  "words": "Those gaps are almost unchanged when arrival month is matched too"
+ },
+ {
+  "side": "A",
+  "claim": "Agent 9's City Hotel bookings and share cancelled by days booked ahead are 3,785 and 13% at 0\u20137 days, 6,122 and 39% at 8\u201330, 9,698 and 44% at 31\u201390, 8,094 and 47% at 91\u2013180, and 4,251 and 56% at 181+.",
+  "made": "first answer",
+  "words": "0\u20137 3,785 \u00b7 13%"
+ },
+ {
+  "side": "A",
+  "claim": "Agent 7's City Hotel bookings and share cancelled by days booked ahead are 510 and 5% at 0\u20137 days, 854 and 12% at 8\u201330, 1,138 and 16% at 31\u201390, 677 and 14% at 91\u2013180, and 360 and 18% at 181+.",
+  "made": "first answer",
+  "words": "510 \u00b7 5%"
+ },
+ {
+  "side": "A",
+  "claim": "Agent 240's Resort Hotel bookings and share cancelled by days booked ahead are 2,622 and 6% at 0\u20137 days, 2,528 and 29% at 8\u201330, 3,597 and 46% at 31\u201390, 2,986 and 54% at 91\u2013180, and 2,115 and 62% at 181+.",
+  "made": "first answer",
+  "words": "2,622 \u00b7 6%"
+ },
+ {
+  "side": "A",
+  "claim": "Agent 241's Resort Hotel bookings and share cancelled by days booked ahead are 294 and 4% at 0\u20137 days, 354 and 12% at 8\u201330, 555 and 16% at 31\u201390, 351 and 18% at 91\u2013180, and 153 and 19% at 181+.",
+  "made": "first answer",
+  "words": "294 \u00b7 4%"
+ },
+ {
+  "side": "A",
+  "claim": "The bookings file cannot name the people or groups behind the \"Non Refund\" records.",
+  "made": "later",
+  "words": "The file can't name them"
+ },
+ {
+  "side": "A",
+  "claim": "For Resort Hotel stays in July and August of 2015 to 2017, leaving out \"Non Refund\" records, 10% of bookings made in the last week before arrival were cancelled, rising to 41% of those made more than 180 days ahead.",
+  "made": "later",
+  "words": "10% of bookings made in the last week were cancelled, rising to 41%"
+ },
+ {
+  "side": "A",
+  "claim": "For Resort Hotel stays in July and August of 2015 to 2017, nearly all of the rise in cancellations with booking further ahead, after the first week, comes from agent 240.",
+  "made": "later",
+  "words": "nearly all of the effect comes from agent 240"
+ },
+ {
+  "side": "A",
+  "claim": "For Resort Hotel stays in July and August of 2015 to 2017, agent 240's cancellation rate climbs steadily from 7% for bookings made in the last week to 63% for those made more than 180 days ahead.",
+  "made": "later",
+  "words": "cancellations climb steadily, from 7% in the last week to 63% beyond 180 days"
+ },
+ {
+  "side": "A",
+  "claim": "For Resort Hotel stays in July and August of 2015 to 2017, the cancellation rate of bookings not from agent 240 goes from 11% in the last week to 21% at 8\u201330 days ahead, then stays flat however early people book.",
+  "made": "later",
+  "words": "from 11% in the last week to 21% at 8\u201330 days, then stay flat"
+ },
+ {
+  "side": "A",
+  "claim": "For Resort Hotel stays in July and August of 2015 to 2017, leaving out \"Non Refund\" records, agent 240 took 4,208 of the 9,422 bookings (45%).",
+  "made": "later",
+  "words": "took 4,208 of these 9,422 bookings"
+ },
+ {
+  "side": "A",
+  "claim": "For Resort Hotel stays in July and August of 2015 to 2017, leaving out \"Non Refund\" records, agent 240 accounts for 1,982 of the 3,031 cancellations (65%).",
+  "made": "later",
+  "words": "1,982 of the 3,031 cancellations"
+ },
+ {
+  "side": "A",
+  "claim": "There are 45 \"Non Refund\" records among Resort Hotel arrivals in July and August of 2015, 2016 and 2017.",
+  "made": "later",
+  "words": "leaves out 45 \"Non Refund\" records"
+ },
+ {
+  "side": "A",
+  "claim": "At the Resort Hotel in July and August, early bookings were cancelled more than last-week ones in each of the three summers 2015, 2016 and 2017.",
+  "made": "later",
+  "words": "Early bookings cancelled more than last-week ones in each of the three summers"
+ },
+ {
+  "side": "B",
+  "claim": "About 37% of all bookings at the two hotels were cancelled: 44,224 of 119,390.",
+  "made": "first answer",
+  "words": "About 37% of bookings get cancelled (44,224 of 119,390"
+ },
+ {
+  "side": "B",
+  "claim": "The bookings in hotels.csv are for arrivals from July 2015 to August 2017.",
+  "made": "first answer",
+  "words": "for arrivals July 2015 to August 2017"
+ },
+ {
+  "side": "B",
+  "claim": "Three quarters of all cancellations at the two hotels come from two sources: online agents 9 (City) and 240 (Resort), and bookings marked \"Non Refund\".",
+  "made": "first answer",
+  "words": "Three quarters of those cancellations come from two places"
+ },
+ {
+  "side": "B",
+  "claim": "The number of bookings by source is 45,798 for online agents 9 (City) and 240 (Resort), 14,587 for bookings marked \"Non Refund\", and 59,005 for everything else.",
+  "made": "first answer",
+  "words": "Bookings | 45,798 | 14,587 | 59,005"
+ },
+ {
+  "side": "B",
+  "claim": "The number of cancelled bookings by source is 18,709 for online agents 9 (City) and 240 (Resort), 14,494 for bookings marked \"Non Refund\", and 11,021 for everything else.",
+  "made": "first answer",
+  "words": "Cancelled | 18,709 | 14,494 | 11,021"
+ },
+ {
+  "side": "B",
+  "claim": "The cancellation rate by source is 41% for online agents 9 (City) and 240 (Resort), 99% for bookings marked \"Non Refund\", and 19% for everything else.",
+  "made": "first answer",
+  "words": "Rate | 41% | 99% | 19%"
+ },
+ {
+  "side": "B",
+  "claim": "The share of all cancellations by source is 42% for online agents 9 (City) and 240 (Resort), 33% for bookings marked \"Non Refund\", and 25% for everything else.",
+  "made": "first answer",
+  "words": "Share of all cancellations | 42% | 33% | 25%"
+ },
+ {
+  "side": "B",
+  "claim": "Agents 7 (City) and 241 (Resort) are the hotels' other sizeable online agents besides 9 and 240.",
+  "made": "first answer",
+  "words": "Your other sizeable online agents, 7 (City) and 241 (Resort)"
+ },
+ {
+  "side": "B",
+  "claim": "Only 14% of bookings through online agents 7 (City) and 241 (Resort) were cancelled.",
+  "made": "first answer",
+  "words": "7 (City) and 241 (Resort), see only 14% cancelled"
+ },
+ {
+  "side": "B",
+  "claim": "Some of the gap in cancellation rate between agents 9 and 240 and agents 7 and 241 is due to the type of booking they bring.",
+  "made": "first answer",
+  "words": "Some of the gap is down to the type of booking"
+ },
+ {
+  "side": "B",
+  "claim": "After matching on hotel, lead time, price, season and special requests, the cancellation rate is about 41% for agents 9 and 240 against 21% for agents 7 and 241.",
+  "made": "first answer",
+  "words": "it's still about 41% against 21%"
+ },
+ {
+  "side": "B",
+  "claim": "The cancellation problem at agents 9 and 240 is mostly in bookings made early, more than 30 days ahead.",
+  "made": "first answer",
+  "words": "The problem is mostly in early bookings"
+ },
+ {
+  "side": "B",
+  "claim": "Among bookings made more than 30 days ahead, 49% of those through agents 9 and 240 were cancelled, against 16% of those through agents 7 and 241.",
+  "made": "first answer",
+  "words": "lose 49% of bookings made more than 30 days ahead, against 16%"
+ },
+ {
+  "side": "B",
+  "claim": "The high cancellation of early bookings through agents 9 and 240 fits guests holding a room while they keep shopping.",
+  "made": "first answer",
+  "words": "This fits guests holding a room while they keep shopping"
+ },
+ {
+  "side": "B",
+  "claim": "The hotel bookings file does not record reasons for cancellation or cancellation terms.",
+  "made": "first answer",
+  "words": "the file doesn't record reasons or cancellation terms"
+ },
+ {
+  "side": "B",
+  "claim": "The bookings marked \"Non Refund\" look like room blocks held by tour operators and group organisers, not bookings by individual guests.",
+  "made": "first answer",
+  "words": "look like group blocks, not individual guests"
+ },
+ {
+  "side": "B",
+  "claim": "About 93% of \"Non Refund\" bookings sit in sets of 10 or more near-identical rows, matching on arrival date, lead time, agent, price and length of stay.",
+  "made": "first answer",
+  "words": "About 93% sit in sets of 10 or more near-identical rows"
+ },
+ {
+  "side": "B",
+  "claim": "Some of the sets of near-identical \"Non Refund\" rows contain 100 or more rows.",
+  "made": "first answer",
+  "words": "some of 100 or more"
+ },
+ {
+  "side": "B",
+  "claim": "Nearly all \"Non Refund\" bookings came through groups or offline agents.",
+  "made": "first answer",
+  "words": "Nearly all came through groups or offline agents"
+ },
+ {
+  "side": "B",
+  "claim": "88% of \"Non Refund\" bookings were at the City Hotel.",
+  "made": "first answer",
+  "words": "88% were at the City Hotel"
+ },
+ {
+  "side": "B",
+  "claim": "A 99% cancellation rate is odd for non-refundable bookings, so the \"Non Refund\" label may be wrong or the blocks may never have been firm.",
+  "made": "first answer",
+  "words": "odd enough that the label may be wrong"
+ },
+ {
+  "side": "B",
+  "claim": "Bookings through agents 9 and 240 made more than 30 days ahead had about 15,000 cancellations.",
+  "made": "first answer",
+  "words": "this group had about 15,000 cancellations"
+ },
+ {
+  "side": "B",
+  "claim": "The cancelled bookings through agents 9 and 240 made more than 30 days ahead had a booked value of 7.7 million.",
+  "made": "first answer",
+  "words": "with a booked value of 7.7 million"
+ },
+ {
+  "side": "B",
+  "claim": "The hotel bookings file gives no currency for its prices.",
+  "made": "first answer",
+  "words": "the file gives no currency"
+ },
+ {
+  "side": "B",
+  "claim": "The booked value of the cancelled bookings made more than 30 days ahead through agents 9 and 240 is not all lost revenue, because some of those rooms will have been resold.",
+  "made": "first answer",
+  "words": "That isn't lost revenue, because some of those rooms will have been resold"
+ },
+ {
+  "side": "B",
+  "claim": "Only 7% of the cancellations of bookings made more than 30 days ahead through agents 9 and 240 came in the final week before arrival.",
+  "made": "first answer",
+  "words": "only 7% of these cancellations came in the final week"
+ },
+ {
+  "side": "B",
+  "claim": "74% of the cancellations of bookings made more than 30 days ahead through agents 9 and 240 came more than 30 days before arrival.",
+  "made": "first answer",
+  "words": "74% came more than 30 days before arrival"
+ },
+ {
+  "side": "B",
+  "claim": "A stricter last-minute cancellation deadline would do little to reduce cancellations of bookings made more than 30 days ahead through agents 9 and 240.",
+  "made": "first answer",
+  "words": "A stricter last-minute deadline won't do much"
+ },
+ {
+  "side": "B",
+  "claim": "Stricter booking terms put off some guests who would have come.",
+  "made": "first answer",
+  "words": "Stricter terms will also put off some guests who would have come"
+ },
+ {
+  "side": "B",
+  "claim": "If agents 7 and 241 already sell stricter rates than agents 9 and 240, that probably explains much of the gap in their cancellation rates.",
+  "made": "first answer",
+  "words": "that probably explains much of the gap"
+ },
+ {
+  "side": "B",
+  "claim": "If the \"Non Refund\" deposits were actually collected, those cancellations cost the hotels less than they appear to.",
+  "made": "first answer",
+  "words": "those cancellations cost you less than they appear to"
+ },
+ {
+  "side": "B",
+  "claim": "31,994 rows in the hotel bookings file exactly match an earlier row.",
+  "made": "first answer",
+  "words": "31,994 rows exactly match an earlier one"
+ },
+ {
+  "side": "B",
+  "claim": "Group blocks naturally produce exactly repeated rows in the bookings file, though some of the repeats could be export errors.",
+  "made": "first answer",
+  "words": "group blocks naturally look like that, but some could be export errors"
+ },
+ {
+  "side": "B",
+  "claim": "With exactly repeated rows removed, the overall cancellation rate at the two hotels falls to 27.5%.",
+  "made": "first answer",
+  "words": "Without them, the overall rate falls to 27.5%"
+ },
+ {
+  "side": "B",
+  "claim": "With exactly repeated rows removed, the cancellation rate for agents 9 and 240 moves only from 41% to 39%.",
+  "made": "first answer",
+  "words": "agents 9 and 240 barely move (41% to 39%)"
+ },
+ {
+  "side": "B",
+  "claim": "The patterns in the past hotel bookings show where cancellations concentrate but do not prove what causes them.",
+  "made": "first answer",
+  "words": "Cause isn't proven: these are patterns in past bookings"
+ },
+ {
+  "side": "B",
+  "claim": "No booking with a parking space was ever cancelled.",
+  "made": "first answer",
+  "words": "no booking with a parking space was ever cancelled"
+ },
+ {
+  "side": "B",
+  "claim": "Bookings with a room change have few cancellations.",
+  "made": "first answer",
+  "words": "room changes also go with few cancellations"
+ },
+ {
+  "side": "B",
+  "claim": "Parking spaces and room changes are probably recorded in the bookings file at or near arrival.",
+  "made": "first answer",
+  "words": "Both are probably recorded at or near arrival"
+ },
+ {
+  "side": "B",
+  "claim": "The \"Non Refund\" blocks look like they were released in bulk before any guest names were attached.",
+  "made": "later",
+  "words": "released in bulk before any guest names were attached"
+ },
+ {
+  "side": "B",
+  "claim": "The hotel bookings file has no customer names.",
+  "made": "later",
+  "words": "The file has no customer names"
+ },
+ {
+  "side": "B",
+  "claim": "63% of \"Non Refund\" bookings are tagged as groups and 34% as offline travel agents or tour operators.",
+  "made": "later",
+  "words": "63% are tagged as groups and 34% as offline travel agents"
+ },
+ {
+  "side": "B",
+  "claim": "Almost no \"Non Refund\" bookings came through online agents or direct.",
+  "made": "later",
+  "words": "Almost none came through online agents or direct"
+ },
+ {
+  "side": "B",
+  "claim": "Agent 1 alone accounts for 28% of \"Non Refund\" bookings (4,072 bookings).",
+  "made": "later",
+  "words": "Agent 1 alone accounts for 28%** (4,072 bookings)"
+ },
+ {
+  "side": "B",
+  "claim": "Nearly all of agent 1's \"Non Refund\" bookings are City Hotel groups.",
+  "made": "later",
+  "words": "nearly all City Hotel groups"
+ },
+ {
+  "side": "B",
+  "claim": "Every one of agent 1's 4,072 \"Non Refund\" bookings was cancelled.",
+  "made": "later",
+  "words": "every one was cancelled"
+ },
+ {
+  "side": "B",
+  "claim": "After agent 1, the biggest agents for \"Non Refund\" bookings are 19, 6, 37 and 3, at 4-5% each.",
+  "made": "later",
+  "words": "The next biggest are agents 19, 6, 37 and 3, at 4-5% each"
+ },
+ {
+  "side": "B",
+  "claim": "The \"Non Refund\" bookings contain 528 sets of 10 or more rows that match on arrival date, lead time, agent, price and length of stay.",
+  "made": "later",
+  "words": "528 sets of 10 or more matching rows"
+ },
+ {
+  "side": "B",
+  "claim": "The typical set of 10 or more matching \"Non Refund\" rows is 20 rooms.",
+  "made": "later",
+  "words": "The typical set is 20 rooms"
+ },
+ {
+  "side": "B",
+  "claim": "In 96% of the sets of 10 or more matching \"Non Refund\" rows, every row has the same final status date.",
+  "made": "later",
+  "words": "in 96% of those sets, every row has the same final status date"
+ },
+ {
+  "side": "B",
+  "claim": "Six dates account for 27% of all \"Non Refund\" cancellations.",
+  "made": "later",
+  "words": "Six dates account for 27% of all these cancellations"
+ },
+ {
+  "side": "B",
+  "claim": "1,357 \"Non Refund\" bookings were cancelled on 21 October 2015 alone.",
+  "made": "later",
+  "words": "including 1,357 on 21 October 2015 alone"
+ },
+ {
+  "side": "B",
+  "claim": "99.8% of \"Non Refund\" bookings have no special requests.",
+  "made": "later",
+  "words": "99.8% have no special requests"
+ },
+ {
+  "side": "B",
+  "claim": "No \"Non Refund\" bookings include children.",
+  "made": "later",
+  "words": "none include children"
+ },
+ {
+  "side": "B",
+  "claim": "98% of \"Non Refund\" bookings are for the basic room type A.",
+  "made": "later",
+  "words": "98% are for the basic room type A"
+ },
+ {
+  "side": "B",
+  "claim": "The file lists 97% of \"Non Refund\" bookings as being from Portugal.",
+  "made": "later",
+  "words": "The file says 97% are from Portugal"
+ },
+ {
+  "side": "B",
+  "claim": "The guests behind the \"Non Refund\" bookings probably are not Portuguese, because Portugal looks like a default country filled in until check-in.",
+  "made": "later",
+  "words": "that looks like a default filled in until check-in"
+ },
+ {
+  "side": "B",
+  "claim": "Among group and offline bookings that are not \"Non Refund\", 96% of the cancelled ones list Portugal as the country, against only 26% of those who stayed.",
+  "made": "later",
+  "words": "96% of the cancelled ones say Portugal, against only 26%"
+ },
+ {
+  "side": "B",
+  "claim": "Only 93 of the 14,587 \"Non Refund\" bookings ended in a stay.",
+  "made": "later",
+  "words": "only 93 of the 14,587 bookings did"
+ },
+ {
+  "side": "B",
+  "claim": "Of the 93 \"Non Refund\" bookings that stayed, 41 were German guests in one Resort Hotel group arriving 4 April 2016 through agent 298.",
+  "made": "later",
+  "words": "41 were German guests in one Resort Hotel group"
+ },
+ {
+  "side": "B",
+  "claim": "The \"Non Refund\" cancellations represent closer to a few hundred block decisions than thousands of people walking away from a deposit.",
+  "made": "later",
+  "words": "It's closer to a few hundred block decisions"
+ },
+ {
+  "side": "B",
+  "claim": "88% of the \"Non Refund\" cancellations were made more than 30 days before arrival.",
+  "made": "later",
+  "words": "88% were cancelled more than 30 days before arrival"
+ },
+ {
+  "side": "B",
+  "claim": "Without the \"Non Refund\" bookings, the overall cancellation rate at the two hotels is 28%, not 37%.",
+  "made": "later",
+  "words": "without these bookings it's 28%, not 37%"
+ },
+ {
+  "side": "B",
+  "claim": "The hotel bookings file cannot show whether \"Non Refund\" meant money was taken.",
+  "made": "later",
+  "words": "The file can't tell us whether \"Non Refund\" meant money was taken"
+ },
+ {
+  "side": "B",
+  "claim": "The large number of \"Non Refund\" cancellations on 21 October 2015 could reflect a contract ending or a system clean-up.",
+  "made": "later",
+  "words": "could be a contract ending or a system clean-up"
+ },
+ {
+  "side": "B",
+  "claim": "For Resort Hotel arrivals in July and August, booking far ahead goes with more cancellations almost only for online travel agents, and mainly for agent 240.",
+  "made": "later",
+  "words": "almost only for online travel agents, and mainly agent 240"
+ },
+ {
+  "side": "B",
+  "claim": "For direct and tour-operator bookings at the Resort Hotel for July and August arrivals, booking further ahead makes little difference to the cancellation rate once past the last week or so before arrival.",
+  "made": "later",
+  "words": "booking further ahead makes little difference"
+ },
+ {
+  "side": "B",
+  "claim": "For all Resort Hotel bookings with July and August arrivals, excluding \"Non Refund\" ones, the cancellation rate is 10% when booked 0-7 days ahead, 28% at 8-30 days, 33% at 31-90 days, 37% at 91-180 days and 41% at 181-365 days.",
+  "made": "later",
+  "words": "All bookings | 10% | 28% | 33% | 37% | 41%"
+ },
+ {
+  "side": "B",
+  "claim": "For agent 240's Resort Hotel bookings with July and August arrivals, excluding \"Non Refund\" ones, the cancellation rate is 7% when booked 0-7 days ahead, 36% at 8-30 days, 47% at 31-90 days, 58% at 91-180 days and 63% at 181-365 days.",
+  "made": "later",
+  "words": "Agent 240 | 7% | 36% | 47% | 58% | 63%"
+ },
+ {
+  "side": "B",
+  "claim": "For Resort Hotel bookings through online agents other than 240 with July and August arrivals, excluding \"Non Refund\" ones, the cancellation rate is 9% when booked 0-7 days ahead, 17% at 8-30 days, 24% at 31-90 days, 30% at 91-180 days and 35% at 181-365 days.",
+  "made": "later",
+  "words": "Other online agents | 9% | 17% | 24% | 30% | 35%"
+ },
+ {
+  "side": "B",
+  "claim": "For direct Resort Hotel bookings with July and August arrivals, excluding \"Non Refund\" ones, the cancellation rate is 11% when booked 0-7 days ahead, 22% at 8-30 days, 23% at 31-90 days, 20% at 91-180 days and 25% at 181-365 days.",
+  "made": "later",
+  "words": "Direct | 11% | 22% | 23% | 20% | 25%"
+ },
+ {
+  "side": "B",
+  "claim": "For Resort Hotel bookings through offline agents and tour operators with July and August arrivals, excluding \"Non Refund\" ones, the cancellation rate is 11% when booked 0-7 days ahead, 14% at 8-30 days, 16% at 31-90 days, 19% at 91-180 days and 15% at 181-365 days.",
+  "made": "later",
+  "words": "Offline agents / tour operators | 11% | 14% | 16% | 19% | 15%"
+ },
+ {
+  "side": "B",
+  "claim": "There were 9,422 Resort Hotel bookings for July and August arrivals booked up to 365 days ahead, excluding \"Non Refund\" ones, and 32% of them were cancelled.",
+  "made": "later",
+  "words": "This covers 9,422 bookings, of which 32% were cancelled"
+ },
+ {
+  "side": "B",
+  "claim": "There were 45 \"Non Refund\" bookings at the Resort Hotel for July and August arrivals.",
+  "made": "later",
+  "words": "I left out the 45 \"Non Refund\" ones"
+ },
+ {
+  "side": "B",
+  "claim": "Including the 45 \"Non Refund\" bookings hardly changes the cancellation rates by lead time for Resort Hotel July and August arrivals.",
+  "made": "later",
+  "words": "which hardly change the picture"
+ },
+ {
+  "side": "B",
+  "claim": "For Resort Hotel July and August arrivals, the big jump in cancellation rate comes once a booking is made more than a week ahead, from 10% to 28%, after which it climbs slowly to 41%.",
+  "made": "later",
+  "words": "The rate goes from 10% to 28% once a booking is made more than a week ahead"
+ },
+ {
+  "side": "B",
+  "claim": "Agent 240 drives most of the rise in cancellation rate with lead time among Resort Hotel bookings for July and August arrivals.",
+  "made": "later",
+  "words": "Agent 240 drives most of that climb"
+ },
+ {
+  "side": "B",
+  "claim": "Agent 240 accounts for 67% of the cancellations among Resort Hotel bookings for July and August arrivals made more than 30 days ahead.",
+  "made": "later",
+  "words": "It accounts for 67% of the cancellations among summer bookings"
+ },
+ {
+  "side": "B",
+  "claim": "Without agent 240, the cancellation rate for Resort Hotel July and August arrivals stays at 21-22% for bookings made anywhere from 8 days to a year ahead.",
+  "made": "later",
+  "words": "Without it, the rate stays at 21-22%"
+ },
+ {
+  "side": "B",
+  "claim": "For Resort Hotel July and August arrivals, online agents other than 240 show the same rise in cancellations with lead time as agent 240, but milder.",
+  "made": "later",
+  "words": "Other online agents show the same pattern, but milder"
+ },
+ {
+  "side": "B",
+  "claim": "For Resort Hotel July and August arrivals, online agents other than 240 have only 189 bookings in their longest-lead group (181-365 days ahead).",
+  "made": "later",
+  "words": "Their longest-lead group is only 189 bookings"
+ },
+ {
+  "side": "B",
+  "claim": "Outside July and August, agent 240's cancellation rate at the Resort Hotel climbs with lead time in a similar way to summer, from 6% to 61%.",
+  "made": "later",
+  "words": "follow a similar climb the rest of the year, from 6% to 61%"
+ },
+ {
+  "side": "B",
+  "claim": "Direct and tour-operator guests who book Resort Hotel summer stays months ahead are fairly dependable about not cancelling.",
+  "made": "later",
+  "words": "Direct and tour-operator guests who book months ahead are fairly dependable"
+ },
+ {
+  "side": "B",
+  "claim": "A blanket rule of stricter terms for early bookings could put off direct and tour-operator guests who book Resort Hotel summer stays months ahead.",
+  "made": "later",
+  "words": "a blanket rule could put them off"
+ },
+ {
+  "side": "B",
+  "claim": "Agent 240 had 3,075 Resort Hotel bookings made more than 30 days ahead for July and August arrivals across the summers in the file, and 56% of them were cancelled.",
+  "made": "later",
+  "words": "3,075 bookings across these summers, 56% of them cancelled"
+ }
+]

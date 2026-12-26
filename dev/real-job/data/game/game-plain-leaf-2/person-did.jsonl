@@ -1,0 +1,50 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798281290.9262807, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281293.486816, "code": 0, "seconds": 19.6}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798281316.6337771, "code": 0, "seconds": 0.2}
+{"label": "A", "tool": "chat", "args": ["--screen", "up"], "at": 1798281316.8850899, "code": 0, "seconds": 0.9}
+{"label": "A", "tool": "chat", "args": ["Before I repeat the -0.82 pts on day 7: what are the raw counts behind it, returned / total for each group?"], "at": 1798281321.1512585, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281323.709394, "code": 0, "seconds": 6.0}
+{"label": "A", "tool": "chat", "args": ["Day-1, -0.59 pts: is that one real?"], "at": 1798281333.419072, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281336.0735989, "code": 0, "seconds": 4.4}
+{"label": "A", "tool": "chat", "args": ["What if we look only at people who played at least 30 rounds?"], "at": 1798281340.5633602, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281343.1236284, "code": 0, "seconds": 7.2}
+{"label": "A", "tool": "chat", "args": ["We're keeping the wait at level 30, since day-7 retention dropped 0.82 points at level 40 and nothing made up for it. I'll get someone to look at the uneven split and check revenue before we reuse this setup."], "at": 1798281352.737345, "code": 0, "seconds": 2.4}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798281355.1880357, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": [], "at": 1798281357.8486493, "code": 0, "seconds": 28.4}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798281386.3407264, "code": 0, "seconds": 0.1}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798281388.3645232, "code": 0, "seconds": 55.3}
+{"label": "B", "tool": "browser", "args": ["goto", "http://127.0.0.1:40801/…/?t=…"], "at": 1798281446.063579, "code": 0, "seconds": 7.9}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b1.png"], "at": 1798281454.0472355, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798281455.3106122, "code": 0, "seconds": 3.6}
+{"label": "B", "tool": "browser", "args": ["mousemove", "500", "400"], "at": 1798281462.1063793, "code": 0, "seconds": 1.9}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798281464.0746527, "code": 0, "seconds": 2.9}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b2.png"], "at": 1798281467.0506017, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798281467.797017, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b3.png"], "at": 1798281470.5945508, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "chat", "args": ["Before I repeat the -0.82 pts on day 7: what are the raw counts behind it, returned / total for each group?"], "at": 1798281477.4059029, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798281480.1667821, "code": 0, "seconds": 6.0}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "-3000"], "at": 1798281486.2901251, "code": 0, "seconds": 3.0}
+{"label": "B", "tool": "browser", "args": ["mousemove", "853", "228"], "at": 1798281489.3699174, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b4.png"], "at": 1798281491.2691023, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "browser", "args": ["click", "e18"], "at": 1798281492.309951, "code": 0, "seconds": 3.1}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b5.png"], "at": 1798281495.4196925, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "browser", "args": ["dblclick", "e18"], "at": 1798281501.0749154, "code": 0, "seconds": 4.7}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b6.png"], "at": 1798281506.840956, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798281507.732148, "code": 0, "seconds": 2.1}
+{"label": "B", "tool": "browser", "args": ["press", "Escape"], "at": 1798281512.9112377, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "browser", "args": ["mousemove", "815", "228"], "at": 1798281515.5755036, "code": 0, "seconds": 1.9}
+{"label": "B", "tool": "browser", "args": ["mousedown"], "at": 1798281517.4902716, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["mousemove", "860", "228"], "at": 1798281519.3684998, "code": 0, "seconds": 1.9}
+{"label": "B", "tool": "browser", "args": ["mousemove", "893", "228"], "at": 1798281521.3074312, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["mouseup"], "at": 1798281523.127449, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "browser", "args": ["press", "c"], "at": 1798281526.8224807, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "browser", "args": ["type", "is that one real?"], "at": 1798281529.6025007, "code": 0, "seconds": 3.4}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b7.png"], "at": 1798281533.045439, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "browser", "args": ["press", "Enter"], "at": 1798281536.6752818, "code": 0, "seconds": 5.4}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798281542.1009946, "code": 0, "seconds": 10.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b8.png"], "at": 1798281552.214974, "code": 0, "seconds": 1.0}
+{"label": "B", "tool": "chat", "args": ["What if we look only at people who played at least 30 rounds?"], "at": 1798281555.69488, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798281558.4664407, "code": 0, "seconds": 15.2}
+{"label": "B", "tool": "browser", "args": ["press", "Escape"], "at": 1798281573.7651017, "code": 0, "seconds": 3.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b9.png"], "at": 1798281576.7829924, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "chat", "args": ["We're keeping the wait at level 30, since day-7 retention dropped 0.82 points at level 40 and nothing made up for it. I'll get someone to look at the uneven split and check revenue before we reuse this setup."], "at": 1798281581.9542327, "code": 0, "seconds": 2.4}

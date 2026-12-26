@@ -1,0 +1,105 @@
+{
+ "verdict": {
+  "ask": {
+   "A": {
+    "how": "Sent the request and waited just under two minutes (its terminal says 1m 53s). Got a short chat answer: petroleum, $110,000 median, trust the ranking but not the exact number, 36 graduates, read as $100,000-120,000, file undated and probably 2010-2012. It also gave a link to a page with a chart of all 29 engineering degrees, which I opened and read.",
+    "went_wrong": [
+     "Close to two minutes' wait for a simple question",
+     "The oil-price and full-time-only caveats are only near the bottom of the page, not in the chat",
+     "The floating comment bar covers a strip of the page at the bottom"
+    ]
+   },
+   "B": {
+    "how": "Sent the request and had the full answer in the chat (its terminal says 11s): petroleum, $110,000, 36 people, roughly $100,000-120,000, a six-row table with ranges and sample sizes, and caveats on date, oil price and who is counted.",
+    "went_wrong": [
+     "A fairly long block of text to read in a terminal",
+     "Shows only the top six degrees in the table"
+    ]
+   },
+   "better": "B",
+   "why": "Same conclusion and same caution, but B took seconds and put everything that matters, including the oil-price warning, in one place. A's chat summary was crisper, but the rest needed a page and a longer wait."
+  },
+  "check": {
+   "A": {
+    "how": "Checked $110,000 from 36 people on the page. The chart puts petroleum's dot at $110k with its bar clear of nearly all the others, and the count sits beside it. The text explains that its 25th percentile, $95,000, beats the 75th percentile of 26 of the other 28 degrees. It names the file columns used and says how the error was estimated. That settled that it is first and how soft the number is; I did not see the raw file row.",
+    "went_wrong": [
+     "The full table of 29 is folded away at the bottom and has to be opened",
+     "Source and date of the data remain unconfirmed, as it says itself"
+    ]
+   },
+   "B": {
+    "how": "Checked it against the table in the chat: $110,000, middle half $95,000-125,000, 36 sampled, next degree $75,000 from 7 people. The reasoning about the $35,000 lead was enough to accept first place. I did not need to ask.",
+    "went_wrong": [
+     "Only six of the engineering degrees are shown, so the claim about every other degree is taken on trust",
+     "The margin of \u00b1$10,000 is called a rough estimate with no word on how it was worked out"
+    ]
+   },
+   "better": "A",
+   "why": "A let me see all 29 degrees with their spread and sample size at once, and said how it chose the rows and estimated the error. B's table was enough, but covered less."
+  },
+  "point": {
+   "A": {
+    "how": "On the chart I hovered over the metallurgical dot, pressed c, and typed only 'how many people is that?' in the box that opened on it. It answered about metallurgical first time, in the thread beside the dot: three people, standing in for 856 graduates. The page had already shown the 3 in the Surveyed column and in the hover label.",
+    "went_wrong": [
+     "My first try, a plain click on the dot, did nothing I could see; I had to work out hover plus the c key"
+    ]
+   },
+   "B": {
+    "how": "Typed 'metallurgical - how many people is that?' in the chat. It answered about the right degree first time: three people, close to meaningless, with 856 graduates estimated in total. Its first table had already shown the 3.",
+    "went_wrong": []
+   },
+   "better": "B",
+   "why": "Both were right first time. Typing one word was quicker than finding out how to comment on the chart, though A's comment did attach to exactly the right dot without my naming it."
+  },
+  "go_on": {
+   "A": {
+    "how": "Asked in the chat. It said there is no clean top three: chemical $65,000 (289), then mechanical, electrical, computer and aerospace tied at $60,000, with sample sizes and a 75th percentile tiebreaker. It also added the tie to the page. The original page already named chemical in the text, and the others could be read off the chart.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Asked in the chat. Same answer: chemical first, then a four-way tie at $60,000, in a five-row table with ranges and sample sizes, and a warning that the file's own order among the tied ones means nothing. Its first answer had already said this near the end.",
+    "went_wrong": []
+   },
+   "better": "tie",
+   "why": "Same correct, honest answer about the tie, both quickly. B's table is a little easier to compare; A kept its page up to date."
+  },
+  "say": {
+   "A": {
+    "how": "Sent two sentences in the chat: petroleum tops the list at about $110k but on 36 people, probably old data and tied to oil, so talk about the well-measured degrees at $60-65k and choose on interest.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Sent the same two sentences in the chat.",
+    "went_wrong": []
+   },
+   "better": "tie",
+   "why": "Same message, sent the same way, and I did not wait for replies."
+  },
+  "took_from_A": {
+   "answer": "Petroleum engineering pays best and its first place is believable, but the exact figure is not: it rests on 36 people and probably old data. Among well-measured degrees chemical leads, then four tie at $60,000.",
+   "figure_you_would_repeat": "$110,000 median for petroleum, from 36 graduates, so roughly $100,000-120,000",
+   "sure": "fairly"
+  },
+  "took_from_B": {
+   "answer": "Petroleum engineering pays best and the lead is too big to be a small-sample fluke, but the exact figure is shaky, probably over a decade old and tied to oil prices. Among well-measured degrees chemical leads, then four tie at $60,000.",
+   "figure_you_would_repeat": "$110,000 median for petroleum, from 36 people, so roughly $100,000-120,000",
+   "sure": "fairly"
+  },
+  "rather": "B",
+  "margin": "slight",
+  "reason": "Both gave the same right-seeming answers with the same caution. B gave it in seconds, all in the chat, with a table that covered my follow-ups and nothing to open or learn. A's chart of all 29 degrees was the better thing to check against and to show at home, but it cost nearly two minutes and some fumbling to comment on. For a quick question tomorrow I'd take B; for something to show my child I'd lean to A.",
+  "step_that_decided": "ask",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 26,
+  "cost_usd": 0.444846,
+  "minutes": 5.1,
+  "input_tokens": 348149,
+  "cache_read_input_tokens": 314510,
+  "cache_creation_input_tokens": 33607,
+  "output_tokens": 5648,
+  "reply": "{\"ask\":{\"A\":{\"how\":\"Sent the request and waited just under two minutes (its terminal says 1m 53s). Got a short chat answer: petroleum, $110,000 median, trust the ranking but not the exact number, 36 graduates, read as $100,000-120,000, file undated and probably 2010-2012. It also gave a link to a page with a chart of all 29 engineering degrees, which I opened and read.\",\"went_wrong\":[\"Close to two minutes' wait for a simple question\",\"The oil-price and full-time-only caveats are only near the bottom of the page, not in the chat\",\"The floating comment bar covers a strip of the page at the bottom\"]},\"B\":{\"how\":\"Sent the request and had the full answer in the chat (its terminal says 11s): petroleum, $110,000, 36 people, roughly $100,000-120,000, a six-row table with ranges and sample sizes, and caveats on date, oil price and who is counted.\",\"went_wrong\":[\"A fairly long block of text to read in a terminal\",\"Shows only the top six degrees in the table\"]},\"better\":\"B\",\"why\":\"Same conclusion and same caution, but B took seconds and put everything that matters, including the oil-price warning, in one place. A's chat summary was crisper, but the rest needed a page and a longer wait.\"},\"check\":{\"A\":{\"how\":\"Checked $110,000 from 36 people on the page. The chart puts petroleum's dot at $110k with its bar clear of nearly all the others, and the count sits beside it. The text explains that its 25th percentile, $95,000, beats the 75th percentile of 26 of the other 28 degrees. It names the file columns used and says how the error was estimated. That settled that it is first and how soft the number is; I did not see the raw file row.\",\"went_wrong\":[\"The full table of 29 is folded away at the bottom and has to be opened\",\"Source and date of the data remain unconfirmed, as it says itself\"]},\"B\":{\"how\":\"Checked it against the table in the chat: $110,000, middle half $95,000-125,000, 36 sampled, next degree $75,000 from 7 people. The reasoning about the $35,000 lead was enough to accept first place. I did not need to ask.\",\"went_wrong\":[\"Only six of the engineering degrees are shown, so the claim about every other degree is taken on trust\",\"The margin of \u00b1$10,000 is called a rough estimate with no word on how it was worked out\"]},\"better\":\"A\",\"why\":\"A let me see all 29 degrees with their spread and sample size at once, and said how it chose the rows and estimated the error. B's table was enough, but covered less.\"},\"point\":{\"A\":{\"how\":\"On the chart I hovered over the metallurgical dot, pressed c, and typed only 'how many people is that?' in the box that opened on it. It answered about metallurgical first time, in the thread beside the dot: three people, standing in for 856 graduates. The page had already shown the 3 in the Surveyed column and in the hover label.\",\"went_wrong\":[\"My first try, a plain click on the dot, did nothing I could see; I had to work out hover plus the c key\"]},\"B\":{\"how\":\"Typed 'metallurgical - how many people is that?' in the chat. It answered about the right degree first time: three people, close to meaningless, with 856 graduates estimated in total. Its first table had already shown the 3.\",\"went_wrong\":[]},\"better\":\"B\",\"why\":\"Both were right first time. Typing one word was quicker than finding out how to comment on the chart, though A's comment did attach to exactly the right dot without my naming it.\"},\"go_on\":{\"A\":{\"how\":\"Asked in the chat. It said there is no clean top three: chemical $65,000 (289), then mechanical, electrical, computer and aerospace tied at $60,000, with sample sizes and a 75th percentile tiebreaker. It also added the tie to the page. The original page already named chemical in the text, and the others could be read off the chart.\",\"went_wrong\":[]},\"B\":{\"how\":\"Asked in the chat. Same answer: chemical first, then a four-way tie at $60,000, in a five-row table with ranges and sample sizes, and a warning that the file's own order among the tied ones means nothing. Its first answer had already said this near the end.\",\"went_wrong\":[]},\"better\":\"tie\",\"why\":\"Same correct, honest answer about the tie, both quickly. B's table is a little easier to compare; A kept its page up to date.\"},\"say\":{\"A\":{\"how\":\"Sent two sentences in the chat: petroleum tops the list at about $110k but on 36 people, probably old data and tied to oil, so talk about the well-measured degrees at $60-65k and choose on interest.\",\"went_wrong\":[]},\"B\":{\"how\":\"Sent the same two sentences in the chat.\",\"went_wrong\":[]},\"better\":\"tie\",\"why\":\"Same message, sent the same way, and I did not wait for replies.\"},\"took_from_A\":{\"answer\":\"Petroleum engineering pays best and its first place is believable, but the exact figure is not: it rests on 36 people and probably old data. Among well-measured degrees chemical leads, then four tie at $60,000.\",\"figure_you_would_repeat\":\"$110,000 median for petroleum, from 36 graduates, so roughly $100,000-120,000\",\"sure\":\"fairly\"},\"took_from_B\":{\"answer\":\"Petroleum engineering pays best and the lead is too big to be a small-sample fluke, but the exact figure is shaky, probably over a decade old and tied to oil prices. Among well-measured degrees chemical leads, then four tie at $60,000.\",\"figure_you_would_repeat\":\"$110,000 median for petroleum, from 36 people, so roughly $100,000-120,000\",\"sure\":\"fairly\"},\"rather\":\"B\",\"margin\":\"slight\",\"reason\":\"Both gave the same right-seeming answers with the same caution. B gave it in seconds, all in the chat, with a table that covered my follow-ups and nothing to open or learn. A's chart of all 29 degrees was the better thing to check against and to show at home, but it cost nearly two minutes and some fumbling to comment on. For a quick question tomorrow I'd take B; for something to show my child I'd lean to A.\",\"step_that_decided\":\"ask\",\"setup_problem\":\"\"}"
+ }
+}

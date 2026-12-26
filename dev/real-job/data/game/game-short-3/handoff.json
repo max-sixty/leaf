@@ -1,0 +1,56 @@
+{
+ "run": "game-short-3",
+ "handoff": 76.6,
+ "address_in_a_message": 76.7,
+ "address_on_the_screen": 74.2,
+ "page_first_saved": 55.9,
+ "checks": [
+  {
+   "at": 55.3,
+   "seconds": 4.6,
+   "ran": [
+    "page check"
+   ],
+   "command": "export PATH=~/A/plugin/bin:$PATH; P=~/.local/state/leaf/pages/gate-40-test; mkdir -p $P/page\ncat > $P/page/styles.css <<'E'\n:root{color-scheme:light dark;\n--lf-paper:light-dark(#f7f8fb,#14171f);--lf-ink:light-dark(#1b2130,#e6e9f1);--lf-accent:light-dark(#2f5fc4,#86aaf5);\n--soft:light-dark(#566076,#a3acc0);--rule:light-dark(#d5dae5,#343b4b)}\nbody{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:16px/1.5 system-ui,sans-serif}\nmain{max-width:46rem;margin:0 auto;padding:1.75rem 1.25rem 6rem}\nh1{font-size:1.75rem;line-height:1.2;margin:0 0 .5rem;text-wrap:balance}\nh2{font-size:1.2rem;line-height:1.3;margin:2.25rem 0 .5rem}\np{margin:0 0 .8rem}\nfigure{margin:1rem 0 1.25rem}\nfigcaption,caption{color:var(--soft);font-size:.875rem;text-align:left}\ncaption{padding-bottom:.4rem}\n.plot{display:block;width:100%;max-width:40rem;height:auto;font-family:inherit}\n.plot text{fill:var(--soft);font-size:12.5px}\n.plot .name{fill:var(--lf-ink);font-weight:600;font-size:14px}\n.plot .grid{stroke:var(--rule)}\n.plot .zero{stroke:var(--soft);stroke-width:1.5}\n.plot .ci{stroke:var(--lf-accent);stroke-width:2;stroke-linecap:round}\n.plot .pt{fill:var(--lf-accent);stroke:var(--lf-paper);stroke-width:2}\ntable{border-collapse:collapse;font-size:.9375rem;font-variant-numeric:tabular-nums}\nth,td{padding:.45rem .8rem .45rem 0;border-bottom:1px solid var(--rule);text-align:right;vertical-align:top}\nth:first-child{text-align:left}\nthead th{color:var(--soft);font-weight:500}\ntbody th{font-weight:500}\nE\ncat > $P/index.html <<'E'\n<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Level 40 wait: test</title>\n<meta name=\"description\" content=\"Moving the first forced wait to level 40 lowered 7-day retention from 19.0% to 18.2%.\">\n<link rel=\"stylesheet\" href=\"/page/styles.css\">\n</head>\n<body>\n<main>\n<h1>Don\u2019t ship level 40: fewer players came back after a week</h1>\n<p id=\"answer\">With the first forced wait at level 30, 19.0% of players were back on day 7. At level 40, 18.2% were. That is about 8 fewer returning players per 1,000 installs, with a plausible range of 3 to 13.</p>\n\n<lf-group id=\"gate-q\">\n<h2>Where should the first forced wait go?</h2>\n<figure id=\"effect\">\n<svg class=\"plot\" viewBox=\"0 0 480 176\" role=\"img\" aria-label=\"Change in retention at level 40 versus level 30, in percentage points. Day 1: down 0.59, interval from down 1.24 to up 0.06. Day 7: down 0.82, interval from down 1.33 to down 0.31.\">\n<g><line class=\"grid\" x1=\"127.5\" x2=\"127.5\" y1=\"24\" y2=\"150\"/><line class=\"grid\" x1=\"235\" x2=\"235\" y1=\"24\" y2=\"150\"/><line class=\"grid\" x1=\"450\" x2=\"450\" y1=\"24\" y2=\"150\"/><line class=\"zero\" x1=\"342.5\" x2=\"342.5\" y1=\"24\" y2=\"150\"/></g>\n<text x=\"334\" y=\"14\" text-anchor=\"end\">\u2190 level 40 worse</text><text x=\"351\" y=\"14\">level 40 better \u2192</text>\n<g id=\"effect-d1\"><text class=\"name\" x=\"20\" y=\"42\">Day 1</text><text x=\"70\" y=\"42\">44.8% \u2192 44.2%, down 0.59 points</text>\n<line class=\"ci\" x1=\"75.9\" x2=\"355.4\" y1=\"62\" y2=\"62\"/><circle class=\"pt\" cx=\"215.7\" cy=\"62\" r=\"6\"/></g>\n<g id=\"effect-d7\"><text class=\"name\" x=\"20\" y=\"104\">Day 7</text><text x=\"70\" y=\"104\">19.0% \u2192 18.2%, down 0.82 points</text>\n<line class=\"ci\" x1=\"56.6\" x2=\"275.4\" y1=\"124\" y2=\"124\"/><circle class=\"pt\" cx=\"166.2\" cy=\"124\" r=\"6\"/></g>\n<text x=\"127.5\" y=\"168\" text-anchor=\"middle\">\u22121</text><text x=\"235\" y=\"168\" text-anchor=\"middle\">\u22120.5</text><text x=\"342.5\" y=\"168\" text-anchor=\"middle\">0</text><text x=\"450\" y=\"168\" text-anchor=\"middle\">+0.5</text>\n</svg>\n<figcaption>Change in the share of players returning, in percentage points. Lines are 95% confidence intervals. The day 7 line stays clear of zero; the day 1 line just crosses it.</figcaption>\n</figure>\n<p>I recommend level 30, because no measure here shows a gain that would pay for the day 7 loss. One flaw: the two groups are more uneven in size than chance would normally make them. <a href=\"#split\">In the check below</a>, that could shrink the loss but didn\u2019t turn it into a gain.</p>\n<p>Your pick records the decision. It changes nothing in the game. If you choose to retest, I\u2019ll write the test plan next.</p>\n<lf-options id=\"gate\">\n<lf-option id=\"gate-30\" label=\"Keep the wait at level 30\" recommended><strong>Keep the wait at level 30</strong><p>Players see no change, and day 7 retention stays at about 19.0%.</p></lf-option>\n<lf-option id=\"gate-retest\" label=\"Keep level 30 and retest level 40\"><strong>Keep level 30 and retest level 40</strong><p>Find the cause of the uneven groups, then run again. Detecting a loss this size takes about 36,000 new players per group.</p></lf-option>\n<lf-option id=\"gate-40\" label=\"Move the wait to level 40\"><strong>Move the wait to level 40</strong><p>Players get ten more levels before the first wait. Expect about 8 fewer day 7 players per 1,000 installs, unless something not measured here makes up for it.</p></lf-option>\n</lf-options>\n</lf-group>\n\n<section id=\"results\">\n<h2>Players didn\u2019t play more at level 40 either</h2>\n<div class=\"lf-scroll\"><table id=\"numbers\">\n<caption>All 90,189 players in <code>test.csv</code>, except where noted.</caption>\n<thead><tr><th>Measure</th><th>Level 30</th><th>Level 40</th><th>Change (95% interval)</th><th>p</th></tr></thead>\n<tbody>\n<tr id=\"n-players\"><th scope=\"row\">Players</th><td>44,700</td><td>45,489</td><td></td><td></td></tr>\n<tr id=\"n-d1\"><th scope=\"row\">Back on day 1</th><td>44.82%</td><td>44.23%</td><td>\u22120.59 pts (\u22121.24 to +0.06)</td><td>0.074</td></tr>\n<tr id=\"n-d7\"><th scope=\"row\">Back on day 7</th><td>19.02%</td><td>18.20%</td><td>\u22120.82 pts (\u22121.33 to \u22120.31)</td><td>0.002</td></tr>\n<tr id=\"n-rounds\"><th scope=\"row\">Mean rounds played*</th><td>51.3</td><td>51.3</td><td>\u22120.0 (\u22121.4 to +1.3)</td><td></td></tr>\n</tbody></table></div>\n<p id=\"outlier\">* Leaves out one level 30 player recorded with 49,854 rounds; the next highest is 2,961. Including that player lifts the level 30 mean to 52.5. The retention result is the same either way.</p>\n</section>\n\n<section id=\"split\">\n<h2>The groups are uneven, which weakens the evidence a little</h2>\n<p>Level 40 has 789 more players than level 30. If the test was meant to split players 50/50, a gap that large would occur by chance less than 1% of the time (p = 0.009). Players may have been lost from one group, or logged unevenly.</p>\n<p>To see how much that could matter, I assumed the whole gap was 789 players who never came back on day 7, either wrongly added to level 40 or missing from level 30. In both cases the loss shrinks to about 0.5 points and is borderline (p \u2248 0.06). Level 40 still doesn\u2019t come out ahead. This covers a simple miscount, not every way the assignment could have gone wrong.</p>\n</section>\n\n<section id=\"unknown\">\n<h2>What the file can\u2019t tell us</h2>\n<ul>\n<li id=\"u-revenue\">Revenue. If players pay to skip waits, check spending per install before treating retention as the whole answer.</li>\n<li id=\"u-long\">Retention after day 7.</li>\n<li id=\"u-why\">Why fewer players returned. The file has no record of who reached or waited at the gate.</li>\n</ul>\n<p>I read <code>retention_1</code> and <code>retention_7</code> as \u201ccame back 1 and 7 days after installing\u201d. The file doesn\u2019t define them.</p>\n</section>\n</main>\n</body>\n</html>\nE\nleaf page check $P"
+  },
+  {
+   "at": 66.8,
+   "seconds": 4.0,
+   "ran": [
+    "page check"
+   ],
+   "command": "export PATH=~/A/plugin/bin:$PATH; P=~/.local/state/leaf/pages/gate-40-test\ncd $P && sed -i 's/max-width:40rem/max-width:30rem/;s/margin:1rem 0 1.25rem/margin:.5rem 0 .75rem/;s/h1{font-size:1.75rem/h1{font-size:1.55rem/;s/padding:1.75rem 1.25rem/padding:1.1rem 1.25rem/;s/margin:2.25rem 0 .5rem/margin:1.75rem 0 .4rem/;s/text-wrap:balance//' page/styles.css\ncat >> page/styles.css <<'E'\n#gate-q h2{margin-top:.75rem}\np a{color:var(--lf-accent)}\n.plot g text{paint-order:stroke;stroke:var(--lf-paper);stroke-width:5px}\nE\nleaf page check $P | tee /tmp/c.json; cp \"$(jq -r '.browser.screens|.directory+\"/\"+.views[0].files[0]' /tmp/c.json)\" /tmp/s.png"
+  }
+ ],
+ "guide_tokens": 19373,
+ "guides": [
+  [
+   4,
+   5122,
+   "skill"
+  ],
+  [
+   16,
+   4531,
+   "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md"
+  ],
+  [
+   16,
+   3255,
+   "cd ~/A/plugin/skills/leaf; cat references/authoring-questions.md; which leaf; ls ../../bin; (leaf package list || ../../bin/leaf package list) "
+  ],
+  [
+   24,
+   3522,
+   "jq -c '.[\"$instructions\"], .[\"lf-options\"], .[\"lf-option\"], .[\"lf-group\"], .[\"$public-styling\"]' /tmp/ref.json | cut -c1-14000"
+  ],
+  [
+   32,
+   2942,
+   "cat ~/A/plugin/skills/leaf/references/authoring-evidence.md; jq -c '.[\"svg.lf-drawing\"],.[\"table\"],.[\"details\"]' /tmp/ref.json"
+  ]
+ ],
+ "dollars_to_handoff": 0.56,
+ "words_last_message": 100,
+ "words_page": 567
+}

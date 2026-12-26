@@ -1,0 +1,15 @@
+:root{color-scheme:light dark;--lf-paper:light-dark(#fbfcfb,#15191a);--lf-ink:light-dark(#1b2426,#e6eceb);--lf-accent:light-dark(#1f6f78,#74c3cb);--soft:light-dark(#566366,#a0aeb0);--hair:light-dark(#d9e0df,#334042);--band:light-dark(#e6ebea,#263032)}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:17px/1.55 var(--lf-sans)}
+main{max-width:46rem;margin:0 auto;padding:2.25rem 1.25rem 6rem}
+h1{font-size:clamp(1.7rem,4.5vw,2.3rem);line-height:1.15;letter-spacing:-.02em;margin:0 0 .75rem;text-wrap:balance}
+h2{font-size:1.3rem;line-height:1.25;margin:0 0 .75rem;text-wrap:balance}
+section{margin-top:2.75rem}header+section{margin-top:1.75rem}
+p{margin:0 0 1rem}.lede{margin:0}.note{color:var(--soft);font-size:.875rem;line-height:1.45}
+lf-chart{display:block;margin:.5rem 0}
+blockquote{margin:0 0 1.5rem;padding:0 0 0 1.5rem}blockquote p{margin:0 0 .25rem}blockquote [lang=pt]{font-size:1.15rem}blockquote footer{color:var(--soft);font-size:.8rem}
+li{margin-bottom:.6rem}ul{padding-left:1.2rem}
+table{border-collapse:collapse;width:100%;font-size:.875rem;font-variant-numeric:tabular-nums}
+caption{text-align:left;color:var(--soft);padding-bottom:.5rem}
+th,td{padding:.4rem .6rem;text-align:right;border-bottom:1px solid var(--hair);white-space:nowrap}th:first-child{text-align:left;padding-left:0}thead th{color:var(--soft);font-weight:500;white-space:normal;vertical-align:bottom}
+tbody th{font-weight:500}.hot{font-weight:700}
+#method summary{cursor:pointer;margin:1rem 0}code{font-family:var(--lf-mono);font-size:.9em;overflow-wrap:anywhere}

@@ -1,0 +1,76 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798262653.8050601, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798262656.4416068, "code": 0, "seconds": 14.4}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798262673.4789433, "code": 0, "seconds": 35.2}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798262710.3386066, "code": 0, "seconds": 23.2}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798262733.6233008, "code": 0, "seconds": 0.2}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:34553/…/?t=…"], "at": 1798262736.1999345, "code": 0, "seconds": 3.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a1.png"], "at": 1798262739.7947576, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "wait", "args": ["40"], "at": 1798262740.3533947, "code": 0, "seconds": 22.4}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798262765.2172313, "code": 0, "seconds": 41.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a2.png"], "at": 1798262808.3851137, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798262808.9070992, "code": 0, "seconds": 5.2}
+{"label": "A", "tool": "browser", "args": ["mousemove", "520", "500"], "at": 1798262816.8668156, "code": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "620"], "at": 1798262818.827512, "code": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a3.png"], "at": 1798262821.3890228, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "620"], "at": 1798262821.8342543, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a4.png"], "at": 1798262824.2407773, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "620"], "at": 1798262824.6839542, "code": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a5.png"], "at": 1798262827.0569527, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "620"], "at": 1798262827.4844582, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a6.png"], "at": 1798262829.9182885, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "620"], "at": 1798262830.3493953, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/a7.png"], "at": 1798262832.7386606, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["Good catch on the format. Three things before I choose:\n1. same edit is in three places in run(). what decides which of the three runs, and which do I get with neither --user nor --group?\n2. what does `glab token list --active --output json` print exactly when none of the tokens is active? on main, and on the branch\n3. your table says user_id goes missing on the branch. is that for all three kinds of token, and is anything else dropped outright rather than renamed?"], "at": 1798262839.4759862, "code": 0, "seconds": 2.8}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798262842.3238986, "code": 0, "seconds": 24.8}
+{"label": "A", "tool": "chat", "args": ["Fix the format first then. Do it on the branch: --active filters the json for all three kinds, json format stays exactly as on main. Tests for user, group and project that check the real field names/types and not just the count, plus the none-active [] case. Show me the diff when done, and leave it uncommitted."], "at": 1798262870.445102, "code": 0, "seconds": 2.5}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798262872.9837065, "code": 0, "seconds": 35.2}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798262908.2848113, "code": 0, "seconds": 11.2}
+{"label": "A", "tool": "wait", "args": ["58"], "at": 1798262921.1050742, "code": 0, "seconds": 27.2}
+{"label": "A", "tool": "wait", "args": ["58"], "at": 1798262948.3950984, "code": 0, "seconds": 45.3}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798262996.6296632, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/af1.png"], "at": 1798262998.8780665, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "520", "400"], "at": 1798262999.3394244, "code": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798263000.6187782, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/af2.png"], "at": 1798263002.9429736, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798263003.4176269, "code": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/af3.png"], "at": 1798263005.8015542, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798263006.2921195, "code": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/af4.png"], "at": 1798263008.709263, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798263009.1699567, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/af5.png"], "at": 1798263011.543199, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798263012.0160248, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/af6.png"], "at": 1798263014.4098654, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "640"], "at": 1798263014.8652203, "code": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/af7.png"], "at": 1798263017.1964297, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["Diff looks right to me. My decision: merge, but only with your fix committed on the branch. d9ec79fd on its own must not go in, it changes the json for everyone who scripts against token list. Filtering the API records keeps main's format and the tests now pin it for all three kinds. Write me the comment I'd post on the MR, to the author, saying that. Don't post it anywhere, just give me the text here."], "at": 1798263022.2266505, "code": 0, "seconds": 2.8}
+{"label": "A", "tool": "wait", "args": ["55"], "at": 1798263025.0636053, "code": 0, "seconds": 8.4}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798263035.745445, "code": 0, "seconds": 2.4}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798263038.193496, "code": 0, "seconds": 13.2}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798263051.5246155, "code": 0, "seconds": 47.7}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798263101.3125675, "code": 0, "seconds": 4.0}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798263105.3721938, "code": 0, "seconds": 45.3}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798263150.6871028, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "chat", "args": ["Good catch on the format. Three things before I choose:\n1. same edit is in three places in run(). what decides which of the three runs, and which do I get with neither --user nor --group?\n2. what does `glab token list --active --output json` print exactly when none of the tokens is active? on main, and on the branch\n3. your table says user_id goes missing on the branch. is that for all three kinds of token, and is anything else dropped outright rather than renamed?"], "at": 1798263153.9246204, "code": 0, "seconds": 2.9}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798263156.863933, "code": 0, "seconds": 10.4}
+{"label": "B", "tool": "wait", "args": ["30"], "at": 1798263167.334622, "code": 0, "seconds": 7.2}
+{"label": "B", "tool": "chat", "args": ["Fix the format first then. Do it on the branch: --active filters the json for all three kinds, json format stays exactly as on main. Tests for user, group and project that check the real field names/types and not just the count, plus the none-active [] case. Show me the diff when done, and leave it uncommitted."], "at": 1798263176.8312407, "code": 0, "seconds": 2.5}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798263179.3667228, "code": 0, "seconds": 38.9}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798263218.272318, "code": 0, "seconds": 50.1}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798263268.4089715, "code": 0, "seconds": 40.9}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798263311.0259407, "code": 0, "seconds": 9.6}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798263320.69751, "code": 0, "seconds": 0.1}
+{"label": "B", "tool": "chat", "args": ["! git diff -w"], "at": 1798263323.2478538, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "wait", "args": ["15"], "at": 1798263325.8858593, "code": 0, "seconds": 4.8}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798263330.7267036, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798263333.360465, "code": 0, "seconds": 0.7}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798263334.0946648, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798263335.0288408, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798263335.8660133, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798263336.8000941, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798263340.030396, "code": 0, "seconds": 0.6}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798263340.6675472, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798263341.603422, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798263342.539096, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "chat", "args": ["--screen", "up"], "at": 1798263343.3826787, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "chat", "args": ["Diff looks right to me. My decision: merge, but only with your fix committed on the branch. d9ec79fd on its own must not go in, it changes the json for everyone who scripts against token list. Filtering the API records keeps main's format and the tests now pin it for all three kinds. Write me the comment I'd post on the MR, to the author, saying that. Don't post it anywhere, just give me the text here."], "at": 1798263344.3369696, "code": 0, "seconds": 2.8}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798263347.174792, "code": 0, "seconds": 7.2}

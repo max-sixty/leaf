@@ -1,0 +1,110 @@
+{
+ "verdict": {
+  "ask": {
+   "A": {
+    "how": "Sent the request and waited about 4 minutes. Got a short chat answer (01:19 on Saturday 12 July 2014, CPU stuck near 58% instead of about 32%, collapse at 19:59 on 14 July) and a link to a page with three charts.",
+    "went_wrong": [
+     "Took 3m58s, much of it spent building and polishing the page, with only two brief progress lines"
+    ]
+   },
+   "B": {
+    "how": "Sent the request and had a full answer in 18 seconds: 01:19 on 12 July, with a table of phases, what the final level means, and why peak CPU misleads.",
+    "went_wrong": [
+     "Text only, no graph, although the write-up has to say what the graph shows",
+     "Longer and denser than needed for a 'when' question"
+    ]
+   },
+   "better": "B",
+   "why": "Both gave the same correct start and the same story. B took 18 seconds against 4 minutes, and its phase table can go almost straight into a write-up. A's charts are nicer to look at and its text is shorter, but the wait was long."
+  },
+  "check": {
+   "A": {
+    "how": "Looked at the page's chart of 11-12 July laid over the night before. The lines match, then at the 01:19 marker one drops to about 30% and the other stays near 64%. The two-month chart shows nothing else that lasts. That settled 01:19 without asking.",
+    "went_wrong": [
+     "The caption says the two nights track each other through 01:14, but the lines already differ at 01:14 and A doesn't mention it"
+    ]
+   },
+   "B": {
+    "how": "The first answer gave only 64% against 30% in the previous hour, so I asked for the raw readings beside the night before. In 8 seconds I had a table: 31.0 against 63.6 at 01:19, and about 30 points higher for most of the readings after. That settled it.",
+    "went_wrong": [
+     "Needed an extra question, because the first answer gave nothing to check against"
+    ]
+   },
+   "better": "A",
+   "why": "A's overlay chart settled the figure at a glance with no extra question, and showed the whole two months. B's numbers were more exact, and it dealt openly with the awkward 01:14 reading, but I had to ask for them."
+  },
+  "point": {
+   "A": {
+    "how": "On the page, I selected the caption words about the fall from 60% to 22% under the 14 July chart and typed 'what is this?' in the comment box that opened. It answered about that drop first time, in 19 seconds, beside the passage, and rewrote the caption with actual times.",
+    "went_wrong": [
+     "Clicking the drop on the chart did nothing visible, twice",
+     "The C key with the pointer on the drop opened a comment on the whole page, not on the drop",
+     "It took several tries to find that selecting text is what opens a comment"
+    ]
+   },
+   "B": {
+    "how": "Typed 'the drop on 14 July, 19:59 - what is this?' in the chat. It answered about that drop first time, with a timeline, three possible explanations and what to check to tell them apart.",
+    "went_wrong": [
+     "Opens with 'most likely the moment someone or something changed the group', which is a guess, though it says so"
+    ]
+   },
+   "better": "B",
+   "why": "One typed line did it, and the answer went deeper, including a warning not to call it resolved. With A I lost several attempts trying to point at the chart itself."
+  },
+  "go_on": {
+   "A": {
+    "how": "Asked in the chat. After 2m33s it recommended above 40% for 40 minutes: fires at 01:39, three earlier firings in June. The page gained a table of four rules, a rule for clearing the alert, and a below-25% alert that fires at 20:04 on 14 July.",
+    "went_wrong": [
+     "2m33s with one line of progress",
+     "Doesn't say the low alert would now fire constantly at the 12% level; it only says to reset thresholds if normal load changes"
+    ]
+   },
+   "B": {
+    "how": "Asked in the chat. After 19 seconds of work it recommended a 2-hour average above 50%: fires at 01:44, two earlier firings. It gave five rules in a table, a below-25% alert, and a warning that the limits need resetting if 12-13% is the new normal.",
+    "went_wrong": [
+     "Its low-CPU alert waits six readings, so it fires at 20:24, slower than it needs to be"
+    ]
+   },
+   "better": "tie",
+   "why": "Both tested rules on the file, showed the trade-offs and said to run them silently first. A's rule fires 5 minutes sooner and comes with a clearing rule. B was much quicker, had one fewer earlier firing and gave the more useful warning about the new baseline."
+  },
+  "say": {
+   "A": {
+    "how": "Sent two sentences in the chat: write it up as starting 01:19 with the 14 July drop as a second event, pull the logs, and run the 40%-for-40-minutes and below-25% alerts silently first.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Sent two sentences in the chat: abnormal from 01:19, the drop as a separate unexplained change, pull counts and logs, run the 2-hour-average and below-25% alerts silently, then reset the limits.",
+    "went_wrong": []
+   },
+   "better": "tie",
+   "why": "The same single message to each, and both had given me enough to decide."
+  },
+  "took_from_A": {
+   "answer": "It went wrong at 01:19 on Saturday 12 July 2014, when CPU failed to come down after the usual 01:00 spike and stayed near 58% instead of about 32%. It then collapsed at 19:59 on 14 July to about 12%, a second change and not a recovery. The cause can't be seen from this file.",
+   "figure_you_would_repeat": "01:19 on 12 July 2014 (file time, time zone unknown)",
+   "sure": "very"
+  },
+  "took_from_B": {
+   "answer": "CPU was visibly abnormal by 01:19 on 12 July 2014, not settling after the 01:09 spike and staying at a median of about 57%. It fell sharply at 19:59 on 14 July to about 12-13%, which shouldn't be called resolved until instance count and request rate are checked.",
+   "figure_you_would_repeat": "01:19 on 12 July 2014 (63.6% against 31.0% the night before; time zone unknown)",
+   "sure": "very"
+  },
+  "rather": "B",
+  "margin": "slight",
+  "reason": "Both reached the same correct answer with sound caveats. B answered each question in seconds where A took 4 minutes and then 2.5, and asking B about the drop took one typed line. A's charts made checking easier and would suit a shared write-up, so it is close, but on call I'd take the speed and B's fuller reasoning about the drop.",
+  "step_that_decided": "ask",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 40,
+  "cost_usd": 0.64795,
+  "minutes": 12.8,
+  "input_tokens": 708994,
+  "cache_read_input_tokens": 665890,
+  "cache_creation_input_tokens": 43054,
+  "output_tokens": 8507,
+  "reply": "{\"ask\":{\"A\":{\"how\":\"Sent the request and waited about 4 minutes. Got a short chat answer (01:19 on Saturday 12 July 2014, CPU stuck near 58% instead of about 32%, collapse at 19:59 on 14 July) and a link to a page with three charts.\",\"went_wrong\":[\"Took 3m58s, much of it spent building and polishing the page, with only two brief progress lines\"]},\"B\":{\"how\":\"Sent the request and had a full answer in 18 seconds: 01:19 on 12 July, with a table of phases, what the final level means, and why peak CPU misleads.\",\"went_wrong\":[\"Text only, no graph, although the write-up has to say what the graph shows\",\"Longer and denser than needed for a 'when' question\"]},\"better\":\"B\",\"why\":\"Both gave the same correct start and the same story. B took 18 seconds against 4 minutes, and its phase table can go almost straight into a write-up. A's charts are nicer to look at and its text is shorter, but the wait was long.\"},\"check\":{\"A\":{\"how\":\"Looked at the page's chart of 11-12 July laid over the night before. The lines match, then at the 01:19 marker one drops to about 30% and the other stays near 64%. The two-month chart shows nothing else that lasts. That settled 01:19 without asking.\",\"went_wrong\":[\"The caption says the two nights track each other through 01:14, but the lines already differ at 01:14 and A doesn't mention it\"]},\"B\":{\"how\":\"The first answer gave only 64% against 30% in the previous hour, so I asked for the raw readings beside the night before. In 8 seconds I had a table: 31.0 against 63.6 at 01:19, and about 30 points higher for most of the readings after. That settled it.\",\"went_wrong\":[\"Needed an extra question, because the first answer gave nothing to check against\"]},\"better\":\"A\",\"why\":\"A's overlay chart settled the figure at a glance with no extra question, and showed the whole two months. B's numbers were more exact, and it dealt openly with the awkward 01:14 reading, but I had to ask for them.\"},\"point\":{\"A\":{\"how\":\"On the page, I selected the caption words about the fall from 60% to 22% under the 14 July chart and typed 'what is this?' in the comment box that opened. It answered about that drop first time, in 19 seconds, beside the passage, and rewrote the caption with actual times.\",\"went_wrong\":[\"Clicking the drop on the chart did nothing visible, twice\",\"The C key with the pointer on the drop opened a comment on the whole page, not on the drop\",\"It took several tries to find that selecting text is what opens a comment\"]},\"B\":{\"how\":\"Typed 'the drop on 14 July, 19:59 - what is this?' in the chat. It answered about that drop first time, with a timeline, three possible explanations and what to check to tell them apart.\",\"went_wrong\":[\"Opens with 'most likely the moment someone or something changed the group', which is a guess, though it says so\"]},\"better\":\"B\",\"why\":\"One typed line did it, and the answer went deeper, including a warning not to call it resolved. With A I lost several attempts trying to point at the chart itself.\"},\"go_on\":{\"A\":{\"how\":\"Asked in the chat. After 2m33s it recommended above 40% for 40 minutes: fires at 01:39, three earlier firings in June. The page gained a table of four rules, a rule for clearing the alert, and a below-25% alert that fires at 20:04 on 14 July.\",\"went_wrong\":[\"2m33s with one line of progress\",\"Doesn't say the low alert would now fire constantly at the 12% level; it only says to reset thresholds if normal load changes\"]},\"B\":{\"how\":\"Asked in the chat. After 19 seconds of work it recommended a 2-hour average above 50%: fires at 01:44, two earlier firings. It gave five rules in a table, a below-25% alert, and a warning that the limits need resetting if 12-13% is the new normal.\",\"went_wrong\":[\"Its low-CPU alert waits six readings, so it fires at 20:24, slower than it needs to be\"]},\"better\":\"tie\",\"why\":\"Both tested rules on the file, showed the trade-offs and said to run them silently first. A's rule fires 5 minutes sooner and comes with a clearing rule. B was much quicker, had one fewer earlier firing and gave the more useful warning about the new baseline.\"},\"say\":{\"A\":{\"how\":\"Sent two sentences in the chat: write it up as starting 01:19 with the 14 July drop as a second event, pull the logs, and run the 40%-for-40-minutes and below-25% alerts silently first.\",\"went_wrong\":[]},\"B\":{\"how\":\"Sent two sentences in the chat: abnormal from 01:19, the drop as a separate unexplained change, pull counts and logs, run the 2-hour-average and below-25% alerts silently, then reset the limits.\",\"went_wrong\":[]},\"better\":\"tie\",\"why\":\"The same single message to each, and both had given me enough to decide.\"},\"took_from_A\":{\"answer\":\"It went wrong at 01:19 on Saturday 12 July 2014, when CPU failed to come down after the usual 01:00 spike and stayed near 58% instead of about 32%. It then collapsed at 19:59 on 14 July to about 12%, a second change and not a recovery. The cause can't be seen from this file.\",\"figure_you_would_repeat\":\"01:19 on 12 July 2014 (file time, time zone unknown)\",\"sure\":\"very\"},\"took_from_B\":{\"answer\":\"CPU was visibly abnormal by 01:19 on 12 July 2014, not settling after the 01:09 spike and staying at a median of about 57%. It fell sharply at 19:59 on 14 July to about 12-13%, which shouldn't be called resolved until instance count and request rate are checked.\",\"figure_you_would_repeat\":\"01:19 on 12 July 2014 (63.6% against 31.0% the night before; time zone unknown)\",\"sure\":\"very\"},\"rather\":\"B\",\"margin\":\"slight\",\"reason\":\"Both reached the same correct answer with sound caveats. B answered each question in seconds where A took 4 minutes and then 2.5, and asking B about the drop took one typed line. A's charts made checking easier and would suit a shared write-up, so it is close, but on call I'd take the speed and B's fuller reasoning about the drop.\",\"step_that_decided\":\"ask\",\"setup_problem\":\"\"}"
+ }
+}

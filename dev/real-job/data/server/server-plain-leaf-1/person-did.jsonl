@@ -1,0 +1,75 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798280460.8534484, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280463.3284426, "code": 0, "seconds": 17.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280483.027064, "code": 0, "seconds": 3.6}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798280490.2168002, "code": 0, "seconds": 0.2}
+{"label": "A", "tool": "chat", "args": ["Before I put 01:19 on 12 July in the writeup: can you show me the actual readings around it, next to the same time the night before, so I can see it for myself?"], "at": 1798280490.475625, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280493.254264, "code": 0, "seconds": 11.2}
+{"label": "A", "tool": "chat", "args": ["The drop on 14 July, around 19:59: what is this?"], "at": 1798280507.4725525, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280510.1899595, "code": 0, "seconds": 12.0}
+{"label": "A", "tool": "chat", "args": ["What alert would have caught it early without going off on an ordinary day?"], "at": 1798280522.546239, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280525.09613, "code": 0, "seconds": 10.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798280537.9283319, "code": 0, "seconds": 6.0}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798280544.056486, "code": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["I'll write it up as CPU failing to come back down after the hourly spike, first abnormal reading 01:19 on 12 July, with the 14 July drop listed as cause unconfirmed until I've checked instance counts and the scaling log. I'll put in the above-40%-for-40-minutes alert and the below-25% one as notifications for two weeks before either pages anyone."], "at": 1798280550.000652, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798280552.6615796, "code": 0, "seconds": 2.3}
+{"label": "B", "tool": "wait", "args": [], "at": 1798280555.0404458, "code": 0, "seconds": 65.3}
+{"label": "B", "tool": "wait", "args": ["60"], "at": 1798280622.2984407, "code": 0, "seconds": 34.1}
+{"label": "B", "tool": "browser", "args": ["goto", "http://127.0.0.1:39243/…/?t=…"], "at": 1798280659.0511546, "code": 0, "seconds": 7.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b1.png"], "at": 1798280666.359378, "code": 0, "seconds": 1.1}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798280667.5450435, "code": 0, "seconds": 2.4}
+{"label": "B", "tool": "browser", "args": ["mousemove", "640", "500"], "at": 1798280673.4846256, "code": 0, "seconds": 2.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "600"], "at": 1798280676.0995898, "code": 0, "seconds": 3.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b2.png"], "at": 1798280680.2722654, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "-900"], "at": 1798280681.2085886, "code": 0, "seconds": 3.3}
+{"label": "B", "tool": "browser", "args": ["mousemove", "931", "400"], "at": 1798280685.1031277, "code": 0, "seconds": 3.1}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b3.png"], "at": 1798280688.7967365, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["mousedown"], "at": 1798280694.1738048, "code": 0, "seconds": 3.8}
+{"label": "B", "tool": "browser", "args": ["mouseup"], "at": 1798280698.0517101, "code": 0, "seconds": 3.7}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b4.png"], "at": 1798280702.3670096, "code": 0, "seconds": 1.0}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798280703.4747553, "code": 0, "seconds": 2.3}
+{"label": "B", "tool": "browser", "args": ["click", "e150"], "at": 1798280709.044937, "code": 0, "seconds": 4.4}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b5.png"], "at": 1798280714.23247, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798280715.4467535, "code": 0, "seconds": 2.5}
+{"label": "B", "tool": "browser", "args": ["click", "e170"], "at": 1798280721.102821, "code": 0, "seconds": 4.9}
+{"label": "B", "tool": "browser", "args": ["mousemove", "925", "420"], "at": 1798280726.083979, "code": 0, "seconds": 3.8}
+{"label": "B", "tool": "browser", "args": ["mousemove", "931", "440"], "at": 1798280729.9259124, "code": 0, "seconds": 3.8}
+{"label": "B", "tool": "browser", "args": ["press", "c"], "at": 1798280734.1694167, "code": 0, "seconds": 4.3}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b6.png"], "at": 1798280739.2598398, "code": 0, "seconds": 1.0}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798280740.2916186, "code": 0, "seconds": 1.9}
+{"label": "B", "tool": "browser", "args": ["press", "Escape"], "at": 1798280746.21682, "code": 0, "seconds": 3.3}
+{"label": "B", "tool": "browser", "args": ["mousemove", "915", "300"], "at": 1798280749.5431492, "code": 0, "seconds": 2.8}
+{"label": "B", "tool": "browser", "args": ["mousedown"], "at": 1798280752.4301405, "code": 0, "seconds": 3.8}
+{"label": "B", "tool": "browser", "args": ["mousemove", "930", "380"], "at": 1798280756.3224075, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["mousemove", "950", "465"], "at": 1798280758.4226122, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["mouseup"], "at": 1798280760.2778335, "code": 0, "seconds": 2.9}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b7.png"], "at": 1798280763.958751, "code": 0, "seconds": 1.0}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798280765.0598266, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["mousemove", "893", "227"], "at": 1798280770.972848, "code": 0, "seconds": 3.1}
+{"label": "B", "tool": "browser", "args": ["mousedown"], "at": 1798280774.1571767, "code": 0, "seconds": 3.1}
+{"label": "B", "tool": "browser", "args": ["mouseup"], "at": 1798280777.2717972, "code": 0, "seconds": 3.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b8.png"], "at": 1798280780.8885126, "code": 0, "seconds": 1.0}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798280781.9326088, "code": 0, "seconds": 2.2}
+{"label": "B", "tool": "browser", "args": ["mousemove", "161", "141"], "at": 1798280787.77974, "code": 0, "seconds": 2.1}
+{"label": "B", "tool": "browser", "args": ["mousedown"], "at": 1798280789.9136431, "code": 0, "seconds": 3.0}
+{"label": "B", "tool": "browser", "args": ["mousemove", "250", "141"], "at": 1798280793.0027282, "code": 0, "seconds": 2.8}
+{"label": "B", "tool": "browser", "args": ["mousemove", "360", "141"], "at": 1798280795.8971615, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["mouseup"], "at": 1798280797.9366457, "code": 0, "seconds": 3.1}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b9.png"], "at": 1798280801.6593957, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798280802.5650637, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "browser", "args": ["press", "c"], "at": 1798280807.4074466, "code": 0, "seconds": 3.5}
+{"label": "B", "tool": "browser", "args": ["type", "what is this?"], "at": 1798280811.1427321, "code": 0, "seconds": 5.3}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b10.png"], "at": 1798280816.8448515, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["press", "Enter"], "at": 1798280818.1282325, "code": 0, "seconds": 6.7}
+{"label": "B", "tool": "wait", "args": ["60"], "at": 1798280824.910066, "code": 0, "seconds": 14.4}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b11.png"], "at": 1798280839.3921127, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "chat", "args": ["What alert would have caught it early without going off on an ordinary day?"], "at": 1798280842.7279046, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": ["60"], "at": 1798280845.622166, "code": 0, "seconds": 17.3}
+{"label": "B", "tool": "wait", "args": ["60"], "at": 1798280865.8687825, "code": 0, "seconds": 60.2}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798280926.1455584, "code": 0, "seconds": 4.9}
+{"label": "B", "tool": "wait", "args": ["60"], "at": 1798280938.3063338, "code": 0, "seconds": 6.4}
+{"label": "B", "tool": "browser", "args": ["click", "e206"], "at": 1798280944.8024662, "code": 0, "seconds": 4.6}
+{"label": "B", "tool": "browser", "args": ["mousemove", "640", "400"], "at": 1798280949.4412165, "code": 0, "seconds": 3.1}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "1500"], "at": 1798280952.6589339, "code": 0, "seconds": 3.1}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b12.png"], "at": 1798280956.4674428, "code": 0, "seconds": 1.1}
+{"label": "B", "tool": "chat", "args": ["I'll write it up as starting at 01:19 on 12 July, when CPU failed to settle after the hourly spike, with the 14 July drop listed as cause unknown until I've checked group size and request counts. I'll run the two-hour median above 50% alert plus the 15-minute low one without paging for a few weeks, since I'd take one false alarm for 40 minutes' faster warning."], "at": 1798280960.734672, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "chat", "args": [], "at": 1798280963.4098885, "code": 0, "seconds": 0.0}

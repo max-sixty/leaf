@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Level 40 wait: test</title>
+<meta name="description" content="Moving the first forced wait to level 40 lowered 7-day retention from 19.0% to 18.2%.">
+<link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+<main>
+<h1>Don’t ship level 40: fewer players came back after a week</h1>
+<p id="answer">With the first forced wait at level 30, 19.0% of players were back on day 7. At level 40, 18.2% were. That is about 8 fewer returning players per 1,000 installs, with a plausible range of 3 to 13.</p>
+
+<lf-group id="gate-q">
+<h2>Where should the first forced wait go?</h2>
+<figure id="effect">
+<svg class="plot" viewBox="0 0 480 176" role="img" aria-label="Change in retention at level 40 versus level 30, in percentage points. Day 1: down 0.59, interval from down 1.24 to up 0.06. Day 7: down 0.82, interval from down 1.33 to down 0.31.">
+<g><line class="grid" x1="127.5" x2="127.5" y1="24" y2="150"/><line class="grid" x1="235" x2="235" y1="24" y2="150"/><line class="grid" x1="450" x2="450" y1="24" y2="150"/><line class="zero" x1="342.5" x2="342.5" y1="24" y2="150"/></g>
+<text x="334" y="14" text-anchor="end">← level 40 worse</text><text x="351" y="14">level 40 better →</text>
+<g id="effect-d1"><text class="name" x="20" y="42">Day 1</text><text x="70" y="42">44.8% → 44.2%, down 0.59 points</text>
+<line class="ci" x1="75.9" x2="355.4" y1="62" y2="62"/><circle class="pt" cx="215.7" cy="62" r="6"/></g>
+<g id="effect-d7"><text class="name" x="20" y="104">Day 7</text><text x="70" y="104">19.0% → 18.2%, down 0.82 points</text>
+<line class="ci" x1="56.6" x2="275.4" y1="124" y2="124"/><circle class="pt" cx="166.2" cy="124" r="6"/></g>
+<text x="127.5" y="168" text-anchor="middle">−1</text><text x="235" y="168" text-anchor="middle">−0.5</text><text x="342.5" y="168" text-anchor="middle">0</text><text x="450" y="168" text-anchor="middle">+0.5</text>
+</svg>
+<figcaption>Change in the share of players returning, in percentage points. Lines are 95% confidence intervals. The day 7 line stays clear of zero; the day 1 line just crosses it.</figcaption>
+</figure>
+<p>I recommend level 30, because no measure here shows a gain that would pay for the day 7 loss. One flaw: the two groups are more uneven in size than chance would normally make them. <a href="#split">In the check below</a>, that could shrink the loss but didn’t turn it into a gain.</p>
+<p>Your pick records the decision. It changes nothing in the game. If you choose to retest, I’ll write the test plan next.</p>
+<lf-options id="gate">
+<lf-option id="gate-30" label="Keep the wait at level 30" recommended><strong>Keep the wait at level 30</strong><p>Players see no change, and day 7 retention stays at about 19.0%.</p></lf-option>
+<lf-option id="gate-retest" label="Keep level 30 and retest level 40"><strong>Keep level 30 and retest level 40</strong><p>Find the cause of the uneven groups, then run again. Detecting a loss this size takes about 36,000 new players per group.</p></lf-option>
+<lf-option id="gate-40" label="Move the wait to level 40"><strong>Move the wait to level 40</strong><p>Players get ten more levels before the first wait. Expect about 8 fewer day 7 players per 1,000 installs, unless something not measured here makes up for it.</p></lf-option>
+</lf-options>
+</lf-group>
+
+<section id="results">
+<h2>Players didn’t play more at level 40 either</h2>
+<div class="lf-scroll"><table id="numbers">
+<caption>All 90,189 players in <code>test.csv</code>, except where noted.</caption>
+<thead><tr><th>Measure</th><th>Level 30</th><th>Level 40</th><th>Change (95% interval)</th><th>p</th></tr></thead>
+<tbody>
+<tr id="n-players"><th scope="row">Players</th><td>44,700</td><td>45,489</td><td></td><td></td></tr>
+<tr id="n-d1"><th scope="row">Back on day 1</th><td>44.82%</td><td>44.23%</td><td>−0.59 pts (−1.24 to +0.06)</td><td>0.074</td></tr>
+<tr id="n-d7"><th scope="row">Back on day 7</th><td>19.02%</td><td>18.20%</td><td>−0.82 pts (−1.33 to −0.31)</td><td>0.002</td></tr>
+<tr id="n-rounds"><th scope="row">Mean rounds played*</th><td>51.3</td><td>51.3</td><td>−0.0 (−1.4 to +1.3)</td><td></td></tr>
+</tbody></table></div>
+<p id="outlier">* Leaves out one level 30 player recorded with 49,854 rounds; the next highest is 2,961. Including that player lifts the level 30 mean to 52.5. The retention result is the same either way.</p>
+</section>
+
+<section id="split">
+<h2>The groups are uneven, which weakens the evidence a little</h2>
+<p>Level 40 has 789 more players than level 30. If the test was meant to split players 50/50, a gap that large would occur by chance less than 1% of the time (p = 0.009). Players may have been lost from one group, or logged unevenly.</p>
+<p>To see how much that could matter, I assumed the whole gap was 789 players who never came back on day 7, either wrongly added to level 40 or missing from level 30. In both cases the loss shrinks to about 0.5 points and is borderline (p ≈ 0.06). Level 40 still doesn’t come out ahead. This covers a simple miscount, not every way the assignment could have gone wrong.</p>
+</section>
+
+<section id="unknown">
+<h2>What the file can’t tell us</h2>
+<ul>
+<li id="u-revenue">Revenue. If players pay to skip waits, check spending per install before treating retention as the whole answer.</li>
+<li id="u-long">Retention after day 7.</li>
+<li id="u-why">Why fewer players returned. The file has no record of who reached or waited at the gate.</li>
+</ul>
+<p>I read <code>retention_1</code> and <code>retention_7</code> as “came back 1 and 7 days after installing”. The file doesn’t define them.</p>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,218 @@
+Late deliveries caused the dip, and it was over by May 2018
+
+In February and March 2018 parcels spent much longer with the carriers, and one order in six arrived after its promised date, up from one in 26 the autumn before. The average score fell from 4.20 to 3.73 in March, then returned to 4.19 in May. Apart from two bad weeks around 1 June, it held there or higher through August, when the reviews end.
+
+One thing to watch: late deliveries rose again in August 2018. Parcels weren’t slower that time. The promised dates had become much shorter.
+
+Scores fell when late deliveries rose
+
+The worst week began on 19 March, when the average was 3.50 and a quarter of the reviews were for late orders. Customers whose orders came on time scored nearly as usual throughout.
+
+Two shorter dips look the same: one in December, after the November sales peak, and one for about two weeks around 1 June, when carriers slowed again. That one cleared by mid-June.
+
+Average review score
+By week the review was created. Shaded: 5 March to 22 April 2018. The scale starts at 3.4.
+3.4
+3.6
+3.8
+4.0
+4.2
+4.4
+4.6
+Aug 17
+Sep 17
+Oct 17
+Nov 17
+Dec 17
+Jan 18
+Feb 18
+Mar 18
+Apr 18
+May 18
+Jun 18
+Jul 18
+Aug 18
+Arrived on time
+All orders
+Share of those reviews that were for a late order
+Same weeks, in percent
+0%
+10%
+20%
+30%
+Aug 17
+Sep 17
+Oct 17
+Nov 17
+Dec 17
+Jan 18
+Feb 18
+Mar 18
+Apr 18
+May 18
+Jun 18
+Jul 18
+Aug 18
+A few days late costs a customer’s goodwill
+
+An order one to three days late loses a full point on average. After a week, most customers give one star. In March, late orders were 18% of reviews but 53% of the one- and two-star ones.
+
+Average score by how late the order arrived
+All delivered orders with a review, 2016–2018
+On time
+1–3 days late
+4–7 days late
+8+ days late
+1
+2
+3
+4
+5
+4.29
+3.29
+2.10
+1.70
+
+Many were still waiting when they wrote. Three in four reviews of late orders are dated before the parcel arrived.
+
+“Ainda não recebi o produto, já passou do prazo e ninguém entra em contato pra dizer o que houve.”
+
+“I still haven’t received the product, it’s past the deadline and nobody gets in touch to say what happened.” One star, Rio de Janeiro, 8 March 2018. The parcel was due on 6 March and arrived on 13 April.
+The delay was with the carriers, worst in Rio
+
+Typical time from carrier pickup to the customer’s door rose from 7 days in August–October 2017 to 11 for orders placed in February and March. Sellers took about 3 days to hand parcels over in both periods, and promised dates were about 24 days out in both, so neither explains the change.
+
+Typical days in the carrier’s hands
+Median, by week the carrier received the parcel
+All states
+Rio de Janeiro
+São Paulo
+0
+5
+10
+15
+20
+25
+Aug 17
+Sep 17
+Oct 17
+Nov 17
+Dec 17
+Jan 18
+Feb 18
+Mar 18
+Apr 18
+May 18
+Jun 18
+Jul 18
+Aug 18
+
+With carrier times as they were in August–October 2017, 3.8% of the February and March orders would have been late instead of 16.6%. With seller handover times as they were, 16.4% would still have been late.
+
+Every large state got worse. Rio had 13% of the orders and 26% of the late ones.
+
+Orders delivered late, by customer’s state
+Grey: placed August–October 2017. Orange: placed February–March 2018. The 11 states with the most orders.
+Rio de Janeiro
+Espírito Santo
+Bahia
+Santa Catarina
+Goiás
+Rio Grande do Sul
+Pernambuco
+Distrito Federal
+Minas Gerais
+Paraná
+São Paulo
+0%
+10%
+20%
+30%
+34%
+26%
+26%
+22%
+18%
+16%
+16%
+15%
+15%
+11%
+8%
+
+These files don’t name the carriers or say why they slowed. Your shipping records for February and March 2018 would.
+
+In August, shorter promises made more orders late
+
+By August parcels were arriving faster than at any time in the previous year, typically in 7 days. But the typical promise had been cut from 24 days in June and July to 14, and late deliveries went from 2.3% to 6.2%.
+
+Days promised, and days in which nine in ten orders arrived
+By week the order was placed, 2018. Where the lines meet, about one order in ten is late.
+0
+10
+20
+30
+40
+Jan
+Feb
+Mar
+Apr
+May
+Jun
+Jul
+Aug
+Promised
+Nine in ten arrived
+
+Scores held at 4.21 in August, but there was little slack left if carriers slowed again. Had each August order been promised three more days, 2.9% would have been late; with five more, 1.6%. I’d add a few days, most of all ahead of November. These files can’t show whether longer promises would cost you sales.
+
+Figures and method
+Month by month
+Month	Reviews	Average score	1–2 stars	For late orders	Days promised	Days taken
+Aug 2017	4,503	4.22	12%	2.5%	23	10
+Sep 2017	4,199	4.18	12%	3.0%	23	10
+Oct 2017	4,424	4.18	12%	3.9%	23	10
+Nov 2017	4,786	4.11	13%	4.1%	23	13
+Dec 2017	7,982	3.93	19%	11.2%	28	13
+Jan 2018	6,179	4.06	15%	5.9%	26	12
+Feb 2018	6,101	4.01	16%	6.3%	25	14
+Mar 2018	7,803	3.73	23%	17.5%	22	13
+Apr 2018	7,287	3.92	19%	12.7%	24	9
+May 2018	7,458	4.19	12%	4.1%	22	9
+Jun 2018	6,715	4.20	12%	5.6%	28	8
+Jul 2018	5,634	4.29	10%	1.6%	20	7
+Aug 2018	8,987	4.21	12%	6.2%	14	7
+
+Scores go by the month the review was created. Days promised and taken are medians for delivered orders placed that month.
+
+How I counted
+An order is late if it arrived on a later day than its estimated delivery date. Orders with no delivery date are left out of delivery figures; they were 2–3% of reviews before, during and after the dip.
+Comparing March 2018 with August–October 2017, the larger share of late orders accounts for about 0.28 of the 0.47-point fall. The rest is lower scores within each group: on-time orders averaged 4.18, down from 4.33, and late ones scored lower too.
+For the seller and carrier comparison, I replaced each order’s time at one stage with the time at the same rank in its state in August–October 2017, and kept its other stage and promised date. Seller time runs from payment approval to carrier pickup. The files have no handover deadline for sellers, so I can’t say how many missed theirs.
+There were 99,224 reviews, all matched to an order. Some share a review ID across several orders; counting each ID once changes no month from November 2017 to June 2018 by more than 0.01.
+Reviews run to 31 August 2018. Nothing here shows what happened after that.
+Claude awaits
+Comment…
+c
+1 comment
+Respond to chart · Average review scoreBy week the review was created. Shaded: 5 March to 22 April 2018. The scale starts at 3.4.
+Respond to y axis
+Respond to x axis
+Respond to chart · Average review scoreBy week the review was created. Shaded: 5 March to 22 April 2018. The scale starts at 3.4.
+Respond to y axis
+Respond to x axis
+Respond to chart · Average score by how late the order arrivedAll delivered orders with a review, 2016–2018
+Respond to y axis
+Respond to x axis
+Respond to chart · Typical days in the carrier’s handsMedian, by week the carrier received the parcel
+Respond to legend, All states
+Respond to legend, Rio de Janeiro
+Respond to legend, São Paulo
+Respond to y axis
+Respond to x axis
+Respond to chart · Orders delivered late, by customer’s stateGrey: placed August–October 2017. Orange: placed February–March 2018. The 11 states with the most orders.
+Respond to y axis
+Respond to x axis
+Respond to chart · Days promised, and days in which nine in ten orders arrivedBy week the order was placed, 2018. Where the lines meet, about one order in ten is late.
+Respond to y axis
+Respond to x axis

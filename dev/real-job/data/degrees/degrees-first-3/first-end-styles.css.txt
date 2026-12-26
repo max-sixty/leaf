@@ -1,0 +1,17 @@
+:root{color-scheme:light dark;--lf-paper:light-dark(#fbfbf9,#171918);--lf-ink:light-dark(#1d2321,#e6e9e7);--lf-accent:light-dark(#b04a12,#ee8f55);
+--muted:light-dark(#5b6461,#a2aba7);--range:light-dark(#b3bcb8,#59635f);--dot:light-dark(#4c5753,#b9c2be);--line:light-dark(#dde1df,#343a37);
+--lf-sans:"Avenir Next","Segoe UI",system-ui,sans-serif}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:17px/1.55 var(--lf-sans)}
+main{box-sizing:border-box;max-width:860px;margin:0 auto;padding:36px 24px 96px}
+h1{font-size:clamp(1.6rem,4vw,2.15rem);line-height:1.2;margin:0 0 12px;text-wrap:balance}
+h2{font-size:1.2rem;line-height:1.3;margin:40px 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.note{color:var(--muted);font-size:.9rem}
+#pay-chart{display:block;height:440px;margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+thead th{color:var(--muted);font-weight:600}
+#all-degrees{margin-top:36px}
+#all-degrees summary{cursor:pointer;font-weight:600}
+a{color:var(--lf-accent)}

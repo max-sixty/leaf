@@ -660,14 +660,7 @@ describe("server/serving/served-page", () => {
         4,
       ),
     ];
-    const work = workState(
-      "/tmp/page",
-      events,
-      readings.get(2)!,
-      2,
-      UNCLAIMED,
-      NOW,
-    );
+    const work = workState("/tmp/page", events, readings.get(2)!, 2, UNCLAIMED, NOW);
     const views = buildBrowserState(
       servedRevisions,
       events,

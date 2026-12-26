@@ -70,6 +70,10 @@ export const PAGE_PROTOCOL = kernel.$events.protocol;
 // The schema admission holds a comment's drawing to, which bounds a draft
 // (`annotations/composing/drawing-record.js`).
 export const drawingSchema = kernel.$events.kinds.comment.record.properties.drawing;
+// How long the words are that a comment keeps of what the user saw (`anchor.shown`).
+export const SHOWN_WORDS =
+  kernel.$events.kinds.comment.record.properties.anchor.properties.shown.properties.says
+    .maxLength;
 
 // The anchored comment box draft's format, numbering its shape as `state.Record` numbers a
 // record's.

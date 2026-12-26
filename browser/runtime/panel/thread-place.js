@@ -45,9 +45,9 @@ import { panelAtom, panelThread } from "./panel-state.js";
 
 /** The end a thread about `subject` stands at, and its reach, in the `height` that shows
  *  of the window from `start`: before the route opening it has landed (`landing`) or
- *  after, and while the user edits a message in it (`editing`) or doesn't. Lengths count
- *  down from the top of the window the page is laid out in, as those of what is fixed
- *  there do. */
+ *  after, and while the user edits a message in it under a keyboard (`editing`) or
+ *  doesn't. Lengths count down from the top of the window the page is laid out in, as
+ *  those of what is fixed there do. */
 function placeFor(
   subject                 ,
   start        ,
@@ -90,18 +90,23 @@ export const threadPlaceAtom = Atom.make((get)                     => {
   const height = above ?? layoutWindow().bottom;
   const last = Option.getOrNull(get.self                    ());
   const landing = travelling(get);
-  const editing = get(editingAtom);
-  // A press moves focus before its click, which has to find the thread where it was. An
-  // edit started with no keyboard up holds it too: the keyboard to come covers part of the
-  // window, or in Fleet, whose frame ends above it, shortens the window.
+  const kept = last?.opening === opening ? last : null;
+  // A keyboard covers part of the window, or shortens it, as in Fleet, whose frame ends
+  // above the keyboard.
+  const editing =
+    get(editingAtom) &&
+    (above !== null ||
+      (kept !== null &&
+        (height < kept.height || (height === kept.height && kept.editing))));
+  // A press moves focus before its click, which has to find the thread where it was.
   if (
-    last?.opening === opening &&
+    kept &&
     (clickOwed(get) ||
-      (last.height === height &&
-        (landing || !last.landing) &&
-        (last.editing === editing || (editing && above === null))))
+      (kept.height === height &&
+        (landing || !kept.landing) &&
+        kept.editing === editing))
   )
-    return last;
+    return kept;
   const thread = panelThread(readAtom);
   const subject = thread && threadDestination(thread.id);
   // What a message in the panel shows is nothing the panel covers.

@@ -501,7 +501,11 @@ for (const keyboard of KEYBOARD_WAYS)
       // An iPhone's keyboard and the bar Safari draws over it.
       await raise(420);
       await page.keyboard.insertText("Or the one beside it? ");
-      await rendered(page);
+      // Putting the keyboard away shows the words again, though the edit goes on.
+      await raise(0);
+      await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+      expectStands(await standing(about), "foot");
+      await raise(420);
       const save = message.getByRole("button", { name: "Save" });
       const at = (await save.boundingBox())!;
       const { close, field } = await standing(about);

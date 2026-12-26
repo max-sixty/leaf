@@ -149,10 +149,6 @@ export function prepareStateDelivery(
     state.data = { version: state.data.version };
 }
 
-/** The `Cache-Control` of a document and of the state answer beside it, as a local Leaf
- * gives it (`server/serving/delivery.ts`). */
-export const CACHE_CONTROL = "private, no-cache";
-
 // How the server opens the element that carries a document's first state answer, and
 // the one after it that holds the author's body (`server/serving/delivery.ts`).
 const FIRST_ANSWER =

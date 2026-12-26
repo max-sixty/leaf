@@ -29,7 +29,7 @@
  * was worth.
  */
 import { diffArrays } from "diff";
-import { Effect, type FileSystem, Path, type PlatformError } from "effect";
+import { Effect, type FileSystem, Path, type PlatformError, Schema } from "effect";
 import type { RefusedError } from "../platform/refusals";
 import { activateCheckedEvent } from "../records/activation";
 import type { EventRefusedError } from "../records/findings";
@@ -51,16 +51,9 @@ import {
 import { COLLAPSE_RE, type Passages, collapse, pagePassages } from "../source/passages";
 import { type RevisionCache, requireRevision } from "../source/revisions";
 import { atomicReplaceFiles } from "../storage/files";
-import { WORDS_SCHEMA } from "./instructions";
+import { Words } from "./instructions";
 
-export const REPAIRED_SCHEMA = {
-  type: "object",
-  properties: {
-    undone: { anyOf: [{ type: "null" }, WORDS_SCHEMA] },
-  },
-  required: ["undone"],
-  additionalProperties: false,
-} as const;
+export const RepairAnswer = Schema.Struct({ undone: Schema.NullOr(Words) });
 
 export interface WordChange {
   readonly old: string;

@@ -194,7 +194,7 @@ undo can't be withdrawn.
 `undo` names the event it withdraws, and both stay in the log. Every reading skips the
 withdrawn event, so the page shows what its remaining events and the revision's markup
 say. An action's undo therefore brings back the action before it at the same key
-("Admission").
+("Admission"), if a revision hasn't taken that one back ("Widget answers", rule 2).
 
 A withdrawn message disappears unless a task stands on the thread it opened, or a later
 message still in force, other than a progress line, replies to it. Then it keeps its
@@ -240,11 +240,11 @@ what the user has changed through a widget, such as a saved draft or a moved car
 delivery carries each change as it then stands, so it leaves out one the user replaced
 or took back before the agent heard of it. It also leaves out what they haven't sent: an
 act whose verb declares `unsent`, or one at the verb `awaits.value` names while that
-question is open (`actionsInForce` in `../agents/page-ops.ts`). Its pickup names them
-with the input they go with, so the page marks an edit it carried as delivered. A
-`resolve` or `reopen` without `attention` goes in no delivery, since it changes nothing
-the agent has to do, and the next delivery from its thread says whether the thread is
-closed.
+question is open, unless that verb declares `attention` (`actionsInForce` in
+`../agents/page-ops.ts`). Its pickup names them with the input they go with, so the page
+marks an edit it carried as delivered. A `resolve` or `reopen` without `attention` goes
+in no delivery, since it changes nothing the agent has to do, and the next delivery from
+its thread says whether the thread is closed.
 
 ## Admission
 
@@ -333,12 +333,14 @@ the user's decisions:
 2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
    element removes it from the decisions resting on it that were made on earlier
    revisions (`restatedReading`). A pick, which records a set, loses that member and
-   keeps the rest, the user's own words beside it (`$verbs.words`) included. Restating
-   the whole widget leaves the pick whole, along with whatever they have changed on it
-   since they last sent it (`unsent`), which the revision's author was never told of.
-   Any other decision resting on it stops applying. No decision the user had already
-   replaced comes back. An action from a tab still showing the old revision is read the
-   same way when it arrives. One that would stop applying at once is refused
+   keeps the rest, the user's own words beside it (`$verbs.words`) included. A pick that
+   loses every member and holds no such words stops applying, so what the revision marks
+   `selected` shows. One the user emptied themselves still stands. Restating the whole
+   widget leaves the pick whole, along with whatever they have changed on it since they
+   last sent it (`unsent`), which the revision's author was never told of. Any other
+   decision resting on it stops applying. No decision the user had already replaced
+   comes back. An action from a tab still showing the old revision is read the same way
+   when it arrives. One that would stop applying at once is refused
    (`staleDecisionError`), so the tab gives the user back what they did, and so is an
    edit of a widget's words that the live revision no longer holds.
 3. **A restating revision asks again.** The question of a widget that is restated, or
@@ -413,9 +415,10 @@ While the agent owes an answer in a thread, the widget questions that thread is 
 are the agent's to move, so they leave Questions: the question of a page widget the
 thread is anchored on, and those of widgets in its earlier messages. They return once
 the agent replies, unless an open task names them in `gates`. The delivery lists them as
-`discussed`, so the agent can choose which to gate. A thread on one `datum` or `part`
-that the asking widget draws takes no question off the list, since the widget's other
-items still wait on the user (`questions.heldBy`).
+`discussed`, so the agent can choose which to gate. A thread on one item of the
+asking widget takes no question off the list, since the widget's other items still wait
+on the user (`questions.heldBy`): one `datum` or `part` it draws, or an element inside it
+where one of its verbs declares a `unit`, as a table's rows each have an answer.
 
 A `resolve` by either side ends every question asked in the thread before it, and a
 reply that reopens the thread doesn't bring them back. A `reopen`, or an undo of the

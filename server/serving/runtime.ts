@@ -48,6 +48,7 @@ import {
 import { type ComposedRegistry, MODULES } from "../source/registry";
 import {
   artifactVocabularyInputs,
+  cacheGetOrLast,
   type CapturedResource,
   executableIdentity,
   type RevisionArtifact,
@@ -626,8 +627,10 @@ export class ServingRuntime extends Context.Service<
           pkgStamp,
           packages: JSON.stringify(packages),
         });
-        return yield* Cache.get(layers, key).pipe(
-          Effect.tapError(() => Cache.invalidate(layers, key)),
+        return yield* cacheGetOrLast(
+          layers,
+          key,
+          (a, b) => a.pageDir === b.pageDir && a.packages === b.packages,
         );
       });
 
@@ -738,8 +741,11 @@ export class ServingRuntime extends Context.Service<
           pkgStamp,
         });
         pendingArtifacts.set(artifact.digest, artifact);
-        return yield* Cache.get(execCache, key).pipe(
-          Effect.tapError(() => Cache.invalidate(execCache, key)),
+        return yield* cacheGetOrLast(
+          execCache,
+          key,
+          (a, b) => a.canonicalDir === b.canonicalDir && a.digest === b.digest,
+        ).pipe(
           Effect.ensuring(
             Effect.sync(() => {
               if (pendingArtifacts.size > 128) pendingArtifacts.clear();

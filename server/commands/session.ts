@@ -25,7 +25,7 @@ const SessionChangesEntrySchema = Schema.Struct({
 const sessionSetCommand = resultCommand(
   "set",
   {
-    worktrees: Flag.String("worktree").pipe(
+    worktrees: Flag.Directory("worktree", { mustExist: true }).pipe(
       Flag.withMetavar("PATH"),
       Flag.atLeast(0),
       Flag.withDescription("a worktree holding this session's work; repeat for more"),

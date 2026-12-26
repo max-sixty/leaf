@@ -142,7 +142,6 @@ const runCliLines = (args: ReadonlyArray<string>, env: Record<string, string>) =
     const stdout: Array<string> = [];
     const stderr: Array<string> = [];
     const result = yield* runLeafCommand(rootWithThread, args, {
-      version: "0.0.0-test",
       writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
       writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
     });

@@ -1,0 +1,317 @@
+## Control 1, button "Load today's crontab"
+pressed: 
+    - These times fit
+    - There are never more than two big jobs at once. The last job ends at 03:50 UTC, 10 min to spare in summer, when 6:00 in Gdańsk is 04:00 UTC.
+    - [1 button] Load today's crontab [2 button, greyed out] Load suggested times [3 button, greyed out] Undo
+    + These times do not fit
+    + Every night 3 big jobs run together, longest at 03:00–03:10; on Sunday it is 4. On Sunday vacuum_tables ends at 05:30 UTC, 1 h 30 min late in summer. report_email starts before sales_rollup is done.
+    + [1 button, greyed out] Load today's crontab [2 button] Load suggested times [3 button] Undo
+    - 95 min [5 text box, "Start of backup_full, UTC": "23:30"] [6 slider, "Start of backup_full": ""] to 01:05
+    + 95 min [5 text box, "Start of backup_full, UTC": "01:00"] [6 slider, "Start of backup_full": ""] to 02:35
+    - 70 min [9 text box, "Start of stock_recount, UTC": "01:20"] [10 slider, "Start of stock_recount": ""] to 02:30
+    + 70 min [9 text box, "Start of stock_recount, UTC": "02:00"] [10 slider, "Start of stock_recount": ""] to 03:10
+    - 55 min [13 text box, "Start of reindex_search, UTC": "02:55"] [14 slider, "Start of reindex_search": ""] to 03:50
+    + 55 min [13 text box, "Start of reindex_search, UTC": "02:30"] [14 slider, "Start of reindex_search": ""] to 03:25
+    - 45 min [15 text box, "Start of sales_rollup, UTC": "02:45"] [16 slider, "Start of sales_rollup": ""] to 03:30
+    + 45 min [15 text box, "Start of sales_rollup, UTC": "03:00"] [16 slider, "Start of sales_rollup": ""] to 03:45
+    - 150 min, Sunday only [17 text box, "Start of vacuum_tables, UTC": "00:00"] [18 slider, "Start of vacuum_tables": ""] to 02:30
+    + 150 min, Sunday only [17 text box, "Start of vacuum_tables, UTC": "03:00"] [18 slider, "Start of vacuum_tables": ""] to 05:30
+    - 5 min [19 text box, "Start of report_email, UTC": "03:40"] [20 slider, "Start of report_email": ""] to 03:45
+    + 5 min [19 text box, "Start of report_email, UTC": "03:30"] [20 slider, "Start of report_email": ""] to 03:35
+    + 3
+    + 3
+    + 3
+    + 4
+    - At most two big jobs at once | ✓ 2 at most | ✓ 2 at most
+    - Finished at 6:00 in Gdańsk | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter
+    - report_email after sales_rollup | ✓ in order 10 min between | ✓ in order 10 min between
+    - Your minutes are averages. The plan works up to 15% longer jobs. At 16%, on Sunday, backup_full, stock_recount, vacuum_tables run together at 01:20.
+    + At most two big jobs at once | ✗ up to 3 at once 3 at 02:30–02:353 at 03:00–03:10 | ✗ up to 4 at once 3 at 02:30–02:354 at 03:00–03:25
+    + Finished at 6:00 in Gdańsk | ✓ ends 03:45 15 min to spare in summer1 h 15 min to spare in winter | ✗ ends 05:30 1 h 30 min late in summer30 min late in winter
+    + report_email after sales_rollup | ✗ too early rollup ends 03:45 | ✗ too early rollup ends 03:45
+    + No room for a slow night: the plan already breaks a rule at average times.
+    - 30 23 * * * backup_full was 0 1 * * *
+    + 0 1 * * * backup_full
+    - 20 1 * * * stock_recount was 0 2 * * *
+    + 0 2 * * * stock_recount
+    - 55 2 * * * reindex_search was 30 2 * * *
+    - 45 2 * * * sales_rollup was 0 3 * * *
+    - 0 0 * * 0 vacuum_tables was 0 3 * * 0
+    - 40 3 * * * report_email was 30 3 * * *
+    + 30 2 * * * reindex_search
+    + 0 3 * * * sales_rollup
+    + 0 3 * * 0 vacuum_tables
+    + 30 3 * * * report_email
+    - backup_full starts before midnight UTC, so the run has the date of the day before. Check this if file names use the date.
+pressed again: control 1 is greyed out
+## Control 4, slider "Every job runs longer by 0%" (was '0')
+set to '1': 
+    - These times fit
+    - There are never more than two big jobs at once. The last job ends at 03:50 UTC, 10 min to spare in summer, when 6:00 in Gdańsk is 04:00 UTC.
+    + With every job 1% longer, these times fit
+    + There are never more than two big jobs at once. The last job ends at 03:51 UTC, 9 min to spare in summer, when 6:00 in Gdańsk is 04:00 UTC.
+    - Every job runs longer by [4 slider, "Every job runs longer by 0%": "0"] 0%
+    + Every job runs longer by [23 slider, "Every job runs longer by +1%": "1"] +1%
+    - 95 min [5 text box, "Start of backup_full, UTC": "23:30"] [6 slider, "Start of backup_full": ""] to 01:05
+    + 95 min [5 text box, "Start of backup_full, UTC": "23:30"] [6 slider, "Start of backup_full": ""] to 01:06
+    - 70 min [9 text box, "Start of stock_recount, UTC": "01:20"] [10 slider, "Start of stock_recount": ""] to 02:30
+    + 70 min [9 text box, "Start of stock_recount, UTC": "01:20"] [10 slider, "Start of stock_recount": ""] to 02:31
+    - 55 min [13 text box, "Start of reindex_search, UTC": "02:55"] [14 slider, "Start of reindex_search": ""] to 03:50
+    + 55 min [13 text box, "Start of reindex_search, UTC": "02:55"] [14 slider, "Start of reindex_search": ""] to 03:51
+    - 150 min, Sunday only [17 text box, "Start of vacuum_tables, UTC": "00:00"] [18 slider, "Start of vacuum_tables": ""] to 02:30
+    + 150 min, Sunday only [17 text box, "Start of vacuum_tables, UTC": "00:00"] [18 slider, "Start of vacuum_tables": ""] to 02:32
+    - Finished at 6:00 in Gdańsk | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter
+    + Finished at 6:00 in Gdańsk | ✓ ends 03:51 9 min to spare in summer1 h 9 min to spare in winter | ✓ ends 03:51 9 min to spare in summer1 h 9 min to spare in winter
+set to '2': no control 4 is on the page now
+## Control 5, text box "Start of backup_full, UTC" (was '23:30')
+set to '00:15': 
+    - These times fit
+    - There are never more than two big jobs at once. The last job ends at 03:50 UTC, 10 min to spare in summer, when 6:00 in Gdańsk is 04:00 UTC.
+    - [1 button] Load today's crontab [2 button, greyed out] Load suggested times [3 button, greyed out] Undo
+    + These times do not fit
+    + On Sunday 3 big jobs run together, longest at 01:20–01:50.
+    + [1 button] Load today's crontab [2 button] Load suggested times [3 button] Undo
+    - 95 min [5 text box, "Start of backup_full, UTC": "23:30"] [6 slider, "Start of backup_full": ""] to 01:05
+    + 95 min [5 text box, "Start of backup_full, UTC": "00:15"] [6 slider, "Start of backup_full": ""] to 01:50
+    + 3
+    - At most two big jobs at once | ✓ 2 at most | ✓ 2 at most
+    + At most two big jobs at once | ✓ 2 at most | ✗ up to 3 at once 3 at 01:20–01:50
+    - Your minutes are averages. The plan works up to 15% longer jobs. At 16%, on Sunday, backup_full, stock_recount, vacuum_tables run together at 01:20.
+    + No room for a slow night: the plan already breaks a rule at average times.
+    - 30 23 * * * backup_full was 0 1 * * *
+    + 15 0 * * * backup_full was 0 1 * * *
+    - backup_full starts before midnight UTC, so the run has the date of the day before. Check this if file names use the date.
+set to '22:30': 
+    - These times do not fit
+    - On Sunday 3 big jobs run together, longest at 01:20–01:50.
+    + These times fit
+    + There are never more than two big jobs at once. The last job ends at 03:50 UTC, 10 min to spare in summer, when 6:00 in Gdańsk is 04:00 UTC.
+    - 95 min [5 text box, "Start of backup_full, UTC": "00:15"] [6 slider, "Start of backup_full": ""] to 01:50
+    + 95 min [5 text box, "Start of backup_full, UTC": "22:30"] [6 slider, "Start of backup_full": ""] to 00:05
+    - 3
+    - At most two big jobs at once | ✓ 2 at most | ✗ up to 3 at once 3 at 01:20–01:50
+    + At most two big jobs at once | ✓ 2 at most | ✓ 2 at most
+    - No room for a slow night: the plan already breaks a rule at average times.
+    + Your minutes are averages. The plan works up to 16% longer jobs. At 17%, on Sunday, reindex_search, sales_rollup, vacuum_tables run together at 02:55.
+    - 15 0 * * * backup_full was 0 1 * * *
+    + 30 22 * * * backup_full was 0 1 * * *
+    + backup_full starts before midnight UTC, so the run has the date of the day before. Check this if file names use the date.
+## Control 7, text box "Start of sync_suppliers, UTC" (was '01:30')
+set to '02:15': 
+    - [1 button] Load today's crontab [2 button, greyed out] Load suggested times [3 button, greyed out] Undo
+    + [1 button] Load today's crontab [2 button] Load suggested times [3 button] Undo
+    - 40 min [7 text box, "Start of sync_suppliers, UTC": "01:30"] [8 slider, "Start of sync_suppliers": ""] to 02:10
+    + 40 min [7 text box, "Start of sync_suppliers, UTC": "02:15"] [8 slider, "Start of sync_suppliers": ""] to 02:55
+    - 30 1 * * * sync_suppliers
+    + 15 2 * * * sync_suppliers was 30 1 * * *
+set to '00:30': 
+    - 40 min [7 text box, "Start of sync_suppliers, UTC": "02:15"] [8 slider, "Start of sync_suppliers": ""] to 02:55
+    + 40 min [7 text box, "Start of sync_suppliers, UTC": "00:30"] [8 slider, "Start of sync_suppliers": ""] to 01:10
+    - 15 2 * * * sync_suppliers was 30 1 * * *
+    + 30 0 * * * sync_suppliers was 30 1 * * *
+## Control 9, text box "Start of stock_recount, UTC" (was '01:20')
+set to '02:05': 
+    - These times fit
+    - There are never more than two big jobs at once. The last job ends at 03:50 UTC, 10 min to spare in summer, when 6:00 in Gdańsk is 04:00 UTC.
+    - [1 button] Load today's crontab [2 button, greyed out] Load suggested times [3 button, greyed out] Undo
+    + These times do not fit
+    + Every night 3 big jobs run together, longest at 02:55–03:15.
+    + [1 button] Load today's crontab [2 button] Load suggested times [3 button] Undo
+    - 70 min [9 text box, "Start of stock_recount, UTC": "01:20"] [10 slider, "Start of stock_recount": ""] to 02:30
+    + 70 min [9 text box, "Start of stock_recount, UTC": "02:05"] [10 slider, "Start of stock_recount": ""] to 03:15
+    + 3
+    + 3
+    - At most two big jobs at once | ✓ 2 at most | ✓ 2 at most
+    + At most two big jobs at once | ✗ up to 3 at once 3 at 02:55–03:15 | ✗ up to 3 at once 3 at 02:55–03:15
+    - Your minutes are averages. The plan works up to 15% longer jobs. At 16%, on Sunday, backup_full, stock_recount, vacuum_tables run together at 01:20.
+    + No room for a slow night: the plan already breaks a rule at average times.
+    - 20 1 * * * stock_recount was 0 2 * * *
+    + 5 2 * * * stock_recount was 0 2 * * *
+set to '00:20': 
+    - Every night 3 big jobs run together, longest at 02:55–03:15.
+    + On Sunday 3 big jobs run together, longest at 00:20–01:05.
+    - 70 min [9 text box, "Start of stock_recount, UTC": "02:05"] [10 slider, "Start of stock_recount": ""] to 03:15
+    + 70 min [9 text box, "Start of stock_recount, UTC": "00:20"] [10 slider, "Start of stock_recount": ""] to 01:30
+    - 3
+    - At most two big jobs at once | ✗ up to 3 at once 3 at 02:55–03:15 | ✗ up to 3 at once 3 at 02:55–03:15
+    + At most two big jobs at once | ✓ 2 at most | ✗ up to 3 at once 3 at 00:20–01:05
+    - 5 2 * * * stock_recount was 0 2 * * *
+    + 20 0 * * * stock_recount was 0 2 * * *
+## Control 11, text box "Start of invoices_pdf, UTC" (was '02:15')
+set to '03:00': 
+    - [1 button] Load today's crontab [2 button, greyed out] Load suggested times [3 button, greyed out] Undo
+    + [1 button] Load today's crontab [2 button] Load suggested times [3 button] Undo
+    - 25 min [11 text box, "Start of invoices_pdf, UTC": "02:15"] [12 slider, "Start of invoices_pdf": ""] to 02:40
+    + 25 min [11 text box, "Start of invoices_pdf, UTC": "03:00"] [12 slider, "Start of invoices_pdf": ""] to 03:25
+    - 15 2 * * * invoices_pdf
+    + 0 3 * * * invoices_pdf was 15 2 * * *
+set to '01:15': 
+    - 25 min [11 text box, "Start of invoices_pdf, UTC": "03:00"] [12 slider, "Start of invoices_pdf": ""] to 03:25
+    + 25 min [11 text box, "Start of invoices_pdf, UTC": "01:15"] [12 slider, "Start of invoices_pdf": ""] to 01:40
+    - 0 3 * * * invoices_pdf was 15 2 * * *
+    + 15 1 * * * invoices_pdf was 15 2 * * *
+## Control 13, text box "Start of reindex_search, UTC" (was '02:55')
+set to '03:40': 
+    - These times fit
+    - There are never more than two big jobs at once. The last job ends at 03:50 UTC, 10 min to spare in summer, when 6:00 in Gdańsk is 04:00 UTC.
+    - [1 button] Load today's crontab [2 button, greyed out] Load suggested times [3 button, greyed out] Undo
+    + These times do not fit
+    + Every night reindex_search ends at 04:35 UTC, 35 min late in summer.
+    + [1 button] Load today's crontab [2 button] Load suggested times [3 button] Undo
+    - 55 min [13 text box, "Start of reindex_search, UTC": "02:55"] [14 slider, "Start of reindex_search": ""] to 03:50
+    + 55 min [13 text box, "Start of reindex_search, UTC": "03:40"] [14 slider, "Start of reindex_search": ""] to 04:35
+    - At most two big jobs at once | ✓ 2 at most | ✓ 2 at most
+    - Finished at 6:00 in Gdańsk | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter
+    + At most two big jobs at once | ✓ 1 at most | ✓ 2 at most
+    + Finished at 6:00 in Gdańsk | ✗ ends 04:35 35 min late in summer25 min to spare in winter | ✗ ends 04:35 35 min late in summer25 min to spare in winter
+    - Your minutes are averages. The plan works up to 15% longer jobs. At 16%, on Sunday, backup_full, stock_recount, vacuum_tables run together at 01:20.
+    + No room for a slow night: the plan already breaks a rule at average times.
+    - 55 2 * * * reindex_search was 30 2 * * *
+    + 40 3 * * * reindex_search was 30 2 * * *
+set to '01:55': 
+    - Every night reindex_search ends at 04:35 UTC, 35 min late in summer.
+    + On Sunday 3 big jobs run together, longest at 01:55–02:30.
+    - 55 min [13 text box, "Start of reindex_search, UTC": "03:40"] [14 slider, "Start of reindex_search": ""] to 04:35
+    + 55 min [13 text box, "Start of reindex_search, UTC": "01:55"] [14 slider, "Start of reindex_search": ""] to 02:50
+    + 3
+    - At most two big jobs at once | ✓ 1 at most | ✓ 2 at most
+    - Finished at 6:00 in Gdańsk | ✗ ends 04:35 35 min late in summer25 min to spare in winter | ✗ ends 04:35 35 min late in summer25 min to spare in winter
+    + At most two big jobs at once | ✓ 2 at most | ✗ up to 3 at once 3 at 01:55–02:30
+    + Finished at 6:00 in Gdańsk | ✓ ends 03:45 15 min to spare in summer1 h 15 min to spare in winter | ✓ ends 03:45 15 min to spare in summer1 h 15 min to spare in winter
+    - 40 3 * * * reindex_search was 30 2 * * *
+    + 55 1 * * * reindex_search was 30 2 * * *
+## Control 15, text box "Start of sales_rollup, UTC" (was '02:45')
+set to '03:30': 
+    - These times fit
+    - There are never more than two big jobs at once. The last job ends at 03:50 UTC, 10 min to spare in summer, when 6:00 in Gdańsk is 04:00 UTC.
+    - [1 button] Load today's crontab [2 button, greyed out] Load suggested times [3 button, greyed out] Undo
+    + These times do not fit
+    + Every night sales_rollup ends at 04:15 UTC, 15 min late in summer. report_email starts before sales_rollup is done.
+    + [1 button] Load today's crontab [2 button] Load suggested times [3 button] Undo
+    - 45 min [15 text box, "Start of sales_rollup, UTC": "02:45"] [16 slider, "Start of sales_rollup": ""] to 03:30
+    + 45 min [15 text box, "Start of sales_rollup, UTC": "03:30"] [16 slider, "Start of sales_rollup": ""] to 04:15
+    - Finished at 6:00 in Gdańsk | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter
+    - report_email after sales_rollup | ✓ in order 10 min between | ✓ in order 10 min between
+    - Your minutes are averages. The plan works up to 15% longer jobs. At 16%, on Sunday, backup_full, stock_recount, vacuum_tables run together at 01:20.
+    + Finished at 6:00 in Gdańsk | ✗ ends 04:15 15 min late in summer45 min to spare in winter | ✗ ends 04:15 15 min late in summer45 min to spare in winter
+    + report_email after sales_rollup | ✗ too early rollup ends 04:15 | ✗ too early rollup ends 04:15
+    + No room for a slow night: the plan already breaks a rule at average times.
+    - 45 2 * * * sales_rollup was 0 3 * * *
+    + 30 3 * * * sales_rollup was 0 3 * * *
+set to '01:45': 
+    - Every night sales_rollup ends at 04:15 UTC, 15 min late in summer. report_email starts before sales_rollup is done.
+    + On Sunday 3 big jobs run together, longest at 01:45–02:30.
+    - 45 min [15 text box, "Start of sales_rollup, UTC": "03:30"] [16 slider, "Start of sales_rollup": ""] to 04:15
+    + 45 min [15 text box, "Start of sales_rollup, UTC": "01:45"] [16 slider, "Start of sales_rollup": ""] to 02:30
+    + 3
+    - At most two big jobs at once | ✓ 2 at most | ✓ 2 at most
+    - Finished at 6:00 in Gdańsk | ✗ ends 04:15 15 min late in summer45 min to spare in winter | ✗ ends 04:15 15 min late in summer45 min to spare in winter
+    - report_email after sales_rollup | ✗ too early rollup ends 04:15 | ✗ too early rollup ends 04:15
+    + At most two big jobs at once | ✓ 2 at most | ✗ up to 3 at once 3 at 01:45–02:30
+    + Finished at 6:00 in Gdańsk | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter
+    + report_email after sales_rollup | ✓ in order 1 h 10 min between | ✓ in order 1 h 10 min between
+    - 30 3 * * * sales_rollup was 0 3 * * *
+    + 45 1 * * * sales_rollup was 0 3 * * *
+## Control 17, text box "Start of vacuum_tables, UTC" (was '00:00')
+set to '00:45': 
+    - These times fit
+    - There are never more than two big jobs at once. The last job ends at 03:50 UTC, 10 min to spare in summer, when 6:00 in Gdańsk is 04:00 UTC.
+    - [1 button] Load today's crontab [2 button, greyed out] Load suggested times [3 button, greyed out] Undo
+    + These times do not fit
+    + On Sunday 3 big jobs run together, longest at 02:55–03:15.
+    + [1 button] Load today's crontab [2 button] Load suggested times [3 button] Undo
+    - 150 min, Sunday only [17 text box, "Start of vacuum_tables, UTC": "00:00"] [18 slider, "Start of vacuum_tables": ""] to 02:30
+    + 150 min, Sunday only [17 text box, "Start of vacuum_tables, UTC": "00:45"] [18 slider, "Start of vacuum_tables": ""] to 03:15
+    + 3
+    - At most two big jobs at once | ✓ 2 at most | ✓ 2 at most
+    + At most two big jobs at once | ✓ 2 at most | ✗ up to 3 at once 3 at 02:55–03:15
+    - Your minutes are averages. The plan works up to 15% longer jobs. At 16%, on Sunday, backup_full, stock_recount, vacuum_tables run together at 01:20.
+    + No room for a slow night: the plan already breaks a rule at average times.
+    - 0 0 * * 0 vacuum_tables was 0 3 * * 0
+    + 45 0 * * 0 vacuum_tables was 0 3 * * 0
+set to '23:00': 
+    - These times do not fit
+    - On Sunday 3 big jobs run together, longest at 02:55–03:15.
+    + These times fit
+    + There are never more than two big jobs at once. The last job ends at 03:50 UTC, 10 min to spare in summer, when 6:00 in Gdańsk is 04:00 UTC.
+    - 150 min, Sunday only [17 text box, "Start of vacuum_tables, UTC": "00:45"] [18 slider, "Start of vacuum_tables": ""] to 03:15
+    + 150 min, Sunday only [17 text box, "Start of vacuum_tables, UTC": "23:00"] [18 slider, "Start of vacuum_tables": ""] to 01:30
+    - 3
+    - At most two big jobs at once | ✓ 2 at most | ✗ up to 3 at once 3 at 02:55–03:15
+    + At most two big jobs at once | ✓ 2 at most | ✓ 2 at most
+    - No room for a slow night: the plan already breaks a rule at average times.
+    + Your minutes are averages. The plan works up to 15% longer jobs. At 16%, on Sunday, backup_full, stock_recount, vacuum_tables run together at 01:20.
+    - 45 0 * * 0 vacuum_tables was 0 3 * * 0
+    + 0 23 * * 6 vacuum_tables was 0 3 * * 0
+    + vacuum_tables starts before midnight UTC, so its day is 6 (Saturday) to be done for Sunday morning.
+## Control 19, text box "Start of report_email, UTC" (was '03:40')
+set to '04:25': 
+    - These times fit
+    - There are never more than two big jobs at once. The last job ends at 03:50 UTC, 10 min to spare in summer, when 6:00 in Gdańsk is 04:00 UTC.
+    - [1 button] Load today's crontab [2 button, greyed out] Load suggested times [3 button, greyed out] Undo
+    + These times do not fit
+    + Every night report_email ends at 04:30 UTC, 30 min late in summer.
+    + [1 button] Load today's crontab [2 button] Load suggested times [3 button] Undo
+    - 5 min [19 text box, "Start of report_email, UTC": "03:40"] [20 slider, "Start of report_email": ""] to 03:45
+    + 5 min [19 text box, "Start of report_email, UTC": "04:25"] [20 slider, "Start of report_email": ""] to 04:30
+    - Finished at 6:00 in Gdańsk | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter
+    - report_email after sales_rollup | ✓ in order 10 min between | ✓ in order 10 min between
+    - Your minutes are averages. The plan works up to 15% longer jobs. At 16%, on Sunday, backup_full, stock_recount, vacuum_tables run together at 01:20.
+    + Finished at 6:00 in Gdańsk | ✗ ends 04:30 30 min late in summer30 min to spare in winter | ✗ ends 04:30 30 min late in summer30 min to spare in winter
+    + report_email after sales_rollup | ✓ in order 55 min between | ✓ in order 55 min between
+    + No room for a slow night: the plan already breaks a rule at average times.
+    - 40 3 * * * report_email was 30 3 * * *
+    + 25 4 * * * report_email was 30 3 * * *
+set to '02:40': 
+    - Every night report_email ends at 04:30 UTC, 30 min late in summer.
+    + report_email starts before sales_rollup is done.
+    - 5 min [19 text box, "Start of report_email, UTC": "04:25"] [20 slider, "Start of report_email": ""] to 04:30
+    + 5 min [19 text box, "Start of report_email, UTC": "02:40"] [20 slider, "Start of report_email": ""] to 02:45
+    - Finished at 6:00 in Gdańsk | ✗ ends 04:30 30 min late in summer30 min to spare in winter | ✗ ends 04:30 30 min late in summer30 min to spare in winter
+    - report_email after sales_rollup | ✓ in order 55 min between | ✓ in order 55 min between
+    + Finished at 6:00 in Gdańsk | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter
+    + report_email after sales_rollup | ✗ too early rollup ends 03:30 | ✗ too early rollup ends 03:30
+    - 25 4 * * * report_email was 30 3 * * *
+    + 40 2 * * * report_email was 30 3 * * *
+## Control 21, button "Try first Monday of February"
+pressed: 
+    - [1 button] Load today's crontab [2 button, greyed out] Load suggested times [3 button, greyed out] Undo
+    + [1 button] Load today's crontab [2 button, greyed out] Load suggested times [3 button] Undo
+    - 30 February does not exist, so this never runs. [21 button] Try first Monday of February
+    + [21 button] back to 30 Feb
+    + [24 text box, "Start of archive_year, UTC": "00:00"] [25 slider, "Start of archive_year": ""] to 02:00
+    + Archive night
+    + limit 2
+    - Monday to Saturday | Sunday
+    - At most two big jobs at once | ✓ 2 at most | ✓ 2 at most
+    - Finished at 6:00 in Gdańsk | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter
+    - report_email after sales_rollup | ✓ in order 10 min between | ✓ in order 10 min between
+    + Monday to Saturday | Sunday | Archive night
+    + At most two big jobs at once | ✓ 2 at most | ✓ 2 at most | ✓ 2 at most
+    + Finished at 6:00 in Gdańsk | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 1 h 10 min to spare in winter
+    + report_email after sales_rollup | ✓ in order 10 min between | ✓ in order 10 min between | ✓ in order 10 min between
+    - 0 4 30 2 * archive_year
+    + 0 0 1-7 2 * [ "$(date +\%u)" = 1 ] && archive_year was 0 4 30 2 *
+    + Keep the date test in front of archive_year. Without it the job runs on all seven days, 1 to 7 February.
+pressed again: 
+    - [21 button] back to 30 Feb
+    - [24 text box, "Start of archive_year, UTC": "00:00"] [25 slider, "Start of archive_year": ""] to 02:00
+    + 30 February does not exist, so this never runs. [21 button] Try first Monday of February
+    - Archive night
+    - limit 2
+    - Monday to Saturday | Sunday | Archive night
+    - At most two big jobs at once | ✓ 2 at most | ✓ 2 at most | ✓ 2 at most
+    - Finished at 6:00 in Gdańsk | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 1 h 10 min to spare in winter
+    - report_email after sales_rollup | ✓ in order 10 min between | ✓ in order 10 min between | ✓ in order 10 min between
+    + Monday to Saturday | Sunday
+    + At most two big jobs at once | ✓ 2 at most | ✓ 2 at most
+    + Finished at 6:00 in Gdańsk | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter
+    + report_email after sales_rollup | ✓ in order 10 min between | ✓ in order 10 min between
+    - 0 0 1-7 2 * [ "$(date +\%u)" = 1 ] && archive_year was 0 4 30 2 *
+    + 0 4 30 2 * archive_year
+    - Keep the date test in front of archive_year. Without it the job runs on all seven days, 1 to 7 February.
+## Control 22, button "Copy lines"
+pressed: 
+    - New crontab lines [22 button] Copy lines
+    + New crontab lines [22 button] Copied
+pressed again: nothing else on the page changed

@@ -1,0 +1,2560 @@
+## Control 1, button "Jess" (was 'closed')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 2, button "−"
+pressed: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,525.00 all in. 7 people, 19 nights between them, so the cabin is £58.95 each per night.
+    - [1 button, closed] Jess [2 button] −
+    - 4 [3 button, greyed out] +
+    - £1,082.00
+    + [1 button, closed] Jess
+    + down £56.15 [2 button] −
+    + 3 [3 button] +
+    + £1,129.15
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £11.79 [5 button] −
+    - £302.00
+    + £313.79
+    - no hot tub [8 button] −
+    + up £5.89 [8 button] −
+    - £142.00
+    + £147.89
+    - no hot tub [11 button] −
+    + up £8.84 [11 button] −
+    - £207.00
+    + £215.84
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £11.79 [14 button] −
+    - £152.00
+    + £163.79
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £5.89 [17 button] −
+    - £172.00
+    + £177.89
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 2 nights at £58.95
+    + £117.89
+    - £172.00
+    + £177.89
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £177.89
+    + Pay Jess £177.89 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £2.95 [24 button] −
+    - £107.00
+    + £109.95
+    - By nights: £56.00 per person per night
+    + By nights: £58.95 per person per night
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £171.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (3 nights): gets £1,129.15 back\nTom (4 nights): £313.79 to Jess\nPriya (2 nights): £147.89 to Jess\nSam (3 nights): £215.84 to Jess\nAli (4 nights): £163.79 to Jess\nBeth (2 nights): £177.89 to Jess\nMarcus (1 night): £109.95 to Jess\n\nCabin £58.95 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Jess 4 → 3 nights. Cabin goes from £56.00 to £58.95 a night.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - £1,525.00 all in. 7 people, 19 nights between them, so the cabin is £58.95 each per night.
+    + £1,516.00 all in. 7 people, 18 nights between them, so the cabin is £62.22 each per night.
+    - down £56.15 [2 button] −
+    - 3 [3 button] +
+    - £1,129.15
+    + down £117.55 [2 button] −
+    + 2 [3 button] +
+    + £1,181.55
+    - up £11.79 [5 button] −
+    + up £24.89 [5 button] −
+    - £313.79
+    + £326.89
+    - up £5.89 [8 button] −
+    + up £12.44 [8 button] −
+    - £147.89
+    + £154.44
+    - up £8.84 [11 button] −
+    + up £18.67 [11 button] −
+    - £215.84
+    + £225.67
+    - up £11.79 [14 button] −
+    + up £24.89 [14 button] −
+    - £163.79
+    + £176.89
+    - up £5.89 [17 button] −
+    + up £12.44 [17 button] −
+    - £177.89
+    + £184.44
+    - Cabin, 2 nights at £58.95
+    - £117.89
+    + Cabin, 2 nights at £62.22
+    + £124.44
+    - £177.89
+    + £184.44
+    - £177.89
+    - Pay Jess £177.89 [19 button] Mark paid
+    + £184.44
+    + Pay Jess £184.44 [19 button] Mark paid
+    - up £2.95 [24 button] −
+    + up £6.22 [24 button] −
+    - £109.95
+    + £113.22
+    - By nights: £58.95 per person per night
+    + By nights: £62.22 per person per night
+    - Estimate for the shop: £171.00, £9.00 a night each
+    + Estimate for the shop: £162.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (3 nights): gets £1,129.15 back\nTom (4 nights): £313.79 to Jess\nPriya (2 nights): £147.89 to Jess\nSam (3 nights): £215.84 to Jess\nAli (4 nights): £163.79 to Jess\nBeth (2 nights): £177.89 to Jess\nMarcus (1 night): £109.95 to Jess\n\nCabin £58.95 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (2 nights): gets £1,181.55 back\nTom (4 nights): £326.89 to Jess\nPriya (2 nights): £154.44 to Jess\nSam (3 nights): £225.67 to Jess\nAli (4 nights): £176.89 to Jess\nBeth (2 nights): £184.44 to Jess\nMarcus (1 night): £113.22 to Jess\n\nCabin £62.22 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Jess 4 → 3 nights. Cabin goes from £56.00 to £58.95 a night.
+    + Jess 4 → 2 nights. Cabin goes from £56.00 to £62.22 a night.
+## Control 4, button "Tom" (was 'closed')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 5, button "−"
+pressed: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,525.00 all in. 7 people, 19 nights between them, so the cabin is £58.95 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £11.80 [2 button] −
+    - £1,082.00
+    + £1,061.20
+    - [4 button, closed] Tom [5 button] −
+    - 4 [6 button, greyed out] +
+    - £302.00
+    + [4 button, closed] Tom
+    + down £56.16 [5 button] −
+    + 3 [6 button] +
+    + £245.84
+    - no hot tub [8 button] −
+    + up £5.89 [8 button] −
+    - £142.00
+    + £147.89
+    - no hot tub [11 button] −
+    + up £8.84 [11 button] −
+    - £207.00
+    + £215.84
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £11.79 [14 button] −
+    - £152.00
+    + £163.79
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £5.89 [17 button] −
+    - £172.00
+    + £177.89
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 2 nights at £58.95
+    + £117.89
+    - £172.00
+    + £177.89
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £177.89
+    + Pay Jess £177.89 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £2.95 [24 button] −
+    - £107.00
+    + £109.95
+    - By nights: £56.00 per person per night
+    + By nights: £58.95 per person per night
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £171.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,061.20 back\nTom (3 nights): £245.84 to Jess\nPriya (2 nights): £147.89 to Jess\nSam (3 nights): £215.84 to Jess\nAli (4 nights): £163.79 to Jess\nBeth (2 nights): £177.89 to Jess\nMarcus (1 night): £109.95 to Jess\n\nCabin £58.95 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Tom 4 → 3 nights. Cabin goes from £56.00 to £58.95 a night.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - £1,525.00 all in. 7 people, 19 nights between them, so the cabin is £58.95 each per night.
+    + £1,516.00 all in. 7 people, 18 nights between them, so the cabin is £62.22 each per night.
+    - up £11.80 [2 button] −
+    + up £24.90 [2 button] −
+    - £1,061.20
+    + £1,039.10
+    - down £56.16 [5 button] −
+    - 3 [6 button] +
+    - £245.84
+    + down £117.56 [5 button] −
+    + 2 [6 button] +
+    + £184.44
+    - up £5.89 [8 button] −
+    + up £12.44 [8 button] −
+    - £147.89
+    + £154.44
+    - up £8.84 [11 button] −
+    + up £18.67 [11 button] −
+    - £215.84
+    + £225.67
+    - up £11.79 [14 button] −
+    + up £24.89 [14 button] −
+    - £163.79
+    + £176.89
+    - up £5.89 [17 button] −
+    + up £12.44 [17 button] −
+    - £177.89
+    + £184.44
+    - Cabin, 2 nights at £58.95
+    - £117.89
+    + Cabin, 2 nights at £62.22
+    + £124.44
+    - £177.89
+    + £184.44
+    - £177.89
+    - Pay Jess £177.89 [19 button] Mark paid
+    + £184.44
+    + Pay Jess £184.44 [19 button] Mark paid
+    - up £2.95 [24 button] −
+    + up £6.22 [24 button] −
+    - £109.95
+    + £113.22
+    - By nights: £58.95 per person per night
+    + By nights: £62.22 per person per night
+    - Estimate for the shop: £171.00, £9.00 a night each
+    + Estimate for the shop: £162.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,061.20 back\nTom (3 nights): £245.84 to Jess\nPriya (2 nights): £147.89 to Jess\nSam (3 nights): £215.84 to Jess\nAli (4 nights): £163.79 to Jess\nBeth (2 nights): £177.89 to Jess\nMarcus (1 night): £109.95 to Jess\n\nCabin £58.95 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,039.10 back\nTom (2 nights): £184.44 to Jess\nPriya (2 nights): £154.44 to Jess\nSam (3 nights): £225.67 to Jess\nAli (4 nights): £176.89 to Jess\nBeth (2 nights): £184.44 to Jess\nMarcus (1 night): £113.22 to Jess\n\nCabin £62.22 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Tom 4 → 3 nights. Cabin goes from £56.00 to £58.95 a night.
+    + Tom 4 → 2 nights. Cabin goes from £56.00 to £62.22 a night.
+## Control 7, button "Priya no hot tub" (was 'closed')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 8, button "−"
+pressed: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,525.00 all in. 7 people, 19 nights between them, so the cabin is £58.95 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £11.79 [2 button] −
+    - £1,082.00
+    + £1,061.21
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £11.79 [5 button] −
+    - £302.00
+    + £313.79
+    - no hot tub [8 button] −
+    - 2 [9 button] +
+    - £142.00
+    + down £62.05 [8 button] −
+    + 1 [9 button] +
+    + £79.95
+    - no hot tub [11 button] −
+    + up £8.84 [11 button] −
+    - £207.00
+    + £215.84
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £11.79 [14 button] −
+    - £152.00
+    + £163.79
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £5.89 [17 button] −
+    - £172.00
+    + £177.89
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 2 nights at £58.95
+    + £117.89
+    - £172.00
+    + £177.89
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £177.89
+    + Pay Jess £177.89 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £2.95 [24 button] −
+    - £107.00
+    + £109.95
+    - By nights: £56.00 per person per night
+    + By nights: £58.95 per person per night
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £171.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,061.21 back\nTom (4 nights): £313.79 to Jess\nPriya (1 night): £79.95 to Jess\nSam (3 nights): £215.84 to Jess\nAli (4 nights): £163.79 to Jess\nBeth (2 nights): £177.89 to Jess\nMarcus (1 night): £109.95 to Jess\n\nCabin £58.95 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Priya 2 → 1 night. Cabin goes from £56.00 to £58.95 a night.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - £1,525.00 all in. 7 people, 19 nights between them, so the cabin is £58.95 each per night.
+    + £1,516.00 all in. 6 people, 18 nights between them, so the cabin is £62.22 each per night.
+    - up £11.79 [2 button] −
+    + up £26.89 [2 button] −
+    - £1,061.21
+    + £1,037.11
+    - up £11.79 [5 button] −
+    + up £26.89 [5 button] −
+    - £313.79
+    + £328.89
+    - down £62.05 [8 button] −
+    - 1 [9 button] +
+    - £79.95
+    - to Jess
+    + down £142.00 [8 button, greyed out] −
+    + 0 [9 button] +
+    + £0.00
+    + nothing to pay
+    - up £8.84 [11 button] −
+    + up £20.67 [11 button] −
+    - £215.84
+    + £227.67
+    - up £11.79 [14 button] −
+    + up £26.89 [14 button] −
+    - £163.79
+    + £178.89
+    - up £5.89 [17 button] −
+    + up £14.44 [17 button] −
+    - £177.89
+    + £186.44
+    - Cabin, 2 nights at £58.95
+    - £117.89
+    + Cabin, 2 nights at £62.22
+    + £124.44
+    - £12.00
+    + £14.00
+    - £177.89
+    + £186.44
+    - £177.89
+    - Pay Jess £177.89 [19 button] Mark paid
+    + £186.44
+    + Pay Jess £186.44 [19 button] Mark paid
+    - up £2.95 [24 button] −
+    + up £8.22 [24 button] −
+    - £109.95
+    + £115.22
+    - By nights: £58.95 per person per night
+    + By nights: £62.22 per person per night
+    - Same for everyone: £12.00 each
+    + Same for everyone: £14.00 each
+    - Estimate for the shop: £171.00, £9.00 a night each
+    + Estimate for the shop: £162.00, £9.00 a night each
+    - [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    - [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+    + [36 button, on] Jess [37 button, on] Tom [38 button, off] Sam [39 button, on] Ali
+    + [40 button, on] Beth [41 button, on] Marcus
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,061.21 back\nTom (4 nights): £313.79 to Jess\nPriya (1 night): £79.95 to Jess\nSam (3 nights): £215.84 to Jess\nAli (4 nights): £163.79 to Jess\nBeth (2 nights): £177.89 to Jess\nMarcus (1 night): £109.95 to Jess\n\nCabin £58.95 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - [45 button] Copy message
+    - Priya 2 → 1 night. Cabin goes from £56.00 to £58.95 a night.
+    - [46 button] Put back [47 button] Keep changes
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,037.11 back\nTom (4 nights): £328.89 to Jess\nSam (3 nights): £227.67 to Jess\nAli (4 nights): £178.89 to Jess\nBeth (2 nights): £186.44 to Jess\nMarcus (1 night): £115.22 to Jess\n\nCabin £62.22 a night, cleaning £14.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [42 button] Copy message
+    + Priya not coming. Cabin goes from £56.00 to £62.22 a night.
+    + [45 button] Put back [46 button] Keep changes
+## Control 9, button "+"
+pressed: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,543.00 all in. 7 people, 21 nights between them, so the cabin is £53.33 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + down £10.66 [2 button] −
+    - £1,082.00
+    + £1,101.66
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + down £10.67 [5 button] −
+    - £302.00
+    + £291.33
+    - no hot tub [8 button] −
+    - 2 [9 button] +
+    - £142.00
+    + up £57.00 [8 button] −
+    + 3 [9 button] +
+    + £199.00
+    - no hot tub [11 button] −
+    + down £8.00 [11 button] −
+    - £207.00
+    + £199.00
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + down £10.67 [14 button] −
+    - £152.00
+    + £141.33
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + down £5.33 [17 button] −
+    - £172.00
+    + £166.67
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 2 nights at £53.33
+    + £106.67
+    - £172.00
+    + £166.67
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £166.67
+    + Pay Jess £166.67 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + down £2.67 [24 button] −
+    - £107.00
+    + £104.33
+    - By nights: £56.00 per person per night
+    + By nights: £53.33 per person per night
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £189.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,101.66 back\nTom (4 nights): £291.33 to Jess\nPriya (3 nights): £199.00 to Jess\nSam (3 nights): £199.00 to Jess\nAli (4 nights): £141.33 to Jess\nBeth (2 nights): £166.67 to Jess\nMarcus (1 night): £104.33 to Jess\n\nCabin £53.33 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Priya 2 → 3 nights. Cabin goes from £56.00 to £53.33 a night.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - £1,543.00 all in. 7 people, 21 nights between them, so the cabin is £53.33 each per night.
+    + £1,552.00 all in. 7 people, 22 nights between them, so the cabin is £50.91 each per night.
+    - down £10.66 [2 button] −
+    + down £20.38 [2 button] −
+    - £1,101.66
+    + £1,120.38
+    - down £10.67 [5 button] −
+    + down £20.36 [5 button] −
+    - £291.33
+    + £281.64
+    - up £57.00 [8 button] −
+    - 3 [9 button] +
+    - £199.00
+    + up £109.64 [8 button] −
+    + 4 [9 button, greyed out] +
+    + £251.64
+    - down £8.00 [11 button] −
+    + down £15.27 [11 button] −
+    - £199.00
+    + £191.73
+    - down £10.67 [14 button] −
+    + down £20.36 [14 button] −
+    - £141.33
+    + £131.64
+    - down £5.33 [17 button] −
+    + down £10.18 [17 button] −
+    - £166.67
+    + £161.82
+    - Cabin, 2 nights at £53.33
+    - £106.67
+    + Cabin, 2 nights at £50.91
+    + £101.82
+    - £166.67
+    + £161.82
+    - £166.67
+    - Pay Jess £166.67 [19 button] Mark paid
+    + £161.82
+    + Pay Jess £161.82 [19 button] Mark paid
+    - down £2.67 [24 button] −
+    + down £5.09 [24 button] −
+    - £104.33
+    + £101.91
+    - By nights: £53.33 per person per night
+    + By nights: £50.91 per person per night
+    - Estimate for the shop: £189.00, £9.00 a night each
+    + Estimate for the shop: £198.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,101.66 back\nTom (4 nights): £291.33 to Jess\nPriya (3 nights): £199.00 to Jess\nSam (3 nights): £199.00 to Jess\nAli (4 nights): £141.33 to Jess\nBeth (2 nights): £166.67 to Jess\nMarcus (1 night): £104.33 to Jess\n\nCabin £53.33 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,120.38 back\nTom (4 nights): £281.64 to Jess\nPriya (4 nights): £251.64 to Jess\nSam (3 nights): £191.73 to Jess\nAli (4 nights): £131.64 to Jess\nBeth (2 nights): £161.82 to Jess\nMarcus (1 night): £101.91 to Jess\n\nCabin £50.91 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Priya 2 → 3 nights. Cabin goes from £56.00 to £53.33 a night.
+    + Priya 2 → 4 nights. Cabin goes from £56.00 to £50.91 a night.
+## Control 10, button "Sam no hot tub" (was 'closed')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 11, button "−"
+pressed: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,525.00 all in. 7 people, 19 nights between them, so the cabin is £58.95 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £11.80 [2 button] −
+    - £1,082.00
+    + £1,061.20
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £11.79 [5 button] −
+    - £302.00
+    + £313.79
+    - no hot tub [8 button] −
+    + up £5.89 [8 button] −
+    - £142.00
+    + £147.89
+    - no hot tub [11 button] −
+    - 3 [12 button] +
+    - £207.00
+    + down £59.11 [11 button] −
+    + 2 [12 button] +
+    + £147.89
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £11.79 [14 button] −
+    - £152.00
+    + £163.79
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £5.89 [17 button] −
+    - £172.00
+    + £177.89
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 2 nights at £58.95
+    + £117.89
+    - £172.00
+    + £177.89
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £177.89
+    + Pay Jess £177.89 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £2.95 [24 button] −
+    - £107.00
+    + £109.95
+    - By nights: £56.00 per person per night
+    + By nights: £58.95 per person per night
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £171.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,061.20 back\nTom (4 nights): £313.79 to Jess\nPriya (2 nights): £147.89 to Jess\nSam (2 nights): £147.89 to Jess\nAli (4 nights): £163.79 to Jess\nBeth (2 nights): £177.89 to Jess\nMarcus (1 night): £109.95 to Jess\n\nCabin £58.95 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Sam 3 → 2 nights. Cabin goes from £56.00 to £58.95 a night.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - £1,525.00 all in. 7 people, 19 nights between them, so the cabin is £58.95 each per night.
+    + £1,516.00 all in. 7 people, 18 nights between them, so the cabin is £62.22 each per night.
+    - up £11.80 [2 button] −
+    + up £24.90 [2 button] −
+    - £1,061.20
+    + £1,039.10
+    - up £11.79 [5 button] −
+    + up £24.89 [5 button] −
+    - £313.79
+    + £326.89
+    - up £5.89 [8 button] −
+    + up £12.44 [8 button] −
+    - £147.89
+    + £154.44
+    - down £59.11 [11 button] −
+    - 2 [12 button] +
+    - £147.89
+    + down £123.78 [11 button] −
+    + 1 [12 button] +
+    + £83.22
+    - up £11.79 [14 button] −
+    + up £24.89 [14 button] −
+    - £163.79
+    + £176.89
+    - up £5.89 [17 button] −
+    + up £12.44 [17 button] −
+    - £177.89
+    + £184.44
+    - Cabin, 2 nights at £58.95
+    - £117.89
+    + Cabin, 2 nights at £62.22
+    + £124.44
+    - £177.89
+    + £184.44
+    - £177.89
+    - Pay Jess £177.89 [19 button] Mark paid
+    + £184.44
+    + Pay Jess £184.44 [19 button] Mark paid
+    - up £2.95 [24 button] −
+    + up £6.22 [24 button] −
+    - £109.95
+    + £113.22
+    - By nights: £58.95 per person per night
+    + By nights: £62.22 per person per night
+    - Estimate for the shop: £171.00, £9.00 a night each
+    + Estimate for the shop: £162.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,061.20 back\nTom (4 nights): £313.79 to Jess\nPriya (2 nights): £147.89 to Jess\nSam (2 nights): £147.89 to Jess\nAli (4 nights): £163.79 to Jess\nBeth (2 nights): £177.89 to Jess\nMarcus (1 night): £109.95 to Jess\n\nCabin £58.95 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,039.10 back\nTom (4 nights): £326.89 to Jess\nPriya (2 nights): £154.44 to Jess\nSam (1 night): £83.22 to Jess\nAli (4 nights): £176.89 to Jess\nBeth (2 nights): £184.44 to Jess\nMarcus (1 night): £113.22 to Jess\n\nCabin £62.22 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Sam 3 → 2 nights. Cabin goes from £56.00 to £58.95 a night.
+    + Sam 3 → 1 night. Cabin goes from £56.00 to £62.22 a night.
+## Control 12, button "+"
+pressed: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,543.00 all in. 7 people, 21 nights between them, so the cabin is £53.33 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + down £10.66 [2 button] −
+    - £1,082.00
+    + £1,101.66
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + down £10.67 [5 button] −
+    - £302.00
+    + £291.33
+    - no hot tub [8 button] −
+    + down £5.33 [8 button] −
+    - £142.00
+    + £136.67
+    - no hot tub [11 button] −
+    - 3 [12 button] +
+    - £207.00
+    + up £54.33 [11 button] −
+    + 4 [12 button, greyed out] +
+    + £261.33
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + down £10.67 [14 button] −
+    - £152.00
+    + £141.33
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + down £5.33 [17 button] −
+    - £172.00
+    + £166.67
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 2 nights at £53.33
+    + £106.67
+    - £172.00
+    + £166.67
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £166.67
+    + Pay Jess £166.67 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + down £2.67 [24 button] −
+    - £107.00
+    + £104.33
+    - By nights: £56.00 per person per night
+    + By nights: £53.33 per person per night
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £189.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,101.66 back\nTom (4 nights): £291.33 to Jess\nPriya (2 nights): £136.67 to Jess\nSam (4 nights): £261.33 to Jess\nAli (4 nights): £141.33 to Jess\nBeth (2 nights): £166.67 to Jess\nMarcus (1 night): £104.33 to Jess\n\nCabin £53.33 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Sam 3 → 4 nights. Cabin goes from £56.00 to £53.33 a night.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: control 12 is greyed out
+## Control 13, button "Ali" (was 'closed')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 14, button "−"
+pressed: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,525.00 all in. 7 people, 19 nights between them, so the cabin is £58.95 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £11.80 [2 button] −
+    - £1,082.00
+    + £1,061.20
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £11.79 [5 button] −
+    - £302.00
+    + £313.79
+    - no hot tub [8 button] −
+    + up £5.89 [8 button] −
+    - £142.00
+    + £147.89
+    - no hot tub [11 button] −
+    + up £8.84 [11 button] −
+    - £207.00
+    + £215.84
+    - [13 button, closed] Ali [14 button] −
+    - 4 [15 button, greyed out] +
+    - £152.00
+    + [13 button, closed] Ali
+    + down £56.16 [14 button] −
+    + 3 [15 button] +
+    + £95.84
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £5.89 [17 button] −
+    - £172.00
+    + £177.89
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 2 nights at £58.95
+    + £117.89
+    - £172.00
+    + £177.89
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £177.89
+    + Pay Jess £177.89 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £2.95 [24 button] −
+    - £107.00
+    + £109.95
+    - By nights: £56.00 per person per night
+    + By nights: £58.95 per person per night
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £171.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,061.20 back\nTom (4 nights): £313.79 to Jess\nPriya (2 nights): £147.89 to Jess\nSam (3 nights): £215.84 to Jess\nAli (3 nights): £95.84 to Jess\nBeth (2 nights): £177.89 to Jess\nMarcus (1 night): £109.95 to Jess\n\nCabin £58.95 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Ali 4 → 3 nights. Cabin goes from £56.00 to £58.95 a night.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - £1,525.00 all in. 7 people, 19 nights between them, so the cabin is £58.95 each per night.
+    + £1,516.00 all in. 7 people, 18 nights between them, so the cabin is £62.22 each per night.
+    - up £11.80 [2 button] −
+    + up £24.90 [2 button] −
+    - £1,061.20
+    + £1,039.10
+    - up £11.79 [5 button] −
+    + up £24.89 [5 button] −
+    - £313.79
+    + £326.89
+    - up £5.89 [8 button] −
+    + up £12.44 [8 button] −
+    - £147.89
+    + £154.44
+    - up £8.84 [11 button] −
+    + up £18.67 [11 button] −
+    - £215.84
+    + £225.67
+    - down £56.16 [14 button] −
+    - 3 [15 button] +
+    - £95.84
+    + down £117.56 [14 button] −
+    + 2 [15 button] +
+    + £34.44
+    - up £5.89 [17 button] −
+    + up £12.44 [17 button] −
+    - £177.89
+    + £184.44
+    - Cabin, 2 nights at £58.95
+    - £117.89
+    + Cabin, 2 nights at £62.22
+    + £124.44
+    - £177.89
+    + £184.44
+    - £177.89
+    - Pay Jess £177.89 [19 button] Mark paid
+    + £184.44
+    + Pay Jess £184.44 [19 button] Mark paid
+    - up £2.95 [24 button] −
+    + up £6.22 [24 button] −
+    - £109.95
+    + £113.22
+    - By nights: £58.95 per person per night
+    + By nights: £62.22 per person per night
+    - Estimate for the shop: £171.00, £9.00 a night each
+    + Estimate for the shop: £162.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,061.20 back\nTom (4 nights): £313.79 to Jess\nPriya (2 nights): £147.89 to Jess\nSam (3 nights): £215.84 to Jess\nAli (3 nights): £95.84 to Jess\nBeth (2 nights): £177.89 to Jess\nMarcus (1 night): £109.95 to Jess\n\nCabin £58.95 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,039.10 back\nTom (4 nights): £326.89 to Jess\nPriya (2 nights): £154.44 to Jess\nSam (3 nights): £225.67 to Jess\nAli (2 nights): £34.44 to Jess\nBeth (2 nights): £184.44 to Jess\nMarcus (1 night): £113.22 to Jess\n\nCabin £62.22 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Ali 4 → 3 nights. Cabin goes from £56.00 to £58.95 a night.
+    + Ali 4 → 2 nights. Cabin goes from £56.00 to £62.22 a night.
+## Control 16, button "Beth" (was 'open')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 17, button "−"
+pressed: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,525.00 all in. 7 people, 19 nights between them, so the cabin is £58.95 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £11.79 [2 button] −
+    - £1,082.00
+    + £1,061.21
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £11.79 [5 button] −
+    - £302.00
+    + £313.79
+    - no hot tub [8 button] −
+    + up £5.89 [8 button] −
+    - £142.00
+    + £147.89
+    - no hot tub [11 button] −
+    + up £8.84 [11 button] −
+    - £207.00
+    + £215.84
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £11.79 [14 button] −
+    - £152.00
+    + £163.79
+    - [16 button, open] Beth [17 button] −
+    - 2 [18 button] +
+    - £172.00
+    + [16 button, open] Beth
+    + down £62.05 [17 button] −
+    + 1 [18 button] +
+    + £109.95
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 1 night at £58.95
+    + £58.95
+    - Food, 2 nights at £9.00
+    - £18.00
+    + Food, 1 night at £9.00
+    + £9.00
+    - £172.00
+    + £109.95
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £109.95
+    + Pay Jess £109.95 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £2.95 [24 button] −
+    - £107.00
+    + £109.95
+    - By nights: £56.00 per person per night
+    + By nights: £58.95 per person per night
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £171.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,061.21 back\nTom (4 nights): £313.79 to Jess\nPriya (2 nights): £147.89 to Jess\nSam (3 nights): £215.84 to Jess\nAli (4 nights): £163.79 to Jess\nBeth (1 night): £109.95 to Jess\nMarcus (1 night): £109.95 to Jess\n\nCabin £58.95 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Beth 2 → 1 night. Cabin goes from £56.00 to £58.95 a night.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - £1,525.00 all in. 7 people, 19 nights between them, so the cabin is £58.95 each per night.
+    + £1,516.00 all in. 6 people, 18 nights between them, so the cabin is £62.22 each per night.
+    - up £11.79 [2 button] −
+    + up £34.39 [2 button] −
+    - £1,061.21
+    + £1,029.61
+    - up £11.79 [5 button] −
+    + up £34.39 [5 button] −
+    - £313.79
+    + £336.39
+    - up £5.89 [8 button] −
+    + up £14.44 [8 button] −
+    - £147.89
+    + £156.44
+    - up £8.84 [11 button] −
+    + up £20.67 [11 button] −
+    - £215.84
+    + £227.67
+    - up £11.79 [14 button] −
+    + up £34.39 [14 button] −
+    - £163.79
+    + £186.39
+    - down £62.05 [17 button] −
+    - 1 [18 button] +
+    - £109.95
+    - to Jess
+    - Cabin, 1 night at £58.95
+    - £58.95
+    - Cleaning
+    - £12.00
+    - Food, 1 night at £9.00
+    - £9.00
+    - Hot tub
+    - £30.00
+    + down £172.00 [17 button, greyed out] −
+    + 0 [18 button] +
+    + £0.00
+    + nothing to pay
+    - £109.95
+    + £0.00
+    - £109.95
+    - Pay Jess £109.95 [19 button] Mark paid
+    + £0.00
+    - [22 button] Remove Beth
+    - [23 button, closed] Marcus
+    - up £2.95 [24 button] −
+    - 1 [25 button] +
+    - £109.95
+    + [19 button] Remove Beth
+    + [22 button, closed] Marcus
+    + up £15.72 [23 button] −
+    + 1 [24 button] +
+    + £122.72
+    - [26 text box, "Someone else coming?": ""] [27 button] Add
+    + [26 text box, "Someone else coming?": ""] [25 button] Add
+    - By nights: £58.95 per person per night
+    + By nights: £62.22 per person per night
+    - Same for everyone: £12.00 each
+    + Same for everyone: £14.00 each
+    - Estimate for the shop: £171.00, £9.00 a night each
+    + Estimate for the shop: £162.00, £9.00 a night each
+    - £30.00 each between 5
+    - [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    - [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+    + £37.50 each between 4
+    + [27 button, on] Jess [36 button, on] Tom [37 button, off] Priya [38 button, off] Sam
+    + [39 button, on] Ali [40 button, on] Marcus
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,061.21 back\nTom (4 nights): £313.79 to Jess\nPriya (2 nights): £147.89 to Jess\nSam (3 nights): £215.84 to Jess\nAli (4 nights): £163.79 to Jess\nBeth (1 night): £109.95 to Jess\nMarcus (1 night): £109.95 to Jess\n\nCabin £58.95 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - [45 button] Copy message
+    - Beth 2 → 1 night. Cabin goes from £56.00 to £58.95 a night.
+    - [46 button] Put back [47 button] Keep changes
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,029.61 back\nTom (4 nights): £336.39 to Jess\nPriya (2 nights): £156.44 to Jess\nSam (3 nights): £227.67 to Jess\nAli (4 nights): £186.39 to Jess\nMarcus (1 night): £122.72 to Jess\n\nCabin £62.22 a night, cleaning £14.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + [41 button] Copy message
+    + Beth not coming. Cabin goes from £56.00 to £62.22 a night.
+    + [42 button] Put back [45 button] Keep changes
+## Control 18, button "+"
+pressed: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,543.00 all in. 7 people, 21 nights between them, so the cabin is £53.33 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + down £10.66 [2 button] −
+    - £1,082.00
+    + £1,101.66
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + down £10.67 [5 button] −
+    - £302.00
+    + £291.33
+    - no hot tub [8 button] −
+    + down £5.33 [8 button] −
+    - £142.00
+    + £136.67
+    - no hot tub [11 button] −
+    + down £8.00 [11 button] −
+    - £207.00
+    + £199.00
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + down £10.67 [14 button] −
+    - £152.00
+    + £141.33
+    - [16 button, open] Beth [17 button] −
+    - 2 [18 button] +
+    - £172.00
+    + [16 button, open] Beth
+    + up £57.00 [17 button] −
+    + 3 [18 button] +
+    + £229.00
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 3 nights at £53.33
+    + £160.00
+    - Food, 2 nights at £9.00
+    - £18.00
+    + Food, 3 nights at £9.00
+    + £27.00
+    - £172.00
+    + £229.00
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £229.00
+    + Pay Jess £229.00 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + down £2.67 [24 button] −
+    - £107.00
+    + £104.33
+    - By nights: £56.00 per person per night
+    + By nights: £53.33 per person per night
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £189.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,101.66 back\nTom (4 nights): £291.33 to Jess\nPriya (2 nights): £136.67 to Jess\nSam (3 nights): £199.00 to Jess\nAli (4 nights): £141.33 to Jess\nBeth (3 nights): £229.00 to Jess\nMarcus (1 night): £104.33 to Jess\n\nCabin £53.33 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Beth 2 → 3 nights. Cabin goes from £56.00 to £53.33 a night.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - £1,543.00 all in. 7 people, 21 nights between them, so the cabin is £53.33 each per night.
+    + £1,552.00 all in. 7 people, 22 nights between them, so the cabin is £50.91 each per night.
+    - down £10.66 [2 button] −
+    + down £20.38 [2 button] −
+    - £1,101.66
+    + £1,120.38
+    - down £10.67 [5 button] −
+    + down £20.36 [5 button] −
+    - £291.33
+    + £281.64
+    - down £5.33 [8 button] −
+    + down £10.18 [8 button] −
+    - £136.67
+    + £131.82
+    - down £8.00 [11 button] −
+    + down £15.27 [11 button] −
+    - £199.00
+    + £191.73
+    - down £10.67 [14 button] −
+    + down £20.36 [14 button] −
+    - £141.33
+    + £131.64
+    - up £57.00 [17 button] −
+    - 3 [18 button] +
+    - £229.00
+    + up £109.64 [17 button] −
+    + 4 [18 button, greyed out] +
+    + £281.64
+    - Cabin, 3 nights at £53.33
+    - £160.00
+    + Cabin, 4 nights at £50.91
+    + £203.64
+    - Food, 3 nights at £9.00
+    - £27.00
+    + Food, 4 nights at £9.00
+    + £36.00
+    - £229.00
+    + £281.64
+    - £229.00
+    - Pay Jess £229.00 [19 button] Mark paid
+    + £281.64
+    + Pay Jess £281.64 [19 button] Mark paid
+    - down £2.67 [24 button] −
+    + down £5.09 [24 button] −
+    - £104.33
+    + £101.91
+    - By nights: £53.33 per person per night
+    + By nights: £50.91 per person per night
+    - Estimate for the shop: £189.00, £9.00 a night each
+    + Estimate for the shop: £198.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,101.66 back\nTom (4 nights): £291.33 to Jess\nPriya (2 nights): £136.67 to Jess\nSam (3 nights): £199.00 to Jess\nAli (4 nights): £141.33 to Jess\nBeth (3 nights): £229.00 to Jess\nMarcus (1 night): £104.33 to Jess\n\nCabin £53.33 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,120.38 back\nTom (4 nights): £281.64 to Jess\nPriya (2 nights): £131.82 to Jess\nSam (3 nights): £191.73 to Jess\nAli (4 nights): £131.64 to Jess\nBeth (4 nights): £281.64 to Jess\nMarcus (1 night): £101.91 to Jess\n\nCabin £50.91 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Beth 2 → 3 nights. Cabin goes from £56.00 to £53.33 a night.
+    + Beth 2 → 4 nights. Cabin goes from £56.00 to £50.91 a night.
+## Control 19, button "Mark paid"
+pressed: 
+    - £1,082.00
+    + £910.00
+    - £172.00
+    - to Jess
+    + £0.00
+    + all square
+    + Sent to Jess [19 button] Undo
+    + −£172.00
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £0.00
+    - [22 button] Remove Beth
+    - [23 button, closed] Marcus [24 button] −
+    - 1 [25 button] +
+    + Can’t be removed with payments recorded. Set nights to 0 instead.
+    + [22 button, closed] Marcus [23 button] −
+    + 1 [24 button] +
+    - [26 text box, "Someone else coming?": ""] [27 button] Add
+    + [26 text box, "Someone else coming?": ""] [25 button] Add
+    - [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    - [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+    + [27 button, on] Jess [36 button, on] Tom [37 button, off] Priya [38 button, off] Sam
+    + [39 button, on] Ali [40 button, on] Beth [41 button, on] Marcus
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - [45 button] Copy message
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £910.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): all square\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [42 button] Copy message
+pressed again: 
+    - £910.00
+    + £1,082.00
+    - £0.00
+    - all square
+    + £172.00
+    + to Jess
+    - Sent to Jess [19 button] Undo
+    - −£172.00
+    - £0.00
+    + £172.00
+    + Pay Jess £172.00 [19 button] Mark paid
+    - Can’t be removed with payments recorded. Set nights to 0 instead.
+    - [22 button, closed] Marcus [23 button] −
+    - 1 [24 button] +
+    + [22 button] Remove Beth
+    + [23 button, closed] Marcus [24 button] −
+    + 1 [25 button] +
+    - [26 text box, "Someone else coming?": ""] [25 button] Add
+    + [26 text box, "Someone else coming?": ""] [27 button] Add
+    - [27 button, on] Jess [36 button, on] Tom [37 button, off] Priya [38 button, off] Sam
+    - [39 button, on] Ali [40 button, on] Beth [41 button, on] Marcus
+    + [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    + [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £910.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): all square\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - [42 button] Copy message
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [45 button] Copy message
+## Control 22, button "Remove Beth"
+pressed: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,516.00 all in. 6 people, 18 nights between them, so the cabin is £62.22 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £34.39 [2 button] −
+    - £1,082.00
+    + £1,029.61
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £34.39 [5 button] −
+    - £302.00
+    + £336.39
+    - no hot tub [8 button] −
+    + up £14.44 [8 button] −
+    - £142.00
+    + £156.44
+    - no hot tub [11 button] −
+    + up £20.67 [11 button] −
+    - £207.00
+    + £227.67
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, open] Ali
+    + up £34.39 [14 button] −
+    - £152.00
+    + £186.39
+    - [16 button, open] Beth [17 button] −
+    - 2 [18 button] +
+    - £172.00
+    - to Jess
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 4 nights at £62.22
+    + £248.89
+    - £12.00
+    - Food, 2 nights at £9.00
+    - £18.00
+    + £14.00
+    + Food, 4 nights at £9.00
+    + £36.00
+    - £30.00
+    - Beth’s share
+    - £172.00
+    + £37.50
+    + Ali’s share
+    + £336.39
+    + Paid for hot tub
+    + −£150.00
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    - Name [20 text box, "Name": "Beth"]
+    + £186.39
+    + Pay Jess £186.39 [16 button] Mark paid
+    + Name [20 text box, "Name": "Ali"]
+    - £ [21 text box, "Flat amount for Beth": ""]
+    + £ [48 text box, "Flat amount for Ali": ""]
+    - [22 button] Remove Beth
+    - [23 button, closed] Marcus [24 button] −
+    - 1 [25 button] +
+    - £107.00
+    + Can’t be removed while down as paying for hot tub. Set nights to 0 instead.
+    + [17 button, closed] Marcus
+    + up £15.72 [18 button] −
+    + 1 [19 button] +
+    + £122.72
+    - [26 text box, "Someone else coming?": ""] [27 button] Add
+    + [26 text box, "Someone else coming?": ""] [22 button] Add
+    - By nights: £56.00 per person per night
+    - Paid by [29 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    + By nights: £62.22 per person per night
+    + Paid by [49 menu, "Paid by Jess Tom Priya Sam Ali Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Marcus)
+    - Same for everyone: £12.00 each
+    - Paid by [31 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    + Same for everyone: £14.00 each
+    + Paid by [50 menu, "Paid by Jess Tom Priya Sam Ali Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Marcus)
+    - Estimate for the shop: £180.00, £9.00 a night each
+    - Paid by [34 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    + Estimate for the shop: £162.00, £9.00 a night each
+    + Paid by [51 menu, "Paid by Jess Tom Priya Sam Ali Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Marcus)
+    - £30.00 each between 5
+    - [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    - [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+    - Paid by [43 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Ali"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    + £37.50 each between 4
+    + [23 button, on] Jess [24 button, on] Tom [25 button, off] Priya [27 button, off] Sam
+    + [36 button, on] Ali [37 button, on] Marcus
+    + Paid by [52 menu, "Paid by Jess Tom Priya Sam Ali Marcus": "Ali"] (offers: Jess / Tom / Priya / Sam / Ali / Marcus)
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - [45 button] Copy message
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,029.61 back\nTom (4 nights): £336.39 to Jess\nPriya (2 nights): £156.44 to Jess\nSam (3 nights): £227.67 to Jess\nAli (4 nights): £186.39 to Jess\nMarcus (1 night): £122.72 to Jess\n\nCabin £62.22 a night, cleaning £14.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + [38 button] Copy message
+    + Beth removed. Cabin goes from £56.00 to £62.22 a night.
+    + [39 button] Put back [40 button] Keep changes
+pressed again: 
+    + Type a name first.
+## Control 23, button "Marcus" (was 'closed')
+pressed: 
+    - [16 button, open] Beth [17 button] −
+    + [16 button, closed] Beth [17 button] −
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + [19 button, open] Marcus [22 button] −
+    + 1 [23 button] +
+    + £107.00
+    + to Jess
+    + Cabin, 1 night at £56.00
+    + £56.00
+    - Food, 2 nights at £9.00
+    - £18.00
+    + Food, 1 night at £9.00
+    + £9.00
+    - Beth’s share
+    - £172.00
+    + Marcus’s share
+    + £107.00
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    - Name [20 text box, "Name": "Beth"]
+    + £107.00
+    + Pay Jess £107.00 [24 button] Mark paid
+    + Name [20 text box, "Name": "Marcus"]
+    - £ [21 text box, "Flat amount for Beth": ""]
+    + £ [53 text box, "Flat amount for Marcus": ""]
+    - [22 button] Remove Beth
+    - [23 button, closed] Marcus [24 button] −
+    - 1 [25 button] +
+    - £107.00
+    - to Jess
+    + [25 button] Remove Marcus
+pressed again: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,543.00 all in. 7 people, 21 nights between them, so the cabin is £53.33 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + down £10.67 [2 button] −
+    - £1,082.00
+    + £1,101.67
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + down £10.67 [5 button] −
+    - £302.00
+    + £291.33
+    - no hot tub [8 button] −
+    + down £5.33 [8 button] −
+    - £142.00
+    + £136.67
+    - no hot tub [11 button] −
+    + down £8.00 [11 button] −
+    - £207.00
+    + £199.00
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + down £10.67 [14 button] −
+    - £152.00
+    + £141.33
+    - [16 button, closed] Beth [17 button] −
+    + [16 button, closed] Beth
+    + down £5.33 [17 button] −
+    - £172.00
+    + £166.67
+    - [19 button, open] Marcus [22 button] −
+    - 1 [23 button] +
+    - £107.00
+    + [19 button, open] Marcus
+    + up £59.67 [22 button] −
+    + 2 [23 button] +
+    + £166.67
+    - Cabin, 1 night at £56.00
+    - £56.00
+    + Cabin, 2 nights at £53.33
+    + £106.67
+    - Food, 1 night at £9.00
+    - £9.00
+    + Food, 2 nights at £9.00
+    + £18.00
+    - £107.00
+    + £166.67
+    - £107.00
+    - Pay Jess £107.00 [24 button] Mark paid
+    + £166.67
+    + Pay Jess £166.67 [24 button] Mark paid
+    - By nights: £56.00 per person per night
+    + By nights: £53.33 per person per night
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £189.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,101.67 back\nTom (4 nights): £291.33 to Jess\nPriya (2 nights): £136.67 to Jess\nSam (3 nights): £199.00 to Jess\nAli (4 nights): £141.33 to Jess\nBeth (2 nights): £166.67 to Jess\nMarcus (2 nights): £166.67 to Jess\n\nCabin £53.33 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Marcus 1 → 2 nights. Cabin goes from £56.00 to £53.33 a night.
+    + [46 button] Put back [47 button] Keep changes
+## Control 24, button "−"
+pressed: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,525.00 all in. 6 people, 19 nights between them, so the cabin is £58.95 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £21.30 [2 button] −
+    - £1,082.00
+    + £1,051.70
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £21.29 [5 button] −
+    - £302.00
+    + £323.29
+    - no hot tub [8 button] −
+    + up £7.89 [8 button] −
+    - £142.00
+    + £149.89
+    - no hot tub [11 button] −
+    + up £10.84 [11 button] −
+    - £207.00
+    + £217.84
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £21.29 [14 button] −
+    - £152.00
+    + £173.29
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £15.39 [17 button] −
+    - £172.00
+    + £187.39
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 2 nights at £58.95
+    + £117.89
+    - £12.00
+    + £14.00
+    - £30.00
+    + £37.50
+    - £172.00
+    + £187.39
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £187.39
+    + Pay Jess £187.39 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    - 1 [25 button] +
+    - £107.00
+    - to Jess
+    + [23 button, closed] Marcus
+    + down £107.00 [24 button, greyed out] −
+    + 0 [25 button] +
+    + £0.00
+    + nothing to pay
+    - By nights: £56.00 per person per night
+    + By nights: £58.95 per person per night
+    - Same for everyone: £12.00 each
+    + Same for everyone: £14.00 each
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £171.00, £9.00 a night each
+    - £30.00 each between 5
+    + £37.50 each between 4
+    - [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+    + [40 button, on] Ali [41 button, on] Beth
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - [45 button] Copy message
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,051.70 back\nTom (4 nights): £323.29 to Jess\nPriya (2 nights): £149.89 to Jess\nSam (3 nights): £217.84 to Jess\nAli (4 nights): £173.29 to Jess\nBeth (2 nights): £187.39 to Jess\n\nCabin £58.95 a night, cleaning £14.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + [42 button] Copy message
+    + Marcus not coming. Cabin goes from £56.00 to £58.95 a night.
+    + [45 button] Put back [46 button] Keep changes
+pressed again: control 24 is greyed out
+## Control 25, button "+"
+pressed: 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,543.00 all in. 7 people, 21 nights between them, so the cabin is £53.33 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + down £10.67 [2 button] −
+    - £1,082.00
+    + £1,101.67
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + down £10.67 [5 button] −
+    - £302.00
+    + £291.33
+    - no hot tub [8 button] −
+    + down £5.33 [8 button] −
+    - £142.00
+    + £136.67
+    - no hot tub [11 button] −
+    + down £8.00 [11 button] −
+    - £207.00
+    + £199.00
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + down £10.67 [14 button] −
+    - £152.00
+    + £141.33
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + down £5.33 [17 button] −
+    - £172.00
+    + £166.67
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 2 nights at £53.33
+    + £106.67
+    - £172.00
+    + £166.67
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £166.67
+    + Pay Jess £166.67 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    - 1 [25 button] +
+    - £107.00
+    + [23 button, closed] Marcus
+    + up £59.67 [24 button] −
+    + 2 [25 button] +
+    + £166.67
+    - By nights: £56.00 per person per night
+    + By nights: £53.33 per person per night
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £189.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,101.67 back\nTom (4 nights): £291.33 to Jess\nPriya (2 nights): £136.67 to Jess\nSam (3 nights): £199.00 to Jess\nAli (4 nights): £141.33 to Jess\nBeth (2 nights): £166.67 to Jess\nMarcus (2 nights): £166.67 to Jess\n\nCabin £53.33 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Marcus 1 → 2 nights. Cabin goes from £56.00 to £53.33 a night.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - £1,543.00 all in. 7 people, 21 nights between them, so the cabin is £53.33 each per night.
+    + £1,552.00 all in. 7 people, 22 nights between them, so the cabin is £50.91 each per night.
+    - down £10.67 [2 button] −
+    + down £20.38 [2 button] −
+    - £1,101.67
+    + £1,120.38
+    - down £10.67 [5 button] −
+    + down £20.36 [5 button] −
+    - £291.33
+    + £281.64
+    - down £5.33 [8 button] −
+    + down £10.18 [8 button] −
+    - £136.67
+    + £131.82
+    - down £8.00 [11 button] −
+    + down £15.27 [11 button] −
+    - £199.00
+    + £191.73
+    - down £10.67 [14 button] −
+    + down £20.36 [14 button] −
+    - £141.33
+    + £131.64
+    - down £5.33 [17 button] −
+    + down £10.18 [17 button] −
+    - £166.67
+    + £161.82
+    - Cabin, 2 nights at £53.33
+    - £106.67
+    + Cabin, 2 nights at £50.91
+    + £101.82
+    - £166.67
+    + £161.82
+    - £166.67
+    - Pay Jess £166.67 [19 button] Mark paid
+    + £161.82
+    + Pay Jess £161.82 [19 button] Mark paid
+    - up £59.67 [24 button] −
+    - 2 [25 button] +
+    - £166.67
+    + up £114.73 [24 button] −
+    + 3 [25 button] +
+    + £221.73
+    - By nights: £53.33 per person per night
+    + By nights: £50.91 per person per night
+    - Estimate for the shop: £189.00, £9.00 a night each
+    + Estimate for the shop: £198.00, £9.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,101.67 back\nTom (4 nights): £291.33 to Jess\nPriya (2 nights): £136.67 to Jess\nSam (3 nights): £199.00 to Jess\nAli (4 nights): £141.33 to Jess\nBeth (2 nights): £166.67 to Jess\nMarcus (2 nights): £166.67 to Jess\n\nCabin £53.33 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,120.38 back\nTom (4 nights): £281.64 to Jess\nPriya (2 nights): £131.82 to Jess\nSam (3 nights): £191.73 to Jess\nAli (4 nights): £131.64 to Jess\nBeth (2 nights): £161.82 to Jess\nMarcus (3 nights): £221.73 to Jess\n\nCabin £50.91 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Marcus 1 → 2 nights. Cabin goes from £56.00 to £53.33 a night.
+    + Marcus 1 → 3 nights. Cabin goes from £56.00 to £50.91 a night.
+## Control 27, button "Add"
+pressed: 
+    + Type a name first.
+pressed again: nothing else on the page changed
+## Control 28, text box "Cabin total" (was '1120')
+set to '1400': 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,814.00 all in. 7 people, 20 nights between them, so the cabin is £70.00 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £56.00 [2 button] −
+    - £1,082.00
+    + £1,306.00
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £56.00 [5 button] −
+    - £302.00
+    + £358.00
+    - no hot tub [8 button] −
+    + up £28.00 [8 button] −
+    - £142.00
+    + £170.00
+    - no hot tub [11 button] −
+    + up £42.00 [11 button] −
+    - £207.00
+    + £249.00
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £56.00 [14 button] −
+    - £152.00
+    + £208.00
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £28.00 [17 button] −
+    - £172.00
+    + £200.00
+    - Cabin, 2 nights at £56.00
+    - £112.00
+    + Cabin, 2 nights at £70.00
+    + £140.00
+    - £172.00
+    + £200.00
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £200.00
+    + Pay Jess £200.00 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £14.00 [24 button] −
+    - £107.00
+    + £121.00
+    - £ [28 text box, "Cabin total": "1120"]
+    - By nights: £56.00 per person per night
+    + £ [28 text box, "Cabin total": "1400"]
+    + By nights: £70.00 per person per night
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,306.00 back\nTom (4 nights): £358.00 to Jess\nPriya (2 nights): £170.00 to Jess\nSam (3 nights): £249.00 to Jess\nAli (4 nights): £208.00 to Jess\nBeth (2 nights): £200.00 to Jess\nMarcus (1 night): £121.00 to Jess\n\nCabin £70.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Cabin now £1,400.00. Cabin goes from £56.00 to £70.00 a night.
+    + [46 button] Put back [47 button] Keep changes
+set to '840': 
+    - £1,814.00 all in. 7 people, 20 nights between them, so the cabin is £70.00 each per night.
+    + £1,254.00 all in. 7 people, 20 nights between them, so the cabin is £42.00 each per night.
+    - up £56.00 [2 button] −
+    + down £56.00 [2 button] −
+    - £1,306.00
+    + £858.00
+    - up £56.00 [5 button] −
+    + down £56.00 [5 button] −
+    - £358.00
+    + £246.00
+    - up £28.00 [8 button] −
+    + down £28.00 [8 button] −
+    - £170.00
+    + £114.00
+    - up £42.00 [11 button] −
+    + down £42.00 [11 button] −
+    - £249.00
+    + £165.00
+    - up £56.00 [14 button] −
+    + down £56.00 [14 button] −
+    - £208.00
+    + £96.00
+    - up £28.00 [17 button] −
+    + down £28.00 [17 button] −
+    - £200.00
+    + £144.00
+    - Cabin, 2 nights at £70.00
+    - £140.00
+    + Cabin, 2 nights at £42.00
+    + £84.00
+    - £200.00
+    + £144.00
+    - £200.00
+    - Pay Jess £200.00 [19 button] Mark paid
+    + £144.00
+    + Pay Jess £144.00 [19 button] Mark paid
+    - up £14.00 [24 button] −
+    + down £14.00 [24 button] −
+    - £121.00
+    + £93.00
+    - £ [28 text box, "Cabin total": "1400"]
+    - By nights: £70.00 per person per night
+    + £ [28 text box, "Cabin total": "840"]
+    + By nights: £42.00 per person per night
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,306.00 back\nTom (4 nights): £358.00 to Jess\nPriya (2 nights): £170.00 to Jess\nSam (3 nights): £249.00 to Jess\nAli (4 nights): £208.00 to Jess\nBeth (2 nights): £200.00 to Jess\nMarcus (1 night): £121.00 to Jess\n\nCabin £70.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £858.00 back\nTom (4 nights): £246.00 to Jess\nPriya (2 nights): £114.00 to Jess\nSam (3 nights): £165.00 to Jess\nAli (4 nights): £96.00 to Jess\nBeth (2 nights): £144.00 to Jess\nMarcus (1 night): £93.00 to Jess\n\nCabin £42.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Cabin now £1,400.00. Cabin goes from £56.00 to £70.00 a night.
+    + Cabin now £840.00. Cabin goes from £56.00 to £42.00 a night.
+## Control 29, menu "Paid by Jess Tom Priya Sam Ali Beth Marcus" (was 'Jess')
+set to 'Tom': 
+    - £1,082.00
+    - to get back
+    + £38.00
+    + to Tom
+    - £302.00
+    - to Jess
+    + £818.00
+    + to get back
+    - to Jess
+    + to Tom
+    - to Jess
+    + to Tom
+    - to Jess
+    + to Tom
+    - to Jess
+    + to Tom
+    - Pay Jess £172.00 [19 button] Mark paid
+    + Pay Tom £172.00 [19 button] Mark paid
+    - to Jess
+    + to Tom
+    - Paid by [29 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    + Paid by [29 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Tom"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): £38.00 to Tom\nTom (4 nights): gets £818.00 back\nPriya (2 nights): £142.00 to Tom\nSam (3 nights): £207.00 to Tom\nAli (4 nights): £152.00 to Tom\nBeth (2 nights): £172.00 to Tom\nMarcus (1 night): £107.00 to Tom\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Cabin paid by Tom.
+    + [46 button] Put back [47 button] Keep changes
+set to 'Marcus': 
+    - to Tom
+    + to Marcus
+    - £818.00
+    - to get back
+    + £302.00
+    + to Marcus
+    - to Tom
+    + to Marcus
+    - to Tom
+    + to Marcus
+    - to Tom
+    + to Marcus
+    - to Tom
+    + to Marcus
+    - Pay Tom £172.00 [19 button] Mark paid
+    + Pay Marcus £172.00 [19 button] Mark paid
+    - £107.00
+    - to Tom
+    + £1,013.00
+    + to get back
+    - Paid by [29 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Tom"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    + Paid by [29 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Marcus"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): £38.00 to Tom\nTom (4 nights): gets £818.00 back\nPriya (2 nights): £142.00 to Tom\nSam (3 nights): £207.00 to Tom\nAli (4 nights): £152.00 to Tom\nBeth (2 nights): £172.00 to Tom\nMarcus (1 night): £107.00 to Tom\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): £38.00 to Marcus\nTom (4 nights): £302.00 to Marcus\nPriya (2 nights): £142.00 to Marcus\nSam (3 nights): £207.00 to Marcus\nAli (4 nights): £152.00 to Marcus\nBeth (2 nights): £172.00 to Marcus\nMarcus (1 night): gets £1,013.00 back\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Cabin paid by Tom.
+    + Cabin paid by Marcus.
+## Control 30, text box "Cleaning total" (was '84')
+set to '105': 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,555.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £3.00 [2 button] −
+    - £1,082.00
+    + £1,100.00
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £3.00 [5 button] −
+    - £302.00
+    + £305.00
+    - no hot tub [8 button] −
+    + up £3.00 [8 button] −
+    - £142.00
+    + £145.00
+    - no hot tub [11 button] −
+    + up £3.00 [11 button] −
+    - £207.00
+    + £210.00
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £3.00 [14 button] −
+    - £152.00
+    + £155.00
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £3.00 [17 button] −
+    - £172.00
+    + £175.00
+    - £12.00
+    + £15.00
+    - £172.00
+    + £175.00
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £175.00
+    + Pay Jess £175.00 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £3.00 [24 button] −
+    - £107.00
+    + £110.00
+    - £ [30 text box, "Cleaning total": "84"]
+    - Same for everyone: £12.00 each
+    + £ [30 text box, "Cleaning total": "105"]
+    + Same for everyone: £15.00 each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,100.00 back\nTom (4 nights): £305.00 to Jess\nPriya (2 nights): £145.00 to Jess\nSam (3 nights): £210.00 to Jess\nAli (4 nights): £155.00 to Jess\nBeth (2 nights): £175.00 to Jess\nMarcus (1 night): £110.00 to Jess\n\nCabin £56.00 a night, cleaning £15.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Cleaning now £105.00.
+    + [46 button] Put back [47 button] Keep changes
+set to '63': 
+    - £1,555.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,513.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    - up £3.00 [2 button] −
+    + down £3.00 [2 button] −
+    - £1,100.00
+    + £1,064.00
+    - up £3.00 [5 button] −
+    + down £3.00 [5 button] −
+    - £305.00
+    + £299.00
+    - up £3.00 [8 button] −
+    + down £3.00 [8 button] −
+    - £145.00
+    + £139.00
+    - up £3.00 [11 button] −
+    + down £3.00 [11 button] −
+    - £210.00
+    + £204.00
+    - up £3.00 [14 button] −
+    + down £3.00 [14 button] −
+    - £155.00
+    + £149.00
+    - up £3.00 [17 button] −
+    + down £3.00 [17 button] −
+    - £175.00
+    + £169.00
+    - £15.00
+    + £9.00
+    - £175.00
+    + £169.00
+    - £175.00
+    - Pay Jess £175.00 [19 button] Mark paid
+    + £169.00
+    + Pay Jess £169.00 [19 button] Mark paid
+    - up £3.00 [24 button] −
+    + down £3.00 [24 button] −
+    - £110.00
+    + £104.00
+    - £ [30 text box, "Cleaning total": "105"]
+    - Same for everyone: £15.00 each
+    + £ [30 text box, "Cleaning total": "63"]
+    + Same for everyone: £9.00 each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,100.00 back\nTom (4 nights): £305.00 to Jess\nPriya (2 nights): £145.00 to Jess\nSam (3 nights): £210.00 to Jess\nAli (4 nights): £155.00 to Jess\nBeth (2 nights): £175.00 to Jess\nMarcus (1 night): £110.00 to Jess\n\nCabin £56.00 a night, cleaning £15.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,064.00 back\nTom (4 nights): £299.00 to Jess\nPriya (2 nights): £139.00 to Jess\nSam (3 nights): £204.00 to Jess\nAli (4 nights): £149.00 to Jess\nBeth (2 nights): £169.00 to Jess\nMarcus (1 night): £104.00 to Jess\n\nCabin £56.00 a night, cleaning £9.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Cleaning now £105.00.
+    + Cleaning now £63.00.
+## Control 31, menu "Paid by Jess Tom Priya Sam Ali Beth Marcus" (was 'Jess')
+set to 'Tom': 
+    - £1,082.00
+    + £998.00
+    - £302.00
+    + £218.00
+    - Paid by [31 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    + Paid by [31 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Tom"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £998.00 back\nTom (4 nights): £218.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Cleaning paid by Tom.
+    + [46 button] Put back [47 button] Keep changes
+set to 'Marcus': 
+    - £218.00
+    + £302.00
+    - £107.00
+    + £23.00
+    - Paid by [31 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Tom"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    + Paid by [31 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Marcus"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £998.00 back\nTom (4 nights): £218.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £998.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £23.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Cleaning paid by Tom.
+    + Cleaning paid by Marcus.
+## Control 32, text box "Food per person per night" (was '9')
+set to '11': 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,574.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £8.00 [2 button] −
+    - £1,082.00
+    + £1,114.00
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £8.00 [5 button] −
+    - £302.00
+    + £310.00
+    - no hot tub [8 button] −
+    + up £4.00 [8 button] −
+    - £142.00
+    + £146.00
+    - no hot tub [11 button] −
+    + up £6.00 [11 button] −
+    - £207.00
+    + £213.00
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £8.00 [14 button] −
+    - £152.00
+    + £160.00
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £4.00 [17 button] −
+    - £172.00
+    + £176.00
+    - Food, 2 nights at £9.00
+    - £18.00
+    + Food, 2 nights at £11.00
+    + £22.00
+    - £172.00
+    + £176.00
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £176.00
+    + Pay Jess £176.00 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £2.00 [24 button] −
+    - £107.00
+    + £109.00
+    - £ [32 text box, "Food per person per night": "9"]
+    + £ [32 text box, "Food per person per night": "11"]
+    - Estimate for the shop: £180.00, £9.00 a night each
+    + Estimate for the shop: £220.00, £11.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,114.00 back\nTom (4 nights): £310.00 to Jess\nPriya (2 nights): £146.00 to Jess\nSam (3 nights): £213.00 to Jess\nAli (4 nights): £160.00 to Jess\nBeth (2 nights): £176.00 to Jess\nMarcus (1 night): £109.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £11.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Food now £11.00 a night.
+    + [46 button] Put back [47 button] Keep changes
+set to '7': 
+    - £1,574.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,494.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    - up £8.00 [2 button] −
+    + down £8.00 [2 button] −
+    - £1,114.00
+    + £1,050.00
+    - up £8.00 [5 button] −
+    + down £8.00 [5 button] −
+    - £310.00
+    + £294.00
+    - up £4.00 [8 button] −
+    + down £4.00 [8 button] −
+    - £146.00
+    + £138.00
+    - up £6.00 [11 button] −
+    + down £6.00 [11 button] −
+    - £213.00
+    + £201.00
+    - up £8.00 [14 button] −
+    + down £8.00 [14 button] −
+    - £160.00
+    + £144.00
+    - up £4.00 [17 button] −
+    + down £4.00 [17 button] −
+    - £176.00
+    + £168.00
+    - Food, 2 nights at £11.00
+    - £22.00
+    + Food, 2 nights at £7.00
+    + £14.00
+    - £176.00
+    + £168.00
+    - £176.00
+    - Pay Jess £176.00 [19 button] Mark paid
+    + £168.00
+    + Pay Jess £168.00 [19 button] Mark paid
+    - up £2.00 [24 button] −
+    + down £2.00 [24 button] −
+    - £109.00
+    + £105.00
+    - £ [32 text box, "Food per person per night": "11"]
+    + £ [32 text box, "Food per person per night": "7"]
+    - Estimate for the shop: £220.00, £11.00 a night each
+    + Estimate for the shop: £140.00, £7.00 a night each
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,114.00 back\nTom (4 nights): £310.00 to Jess\nPriya (2 nights): £146.00 to Jess\nSam (3 nights): £213.00 to Jess\nAli (4 nights): £160.00 to Jess\nBeth (2 nights): £176.00 to Jess\nMarcus (1 night): £109.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £11.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,050.00 back\nTom (4 nights): £294.00 to Jess\nPriya (2 nights): £138.00 to Jess\nSam (3 nights): £201.00 to Jess\nAli (4 nights): £144.00 to Jess\nBeth (2 nights): £168.00 to Jess\nMarcus (1 night): £105.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £7.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Food now £11.00 a night.
+    + Food now £7.00 a night.
+## Control 34, menu "Paid by Jess Tom Priya Sam Ali Beth Marcus" (was 'Jess')
+set to 'Tom': 
+    - £1,082.00
+    + £902.00
+    - £302.00
+    + £122.00
+    - Paid by [34 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    + Paid by [34 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Tom"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £902.00 back\nTom (4 nights): £122.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Food paid by Tom.
+    + [46 button] Put back [47 button] Keep changes
+set to 'Marcus': 
+    - £122.00
+    + £302.00
+    - to Jess
+    + to Jess and Marcus
+    - £107.00
+    - to Jess
+    + £73.00
+    + from Priya
+    - Paid by [34 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Tom"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    + Paid by [34 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Marcus"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £902.00 back\nTom (4 nights): £122.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £902.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £69.00 to Jess, £73.00 to Marcus\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): gets £73.00 back\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Food paid by Tom.
+    + Food paid by Marcus.
+## Control 35, text box "Hot tub total" (was '150')
+set to '188': 
+    - £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,572.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £7.60 [2 button] −
+    - £1,082.00
+    + £1,074.40
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £7.60 [5 button] −
+    - £302.00
+    + £309.60
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £7.60 [14 button] −
+    - £152.00
+    + £121.60
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £7.60 [17 button] −
+    - £172.00
+    + £179.60
+    - £30.00
+    + £37.60
+    - £172.00
+    + £179.60
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £179.60
+    + Pay Jess £179.60 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £7.60 [24 button] −
+    - £107.00
+    + £114.60
+    - £ [35 text box, "Hot tub total": "150"]
+    - £30.00 each between 5
+    + £ [35 text box, "Hot tub total": "188"]
+    + £37.60 each between 5
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,074.40 back\nTom (4 nights): £309.60 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £121.60 to Jess\nBeth (2 nights): £179.60 to Jess\nMarcus (1 night): £114.60 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £37.60 each for the 5 using it."]
+    + Hot tub now £188.00.
+    + [46 button] Put back [47 button] Keep changes
+set to '112': 
+    - £1,572.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    + £1,496.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+    - up £7.60 [2 button] −
+    + down £7.60 [2 button] −
+    - £1,074.40
+    + £1,089.60
+    - up £7.60 [5 button] −
+    + down £7.60 [5 button] −
+    - £309.60
+    + £294.40
+    - up £7.60 [14 button] −
+    + down £7.60 [14 button] −
+    - £121.60
+    + £182.40
+    - up £7.60 [17 button] −
+    + down £7.60 [17 button] −
+    - £179.60
+    + £164.40
+    - £37.60
+    + £22.40
+    - £179.60
+    + £164.40
+    - £179.60
+    - Pay Jess £179.60 [19 button] Mark paid
+    + £164.40
+    + Pay Jess £164.40 [19 button] Mark paid
+    - up £7.60 [24 button] −
+    + down £7.60 [24 button] −
+    - £114.60
+    + £99.40
+    - £ [35 text box, "Hot tub total": "188"]
+    - £37.60 each between 5
+    + £ [35 text box, "Hot tub total": "112"]
+    + £22.40 each between 5
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,074.40 back\nTom (4 nights): £309.60 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £121.60 to Jess\nBeth (2 nights): £179.60 to Jess\nMarcus (1 night): £114.60 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £37.60 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,089.60 back\nTom (4 nights): £294.40 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £182.40 to Jess\nBeth (2 nights): £164.40 to Jess\nMarcus (1 night): £99.40 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £22.40 each for the 5 using it."]
+    - Hot tub now £188.00.
+    + Hot tub now £112.00.
+## Control 36, button "Jess" (was 'on')
+pressed: 
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + down £30.00 [2 button] −
+    - £1,082.00
+    + £1,112.00
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £7.50 [5 button] −
+    - £302.00
+    + £309.50
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £7.50 [14 button] −
+    - £152.00
+    + £159.50
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £7.50 [17 button] −
+    - £172.00
+    + £179.50
+    - £30.00
+    + £37.50
+    - £172.00
+    + £179.50
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £179.50
+    + Pay Jess £179.50 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £7.50 [24 button] −
+    - £107.00
+    + £114.50
+    - £30.00 each between 5
+    - [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    + £37.50 each between 4
+    + [36 button, off] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,112.00 back\nTom (4 nights): £309.50 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £159.50 to Jess\nBeth (2 nights): £179.50 to Jess\nMarcus (1 night): £114.50 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + Jess out of the hot tub.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - [1 button, closed] Jess
+    - down £30.00 [2 button] −
+    + [1 button, closed] Jess [2 button] −
+    - £1,112.00
+    + £1,082.00
+    - [4 button, closed] Tom
+    - up £7.50 [5 button] −
+    + [4 button, closed] Tom [5 button] −
+    - £309.50
+    + £302.00
+    - [13 button, closed] Ali
+    - up £7.50 [14 button] −
+    + [13 button, closed] Ali [14 button] −
+    - £159.50
+    + £152.00
+    - [16 button, open] Beth
+    - up £7.50 [17 button] −
+    + [16 button, open] Beth [17 button] −
+    - £179.50
+    + £172.00
+    - £37.50
+    + £30.00
+    - £179.50
+    + £172.00
+    - £179.50
+    - Pay Jess £179.50 [19 button] Mark paid
+    + £172.00
+    + Pay Jess £172.00 [19 button] Mark paid
+    - [23 button, closed] Marcus
+    - up £7.50 [24 button] −
+    + [23 button, closed] Marcus [24 button] −
+    - £114.50
+    + £107.00
+    - £37.50 each between 4
+    - [36 button, off] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    + £30.00 each between 5
+    + [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,112.00 back\nTom (4 nights): £309.50 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £159.50 to Jess\nBeth (2 nights): £179.50 to Jess\nMarcus (1 night): £114.50 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Jess out of the hot tub.
+    - [46 button] Put back [47 button] Keep changes
+## Control 37, button "Tom" (was 'on')
+pressed: 
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £7.50 [2 button] −
+    - £1,082.00
+    + £1,074.50
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + down £30.00 [5 button] −
+    - £302.00
+    + £272.00
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £7.50 [14 button] −
+    - £152.00
+    + £159.50
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £7.50 [17 button] −
+    - £172.00
+    + £179.50
+    - £30.00
+    + £37.50
+    - £172.00
+    + £179.50
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £179.50
+    + Pay Jess £179.50 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £7.50 [24 button] −
+    - £107.00
+    + £114.50
+    - £30.00 each between 5
+    - [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    + £37.50 each between 4
+    + [36 button, on] Jess [37 button, off] Tom [38 button, off] Priya [39 button, off] Sam
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,074.50 back\nTom (4 nights): £272.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £159.50 to Jess\nBeth (2 nights): £179.50 to Jess\nMarcus (1 night): £114.50 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + Tom out of the hot tub.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - [1 button, closed] Jess
+    - up £7.50 [2 button] −
+    + [1 button, closed] Jess [2 button] −
+    - £1,074.50
+    + £1,082.00
+    - [4 button, closed] Tom
+    - down £30.00 [5 button] −
+    + [4 button, closed] Tom [5 button] −
+    - £272.00
+    + £302.00
+    - [13 button, closed] Ali
+    - up £7.50 [14 button] −
+    + [13 button, closed] Ali [14 button] −
+    - £159.50
+    + £152.00
+    - [16 button, open] Beth
+    - up £7.50 [17 button] −
+    + [16 button, open] Beth [17 button] −
+    - £179.50
+    + £172.00
+    - £37.50
+    + £30.00
+    - £179.50
+    + £172.00
+    - £179.50
+    - Pay Jess £179.50 [19 button] Mark paid
+    + £172.00
+    + Pay Jess £172.00 [19 button] Mark paid
+    - [23 button, closed] Marcus
+    - up £7.50 [24 button] −
+    + [23 button, closed] Marcus [24 button] −
+    - £114.50
+    + £107.00
+    - £37.50 each between 4
+    - [36 button, on] Jess [37 button, off] Tom [38 button, off] Priya [39 button, off] Sam
+    + £30.00 each between 5
+    + [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,074.50 back\nTom (4 nights): £272.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £159.50 to Jess\nBeth (2 nights): £179.50 to Jess\nMarcus (1 night): £114.50 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Tom out of the hot tub.
+    - [46 button] Put back [47 button] Keep changes
+## Control 38, button "Priya" (was 'off')
+pressed: 
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + down £5.00 [2 button] −
+    - £1,082.00
+    + £1,087.00
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + down £5.00 [5 button] −
+    - £302.00
+    + £297.00
+    - no hot tub [8 button] −
+    + up £25.00 [8 button] −
+    - £142.00
+    + £167.00
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + down £5.00 [14 button] −
+    - £152.00
+    + £147.00
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + down £5.00 [17 button] −
+    - £172.00
+    + £167.00
+    - £30.00
+    + £25.00
+    - £172.00
+    + £167.00
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £167.00
+    + Pay Jess £167.00 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + down £5.00 [24 button] −
+    - £107.00
+    + £102.00
+    - £30.00 each between 5
+    - [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    + £25.00 each between 6
+    + [36 button, on] Jess [37 button, on] Tom [38 button, on] Priya [39 button, off] Sam
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,087.00 back\nTom (4 nights): £297.00 to Jess\nPriya (2 nights): £167.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £147.00 to Jess\nBeth (2 nights): £167.00 to Jess\nMarcus (1 night): £102.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £25.00 each for the 6 using it."]
+    + Priya in for the hot tub.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - [1 button, closed] Jess
+    - down £5.00 [2 button] −
+    + [1 button, closed] Jess [2 button] −
+    - £1,087.00
+    + £1,082.00
+    - [4 button, closed] Tom
+    - down £5.00 [5 button] −
+    + [4 button, closed] Tom [5 button] −
+    - £297.00
+    + £302.00
+    - up £25.00 [8 button] −
+    + no hot tub [8 button] −
+    - £167.00
+    + £142.00
+    - [13 button, closed] Ali
+    - down £5.00 [14 button] −
+    + [13 button, closed] Ali [14 button] −
+    - £147.00
+    + £152.00
+    - [16 button, open] Beth
+    - down £5.00 [17 button] −
+    + [16 button, open] Beth [17 button] −
+    - £167.00
+    + £172.00
+    - £25.00
+    + £30.00
+    - £167.00
+    + £172.00
+    - £167.00
+    - Pay Jess £167.00 [19 button] Mark paid
+    + £172.00
+    + Pay Jess £172.00 [19 button] Mark paid
+    - [23 button, closed] Marcus
+    - down £5.00 [24 button] −
+    + [23 button, closed] Marcus [24 button] −
+    - £102.00
+    + £107.00
+    - £25.00 each between 6
+    - [36 button, on] Jess [37 button, on] Tom [38 button, on] Priya [39 button, off] Sam
+    + £30.00 each between 5
+    + [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,087.00 back\nTom (4 nights): £297.00 to Jess\nPriya (2 nights): £167.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £147.00 to Jess\nBeth (2 nights): £167.00 to Jess\nMarcus (1 night): £102.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £25.00 each for the 6 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Priya in for the hot tub.
+    - [46 button] Put back [47 button] Keep changes
+## Control 39, button "Sam" (was 'off')
+pressed: 
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + down £5.00 [2 button] −
+    - £1,082.00
+    + £1,087.00
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + down £5.00 [5 button] −
+    - £302.00
+    + £297.00
+    - no hot tub [11 button] −
+    + up £25.00 [11 button] −
+    - £207.00
+    + £232.00
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + down £5.00 [14 button] −
+    - £152.00
+    + £147.00
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + down £5.00 [17 button] −
+    - £172.00
+    + £167.00
+    - £30.00
+    + £25.00
+    - £172.00
+    + £167.00
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £167.00
+    + Pay Jess £167.00 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + down £5.00 [24 button] −
+    - £107.00
+    + £102.00
+    - £30.00 each between 5
+    - [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    + £25.00 each between 6
+    + [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, on] Sam
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,087.00 back\nTom (4 nights): £297.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £232.00 to Jess\nAli (4 nights): £147.00 to Jess\nBeth (2 nights): £167.00 to Jess\nMarcus (1 night): £102.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £25.00 each for the 6 using it."]
+    + Sam in for the hot tub.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - [1 button, closed] Jess
+    - down £5.00 [2 button] −
+    + [1 button, closed] Jess [2 button] −
+    - £1,087.00
+    + £1,082.00
+    - [4 button, closed] Tom
+    - down £5.00 [5 button] −
+    + [4 button, closed] Tom [5 button] −
+    - £297.00
+    + £302.00
+    - up £25.00 [11 button] −
+    + no hot tub [11 button] −
+    - £232.00
+    + £207.00
+    - [13 button, closed] Ali
+    - down £5.00 [14 button] −
+    + [13 button, closed] Ali [14 button] −
+    - £147.00
+    + £152.00
+    - [16 button, open] Beth
+    - down £5.00 [17 button] −
+    + [16 button, open] Beth [17 button] −
+    - £167.00
+    + £172.00
+    - £25.00
+    + £30.00
+    - £167.00
+    + £172.00
+    - £167.00
+    - Pay Jess £167.00 [19 button] Mark paid
+    + £172.00
+    + Pay Jess £172.00 [19 button] Mark paid
+    - [23 button, closed] Marcus
+    - down £5.00 [24 button] −
+    + [23 button, closed] Marcus [24 button] −
+    - £102.00
+    + £107.00
+    - £25.00 each between 6
+    - [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, on] Sam
+    + £30.00 each between 5
+    + [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,087.00 back\nTom (4 nights): £297.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £232.00 to Jess\nAli (4 nights): £147.00 to Jess\nBeth (2 nights): £167.00 to Jess\nMarcus (1 night): £102.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £25.00 each for the 6 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Sam in for the hot tub.
+    - [46 button] Put back [47 button] Keep changes
+## Control 40, button "Ali" (was 'on')
+pressed: 
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £7.50 [2 button] −
+    - £1,082.00
+    + £1,074.50
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £7.50 [5 button] −
+    - £302.00
+    + £309.50
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + down £30.00 [14 button] −
+    - £152.00
+    + £122.00
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £7.50 [17 button] −
+    - £172.00
+    + £179.50
+    - £30.00
+    + £37.50
+    - £172.00
+    + £179.50
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £179.50
+    + Pay Jess £179.50 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £7.50 [24 button] −
+    - £107.00
+    + £114.50
+    - £30.00 each between 5
+    + £37.50 each between 4
+    - [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+    + [40 button, off] Ali [41 button, on] Beth [42 button, on] Marcus
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,074.50 back\nTom (4 nights): £309.50 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £122.00 to Jess\nBeth (2 nights): £179.50 to Jess\nMarcus (1 night): £114.50 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + Ali out of the hot tub.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - [1 button, closed] Jess
+    - up £7.50 [2 button] −
+    + [1 button, closed] Jess [2 button] −
+    - £1,074.50
+    + £1,082.00
+    - [4 button, closed] Tom
+    - up £7.50 [5 button] −
+    + [4 button, closed] Tom [5 button] −
+    - £309.50
+    + £302.00
+    - [13 button, closed] Ali
+    - down £30.00 [14 button] −
+    + [13 button, closed] Ali [14 button] −
+    - £122.00
+    + £152.00
+    - [16 button, open] Beth
+    - up £7.50 [17 button] −
+    + [16 button, open] Beth [17 button] −
+    - £179.50
+    + £172.00
+    - £37.50
+    + £30.00
+    - £179.50
+    + £172.00
+    - £179.50
+    - Pay Jess £179.50 [19 button] Mark paid
+    + £172.00
+    + Pay Jess £172.00 [19 button] Mark paid
+    - [23 button, closed] Marcus
+    - up £7.50 [24 button] −
+    + [23 button, closed] Marcus [24 button] −
+    - £114.50
+    + £107.00
+    - £37.50 each between 4
+    + £30.00 each between 5
+    - [40 button, off] Ali [41 button, on] Beth [42 button, on] Marcus
+    + [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,074.50 back\nTom (4 nights): £309.50 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £122.00 to Jess\nBeth (2 nights): £179.50 to Jess\nMarcus (1 night): £114.50 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Ali out of the hot tub.
+    - [46 button] Put back [47 button] Keep changes
+## Control 41, button "Beth" (was 'on')
+pressed: 
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £7.50 [2 button] −
+    - £1,082.00
+    + £1,074.50
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £7.50 [5 button] −
+    - £302.00
+    + £309.50
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £7.50 [14 button] −
+    - £152.00
+    + £159.50
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + down £30.00 [17 button] −
+    - £172.00
+    + £142.00
+    - £30.00
+    + not in
+    - £172.00
+    + £142.00
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £142.00
+    + Pay Jess £142.00 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + up £7.50 [24 button] −
+    - £107.00
+    + £114.50
+    - £30.00 each between 5
+    + £37.50 each between 4
+    - [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+    + [40 button, on] Ali [41 button, off] Beth [42 button, on] Marcus
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,074.50 back\nTom (4 nights): £309.50 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £159.50 to Jess\nBeth (2 nights): £142.00 to Jess\nMarcus (1 night): £114.50 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + Beth out of the hot tub.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - [1 button, closed] Jess
+    - up £7.50 [2 button] −
+    + [1 button, closed] Jess [2 button] −
+    - £1,074.50
+    + £1,082.00
+    - [4 button, closed] Tom
+    - up £7.50 [5 button] −
+    + [4 button, closed] Tom [5 button] −
+    - £309.50
+    + £302.00
+    - [13 button, closed] Ali
+    - up £7.50 [14 button] −
+    + [13 button, closed] Ali [14 button] −
+    - £159.50
+    + £152.00
+    - [16 button, open] Beth
+    - down £30.00 [17 button] −
+    + [16 button, open] Beth [17 button] −
+    - £142.00
+    + £172.00
+    - not in
+    + £30.00
+    - £142.00
+    + £172.00
+    - £142.00
+    - Pay Jess £142.00 [19 button] Mark paid
+    + £172.00
+    + Pay Jess £172.00 [19 button] Mark paid
+    - [23 button, closed] Marcus
+    - up £7.50 [24 button] −
+    + [23 button, closed] Marcus [24 button] −
+    - £114.50
+    + £107.00
+    - £37.50 each between 4
+    + £30.00 each between 5
+    - [40 button, on] Ali [41 button, off] Beth [42 button, on] Marcus
+    + [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,074.50 back\nTom (4 nights): £309.50 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £159.50 to Jess\nBeth (2 nights): £142.00 to Jess\nMarcus (1 night): £114.50 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Beth out of the hot tub.
+    - [46 button] Put back [47 button] Keep changes
+## Control 42, button "Marcus" (was 'on')
+pressed: 
+    - [1 button, closed] Jess [2 button] −
+    + [1 button, closed] Jess
+    + up £7.50 [2 button] −
+    - £1,082.00
+    + £1,074.50
+    - [4 button, closed] Tom [5 button] −
+    + [4 button, closed] Tom
+    + up £7.50 [5 button] −
+    - £302.00
+    + £309.50
+    - [13 button, closed] Ali [14 button] −
+    + [13 button, closed] Ali
+    + up £7.50 [14 button] −
+    - £152.00
+    + £159.50
+    - [16 button, open] Beth [17 button] −
+    + [16 button, open] Beth
+    + up £7.50 [17 button] −
+    - £172.00
+    + £179.50
+    - £30.00
+    + £37.50
+    - £172.00
+    + £179.50
+    - £172.00
+    - Pay Jess £172.00 [19 button] Mark paid
+    + £179.50
+    + Pay Jess £179.50 [19 button] Mark paid
+    - [23 button, closed] Marcus [24 button] −
+    + [23 button, closed] Marcus
+    + down £30.00 [24 button] −
+    - £107.00
+    + £77.00
+    - £30.00 each between 5
+    + £37.50 each between 4
+    - [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+    + [40 button, on] Ali [41 button, on] Beth [42 button, off] Marcus
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,074.50 back\nTom (4 nights): £309.50 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £159.50 to Jess\nBeth (2 nights): £179.50 to Jess\nMarcus (1 night): £77.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + Marcus out of the hot tub.
+    + [46 button] Put back [47 button] Keep changes
+pressed again: 
+    - [1 button, closed] Jess
+    - up £7.50 [2 button] −
+    + [1 button, closed] Jess [2 button] −
+    - £1,074.50
+    + £1,082.00
+    - [4 button, closed] Tom
+    - up £7.50 [5 button] −
+    + [4 button, closed] Tom [5 button] −
+    - £309.50
+    + £302.00
+    - [13 button, closed] Ali
+    - up £7.50 [14 button] −
+    + [13 button, closed] Ali [14 button] −
+    - £159.50
+    + £152.00
+    - [16 button, open] Beth
+    - up £7.50 [17 button] −
+    + [16 button, open] Beth [17 button] −
+    - £179.50
+    + £172.00
+    - £37.50
+    + £30.00
+    - £179.50
+    + £172.00
+    - £179.50
+    - Pay Jess £179.50 [19 button] Mark paid
+    + £172.00
+    + Pay Jess £172.00 [19 button] Mark paid
+    - [23 button, closed] Marcus
+    - down £30.00 [24 button] −
+    + [23 button, closed] Marcus [24 button] −
+    - £77.00
+    + £107.00
+    - £37.50 each between 4
+    + £30.00 each between 5
+    - [40 button, on] Ali [41 button, on] Beth [42 button, off] Marcus
+    + [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,074.50 back\nTom (4 nights): £309.50 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £159.50 to Jess\nBeth (2 nights): £179.50 to Jess\nMarcus (1 night): £77.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £37.50 each for the 4 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Marcus out of the hot tub.
+    - [46 button] Put back [47 button] Keep changes
+## Control 43, menu "Paid by Jess Tom Priya Sam Ali Beth Marcus" (was 'Ali')
+set to 'Jess': 
+    - £1,082.00
+    + £1,232.00
+    - £152.00
+    + £302.00
+    - Paid by [43 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Ali"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    + Paid by [43 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,232.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £302.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + Hot tub paid by Jess.
+    + [46 button] Put back [47 button] Keep changes
+set to 'Marcus': 
+    - £1,232.00
+    + £1,082.00
+    - to Jess
+    + to Jess and Marcus
+    - £107.00
+    - to Jess
+    + £43.00
+    + from Priya
+    - Paid by [43 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    + Paid by [43 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Marcus"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+    - [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,232.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £302.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    + [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £99.00 to Jess, £43.00 to Marcus\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £302.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): gets £43.00 back\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+    - Hot tub paid by Jess.
+    + Hot tub paid by Marcus.
+## Control 45, button "Copy message"
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed

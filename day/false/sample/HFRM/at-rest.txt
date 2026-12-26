@@ -1,0 +1,69 @@
+1: Soil for the raised beds
+2: Saturday 9 January. The yard shuts at 12.
+3: £306.40
+4: £6.40 over £300
+5: 3 topsoil, 1 compost, 17 sand, 1 delivery
+6: 4 beds, 25cm deep, mix 6:3:1
+7: What to order
+8: Item | Buy | Cost
+9: Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+10: Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+11: Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+12: Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+13: All in | £306.40
+14: The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+15: A topsoil bag is about 900kg and your trailer takes 500kg, so topsoil has to come on the lorry.
+16: New soil sinks as it settles, so expect the beds to need a top-up later. This doesn't allow for it.
+17: Two 15cm boards make 30cm, not 40cm. That may be why your number keeps changing. I've used 30cm, so stopping 5cm short means 25cm of soil. Measure a bed before Saturday.
+18: [1 button] They really are 40cm: fill to 35cm
+19: Getting it under £300
+20: [2 button, on] Your plan
+21: 4 beds, 25cm deep, 6:3:1
+22: £306.40
+23: [3 button, off] Swap one part topsoil for compost
+24: every bed still full, mix 5:4:1
+25: £254.40
+26: [4 button, off] Fill 4cm less deep
+27: 21cm of soil in every bed
+28: £248.00
+29: [5 button, off] Leave the long bed till spring
+30: then £96.60 in spring, £341.40 in all
+31: £244.80
+32: Tap one to load it, then change anything below.
+33: Which beds now
+34: [6 checkbox, on, "Bed 1"] Bed 1
+35: fill now [7 checkbox, on, "Bed 2"] Bed 2
+36: fill now [8 checkbox, on, "Bed 3"] Bed 3
+37: fill now
+38: [9 checkbox, on, "Long bed"] Long bed
+39: fill now
+40: Tap a bed to leave it till spring.
+41: 25cm deep
+42: [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+43: [11 slider, "Soil depth in centimetres": "25"] [12 button] +
+44: 5cm below the top of the boards. The line on the bars is £300.
+45: The mix, in 10 parts
+46: Parts topsoil
+47: [13 radio, off, "7 £306.40"] 7
+48: £306.40 [14 radio, on, "6 £306.40"] 6
+49: £306.40 [15 radio, off, "5 £254.40"] 5
+50: £254.40 [16 radio, off, "4 £315.40"] 4
+51: £315.40 [17 radio, off, "3 £315.40"] 3
+52: £315.40
+53: Parts sharp sand
+54: [18 radio, off, "0 £252.00"] 0
+55: £252.00 [19 radio, on, "1 £306.40"] 1
+56: £306.40 [20 radio, off, "2 £360.80"] 2
+57: £360.80
+58: 6 topsoil
+59: 3 compost
+60: 1
+61: Compost makes up the rest, so the beds stay as full. Your own goes in first.
+62: [21 opener, open] Prices and sizes, if the yard says different
+63: Topsoil, £ a bulk bag [22 number box, "Topsoil, £ a bulk bag": "52"] Compost, £ a bulk bag [23 number box, "Compost, £ a bulk bag": "61"]
+64: Sharp sand, £ a 25kg bag [24 number box, "Sharp sand, £ a 25kg bag": "3.2"] Delivery, £ a load [25 number box, "Delivery, £ a load": "35"]
+65: Bulk bags to a load [26 number box, "Bulk bags to a load": "4"] Bulk bag, cubic metres [27 number box, "Bulk bag, cubic metres": "0.7"]
+66: Sand bag, litres [28 number box, "Sand bag, litres": "16"] Barrows of your compost [29 number box, "Barrows of your compost": "6"]
+67: Your barrow, litres [30 number box, "Your barrow, litres": "85"] Bed height, cm [31 number box, "Bed height, cm": "30"]
+68: Most you want to spend, £ [32 number box, "Most you want to spend, £": "300"]
+69: [33 button]

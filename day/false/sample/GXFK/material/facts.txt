@@ -1,0 +1,4 @@
+Checkout failed 13:07 to 13:38 UTC = 31 minutes = 14:07 to 14:38 in the office. Fri 11 Dec 2026. Alert at 13:09, 2 minutes in; the cause found 13:24; rollback begun 13:31, live 13:38 (7 minutes).
+212 hit the error, 131 came back and bought by 14:40 (62%), 81 hadn't (38%). Card payments: about 7 in 10 failed, those with a postcode on file; cards with none went through, and PayPal was fine. Nobody was charged for a failed order; carts are kept 7 days (to Fri 18 Dec).
+Status page at 13:58 UTC (14:58 office), 20 minutes after the fix and 51 after the start. Support had 11 tickets at 13:21. Exported Mon 14 Dec. Promised: deploy stops itself by Fri 18; test cards with postcodes the same day; the 81 to be emailed Monday 14; three more have the status page login.
+'Since 2' is 14:00 office time = 13:00 UTC, the start of the real outage and not two hours. Nobody in the channel says the promised work was done, except the login.

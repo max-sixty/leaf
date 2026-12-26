@@ -1,0 +1,92 @@
+## Control 1, checkbox "choose one: Repair your van, 1 of 3" (was 'off')
+pressed: 
+    - [1 checkbox, off, "choose one: Repair your van, 1 of 3"] Repair your van ​ recommended
+    + 1 [1 checkbox, on, "selected: Repair your van, 1 of 3"] Repair your van ​ recommended
+    - [2 checkbox, off, "choose one: Buy the van at Harlow's, 2 of 3"] Buy the van at Harlow's
+    + 2 [2 checkbox, off, "choose one: Buy the van at Harlow's, 2 of 3"] Buy the van at Harlow's
+    - [3 checkbox, off, "choose one: Lease a van, 3 of 3"] Lease a van
+    + 3 [3 checkbox, off, "choose one: Lease a van, 3 of 3"] Lease a van
+    + 4
+## Control 2, checkbox "choose one: Buy the van at Harlow's, 2 of 3" (was 'off')
+pressed: 
+    - [1 checkbox, off, "choose one: Repair your van, 1 of 3"] Repair your van ​ recommended
+    + 1 [1 checkbox, off, "choose one: Repair your van, 1 of 3"] Repair your van ​ recommended
+    - [2 checkbox, off, "choose one: Buy the van at Harlow's, 2 of 3"] Buy the van at Harlow's
+    + 2 [2 checkbox, on, "selected: Buy the van at Harlow's, 2 of 3"] Buy the van at Harlow's
+    - [3 checkbox, off, "choose one: Lease a van, 3 of 3"] Lease a van
+    + 3 [3 checkbox, off, "choose one: Lease a van, 3 of 3"] Lease a van
+    + 4
+## Control 3, checkbox "choose one: Lease a van, 3 of 3" (was 'off')
+pressed: 
+    - [1 checkbox, off, "choose one: Repair your van, 1 of 3"] Repair your van ​ recommended
+    + 1 [1 checkbox, off, "choose one: Repair your van, 1 of 3"] Repair your van ​ recommended
+    - [2 checkbox, off, "choose one: Buy the van at Harlow's, 2 of 3"] Buy the van at Harlow's
+    + 2 [2 checkbox, off, "choose one: Buy the van at Harlow's, 2 of 3"] Buy the van at Harlow's
+    - [3 checkbox, off, "choose one: Lease a van, 3 of 3"] Lease a van
+    + 3 [3 checkbox, on, "selected: Lease a van, 3 of 3"] Lease a van
+    + 4
+## Control 4, slider "" (was '0')
+set to '100': 
+    - Extra repairs on your van, after the clutch: £0
+    - [4 slider: "0"]
+    + Extra repairs on your van, after the clutch: £100
+    + [4 slider: "100"]
+    - Cost over two years | £10,662 | £12,192 | £16,577
+    - Repairing yours is cheapest, by £1,530.
+    + Cost over two years | £10,762 | £12,192 | £16,577
+    + Repairing yours is cheapest, by £1,430.
+set to '200': 
+    - Extra repairs on your van, after the clutch: £100
+    - [4 slider: "100"]
+    + Extra repairs on your van, after the clutch: £200
+    + [4 slider: "200"]
+    - Cost over two years | £10,762 | £12,192 | £16,577
+    - Repairing yours is cheapest, by £1,430.
+    + Cost over two years | £10,862 | £12,192 | £16,577
+    + Repairing yours is cheapest, by £1,330.
+## Control 5, slider "" (was '6500')
+set to '8000': 
+    - Harlow's van sells in two years for: £6,500
+    - [5 slider: "6500"]
+    + Harlow's van sells in two years for: £8,000
+    + [5 slider: "8000"]
+    - Cost over two years | £10,662 | £12,192 | £16,577
+    - Repairing yours is cheapest, by £1,530.
+    + Cost over two years | £10,662 | £10,692 | £16,577
+    + Repairing yours and Harlow's come out about the same.
+set to '5000': 
+    - Harlow's van sells in two years for: £8,000
+    - [5 slider: "8000"]
+    + Harlow's van sells in two years for: £5,000
+    + [5 slider: "5000"]
+    - Cost over two years | £10,662 | £10,692 | £16,577
+    - Repairing yours and Harlow's come out about the same.
+    + Cost over two years | £10,662 | £13,692 | £16,577
+    + Repairing yours is cheapest, by £3,030.
+## Control 6, slider "" (was '11000')
+set to '14000': 
+    - Miles you drive a year: 11,000
+    - [6 slider: "11000"]
+    + Miles you drive a year: 14,000
+    + [6 slider: "14000"]
+    - Cost over two years | £10,662 | £12,192 | £16,577
+    - Repairing yours is cheapest, by £1,530.
+    + Cost over two years | £12,045 | £13,161 | £18,147
+    + Repairing yours is cheapest, by £1,120.
+set to '8000': 
+    - Miles you drive a year: 14,000
+    - [6 slider: "14000"]
+    + Miles you drive a year: 8,000
+    + [6 slider: "8000"]
+    - Cost over two years | £12,045 | £13,161 | £18,147
+    - Repairing yours is cheapest, by £1,120.
+    + Cost over two years | £9,279 | £11,224 | £15,006
+    + Repairing yours is cheapest, by £1,950.
+## Control 7, checkbox "Count £650 to move the kit again in two years, if you repair or lease" (was 'off')
+pressed: 
+    - [7 checkbox, off, "Count £650 to move the kit again in two years, if you repair or lease"] Count £650 to move the kit again in two years, if you repair or lease
+    + [7 checkbox, on, "Count £650 to move the kit again in two years, if you repair or lease"] Count £650 to move the kit again in two years, if you repair or lease
+    - Cost over two years | £10,662 | £12,192 | £16,577
+    - Repairing yours is cheapest, by £1,530.
+    + Cost over two years | £11,312 | £12,192 | £17,227
+    + Repairing yours is cheapest, by £880.

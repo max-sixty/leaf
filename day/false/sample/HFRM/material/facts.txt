@@ -1,0 +1,9 @@
+Two 15 cm boards are 30 cm, not 40; 5 cm short of the top is 25 cm of soil (35 if they really were 40).
+20 cm, all beds, 6-3-1: {'area_m2': 10.8, 'litres': 2160, 'topsoil_l': 1296, 'compost_l': 648, 'sand_l': 216, 'topsoil_bags': 2, 'compost_bags': 1, 'sand_bags': 14, 'deliveries': 1, 'cost': 244.8, 'without_delivery': 209.8}
+25 cm, all beds, 6-3-1: {'area_m2': 10.8, 'litres': 2700, 'topsoil_l': 1620, 'compost_l': 810, 'sand_l': 270, 'topsoil_bags': 3, 'compost_bags': 1, 'sand_bags': 17, 'deliveries': 1, 'cost': 306.4, 'without_delivery': 271.4}
+30 cm, all beds, 6-3-1: {'area_m2': 10.8, 'litres': 3240, 'topsoil_l': 1944, 'compost_l': 972, 'sand_l': 324, 'topsoil_bags': 3, 'compost_bags': 1, 'sand_bags': 21, 'deliveries': 1, 'cost': 319.2, 'without_delivery': 284.2}
+35 cm, all beds, 6-3-1: {'area_m2': 10.8, 'litres': 3780, 'topsoil_l': 2268, 'compost_l': 1134, 'sand_l': 378, 'topsoil_bags': 4, 'compost_bags': 1, 'sand_bags': 24, 'deliveries': 2, 'cost': 415.8, 'without_delivery': 345.8}
+25 cm without the long bed: {'area_m2': 8.64, 'litres': 2160, 'topsoil_l': 1296, 'compost_l': 648, 'sand_l': 216, 'topsoil_bags': 2, 'compost_bags': 1, 'sand_bags': 14, 'deliveries': 1, 'cost': 244.8, 'without_delivery': 209.8}
+25 cm, 5-3-1: {'area_m2': 10.8, 'litres': 2700, 'topsoil_l': 1500, 'compost_l': 900, 'sand_l': 300, 'topsoil_bags': 3, 'compost_bags': 1, 'sand_bags': 19, 'deliveries': 1, 'cost': 312.8, 'without_delivery': 277.8}
+25 cm, 5-4-1: {'area_m2': 10.8, 'litres': 2700, 'topsoil_l': 1350, 'compost_l': 1080, 'sand_l': 270, 'topsoil_bags': 2, 'compost_bags': 1, 'sand_bags': 17, 'deliveries': 1, 'cost': 254.4, 'without_delivery': 219.4}
+Own compost 6 x 85 = 510 litres. A bag of topsoil weighs 900 kg, over the trailer's 500. 9 January 2027 is a Saturday. Volumes are the finished mix with no settling. Function: beds(depth=, beds=BEDS[:3], parts=(6,3,1), barrows=, extra=0.1, ...).

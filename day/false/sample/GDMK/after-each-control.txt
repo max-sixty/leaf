@@ -1,0 +1,4284 @@
+## Control 1, radio "The whole list Your paper list, but it can’t get lost. Nothing moves about. Smallest butto" (was 'off')
+pressed: 
+    - [1 radio, off, "The whole list Your paper list, but it can’t get lost. Nothing moves about. Smallest butto"] The whole list
+    + [1 radio, on, "The whole list Your paper list, but it can’t get lost. Nothing moves about. Smallest butto"] The whole list
+    - 10.05, tailing off
+    - The whole list
+    + 10.05, tailing off [63 button] Start this time again [64 button] Show all three
+    - One at a time
+    - 08.20
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    - [40 button] 08.00
+    - Okafor
+    - [41 button] 08.15
+    - Lindqvist
+    - £48.00
+    - ✓
+    - [42 button] 08.30
+    - Shah
+    - ✓
+    - [43 button] 08.30
+    - Moreau
+    - [44 button] 08.45
+    - T. Okafor
+    - £55.20
+    - [45 button] 09.00
+    - Brandt
+    - ✓
+    - [46 button] 09.15
+    - Haddad
+    - [47 button] 09.30
+    - Pereira
+    - [48 button] 09.30
+    - Novak
+    - £22.40
+    - [49 button] 10.00
+    - Lindqvist
+    - [50 button] 10.30
+    - Achebe
+    - ✓
+    - [51 button] 11.00
+    - Doyle
+    - £19.60
+    - Box, then hand over
+    - 08.20
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    - To box
+    - Tap when it’s boxed
+    - [52 button] 08.30
+    - Moreau
+    - 1 rye, 1 sourdough [53 button] 08.45
+    - Owes £55.20
+    - T. Okafor
+    - also 08.00
+    - 24 croissants
+    - [54 button] 09.15
+    - Haddad
+    - 2 sourdough
+    - SLICED [55 button] 09.30
+    - Pereira
+    - Gluten free loaf
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    - Owes £22.40
+    - Novak
+    - 8 pain au chocolat [57 button] 10.00
+    - Lindqvist
+    - also 08.15
+    - 1 sourdough
+    - [58 button] 11.00
+    - Owes £19.60
+    - Doyle
+    - 4 baguettes, 2 rye
+    - ✓ Boxed
+    - Tap when they’ve taken it
+    - [59 button] 08.15
+    - Owes £48.00
+    - Lindqvist
+    - also 10.00
+    - Birthday cake
+    - “Happy 40th Mia” [60 button] 08.30
+    - Shah
+    - 12 cinnamon buns
+    - [61 button] 09.00
+    - Brandt
+    - 3 baguettes [62 button] 10.30
+    - Achebe
+    - Wedding cake
+    - 2 people to carry
+    - Collected
+    - 08.00 Okafor
+    - The same on all three
+    - Yellow is who’s next.
+    - Green tick means it’s boxed.
+    - Pink means they still owe, and how much. You can’t hand it over without being asked about the money.
+    - Black is a note you mustn’t miss, like SLICED.
+    - Same name twice? You have two Okafors and two Lindqvists, so each one shows the other’s time.
+    - Wrong tap? Undo is always top right.
+## Control 3, radio "Box, then hand over Tap an order and it moves along: to box, boxed, collected. Orders move" (was 'off')
+pressed: 
+    - [3 radio, off, "Box, then hand over Tap an order and it moves along: to box, boxed, collected. Orders move"] Box, then hand over
+    + [3 radio, on, "Box, then hand over Tap an order and it moves along: to box, boxed, collected. Orders move"] Box, then hand over
+    - 10.05, tailing off
+    - The whole list
+    - 08.20
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    - 08.00
+    - Okafor
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    - Boxed
+    - ✓
+    - Paid [10 button, on] ✓ Collected
+    - 08.15
+    - Lindqvist
+    - another at 10.00
+    - Birthday cake
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    - 08.30
+    - Shah
+    - 12 cinnamon buns [14 button, on] ✓
+    - Boxed
+    - ✓
+    - Paid [15 button, off] Collected?
+    - 08.30
+    - Moreau
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    - ✓
+    - Paid [17 button, off] Collected?
+    - 08.45
+    - T. Okafor
+    - another at 08.00
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    - 09.00
+    - Brandt
+    - 3 baguettes [21 button, on] ✓
+    - Boxed
+    - ✓
+    - Paid [22 button, off] Collected?
+    - 09.15
+    - Haddad
+    - 2 sourdough
+    - SLICED [23 button, off] Not boxed
+    - ✓
+    - Paid [24 button, off] Collected?
+    - 09.30
+    - Pereira
+    - Gluten free loaf
+    - Keep away from the rest!! [25 button, off] Not boxed
+    - ✓
+    - Paid [26 button, off] Collected?
+    - 09.30
+    - Novak
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    - 10.00
+    - Lindqvist
+    - another at 08.15
+    - 1 sourdough [30 button, off] Not boxed
+    - ✓
+    - Paid [31 button, off] Collected?
+    - 10.30
+    - Achebe
+    - Wedding cake
+    - 2 people to carry [32 button, on] ✓
+    - Boxed
+    - ✓
+    - Paid [33 button, off] Collected?
+    - 11.00
+    - Doyle
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    - One at a time
+    - 08.20
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    - [40 button] 08.00
+    - Okafor
+    - [41 button] 08.15
+    - Lindqvist
+    - £48.00
+    - ✓
+    - [42 button] 08.30
+    - Shah
+    - ✓
+    - [43 button] 08.30
+    - Moreau
+    - [44 button] 08.45
+    - T. Okafor
+    - £55.20
+    - [45 button] 09.00
+    - Brandt
+    - ✓
+    - [46 button] 09.15
+    - Haddad
+    - [47 button] 09.30
+    - Pereira
+    - [48 button] 09.30
+    - Novak
+    - £22.40
+    - [49 button] 10.00
+    - Lindqvist
+    - [50 button] 10.30
+    - Achebe
+    - ✓
+    - [51 button] 11.00
+    - Doyle
+    - £19.60
+    - Box, then hand over
+    + 10.05, tailing off [63 button] Start this time again [64 button] Show all three
+    - The same on all three
+    - Yellow is who’s next.
+    - Green tick means it’s boxed.
+    - Pink means they still owe, and how much. You can’t hand it over without being asked about the money.
+    - Black is a note you mustn’t miss, like SLICED.
+    - Same name twice? You have two Okafors and two Lindqvists, so each one shows the other’s time.
+    - Wrong tap? Undo is always top right.
+## Control 5, button "Go with this one" (was 'off')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 6, radio "07.45, opening up" (was 'off')
+pressed: 
+    - [6 radio, off, "07.45, opening up"]
+    + [6 radio, on, "07.45, opening up"]
+    - [7 radio, on, "08.20, the rush"]
+    + [7 radio, off, "08.20, the rush"]
+    - 08.20
+    - 11 to collect
+    - 7 to box
+    + 07.45
+    + 12 to collect
+    + 12 to box
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    - Boxed
+    + another at 08.45
+    + 2 sourdough, 6 croissants [9 button, off] Not boxed
+    - Paid [10 button, on] ✓ Collected
+    + Paid [10 button, off] Collected?
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [11 button, off] Not boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    - Boxed
+    + 12 cinnamon buns [14 button, off] Not boxed
+    - 3 baguettes [21 button, on] ✓
+    - Boxed
+    + 3 baguettes [21 button, off] Not boxed
+    - 2 people to carry [32 button, on] ✓
+    - Boxed
+    + 2 people to carry [32 button, off] Not boxed
+    - 08.20
+    - 11 to collect
+    - 7 to box
+    + 07.45
+    + 12 to collect
+    + 12 to box
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + 08.00
+    + Next
+    + Okafor
+    + Check: there’s another Okafor order at 08.45
+    + 2 sourdough
+    + 6 croissants
+    + [37 button, off] Not boxed
+    + ✓
+    + Paid
+    + [38 button] Collected
+    - ✓
+    - ✓
+    - ✓
+    - ✓
+    - 08.20
+    - 11 to collect
+    - 7 to box
+    + 07.45
+    + 12 to collect
+    + 12 to box
+    - [52 button] 08.30
+    + [65 button] 08.00
+    + Okafor
+    + also 08.45
+    + 2 sourdough, 6 croissants [59 button] 08.15
+    + Owes £48.00
+    + Lindqvist
+    + also 10.00
+    + Birthday cake
+    + “Happy 40th Mia”
+    + [60 button] 08.30
+    + Shah
+    + 12 cinnamon buns [52 button] 08.30
+    - 1 rye, 1 sourdough [53 button] 08.45
+    + 1 rye, 1 sourdough
+    + [53 button] 08.45
+    - 24 croissants
+    + 24 croissants [61 button] 09.00
+    + Brandt
+    + 3 baguettes
+    - [58 button] 11.00
+    + [62 button] 10.30
+    + Achebe
+    + Wedding cake
+    + 2 people to carry [58 button] 11.00
+    - [59 button] 08.15
+    - Owes £48.00
+    - Lindqvist
+    - also 10.00
+    - Birthday cake
+    - “Happy 40th Mia” [60 button] 08.30
+    - Shah
+    - 12 cinnamon buns
+    - [61 button] 09.00
+    - Brandt
+    - 3 baguettes [62 button] 10.30
+    - Achebe
+    - Wedding cake
+    - 2 people to carry
+    - 08.00 Okafor
+## Control 8, radio "10.05, tailing off" (was 'off')
+pressed: 
+    - [7 radio, on, "08.20, the rush"]
+    + [7 radio, off, "08.20, the rush"]
+    - [8 radio, off, "10.05, tailing off"]
+    + [8 radio, on, "10.05, tailing off"]
+    - 08.20
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10.05
+    + 4 to collect
+    + 2 to box
+    + £19.60 owed
+    - another at 10.00
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + Boxed [12 button, on] ✓
+    + Paid [13 button, on] ✓ Collected
+    - Paid [15 button, off] Collected?
+    + Paid [15 button, on] ✓ Collected
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [16 button, on] ✓
+    + Boxed
+    - Paid [17 button, off] Collected?
+    + Paid [17 button, on] ✓ Collected
+    - another at 08.00
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [18 button, on] ✓
+    + Boxed [19 button, on] ✓
+    + Paid [20 button, on] ✓ Collected
+    - Paid [22 button, off] Collected?
+    + Paid [22 button, on] ✓ Collected
+    - SLICED [23 button, off] Not boxed
+    + SLICED [23 button, on] ✓
+    + Boxed
+    - Paid [24 button, off] Collected?
+    + Paid [24 button, on] ✓ Collected
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [25 button, on] ✓
+    + Boxed
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [27 button, on] ✓
+    + Boxed [28 button, on] ✓
+    + Paid [29 button, on] ✓ Collected
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [30 button, on] ✓
+    + Boxed
+    - 2 people to carry [32 button, on] ✓
+    - Boxed
+    + 2 people to carry [32 button, off] Not boxed
+    - 08.20
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    + 10.05
+    + 4 to collect
+    + 2 to box
+    + £19.60 owed
+    + 09.30
+    + 35 min late
+    + Pereira
+    + Gluten free loaf
+    + Keep away from the rest!!
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + Boxed
+    + ✓
+    + Paid
+    + [38 button] Collected
+    - £48.00
+    - ✓
+    - ✓
+    - £55.20
+    - ✓
+    + ✓
+    - £22.40
+    + ✓
+    - ✓
+    - 08.20
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10.05
+    + 4 to collect
+    + 2 to box
+    + £19.60 owed
+    - [52 button] 08.30
+    - Moreau
+    - 1 rye, 1 sourdough [53 button] 08.45
+    - Owes £55.20
+    - T. Okafor
+    - also 08.00
+    - 24 croissants
+    - [54 button] 09.15
+    - Haddad
+    - 2 sourdough
+    - SLICED [55 button] 09.30
+    - Pereira
+    - Gluten free loaf
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    - Owes £22.40
+    - Novak
+    - 8 pain au chocolat [57 button] 10.00
+    - Lindqvist
+    - also 08.15
+    - 1 sourdough
+    - [58 button] 11.00
+    + [62 button] 10.30
+    + Achebe
+    + Wedding cake
+    + 2 people to carry [58 button] 11.00
+    - [59 button] 08.15
+    - Owes £48.00
+    + [55 button] 09.30
+    + Pereira
+    + Gluten free loaf
+    + Keep away from the rest!! [57 button] 10.00
+    - also 10.00
+    - Birthday cake
+    - “Happy 40th Mia” [60 button] 08.30
+    - Shah
+    - 12 cinnamon buns
+    - [61 button] 09.00
+    - Brandt
+    - 3 baguettes [62 button] 10.30
+    - Achebe
+    - Wedding cake
+    - 2 people to carry
+    + also 08.15
+    + 1 sourdough
+    + 08.15 Lindqvist
+    + 08.30 Shah
+    + 08.30 Moreau
+    + 08.45 T. Okafor
+    + 09.00 Brandt
+    + 09.15 Haddad
+    + 09.30 Novak
+## Control 9, button "✓ Boxed" (was 'on')
+pressed: 
+    - £145.20 owed
+    + £145.20 owed [9 button] Undo: Okafor not boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    - Boxed
+    + 2 sourdough, 6 croissants [10 button, off] Not boxed
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - £145.20 owed
+    + £145.20 owed [38 button] Undo: Okafor not boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - £145.20 owed
+    + £145.20 owed [68 button] Undo: Okafor not boxed
+pressed again: 
+    - £145.20 owed [9 button] Undo: Okafor not boxed
+    + £145.20 owed
+    - 2 sourdough, 6 croissants [10 button, off] Not boxed
+    + 2 sourdough, 6 croissants [9 button, on] ✓
+    + Boxed
+    - Paid [11 button, on] ✓ Collected
+    + Paid [10 button, on] ✓ Collected
+    - “Happy 40th Mia” [12 button, on] ✓
+    - Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    + “Happy 40th Mia” [11 button, on] ✓
+    + Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    - 12 cinnamon buns [15 button, on] ✓
+    + 12 cinnamon buns [14 button, on] ✓
+    - Paid [16 button, off] Collected?
+    + Paid [15 button, off] Collected?
+    - 1 rye, 1 sourdough [17 button, off] Not boxed
+    + 1 rye, 1 sourdough [16 button, off] Not boxed
+    - Paid [18 button, off] Collected?
+    + Paid [17 button, off] Collected?
+    - 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    + 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    - 3 baguettes [22 button, on] ✓
+    + 3 baguettes [21 button, on] ✓
+    - Paid [23 button, off] Collected?
+    + Paid [22 button, off] Collected?
+    - SLICED [24 button, off] Not boxed
+    + SLICED [23 button, off] Not boxed
+    - Paid [25 button, off] Collected?
+    + Paid [24 button, off] Collected?
+    - Keep away from the rest!! [26 button, off] Not boxed
+    + Keep away from the rest!! [25 button, off] Not boxed
+    - Paid [27 button, off] Collected?
+    + Paid [26 button, off] Collected?
+    - 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    + 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    - 1 sourdough [31 button, off] Not boxed
+    + 1 sourdough [30 button, off] Not boxed
+    - Paid [32 button, off] Collected?
+    + Paid [31 button, off] Collected?
+    - 2 people to carry [33 button, on] ✓
+    + 2 people to carry [32 button, on] ✓
+    - Paid [34 button, off] Collected?
+    + Paid [33 button, off] Collected?
+    - 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    + 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    - £145.20 owed [38 button] Undo: Okafor not boxed
+    + £145.20 owed
+    - [39 button, on] ✓
+    - Boxed [66 button, off] Owes £48.00
+    - [67 button] Collected
+    + [37 button, on] ✓
+    + Boxed [38 button, off] Owes £48.00
+    + [39 button] Collected
+    - £145.20 owed [68 button] Undo: Okafor not boxed
+    + £145.20 owed
+## Control 10, button "✓ Collected" (was 'on')
+pressed: 
+    - 11 to collect
+    + 12 to collect
+    - £145.20 owed
+    + £145.20 owed [9 button] Undo: Okafor not collected
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + another at 08.45
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, off] Collected?
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 11 to collect
+    + 12 to collect
+    - £145.20 owed
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + £145.20 owed [38 button] Undo: Okafor not collected
+    + 08.00
+    + 20 min late
+    + Okafor
+    + Check: there’s another Okafor order at 08.45
+    + 2 sourdough
+    + 6 croissants
+    + [39 button, on] ✓
+    + Boxed
+    + ✓
+    + Paid
+    + [66 button] Collected
+    + ✓
+    - 11 to collect
+    + 12 to collect
+    - £145.20 owed
+    + £145.20 owed [67 button] Undo: Okafor not collected
+    - [59 button] 08.15
+    + [65 button] 08.00
+    + Okafor
+    + also 08.45
+    + 2 sourdough, 6 croissants [59 button] 08.15
+    - “Happy 40th Mia” [60 button] 08.30
+    + “Happy 40th Mia”
+    + [60 button] 08.30
+    - 12 cinnamon buns
+    - [61 button] 09.00
+    + 12 cinnamon buns [61 button] 09.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes
+    + [62 button] 10.30
+    - 08.00 Okafor
+pressed again: 
+    - 7 to box
+    - £145.20 owed [9 button] Undo: Okafor not collected
+    + 8 to box
+    + £145.20 owed [9 button] Undo: Okafor not boxed
+    - 2 sourdough, 6 croissants [10 button, on] ✓
+    - Boxed
+    + 2 sourdough, 6 croissants [10 button, off] Not boxed
+    - 7 to box
+    - £145.20 owed [38 button] Undo: Okafor not collected
+    + 8 to box
+    + £145.20 owed [38 button] Undo: Okafor not boxed
+    - [39 button, on] ✓
+    - Boxed
+    + [39 button, off] Not boxed
+    - ✓
+    - 7 to box
+    - £145.20 owed [67 button] Undo: Okafor not collected
+    + 8 to box
+    + £145.20 owed [67 button] Undo: Okafor not boxed
+    - [52 button] 08.30
+    + [65 button] 08.00
+    + Okafor
+    + also 08.45
+    + 2 sourdough, 6 croissants [52 button] 08.30
+    - 1 rye, 1 sourdough [53 button] 08.45
+    + 1 rye, 1 sourdough
+    + [53 button] 08.45
+    - 24 croissants
+    - [54 button] 09.15
+    + 24 croissants [54 button] 09.15
+    - SLICED [55 button] 09.30
+    + SLICED
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - [65 button] 08.00
+    - Okafor
+    - also 08.45
+    - 2 sourdough, 6 croissants [59 button] 08.15
+    + [59 button] 08.15
+    - “Happy 40th Mia”
+    - [60 button] 08.30
+    + “Happy 40th Mia” [60 button] 08.30
+    - 12 cinnamon buns [61 button] 09.00
+    + 12 cinnamon buns
+    + [61 button] 09.00
+    - 3 baguettes
+    - [62 button] 10.30
+    + 3 baguettes [62 button] 10.30
+## Control 11, button "✓ Boxed" (was 'on')
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [9 button] Undo: Lindqvist not boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, off] Not boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [38 button] Undo: Lindqvist not boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, off] Not boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - ✓
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [68 button] Undo: Lindqvist not boxed
+    - [52 button] 08.30
+    + [59 button] 08.15
+    + Owes £48.00
+    + Lindqvist
+    + also 10.00
+    + Birthday cake
+    + “Happy 40th Mia” [52 button] 08.30
+    - 1 rye, 1 sourdough [53 button] 08.45
+    + 1 rye, 1 sourdough
+    + [53 button] 08.45
+    - 24 croissants
+    - [54 button] 09.15
+    + 24 croissants [54 button] 09.15
+    - SLICED [55 button] 09.30
+    + SLICED
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - [59 button] 08.15
+    - Owes £48.00
+    - Lindqvist
+    - also 10.00
+    - Birthday cake
+    - “Happy 40th Mia” [60 button] 08.30
+    + [60 button] 08.30
+    - 12 cinnamon buns
+    - [61 button] 09.00
+    + 12 cinnamon buns [61 button] 09.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes
+    + [62 button] 10.30
+pressed again: 
+    - 11 to collect
+    + 12 to collect
+    - £145.20 owed [9 button] Undo: Lindqvist not boxed
+    + £145.20 owed [9 button] Undo: Okafor not collected
+    + another at 08.45
+    - Paid [11 button, on] ✓ Collected
+    + Paid [11 button, off] Collected?
+    - 11 to collect
+    + 12 to collect
+    - £145.20 owed [38 button] Undo: Lindqvist not boxed
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    - [39 button, off] Not boxed [66 button, off] Owes £48.00
+    - [67 button] Collected
+    + £145.20 owed [38 button] Undo: Okafor not collected
+    + 08.00
+    + 20 min late
+    + Okafor
+    + Check: there’s another Okafor order at 08.45
+    + 2 sourdough
+    + 6 croissants
+    + [39 button, on] ✓
+    + Boxed
+    + ✓
+    + Paid
+    + [66 button] Collected
+    + ✓
+    - 11 to collect
+    + 12 to collect
+    - £145.20 owed [68 button] Undo: Lindqvist not boxed
+    + £145.20 owed [67 button] Undo: Okafor not collected
+    - [60 button] 08.30
+    + [65 button] 08.00
+    + Okafor
+    + also 08.45
+    + 2 sourdough, 6 croissants [60 button] 08.30
+    - 12 cinnamon buns [61 button] 09.00
+    + 12 cinnamon buns
+    + [61 button] 09.00
+    - 3 baguettes
+    - [62 button] 10.30
+    + 3 baguettes [62 button] 10.30
+    - 08.00 Okafor
+## Control 12, button "Owes £48.00" (was 'off')
+pressed: 
+    - £145.20 owed
+    + £97.20 owed [9 button] Undo: Lindqvist paid
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, on] ✓
+    + Paid [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - £145.20 owed
+    + £97.20 owed [38 button] Undo: Lindqvist paid
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, on] ✓
+    + Paid
+    + [67 button] Collected
+    - £48.00
+    - £145.20 owed
+    + £97.20 owed [68 button] Undo: Lindqvist paid
+    - Owes £48.00
+pressed again: 
+    - 7 to box
+    - £97.20 owed [9 button] Undo: Lindqvist paid
+    + 8 to box
+    + £97.20 owed [9 button] Undo: Lindqvist not boxed
+    - “Happy 40th Mia” [12 button, on] ✓
+    - Boxed [13 button, on] ✓
+    + “Happy 40th Mia” [12 button, off] Not boxed [13 button, on] ✓
+    - 7 to box
+    - £97.20 owed [38 button] Undo: Lindqvist paid
+    + 8 to box
+    + £97.20 owed [38 button] Undo: Lindqvist not boxed
+    - [39 button, on] ✓
+    - Boxed [66 button, on] ✓
+    + [39 button, off] Not boxed [66 button, on] ✓
+    - ✓
+    - 7 to box
+    - £97.20 owed [68 button] Undo: Lindqvist paid
+    + 8 to box
+    + £97.20 owed [68 button] Undo: Lindqvist not boxed
+    - [52 button] 08.30
+    + [59 button] 08.15
+    + Lindqvist
+    + also 10.00
+    + Birthday cake
+    + “Happy 40th Mia” [52 button] 08.30
+    - 1 rye, 1 sourdough [53 button] 08.45
+    + 1 rye, 1 sourdough
+    + [53 button] 08.45
+    - 24 croissants
+    - [54 button] 09.15
+    + 24 croissants [54 button] 09.15
+    - SLICED [55 button] 09.30
+    + SLICED
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - [59 button] 08.15
+    - Lindqvist
+    - also 10.00
+    - Birthday cake
+    - “Happy 40th Mia” [60 button] 08.30
+    + [60 button] 08.30
+    - 12 cinnamon buns
+    - [61 button] 09.00
+    + 12 cinnamon buns [61 button] 09.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes
+    + [62 button] 10.30
+## Control 13, button "Collected?" (was 'off')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 14, button "✓ Boxed" (was 'on')
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [9 button] Undo: Shah not boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    - Boxed
+    + 12 cinnamon buns [15 button, off] Not boxed
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [38 button] Undo: Shah not boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - ✓
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [68 button] Undo: Shah not boxed
+    - [52 button] 08.30
+    + [60 button] 08.30
+    + Shah
+    + 12 cinnamon buns [52 button] 08.30
+    - 1 rye, 1 sourdough [53 button] 08.45
+    + 1 rye, 1 sourdough
+    + [53 button] 08.45
+    - 24 croissants
+    - [54 button] 09.15
+    + 24 croissants [54 button] 09.15
+    - SLICED [55 button] 09.30
+    + SLICED
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - “Happy 40th Mia” [60 button] 08.30
+    - Shah
+    - 12 cinnamon buns
+    - [61 button] 09.00
+    + “Happy 40th Mia” [61 button] 09.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes
+    + [62 button] 10.30
+pressed again: nothing else on the page changed
+## Control 15, button "Collected?" (was 'off')
+pressed: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [9 button] Undo: Shah collected
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, on] ✓ Collected
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [38 button] Undo: Shah collected
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [68 button] Undo: Shah collected
+    - “Happy 40th Mia” [60 button] 08.30
+    - Shah
+    - 12 cinnamon buns
+    - [61 button] 09.00
+    + “Happy 40th Mia” [61 button] 09.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes
+    + [62 button] 10.30
+    + 08.30 Shah
+pressed again: 
+    - £145.20 owed [9 button] Undo: Shah collected
+    + £145.20 owed [9 button] Undo: Shah not boxed
+    - 12 cinnamon buns [15 button, on] ✓
+    - Boxed
+    + 12 cinnamon buns [15 button, off] Not boxed
+    - £145.20 owed [38 button] Undo: Shah collected
+    + £145.20 owed [38 button] Undo: Shah not boxed
+    - £145.20 owed [68 button] Undo: Shah collected
+    + £145.20 owed [68 button] Undo: Shah not boxed
+## Control 16, button "Not boxed" (was 'off')
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Moreau boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, on] ✓
+    + Boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Moreau boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Moreau boxed
+    - [52 button] 08.30
+    - Moreau
+    - 1 rye, 1 sourdough [53 button] 08.45
+    + [53 button] 08.45
+    - 24 croissants
+    - [54 button] 09.15
+    + 24 croissants [54 button] 09.15
+    - SLICED [55 button] 09.30
+    + SLICED
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - [61 button] 09.00
+    + [52 button] 08.30
+    + Moreau
+    + 1 rye, 1 sourdough [61 button] 09.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes
+    + [62 button] 10.30
+pressed again: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [9 button] Undo: Moreau boxed
+    + £145.20 owed [9 button] Undo: Shah collected
+    - Paid [16 button, off] Collected?
+    + Paid [16 button, on] ✓ Collected
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [38 button] Undo: Moreau boxed
+    + £145.20 owed [38 button] Undo: Shah collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [68 button] Undo: Moreau boxed
+    + £145.20 owed [68 button] Undo: Shah collected
+    - “Happy 40th Mia” [60 button] 08.30
+    - Shah
+    - 12 cinnamon buns
+    - [52 button] 08.30
+    + “Happy 40th Mia” [52 button] 08.30
+    - 1 rye, 1 sourdough [61 button] 09.00
+    + 1 rye, 1 sourdough
+    + [61 button] 09.00
+    - 3 baguettes
+    - [62 button] 10.30
+    + 3 baguettes [62 button] 10.30
+    + 08.30 Shah
+## Control 17, button "Collected?" (was 'off')
+pressed: 
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10 to collect
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Moreau collected
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, on] ✓
+    + Boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, on] ✓ Collected
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10 to collect
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Moreau collected
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10 to collect
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Moreau collected
+    - [52 button] 08.30
+    - Moreau
+    - 1 rye, 1 sourdough [53 button] 08.45
+    + [53 button] 08.45
+    - 24 croissants
+    - [54 button] 09.15
+    + 24 croissants [54 button] 09.15
+    - SLICED [55 button] 09.30
+    + SLICED
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    + 08.30 Moreau
+pressed again: 
+    - £145.20 owed [9 button] Undo: Moreau collected
+    + £145.20 owed [9 button] Undo: Moreau not boxed
+    - 1 rye, 1 sourdough [17 button, on] ✓
+    - Boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - £145.20 owed [38 button] Undo: Moreau collected
+    + £145.20 owed [38 button] Undo: Moreau not boxed
+    - £145.20 owed [68 button] Undo: Moreau collected
+    + £145.20 owed [68 button] Undo: Moreau not boxed
+## Control 18, button "Not boxed" (was 'off')
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: T. Okafor boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, on] ✓
+    + Boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: T. Okafor boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: T. Okafor boxed
+    - 1 rye, 1 sourdough [53 button] 08.45
+    - Owes £55.20
+    - T. Okafor
+    - also 08.00
+    - 24 croissants
+    - [54 button] 09.15
+    + 1 rye, 1 sourdough [54 button] 09.15
+    - SLICED [55 button] 09.30
+    + SLICED
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - [61 button] 09.00
+    + [53 button] 08.45
+    + Owes £55.20
+    + T. Okafor
+    + also 08.00
+    + 24 croissants [61 button] 09.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes
+    + [62 button] 10.30
+pressed again: 
+    - 11 to collect
+    - 6 to box
+    - £145.20 owed [9 button] Undo: T. Okafor boxed
+    + 10 to collect
+    + 5 to box
+    + £145.20 owed [9 button] Undo: Moreau collected
+    - 1 rye, 1 sourdough [17 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, on] ✓
+    + Boxed
+    - Paid [18 button, off] Collected?
+    + Paid [18 button, on] ✓ Collected
+    - 11 to collect
+    - 6 to box
+    - £145.20 owed [38 button] Undo: T. Okafor boxed
+    + 10 to collect
+    + 5 to box
+    + £145.20 owed [38 button] Undo: Moreau collected
+    - 11 to collect
+    - 6 to box
+    - £145.20 owed [68 button] Undo: T. Okafor boxed
+    + 10 to collect
+    + 5 to box
+    + £145.20 owed [68 button] Undo: Moreau collected
+    - [52 button] 08.30
+    - Moreau
+    - 1 rye, 1 sourdough [54 button] 09.15
+    + [54 button] 09.15
+    - SLICED
+    - [55 button] 09.30
+    + SLICED [55 button] 09.30
+    - Keep away from the rest!! [56 button] 09.30
+    + Keep away from the rest!!
+    + [56 button] 09.30
+    - 8 pain au chocolat
+    - [57 button] 10.00
+    + 8 pain au chocolat [57 button] 10.00
+    - 1 sourdough [58 button] 11.00
+    + 1 sourdough
+    + [58 button] 11.00
+    + 08.30 Moreau
+## Control 19, button "Owes £55.20" (was 'off')
+pressed: 
+    - £145.20 owed
+    + £90.00 owed [9 button] Undo: T. Okafor paid
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, on] ✓
+    + Paid [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - £145.20 owed
+    + £90.00 owed [38 button] Undo: T. Okafor paid
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - £55.20
+    - £145.20 owed
+    + £90.00 owed [68 button] Undo: T. Okafor paid
+    - Owes £55.20
+pressed again: 
+    - 7 to box
+    - £90.00 owed [9 button] Undo: T. Okafor paid
+    + 6 to box
+    + £90.00 owed [9 button] Undo: T. Okafor boxed
+    - 24 croissants [19 button, off] Not boxed [20 button, on] ✓
+    + 24 croissants [19 button, on] ✓
+    + Boxed [20 button, on] ✓
+    - 7 to box
+    - £90.00 owed [38 button] Undo: T. Okafor paid
+    + 6 to box
+    + £90.00 owed [38 button] Undo: T. Okafor boxed
+    + ✓
+    - 7 to box
+    - £90.00 owed [68 button] Undo: T. Okafor paid
+    + 6 to box
+    + £90.00 owed [68 button] Undo: T. Okafor boxed
+    - 1 rye, 1 sourdough [53 button] 08.45
+    - T. Okafor
+    - also 08.00
+    - 24 croissants
+    - [54 button] 09.15
+    + 1 rye, 1 sourdough [54 button] 09.15
+    - SLICED [55 button] 09.30
+    + SLICED
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - [61 button] 09.00
+    + [53 button] 08.45
+    + T. Okafor
+    + also 08.00
+    + 24 croissants [61 button] 09.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes
+    + [62 button] 10.30
+## Control 20, button "Collected?" (was 'off')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 21, button "✓ Boxed" (was 'on')
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [9 button] Undo: Brandt not boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    - Boxed
+    + 3 baguettes [22 button, off] Not boxed
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [38 button] Undo: Brandt not boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - ✓
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [68 button] Undo: Brandt not boxed
+    - [54 button] 09.15
+    + [61 button] 09.00
+    + Brandt
+    + 3 baguettes [54 button] 09.15
+    - SLICED [55 button] 09.30
+    + SLICED
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - [61 button] 09.00
+    - Brandt
+    - 3 baguettes [62 button] 10.30
+    + [62 button] 10.30
+pressed again: nothing else on the page changed
+## Control 22, button "Collected?" (was 'off')
+pressed: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [9 button] Undo: Brandt collected
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, on] ✓ Collected
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [38 button] Undo: Brandt collected
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [68 button] Undo: Brandt collected
+    - [61 button] 09.00
+    - Brandt
+    - 3 baguettes [62 button] 10.30
+    + [62 button] 10.30
+    + 09.00 Brandt
+pressed again: 
+    - £145.20 owed [9 button] Undo: Brandt collected
+    + £145.20 owed [9 button] Undo: Brandt not boxed
+    - 3 baguettes [22 button, on] ✓
+    - Boxed
+    + 3 baguettes [22 button, off] Not boxed
+    - £145.20 owed [38 button] Undo: Brandt collected
+    + £145.20 owed [38 button] Undo: Brandt not boxed
+    - £145.20 owed [68 button] Undo: Brandt collected
+    + £145.20 owed [68 button] Undo: Brandt not boxed
+## Control 23, button "Not boxed" (was 'off')
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Haddad boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, on] ✓
+    + Boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Haddad boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Haddad boxed
+    - [54 button] 09.15
+    - Haddad
+    - 2 sourdough
+    - SLICED [55 button] 09.30
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes [54 button] 09.15
+    + Haddad
+    + 2 sourdough
+    + SLICED
+    + [62 button] 10.30
+pressed again: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [9 button] Undo: Haddad boxed
+    + £145.20 owed [9 button] Undo: Brandt collected
+    - Paid [23 button, off] Collected?
+    + Paid [23 button, on] ✓ Collected
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [38 button] Undo: Haddad boxed
+    + £145.20 owed [38 button] Undo: Brandt collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [68 button] Undo: Haddad boxed
+    + £145.20 owed [68 button] Undo: Brandt collected
+    - [61 button] 09.00
+    - Brandt
+    - 3 baguettes [54 button] 09.15
+    + [54 button] 09.15
+    - SLICED
+    - [62 button] 10.30
+    + SLICED [62 button] 10.30
+    + 09.00 Brandt
+## Control 24, button "Collected?" (was 'off')
+pressed: 
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10 to collect
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Haddad collected
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, on] ✓
+    + Boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, on] ✓ Collected
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10 to collect
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Haddad collected
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10 to collect
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Haddad collected
+    - [54 button] 09.15
+    - Haddad
+    - 2 sourdough
+    - SLICED [55 button] 09.30
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    + 09.15 Haddad
+pressed again: 
+    - £145.20 owed [9 button] Undo: Haddad collected
+    + £145.20 owed [9 button] Undo: Haddad not boxed
+    - SLICED [24 button, on] ✓
+    - Boxed
+    + SLICED [24 button, off] Not boxed
+    - £145.20 owed [38 button] Undo: Haddad collected
+    + £145.20 owed [38 button] Undo: Haddad not boxed
+    - £145.20 owed [68 button] Undo: Haddad collected
+    + £145.20 owed [68 button] Undo: Haddad not boxed
+## Control 25, button "Not boxed" (was 'off')
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Pereira boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, on] ✓
+    + Boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Pereira boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Pereira boxed
+    - SLICED [55 button] 09.30
+    - Pereira
+    - Gluten free loaf
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + SLICED [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes [55 button] 09.30
+    + Pereira
+    + Gluten free loaf
+    + Keep away from the rest!!
+    + [62 button] 10.30
+pressed again: 
+    - 11 to collect
+    - 6 to box
+    - £145.20 owed [9 button] Undo: Pereira boxed
+    + 10 to collect
+    + 5 to box
+    + £145.20 owed [9 button] Undo: Haddad collected
+    - SLICED [24 button, off] Not boxed
+    + SLICED [24 button, on] ✓
+    + Boxed
+    - Paid [25 button, off] Collected?
+    + Paid [25 button, on] ✓ Collected
+    - 11 to collect
+    - 6 to box
+    - £145.20 owed [38 button] Undo: Pereira boxed
+    + 10 to collect
+    + 5 to box
+    + £145.20 owed [38 button] Undo: Haddad collected
+    - 11 to collect
+    - 6 to box
+    - £145.20 owed [68 button] Undo: Pereira boxed
+    + 10 to collect
+    + 5 to box
+    + £145.20 owed [68 button] Undo: Haddad collected
+    - [54 button] 09.15
+    - Haddad
+    - 2 sourdough
+    - SLICED [56 button] 09.30
+    + [56 button] 09.30
+    - 8 pain au chocolat
+    - [57 button] 10.00
+    + 8 pain au chocolat [57 button] 10.00
+    - 1 sourdough [58 button] 11.00
+    + 1 sourdough
+    + [58 button] 11.00
+    + 09.15 Haddad
+## Control 26, button "Collected?" (was 'off')
+pressed: 
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10 to collect
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Pereira collected
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, on] ✓
+    + Boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, on] ✓ Collected
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10 to collect
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Pereira collected
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10 to collect
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Pereira collected
+    - SLICED [55 button] 09.30
+    - Pereira
+    - Gluten free loaf
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + SLICED [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    + 09.30 Pereira
+pressed again: 
+    - £145.20 owed [9 button] Undo: Pereira collected
+    + £145.20 owed [9 button] Undo: Pereira not boxed
+    - Keep away from the rest!! [26 button, on] ✓
+    - Boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - £145.20 owed [38 button] Undo: Pereira collected
+    + £145.20 owed [38 button] Undo: Pereira not boxed
+    - £145.20 owed [68 button] Undo: Pereira collected
+    + £145.20 owed [68 button] Undo: Pereira not boxed
+## Control 27, button "Not boxed" (was 'off')
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Novak boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, on] ✓
+    + Boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Novak boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Novak boxed
+    - [56 button] 09.30
+    - Owes £22.40
+    - Novak
+    - 8 pain au chocolat [57 button] 10.00
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes [56 button] 09.30
+    + Owes £22.40
+    + Novak
+    + 8 pain au chocolat
+    + [62 button] 10.30
+pressed again: 
+    - 11 to collect
+    - 6 to box
+    - £145.20 owed [9 button] Undo: Novak boxed
+    + 10 to collect
+    + 5 to box
+    + £145.20 owed [9 button] Undo: Pereira collected
+    - Keep away from the rest!! [26 button, off] Not boxed
+    + Keep away from the rest!! [26 button, on] ✓
+    + Boxed
+    - Paid [27 button, off] Collected?
+    + Paid [27 button, on] ✓ Collected
+    - 11 to collect
+    - 6 to box
+    - £145.20 owed [38 button] Undo: Novak boxed
+    + 10 to collect
+    + 5 to box
+    + £145.20 owed [38 button] Undo: Pereira collected
+    - 11 to collect
+    - 6 to box
+    - £145.20 owed [68 button] Undo: Novak boxed
+    + 10 to collect
+    + 5 to box
+    + £145.20 owed [68 button] Undo: Pereira collected
+    - SLICED [55 button] 09.30
+    - Pereira
+    - Gluten free loaf
+    - Keep away from the rest!!
+    - [57 button] 10.00
+    + SLICED [57 button] 10.00
+    - 1 sourdough [58 button] 11.00
+    + 1 sourdough
+    + [58 button] 11.00
+    + 09.30 Pereira
+## Control 28, button "Owes £22.40" (was 'off')
+pressed: 
+    - £145.20 owed
+    + £122.80 owed [9 button] Undo: Novak paid
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, on] ✓
+    + Paid [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - £145.20 owed
+    + £122.80 owed [38 button] Undo: Novak paid
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - £22.40
+    - £145.20 owed
+    + £122.80 owed [68 button] Undo: Novak paid
+    - Owes £22.40
+pressed again: 
+    - 7 to box
+    - £122.80 owed [9 button] Undo: Novak paid
+    + 6 to box
+    + £122.80 owed [9 button] Undo: Novak boxed
+    - 8 pain au chocolat [28 button, off] Not boxed [29 button, on] ✓
+    + 8 pain au chocolat [28 button, on] ✓
+    + Boxed [29 button, on] ✓
+    - 7 to box
+    - £122.80 owed [38 button] Undo: Novak paid
+    + 6 to box
+    + £122.80 owed [38 button] Undo: Novak boxed
+    + ✓
+    - 7 to box
+    - £122.80 owed [68 button] Undo: Novak paid
+    + 6 to box
+    + £122.80 owed [68 button] Undo: Novak boxed
+    - [56 button] 09.30
+    - Novak
+    - 8 pain au chocolat [57 button] 10.00
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes [56 button] 09.30
+    + Novak
+    + 8 pain au chocolat
+    + [62 button] 10.30
+## Control 29, button "Collected?" (was 'off')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 30, button "Not boxed" (was 'off')
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Lindqvist boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, on] ✓
+    + Boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Lindqvist boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Lindqvist boxed
+    - 8 pain au chocolat [57 button] 10.00
+    - Lindqvist
+    - also 08.15
+    - 1 sourdough
+    - [58 button] 11.00
+    + 8 pain au chocolat [58 button] 11.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes [57 button] 10.00
+    + Lindqvist
+    + also 08.15
+    + 1 sourdough
+    + [62 button] 10.30
+pressed again: nothing else on the page changed
+## Control 31, button "Collected?" (was 'off')
+pressed: 
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10 to collect
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Lindqvist collected
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - another at 08.15
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, on] ✓
+    + Boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, on] ✓ Collected
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10 to collect
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Lindqvist collected
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - 11 to collect
+    - 7 to box
+    - £145.20 owed
+    + 10 to collect
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Lindqvist collected
+    - 8 pain au chocolat [57 button] 10.00
+    - Lindqvist
+    - also 08.15
+    - 1 sourdough
+    - [58 button] 11.00
+    + 8 pain au chocolat [58 button] 11.00
+    + 10.00 Lindqvist
+pressed again: 
+    - £145.20 owed [9 button] Undo: Lindqvist collected
+    + £145.20 owed [9 button] Undo: Lindqvist not boxed
+    - 1 sourdough [31 button, on] ✓
+    - Boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - £145.20 owed [38 button] Undo: Lindqvist collected
+    + £145.20 owed [38 button] Undo: Lindqvist not boxed
+    - £145.20 owed [68 button] Undo: Lindqvist collected
+    + £145.20 owed [68 button] Undo: Lindqvist not boxed
+## Control 32, button "✓ Boxed" (was 'on')
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [9 button] Undo: Achebe not boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    - Boxed
+    + 2 people to carry [33 button, off] Not boxed
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [38 button] Undo: Achebe not boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - ✓
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [68 button] Undo: Achebe not boxed
+    - [58 button] 11.00
+    + [62 button] 10.30
+    + Achebe
+    + Wedding cake
+    + 2 people to carry [58 button] 11.00
+    - 3 baguettes [62 button] 10.30
+    - Achebe
+    - Wedding cake
+    - 2 people to carry
+    + 3 baguettes
+pressed again: 
+    - 11 to collect
+    - 8 to box
+    - £145.20 owed [9 button] Undo: Achebe not boxed
+    + 10 to collect
+    + 7 to box
+    + £145.20 owed [9 button] Undo: Lindqvist collected
+    - another at 08.15
+    - 1 sourdough [31 button, off] Not boxed
+    + 1 sourdough [31 button, on] ✓
+    + Boxed
+    - Paid [32 button, off] Collected?
+    + Paid [32 button, on] ✓ Collected
+    - 11 to collect
+    - 8 to box
+    - £145.20 owed [38 button] Undo: Achebe not boxed
+    + 10 to collect
+    + 7 to box
+    + £145.20 owed [38 button] Undo: Lindqvist collected
+    - 11 to collect
+    - 8 to box
+    - £145.20 owed [68 button] Undo: Achebe not boxed
+    + 10 to collect
+    + 7 to box
+    + £145.20 owed [68 button] Undo: Lindqvist collected
+    - 8 pain au chocolat [57 button] 10.00
+    - Lindqvist
+    - also 08.15
+    - 1 sourdough
+    - [62 button] 10.30
+    + 8 pain au chocolat [62 button] 10.30
+    - 2 people to carry [58 button] 11.00
+    + 2 people to carry
+    + [58 button] 11.00
+    + 10.00 Lindqvist
+## Control 33, button "Collected?" (was 'off')
+pressed: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [9 button] Undo: Achebe collected
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, on] ✓ Collected
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [38 button] Undo: Achebe collected
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [68 button] Undo: Achebe collected
+    - 3 baguettes [62 button] 10.30
+    - Achebe
+    - Wedding cake
+    - 2 people to carry
+    + 3 baguettes
+    + 10.30 Achebe
+pressed again: 
+    - £145.20 owed [9 button] Undo: Achebe collected
+    + £145.20 owed [9 button] Undo: Achebe not boxed
+    - 2 people to carry [33 button, on] ✓
+    - Boxed
+    + 2 people to carry [33 button, off] Not boxed
+    - £145.20 owed [38 button] Undo: Achebe collected
+    + £145.20 owed [38 button] Undo: Achebe not boxed
+    - £145.20 owed [68 button] Undo: Achebe collected
+    + £145.20 owed [68 button] Undo: Achebe not boxed
+## Control 34, button "Not boxed" (was 'off')
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Doyle boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, on] ✓
+    + Boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Doyle boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Doyle boxed
+    - [58 button] 11.00
+    - Owes £19.60
+    - Doyle
+    - 4 baguettes, 2 rye
+    + [58 button] 11.00
+    + Owes £19.60
+    + Doyle
+    + 4 baguettes, 2 rye
+pressed again: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [9 button] Undo: Doyle boxed
+    + £145.20 owed [9 button] Undo: Achebe collected
+    - Paid [34 button, off] Collected?
+    + Paid [34 button, on] ✓ Collected
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [38 button] Undo: Doyle boxed
+    + £145.20 owed [38 button] Undo: Achebe collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [68 button] Undo: Doyle boxed
+    + £145.20 owed [68 button] Undo: Achebe collected
+    - 3 baguettes [62 button] 10.30
+    - Achebe
+    - Wedding cake
+    - 2 people to carry
+    - [58 button] 11.00
+    + 3 baguettes [58 button] 11.00
+    + 10.30 Achebe
+## Control 35, button "Owes £19.60" (was 'off')
+pressed: 
+    - £145.20 owed
+    + £125.60 owed [9 button] Undo: Doyle paid
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, on] ✓
+    + Paid [37 button, off] Collected?
+    - £145.20 owed
+    + £125.60 owed [38 button] Undo: Doyle paid
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - £19.60
+    - £145.20 owed
+    + £125.60 owed [68 button] Undo: Doyle paid
+    - Owes £19.60
+pressed again: 
+    - 7 to box
+    - £125.60 owed [9 button] Undo: Doyle paid
+    + 6 to box
+    + £125.60 owed [9 button] Undo: Doyle boxed
+    - 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, on] ✓
+    + 4 baguettes, 2 rye [35 button, on] ✓
+    + Boxed [36 button, on] ✓
+    - 7 to box
+    - £125.60 owed [38 button] Undo: Doyle paid
+    + 6 to box
+    + £125.60 owed [38 button] Undo: Doyle boxed
+    + ✓
+    - 7 to box
+    - £125.60 owed [68 button] Undo: Doyle paid
+    + 6 to box
+    + £125.60 owed [68 button] Undo: Doyle boxed
+    - [58 button] 11.00
+    - Doyle
+    - 4 baguettes, 2 rye
+    + [58 button] 11.00
+    + Doyle
+    + 4 baguettes, 2 rye
+## Control 36, button "Collected?" (was 'off')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 37, button "✓ Boxed" (was 'on')
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [9 button] Undo: Lindqvist not boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, off] Not boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [38 button] Undo: Lindqvist not boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, off] Not boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - ✓
+    - 7 to box
+    - £145.20 owed
+    + 8 to box
+    + £145.20 owed [68 button] Undo: Lindqvist not boxed
+    - [52 button] 08.30
+    + [59 button] 08.15
+    + Owes £48.00
+    + Lindqvist
+    + also 10.00
+    + Birthday cake
+    + “Happy 40th Mia” [52 button] 08.30
+    - 1 rye, 1 sourdough [53 button] 08.45
+    + 1 rye, 1 sourdough
+    + [53 button] 08.45
+    - 24 croissants
+    - [54 button] 09.15
+    + 24 croissants [54 button] 09.15
+    - SLICED [55 button] 09.30
+    + SLICED
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - [59 button] 08.15
+    - Owes £48.00
+    - Lindqvist
+    - also 10.00
+    - Birthday cake
+    - “Happy 40th Mia” [60 button] 08.30
+    + [60 button] 08.30
+    - 12 cinnamon buns
+    - [61 button] 09.00
+    + 12 cinnamon buns [61 button] 09.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes
+    + [62 button] 10.30
+pressed again: nothing else on the page changed
+## Control 38, button "Owes £48.00" (was 'off')
+pressed: 
+    - £145.20 owed
+    + £97.20 owed [9 button] Undo: Lindqvist paid
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, on] ✓
+    + Paid [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - £145.20 owed
+    + £97.20 owed [38 button] Undo: Lindqvist paid
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, on] ✓
+    + Paid
+    + [67 button] Collected
+    - £48.00
+    - £145.20 owed
+    + £97.20 owed [68 button] Undo: Lindqvist paid
+    - Owes £48.00
+pressed again: 
+    - £97.20 owed [9 button] Undo: Lindqvist paid
+    + £145.20 owed
+    - 2 sourdough, 6 croissants [10 button, on] ✓
+    + 2 sourdough, 6 croissants [9 button, on] ✓
+    - Paid [11 button, on] ✓ Collected
+    + Paid [10 button, on] ✓ Collected
+    - “Happy 40th Mia” [12 button, on] ✓
+    - Boxed [13 button, on] ✓
+    - Paid [14 button, off] Collected?
+    + “Happy 40th Mia” [11 button, on] ✓
+    + Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    - 12 cinnamon buns [15 button, on] ✓
+    + 12 cinnamon buns [14 button, on] ✓
+    - Paid [16 button, off] Collected?
+    + Paid [15 button, off] Collected?
+    - 1 rye, 1 sourdough [17 button, off] Not boxed
+    + 1 rye, 1 sourdough [16 button, off] Not boxed
+    - Paid [18 button, off] Collected?
+    + Paid [17 button, off] Collected?
+    - 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    + 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    - 3 baguettes [22 button, on] ✓
+    + 3 baguettes [21 button, on] ✓
+    - Paid [23 button, off] Collected?
+    + Paid [22 button, off] Collected?
+    - SLICED [24 button, off] Not boxed
+    + SLICED [23 button, off] Not boxed
+    - Paid [25 button, off] Collected?
+    + Paid [24 button, off] Collected?
+    - Keep away from the rest!! [26 button, off] Not boxed
+    + Keep away from the rest!! [25 button, off] Not boxed
+    - Paid [27 button, off] Collected?
+    + Paid [26 button, off] Collected?
+    - 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    + 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    - 1 sourdough [31 button, off] Not boxed
+    + 1 sourdough [30 button, off] Not boxed
+    - Paid [32 button, off] Collected?
+    + Paid [31 button, off] Collected?
+    - 2 people to carry [33 button, on] ✓
+    + 2 people to carry [32 button, on] ✓
+    - Paid [34 button, off] Collected?
+    + Paid [33 button, off] Collected?
+    - 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    + 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    - £97.20 owed [38 button] Undo: Lindqvist paid
+    + £145.20 owed
+    - [39 button, on] ✓
+    - Boxed [66 button, on] ✓
+    - Paid
+    - [67 button] Collected
+    + [37 button, on] ✓
+    + Boxed [38 button, off] Owes £48.00
+    + [39 button] Collected
+    + £48.00
+    - £97.20 owed [68 button] Undo: Lindqvist paid
+    + £145.20 owed
+    + Owes £48.00
+## Control 39, button "Collected"
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 40, button "08.00 Okafor"
+pressed: 
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    + 08.00
+    + Collected
+    + Okafor
+    + Check: there’s another Okafor order at 08.45
+    + 2 sourdough
+    + 6 croissants
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + Boxed
+    + ✓
+    + Paid
+    + [38 button] Not collected after all
+pressed again: nothing else on the page changed
+## Control 41, button "08.15 Lindqvist £48.00 ✓"
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 42, button "08.30 Shah ✓"
+pressed: 
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    + 08.30
+    + in 10 min
+    + Shah
+    + 12 cinnamon buns
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + Boxed
+    + ✓
+    + Paid
+    + [38 button] Collected
+pressed again: nothing else on the page changed
+## Control 43, button "08.30 Moreau"
+pressed: 
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + 08.30
+    + in 10 min
+    + Moreau
+    + 1 rye
+    + 1 sourdough
+    + [37 button, off] Not boxed
+    + ✓
+    + Paid
+    + [38 button] Collected
+pressed again: nothing else on the page changed
+## Control 44, button "08.45 T. Okafor £55.20"
+pressed: 
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    + 08.45
+    + in 25 min
+    + T. Okafor
+    + Check: there’s another Okafor order at 08.00
+    + 24 croissants
+    + [37 button, off] Not boxed [38 button, off] Owes £55.20
+pressed again: nothing else on the page changed
+## Control 45, button "09.00 Brandt ✓"
+pressed: 
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    + 09.00
+    + in 40 min
+    + Brandt
+    + 3 baguettes
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + Boxed
+    + ✓
+    + Paid
+    + [38 button] Collected
+pressed again: nothing else on the page changed
+## Control 46, button "09.15 Haddad"
+pressed: 
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + 09.15
+    + in 55 min
+    + Haddad
+    + 2 sourdough
+    + SLICED
+    + [37 button, off] Not boxed
+    + ✓
+    + Paid
+    + [38 button] Collected
+pressed again: nothing else on the page changed
+## Control 47, button "09.30 Pereira"
+pressed: 
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + 09.30
+    + in 70 min
+    + Pereira
+    + Gluten free loaf
+    + Keep away from the rest!!
+    + [37 button, off] Not boxed
+    + ✓
+    + Paid
+    + [38 button] Collected
+pressed again: nothing else on the page changed
+## Control 48, button "09.30 Novak £22.40"
+pressed: 
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    + 09.30
+    + in 70 min
+    + Novak
+    + 8 pain au chocolat
+    + [37 button, off] Not boxed [38 button, off] Owes £22.40
+pressed again: nothing else on the page changed
+## Control 49, button "10.00 Lindqvist"
+pressed: 
+    - 08.15
+    - 5 min late
+    + 10.00
+    + in 100 min
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + Check: there’s another Lindqvist order at 08.15
+    + 1 sourdough
+    + [37 button, off] Not boxed
+    + ✓
+    + Paid
+    + [38 button] Collected
+pressed again: nothing else on the page changed
+## Control 50, button "10.30 Achebe ✓"
+pressed: 
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    + 10.30
+    + in 130 min
+    + Achebe
+    + Wedding cake
+    + 2 people to carry
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + Boxed
+    + ✓
+    + Paid
+    + [38 button] Collected
+pressed again: nothing else on the page changed
+## Control 51, button "11.00 Doyle £19.60"
+pressed: 
+    - 08.15
+    - 5 min late
+    - Lindqvist
+    - Check: there’s another Lindqvist order at 10.00
+    - Birthday cake
+    - “Happy 40th Mia”
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    + 11.00
+    + in 160 min
+    + Doyle
+    + 4 baguettes
+    + 2 rye
+    + [37 button, off] Not boxed [38 button, off] Owes £19.60
+pressed again: nothing else on the page changed
+## Control 52, button "08.30 Moreau 1 rye, 1 sourdough"
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Moreau boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, on] ✓
+    + Boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Moreau boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Moreau boxed
+    - [52 button] 08.30
+    - Moreau
+    - 1 rye, 1 sourdough [53 button] 08.45
+    + [53 button] 08.45
+    - 24 croissants
+    - [54 button] 09.15
+    + 24 croissants [54 button] 09.15
+    - SLICED [55 button] 09.30
+    + SLICED
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - [61 button] 09.00
+    + [52 button] 08.30
+    + Moreau
+    + 1 rye, 1 sourdough [61 button] 09.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes
+    + [62 button] 10.30
+pressed again: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [9 button] Undo: Moreau boxed
+    + £145.20 owed [9 button] Undo: Moreau collected
+    - Paid [18 button, off] Collected?
+    + Paid [18 button, on] ✓ Collected
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [38 button] Undo: Moreau boxed
+    + £145.20 owed [38 button] Undo: Moreau collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [68 button] Undo: Moreau boxed
+    + £145.20 owed [68 button] Undo: Moreau collected
+    - [52 button] 08.30
+    - Moreau
+    - 1 rye, 1 sourdough [61 button] 09.00
+    + [61 button] 09.00
+    - 3 baguettes
+    - [62 button] 10.30
+    + 3 baguettes [62 button] 10.30
+    + 08.30 Moreau
+## Control 53, button "08.45 Owes £55.20 T. Okafor also 08.00 24 croissants"
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: T. Okafor boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, on] ✓
+    + Boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: T. Okafor boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: T. Okafor boxed
+    - 1 rye, 1 sourdough [53 button] 08.45
+    - Owes £55.20
+    - T. Okafor
+    - also 08.00
+    - 24 croissants
+    - [54 button] 09.15
+    + 1 rye, 1 sourdough [54 button] 09.15
+    - SLICED [55 button] 09.30
+    + SLICED
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - [61 button] 09.00
+    + [53 button] 08.45
+    + Owes £55.20
+    + T. Okafor
+    + also 08.00
+    + 24 croissants [61 button] 09.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes
+    + [62 button] 10.30
+pressed again: nothing else on the page changed
+## Control 54, button "09.15 Haddad 2 sourdough SLICED"
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Haddad boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, on] ✓
+    + Boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Haddad boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Haddad boxed
+    - [54 button] 09.15
+    - Haddad
+    - 2 sourdough
+    - SLICED [55 button] 09.30
+    + [55 button] 09.30
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + Keep away from the rest!! [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes [54 button] 09.15
+    + Haddad
+    + 2 sourdough
+    + SLICED
+    + [62 button] 10.30
+pressed again: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [9 button] Undo: Haddad boxed
+    + £145.20 owed [9 button] Undo: Haddad collected
+    - Paid [25 button, off] Collected?
+    + Paid [25 button, on] ✓ Collected
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [38 button] Undo: Haddad boxed
+    + £145.20 owed [38 button] Undo: Haddad collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [68 button] Undo: Haddad boxed
+    + £145.20 owed [68 button] Undo: Haddad collected
+    - 3 baguettes [54 button] 09.15
+    - Haddad
+    - 2 sourdough
+    - SLICED
+    - [62 button] 10.30
+    + 3 baguettes [62 button] 10.30
+    + 09.15 Haddad
+## Control 55, button "09.30 Pereira Gluten free loaf Keep away from the rest!!"
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Pereira boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, on] ✓
+    + Boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Pereira boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Pereira boxed
+    - SLICED [55 button] 09.30
+    - Pereira
+    - Gluten free loaf
+    - Keep away from the rest!!
+    - [56 button] 09.30
+    + SLICED [56 button] 09.30
+    - 8 pain au chocolat [57 button] 10.00
+    + 8 pain au chocolat
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes [55 button] 09.30
+    + Pereira
+    + Gluten free loaf
+    + Keep away from the rest!!
+    + [62 button] 10.30
+pressed again: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [9 button] Undo: Pereira boxed
+    + £145.20 owed [9 button] Undo: Pereira collected
+    - Paid [27 button, off] Collected?
+    + Paid [27 button, on] ✓ Collected
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [38 button] Undo: Pereira boxed
+    + £145.20 owed [38 button] Undo: Pereira collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [68 button] Undo: Pereira boxed
+    + £145.20 owed [68 button] Undo: Pereira collected
+    - 3 baguettes [55 button] 09.30
+    - Pereira
+    - Gluten free loaf
+    - Keep away from the rest!!
+    - [62 button] 10.30
+    + 3 baguettes [62 button] 10.30
+    + 09.30 Pereira
+## Control 56, button "09.30 Owes £22.40 Novak 8 pain au chocolat"
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Novak boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, on] ✓
+    + Boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Novak boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Novak boxed
+    - [56 button] 09.30
+    - Owes £22.40
+    - Novak
+    - 8 pain au chocolat [57 button] 10.00
+    + [57 button] 10.00
+    - 1 sourdough
+    - [58 button] 11.00
+    + 1 sourdough [58 button] 11.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes [56 button] 09.30
+    + Owes £22.40
+    + Novak
+    + 8 pain au chocolat
+    + [62 button] 10.30
+pressed again: nothing else on the page changed
+## Control 57, button "10.00 Lindqvist also 08.15 1 sourdough"
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Lindqvist boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, on] ✓
+    + Boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Lindqvist boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Lindqvist boxed
+    - 8 pain au chocolat [57 button] 10.00
+    - Lindqvist
+    - also 08.15
+    - 1 sourdough
+    - [58 button] 11.00
+    + 8 pain au chocolat [58 button] 11.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes [57 button] 10.00
+    + Lindqvist
+    + also 08.15
+    + 1 sourdough
+    + [62 button] 10.30
+pressed again: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [9 button] Undo: Lindqvist boxed
+    + £145.20 owed [9 button] Undo: Lindqvist collected
+    - another at 08.15
+    - Paid [32 button, off] Collected?
+    + Paid [32 button, on] ✓ Collected
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [38 button] Undo: Lindqvist boxed
+    + £145.20 owed [38 button] Undo: Lindqvist collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed [68 button] Undo: Lindqvist boxed
+    + £145.20 owed [68 button] Undo: Lindqvist collected
+    - 3 baguettes [57 button] 10.00
+    - Lindqvist
+    - also 08.15
+    - 1 sourdough
+    - [62 button] 10.30
+    + 3 baguettes [62 button] 10.30
+    + 10.00 Lindqvist
+## Control 58, button "11.00 Owes £19.60 Doyle 4 baguettes, 2 rye"
+pressed: 
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [9 button] Undo: Doyle boxed
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, on] ✓
+    + Boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [38 button] Undo: Doyle boxed
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    + ✓
+    - 7 to box
+    - £145.20 owed
+    + 6 to box
+    + £145.20 owed [68 button] Undo: Doyle boxed
+    - [58 button] 11.00
+    - Owes £19.60
+    - Doyle
+    - 4 baguettes, 2 rye
+    + [58 button] 11.00
+    + Owes £19.60
+    + Doyle
+    + 4 baguettes, 2 rye
+pressed again: nothing else on the page changed
+## Control 59, button "08.15 Owes £48.00 Lindqvist also 10.00 Birthday cake “Happy 40th Mia”"
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 60, button "08.30 Shah 12 cinnamon buns"
+pressed: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [9 button] Undo: Shah collected
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, on] ✓ Collected
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [38 button] Undo: Shah collected
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [68 button] Undo: Shah collected
+    - “Happy 40th Mia” [60 button] 08.30
+    - Shah
+    - 12 cinnamon buns
+    - [61 button] 09.00
+    + “Happy 40th Mia” [61 button] 09.00
+    - 3 baguettes [62 button] 10.30
+    + 3 baguettes
+    + [62 button] 10.30
+    + 08.30 Shah
+pressed again: no control 60 is on the page now
+## Control 61, button "09.00 Brandt 3 baguettes"
+pressed: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [9 button] Undo: Brandt collected
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, on] ✓ Collected
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, off] Collected?
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [38 button] Undo: Brandt collected
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [68 button] Undo: Brandt collected
+    - [61 button] 09.00
+    - Brandt
+    - 3 baguettes [62 button] 10.30
+    + [62 button] 10.30
+    + 09.00 Brandt
+pressed again: no control 61 is on the page now
+## Control 62, button "10.30 Achebe Wedding cake 2 people to carry"
+pressed: 
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [9 button] Undo: Achebe collected
+    - 2 sourdough, 6 croissants [9 button, on] ✓
+    + 2 sourdough, 6 croissants [10 button, on] ✓
+    - Paid [10 button, on] ✓ Collected
+    + Paid [11 button, on] ✓ Collected
+    - “Happy 40th Mia” [11 button, on] ✓
+    - Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+    + “Happy 40th Mia” [12 button, on] ✓
+    + Boxed [13 button, off] Owes £48.00 [14 button, off] Collected?
+    - 12 cinnamon buns [14 button, on] ✓
+    + 12 cinnamon buns [15 button, on] ✓
+    - Paid [15 button, off] Collected?
+    + Paid [16 button, off] Collected?
+    - 1 rye, 1 sourdough [16 button, off] Not boxed
+    + 1 rye, 1 sourdough [17 button, off] Not boxed
+    - Paid [17 button, off] Collected?
+    + Paid [18 button, off] Collected?
+    - 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+    + 24 croissants [19 button, off] Not boxed [20 button, off] Owes £55.20 [21 button, off] Collected?
+    - 3 baguettes [21 button, on] ✓
+    + 3 baguettes [22 button, on] ✓
+    - Paid [22 button, off] Collected?
+    + Paid [23 button, off] Collected?
+    - SLICED [23 button, off] Not boxed
+    + SLICED [24 button, off] Not boxed
+    - Paid [24 button, off] Collected?
+    + Paid [25 button, off] Collected?
+    - Keep away from the rest!! [25 button, off] Not boxed
+    + Keep away from the rest!! [26 button, off] Not boxed
+    - Paid [26 button, off] Collected?
+    + Paid [27 button, off] Collected?
+    - 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+    + 8 pain au chocolat [28 button, off] Not boxed [29 button, off] Owes £22.40 [30 button, off] Collected?
+    - 1 sourdough [30 button, off] Not boxed
+    + 1 sourdough [31 button, off] Not boxed
+    - Paid [31 button, off] Collected?
+    + Paid [32 button, off] Collected?
+    - 2 people to carry [32 button, on] ✓
+    + 2 people to carry [33 button, on] ✓
+    - Paid [33 button, off] Collected?
+    + Paid [34 button, on] ✓ Collected
+    - 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+    + 4 baguettes, 2 rye [35 button, off] Not boxed [36 button, off] Owes £19.60 [37 button, off] Collected?
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [38 button] Undo: Achebe collected
+    - [37 button, on] ✓
+    - Boxed [38 button, off] Owes £48.00
+    - [39 button] Collected
+    + [39 button, on] ✓
+    + Boxed [66 button, off] Owes £48.00
+    + [67 button] Collected
+    - ✓
+    - 11 to collect
+    + 10 to collect
+    - £145.20 owed
+    + £145.20 owed [68 button] Undo: Achebe collected
+    - 3 baguettes [62 button] 10.30
+    - Achebe
+    - Wedding cake
+    - 2 people to carry
+    + 3 baguettes
+    + 10.30 Achebe
+pressed again: no control 62 is on the page now

@@ -1,0 +1,68 @@
+## Control 1, slider "Other repairs on your van £0" (was '0')
+set to '50': 
+    - £0
+    - [1 slider, "Other repairs on your van £0": "0"]
+    + £50
+    + [7 slider, "Other repairs on your van £50": "50"]
+    - Repairing is cheapest, £1,530 less than Harlow's.
+    + Repairing is cheapest, £1,480 less than Harlow's.
+    - £10,662
+    + £10,712
+set to '100': no control 1 is on the page now
+## Control 2, slider "Harlow's van sells for £6,500" (was '6500')
+set to '8100': 
+    - £6,500
+    - [2 slider, "Harlow's van sells for £6,500": "6500"]
+    + £8,100
+    + [8 slider, "Harlow's van sells for £8,100": "8100"]
+    - Repairing is cheapest, £1,530 less than Harlow's.
+    + Harlow's and repairing cost about the same.
+    - £12,192
+    + £10,592
+set to '4900': no control 2 is on the page now
+## Control 3, slider "Harlow's cash down £3,500" (was '3500')
+set to '4400': 
+    - £3,500
+    - [3 slider, "Harlow's cash down £3,500": "3500"]
+    + £4,400
+    + [9 slider, "Harlow's cash down £4,400": "4400"]
+    - Repairing is cheapest, £1,530 less than Harlow's.
+    + Repairing is cheapest, £1,412 less than Harlow's.
+    - £12,192
+    + £12,074
+    - Harlow's: £179.50 a month, £1,850 left in savings on day one, under your £2,000.
+    + Harlow's: £157.37 a month, £950 left in savings on day one, under your £2,000.
+set to '2600': no control 3 is on the page now
+## Control 4, slider "Miles a year 11,000" (was '11000')
+set to '14000': 
+    - 11,000
+    - [4 slider, "Miles a year 11,000": "11000"]
+    + 14,000
+    + [10 slider, "Miles a year 14,000": "14000"]
+    - Repairing is cheapest, £1,530 less than Harlow's.
+    + Repairing is cheapest, £1,115 less than Harlow's.
+    - £10,662
+    + £12,045
+    - £12,192
+    + £13,161
+    - £16,577
+    + £18,147
+set to '8000': no control 4 is on the page now
+## Control 5, slider "Diesel, per litre £1.42" (was '1.42')
+set to '1.78': 
+    - £1.42
+    - [5 slider, "Diesel, per litre £1.42": "1.42"]
+    + £1.78
+    + [11 slider, "Diesel, per litre £1.78": "1.78"]
+    - Repairing is cheapest, £1,530 less than Harlow's.
+    + Repairing is cheapest, £1,144 less than Harlow's.
+    - £10,662
+    + £11,948
+    - £12,192
+    + £13,093
+    - £16,577
+    + £17,434
+set to '1.2': no control 5 is on the page now
+## Control 6, button "Back to your figures"
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed

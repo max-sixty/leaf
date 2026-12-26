@@ -1,0 +1,60 @@
+1: Who owes what for the cabin
+2: 12–16 February, 4 nights
+3: Is £50 from Marcus about right?
+4: No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+5: What each person pays you
+6: Tap someone's new number of nights. The cabin costs the same however many come, so a dropped night puts everyone else's share up.
+7: Tom
+8: [1 radio, off, "0"] 0 [2 radio, off, "1"] 1 [3 radio, off, "2"] 2 [4 radio, off, "3"] 3 [5 radio, on, "4"] 4 [6 checkbox, on, "Hot tub"] Hot tub
+9: £302
+10: Priya
+11: [7 radio, off, "0"] 0 [8 radio, off, "1"] 1 [9 radio, on, "2"] 2 [10 radio, off, "3"] 3 [11 radio, off, "4"] 4 [12 checkbox, off, "Hot tub"] Hot tub
+12: £142
+13: Sam
+14: [13 radio, off, "0"] 0 [14 radio, off, "1"] 1 [15 radio, off, "2"] 2 [16 radio, on, "3"] 3 [17 radio, off, "4"] 4 [18 checkbox, off, "Hot tub"] Hot tub
+15: £207
+16: Ali
+17: £150 tub taken off
+18: [19 radio, off, "0"] 0 [20 radio, off, "1"] 1 [21 radio, off, "2"] 2 [22 radio, off, "3"] 3 [23 radio, on, "4"] 4 [24 checkbox, on, "Hot tub"] Hot tub
+19: £152
+20: Beth
+21: [25 radio, off, "0"] 0 [26 radio, off, "1"] 1 [27 radio, on, "2"] 2 [28 radio, off, "3"] 3 [29 radio, off, "4"] 4 [30 checkbox, on, "Hot tub"] Hot tub
+22: £172
+23: Marcus
+24: [31 radio, off, "0"] 0 [32 radio, on, "1"] 1 [33 radio, off, "2"] 2 [34 radio, off, "3"] 3 [35 radio, off, "4"] 4 [36 checkbox, on, "Hot tub"] Hot tub
+25: £107
+26: Comes to you
+27: £1,082
+28: You (Jess)
+29: your own share
+30: [37 radio, off, "0"] 0 [38 radio, off, "1"] 1 [39 radio, off, "2"] 2 [40 radio, off, "3"] 3 [41 radio, on, "4"] 4 [42 checkbox, on, "Hot tub"] Hot tub
+31: £302
+32: You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+33: [43 button] Add someone [44 button]
+34: What it costs
+35: Cabin
+36: £ [45 number box, "Cabin": "1120"]
+37: You paid. £56 a night each, over 20 nights in all.
+38: Cleaning
+39: £ [46 number box, "Cleaning": "84"]
+40: You paid. £12 each between 7.
+41: Food, a night each
+42: £ [47 number box, "Food, a night each": "9"]
+43: You're paying. £180 in all.
+44: Real food bill
+45: £ [48 number box, "Real food bill": ""]
+46: After the shop, put the total here to replace the guess.
+47: Hot tub
+48: £ [49 number box, "Hot tub": "150"]
+49: Ali paid. £30 each between 5.
+50: How each share is made up
+51: Cabin | Clean | Food | Tub | Share
+52: Jess | £224 | £12 | £36 | £30 | £302
+53: Tom | £224 | £12 | £36 | £30 | £302
+54: Priya | £112 | £12 | £18 | £0 | £142
+55: Sam | £168 | £12 | £27 | £0 | £207
+56: Ali | £224 | £12 | £36 | £30 | £302
+57: Beth | £112 | £12 | £18 | £30 | £172
+58: Marcus | £56 | £12 | £9 | £30 | £107
+59: Total | £1,120 | £84 | £180 | £150 | £1,534
+60: Someone on 0 nights isn't coming and pays nothing, cleaning included. Odd pennies go on your share.

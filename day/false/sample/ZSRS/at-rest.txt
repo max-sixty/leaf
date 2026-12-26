@@ -1,0 +1,110 @@
+1: Do the night jobs fit?
+2: With today’s times, three big jobs run together at 02:30 and again at 03:00 UTC, and stock_recount is in the middle both times. Drag the bars to try other times, or press Suggested times for a plan that fits every night.
+3: [1 button, on] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+4: If all jobs run longer: 0% [4 slider: "0"]
+5: Does not fit: 4 problems.
+6: Night | Big jobs at once, maximum 2 | Last job ends, Gdańsk time, limit 06:00
+7: Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+8: Sunday | ✕ 4, too many at 02:30–02:35 and 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+9: Archive night | Not tested: 30 February does not exist
+10: Email after rollup | ✕ report_email starts 15 min before sales_rollup ends
+11: UTC (server)
+12: 21:00
+13: 22:00
+14: 23:00
+15: 00:00
+16: 01:00
+17: 02:00
+18: 03:00
+19: 04:00
+20: 05:00
+21: 06:00
+22: 07:00
+23: Gdańsk, winter
+24: 22:00
+25: 23:00
+26: 00:00
+27: 01:00
+28: 02:00
+29: 03:00
+30: 04:00
+31: 05:00
+32: 06:00
+33: 07:00
+34: 08:00
+35: Gdańsk, summer
+36: 23:00
+37: 00:00
+38: 01:00
+39: 02:00
+40: 03:00
+41: 04:00
+42: 05:00
+43: 06:00
+44: 07:00
+45: 08:00
+46: 09:00
+47: backup_full
+48: big 95 min
+49: 01:00–02:35 [5 slider, "backup_full": "60"] (on pointing: More than 2 big jobs)
+50: sync_suppliers
+51: 40 min
+52: 01:30–02:10 [6 slider, "sync_suppliers": "90"]
+53: stock_recount
+54: big 70 min
+55: 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+56: invoices_pdf
+57: 25 min
+58: 02:15–02:40 [8 slider, "invoices_pdf": "135"]
+59: reindex_search
+60: big 55 min
+61: 02:30–03:25 [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+62: sales_rollup
+63: big 45 min
+64: 03:00–03:45 [10 slider, "sales_rollup": "180"] (on pointing: More than 2 big jobs)
+65: vacuum_tables
+66: big 150 min, Sunday only
+67: 03:00–05:30 [11 slider, "vacuum_tables": "180"] (on pointing: More than 2 big jobs)
+68: report_email
+69: 5 min, after sales_rollup
+70: 03:30–03:35 [12 slider, "report_email": "210"]
+71: archive_year
+72: big 120 min, once a year
+73: 04:00–06:00 [13 slider, "archive_year": "240"]
+74: price_feed
+75: 3 min, all day, not counted
+76: */15
+77: Big jobs running at once
+78: Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1
+79: Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+80: Archive night
+81: Never runs
+82: big job small job more than 2 big jobs today’s time 06:00 in Gdańsk
+83: Drag a bar, or click it and use ← and → to move it 5 minutes.
+84: Date for archive_year
+85: The line says 30 February, a date that does not exist, so cron has never started this job. Choose a real date to test that night too. Before you turn it on, check what the job deletes or moves, because it may be its first run.
+86: [14 radio, on, "30 February (never runs)"] 30 February (never runs) [15 radio, off, "28 February"] 28 February [16 radio, off, "1 March"] 1 March
+87: Crontab lines for these times [17 button] Copy new lines
+88: These times do not fit yet.
+89: Only the schedule and the job name are here. Keep the commands from your own crontab.
+90: Today | New | Change
+91: 0 1 * * * backup_full | 0 1 * * * backup_full | no change
+92: 30 1 * * * sync_suppliers | 30 1 * * * sync_suppliers | no change
+93: 0 2 * * * stock_recount | 0 2 * * * stock_recount | no change
+94: 15 2 * * * invoices_pdf | 15 2 * * * invoices_pdf | no change
+95: 30 2 * * * reindex_search | 30 2 * * * reindex_search | no change
+96: 0 3 * * * sales_rollup | 0 3 * * * sales_rollup | no change
+97: 0 3 * * 0 vacuum_tables | 0 3 * * 0 vacuum_tables | no change
+98: 30 3 * * * report_email | 30 3 * * * report_email | no change
+99: 0 4 30 2 * archive_year | 0 4 30 2 * archive_year | still never runs
+100: */15 * * * * price_feed | */15 * * * * price_feed | no change
+101: Problems in today’s crontab
+102: In summer you have one hour less. 06:00 in Gdańsk is 05:00 UTC in winter, but 04:00 UTC in summer. The next change is on 28 March 2027. A plan here must fit both.
+103: Sunday is always late. vacuum_tables ends at 05:30 UTC. That is 06:30 in Gdańsk in winter and 07:30 in summer. At 03:00 it also makes four big jobs together.
+104: The email starts too early. report_email starts at 03:30, but sales_rollup ends at about 03:45.
+105: archive_year never runs. There is no 30 February.
+106: About the suggested times
+107: Backup starts at 23:00 UTC. That is midnight in Gdańsk in winter, 01:00 in summer. The backup will not have changes made after that. If this is too early, try “Nothing before 00:00 UTC”. It also fits, but with less room for slow nights, and stock_recount then runs after sales_rollup.
+108: vacuum_tables moves to Saturday 23:00 UTC, so its cron day changes from 0 to 6. It then runs beside the backup and stock_recount. Check that it does not lock tables they need.
+109: The jobs start in the same order as now. You told me about one dependency, the email. If there are others, check them before you change the crontab.
+110: The minutes are averages. Some nights will be longer, and I do not know why stock_recount was killed. Look in its log after the first nights. To be safe with the email, start it from the same cron line: sales_rollup && report_email.

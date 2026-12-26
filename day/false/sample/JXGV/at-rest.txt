@@ -1,0 +1,121 @@
+1: The sink and hob won’t be in by Saturday 10 April
+2: They go in on Friday 16 April, six days after Dan’s parents arrive and the day before they leave. The hold-up is the worktop: it can’t be measured until the units are in on 31 March, and then takes 10 working days.
+3: Water off
+4: Mon 8 March to Fri 16 April
+5: Nearly six weeks. It comes back on once Marek has the sink in on the Friday.
+6: Keep out of the kitchen
+7: Mon 8 to Tue 16 March (not the weekend)
+8: Tue 23 to Thu 25 March
+9: Tue 30 March to Thu 1 April
+10: Thu 15 and Fri 16 April
+11: Mon 19 and Tue 20 April (tiles)
+12: Nobody working in there
+13: Wed 17 to Mon 22 March (plaster drying, so nothing on the walls)
+14: Fri 26 to Mon 29 March (Easter)
+15: Fri 2 to Wed 14 April (worktop being made)
+16: Week by week
+17: Mon
+18: Tue
+19: Wed
+20: Thu
+21: Fri
+22: Sat
+23: Sun
+24: 8 Mar
+25: 9
+26: 10
+27: 11
+28: 12
+29: 13
+30: 14
+31: Old kitchen out
+32: Marek: electrics, pipes
+33: Water off
+34: 15
+35: 16
+36: 17
+37: 18
+38: 19
+39: 20
+40: 21
+41: Plastering
+42: Plaster drying
+43: Water off
+44: 22
+45: 23
+46: 24
+47: 25
+48: 26
+49: Good Friday
+50: 27
+51: 28
+52: Plaster drying
+53: Units arrive
+54: Neil: units
+55: Water off
+56: 29
+57: Easter Monday
+58: 30
+59: 31
+60: 1 Apr
+61: 2
+62: 3
+63: 4
+64: Neil: units
+65: Measure up
+66: Worktop being made
+67: Water off
+68: 5
+69: 6
+70: 7
+71: 8
+72: 9
+73: 10
+74: 11
+75: Worktop being made
+76: Dan’s parents here
+77: Water off
+78: 12
+79: 13
+80: 14
+81: 15
+82: 16
+83: 17
+84: 18
+85: Worktop being made
+86: Worktop fitted
+87: Sink and hob
+88: Dan’s parents here
+89: Water off
+90: 19
+91: 20
+92: 21
+93: 22
+94: 23
+95: 24
+96: 25
+97: Tiling
+98: Dates to give people
+99: When | What happens
+100: Mon 8 and Tue 9 March | Old kitchen comes out Skip arrives that Monday morning. Water goes off.
+101: Wed 10 to Fri 12 March | Marek: electrics and pipes
+102: Mon 15 and Tue 16 March | Plastering
+103: Wed 17 to Tue 23 March | Plaster dries Seven days with nothing on it.
+104: Tue 23 March | Units delivered Last drying day, so keep them off the walls.
+105: Wed 24 and Thu 25 March Tue 30 and Wed 31 March | Neil fits the units Four working days, split by Easter.
+106: Thu 1 April | Worktop measured
+107: Fri 2 to Wed 14 April | Worktop being made
+108: Thu 15 April | Worktop fitted
+109: Fri 16 April | Marek: sink and hob go in Water back on.
+110: Mon 19 and Tue 20 April | Tiling
+111: Floor: any time, no date set yet.
+112: If you need a sink for the visit
+113: Ask Marek about a temporary sink and hob. The units are in from Wed 31 March, so there may be something to stand them on while the worktop is made.
+114: Ask the worktop people if they can be quicker. They’d have to fit it by Thu 8 April, which is 5 working days instead of 10, with Marek in on Fri 9 April.
+115: Or move the visit. The tiles are done on Tue 20 April, so Sat 24 April would leave a few days spare.
+116: Getting Neil to work the Easter bank holidays isn’t enough. The sink would still only be in on Wed 14 April.
+117: Worth checking
+118: There’s no slack before Neil. The plaster finishes drying on Tue 23 March and he starts the next morning. If the plaster runs a day late, so does everything after it.
+119: Is it all the water, or just the kitchen’s? Ask Marek, because six weeks is a long time without a bathroom.
+120: Does the tiler work weekends? These dates assume not, and that the tiling is two days’ work.
+121: Good Friday (26 March) and Easter Monday (29 March) are counted as days off for everyone.

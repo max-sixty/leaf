@@ -1,0 +1,438 @@
+## Control 1, button "Start the wrapper" (was 'on')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 2, button "Trip 1 before attempt 1" (was 'off')
+pressed: 
+    - [1 button, on] Start
+    - the wrapper [2 button, off] Trip 1
+    + [1 button, off] Start
+    + the wrapper [2 button, on] Trip 1
+    - [8 button, greyed out] ← Back [9 button] Next →
+    - Step 1 of 38
+    - You call the function
+    - You are really calling wrapped_f. It copies the Retrying object for this call, and the copy’s __call__ resets its statistics, creates retry_state and enters the loop.
+    - The list (not built yet)
+    + [8 button] ← Back [9 button] Next →
+    + Step 2 of 38
+    + iter() starts with a new list of two
+    + There is no outcome yet, so _begin_iter queues the before= hook and a lambda, then returns early. Nothing in this list adds to it.
+    + The list (2 items)
+    + 1
+    + before_nothing
+    + queued
+    + 2
+    + lambda → DoAttempt()
+    + queued
+    - 390
+    - def wrapped_f(*args: t.Any, **kw: t.Any) -> t.Any: …
+    - 395
+    - copy = self.copy()
+    - …
+    - 402
+    - copy._local.statistics = stats # noqa: SLF001
+    - 403
+    - self._local.statistics = stats
+    - 404
+    - return copy(f, *args, **kw)
+    + 443
+    + def _begin_iter(self, retry_state: "RetryCallState") -> None:
+    + 444
+    + self.iter_state.reset()
+    + 445
+    + 446
+    + fut = retry_state.outcome
+    + 447
+    + if fut is None:
+    + 448
+    + if self.before is not None:
+    + 449
+    + self._add_action_func(self.before)
+    + 450
+    + self._add_action_func(lambda rs: DoAttempt())
+    + 451
+    + return
+pressed again: nothing else on the page changed
+## Control 3, button "Trip 2 attempt 1 failed" (was 'off')
+pressed: 
+    - [1 button, on] Start
+    + [1 button, off] Start
+    - before attempt 1 [3 button, off] Trip 2
+    + before attempt 1 [3 button, on] Trip 2
+    - [8 button, greyed out] ← Back [9 button] Next →
+    - Step 1 of 38
+    - You call the function
+    - You are really calling wrapped_f. It copies the Retrying object for this call, and the copy’s __call__ resets its statistics, creates retry_state and enters the loop.
+    - The list (not built yet)
+    + [8 button] ← Back [9 button] Next →
+    + Step 6 of 38
+    + iter() starts with a new list of two
+    + There is an outcome now, so _begin_iter queues a different pair: one item to ask whether to retry, one to act on the answer.
+    + The list (2 items)
+    + 1
+    + _run_retry
+    + queued
+    + 2
+    + _post_retry_check_actions
+    + queued
+    - 390
+    - def wrapped_f(*args: t.Any, **kw: t.Any) -> t.Any: …
+    - 395
+    - copy = self.copy()
+    - …
+    - 402
+    - copy._local.statistics = stats # noqa: SLF001
+    - 403
+    - self._local.statistics = stats
+    - 404
+    - return copy(f, *args, **kw)
+    + 443
+    + def _begin_iter(self, retry_state: "RetryCallState") -> None:
+    + 444
+    + self.iter_state.reset() …
+    + 446
+    + fut = retry_state.outcome
+    + 447
+    + if fut is None: …
+    + 453
+    + self.iter_state.is_explicit_retry = fut.failed and isinstance(
+    + 454
+    + fut.exception(), TryAgain
+    + 455
+    + )
+    + 456
+    + if not self.iter_state.is_explicit_retry:
+    + 457
+    + self._add_action_func(self._run_retry)
+    + 458
+    + self._add_action_func(self._post_retry_check_actions)
+    - None
+    + ValueError('boom 1')
+pressed again: nothing else on the page changed
+## Control 4, button "Trip 3 before attempt 2" (was 'off')
+pressed: 
+    - [1 button, on] Start
+    + [1 button, off] Start
+    - attempt 1 failed [4 button, off] Trip 3
+    + attempt 1 failed [4 button, on] Trip 3
+    - [8 button, greyed out] ← Back [9 button] Next →
+    - Step 1 of 38
+    - You call the function
+    - You are really calling wrapped_f. It copies the Retrying object for this call, and the copy’s __call__ resets its statistics, creates retry_state and enters the loop.
+    - The list (not built yet)
+    + [8 button] ← Back [9 button] Next →
+    + Step 16 of 38
+    + iter() starts with a new list of two
+    + There is no outcome yet, so _begin_iter queues the before= hook and a lambda, then returns early. Nothing in this list adds to it.
+    + The list (2 items)
+    + 1
+    + before_nothing
+    + queued
+    + 2
+    + lambda → DoAttempt()
+    + queued
+    - 390
+    - def wrapped_f(*args: t.Any, **kw: t.Any) -> t.Any: …
+    - 395
+    - copy = self.copy()
+    - …
+    - 402
+    - copy._local.statistics = stats # noqa: SLF001
+    - 403
+    - self._local.statistics = stats
+    - 404
+    - return copy(f, *args, **kw)
+    + 443
+    + def _begin_iter(self, retry_state: "RetryCallState") -> None:
+    + 444
+    + self.iter_state.reset()
+    + 445
+    + 446
+    + fut = retry_state.outcome
+    + 447
+    + if fut is None:
+    + 448
+    + if self.before is not None:
+    + 449
+    + self._add_action_func(self.before)
+    + 450
+    + self._add_action_func(lambda rs: DoAttempt())
+    + 451
+    + return
+    - 1
+    + 2
+    - 0.0
+    + 2.0
+    - 0.0
+    + 2.0
+    - 0 s
+    + 2 s
+pressed again: nothing else on the page changed
+## Control 5, button "Trip 4 attempt 2 failed" (was 'off')
+pressed: 
+    - [1 button, on] Start
+    + [1 button, off] Start
+    - before attempt 2 [5 button, off] Trip 4
+    + before attempt 2 [5 button, on] Trip 4
+    - [8 button, greyed out] ← Back [9 button] Next →
+    - Step 1 of 38
+    - You call the function
+    - You are really calling wrapped_f. It copies the Retrying object for this call, and the copy’s __call__ resets its statistics, creates retry_state and enters the loop.
+    - The list (not built yet)
+    + [8 button] ← Back [9 button] Next →
+    + Step 20 of 38
+    + iter() starts with a new list of two
+    + There is an outcome now, so _begin_iter queues a different pair: one item to ask whether to retry, one to act on the answer.
+    + The list (2 items)
+    + 1
+    + _run_retry
+    + queued
+    + 2
+    + _post_retry_check_actions
+    + queued
+    - 390
+    - def wrapped_f(*args: t.Any, **kw: t.Any) -> t.Any: …
+    - 395
+    - copy = self.copy()
+    - …
+    - 402
+    - copy._local.statistics = stats # noqa: SLF001
+    - 403
+    - self._local.statistics = stats
+    - 404
+    - return copy(f, *args, **kw)
+    + 443
+    + def _begin_iter(self, retry_state: "RetryCallState") -> None:
+    + 444
+    + self.iter_state.reset() …
+    + 446
+    + fut = retry_state.outcome
+    + 447
+    + if fut is None: …
+    + 453
+    + self.iter_state.is_explicit_retry = fut.failed and isinstance(
+    + 454
+    + fut.exception(), TryAgain
+    + 455
+    + )
+    + 456
+    + if not self.iter_state.is_explicit_retry:
+    + 457
+    + self._add_action_func(self._run_retry)
+    + 458
+    + self._add_action_func(self._post_retry_check_actions)
+    - 1
+    + 2
+    - None
+    + ValueError('boom 2')
+    - 0.0
+    + 2.0
+    - 0.0
+    + 2.0
+    - 0 s
+    + 2 s
+pressed again: nothing else on the page changed
+## Control 6, button "Trip 5 before attempt 3" (was 'off')
+pressed: 
+    - [1 button, on] Start
+    + [1 button, off] Start
+    - attempt 2 failed [6 button, off] Trip 5
+    + attempt 2 failed [6 button, on] Trip 5
+    - [8 button, greyed out] ← Back [9 button] Next →
+    - Step 1 of 38
+    - You call the function
+    - You are really calling wrapped_f. It copies the Retrying object for this call, and the copy’s __call__ resets its statistics, creates retry_state and enters the loop.
+    - The list (not built yet)
+    + [8 button] ← Back [9 button] Next →
+    + Step 30 of 38
+    + iter() starts with a new list of two
+    + There is no outcome yet, so _begin_iter queues the before= hook and a lambda, then returns early. Nothing in this list adds to it.
+    + The list (2 items)
+    + 1
+    + before_nothing
+    + queued
+    + 2
+    + lambda → DoAttempt()
+    + queued
+    - 390
+    - def wrapped_f(*args: t.Any, **kw: t.Any) -> t.Any: …
+    - 395
+    - copy = self.copy()
+    - …
+    - 402
+    - copy._local.statistics = stats # noqa: SLF001
+    - 403
+    - self._local.statistics = stats
+    - 404
+    - return copy(f, *args, **kw)
+    + 443
+    + def _begin_iter(self, retry_state: "RetryCallState") -> None:
+    + 444
+    + self.iter_state.reset()
+    + 445
+    + 446
+    + fut = retry_state.outcome
+    + 447
+    + if fut is None:
+    + 448
+    + if self.before is not None:
+    + 449
+    + self._add_action_func(self.before)
+    + 450
+    + self._add_action_func(lambda rs: DoAttempt())
+    + 451
+    + return
+    - 1
+    + 3
+    - 0.0
+    + 2.0
+    - 0.0
+    + 4.0
+    - 0 s
+    + 4 s
+pressed again: nothing else on the page changed
+## Control 7, button "Trip 6 attempt 3 worked" (was 'off')
+pressed: 
+    - [1 button, on] Start
+    + [1 button, off] Start
+    - before attempt 3 [7 button, off] Trip 6
+    + before attempt 3 [7 button, on] Trip 6
+    - [8 button, greyed out] ← Back [9 button] Next →
+    - Step 1 of 38
+    - You call the function
+    - You are really calling wrapped_f. It copies the Retrying object for this call, and the copy’s __call__ resets its statistics, creates retry_state and enters the loop.
+    - The list (not built yet)
+    + [8 button] ← Back [9 button] Next →
+    + Step 34 of 38
+    + iter() starts with a new list of two
+    + The same pair as after a failure. _begin_iter only checks that there is an outcome, and leaves judging it to the items.
+    + The list (2 items)
+    + 1
+    + _run_retry
+    + queued
+    + 2
+    + _post_retry_check_actions
+    + queued
+    - 390
+    - def wrapped_f(*args: t.Any, **kw: t.Any) -> t.Any: …
+    - 395
+    - copy = self.copy()
+    - …
+    - 402
+    - copy._local.statistics = stats # noqa: SLF001
+    - 403
+    - self._local.statistics = stats
+    - 404
+    - return copy(f, *args, **kw)
+    + 443
+    + def _begin_iter(self, retry_state: "RetryCallState") -> None:
+    + 444
+    + self.iter_state.reset() …
+    + 446
+    + fut = retry_state.outcome
+    + 447
+    + if fut is None: …
+    + 453
+    + self.iter_state.is_explicit_retry = fut.failed and isinstance(
+    + 454
+    + fut.exception(), TryAgain
+    + 455
+    + )
+    + 456
+    + if not self.iter_state.is_explicit_retry:
+    + 457
+    + self._add_action_func(self._run_retry)
+    + 458
+    + self._add_action_func(self._post_retry_check_actions)
+    - 1
+    + 3
+    - None
+    + 'ok'
+    - 0.0
+    + 2.0
+    - 0.0
+    + 4.0
+    - 0 s
+    + 4 s
+pressed again: nothing else on the page changed
+## Control 9, button "Next →"
+pressed: 
+    - [1 button, on] Start
+    - the wrapper [2 button, off] Trip 1
+    + [1 button, off] Start
+    + the wrapper [2 button, on] Trip 1
+    - [8 button, greyed out] ← Back [9 button] Next →
+    - Step 1 of 38
+    - You call the function
+    - You are really calling wrapped_f. It copies the Retrying object for this call, and the copy’s __call__ resets its statistics, creates retry_state and enters the loop.
+    - The list (not built yet)
+    + [8 button] ← Back [9 button] Next →
+    + Step 2 of 38
+    + iter() starts with a new list of two
+    + There is no outcome yet, so _begin_iter queues the before= hook and a lambda, then returns early. Nothing in this list adds to it.
+    + The list (2 items)
+    + 1
+    + before_nothing
+    + queued
+    + 2
+    + lambda → DoAttempt()
+    + queued
+    - 390
+    - def wrapped_f(*args: t.Any, **kw: t.Any) -> t.Any: …
+    - 395
+    - copy = self.copy()
+    - …
+    - 402
+    - copy._local.statistics = stats # noqa: SLF001
+    - 403
+    - self._local.statistics = stats
+    - 404
+    - return copy(f, *args, **kw)
+    + 443
+    + def _begin_iter(self, retry_state: "RetryCallState") -> None:
+    + 444
+    + self.iter_state.reset()
+    + 445
+    + 446
+    + fut = retry_state.outcome
+    + 447
+    + if fut is None:
+    + 448
+    + if self.before is not None:
+    + 449
+    + self._add_action_func(self.before)
+    + 450
+    + self._add_action_func(lambda rs: DoAttempt())
+    + 451
+    + return
+pressed again: 
+    - Step 2 of 38
+    - iter() starts with a new list of two
+    - There is no outcome yet, so _begin_iter queues the before= hook and a lambda, then returns early. Nothing in this list adds to it.
+    + Step 3 of 38
+    + Item 1: the before= hook
+    + You didn’t pass before=, so this is the default, which does nothing.
+    - queued
+    + running
+    - tenacity/__init__.py
+    - 443
+    - def _begin_iter(self, retry_state: "RetryCallState") -> None:
+    - 444
+    - self.iter_state.reset()
+    - 445
+    - 446
+    - fut = retry_state.outcome
+    - 447
+    - if fut is None:
+    - 448
+    - if self.before is not None:
+    - 449
+    - self._add_action_func(self.before)
+    - 450
+    - self._add_action_func(lambda rs: DoAttempt())
+    - 451
+    - return
+    + tenacity/before.py
+    + 25
+    + def before_nothing(retry_state: "RetryCallState") -> None:
+    + 26
+    + """Before call strategy that does nothing."""

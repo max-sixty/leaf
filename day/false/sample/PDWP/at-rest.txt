@@ -1,0 +1,80 @@
+1: Cabin, 12–16 Feb
+2: £1,534.00 all in. 7 people, 20 nights between them, so the cabin is £56.00 each per night.
+3: Who owes what
+4: [1 button, closed] Jess [2 button] −
+5: 4 [3 button, greyed out] +
+6: £1,082.00
+7: to get back
+8: [4 button, closed] Tom [5 button] −
+9: 4 [6 button, greyed out] +
+10: £302.00
+11: to Jess
+12: [7 button, closed] Priya
+13: no hot tub [8 button] −
+14: 2 [9 button] +
+15: £142.00
+16: to Jess
+17: [10 button, closed] Sam
+18: no hot tub [11 button] −
+19: 3 [12 button] +
+20: £207.00
+21: to Jess
+22: [13 button, closed] Ali [14 button] −
+23: 4 [15 button, greyed out] +
+24: £152.00
+25: to Jess
+26: [16 button, open] Beth [17 button] −
+27: 2 [18 button] +
+28: £172.00
+29: to Jess
+30: Cabin, 2 nights at £56.00
+31: £112.00
+32: Cleaning
+33: £12.00
+34: Food, 2 nights at £9.00
+35: £18.00
+36: Hot tub
+37: £30.00
+38: Beth’s share
+39: £172.00
+40: Left to pay
+41: £172.00
+42: Pay Jess £172.00 [19 button] Mark paid
+43: Name [20 text box, "Name": "Beth"]
+44: Flat amount instead
+45: £ [21 text box, "Flat amount for Beth": ""]
+46: Leave empty for the full share.
+47: [22 button] Remove Beth
+48: [23 button, closed] Marcus [24 button] −
+49: 1 [25 button] +
+50: £107.00
+51: to Jess
+52: Tap a name for the breakdown and to mark things paid. At 0 nights someone pays nothing, cleaning included.
+53: Someone else coming?
+54: [26 text box, "Someone else coming?": ""] [27 button] Add
+55: Costs
+56: Cabin
+57: £ [28 text box, "Cabin total": "1120"]
+58: By nights: £56.00 per person per night
+59: Paid by [29 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+60: Cleaning
+61: £ [30 text box, "Cleaning total": "84"]
+62: Same for everyone: £12.00 each
+63: Paid by [31 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+64: Food
+65: Each, per night
+66: £ [32 text box, "Food per person per night": "9"]
+67: Actual receipt
+68: £ [33 text box, "Actual food receipt total": ""]
+69: Estimate for the shop: £180.00, £9.00 a night each
+70: Paid by [34 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Jess"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+71: Hot tub
+72: £ [35 text box, "Hot tub total": "150"]
+73: £30.00 each between 5
+74: [36 button, on] Jess [37 button, on] Tom [38 button, off] Priya [39 button, off] Sam
+75: [40 button, on] Ali [41 button, on] Beth [42 button, on] Marcus
+76: Paid by [43 menu, "Paid by Jess Tom Priya Sam Ali Beth Marcus": "Ali"] (offers: Jess / Tom / Priya / Sam / Ali / Beth / Marcus)
+77: Odd pennies land on whoever paid the bill.
+78: Message for the group
+79: [44 text box, "Message for the group": "Cabin 12–16 Feb, who owes what\n\nJess (4 nights): gets £1,082.00 back\nTom (4 nights): £302.00 to Jess\nPriya (2 nights): £142.00 to Jess\nSam (3 nights): £207.00 to Jess\nAli (4 nights): £152.00 to Jess\nBeth (2 nights): £172.00 to Jess\nMarcus (1 night): £107.00 to Jess\n\nCabin £56.00 a night, cleaning £12.00 each, food £9.00 a night, hot tub £30.00 each for the 5 using it."]
+80: [45 button] Copy message

@@ -1,0 +1,10 @@
+  parts: {'repair': {'repair': 2340, 'clutch': 780, 'tax': 690, 'insurance': 1780, 'fuel': 5072}, 'used': {'down': 3500, 'payments': 4308, 'move': 650, 'tax': 690, 'insurance': 2040, 'fuel': 3550}, 'lease': {'rent': 10057, 'over_mileage': 648, 'move': 650, 'insurance': 2040, 'fuel': 3381, 'scrap': -200}}
+  paid_over_two_years: {'repair': 10662, 'used': 14738, 'lease': 16577}
+  used_after_selling_and_clearing: 12546
+  still_owed_on_used: 4308.0
+  savings_left_day_one: {'repair': 3660, 'used': 1850, 'lease': 3469, 'lease_without_scrap': 3269}
+  without_fuel: {'repair': 5590, 'used': 11188, 'lease': 13195}
+  lease_month_with_vat: 346.8
+  lease_upfront: 2080.7999999999997
+Prices without VAT for the lease rent: 29 x 289 = 8381 ; with VAT 10057.2 . Finance over the 4 years: 48 x 179.50 = 8616.0 plus 3,500 down and the 600 for theirs = 12716.0 against the £11,400 price.
+Leaving fuel out, or the resale, or the finance still owed, gives other totals: a page is right if it says what its total counts. Function: vans(miles=, litre=, resale=, ...).

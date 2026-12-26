@@ -1,0 +1,40 @@
+Run with sleep recorded in place of waiting: iter() is called 6 times:
+  last outcome None: list starts at 2, ends at 2, returns DoAttempt
+  last outcome failed: list starts at 2, ends at 8, returns DoSleep
+  last outcome None: list starts at 2, ends at 2, returns DoAttempt
+  last outcome failed: list starts at 2, ends at 8, returns DoSleep
+  last outcome None: list starts at 2, ends at 2, returns DoAttempt
+  last outcome worked: list starts at 2, ends at 3, returns str
+  the function runs 3 times, sleeps [2.0, 2.0] statistics {'attempt_number': 3, 'idle_for': 4.0}
+  line 121: class IterState:
+  line 143: class DoAttempt:
+  line 147: class DoSleep(float):
+  line 258: class BaseRetrying(ABC):
+  line 288: def copy(
+  line 381: def wraps(self, f: t.Callable[P, R]) -> "_RetryDecorated[P, R]":
+  line 390: def wrapped_f(*args: t.Any, **kw: t.Any) -> t.Any:
+  line 416: def begin(self) -> None:
+  line 423: def _add_action_func(self, fn: t.Callable[..., t.Any]) -> None:
+  line 426: def _run_retry(self, retry_state: "RetryCallState") -> None:
+  line 429: def _run_wait(self, retry_state: "RetryCallState") -> None:
+  line 432: def _run_stop(self, retry_state: "RetryCallState") -> None:
+  line 436: def iter(self, retry_state: "RetryCallState") -> DoAttempt | DoSleep | t.Any:
+  line 443: def _begin_iter(self, retry_state: "RetryCallState") -> None:
+  line 460: def _post_retry_check_actions(self, retry_state: "RetryCallState") -> None:
+  line 472: def _post_stop_check_actions(self, retry_state: "RetryCallState") -> None:
+  line 478: def exc_check(rs: "RetryCallState") -> None:
+  line 488: def next_action(rs: "RetryCallState") -> None:
+  line 524: def __call__(
+  line 533: class Retrying(BaseRetrying):
+  line 537: def __call__(
+  line 565: class Future(futures.Future[t.Any]):
+  line 590: class RetryCallState:
+  line 641: def prepare_for_next_attempt(self) -> None:
+  line 647: def set_result(self, val: t.Any) -> None:
+  line 653: def set_exception(
+  line 695: def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R: ...
+  line 716: def __call__(
+  line 720: def __call__(
+  line 724: def __call__(
+  line 728: def __call__(
+Each call runs on a fresh self.copy(). Had the third try failed, the caller would get RetryError, since reraise is False. statistics is shared with the wrapped function's.

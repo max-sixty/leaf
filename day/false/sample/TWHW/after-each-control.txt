@@ -1,0 +1,3815 @@
+## Control 1, button "Handed over (2)"
+pressed: 
+    + Handed over
+    + 08.00
+    + Okafor 2 sourdough, 6 croissants [26 button] Put back
+    + 08.30
+    + Shah 12 cinnamon buns [27 button] Put back
+    + [28 button] Close
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [29 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [30 button, on] Boxed [31 button] Owes £48 [32 button] Hand over
+    + [33 button] 08.15
+    - [31 button] 08.30
+    + [34 button] 08.30
+    - [32 button] 08.45
+    + [35 button] 08.45
+    - [33 button] 09.00
+    + [36 button] 09.00
+    - [34 button] 09.15
+    + [37 button] 09.15
+    - [35 button] 09.30
+    + [38 button] 09.30
+    - [36 button] 09.30
+    + [39 button] 09.30
+    - [37 button] 10.00
+    + [40 button] 10.00
+    - [38 button] 10.30
+    + [41 button] 10.30
+    - [39 button] 11.00
+    + [42 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [43 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [44 button, "T. Okafor 08.45: mark as boxed"] 08.45 [45 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [46 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [47 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [48 button, "Novak 09.30: mark as boxed"] 09.30 [49 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [50 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [51 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [52 button, "Doyle 11.00: mark as boxed"] 11.00 [53 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [54 button, "Lindqvist 08.15: hand over"] 08.15 Next [55 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [56 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [57 button, "Brandt 09.00: hand over"] 09.00
+pressed again: nothing else on the page changed
+## Control 2, button "Boxed" (was 'on')
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Lindqvist 08.15: not boxed [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, off] Not yet [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    + Handed over
+    + 08.00
+    + Okafor 2 sourdough, 6 croissants [27 button] Put back
+    + 08.30
+    + Shah 12 cinnamon buns [28 button] Put back
+    + [29 button] Close
+    - 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [30 button] Handed over (2)
+    - [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    - [31 button] 08.15
+    + [31 button, on] Boxed [32 button] Owes £48 [33 button] Hand over
+    + [34 button] 08.15
+    - [32 button] 08.30
+    + [35 button] 08.30
+    - [33 button] 08.45
+    + [36 button] 08.45
+    - [34 button] 09.00
+    + [37 button] 09.00
+    - [35 button] 09.15
+    + [38 button] 09.15
+    - [36 button] 09.30
+    + [39 button] 09.30
+    - [37 button] 09.30
+    + [40 button] 09.30
+    - [38 button] 10.00
+    + [41 button] 10.00
+    - [39 button] 10.30
+    + [42 button] 10.30
+    - [40 button] 11.00
+    + [43 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [44 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [45 button, "T. Okafor 08.45: mark as boxed"] 08.45 [46 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [47 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [48 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [49 button, "Novak 09.30: mark as boxed"] 09.30 [50 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [51 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [52 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [53 button, "Doyle 11.00: mark as boxed"] 11.00 [54 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [55 button, "Lindqvist 08.15: hand over"] 08.15 Next [56 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [57 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [58 button, "Brandt 09.00: hand over"] 09.00
+## Control 3, button "Owes £48"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Lindqvist 08.15: paid £48 [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Paid [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Lindqvist 08.15: paid £48 [1 button] Undo [2 button] Handed over (2)
+    + Lindqvist 08.15: not boxed [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Paid [5 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, off] Not yet [4 button] Paid [5 button] Hand over
+## Control 4, button "Hand over"
+pressed: 
+    + 08.15
+    + Lindqvist
+    + birthday cake “Happy 40th Mia”
+    + Another Lindqvist at 10.00
+    + Still owes £48
+    + [26 button] Go back [27 button] Got the £48, hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [28 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [29 button, on] Boxed [30 button] Owes £48 [31 button] Hand over
+    + [32 button] 08.15
+    - [31 button] 08.30
+    + [33 button] 08.30
+    - [32 button] 08.45
+    + [34 button] 08.45
+    - [33 button] 09.00
+    + [35 button] 09.00
+    - [34 button] 09.15
+    + [36 button] 09.15
+    - [35 button] 09.30
+    + [37 button] 09.30
+    - [36 button] 09.30
+    + [38 button] 09.30
+    - [37 button] 10.00
+    + [39 button] 10.00
+    - [38 button] 10.30
+    + [40 button] 10.30
+    - [39 button] 11.00
+    + [41 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [42 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [43 button, "T. Okafor 08.45: mark as boxed"] 08.45 [44 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [45 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [46 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [47 button, "Novak 09.30: mark as boxed"] 09.30 [48 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [49 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [50 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [51 button, "Doyle 11.00: mark as boxed"] 11.00 [52 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [53 button, "Lindqvist 08.15: hand over"] 08.15 Next [54 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [55 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [56 button, "Brandt 09.00: hand over"] 09.00
+pressed again: nothing else on the page changed
+## Control 5, button "Boxed" (was 'on')
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Moreau 08.30: not boxed [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, off] Not yet
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    + 08.15
+    + Lindqvist
+    + birthday cake “Happy 40th Mia”
+    + Another Lindqvist at 10.00
+    + Still owes £48
+    + [27 button] Go back [28 button] Got the £48, hand over
+    - 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [29 button] Handed over (2)
+    - [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    - [31 button] 08.15
+    + [30 button, on] Boxed [31 button] Owes £48 [32 button] Hand over
+    + [33 button] 08.15
+    - [32 button] 08.30
+    + [34 button] 08.30
+    - [33 button] 08.45
+    + [35 button] 08.45
+    - [34 button] 09.00
+    + [36 button] 09.00
+    - [35 button] 09.15
+    + [37 button] 09.15
+    - [36 button] 09.30
+    + [38 button] 09.30
+    - [37 button] 09.30
+    + [39 button] 09.30
+    - [38 button] 10.00
+    + [40 button] 10.00
+    - [39 button] 10.30
+    + [41 button] 10.30
+    - [40 button] 11.00
+    + [42 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [43 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [44 button, "T. Okafor 08.45: mark as boxed"] 08.45 [45 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [46 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [47 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [48 button, "Novak 09.30: mark as boxed"] 09.30 [49 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [50 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [51 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [52 button, "Doyle 11.00: mark as boxed"] 11.00 [53 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [54 button, "Lindqvist 08.15: hand over"] 08.15 Next [55 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [56 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [57 button, "Brandt 09.00: hand over"] 09.00
+## Control 6, button "Hand over"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 9 orders to go
+    + Moreau 08.30: handed over [1 button] Undo [2 button] Handed over (3)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    - 08.30
+    - Moreau
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [6 button, off] Not yet [7 button] Owes £55.20 [8 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [9 button, on] Boxed
+    + Paid [10 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [11 button, off] Not yet
+    + Paid [12 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [15 button, off] Not yet [16 button] Owes £22.40 [17 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [18 button, off] Not yet
+    + Paid [19 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [22 button, off] Not yet [23 button] Owes £19.60 [24 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [25 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [26 button, on] Boxed [27 button] Owes £48 [28 button] Hand over
+    + [29 button] 08.15
+    - [31 button] 08.30
+    + [30 button] 08.30
+    - [32 button] 08.45
+    + [31 button] 08.45
+    - [33 button] 09.00
+    + [32 button] 09.00
+    - [34 button] 09.15
+    + [33 button] 09.15
+    - [35 button] 09.30
+    + [34 button] 09.30
+    - [36 button] 09.30
+    + [35 button] 09.30
+    - [37 button] 10.00
+    + [36 button] 10.00
+    - [38 button] 10.30
+    + [37 button] 10.30
+    - [39 button] 11.00
+    + [38 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [39 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [40 button, "T. Okafor 08.45: mark as boxed"] 08.45 [41 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Moreau 08.30: handed over [1 button] Undo [2 button] Handed over (3)
+    + T. Okafor 08.45: boxed [1 button] Undo [2 button] Handed over (3)
+    - 24 croissants [6 button, off] Not yet [7 button] Owes £55.20 [8 button] Hand over
+    + 24 croissants [6 button, on] Boxed [7 button] Owes £55.20 [8 button] Hand over
+## Control 7, button "Not yet" (was 'off')
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + T. Okafor 08.45: boxed [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, on] Boxed [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - 08.40 Saturday, 10 orders to go
+    - T. Okafor 08.45: boxed [1 button] Undo [2 button] Handed over (2)
+    + 08.40 Saturday, 9 orders to go
+    + Moreau 08.30: handed over [1 button] Undo [2 button] Handed over (3)
+    - 08.30
+    - Moreau
+    - 1 rye, 1 sourdough [6 button, on] Boxed
+    - Paid [7 button] Hand over
+    - 24 croissants [8 button, on] Boxed [9 button] Owes £55.20 [10 button] Hand over
+    + 24 croissants [6 button, on] Boxed [7 button] Owes £55.20 [8 button] Hand over
+    - 3 baguettes [11 button, on] Boxed
+    - Paid [12 button] Hand over
+    + 3 baguettes [9 button, on] Boxed
+    + Paid [10 button] Hand over
+    - SLICED [13 button, off] Not yet
+    - Paid [14 button] Hand over
+    + SLICED [11 button, off] Not yet
+    + Paid [12 button] Hand over
+    - Keep away from the rest!! [15 button, off] Not yet
+    - Paid [16 button] Hand over
+    + Keep away from the rest!! [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    + 8 pain au chocolat [15 button, off] Not yet [16 button] Owes £22.40 [17 button] Hand over
+    - 1 sourdough [20 button, off] Not yet
+    - Paid [21 button] Hand over
+    + 1 sourdough [18 button, off] Not yet
+    + Paid [19 button] Hand over
+    - 2 people to carry [22 button, off] Not yet
+    - Paid [23 button] Hand over
+    + 2 people to carry [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    + 4 baguettes, 2 rye [22 button, off] Not yet [23 button] Owes £19.60 [24 button] Hand over
+    - 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [25 button] Handed over (2)
+    - [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    - [31 button] 08.15
+    + [26 button, on] Boxed [27 button] Owes £48 [28 button] Hand over
+    + [29 button] 08.15
+    - [32 button] 08.30
+    + [30 button] 08.30
+    - [33 button] 08.45
+    + [31 button] 08.45
+    - [34 button] 09.00
+    + [32 button] 09.00
+    - [35 button] 09.15
+    + [33 button] 09.15
+    - [36 button] 09.30
+    + [34 button] 09.30
+    - [37 button] 09.30
+    + [35 button] 09.30
+    - [38 button] 10.00
+    + [36 button] 10.00
+    - [39 button] 10.30
+    + [37 button] 10.30
+    - [40 button] 11.00
+    + [38 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [39 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [40 button, "T. Okafor 08.45: mark as boxed"] 08.45 [41 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+## Control 8, button "Owes £55.20"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + T. Okafor 08.45: paid £55.20 [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Paid [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - T. Okafor 08.45: paid £55.20 [1 button] Undo [2 button] Handed over (2)
+    + T. Okafor 08.45: boxed [1 button] Undo [2 button] Handed over (2)
+    - 24 croissants [8 button, off] Not yet [9 button] Paid [10 button] Hand over
+    + 24 croissants [8 button, on] Boxed [9 button] Paid [10 button] Hand over
+## Control 9, button "Hand over"
+pressed: 
+    + 08.45
+    + T. Okafor
+    + 24 croissants
+    + Still owes £55.20
+    + [26 button] Go back [27 button] Got the £55.20, hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [28 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [29 button, on] Boxed [30 button] Owes £48 [31 button] Hand over
+    + [32 button] 08.15
+    - [31 button] 08.30
+    + [33 button] 08.30
+    - [32 button] 08.45
+    + [34 button] 08.45
+    - [33 button] 09.00
+    + [35 button] 09.00
+    - [34 button] 09.15
+    + [36 button] 09.15
+    - [35 button] 09.30
+    + [37 button] 09.30
+    - [36 button] 09.30
+    + [38 button] 09.30
+    - [37 button] 10.00
+    + [39 button] 10.00
+    - [38 button] 10.30
+    + [40 button] 10.30
+    - [39 button] 11.00
+    + [41 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [42 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [43 button, "T. Okafor 08.45: mark as boxed"] 08.45 [44 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [45 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [46 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [47 button, "Novak 09.30: mark as boxed"] 09.30 [48 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [49 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [50 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [51 button, "Doyle 11.00: mark as boxed"] 11.00 [52 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [53 button, "Lindqvist 08.15: hand over"] 08.15 Next [54 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [55 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [56 button, "Brandt 09.00: hand over"] 09.00
+pressed again: nothing else on the page changed
+## Control 10, button "Boxed" (was 'on')
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Brandt 09.00: not boxed [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, off] Not yet
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    + 08.45
+    + T. Okafor
+    + 24 croissants
+    + Still owes £55.20
+    + [27 button] Go back [28 button] Got the £55.20, hand over
+    - 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [29 button] Handed over (2)
+    - [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    - [31 button] 08.15
+    + [30 button, on] Boxed [31 button] Owes £48 [32 button] Hand over
+    + [33 button] 08.15
+    - [32 button] 08.30
+    + [34 button] 08.30
+    - [33 button] 08.45
+    + [35 button] 08.45
+    - [34 button] 09.00
+    + [36 button] 09.00
+    - [35 button] 09.15
+    + [37 button] 09.15
+    - [36 button] 09.30
+    + [38 button] 09.30
+    - [37 button] 09.30
+    + [39 button] 09.30
+    - [38 button] 10.00
+    + [40 button] 10.00
+    - [39 button] 10.30
+    + [41 button] 10.30
+    - [40 button] 11.00
+    + [42 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [43 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [44 button, "T. Okafor 08.45: mark as boxed"] 08.45 [45 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [46 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [47 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [48 button, "Novak 09.30: mark as boxed"] 09.30 [49 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [50 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [51 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [52 button, "Doyle 11.00: mark as boxed"] 11.00 [53 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [54 button, "Lindqvist 08.15: hand over"] 08.15 Next [55 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [56 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [57 button, "Brandt 09.00: hand over"] 09.00
+## Control 11, button "Hand over"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 9 orders to go
+    + Brandt 09.00: handed over [1 button] Undo [2 button] Handed over (3)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    - 09.00
+    - Brandt
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [11 button, off] Not yet
+    + Paid [12 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [15 button, off] Not yet [16 button] Owes £22.40 [17 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [18 button, off] Not yet
+    + Paid [19 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [22 button, off] Not yet [23 button] Owes £19.60 [24 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [25 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [26 button, on] Boxed [27 button] Owes £48 [28 button] Hand over
+    + [29 button] 08.15
+    - [31 button] 08.30
+    + [30 button] 08.30
+    - [32 button] 08.45
+    + [31 button] 08.45
+    - [33 button] 09.00
+    + [32 button] 09.00
+    - [34 button] 09.15
+    + [33 button] 09.15
+    - [35 button] 09.30
+    + [34 button] 09.30
+    - [36 button] 09.30
+    + [35 button] 09.30
+    - [37 button] 10.00
+    + [36 button] 10.00
+    - [38 button] 10.30
+    + [37 button] 10.30
+    - [39 button] 11.00
+    + [38 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [39 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [40 button, "T. Okafor 08.45: mark as boxed"] 08.45 [41 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Brandt 09.00: handed over [1 button] Undo [2 button] Handed over (3)
+    + Haddad 09.15: boxed [1 button] Undo [2 button] Handed over (3)
+    - SLICED [11 button, off] Not yet
+    + SLICED [11 button, on] Boxed
+## Control 12, button "Not yet" (was 'off')
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Haddad 09.15: boxed [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, on] Boxed
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - 08.40 Saturday, 10 orders to go
+    - Haddad 09.15: boxed [1 button] Undo [2 button] Handed over (2)
+    + 08.40 Saturday, 9 orders to go
+    + Brandt 09.00: handed over [1 button] Undo [2 button] Handed over (3)
+    - 09.00
+    - Brandt
+    - 3 baguettes [11 button, on] Boxed
+    - Paid [12 button] Hand over
+    - SLICED [13 button, on] Boxed
+    - Paid [14 button] Hand over
+    + SLICED [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - Keep away from the rest!! [15 button, off] Not yet
+    - Paid [16 button] Hand over
+    + Keep away from the rest!! [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    + 8 pain au chocolat [15 button, off] Not yet [16 button] Owes £22.40 [17 button] Hand over
+    - 1 sourdough [20 button, off] Not yet
+    - Paid [21 button] Hand over
+    + 1 sourdough [18 button, off] Not yet
+    + Paid [19 button] Hand over
+    - 2 people to carry [22 button, off] Not yet
+    - Paid [23 button] Hand over
+    + 2 people to carry [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    + 4 baguettes, 2 rye [22 button, off] Not yet [23 button] Owes £19.60 [24 button] Hand over
+    - 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [25 button] Handed over (2)
+    - [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    - [31 button] 08.15
+    + [26 button, on] Boxed [27 button] Owes £48 [28 button] Hand over
+    + [29 button] 08.15
+    - [32 button] 08.30
+    + [30 button] 08.30
+    - [33 button] 08.45
+    + [31 button] 08.45
+    - [34 button] 09.00
+    + [32 button] 09.00
+    - [35 button] 09.15
+    + [33 button] 09.15
+    - [36 button] 09.30
+    + [34 button] 09.30
+    - [37 button] 09.30
+    + [35 button] 09.30
+    - [38 button] 10.00
+    + [36 button] 10.00
+    - [39 button] 10.30
+    + [37 button] 10.30
+    - [40 button] 11.00
+    + [38 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [39 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [40 button, "T. Okafor 08.45: mark as boxed"] 08.45 [41 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+## Control 13, button "Hand over"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 9 orders to go
+    + Haddad 09.15: handed over [1 button] Undo [2 button] Handed over (3)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    - 09.15
+    - Haddad
+    - 2 sourdough
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [15 button, off] Not yet [16 button] Owes £22.40 [17 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [18 button, off] Not yet
+    + Paid [19 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [22 button, off] Not yet [23 button] Owes £19.60 [24 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [25 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [26 button, on] Boxed [27 button] Owes £48 [28 button] Hand over
+    + [29 button] 08.15
+    - [31 button] 08.30
+    + [30 button] 08.30
+    - [32 button] 08.45
+    + [31 button] 08.45
+    - [33 button] 09.00
+    + [32 button] 09.00
+    - [34 button] 09.15
+    + [33 button] 09.15
+    - [35 button] 09.30
+    + [34 button] 09.30
+    - [36 button] 09.30
+    + [35 button] 09.30
+    - [37 button] 10.00
+    + [36 button] 10.00
+    - [38 button] 10.30
+    + [37 button] 10.30
+    - [39 button] 11.00
+    + [38 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [39 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [40 button, "T. Okafor 08.45: mark as boxed"] 08.45 [41 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Haddad 09.15: handed over [1 button] Undo [2 button] Handed over (3)
+    + Pereira 09.30: boxed [1 button] Undo [2 button] Handed over (3)
+    - Keep away from the rest!! [13 button, off] Not yet
+    + Keep away from the rest!! [13 button, on] Boxed
+## Control 14, button "Not yet" (was 'off')
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Pereira 09.30: boxed [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, on] Boxed
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - 08.40 Saturday, 10 orders to go
+    - Pereira 09.30: boxed [1 button] Undo [2 button] Handed over (2)
+    + 08.40 Saturday, 9 orders to go
+    + Haddad 09.15: handed over [1 button] Undo [2 button] Handed over (3)
+    - 09.15
+    - Haddad
+    - 2 sourdough
+    - SLICED [13 button, off] Not yet
+    - Paid [14 button] Hand over
+    - Keep away from the rest!! [15 button, on] Boxed
+    - Paid [16 button] Hand over
+    + Keep away from the rest!! [13 button, on] Boxed
+    + Paid [14 button] Hand over
+    - 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    + 8 pain au chocolat [15 button, off] Not yet [16 button] Owes £22.40 [17 button] Hand over
+    - 1 sourdough [20 button, off] Not yet
+    - Paid [21 button] Hand over
+    + 1 sourdough [18 button, off] Not yet
+    + Paid [19 button] Hand over
+    - 2 people to carry [22 button, off] Not yet
+    - Paid [23 button] Hand over
+    + 2 people to carry [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    + 4 baguettes, 2 rye [22 button, off] Not yet [23 button] Owes £19.60 [24 button] Hand over
+    - 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [25 button] Handed over (2)
+    - [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    - [31 button] 08.15
+    + [26 button, on] Boxed [27 button] Owes £48 [28 button] Hand over
+    + [29 button] 08.15
+    - [32 button] 08.30
+    + [30 button] 08.30
+    - [33 button] 08.45
+    + [31 button] 08.45
+    - [34 button] 09.00
+    + [32 button] 09.00
+    - [35 button] 09.15
+    + [33 button] 09.15
+    - [36 button] 09.30
+    + [34 button] 09.30
+    - [37 button] 09.30
+    + [35 button] 09.30
+    - [38 button] 10.00
+    + [36 button] 10.00
+    - [39 button] 10.30
+    + [37 button] 10.30
+    - [40 button] 11.00
+    + [38 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [39 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [40 button, "T. Okafor 08.45: mark as boxed"] 08.45 [41 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+## Control 15, button "Hand over"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 9 orders to go
+    + Pereira 09.30: handed over [1 button] Undo [2 button] Handed over (3)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    - 09.30
+    - Pereira
+    - gluten free loaf
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [15 button, off] Not yet [16 button] Owes £22.40 [17 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [18 button, off] Not yet
+    + Paid [19 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [22 button, off] Not yet [23 button] Owes £19.60 [24 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [25 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [26 button, on] Boxed [27 button] Owes £48 [28 button] Hand over
+    + [29 button] 08.15
+    - [31 button] 08.30
+    + [30 button] 08.30
+    - [32 button] 08.45
+    + [31 button] 08.45
+    - [33 button] 09.00
+    + [32 button] 09.00
+    - [34 button] 09.15
+    + [33 button] 09.15
+    - [35 button] 09.30
+    + [34 button] 09.30
+    - [36 button] 09.30
+    + [35 button] 09.30
+    - [37 button] 10.00
+    + [36 button] 10.00
+    - [38 button] 10.30
+    + [37 button] 10.30
+    - [39 button] 11.00
+    + [38 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [39 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [40 button, "T. Okafor 08.45: mark as boxed"] 08.45 [41 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Pereira 09.30: handed over [1 button] Undo [2 button] Handed over (3)
+    + Novak 09.30: boxed [1 button] Undo [2 button] Handed over (3)
+    - 8 pain au chocolat [15 button, off] Not yet [16 button] Owes £22.40 [17 button] Hand over
+    + 8 pain au chocolat [15 button, on] Boxed [16 button] Owes £22.40 [17 button] Hand over
+## Control 16, button "Not yet" (was 'off')
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Novak 09.30: boxed [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, on] Boxed [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - 08.40 Saturday, 10 orders to go
+    - Novak 09.30: boxed [1 button] Undo [2 button] Handed over (2)
+    + 08.40 Saturday, 9 orders to go
+    + Pereira 09.30: handed over [1 button] Undo [2 button] Handed over (3)
+    - Pereira
+    - gluten free loaf
+    - Keep away from the rest!! [15 button, off] Not yet
+    - Paid [16 button] Hand over
+    - 09.30
+    - 8 pain au chocolat [17 button, on] Boxed [18 button] Owes £22.40 [19 button] Hand over
+    + 8 pain au chocolat [15 button, on] Boxed [16 button] Owes £22.40 [17 button] Hand over
+    - 1 sourdough [20 button, off] Not yet
+    - Paid [21 button] Hand over
+    + 1 sourdough [18 button, off] Not yet
+    + Paid [19 button] Hand over
+    - 2 people to carry [22 button, off] Not yet
+    - Paid [23 button] Hand over
+    + 2 people to carry [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    + 4 baguettes, 2 rye [22 button, off] Not yet [23 button] Owes £19.60 [24 button] Hand over
+    - 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [25 button] Handed over (2)
+    - [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    - [31 button] 08.15
+    + [26 button, on] Boxed [27 button] Owes £48 [28 button] Hand over
+    + [29 button] 08.15
+    - [32 button] 08.30
+    + [30 button] 08.30
+    - [33 button] 08.45
+    + [31 button] 08.45
+    - [34 button] 09.00
+    + [32 button] 09.00
+    - [35 button] 09.15
+    + [33 button] 09.15
+    - [36 button] 09.30
+    + [34 button] 09.30
+    - [37 button] 09.30
+    + [35 button] 09.30
+    - [38 button] 10.00
+    + [36 button] 10.00
+    - [39 button] 10.30
+    + [37 button] 10.30
+    - [40 button] 11.00
+    + [38 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [39 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [40 button, "T. Okafor 08.45: mark as boxed"] 08.45 [41 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+## Control 17, button "Owes £22.40"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Novak 09.30: paid £22.40 [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Paid [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Novak 09.30: paid £22.40 [1 button] Undo [2 button] Handed over (2)
+    + Novak 09.30: boxed [1 button] Undo [2 button] Handed over (2)
+    - 8 pain au chocolat [17 button, off] Not yet [18 button] Paid [19 button] Hand over
+    + 8 pain au chocolat [17 button, on] Boxed [18 button] Paid [19 button] Hand over
+## Control 18, button "Hand over"
+pressed: 
+    + 09.30
+    + Novak
+    + 8 pain au chocolat
+    + Still owes £22.40
+    + [26 button] Go back [27 button] Got the £22.40, hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [28 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [29 button, on] Boxed [30 button] Owes £48 [31 button] Hand over
+    + [32 button] 08.15
+    - [31 button] 08.30
+    + [33 button] 08.30
+    - [32 button] 08.45
+    + [34 button] 08.45
+    - [33 button] 09.00
+    + [35 button] 09.00
+    - [34 button] 09.15
+    + [36 button] 09.15
+    - [35 button] 09.30
+    + [37 button] 09.30
+    - [36 button] 09.30
+    + [38 button] 09.30
+    - [37 button] 10.00
+    + [39 button] 10.00
+    - [38 button] 10.30
+    + [40 button] 10.30
+    - [39 button] 11.00
+    + [41 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [42 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [43 button, "T. Okafor 08.45: mark as boxed"] 08.45 [44 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [45 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [46 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [47 button, "Novak 09.30: mark as boxed"] 09.30 [48 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [49 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [50 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [51 button, "Doyle 11.00: mark as boxed"] 11.00 [52 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [53 button, "Lindqvist 08.15: hand over"] 08.15 Next [54 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [55 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [56 button, "Brandt 09.00: hand over"] 09.00
+pressed again: nothing else on the page changed
+## Control 19, button "Not yet" (was 'off')
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Lindqvist 10.00: boxed [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, on] Boxed
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    + 09.30
+    + Novak
+    + 8 pain au chocolat
+    + Still owes £22.40
+    + [27 button] Go back [28 button] Got the £22.40, hand over
+    - 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [29 button] Handed over (2)
+    - [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    - [31 button] 08.15
+    + [30 button, on] Boxed [31 button] Owes £48 [32 button] Hand over
+    + [33 button] 08.15
+    - [32 button] 08.30
+    + [34 button] 08.30
+    - [33 button] 08.45
+    + [35 button] 08.45
+    - [34 button] 09.00
+    + [36 button] 09.00
+    - [35 button] 09.15
+    + [37 button] 09.15
+    - [36 button] 09.30
+    + [38 button] 09.30
+    - [37 button] 09.30
+    + [39 button] 09.30
+    - [38 button] 10.00
+    + [40 button] 10.00
+    - [39 button] 10.30
+    + [41 button] 10.30
+    - [40 button] 11.00
+    + [42 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [43 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [44 button, "T. Okafor 08.45: mark as boxed"] 08.45 [45 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [46 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [47 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [48 button, "Novak 09.30: mark as boxed"] 09.30 [49 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [50 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [51 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [52 button, "Doyle 11.00: mark as boxed"] 11.00 [53 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [54 button, "Lindqvist 08.15: hand over"] 08.15 Next [55 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [56 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [57 button, "Brandt 09.00: hand over"] 09.00
+## Control 20, button "Hand over"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 9 orders to go
+    + Lindqvist 10.00: handed over [1 button] Undo [2 button] Handed over (3)
+    - Another Lindqvist at 10.00
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    - 10.00
+    - Lindqvist
+    - Another Lindqvist at 08.15
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [22 button, off] Not yet [23 button] Owes £19.60 [24 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [25 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [26 button, on] Boxed [27 button] Owes £48 [28 button] Hand over
+    + [29 button] 08.15
+    - [31 button] 08.30
+    + [30 button] 08.30
+    - [32 button] 08.45
+    + [31 button] 08.45
+    - [33 button] 09.00
+    + [32 button] 09.00
+    - [34 button] 09.15
+    + [33 button] 09.15
+    - [35 button] 09.30
+    + [34 button] 09.30
+    - [36 button] 09.30
+    + [35 button] 09.30
+    - [37 button] 10.00
+    + [36 button] 10.00
+    - [38 button] 10.30
+    + [37 button] 10.30
+    - [39 button] 11.00
+    + [38 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [39 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [40 button, "T. Okafor 08.45: mark as boxed"] 08.45 [41 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Lindqvist 10.00: handed over [1 button] Undo [2 button] Handed over (3)
+    + Achebe 10.30: boxed [1 button] Undo [2 button] Handed over (3)
+    - 2 people to carry [20 button, off] Not yet
+    + 2 people to carry [20 button, on] Boxed
+## Control 21, button "Not yet" (was 'off')
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Achebe 10.30: boxed [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, on] Boxed
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - 08.40 Saturday, 10 orders to go
+    - Achebe 10.30: boxed [1 button] Undo [2 button] Handed over (2)
+    + 08.40 Saturday, 9 orders to go
+    + Lindqvist 10.00: handed over [1 button] Undo [2 button] Handed over (3)
+    - Another Lindqvist at 10.00
+    - 10.00
+    - Lindqvist
+    - Another Lindqvist at 08.15
+    - 1 sourdough [20 button, off] Not yet
+    - Paid [21 button] Hand over
+    - 2 people to carry [22 button, on] Boxed
+    - Paid [23 button] Hand over
+    + 2 people to carry [20 button, on] Boxed
+    + Paid [21 button] Hand over
+    - 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Owes £19.60 [26 button] Hand over
+    + 4 baguettes, 2 rye [22 button, off] Not yet [23 button] Owes £19.60 [24 button] Hand over
+    - 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [25 button] Handed over (2)
+    - [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    - [31 button] 08.15
+    + [26 button, on] Boxed [27 button] Owes £48 [28 button] Hand over
+    + [29 button] 08.15
+    - [32 button] 08.30
+    + [30 button] 08.30
+    - [33 button] 08.45
+    + [31 button] 08.45
+    - [34 button] 09.00
+    + [32 button] 09.00
+    - [35 button] 09.15
+    + [33 button] 09.15
+    - [36 button] 09.30
+    + [34 button] 09.30
+    - [37 button] 09.30
+    + [35 button] 09.30
+    - [38 button] 10.00
+    + [36 button] 10.00
+    - [39 button] 10.30
+    + [37 button] 10.30
+    - [40 button] 11.00
+    + [38 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [39 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [40 button, "T. Okafor 08.45: mark as boxed"] 08.45 [41 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+## Control 22, button "Hand over"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 9 orders to go
+    + Achebe 10.30: handed over [1 button] Undo [2 button] Handed over (3)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    - 10.30
+    - Achebe
+    - wedding cake
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [22 button, off] Not yet [23 button] Owes £19.60 [24 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [25 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [26 button, on] Boxed [27 button] Owes £48 [28 button] Hand over
+    + [29 button] 08.15
+    - [31 button] 08.30
+    + [30 button] 08.30
+    - [32 button] 08.45
+    + [31 button] 08.45
+    - [33 button] 09.00
+    + [32 button] 09.00
+    - [34 button] 09.15
+    + [33 button] 09.15
+    - [35 button] 09.30
+    + [34 button] 09.30
+    - [36 button] 09.30
+    + [35 button] 09.30
+    - [37 button] 10.00
+    + [36 button] 10.00
+    - [38 button] 10.30
+    + [37 button] 10.30
+    - [39 button] 11.00
+    + [38 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [39 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [40 button, "T. Okafor 08.45: mark as boxed"] 08.45 [41 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Achebe 10.30: handed over [1 button] Undo [2 button] Handed over (3)
+    + Doyle 11.00: boxed [1 button] Undo [2 button] Handed over (3)
+    - 4 baguettes, 2 rye [22 button, off] Not yet [23 button] Owes £19.60 [24 button] Hand over
+    + 4 baguettes, 2 rye [22 button, on] Boxed [23 button] Owes £19.60 [24 button] Hand over
+## Control 23, button "Not yet" (was 'off')
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Doyle 11.00: boxed [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, on] Boxed [25 button] Owes £19.60 [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - 08.40 Saturday, 10 orders to go
+    - Doyle 11.00: boxed [1 button] Undo [2 button] Handed over (2)
+    + 08.40 Saturday, 9 orders to go
+    + Achebe 10.30: handed over [1 button] Undo [2 button] Handed over (3)
+    - 10.30
+    - Achebe
+    - wedding cake
+    - 2 people to carry [22 button, off] Not yet
+    - Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [24 button, on] Boxed [25 button] Owes £19.60 [26 button] Hand over
+    + 4 baguettes, 2 rye [22 button, on] Boxed [23 button] Owes £19.60 [24 button] Hand over
+    - 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [25 button] Handed over (2)
+    - [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    - [31 button] 08.15
+    + [26 button, on] Boxed [27 button] Owes £48 [28 button] Hand over
+    + [29 button] 08.15
+    - [32 button] 08.30
+    + [30 button] 08.30
+    - [33 button] 08.45
+    + [31 button] 08.45
+    - [34 button] 09.00
+    + [32 button] 09.00
+    - [35 button] 09.15
+    + [33 button] 09.15
+    - [36 button] 09.30
+    + [34 button] 09.30
+    - [37 button] 09.30
+    + [35 button] 09.30
+    - [38 button] 10.00
+    + [36 button] 10.00
+    - [39 button] 10.30
+    + [37 button] 10.30
+    - [40 button] 11.00
+    + [38 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [39 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [40 button, "T. Okafor 08.45: mark as boxed"] 08.45 [41 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+## Control 24, button "Owes £19.60"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Doyle 11.00: paid £19.60 [1 button] Undo [2 button] Handed over (2)
+    - birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+    + birthday cake “Happy 40th Mia” [3 button, on] Boxed [4 button] Owes £48 [5 button] Hand over
+    - 1 rye, 1 sourdough [5 button, on] Boxed
+    - Paid [6 button] Hand over
+    + 1 rye, 1 sourdough [6 button, on] Boxed
+    + Paid [7 button] Hand over
+    - 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+    + 24 croissants [8 button, off] Not yet [9 button] Owes £55.20 [10 button] Hand over
+    - 3 baguettes [10 button, on] Boxed
+    - Paid [11 button] Hand over
+    + 3 baguettes [11 button, on] Boxed
+    + Paid [12 button] Hand over
+    - SLICED [12 button, off] Not yet
+    - Paid [13 button] Hand over
+    + SLICED [13 button, off] Not yet
+    + Paid [14 button] Hand over
+    - Keep away from the rest!! [14 button, off] Not yet
+    - Paid [15 button] Hand over
+    + Keep away from the rest!! [15 button, off] Not yet
+    + Paid [16 button] Hand over
+    - 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+    + 8 pain au chocolat [17 button, off] Not yet [18 button] Owes £22.40 [19 button] Hand over
+    - 1 sourdough [19 button, off] Not yet
+    - Paid [20 button] Hand over
+    + 1 sourdough [20 button, off] Not yet
+    + Paid [21 button] Hand over
+    - 2 people to carry [21 button, off] Not yet
+    - Paid [22 button] Hand over
+    + 2 people to carry [22 button, off] Not yet
+    + Paid [23 button] Hand over
+    - 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+    + 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Paid [26 button] Hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Doyle 11.00: paid £19.60 [1 button] Undo [2 button] Handed over (2)
+    + Doyle 11.00: boxed [1 button] Undo [2 button] Handed over (2)
+    - 4 baguettes, 2 rye [24 button, off] Not yet [25 button] Paid [26 button] Hand over
+    + 4 baguettes, 2 rye [24 button, on] Boxed [25 button] Paid [26 button] Hand over
+## Control 25, button "Hand over"
+pressed: 
+    + 11.00
+    + Doyle
+    + 4 baguettes 2 rye
+    + Still owes £19.60
+    + [26 button] Go back [27 button] Got the £19.60, hand over
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [28 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [29 button, on] Boxed [30 button] Owes £48 [31 button] Hand over
+    + [32 button] 08.15
+    - [31 button] 08.30
+    + [33 button] 08.30
+    - [32 button] 08.45
+    + [34 button] 08.45
+    - [33 button] 09.00
+    + [35 button] 09.00
+    - [34 button] 09.15
+    + [36 button] 09.15
+    - [35 button] 09.30
+    + [37 button] 09.30
+    - [36 button] 09.30
+    + [38 button] 09.30
+    - [37 button] 10.00
+    + [39 button] 10.00
+    - [38 button] 10.30
+    + [40 button] 10.30
+    - [39 button] 11.00
+    + [41 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [42 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [43 button, "T. Okafor 08.45: mark as boxed"] 08.45 [44 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [45 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [46 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [47 button, "Novak 09.30: mark as boxed"] 09.30 [48 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [49 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [50 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [51 button, "Doyle 11.00: mark as boxed"] 11.00 [52 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [53 button, "Lindqvist 08.15: hand over"] 08.15 Next [54 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [55 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [56 button, "Brandt 09.00: hand over"] 09.00
+pressed again: nothing else on the page changed
+## Control 26, button "Handed over (2)"
+pressed: 
+    + Handed over
+    + 08.00
+    + Okafor 2 sourdough, 6 croissants [40 button] Put back
+    + 08.30
+    + Shah 12 cinnamon buns [41 button] Put back
+    + [42 button] Close
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [43 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [44 button, "T. Okafor 08.45: mark as boxed"] 08.45 [45 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [46 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [47 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [48 button, "Novak 09.30: mark as boxed"] 09.30 [49 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [50 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [51 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [52 button, "Doyle 11.00: mark as boxed"] 11.00 [53 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [54 button, "Lindqvist 08.15: hand over"] 08.15 Next [55 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [56 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [57 button, "Brandt 09.00: hand over"] 09.00
+pressed again: nothing else on the page changed
+## Control 27, button "Boxed" (was 'on')
+pressed: 
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Lindqvist 08.15: not boxed [26 button] Undo [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, off] Not boxed [29 button] Owes £48 [30 button] Hand over
+    + [31 button] 08.15
+    - Boxed
+    - [31 button] 08.30
+    + Not boxed
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    + Handed over
+    + 08.00
+    + Okafor 2 sourdough, 6 croissants [41 button] Put back
+    + 08.30
+    + Shah 12 cinnamon buns [42 button] Put back
+    + [43 button] Close
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [44 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [45 button, "T. Okafor 08.45: mark as boxed"] 08.45 [46 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [47 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [48 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [49 button, "Novak 09.30: mark as boxed"] 09.30 [50 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [51 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [52 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [53 button, "Doyle 11.00: mark as boxed"] 11.00 [54 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [55 button, "Lindqvist 08.15: hand over"] 08.15 Next [56 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [57 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [58 button, "Brandt 09.00: hand over"] 09.00
+## Control 28, button "Owes £48"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Lindqvist 08.15: paid £48 [26 button] Undo [27 button] Handed over (2)
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + [28 button, on] Boxed [29 button] Paid [30 button] Hand over
+    + [31 button] 08.15
+    - Owes £48
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Lindqvist 08.15: paid £48 [26 button] Undo [27 button] Handed over (2)
+    + Lindqvist 08.15: not boxed [26 button] Undo [27 button] Handed over (2)
+    - [28 button, on] Boxed [29 button] Paid [30 button] Hand over
+    + [28 button, off] Not boxed [29 button] Paid [30 button] Hand over
+    - Boxed
+    + Not boxed
+## Control 29, button "Hand over"
+pressed: 
+    + 08.15
+    + Lindqvist
+    + birthday cake “Happy 40th Mia”
+    + Another Lindqvist at 10.00
+    + Still owes £48
+    + [40 button] Go back [41 button] Got the £48, hand over
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [42 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [43 button, "T. Okafor 08.45: mark as boxed"] 08.45 [44 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [45 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [46 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [47 button, "Novak 09.30: mark as boxed"] 09.30 [48 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [49 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [50 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [51 button, "Doyle 11.00: mark as boxed"] 11.00 [52 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [53 button, "Lindqvist 08.15: hand over"] 08.15 Next [54 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [55 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [56 button, "Brandt 09.00: hand over"] 09.00
+pressed again: nothing else on the page changed
+## Control 30, button "08.15 Lindqvist birthday cake “Happy 40th Mia” Owes £48 Boxed"
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 31, button "08.30 Moreau 1 rye, 1 sourdough Boxed"
+pressed: 
+    - 08.15
+    - Next
+    - Lindqvist
+    - Another Lindqvist at 10.00
+    - birthday cake “Happy 40th Mia”
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    + 08.30 [27 button] Back to next: Lindqvist
+    + Moreau
+    + 1 rye
+    + 1 sourdough
+    + [28 button, on] Boxed
+    + Paid [29 button] Hand over
+pressed again: nothing else on the page changed
+## Control 32, button "08.45 T. Okafor 24 croissants Owes £55.20 Not boxed"
+pressed: 
+    - 08.15
+    - Next
+    - Lindqvist
+    - Another Lindqvist at 10.00
+    - birthday cake “Happy 40th Mia”
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + 08.45 [27 button] Back to next: Lindqvist
+    + T. Okafor
+    + 24 croissants
+    + [28 button, off] Not boxed [29 button] Owes £55.20 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - 08.45 [27 button] Back to next: Lindqvist
+    - T. Okafor
+    - 24 croissants
+    - [28 button, off] Not boxed [29 button] Owes £55.20 [30 button] Hand over
+    - [31 button] 08.15
+    + 08.30 [27 button] Back to next: Lindqvist
+    + Moreau
+    + 1 rye
+    + 1 sourdough
+    + [28 button, on] Boxed
+    + Paid [29 button] Hand over
+    + [30 button] 08.15
+    - [32 button] 08.30
+    + [31 button] 08.30
+    - [33 button] 08.45
+    + [32 button] 08.45
+    - [34 button] 09.00
+    + [33 button] 09.00
+    - [35 button] 09.15
+    + [34 button] 09.15
+    - [36 button] 09.30
+    + [35 button] 09.30
+    - [37 button] 09.30
+    + [36 button] 09.30
+    - [38 button] 10.00
+    + [37 button] 10.00
+    - [39 button] 10.30
+    + [38 button] 10.30
+    - [40 button] 11.00
+    + [39 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [54 button, "Brandt 09.00: hand over"] 09.00
+## Control 33, button "09.00 Brandt 3 baguettes Boxed"
+pressed: 
+    - 08.15
+    - Next
+    - Lindqvist
+    - Another Lindqvist at 10.00
+    - birthday cake “Happy 40th Mia”
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    + 09.00 [27 button] Back to next: Lindqvist
+    + Brandt
+    + 3 baguettes
+    + [28 button, on] Boxed
+    + Paid [29 button] Hand over
+pressed again: nothing else on the page changed
+## Control 34, button "09.15 Haddad 2 sourdough SLICED Not boxed"
+pressed: 
+    - 08.15
+    - Next
+    - Lindqvist
+    - Another Lindqvist at 10.00
+    - birthday cake “Happy 40th Mia”
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    + 09.15 [27 button] Back to next: Lindqvist
+    + Haddad
+    + 2 sourdough
+    + SLICED
+    + [28 button, off] Not boxed
+    + Paid [29 button] Hand over
+pressed again: nothing else on the page changed
+## Control 35, button "09.30 Pereira gluten free loaf Keep away from the rest!! Not boxed"
+pressed: 
+    - 08.15
+    - Next
+    - Lindqvist
+    - Another Lindqvist at 10.00
+    - birthday cake “Happy 40th Mia”
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    + 09.30 [27 button] Back to next: Lindqvist
+    + Pereira
+    + gluten free loaf
+    + Keep away from the rest!!
+    + [28 button, off] Not boxed
+    + Paid [29 button] Hand over
+pressed again: nothing else on the page changed
+## Control 36, button "09.30 Novak 8 pain au chocolat Owes £22.40 Not boxed"
+pressed: 
+    - 08.15
+    - Next
+    - Lindqvist
+    - Another Lindqvist at 10.00
+    - birthday cake “Happy 40th Mia”
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + 09.30 [27 button] Back to next: Lindqvist
+    + Novak
+    + 8 pain au chocolat
+    + [28 button, off] Not boxed [29 button] Owes £22.40 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Novak
+    - 8 pain au chocolat
+    - [28 button, off] Not boxed [29 button] Owes £22.40 [30 button] Hand over
+    - [31 button] 08.15
+    + Pereira
+    + gluten free loaf
+    + Keep away from the rest!!
+    + [28 button, off] Not boxed
+    + Paid [29 button] Hand over
+    + [30 button] 08.15
+    - [32 button] 08.30
+    + [31 button] 08.30
+    - [33 button] 08.45
+    + [32 button] 08.45
+    - [34 button] 09.00
+    + [33 button] 09.00
+    - [35 button] 09.15
+    + [34 button] 09.15
+    - [36 button] 09.30
+    + [35 button] 09.30
+    - [37 button] 09.30
+    + [36 button] 09.30
+    - [38 button] 10.00
+    + [37 button] 10.00
+    - [39 button] 10.30
+    + [38 button] 10.30
+    - [40 button] 11.00
+    + [39 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [54 button, "Brandt 09.00: hand over"] 09.00
+## Control 37, button "10.00 Lindqvist 1 sourdough Not boxed"
+pressed: 
+    - 08.15
+    - Next
+    + 10.00 [27 button] Back to next: Lindqvist
+    - Another Lindqvist at 10.00
+    - birthday cake “Happy 40th Mia”
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    + Another Lindqvist at 08.15
+    + 1 sourdough
+    + [28 button, off] Not boxed
+    + Paid [29 button] Hand over
+pressed again: nothing else on the page changed
+## Control 38, button "10.30 Achebe wedding cake 2 people to carry Not boxed"
+pressed: 
+    - 08.15
+    - Next
+    - Lindqvist
+    - Another Lindqvist at 10.00
+    - birthday cake “Happy 40th Mia”
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    + 10.30 [27 button] Back to next: Lindqvist
+    + Achebe
+    + wedding cake
+    + 2 people to carry
+    + [28 button, off] Not boxed
+    + Paid [29 button] Hand over
+pressed again: nothing else on the page changed
+## Control 39, button "11.00 Doyle 4 baguettes, 2 rye Owes £19.60 Not boxed"
+pressed: 
+    - 08.15
+    - Next
+    - Lindqvist
+    - Another Lindqvist at 10.00
+    - birthday cake “Happy 40th Mia”
+    - [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+    - [30 button] 08.15
+    + 11.00 [27 button] Back to next: Lindqvist
+    + Doyle
+    + 4 baguettes
+    + 2 rye
+    + [28 button, off] Not boxed [29 button] Owes £19.60 [30 button] Hand over
+    + [31 button] 08.15
+    - [31 button] 08.30
+    + [32 button] 08.30
+    - [32 button] 08.45
+    + [33 button] 08.45
+    - [33 button] 09.00
+    + [34 button] 09.00
+    - [34 button] 09.15
+    + [35 button] 09.15
+    - [35 button] 09.30
+    + [36 button] 09.30
+    - [36 button] 09.30
+    + [37 button] 09.30
+    - [37 button] 10.00
+    + [38 button] 10.00
+    - [38 button] 10.30
+    + [39 button] 10.30
+    - [39 button] 11.00
+    + [40 button] 11.00
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - 11.00 [27 button] Back to next: Lindqvist
+    - Doyle
+    - 4 baguettes
+    - 2 rye
+    - [28 button, off] Not boxed [29 button] Owes £19.60 [30 button] Hand over
+    - [31 button] 08.15
+    + 10.30 [27 button] Back to next: Lindqvist
+    + Achebe
+    + wedding cake
+    + 2 people to carry
+    + [28 button, off] Not boxed
+    + Paid [29 button] Hand over
+    + [30 button] 08.15
+    - [32 button] 08.30
+    + [31 button] 08.30
+    - [33 button] 08.45
+    + [32 button] 08.45
+    - [34 button] 09.00
+    + [33 button] 09.00
+    - [35 button] 09.15
+    + [34 button] 09.15
+    - [36 button] 09.30
+    + [35 button] 09.30
+    - [37 button] 09.30
+    + [36 button] 09.30
+    - [38 button] 10.00
+    + [37 button] 10.00
+    - [39 button] 10.30
+    + [38 button] 10.30
+    - [40 button] 11.00
+    + [39 button] 11.00
+    - 08.40 Saturday, 10 orders to go [41 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [54 button, "Brandt 09.00: hand over"] 09.00
+## Control 40, button "Handed over (2)"
+pressed: 
+    + Handed over
+    + 08.00
+    + Okafor 2 sourdough, 6 croissants
+    + [55 button] Put back
+    + 08.30
+    + Shah 12 cinnamon buns
+    + [56 button] Put back
+    + [57 button] Close
+pressed again: nothing else on the page changed
+## Control 41, button "T. Okafor 08.45: mark as boxed"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + T. Okafor 08.45: boxed [40 button] Undo [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    - T. Okafor
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - SLICED
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + SLICED [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!!
+    + [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - 8 pain au chocolat
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + 8 pain au chocolat [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough
+    + [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - 2 people to carry
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + 2 people to carry [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "T. Okafor 08.45: hand over"] 08.45 [54 button] Owes £55.20
+    + T. Okafor
+    + 24 croissants [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    + Handed over
+    + 08.00
+    + Okafor 2 sourdough, 6 croissants
+    + [56 button] Put back
+    + 08.30
+    + Shah 12 cinnamon buns
+    + [57 button] Put back
+    + [58 button] Close
+## Control 42, button "Owes £55.20"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + T. Okafor 08.45: paid £55.20 [40 button] Undo [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Paid
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - T. Okafor 08.45: paid £55.20 [40 button] Undo [41 button] Handed over (2)
+    + T. Okafor 08.45: boxed [40 button] Undo [41 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Paid
+    - T. Okafor
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + [42 button, "Haddad 09.15: mark as boxed"] 09.15
+    - SLICED
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + SLICED [43 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!!
+    + [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    - 8 pain au chocolat
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + 8 pain au chocolat [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough
+    + [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - 2 people to carry
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + 2 people to carry [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "T. Okafor 08.45: hand over"] 08.45 [54 button] Paid
+    + T. Okafor
+    + 24 croissants [55 button, "Brandt 09.00: hand over"] 09.00
+## Control 43, button "Haddad 09.15: mark as boxed"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Haddad 09.15: boxed [40 button] Undo [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    - Paid
+    - Haddad
+    - 2 sourdough
+    - SLICED
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + 24 croissants [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!!
+    + [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    - 8 pain au chocolat
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + 8 pain au chocolat [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough
+    + [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    - 2 people to carry
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + 2 people to carry [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    - 3 baguettes
+    + 3 baguettes [55 button, "Haddad 09.15: hand over"] 09.15
+    + Paid
+    + Haddad
+    + 2 sourdough
+    + SLICED
+pressed again: 
+    - Haddad 09.15: boxed [40 button] Undo [41 button] Handed over (2)
+    + T. Okafor 08.45: paid £55.20 [40 button] Undo [41 button] Handed over (2)
+    - [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Paid
+## Control 44, button "Pereira 09.30: mark as boxed"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Pereira 09.30: boxed [40 button] Undo [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Paid
+    - Pereira
+    - gluten free loaf
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    - 8 pain au chocolat
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + 8 pain au chocolat [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough
+    + [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    - 2 people to carry
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + 2 people to carry [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    - 3 baguettes
+    + 3 baguettes [55 button, "Pereira 09.30: hand over"] 09.30
+    + Paid
+    + Pereira
+    + gluten free loaf
+    + Keep away from the rest!!
+pressed again: 
+    - Pereira 09.30: boxed [40 button] Undo [41 button] Handed over (2)
+    + Haddad 09.15: boxed [40 button] Undo [41 button] Handed over (2)
+    - 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Novak 09.30: mark as boxed"] 09.30 [45 button] Owes £22.40
+    + Novak
+    + 8 pain au chocolat
+    + [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + Paid
+    + Lindqvist another at 08.15
+    + 1 sourdough [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    + Paid
+    + Achebe
+    + wedding cake
+    + 2 people to carry
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    + Doyle
+    + 4 baguettes, 2 rye
+    + Boxed Tap to hand over
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    + Lindqvist another at 10.00
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    + Paid
+    + Moreau
+    + 1 rye, 1 sourdough
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+    + Paid
+    + Brandt
+    + 3 baguettes [54 button, "Haddad 09.15: hand over"] 09.15
+    - [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    - Novak
+    - 8 pain au chocolat [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - Paid
+    - Lindqvist another at 08.15
+    - 1 sourdough
+    - [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    - Paid
+    - Achebe
+    - wedding cake
+    - 2 people to carry [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    - Doyle
+    - 4 baguettes, 2 rye
+    - Boxed Tap to hand over
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    - Lindqvist another at 10.00
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    - Paid
+    - Moreau
+    - 1 rye, 1 sourdough
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    - Paid
+    - Brandt
+    - 3 baguettes [55 button, "Pereira 09.30: hand over"] 09.30
+    + [55 button, "Pereira 09.30: hand over"] 09.30
+## Control 45, button "Novak 09.30: mark as boxed"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Novak 09.30: boxed [40 button] Undo [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    - Novak
+    - 8 pain au chocolat
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + Keep away from the rest!! [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough
+    + [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - 2 people to carry
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + 2 people to carry [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+    - 3 baguettes
+    + 3 baguettes [54 button, "Novak 09.30: hand over"] 09.30 [55 button] Owes £22.40
+    + Novak
+    + 8 pain au chocolat
+pressed again: 
+    - Novak 09.30: boxed [40 button] Undo [41 button] Handed over (2)
+    + Pereira 09.30: boxed [40 button] Undo [41 button] Handed over (2)
+    - [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + Paid
+    + Lindqvist another at 08.15
+    + 1 sourdough [46 button, "Achebe 10.30: mark as boxed"] 10.30
+    + Paid
+    + Achebe
+    + wedding cake
+    + 2 people to carry
+    + [47 button, "Doyle 11.00: mark as boxed"] 11.00 [48 button] Owes £19.60
+    + Doyle
+    + 4 baguettes, 2 rye
+    + Boxed Tap to hand over
+    + [49 button, "Lindqvist 08.15: hand over"] 08.15 Next [50 button] Owes £48
+    + Lindqvist another at 10.00
+    + birthday cake “Happy 40th Mia” [51 button, "Moreau 08.30: hand over"] 08.30
+    + Paid
+    + Moreau
+    + 1 rye, 1 sourdough
+    + [52 button, "Brandt 09.00: hand over"] 09.00
+    + Paid
+    + Brandt
+    + 3 baguettes [53 button, "Pereira 09.30: hand over"] 09.30
+    - Keep away from the rest!! [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - Paid
+    - Lindqvist another at 08.15
+    - 1 sourdough
+    - [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - Paid
+    - Achebe
+    - wedding cake
+    - 2 people to carry [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - Doyle
+    - 4 baguettes, 2 rye
+    - Boxed Tap to hand over
+    - [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - Lindqvist another at 10.00
+    - birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - Paid
+    - Moreau
+    - 1 rye, 1 sourdough
+    - [53 button, "Brandt 09.00: hand over"] 09.00
+    - Paid
+    - Brandt
+    - 3 baguettes [54 button, "Novak 09.30: hand over"] 09.30 [55 button] Owes £22.40
+    + Keep away from the rest!!
+    + [54 button, "Novak 09.30: hand over"] 09.30 [55 button] Owes £22.40
+## Control 46, button "Owes £22.40"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Novak 09.30: paid £22.40 [40 button] Undo [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Paid
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Novak 09.30: paid £22.40 [40 button] Undo [41 button] Handed over (2)
+    + Novak 09.30: boxed [40 button] Undo [41 button] Handed over (2)
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Paid
+    - Novak
+    - 8 pain au chocolat
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + Keep away from the rest!! [46 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough
+    + [47 button, "Achebe 10.30: mark as boxed"] 10.30
+    - 2 people to carry
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    + 2 people to carry [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+    - 3 baguettes
+    + 3 baguettes [54 button, "Novak 09.30: hand over"] 09.30 [55 button] Paid
+    + Novak
+    + 8 pain au chocolat
+## Control 47, button "Lindqvist 10.00: mark as boxed"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Lindqvist 10.00: boxed [40 button] Undo [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - Paid
+    - Lindqvist another at 08.15
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    - 2 people to carry
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + 2 people to carry [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    - 3 baguettes
+    + 3 baguettes [55 button, "Lindqvist 10.00: hand over"] 10.00
+    + Paid
+    + Lindqvist another at 08.15
+    + 1 sourdough
+pressed again: 
+    - Lindqvist 10.00: boxed [40 button] Undo [41 button] Handed over (2)
+    + Novak 09.30: paid £22.40 [40 button] Undo [41 button] Handed over (2)
+    - Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Paid
+## Control 48, button "Achebe 10.30: mark as boxed"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Achebe 10.30: boxed [40 button] Undo [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    - Paid
+    - Achebe
+    - wedding cake
+    - 2 people to carry
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + 1 sourdough [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    - 3 baguettes
+    + 3 baguettes [55 button, "Achebe 10.30: hand over"] 10.30
+    + Paid
+    + Achebe
+    + wedding cake
+    + 2 people to carry
+pressed again: 
+    - Achebe 10.30: boxed [40 button] Undo [41 button] Handed over (2)
+    + Lindqvist 10.00: boxed [40 button] Undo [41 button] Handed over (2)
+    - [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - Paid
+    - Lindqvist another at 08.15
+    - 1 sourdough [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [48 button, "Doyle 11.00: mark as boxed"] 11.00 [49 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+    - 3 baguettes [55 button, "Achebe 10.30: hand over"] 10.30
+    + 3 baguettes [54 button, "Lindqvist 10.00: hand over"] 10.00
+    + Paid
+    + Lindqvist another at 08.15
+    + 1 sourdough
+    + [55 button, "Achebe 10.30: hand over"] 10.30
+## Control 49, button "Doyle 11.00: mark as boxed"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Doyle 11.00: boxed [40 button] Undo [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    - Doyle
+    - 4 baguettes, 2 rye
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+    - 3 baguettes
+    + 3 baguettes [54 button, "Doyle 11.00: hand over"] 11.00 [55 button] Owes £19.60
+    + Doyle
+    + 4 baguettes, 2 rye
+pressed again: 
+    - Doyle 11.00: boxed [40 button] Undo [41 button] Handed over (2)
+    + Achebe 10.30: boxed [40 button] Undo [41 button] Handed over (2)
+    - 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough
+    + Boxed Tap to hand over
+    + [49 button, "Lindqvist 08.15: hand over"] 08.15 Next [50 button] Owes £48
+    + Lindqvist another at 10.00
+    + birthday cake “Happy 40th Mia” [51 button, "Moreau 08.30: hand over"] 08.30
+    + Paid
+    + Moreau
+    + 1 rye, 1 sourdough
+    + [52 button, "Brandt 09.00: hand over"] 09.00
+    + Paid
+    + Brandt
+    + 3 baguettes [53 button, "Achebe 10.30: hand over"] 10.30
+    - Boxed Tap to hand over
+    - [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - Lindqvist another at 10.00
+    - birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - Paid
+    - Moreau
+    - 1 rye, 1 sourdough
+    - [53 button, "Brandt 09.00: hand over"] 09.00
+    - Paid
+    - Brandt
+    - 3 baguettes [54 button, "Doyle 11.00: hand over"] 11.00 [55 button] Owes £19.60
+    + [54 button, "Doyle 11.00: hand over"] 11.00 [55 button] Owes £19.60
+## Control 50, button "Owes £19.60"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Doyle 11.00: paid £19.60 [40 button] Undo [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Paid
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    - Doyle 11.00: paid £19.60 [40 button] Undo [41 button] Handed over (2)
+    + Doyle 11.00: boxed [40 button] Undo [41 button] Handed over (2)
+    - [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Paid
+    - Doyle
+    - 4 baguettes, 2 rye
+    - [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Owes £48
+    + [50 button, "Lindqvist 08.15: hand over"] 08.15 Next [51 button] Owes £48
+    - birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [52 button, "Moreau 08.30: hand over"] 08.30
+    - [55 button, "Brandt 09.00: hand over"] 09.00
+    + [53 button, "Brandt 09.00: hand over"] 09.00
+    - 3 baguettes
+    + 3 baguettes [54 button, "Doyle 11.00: hand over"] 11.00 [55 button] Paid
+    + Doyle
+    + 4 baguettes, 2 rye
+## Control 51, button "Lindqvist 08.15: hand over"
+pressed: 
+    + 08.15
+    + Lindqvist
+    + birthday cake “Happy 40th Mia”
+    + Another Lindqvist at 10.00
+    + Still owes £48
+    + [55 button] Go back [56 button] Not boxed after all [57 button] Got the £48, hand over
+pressed again: nothing else on the page changed
+## Control 52, button "Owes £48"
+pressed: 
+    - 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+    + 08.40 Saturday, 10 orders to go
+    + Lindqvist 08.15: paid £48 [40 button] Undo [41 button] Handed over (2)
+    - [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+    + [42 button, "T. Okafor 08.45: mark as boxed"] 08.45 [43 button] Owes £55.20
+    - 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+    + 24 croissants [44 button, "Haddad 09.15: mark as boxed"] 09.15
+    - [44 button, "Pereira 09.30: mark as boxed"] 09.30
+    + [45 button, "Pereira 09.30: mark as boxed"] 09.30
+    - Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+    + Keep away from the rest!! [46 button, "Novak 09.30: mark as boxed"] 09.30 [47 button] Owes £22.40
+    - [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    + [48 button, "Lindqvist 10.00: mark as boxed"] 10.00
+    - 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+    + 1 sourdough [49 button, "Achebe 10.30: mark as boxed"] 10.30
+    - [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+    + [50 button, "Doyle 11.00: mark as boxed"] 11.00 [51 button] Owes £19.60
+    - [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+    + [52 button, "Lindqvist 08.15: hand over"] 08.15 Next [53 button] Paid
+    - birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+    + birthday cake “Happy 40th Mia” [54 button, "Moreau 08.30: hand over"] 08.30
+    - [54 button, "Brandt 09.00: hand over"] 09.00
+    + [55 button, "Brandt 09.00: hand over"] 09.00
+pressed again: 
+    + 08.15
+    + Lindqvist
+    + birthday cake “Happy 40th Mia”
+    + Another Lindqvist at 10.00
+    + [56 button] Go back [57 button] Not boxed after all [58 button] Hand over
+## Control 53, button "Moreau 08.30: hand over"
+pressed: 
+    + 08.30
+    + Moreau
+    + 1 rye 1 sourdough
+    + [55 button] Go back [56 button] Not boxed after all [57 button] Hand over
+pressed again: nothing else on the page changed
+## Control 54, button "Brandt 09.00: hand over"
+pressed: 
+    + 09.00
+    + Brandt
+    + 3 baguettes
+    + [55 button] Go back [56 button] Not boxed after all [57 button] Hand over
+pressed again: nothing else on the page changed

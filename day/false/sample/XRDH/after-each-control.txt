@@ -1,0 +1,1419 @@
+## Control 1, button "30cm high Full plan £306.40" (was 'on')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 2, button "40cm high Full plan £415.80" (was 'off')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + £415.80
+    + £115.80 over £300
+    + 4 topsoil, 1 compost, 24 sand, 2 deliveries
+    - [1 button, on] 30cm high
+    - Full plan £306.40 [2 button, off] 40cm high
+    + [1 button, off] 30cm high
+    + Full plan £306.40 [2 button, on] 40cm high
+    - The full plan is £6.40 over £300
+    + The full plan is £115.80 over £300
+    - £306.40
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + £415.80
+    + 4 topsoil, 1 compost, 24 sand, 2 deliveries
+    - £244.80
+    - 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £96.60 in spring
+    - [5 button, off] Fill to 21cm, not 25cm
+    + £312.80
+    + 3 topsoil, 1 compost, 19 sand, 1 delivery. Then about £103 in spring
+    + [5 button, off] Fill to 21cm, not 35cm
+    - £254.40
+    - 2 topsoil, 1 compost, 17 sand, 1 delivery
+    + £424.80
+    + 3 topsoil, 2 compost, 24 sand, 2 deliveries
+    - 720 litres [8 button, on] Bed 2
+    - 720 litres [9 button, on] Bed 3
+    - 720 litres
+    + 1,008 litres [8 button, on] Bed 2
+    + 1,008 litres [9 button, on] Bed 3
+    + 1,008 litres
+    - 540 litres
+    + 756 litres
+    - 25cm of soil
+    + 35cm of soil
+    - [11 button] − [12 slider, "How deep to fill": "25"] [13 button] +
+    + [11 button] − [12 slider, "How deep to fill": "35"] [13 button] +
+    - 10.8 square metres × 25cm = 2,700 litres of mix
+    - 3 bulk bags of topsoil
+    - £156
+    - Need 1,620 litres, 480 litres spare
+    + 10.8 square metres × 35cm = 3,780 litres of mix
+    + 4 bulk bags of topsoil
+    + £208
+    + Need 2,268 litres, 532 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    - 1 delivery
+    - £35
+    - 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + Need 1,134 litres. Your own covers 510 litres, so 624 litres to buy and 76 litres spare
+    + 24 bags of sharp sand
+    + £76.80
+    + Need 378 litres. That’s 600 kilos, too much for one run, even with the trailer
+    + 2 deliveries
+    + £70
+    + 5 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £306.40
+    + £415.80
+pressed again: nothing else on the page changed
+## Control 3, button "Full plan £306.40 3 topsoil, 1 compost, 17 sand, 1 delivery" (was 'on')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 4, button "Leave the long bed till spring £244.80 2 topsoil, 1 compost, 14 sand, 1 delivery. Then abo" (was 'off')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - This is the full plan
+    + £244.80
+    + £55.20 under £300
+    + 2 topsoil, 1 compost, 14 sand, 1 delivery
+    + £61.60 less than the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - [4 button, off] Leave the long bed till spring
+    + [4 button, on] Leave the long bed till spring
+    - [10 button, on] Long bed
+    - 540 litres
+    + [10 button, off] Long bed
+    + Later
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 27cm and stay under £300.
+    - 10.8 square metres × 25cm = 2,700 litres of mix
+    - 3 bulk bags of topsoil
+    - £156
+    - Need 1,620 litres, 480 litres spare
+    + 8.64 square metres × 25cm = 2,160 litres of mix
+    + 2 bulk bags of topsoil
+    + £104
+    + Need 1,296 litres, 104 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 648 litres. Your own covers 510 litres, so 138 litres to buy and 562 litres spare
+    + 14 bags of sharp sand
+    + £44.80
+    + Need 216 litres. That’s 350 kilos, a lot for one run in a car. Split it, or take the trailer
+    - 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £306.40
+    + £244.80
+    + Still to pay when you do the rest: about £96.60 (1 topsoil, 0 compost, 3 sand, 1 delivery) at these prices, if you keep the spare. Both orders come to £341.40, £35 more than filling every bed now.
+    + [30 button] Back to the full plan
+pressed again: nothing else on the page changed
+## Control 5, button "Fill to 21cm, not 25cm £248 2 topsoil, 1 compost, 15 sand, 1 delivery" (was 'off')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - This is the full plan
+    + £248
+    + £52 under £300
+    + 2 topsoil, 1 compost, 15 sand, 1 delivery
+    + £58.40 less than the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - [5 button, off] Fill to 21cm, not 25cm
+    + [5 button, on] Fill to 21cm, not 25cm
+    - 720 litres [8 button, on] Bed 2
+    - 720 litres [9 button, on] Bed 3
+    - 720 litres
+    + 605 litres [8 button, on] Bed 2
+    + 605 litres [9 button, on] Bed 3
+    + 605 litres
+    - 540 litres
+    + 454 litres
+    - 25cm of soil
+    - 5cm short of the top
+    - [11 button] − [12 slider, "How deep to fill": "25"] [13 button] +
+    + 21cm of soil
+    + 9cm short of the top
+    + [11 button] − [12 slider, "How deep to fill": "21"] [13 button] +
+    - 10.8 square metres × 25cm = 2,700 litres of mix
+    - 3 bulk bags of topsoil
+    - £156
+    - Need 1,620 litres, 480 litres spare
+    + 10.8 square metres × 21cm = 2,268 litres of mix
+    + 2 bulk bags of topsoil
+    + £104
+    + Need 1,361 litres, 39 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 680 litres. Your own covers 510 litres, so 170 litres to buy and 530 litres spare
+    + 15 bags of sharp sand
+    + £48
+    + Need 227 litres. That’s 375 kilos, a lot for one run in a car. Split it, or take the trailer
+    - 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £306.40
+    + £248
+    + [30 button] Back to the full plan
+pressed again: nothing else on the page changed
+## Control 6, button "Swap 1 part topsoil for compost £254.40 2 topsoil, 1 compost, 17 sand, 1 delivery" (was 'off')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - This is the full plan
+    + £254.40
+    + £45.60 under £300
+    + 2 topsoil, 1 compost, 17 sand, 1 delivery
+    + £52 less than the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - [6 button, off] Swap 1 part topsoil for compost
+    + [6 button, on] Swap 1 part topsoil for compost
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 25cm and stay under £300.
+    - 6 [15 button] +
+    + 5 [15 button] +
+    - 3
+    + 4
+    - 3 bulk bags of topsoil
+    - £156
+    - Need 1,620 litres, 480 litres spare
+    + 2 bulk bags of topsoil
+    + £104
+    + Need 1,350 litres, 50 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    + Need 1,080 litres. Your own covers 510 litres, so 570 litres to buy and 130 litres spare
+    - 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £306.40
+    + £254.40
+    + [30 button] Back to the full plan
+pressed again: nothing else on the page changed
+## Control 7, button "Bed 1 720 litres" (was 'on')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - This is the full plan
+    + £241.60
+    + £58.40 under £300
+    + 2 topsoil, 1 compost, 13 sand, 1 delivery
+    + £64.80 less than the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - [7 button, on] Bed 1
+    - 720 litres [8 button, on] Bed 2
+    + [7 button, off] Bed 1
+    + Later [8 button, on] Bed 2
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 29cm and stay under £300.
+    - 10.8 square metres × 25cm = 2,700 litres of mix
+    - 3 bulk bags of topsoil
+    - £156
+    - Need 1,620 litres, 480 litres spare
+    + 7.92 square metres × 25cm = 1,980 litres of mix
+    + 2 bulk bags of topsoil
+    + £104
+    + Need 1,188 litres, 212 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 594 litres. Your own covers 510 litres, so 84 litres to buy and 616 litres spare
+    + 13 bags of sharp sand
+    + £41.60
+    + Need 198 litres. That’s 325 kilos, a lot for one run in a car. Split it, or take the trailer
+    - 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £306.40
+    + £241.60
+    + Still to pay when you do the rest: about £99.80 (1 topsoil, 0 compost, 4 sand, 1 delivery) at these prices, if you keep the spare. Both orders come to £341.40, £35 more than filling every bed now.
+    + [30 button] Back to the full plan
+pressed again: 
+    - £241.60
+    - £58.40 under £300
+    - 2 topsoil, 1 compost, 13 sand, 1 delivery
+    - £64.80 less than the full plan
+    + £306.40
+    + £6.40 over £300
+    + 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + This is the full plan
+    - [3 button, off] Full plan
+    + [3 button, on] Full plan
+    - [7 button, off] Bed 1
+    - Later [8 button, on] Bed 2
+    + [7 button, on] Bed 1
+    + 720 litres [8 button, on] Bed 2
+    - With these beds and this mix, you can go to 29cm and stay under £300.
+    + With these beds and this mix, you can go to 21cm and stay under £300.
+    - 7.92 square metres × 25cm = 1,980 litres of mix
+    - 2 bulk bags of topsoil
+    - £104
+    - Need 1,188 litres, 212 litres spare
+    + 10.8 square metres × 25cm = 2,700 litres of mix
+    + 3 bulk bags of topsoil
+    + £156
+    + Need 1,620 litres, 480 litres spare
+    - Need 594 litres. Your own covers 510 litres, so 84 litres to buy and 616 litres spare
+    - 13 bags of sharp sand
+    - £41.60
+    - Need 198 litres. That’s 325 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    + 17 bags of sharp sand
+    + £54.40
+    + Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    - 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £241.60
+    - Still to pay when you do the rest: about £99.80 (1 topsoil, 0 compost, 4 sand, 1 delivery) at these prices, if you keep the spare. Both orders come to £341.40, £35 more than filling every bed now.
+    - [30 button] Back to the full plan
+    + £306.40
+## Control 8, button "Bed 2 720 litres" (was 'on')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - This is the full plan
+    + £241.60
+    + £58.40 under £300
+    + 2 topsoil, 1 compost, 13 sand, 1 delivery
+    + £64.80 less than the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - 720 litres [8 button, on] Bed 2
+    - 720 litres [9 button, on] Bed 3
+    + 720 litres [8 button, off] Bed 2
+    + Later [9 button, on] Bed 3
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 29cm and stay under £300.
+    - 10.8 square metres × 25cm = 2,700 litres of mix
+    - 3 bulk bags of topsoil
+    - £156
+    - Need 1,620 litres, 480 litres spare
+    + 7.92 square metres × 25cm = 1,980 litres of mix
+    + 2 bulk bags of topsoil
+    + £104
+    + Need 1,188 litres, 212 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 594 litres. Your own covers 510 litres, so 84 litres to buy and 616 litres spare
+    + 13 bags of sharp sand
+    + £41.60
+    + Need 198 litres. That’s 325 kilos, a lot for one run in a car. Split it, or take the trailer
+    - 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £306.40
+    + £241.60
+    + Still to pay when you do the rest: about £99.80 (1 topsoil, 0 compost, 4 sand, 1 delivery) at these prices, if you keep the spare. Both orders come to £341.40, £35 more than filling every bed now.
+    + [30 button] Back to the full plan
+pressed again: 
+    - £241.60
+    - £58.40 under £300
+    - 2 topsoil, 1 compost, 13 sand, 1 delivery
+    - £64.80 less than the full plan
+    + £306.40
+    + £6.40 over £300
+    + 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + This is the full plan
+    - [3 button, off] Full plan
+    + [3 button, on] Full plan
+    - 720 litres [8 button, off] Bed 2
+    - Later [9 button, on] Bed 3
+    + 720 litres [8 button, on] Bed 2
+    + 720 litres [9 button, on] Bed 3
+    - With these beds and this mix, you can go to 29cm and stay under £300.
+    + With these beds and this mix, you can go to 21cm and stay under £300.
+    - 7.92 square metres × 25cm = 1,980 litres of mix
+    - 2 bulk bags of topsoil
+    - £104
+    - Need 1,188 litres, 212 litres spare
+    + 10.8 square metres × 25cm = 2,700 litres of mix
+    + 3 bulk bags of topsoil
+    + £156
+    + Need 1,620 litres, 480 litres spare
+    - Need 594 litres. Your own covers 510 litres, so 84 litres to buy and 616 litres spare
+    - 13 bags of sharp sand
+    - £41.60
+    - Need 198 litres. That’s 325 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    + 17 bags of sharp sand
+    + £54.40
+    + Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    - 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £241.60
+    - Still to pay when you do the rest: about £99.80 (1 topsoil, 0 compost, 4 sand, 1 delivery) at these prices, if you keep the spare. Both orders come to £341.40, £35 more than filling every bed now.
+    - [30 button] Back to the full plan
+    + £306.40
+## Control 9, button "Bed 3 720 litres" (was 'on')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - This is the full plan
+    + £241.60
+    + £58.40 under £300
+    + 2 topsoil, 1 compost, 13 sand, 1 delivery
+    + £64.80 less than the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - 720 litres [9 button, on] Bed 3
+    - 720 litres
+    + 720 litres [9 button, off] Bed 3
+    + Later
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 29cm and stay under £300.
+    - 10.8 square metres × 25cm = 2,700 litres of mix
+    - 3 bulk bags of topsoil
+    - £156
+    - Need 1,620 litres, 480 litres spare
+    + 7.92 square metres × 25cm = 1,980 litres of mix
+    + 2 bulk bags of topsoil
+    + £104
+    + Need 1,188 litres, 212 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 594 litres. Your own covers 510 litres, so 84 litres to buy and 616 litres spare
+    + 13 bags of sharp sand
+    + £41.60
+    + Need 198 litres. That’s 325 kilos, a lot for one run in a car. Split it, or take the trailer
+    - 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £306.40
+    + £241.60
+    + Still to pay when you do the rest: about £99.80 (1 topsoil, 0 compost, 4 sand, 1 delivery) at these prices, if you keep the spare. Both orders come to £341.40, £35 more than filling every bed now.
+    + [30 button] Back to the full plan
+pressed again: 
+    - £241.60
+    - £58.40 under £300
+    - 2 topsoil, 1 compost, 13 sand, 1 delivery
+    - £64.80 less than the full plan
+    + £306.40
+    + £6.40 over £300
+    + 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + This is the full plan
+    - [3 button, off] Full plan
+    + [3 button, on] Full plan
+    - 720 litres [9 button, off] Bed 3
+    - Later
+    + 720 litres [9 button, on] Bed 3
+    + 720 litres
+    - With these beds and this mix, you can go to 29cm and stay under £300.
+    + With these beds and this mix, you can go to 21cm and stay under £300.
+    - 7.92 square metres × 25cm = 1,980 litres of mix
+    - 2 bulk bags of topsoil
+    - £104
+    - Need 1,188 litres, 212 litres spare
+    + 10.8 square metres × 25cm = 2,700 litres of mix
+    + 3 bulk bags of topsoil
+    + £156
+    + Need 1,620 litres, 480 litres spare
+    - Need 594 litres. Your own covers 510 litres, so 84 litres to buy and 616 litres spare
+    - 13 bags of sharp sand
+    - £41.60
+    - Need 198 litres. That’s 325 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    + 17 bags of sharp sand
+    + £54.40
+    + Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    - 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £241.60
+    - Still to pay when you do the rest: about £99.80 (1 topsoil, 0 compost, 4 sand, 1 delivery) at these prices, if you keep the spare. Both orders come to £341.40, £35 more than filling every bed now.
+    - [30 button] Back to the full plan
+    + £306.40
+## Control 10, button "Long bed 540 litres" (was 'on')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - This is the full plan
+    + £244.80
+    + £55.20 under £300
+    + 2 topsoil, 1 compost, 14 sand, 1 delivery
+    + £61.60 less than the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - [4 button, off] Leave the long bed till spring
+    + [4 button, on] Leave the long bed till spring
+    - [10 button, on] Long bed
+    - 540 litres
+    + [10 button, off] Long bed
+    + Later
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 27cm and stay under £300.
+    - 10.8 square metres × 25cm = 2,700 litres of mix
+    - 3 bulk bags of topsoil
+    - £156
+    - Need 1,620 litres, 480 litres spare
+    + 8.64 square metres × 25cm = 2,160 litres of mix
+    + 2 bulk bags of topsoil
+    + £104
+    + Need 1,296 litres, 104 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 648 litres. Your own covers 510 litres, so 138 litres to buy and 562 litres spare
+    + 14 bags of sharp sand
+    + £44.80
+    + Need 216 litres. That’s 350 kilos, a lot for one run in a car. Split it, or take the trailer
+    - 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £306.40
+    + £244.80
+    + Still to pay when you do the rest: about £96.60 (1 topsoil, 0 compost, 3 sand, 1 delivery) at these prices, if you keep the spare. Both orders come to £341.40, £35 more than filling every bed now.
+    + [30 button] Back to the full plan
+pressed again: 
+    - £244.80
+    - £55.20 under £300
+    - 2 topsoil, 1 compost, 14 sand, 1 delivery
+    - £61.60 less than the full plan
+    + £306.40
+    + £6.40 over £300
+    + 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + This is the full plan
+    - [3 button, off] Full plan
+    + [3 button, on] Full plan
+    - [4 button, on] Leave the long bed till spring
+    + [4 button, off] Leave the long bed till spring
+    - [10 button, off] Long bed
+    - Later
+    + [10 button, on] Long bed
+    + 540 litres
+    - With these beds and this mix, you can go to 27cm and stay under £300.
+    + With these beds and this mix, you can go to 21cm and stay under £300.
+    - 8.64 square metres × 25cm = 2,160 litres of mix
+    - 2 bulk bags of topsoil
+    - £104
+    - Need 1,296 litres, 104 litres spare
+    + 10.8 square metres × 25cm = 2,700 litres of mix
+    + 3 bulk bags of topsoil
+    + £156
+    + Need 1,620 litres, 480 litres spare
+    - Need 648 litres. Your own covers 510 litres, so 138 litres to buy and 562 litres spare
+    - 14 bags of sharp sand
+    - £44.80
+    - Need 216 litres. That’s 350 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    + 17 bags of sharp sand
+    + £54.40
+    + Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    - 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £244.80
+    - Still to pay when you do the rest: about £96.60 (1 topsoil, 0 compost, 3 sand, 1 delivery) at these prices, if you keep the spare. Both orders come to £341.40, £35 more than filling every bed now.
+    - [30 button] Back to the full plan
+    + £306.40
+## Control 11, button "−"
+pressed: 
+    - This is the full plan
+    + Same price as the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - 720 litres [8 button, on] Bed 2
+    - 720 litres [9 button, on] Bed 3
+    - 720 litres
+    + 691 litres [8 button, on] Bed 2
+    + 691 litres [9 button, on] Bed 3
+    + 691 litres
+    - 540 litres
+    + 518 litres
+    - 25cm of soil
+    - 5cm short of the top
+    - [11 button] − [12 slider, "How deep to fill": "25"] [13 button] +
+    + 24cm of soil
+    + 6cm short of the top
+    + [11 button] − [12 slider, "How deep to fill": "24"] [13 button] +
+    - 10.8 square metres × 25cm = 2,700 litres of mix
+    + 10.8 square metres × 24cm = 2,592 litres of mix
+    - Need 1,620 litres, 480 litres spare
+    + Need 1,555 litres, 545 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    + Need 778 litres. Your own covers 510 litres, so 268 litres to buy and 432 litres spare
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 259 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + [30 button] Back to the full plan
+pressed again: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - Same price as the full plan
+    + £303.20
+    + £3.20 over £300
+    + 3 topsoil, 1 compost, 16 sand, 1 delivery
+    + £3.20 less than the full plan
+    - 691 litres [8 button, on] Bed 2
+    - 691 litres [9 button, on] Bed 3
+    - 691 litres
+    + 662 litres [8 button, on] Bed 2
+    + 662 litres [9 button, on] Bed 3
+    + 662 litres
+    - 518 litres
+    + 497 litres
+    - 24cm of soil
+    - 6cm short of the top
+    - [11 button] − [12 slider, "How deep to fill": "24"] [13 button] +
+    + 23cm of soil
+    + 7cm short of the top
+    + [11 button] − [12 slider, "How deep to fill": "23"] [13 button] +
+    - 10.8 square metres × 24cm = 2,592 litres of mix
+    + 10.8 square metres × 23cm = 2,484 litres of mix
+    - Need 1,555 litres, 545 litres spare
+    + Need 1,490 litres, 610 litres spare
+    - Need 778 litres. Your own covers 510 litres, so 268 litres to buy and 432 litres spare
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 259 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 745 litres. Your own covers 510 litres, so 235 litres to buy and 465 litres spare
+    + 16 bags of sharp sand
+    + £51.20
+    + Need 248 litres. That’s 400 kilos, a lot for one run in a car. Split it, or take the trailer
+    - £306.40
+    + £303.20
+## Control 12, slider "How deep to fill" (was '25')
+set to '30': 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - This is the full plan
+    + £319.20
+    + £19.20 over £300
+    + 3 topsoil, 1 compost, 21 sand, 1 delivery
+    + £12.80 more than the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - 720 litres [8 button, on] Bed 2
+    - 720 litres [9 button, on] Bed 3
+    - 720 litres
+    + 864 litres [8 button, on] Bed 2
+    + 864 litres [9 button, on] Bed 3
+    + 864 litres
+    - 540 litres
+    + 648 litres
+    - 25cm of soil
+    - 5cm short of the top
+    - [11 button] − [12 slider, "How deep to fill": "25"] [13 button] +
+    + 30cm of soil
+    + Level with the top
+    + [11 button] − [12 slider, "How deep to fill": "30"] [13 button, greyed out] +
+    - 10.8 square metres × 25cm = 2,700 litres of mix
+    + 10.8 square metres × 30cm = 3,240 litres of mix
+    - Need 1,620 litres, 480 litres spare
+    + Need 1,944 litres, 156 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 972 litres. Your own covers 510 litres, so 462 litres to buy and 238 litres spare
+    + 21 bags of sharp sand
+    + £67.20
+    + Need 324 litres. That’s 525 kilos, too much for one run, even with the trailer
+    - £306.40
+    + £319.20
+    + [30 button] Back to the full plan
+set to '19': 
+    - £319.20
+    - £19.20 over £300
+    - 3 topsoil, 1 compost, 21 sand, 1 delivery
+    - £12.80 more than the full plan
+    + £241.60
+    + £58.40 under £300
+    + 2 topsoil, 1 compost, 13 sand, 1 delivery
+    + £64.80 less than the full plan
+    - 864 litres [8 button, on] Bed 2
+    - 864 litres [9 button, on] Bed 3
+    - 864 litres
+    + 547 litres [8 button, on] Bed 2
+    + 547 litres [9 button, on] Bed 3
+    + 547 litres
+    - 648 litres
+    + 410 litres
+    - 30cm of soil
+    - Level with the top
+    - [11 button] − [12 slider, "How deep to fill": "30"] [13 button, greyed out] +
+    + 19cm of soil
+    + 11cm short of the top
+    + [11 button] − [12 slider, "How deep to fill": "19"] [13 button] +
+    - 10.8 square metres × 30cm = 3,240 litres of mix
+    - 3 bulk bags of topsoil
+    - £156
+    - Need 1,944 litres, 156 litres spare
+    + 10.8 square metres × 19cm = 2,052 litres of mix
+    + 2 bulk bags of topsoil
+    + £104
+    + Need 1,231 litres, 169 litres spare
+    - Need 972 litres. Your own covers 510 litres, so 462 litres to buy and 238 litres spare
+    - 21 bags of sharp sand
+    - £67.20
+    - Need 324 litres. That’s 525 kilos, too much for one run, even with the trailer
+    + Need 616 litres. Your own covers 510 litres, so 106 litres to buy and 594 litres spare
+    + 13 bags of sharp sand
+    + £41.60
+    + Need 205 litres. That’s 325 kilos, a lot for one run in a car. Split it, or take the trailer
+    - 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £319.20
+    + £241.60
+## Control 13, button "+"
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - This is the full plan
+    + £309.60
+    + £9.60 over £300
+    + 3 topsoil, 1 compost, 18 sand, 1 delivery
+    + £3.20 more than the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - 720 litres [8 button, on] Bed 2
+    - 720 litres [9 button, on] Bed 3
+    - 720 litres
+    + 749 litres [8 button, on] Bed 2
+    + 749 litres [9 button, on] Bed 3
+    + 749 litres
+    - 540 litres
+    + 562 litres
+    - 25cm of soil
+    - 5cm short of the top
+    - [11 button] − [12 slider, "How deep to fill": "25"] [13 button] +
+    + 26cm of soil
+    + 4cm short of the top
+    + [11 button] − [12 slider, "How deep to fill": "26"] [13 button] +
+    - 10.8 square metres × 25cm = 2,700 litres of mix
+    + 10.8 square metres × 26cm = 2,808 litres of mix
+    - Need 1,620 litres, 480 litres spare
+    + Need 1,685 litres, 415 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 842 litres. Your own covers 510 litres, so 332 litres to buy and 368 litres spare
+    + 18 bags of sharp sand
+    + £57.60
+    + Need 281 litres. That’s 450 kilos, a lot for one run in a car. Split it, or take the trailer
+    - £306.40
+    + £309.60
+    + [30 button] Back to the full plan
+pressed again: 
+    - £309.60
+    - £9.60 over £300
+    - 3 topsoil, 1 compost, 18 sand, 1 delivery
+    - £3.20 more than the full plan
+    + £312.80
+    + £12.80 over £300
+    + 3 topsoil, 1 compost, 19 sand, 1 delivery
+    + £6.40 more than the full plan
+    - 749 litres [8 button, on] Bed 2
+    - 749 litres [9 button, on] Bed 3
+    - 749 litres
+    + 778 litres [8 button, on] Bed 2
+    + 778 litres [9 button, on] Bed 3
+    + 778 litres
+    - 562 litres
+    + 583 litres
+    - 26cm of soil
+    - 4cm short of the top
+    - [11 button] − [12 slider, "How deep to fill": "26"] [13 button] +
+    + 27cm of soil
+    + 3cm short of the top
+    + [11 button] − [12 slider, "How deep to fill": "27"] [13 button] +
+    - 10.8 square metres × 26cm = 2,808 litres of mix
+    + 10.8 square metres × 27cm = 2,916 litres of mix
+    - Need 1,685 litres, 415 litres spare
+    + Need 1,750 litres, 350 litres spare
+    - Need 842 litres. Your own covers 510 litres, so 332 litres to buy and 368 litres spare
+    - 18 bags of sharp sand
+    - £57.60
+    - Need 281 litres. That’s 450 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 875 litres. Your own covers 510 litres, so 365 litres to buy and 335 litres spare
+    + 19 bags of sharp sand
+    + £60.80
+    + Need 292 litres. That’s 475 kilos, a lot for one run in a car. Split it, or take the trailer
+    - £309.60
+    + £312.80
+## Control 14, button "−"
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - This is the full plan
+    + £254.40
+    + £45.60 under £300
+    + 2 topsoil, 1 compost, 17 sand, 1 delivery
+    + £52 less than the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - [6 button, off] Swap 1 part topsoil for compost
+    + [6 button, on] Swap 1 part topsoil for compost
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 25cm and stay under £300.
+    - 6 [15 button] +
+    + 5 [15 button] +
+    - 3
+    + 4
+    - 3 bulk bags of topsoil
+    - £156
+    - Need 1,620 litres, 480 litres spare
+    + 2 bulk bags of topsoil
+    + £104
+    + Need 1,350 litres, 50 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    + Need 1,080 litres. Your own covers 510 litres, so 570 litres to buy and 130 litres spare
+    - 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £306.40
+    + £254.40
+    + [30 button] Back to the full plan
+pressed again: 
+    - £254.40
+    - £45.60 under £300
+    - 2 topsoil, 1 compost, 17 sand, 1 delivery
+    - £52 less than the full plan
+    + £315.40
+    + £15.40 over £300
+    + 2 topsoil, 2 compost, 17 sand, 1 delivery
+    + £9 more than the full plan
+    - [6 button, on] Swap 1 part topsoil for compost
+    + [6 button, off] Swap 1 part topsoil for compost
+    - With these beds and this mix, you can go to 25cm and stay under £300.
+    + With these beds and this mix, you can go to 22cm and stay under £300.
+    - 5 [15 button] +
+    + 4 [15 button] +
+    - 4
+    + 5
+    - Need 1,350 litres, 50 litres spare
+    - 1 bulk bag of compost
+    - £61
+    - Need 1,080 litres. Your own covers 510 litres, so 570 litres to buy and 130 litres spare
+    + Need 1,080 litres, 320 litres spare
+    + 2 bulk bags of compost
+    + £122
+    + Need 1,350 litres. Your own covers 510 litres, so 840 litres to buy and 560 litres spare
+    - 3 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £254.40
+    + £315.40
+## Control 15, button "+"
+pressed: 
+    - This is the full plan
+    + Same price as the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 23cm and stay under £300.
+    - 6 [15 button] +
+    + 7 [15 button] +
+    - 3
+    + 2
+    - Need 1,620 litres, 480 litres spare
+    + Need 1,890 litres, 210 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    + Need 540 litres. Your own covers 510 litres, so 30 litres to buy and 670 litres spare
+    + [30 button] Back to the full plan
+pressed again: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - Same price as the full plan
+    + £297.40
+    + £2.60 under £300
+    + 4 topsoil, 0 compost, 17 sand, 1 delivery
+    + £9 less than the full plan
+    - With these beds and this mix, you can go to 23cm and stay under £300.
+    + With these beds and this mix, you can go to 25cm and stay under £300.
+    - 7 [15 button] +
+    + 8 [15 button] +
+    - 2
+    + 1
+    - 3 bulk bags of topsoil
+    - £156
+    - Need 1,890 litres, 210 litres spare
+    - 1 bulk bag of compost
+    - £61
+    - Need 540 litres. Your own covers 510 litres, so 30 litres to buy and 670 litres spare
+    + 4 bulk bags of topsoil
+    + £208
+    + Need 2,160 litres, 640 litres spare
+    + 0 bulk bags of compost
+    + £0
+    + Need 270 litres. Your own 510 litres covers it
+    - £306.40
+    + £297.40
+## Control 16, button "−"
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - This is the full plan
+    + £280.80
+    + £19.20 under £300
+    + 3 topsoil, 1 compost, 9 sand, 1 delivery
+    + £25.60 less than the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 30cm and stay under £300.
+    - 1 [17 button] +
+    + 0.5 [17 button] +
+    - 3
+    + 3.5
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 945 litres. Your own covers 510 litres, so 435 litres to buy and 265 litres spare
+    + 9 bags of sharp sand
+    + £28.80
+    + Need 135 litres. That’s 225 kilos, a lot for one run in a car. Split it, or take the trailer
+    - £306.40
+    + £280.80
+    + [30 button] Back to the full plan
+pressed again: 
+    - £280.80
+    - £19.20 under £300
+    - 3 topsoil, 1 compost, 9 sand, 1 delivery
+    - £25.60 less than the full plan
+    + £252
+    + £48 under £300
+    + 3 topsoil, 1 compost, 0 sand, 1 delivery
+    + £54.40 less than the full plan
+    - With these beds and this mix, you can go to 30cm and stay under £300.
+    + With these beds and this mix, you can go to 28cm and stay under £300.
+    - Sharp sand [16 button] −
+    - 0.5 [17 button] +
+    + Sharp sand [16 button, greyed out] −
+    + 0 [17 button] +
+    - 3.5
+    + 4
+    - Need 945 litres. Your own covers 510 litres, so 435 litres to buy and 265 litres spare
+    - 9 bags of sharp sand
+    - £28.80
+    - Need 135 litres. That’s 225 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 1,080 litres. Your own covers 510 litres, so 570 litres to buy and 130 litres spare
+    + 0 bags of sharp sand
+    + £0
+    + Need 0 litres
+    - £280.80
+    + £252
+## Control 17, button "+"
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - This is the full plan
+    + £335.20
+    + £35.20 over £300
+    + 3 topsoil, 1 compost, 26 sand, 1 delivery
+    + £28.80 more than the full plan
+    - [3 button, on] Full plan
+    + [3 button, off] Full plan
+    - 1 [17 button] +
+    + 1.5 [17 button] +
+    - 3
+    + 2.5
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + Need 675 litres. Your own covers 510 litres, so 165 litres to buy and 535 litres spare
+    + 26 bags of sharp sand
+    + £83.20
+    + Need 405 litres. That’s 650 kilos, too much for one run, even with the trailer
+    - £306.40
+    + £335.20
+    + [30 button] Back to the full plan
+pressed again: 
+    - £335.20
+    - £35.20 over £300
+    - 3 topsoil, 1 compost, 26 sand, 1 delivery
+    - £28.80 more than the full plan
+    + £360.80
+    + £60.80 over £300
+    + 3 topsoil, 1 compost, 34 sand, 1 delivery
+    + £54.40 more than the full plan
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 23cm and stay under £300.
+    - 1.5 [17 button] +
+    + 2 [17 button] +
+    - 2.5
+    + 2
+    - Need 675 litres. Your own covers 510 litres, so 165 litres to buy and 535 litres spare
+    - 26 bags of sharp sand
+    - £83.20
+    - Need 405 litres. That’s 650 kilos, too much for one run, even with the trailer
+    + Need 540 litres. Your own covers 510 litres, so 30 litres to buy and 670 litres spare
+    + 34 bags of sharp sand
+    + £108.80
+    + Need 540 litres. That’s 850 kilos, too much for one run, even with the trailer
+    - £335.20
+    + £360.80
+## Control 19, text box "Budget, £" (was '300')
+set to '375': 
+    - £6.40 over £300
+    + £68.60 under £375
+    - The full plan is £6.40 over £300
+    + The full plan is £68.60 under £375
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 30cm and stay under £375.
+    - Budget, £ [19 text box, "Budget, £": "300"]
+    + Budget, £ [19 text box, "Budget, £": "375"]
+set to '225': 
+    - £68.60 under £375
+    + £81.40 over £225
+    - The full plan is £68.60 under £375
+    + The full plan is £81.40 over £225
+    - [5 button, off] Fill to 21cm, not 25cm
+    - £248
+    - 2 topsoil, 1 compost, 15 sand, 1 delivery
+    + [5 button, off] Fill to 15cm, not 25cm
+    + £174.20
+    + 2 topsoil, 0 compost, 11 sand, 1 delivery
+    - With these beds and this mix, you can go to 30cm and stay under £375.
+    + With these beds and this mix, you can go to 15cm and stay under £225.
+    - Budget, £ [19 text box, "Budget, £": "375"]
+    + Budget, £ [19 text box, "Budget, £": "225"]
+## Control 20, text box "Topsoil, £ a bulk bag" (was '52')
+set to '65': 
+    - £306.40
+    - £6.40 over £300
+    + £345.40
+    + £45.40 over £300
+    - Full plan £306.40 [2 button, off] 40cm high
+    - Full plan £415.80
+    - The full plan is £6.40 over £300
+    + Full plan £345.40 [2 button, off] 40cm high
+    + Full plan £467.80
+    + The full plan is £45.40 over £300
+    - £306.40
+    + £345.40
+    - £244.80
+    - 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £96.60 in spring
+    + £270.80
+    + 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £109.60 in spring
+    - £248
+    + £274
+    - £254.40
+    + £280.40
+    - £156
+    + £195
+    - £306.40
+    + £345.40
+    - Topsoil, £ a bulk bag [20 text box, "Topsoil, £ a bulk bag": "52"]
+    + Topsoil, £ a bulk bag [20 text box, "Topsoil, £ a bulk bag": "65"]
+set to '39': 
+    - £345.40
+    - £45.40 over £300
+    + £267.40
+    + £32.60 under £300
+    - Full plan £345.40 [2 button, off] 40cm high
+    - Full plan £467.80
+    - The full plan is £45.40 over £300
+    + Full plan £267.40 [2 button, off] 40cm high
+    + Full plan £363.80
+    + The full plan is £32.60 under £300
+    - £345.40
+    + £267.40
+    - £270.80
+    - 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £109.60 in spring
+    + £218.80
+    + 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £83.60 in spring
+    - £274
+    + £222
+    - £280.40
+    + £228.40
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 30cm and stay under £300.
+    - £195
+    + £117
+    - £345.40
+    + £267.40
+    - Topsoil, £ a bulk bag [20 text box, "Topsoil, £ a bulk bag": "65"]
+    + Topsoil, £ a bulk bag [20 text box, "Topsoil, £ a bulk bag": "39"]
+## Control 21, text box "Compost, £ a bulk bag" (was '61')
+set to '76': 
+    - £306.40
+    - £6.40 over £300
+    + £321.40
+    + £21.40 over £300
+    - Full plan £306.40 [2 button, off] 40cm high
+    - Full plan £415.80
+    - The full plan is £6.40 over £300
+    + Full plan £321.40 [2 button, off] 40cm high
+    + Full plan £430.80
+    + The full plan is £21.40 over £300
+    - £306.40
+    + £321.40
+    - £244.80
+    + £259.80
+    - £248
+    + £263
+    - £254.40
+    + £269.40
+    - £61
+    + £76
+    - £306.40
+    + £321.40
+    - Compost, £ a bulk bag [21 text box, "Compost, £ a bulk bag": "61"]
+    + Compost, £ a bulk bag [21 text box, "Compost, £ a bulk bag": "76"]
+set to '46': 
+    - £321.40
+    - £21.40 over £300
+    + £291.40
+    + £8.60 under £300
+    - Full plan £321.40 [2 button, off] 40cm high
+    - Full plan £430.80
+    - The full plan is £21.40 over £300
+    + Full plan £291.40 [2 button, off] 40cm high
+    + Full plan £400.80
+    + The full plan is £8.60 under £300
+    - £321.40
+    + £291.40
+    - £259.80
+    + £229.80
+    - £263
+    + £233
+    - £269.40
+    + £239.40
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 28cm and stay under £300.
+    - £76
+    + £46
+    - £321.40
+    + £291.40
+    - Compost, £ a bulk bag [21 text box, "Compost, £ a bulk bag": "76"]
+    + Compost, £ a bulk bag [21 text box, "Compost, £ a bulk bag": "46"]
+## Control 22, text box "Bulk bag, cubic metres" (was '0.7')
+set to '1.7': 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + £202.40
+    + £97.60 under £300
+    + 1 topsoil, 1 compost, 17 sand, 1 delivery
+    - Full plan £306.40 [2 button, off] 40cm high
+    - Full plan £415.80
+    - The full plan is £6.40 over £300
+    + Full plan £202.40 [2 button, off] 40cm high
+    + Full plan £276.80
+    + The full plan is £97.60 under £300
+    - £306.40
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + £202.40
+    + 1 topsoil, 1 compost, 17 sand, 1 delivery
+    - £244.80
+    - 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £96.60 in spring
+    + £192.80
+    + 1 topsoil, 1 compost, 14 sand, 1 delivery. Then about £9.60 in spring
+    - £248
+    - 2 topsoil, 1 compost, 15 sand, 1 delivery
+    + £196
+    + 1 topsoil, 1 compost, 15 sand, 1 delivery
+    - £254.40
+    - 2 topsoil, 1 compost, 17 sand, 1 delivery
+    + £202.40
+    + 1 topsoil, 1 compost, 17 sand, 1 delivery
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 30cm and stay under £300.
+    - 3 bulk bags of topsoil
+    - £156
+    - Need 1,620 litres, 480 litres spare
+    + 1 bulk bag of topsoil
+    + £52
+    + Need 1,620 litres, 80 litres spare
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    + Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 1,400 litres spare
+    - 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 2 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £306.40
+    + £202.40
+    - Bulk bag, cubic metres [22 text box, "Bulk bag, cubic metres": "0.7"]
+    + Bulk bag, cubic metres [22 text box, "Bulk bag, cubic metres": "1.7"]
+set to '0': nothing else on the page changed
+## Control 23, text box "Sharp sand, £ a bag" (was '3.2')
+set to '4.2': 
+    - £306.40
+    - £6.40 over £300
+    + £323.40
+    + £23.40 over £300
+    - Full plan £306.40 [2 button, off] 40cm high
+    - Full plan £415.80
+    - The full plan is £6.40 over £300
+    + Full plan £323.40 [2 button, off] 40cm high
+    + Full plan £439.80
+    + The full plan is £23.40 over £300
+    - £306.40
+    + £323.40
+    - £244.80
+    - 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £96.60 in spring
+    + £258.80
+    + 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £99.60 in spring
+    - £248
+    + £263
+    - £254.40
+    + £271.40
+    - £54.40
+    + £71.40
+    - £306.40
+    + £323.40
+    - Sharp sand, £ a bag [23 text box, "Sharp sand, £ a bag": "3.2"]
+    + Sharp sand, £ a bag [23 text box, "Sharp sand, £ a bag": "4.2"]
+set to '2.2': 
+    - £323.40
+    - £23.40 over £300
+    + £289.40
+    + £10.60 under £300
+    - Full plan £323.40 [2 button, off] 40cm high
+    - Full plan £439.80
+    - The full plan is £23.40 over £300
+    + Full plan £289.40 [2 button, off] 40cm high
+    + Full plan £391.80
+    + The full plan is £10.60 under £300
+    - £323.40
+    + £289.40
+    - £258.80
+    - 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £99.60 in spring
+    + £230.80
+    + 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £93.60 in spring
+    - £263
+    + £233
+    - £271.40
+    + £237.40
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 30cm and stay under £300.
+    - £71.40
+    + £37.40
+    - £323.40
+    + £289.40
+    - Sharp sand, £ a bag [23 text box, "Sharp sand, £ a bag": "4.2"]
+    + Sharp sand, £ a bag [23 text box, "Sharp sand, £ a bag": "2.2"]
+## Control 24, text box "Sharp sand, litres a bag" (was '16')
+set to '20': 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + £296.80
+    + £3.20 under £300
+    + 3 topsoil, 1 compost, 14 sand, 1 delivery
+    - Full plan £306.40 [2 button, off] 40cm high
+    - Full plan £415.80
+    - The full plan is £6.40 over £300
+    + Full plan £296.80 [2 button, off] 40cm high
+    + Full plan £399.80
+    + The full plan is £3.20 under £300
+    - £306.40
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + £296.80
+    + 3 topsoil, 1 compost, 14 sand, 1 delivery
+    + £235.20
+    + 2 topsoil, 1 compost, 11 sand, 1 delivery. Then about £96.60 in spring
+    + [5 button, off] Fill to 21cm, not 25cm
+    + £238.40
+    + 2 topsoil, 1 compost, 12 sand, 1 delivery
+    + [6 button, off] Swap 1 part topsoil for compost
+    - 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £96.60 in spring
+    - [5 button, off] Fill to 21cm, not 25cm
+    - £248
+    - 2 topsoil, 1 compost, 15 sand, 1 delivery
+    - [6 button, off] Swap 1 part topsoil for compost
+    - £254.40
+    - 2 topsoil, 1 compost, 17 sand, 1 delivery
+    + 2 topsoil, 1 compost, 14 sand, 1 delivery
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 25cm and stay under £300.
+    - 17 bags of sharp sand
+    - £54.40
+    - Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+    + 14 bags of sharp sand
+    + £44.80
+    + Need 270 litres. That’s 350 kilos, a lot for one run in a car. Split it, or take the trailer
+    - £306.40
+    + £296.80
+    - Sharp sand, litres a bag [24 text box, "Sharp sand, litres a bag": "16"]
+    + Sharp sand, litres a bag [24 text box, "Sharp sand, litres a bag": "20"]
+set to '12': 
+    - £296.80
+    - £3.20 under £300
+    - 3 topsoil, 1 compost, 14 sand, 1 delivery
+    + £325.60
+    + £25.60 over £300
+    + 3 topsoil, 1 compost, 23 sand, 1 delivery
+    - Full plan £296.80 [2 button, off] 40cm high
+    - Full plan £399.80
+    - The full plan is £3.20 under £300
+    + Full plan £325.60 [2 button, off] 40cm high
+    + Full plan £441.40
+    + The full plan is £25.60 over £300
+    - £296.80
+    - 3 topsoil, 1 compost, 14 sand, 1 delivery
+    + £325.60
+    + 3 topsoil, 1 compost, 23 sand, 1 delivery
+    - £235.20
+    - 2 topsoil, 1 compost, 11 sand, 1 delivery. Then about £96.60 in spring
+    + £257.60
+    + 2 topsoil, 1 compost, 18 sand, 1 delivery. Then about £103 in spring
+    - £238.40
+    - 2 topsoil, 1 compost, 12 sand, 1 delivery
+    + £260.80
+    + 2 topsoil, 1 compost, 19 sand, 1 delivery
+    - £244.80
+    - 2 topsoil, 1 compost, 14 sand, 1 delivery
+    + £273.60
+    + 2 topsoil, 1 compost, 23 sand, 1 delivery
+    - With these beds and this mix, you can go to 25cm and stay under £300.
+    + With these beds and this mix, you can go to 21cm and stay under £300.
+    - 14 bags of sharp sand
+    - £44.80
+    - Need 270 litres. That’s 350 kilos, a lot for one run in a car. Split it, or take the trailer
+    + 23 bags of sharp sand
+    + £73.60
+    + Need 270 litres. That’s 575 kilos, too much for one run, even with the trailer
+    - £296.80
+    + £325.60
+    - Sharp sand, litres a bag [24 text box, "Sharp sand, litres a bag": "20"]
+    + Sharp sand, litres a bag [24 text box, "Sharp sand, litres a bag": "12"]
+## Control 25, text box "Delivery, £ a go" (was '35')
+set to '44': 
+    - £306.40
+    - £6.40 over £300
+    + £315.40
+    + £15.40 over £300
+    - Full plan £306.40 [2 button, off] 40cm high
+    - Full plan £415.80
+    - The full plan is £6.40 over £300
+    + Full plan £315.40 [2 button, off] 40cm high
+    + Full plan £433.80
+    + The full plan is £15.40 over £300
+    - £306.40
+    + £315.40
+    - £244.80
+    - 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £96.60 in spring
+    + £253.80
+    + 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £105.60 in spring
+    - £248
+    + £257
+    - £254.40
+    + £263.40
+    - £35
+    + £44
+    - £306.40
+    + £315.40
+    - Delivery, £ a go [25 text box, "Delivery, £ a go": "35"]
+    + Delivery, £ a go [25 text box, "Delivery, £ a go": "44"]
+set to '26': 
+    - £315.40
+    - £15.40 over £300
+    + £297.40
+    + £2.60 under £300
+    - Full plan £315.40 [2 button, off] 40cm high
+    - Full plan £433.80
+    - The full plan is £15.40 over £300
+    + Full plan £297.40 [2 button, off] 40cm high
+    + Full plan £397.80
+    + The full plan is £2.60 under £300
+    - £315.40
+    + £297.40
+    - £253.80
+    - 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £105.60 in spring
+    + £235.80
+    + 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £87.60 in spring
+    - £257
+    + £239
+    - £263.40
+    + £245.40
+    - With these beds and this mix, you can go to 21cm and stay under £300.
+    + With these beds and this mix, you can go to 25cm and stay under £300.
+    - £44
+    + £26
+    - £315.40
+    + £297.40
+    - Delivery, £ a go [25 text box, "Delivery, £ a go": "44"]
+    + Delivery, £ a go [25 text box, "Delivery, £ a go": "26"]
+## Control 26, text box "Bulk bags per lorry" (was '4')
+set to '5': 
+    - Full plan £415.80
+    + Full plan £380.80
+    - 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 4 bulk bags, 5 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - Bulk bags per lorry [26 text box, "Bulk bags per lorry": "4"]
+    + Bulk bags per lorry [26 text box, "Bulk bags per lorry": "5"]
+set to '3': 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + £341.40
+    + £41.40 over £300
+    + 3 topsoil, 1 compost, 17 sand, 2 deliveries
+    - Full plan £306.40 [2 button, off] 40cm high
+    - Full plan £380.80
+    - The full plan is £6.40 over £300
+    + Full plan £341.40 [2 button, off] 40cm high
+    + Full plan £415.80
+    + The full plan is £41.40 over £300
+    - £306.40
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + £341.40
+    + 3 topsoil, 1 compost, 17 sand, 2 deliveries
+    - 1 delivery
+    - £35
+    - 4 bulk bags, 5 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    + 2 deliveries
+    + £70
+    + 4 bulk bags, 3 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+    - £306.40
+    + £341.40
+    - Bulk bags per lorry [26 text box, "Bulk bags per lorry": "5"]
+    + Bulk bags per lorry [26 text box, "Bulk bags per lorry": "3"]
+## Control 27, text box "Barrows of your own compost" (was '6')
+set to '8': 
+    - £244.80
+    - 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £96.60 in spring
+    + £183.80
+    + 2 topsoil, 0 compost, 14 sand, 1 delivery. Then about £157.60 in spring
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    + Need 810 litres. Your own covers 680 litres, so 130 litres to buy and 570 litres spare
+    - Barrows of your own compost [27 text box, "Barrows of your own compost": "6"]
+    + Barrows of your own compost [27 text box, "Barrows of your own compost": "8"]
+set to '4': 
+    - Full plan £415.80
+    + Full plan £476.80
+    - £183.80
+    - 2 topsoil, 0 compost, 14 sand, 1 delivery. Then about £157.60 in spring
+    + £244.80
+    + 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £96.60 in spring
+    - £254.40
+    - 2 topsoil, 1 compost, 17 sand, 1 delivery
+    + £315.40
+    + 2 topsoil, 2 compost, 17 sand, 1 delivery
+    - Need 810 litres. Your own covers 680 litres, so 130 litres to buy and 570 litres spare
+    + Need 810 litres. Your own covers 340 litres, so 470 litres to buy and 230 litres spare
+    - Barrows of your own compost [27 text box, "Barrows of your own compost": "8"]
+    + Barrows of your own compost [27 text box, "Barrows of your own compost": "4"]
+## Control 28, text box "Litres in a barrow" (was '85')
+set to '106': 
+    - Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+    + Need 810 litres. Your own covers 636 litres, so 174 litres to buy and 526 litres spare
+    - Litres in a barrow [28 text box, "Litres in a barrow": "85"]
+    + Litres in a barrow [28 text box, "Litres in a barrow": "106"]
+set to '64': 
+    - Full plan £415.80
+    + Full plan £476.80
+    - Need 810 litres. Your own covers 636 litres, so 174 litres to buy and 526 litres spare
+    + Need 810 litres. Your own covers 384 litres, so 426 litres to buy and 274 litres spare
+    - Litres in a barrow [28 text box, "Litres in a barrow": "106"]
+    + Litres in a barrow [28 text box, "Litres in a barrow": "64"]
+## Control 29, button "Put these back as they were"
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed

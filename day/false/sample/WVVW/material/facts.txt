@@ -1,0 +1,19 @@
+Weekday:
+  ends: {'backup_full': '01:00-02:35', 'sync_suppliers': '01:30-02:10', 'stock_recount': '02:00-03:10', 'invoices_pdf': '02:15-02:40', 'reindex_search': '02:30-03:25', 'sales_rollup': '03:00-03:45', 'report_email': '03:30-03:35'}
+  most_big_at_once: 3
+  three_or_more: ['02:30-02:35 backup_full+stock_recount+reindex_search', '03:00-03:10 stock_recount+reindex_search+sales_rollup']
+  last_ends_utc: 03:45
+  gdansk_winter: 04:45
+  gdansk_summer: 05:45
+  report_after_rollup: False
+Sunday:
+  ends: {'backup_full': '01:00-02:35', 'sync_suppliers': '01:30-02:10', 'stock_recount': '02:00-03:10', 'invoices_pdf': '02:15-02:40', 'reindex_search': '02:30-03:25', 'sales_rollup': '03:00-03:45', 'report_email': '03:30-03:35', 'vacuum_tables': '03:00-05:30'}
+  most_big_at_once: 4
+  three_or_more: ['02:30-02:35 backup_full+stock_recount+reindex_search', '03:00-03:10 stock_recount+reindex_search+sales_rollup+vacuum_tables', '03:10-03:25 reindex_search+sales_rollup+vacuum_tables']
+  last_ends_utc: 05:30
+  gdansk_winter: 06:30
+  gdansk_summer: 07:30
+  report_after_rollup: False
+archive_year is '0 4 30 2 *', 30 February, so it never runs. vacuum_tables 03:00-05:30 on Sundays. Gdansk is UTC+1 in winter and UTC+2 in summer: 6:00 there is 05:00 UTC in winter, 04:00 in summer. price_feed: 3 minutes every quarter hour, not big. sales_rollup ends 03:45, report_email starts 03:30.
+Big minutes on a weekday: 95+70+55+45 = 265 ; on a Sunday, with vacuum, 415 ; with archive_year 120 more.
+Function: jobs({"stock_recount": "02:40"}, sunday=True) checks any set of start times.

@@ -1,0 +1,1607 @@
+## Control 1, button "They really are 40cm: fill to 35cm"
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £415.80
+    + £115.80 over £300
+    + 4 topsoil, 1 compost, 24 sand, 2 deliveries
+    + 4 beds, 35cm deep, mix 6:3:1
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - A topsoil bag is about 900kg and your trailer takes 500kg, so topsoil has to come on the lorry.
+    + Topsoil need 2268 litres, 532 left over | 4 bulk bags | £208.00
+    + Compost need 1134 litres, 510 of it yours, 76 left over | 1 bulk bag | £61.00
+    + Sharp sand need 378 litres, 6 left over | 24 × 25kg | £76.80
+    + Delivery 5 bulk bags, 4 to a load | 2 loads | £70.00
+    + All in | £415.80
+    + The sand weighs 600kg, over your trailer's 500kg, so it's two trailer runs.
+    + A topsoil bag is about 900kg and your trailer takes 500kg, so topsoil has to come on the lorry. Ask what a compost bag weighs: fetching one yourself, if it's under 500kg, saves a £35.00 delivery.
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - 25cm deep
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    - [11 slider, "Soil depth in centimetres": "25"] [12 button] +
+    + 35cm deep
+    + [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20) (on pointing: 31cm: £319.20) (on pointing: 32cm: £322.40) (on pointing: 33cm: £412.60) (on pointing: 34cm: £412.60) (on pointing: 35cm: £415.80) (on pointing: 36cm: £419.00) (on pointing: 37cm: £419.00) (on pointing: 38cm: £483.20) (on pointing: 39cm: £486.40) (on pointing: 40cm: £486.40)
+    + [11 slider, "Soil depth in centimetres": "35"] [12 button] +
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £415.80"] 7
+    + £415.80 [14 radio, on, "6 £415.80"] 6
+    + £415.80 [15 radio, off, "5 £424.80"] 5
+    + £424.80 [16 radio, off, "4 £424.80"] 4
+    + £424.80 [17 radio, off, "3 £433.80"] 3
+    + £433.80
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £400.00"] 0
+    + £400.00 [19 radio, on, "1 £415.80"] 1
+    + £415.80 [20 radio, off, "2 £492.60"] 2
+    + £492.60
+    - Your barrow, litres [30 number box, "Your barrow, litres": "85"] Bed height, cm [31 number box, "Bed height, cm": "30"]
+    + Your barrow, litres [30 number box, "Your barrow, litres": "85"] Bed height, cm [31 number box, "Bed height, cm": "40"]
+pressed again: nothing else on the page changed
+## Control 2, button "Your plan 4 beds, 25cm deep, 6:3:1 £306.40" (was 'on')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 3, button "Swap one part topsoil for compost every bed still full, mix 5:4:1 £254.40" (was 'off')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £254.40
+    + £45.60 under £300
+    + 2 topsoil, 1 compost, 17 sand, 1 delivery
+    + 4 beds, 25cm deep, mix 5:4:1
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    + Topsoil need 1350 litres, 50 left over | 2 bulk bags | £104.00
+    + Compost need 1080 litres, 510 of it yours, 130 left over | 1 bulk bag | £61.00
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £306.40
+    + Delivery 3 bulk bags, 4 to a load | 1 load | £35.00
+    + All in | £254.40
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - [3 button, off] Swap one part topsoil for compost
+    + [3 button, on] Swap one part topsoil for compost
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £235.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £248.00) (on pointing: 23cm: £251.20) (on pointing: 24cm: £254.40) (on pointing: 25cm: £254.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £412.00) (on pointing: 30cm: £415.20)
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    + £306.40 [14 radio, off, "6 £306.40"] 6
+    + £306.40 [15 radio, on, "5 £254.40"] 5
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    - 6 topsoil
+    - 3 compost
+    + [18 radio, off, "0 £261.00"] 0
+    + £261.00 [19 radio, on, "1 £254.40"] 1
+    + £254.40 [20 radio, off, "2 £308.80"] 2
+    + £308.80
+    + 5 topsoil
+    + 4 compost
+    - [33 button]
+    + [33 button] Undo
+pressed again: nothing else on the page changed
+## Control 4, button "Fill 4cm less deep 21cm of soil in every bed £248.00" (was 'off')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £248.00
+    + £52.00 under £300
+    + 2 topsoil, 1 compost, 15 sand, 1 delivery
+    + 4 beds, 21cm deep, mix 6:3:1
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + Topsoil need 1361 litres, 39 left over | 2 bulk bags | £104.00
+    + Compost need 680 litres, 510 of it yours, 530 left over | 1 bulk bag | £61.00
+    + Sharp sand need 227 litres, 13 left over | 15 × 25kg | £48.00
+    + Delivery 3 bulk bags, 4 to a load | 1 load | £35.00
+    + All in | £248.00
+    + The sand weighs 375kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - [4 button, off] Fill 4cm less deep
+    + [4 button, on] Fill 4cm less deep
+    - 25cm deep
+    + 21cm deep
+    - [11 slider, "Soil depth in centimetres": "25"] [12 button] +
+    - 5cm below the top of the boards. The line on the bars is £300.
+    + [11 slider, "Soil depth in centimetres": "21"] [12 button] +
+    + 9cm below the top of the boards. The line on the bars is £300.
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £239.00"] 7
+    + £239.00 [14 radio, on, "6 £248.00"] 6
+    + £248.00 [15 radio, off, "5 £248.00"] 5
+    + £248.00 [16 radio, off, "4 £248.00"] 4
+    + £248.00 [17 radio, off, "3 £257.00"] 3
+    + £257.00
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £200.00"] 0
+    + £200.00 [19 radio, on, "1 £248.00"] 1
+    + £248.00 [20 radio, off, "2 £231.80"] 2
+    + £231.80
+    - [33 button]
+    + [33 button] Undo
+pressed again: 
+    - £248.00
+    - £52.00 under £300
+    - 2 topsoil, 1 compost, 15 sand, 1 delivery
+    - 4 beds, 21cm deep, mix 6:3:1
+    + £306.40
+    + £6.40 over £300
+    + 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + 4 beds, 25cm deep, mix 6:3:1
+    - Topsoil need 1361 litres, 39 left over | 2 bulk bags | £104.00
+    - Compost need 680 litres, 510 of it yours, 530 left over | 1 bulk bag | £61.00
+    - Sharp sand need 227 litres, 13 left over | 15 × 25kg | £48.00
+    - Delivery 3 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £248.00
+    - The sand weighs 375kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    + Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    + Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    + Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    + All in | £306.40
+    + The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - [2 button, off] Your plan
+    + [2 button, on] Your plan
+    - [4 button, on] Fill 4cm less deep
+    + [4 button, off] Fill 4cm less deep
+    - 21cm deep
+    + 25cm deep
+    - [11 slider, "Soil depth in centimetres": "21"] [12 button] +
+    - 9cm below the top of the boards. The line on the bars is £300.
+    + [11 slider, "Soil depth in centimetres": "25"] [12 button] +
+    + 5cm below the top of the boards. The line on the bars is £300.
+    - [13 radio, off, "7 £239.00"] 7
+    - £239.00 [14 radio, on, "6 £248.00"] 6
+    - £248.00 [15 radio, off, "5 £248.00"] 5
+    - £248.00 [16 radio, off, "4 £248.00"] 4
+    - £248.00 [17 radio, off, "3 £257.00"] 3
+    - £257.00
+    + [13 radio, off, "7 £306.40"] 7
+    + £306.40 [14 radio, on, "6 £306.40"] 6
+    + £306.40 [15 radio, off, "5 £254.40"] 5
+    + £254.40 [16 radio, off, "4 £315.40"] 4
+    + £315.40 [17 radio, off, "3 £315.40"] 3
+    + £315.40
+    - [18 radio, off, "0 £200.00"] 0
+    - £200.00 [19 radio, on, "1 £248.00"] 1
+    - £248.00 [20 radio, off, "2 £231.80"] 2
+    - £231.80
+    + [18 radio, off, "0 £252.00"] 0
+    + £252.00 [19 radio, on, "1 £306.40"] 1
+    + £306.40 [20 radio, off, "2 £360.80"] 2
+    + £360.80
+    - [33 button] Undo
+    + [33 button]
+## Control 5, button "Leave the long bed till spring then £96.60 in spring, £341.40 in all £244.80" (was 'off')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £244.80
+    + £55.20 under £300
+    + 2 topsoil, 1 compost, 14 sand, 1 delivery
+    + then £96.60 in spring for the long bed
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + Topsoil need 1296 litres, 104 left over | 2 bulk bags | £104.00
+    + Compost need 648 litres, 510 of it yours, 562 left over | 1 bulk bag | £61.00
+    + Sharp sand need 216 litres, 8 left over | 14 × 25kg | £44.80
+    + Delivery 3 bulk bags, 4 to a load | 1 load | £35.00
+    + All in | £244.80
+    + The sand weighs 350kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - [5 button, off] Leave the long bed till spring
+    + [5 button, on] Leave the long bed till spring
+    - [9 checkbox, on, "Long bed"] Long bed
+    - fill now
+    - Tap a bed to leave it till spring.
+    + [9 checkbox, off, "Long bed"] Long bed
+    + spring
+    + Doing it in two goes comes to £341.40 altogether, against £306.40 for everything now. That is at today's prices, using up what's left over.
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £167.80) (on pointing: 16cm: £167.80) (on pointing: 17cm: £171.00) (on pointing: 18cm: £171.00) (on pointing: 19cm: £174.20) (on pointing: 20cm: £235.20) (on pointing: 21cm: £238.40) (on pointing: 22cm: £238.40) (on pointing: 23cm: £241.60) (on pointing: 24cm: £241.60) (on pointing: 25cm: £244.80) (on pointing: 26cm: £248.00) (on pointing: 27cm: £248.00) (on pointing: 28cm: £303.20) (on pointing: 29cm: £303.20) (on pointing: 30cm: £306.40)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £235.80"] 7
+    + £235.80 [14 radio, on, "6 £244.80"] 6
+    + £244.80 [15 radio, off, "5 £244.80"] 5
+    + £244.80 [16 radio, off, "4 £244.80"] 4
+    + £244.80 [17 radio, off, "3 £253.80"] 3
+    + £253.80
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £200.00"] 0
+    + £200.00 [19 radio, on, "1 £244.80"] 1
+    + £244.80 [20 radio, off, "2 £225.40"] 2
+    + £225.40
+    - [33 button]
+    + [33 button] Undo
+pressed again: nothing else on the page changed
+## Control 6, checkbox "Bed 1" (was 'on')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £241.60
+    + £58.40 under £300
+    + 2 topsoil, 1 compost, 13 sand, 1 delivery
+    + then £99.80 in spring for that bed
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + Topsoil need 1188 litres, 212 left over | 2 bulk bags | £104.00
+    + Compost need 594 litres, 510 of it yours, 616 left over | 1 bulk bag | £61.00
+    + Sharp sand need 198 litres, 10 left over | 13 × 25kg | £41.60
+    + Delivery 3 bulk bags, 4 to a load | 1 load | £35.00
+    + All in | £241.60
+    + The sand weighs 325kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - [6 checkbox, on, "Bed 1"] Bed 1
+    - fill now [7 checkbox, on, "Bed 2"] Bed 2
+    + [6 checkbox, off, "Bed 1"] Bed 1
+    + spring [7 checkbox, on, "Bed 2"] Bed 2
+    - Tap a bed to leave it till spring.
+    + Doing it in two goes comes to £341.40 altogether, against £306.40 for everything now. That is at today's prices, using up what's left over.
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £164.60) (on pointing: 16cm: £164.60) (on pointing: 17cm: £167.80) (on pointing: 18cm: £167.80) (on pointing: 19cm: £171.00) (on pointing: 20cm: £171.00) (on pointing: 21cm: £174.20) (on pointing: 22cm: £235.20) (on pointing: 23cm: £238.40) (on pointing: 24cm: £238.40) (on pointing: 25cm: £241.60) (on pointing: 26cm: £241.60) (on pointing: 27cm: £244.80) (on pointing: 28cm: £244.80) (on pointing: 29cm: £248.00) (on pointing: 30cm: £300.00)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £180.60"] 7
+    + £180.60 [14 radio, on, "6 £241.60"] 6
+    + £241.60 [15 radio, off, "5 £241.60"] 5
+    + £241.60 [16 radio, off, "4 £241.60"] 4
+    + £241.60 [17 radio, off, "3 £189.60"] 3
+    + £189.60
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £200.00"] 0
+    + £200.00 [19 radio, on, "1 £241.60"] 1
+    + £241.60 [20 radio, off, "2 £219.00"] 2
+    + £219.00
+## Control 7, checkbox "Bed 2" (was 'on')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £241.60
+    + £58.40 under £300
+    + 2 topsoil, 1 compost, 13 sand, 1 delivery
+    + then £99.80 in spring for that bed
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + Topsoil need 1188 litres, 212 left over | 2 bulk bags | £104.00
+    + Compost need 594 litres, 510 of it yours, 616 left over | 1 bulk bag | £61.00
+    + Sharp sand need 198 litres, 10 left over | 13 × 25kg | £41.60
+    + Delivery 3 bulk bags, 4 to a load | 1 load | £35.00
+    + All in | £241.60
+    + The sand weighs 325kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - fill now [7 checkbox, on, "Bed 2"] Bed 2
+    - fill now [8 checkbox, on, "Bed 3"] Bed 3
+    + fill now [7 checkbox, off, "Bed 2"] Bed 2
+    + spring [8 checkbox, on, "Bed 3"] Bed 3
+    - Tap a bed to leave it till spring.
+    + Doing it in two goes comes to £341.40 altogether, against £306.40 for everything now. That is at today's prices, using up what's left over.
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £164.60) (on pointing: 16cm: £164.60) (on pointing: 17cm: £167.80) (on pointing: 18cm: £167.80) (on pointing: 19cm: £171.00) (on pointing: 20cm: £171.00) (on pointing: 21cm: £174.20) (on pointing: 22cm: £235.20) (on pointing: 23cm: £238.40) (on pointing: 24cm: £238.40) (on pointing: 25cm: £241.60) (on pointing: 26cm: £241.60) (on pointing: 27cm: £244.80) (on pointing: 28cm: £244.80) (on pointing: 29cm: £248.00) (on pointing: 30cm: £300.00)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £180.60"] 7
+    + £180.60 [14 radio, on, "6 £241.60"] 6
+    + £241.60 [15 radio, off, "5 £241.60"] 5
+    + £241.60 [16 radio, off, "4 £241.60"] 4
+    + £241.60 [17 radio, off, "3 £189.60"] 3
+    + £189.60
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £200.00"] 0
+    + £200.00 [19 radio, on, "1 £241.60"] 1
+    + £241.60 [20 radio, off, "2 £219.00"] 2
+    + £219.00
+## Control 8, checkbox "Bed 3" (was 'on')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £241.60
+    + £58.40 under £300
+    + 2 topsoil, 1 compost, 13 sand, 1 delivery
+    + then £99.80 in spring for that bed
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + Topsoil need 1188 litres, 212 left over | 2 bulk bags | £104.00
+    + Compost need 594 litres, 510 of it yours, 616 left over | 1 bulk bag | £61.00
+    + Sharp sand need 198 litres, 10 left over | 13 × 25kg | £41.60
+    + Delivery 3 bulk bags, 4 to a load | 1 load | £35.00
+    + All in | £241.60
+    + The sand weighs 325kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - fill now [8 checkbox, on, "Bed 3"] Bed 3
+    - fill now
+    + fill now [8 checkbox, off, "Bed 3"] Bed 3
+    + spring
+    - Tap a bed to leave it till spring.
+    + Doing it in two goes comes to £341.40 altogether, against £306.40 for everything now. That is at today's prices, using up what's left over.
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £164.60) (on pointing: 16cm: £164.60) (on pointing: 17cm: £167.80) (on pointing: 18cm: £167.80) (on pointing: 19cm: £171.00) (on pointing: 20cm: £171.00) (on pointing: 21cm: £174.20) (on pointing: 22cm: £235.20) (on pointing: 23cm: £238.40) (on pointing: 24cm: £238.40) (on pointing: 25cm: £241.60) (on pointing: 26cm: £241.60) (on pointing: 27cm: £244.80) (on pointing: 28cm: £244.80) (on pointing: 29cm: £248.00) (on pointing: 30cm: £300.00)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £180.60"] 7
+    + £180.60 [14 radio, on, "6 £241.60"] 6
+    + £241.60 [15 radio, off, "5 £241.60"] 5
+    + £241.60 [16 radio, off, "4 £241.60"] 4
+    + £241.60 [17 radio, off, "3 £189.60"] 3
+    + £189.60
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £200.00"] 0
+    + £200.00 [19 radio, on, "1 £241.60"] 1
+    + £241.60 [20 radio, off, "2 £219.00"] 2
+    + £219.00
+## Control 9, checkbox "Long bed" (was 'on')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £244.80
+    + £55.20 under £300
+    + 2 topsoil, 1 compost, 14 sand, 1 delivery
+    + then £96.60 in spring for the long bed
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + Topsoil need 1296 litres, 104 left over | 2 bulk bags | £104.00
+    + Compost need 648 litres, 510 of it yours, 562 left over | 1 bulk bag | £61.00
+    + Sharp sand need 216 litres, 8 left over | 14 × 25kg | £44.80
+    + Delivery 3 bulk bags, 4 to a load | 1 load | £35.00
+    + All in | £244.80
+    + The sand weighs 350kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - [5 button, off] Leave the long bed till spring
+    + [5 button, on] Leave the long bed till spring
+    - [9 checkbox, on, "Long bed"] Long bed
+    - fill now
+    - Tap a bed to leave it till spring.
+    + [9 checkbox, off, "Long bed"] Long bed
+    + spring
+    + Doing it in two goes comes to £341.40 altogether, against £306.40 for everything now. That is at today's prices, using up what's left over.
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £167.80) (on pointing: 16cm: £167.80) (on pointing: 17cm: £171.00) (on pointing: 18cm: £171.00) (on pointing: 19cm: £174.20) (on pointing: 20cm: £235.20) (on pointing: 21cm: £238.40) (on pointing: 22cm: £238.40) (on pointing: 23cm: £241.60) (on pointing: 24cm: £241.60) (on pointing: 25cm: £244.80) (on pointing: 26cm: £248.00) (on pointing: 27cm: £248.00) (on pointing: 28cm: £303.20) (on pointing: 29cm: £303.20) (on pointing: 30cm: £306.40)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £235.80"] 7
+    + £235.80 [14 radio, on, "6 £244.80"] 6
+    + £244.80 [15 radio, off, "5 £244.80"] 5
+    + £244.80 [16 radio, off, "4 £244.80"] 4
+    + £244.80 [17 radio, off, "3 £253.80"] 3
+    + £253.80
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £200.00"] 0
+    + £200.00 [19 radio, on, "1 £244.80"] 1
+    + £244.80 [20 radio, off, "2 £225.40"] 2
+    + £225.40
+## Control 10, button "−"
+pressed: 
+    - 4 beds, 25cm deep, mix 6:3:1
+    + 4 beds, 24cm deep, mix 6:3:1
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    + Topsoil need 1555 litres, 545 left over | 3 bulk bags | £156.00
+    + Compost need 778 litres, 510 of it yours, 432 left over | 1 bulk bag | £61.00
+    + Sharp sand need 259 litres, 13 left over | 17 × 25kg | £54.40
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - 25cm deep
+    + 24cm deep
+    - [11 slider, "Soil depth in centimetres": "25"] [12 button] +
+    - 5cm below the top of the boards. The line on the bars is £300.
+    + [11 slider, "Soil depth in centimetres": "24"] [12 button] +
+    + 6cm below the top of the boards. The line on the bars is £300.
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + £306.40 [20 radio, off, "2 £357.60"] 2
+    + £357.60
+pressed again: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 24cm deep, mix 6:3:1
+    + £303.20
+    + £3.20 over £300
+    + 3 topsoil, 1 compost, 16 sand, 1 delivery
+    + 4 beds, 23cm deep, mix 6:3:1
+    - Topsoil need 1555 litres, 545 left over | 3 bulk bags | £156.00
+    - Compost need 778 litres, 510 of it yours, 432 left over | 1 bulk bag | £61.00
+    - Sharp sand need 259 litres, 13 left over | 17 × 25kg | £54.40
+    + Topsoil need 1490 litres, 610 left over | 3 bulk bags | £156.00
+    + Compost need 745 litres, 510 of it yours, 465 left over | 1 bulk bag | £61.00
+    + Sharp sand need 248 litres, 8 left over | 16 × 25kg | £51.20
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + All in | £303.20
+    + The sand weighs 400kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - 24cm deep
+    + 23cm deep
+    - [11 slider, "Soil depth in centimetres": "24"] [12 button] +
+    - 6cm below the top of the boards. The line on the bars is £300.
+    + [11 slider, "Soil depth in centimetres": "23"] [12 button] +
+    + 7cm below the top of the boards. The line on the bars is £300.
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £242.20"] 7
+    + £242.20 [14 radio, on, "6 £303.20"] 6
+    + £303.20 [15 radio, off, "5 £251.20"] 5
+    + £251.20 [16 radio, off, "4 £312.20"] 4
+    + £312.20 [17 radio, off, "3 £312.20"] 3
+    + £312.20
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £357.60"] 2
+    - £357.60
+    + £252.00 [19 radio, on, "1 £303.20"] 1
+    + £303.20 [20 radio, off, "2 £293.40"] 2
+    + £293.40
+## Control 11, slider "Soil depth in centimetres" (was '25')
+set to '30': 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £319.20
+    + £19.20 over £300
+    + 3 topsoil, 1 compost, 21 sand, 1 delivery
+    + 4 beds, 30cm deep, mix 6:3:1
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    + Topsoil need 1944 litres, 156 left over | 3 bulk bags | £156.00
+    + Compost need 972 litres, 510 of it yours, 238 left over | 1 bulk bag | £61.00
+    + Sharp sand need 324 litres, 12 left over | 21 × 25kg | £67.20
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + All in | £319.20
+    + The sand weighs 525kg, over your trailer's 500kg, so it's two trailer runs.
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - 25cm deep
+    + 30cm deep
+    - [11 slider, "Soil depth in centimetres": "25"] [12 button] +
+    - 5cm below the top of the boards. The line on the bars is £300.
+    + [11 slider, "Soil depth in centimetres": "30"] [12 button] +
+    + Level with the top of the boards. The line on the bars is £300.
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £406.20"] 7
+    + £406.20 [14 radio, on, "6 £319.20"] 6
+    + £319.20 [15 radio, off, "5 £415.20"] 5
+    + £415.20 [16 radio, off, "4 £328.20"] 4
+    + £328.20 [17 radio, off, "3 £424.20"] 3
+    + £424.20
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £348.00"] 0
+    + £348.00 [19 radio, on, "1 £319.20"] 1
+    + £319.20 [20 radio, off, "2 £383.20"] 2
+    + £383.20
+set to '19': 
+    - £319.20
+    - £19.20 over £300
+    - 3 topsoil, 1 compost, 21 sand, 1 delivery
+    - 4 beds, 30cm deep, mix 6:3:1
+    + £241.60
+    + £58.40 under £300
+    + 2 topsoil, 1 compost, 13 sand, 1 delivery
+    + 4 beds, 19cm deep, mix 6:3:1
+    - Topsoil need 1944 litres, 156 left over | 3 bulk bags | £156.00
+    - Compost need 972 litres, 510 of it yours, 238 left over | 1 bulk bag | £61.00
+    - Sharp sand need 324 litres, 12 left over | 21 × 25kg | £67.20
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £319.20
+    - The sand weighs 525kg, over your trailer's 500kg, so it's two trailer runs.
+    + Topsoil need 1231 litres, 169 left over | 2 bulk bags | £104.00
+    + Compost need 616 litres, 510 of it yours, 594 left over | 1 bulk bag | £61.00
+    + Sharp sand need 205 litres, 3 left over | 13 × 25kg | £41.60
+    + Delivery 3 bulk bags, 4 to a load | 1 load | £35.00
+    + All in | £241.60
+    + The sand weighs 325kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - 30cm deep
+    + 19cm deep
+    - [11 slider, "Soil depth in centimetres": "30"] [12 button] +
+    - Level with the top of the boards. The line on the bars is £300.
+    + [11 slider, "Soil depth in centimetres": "19"] [12 button] +
+    + 11cm below the top of the boards. The line on the bars is £300.
+    - [13 radio, off, "7 £406.20"] 7
+    - £406.20 [14 radio, on, "6 £319.20"] 6
+    - £319.20 [15 radio, off, "5 £415.20"] 5
+    - £415.20 [16 radio, off, "4 £328.20"] 4
+    - £328.20 [17 radio, off, "3 £424.20"] 3
+    - £424.20
+    + [13 radio, off, "7 £232.60"] 7
+    + £232.60 [14 radio, on, "6 £241.60"] 6
+    + £241.60 [15 radio, off, "5 £241.60"] 5
+    + £241.60 [16 radio, off, "4 £241.60"] 4
+    + £241.60 [17 radio, off, "3 £250.60"] 3
+    + £250.60
+    - [18 radio, off, "0 £348.00"] 0
+    - £348.00 [19 radio, on, "1 £319.20"] 1
+    - £319.20 [20 radio, off, "2 £383.20"] 2
+    - £383.20
+    + [18 radio, off, "0 £200.00"] 0
+    + £200.00 [19 radio, on, "1 £241.60"] 1
+    + £241.60 [20 radio, off, "2 £222.20"] 2
+    + £222.20
+## Control 12, button "+"
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £309.60
+    + £9.60 over £300
+    + 3 topsoil, 1 compost, 18 sand, 1 delivery
+    + 4 beds, 26cm deep, mix 6:3:1
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    + Topsoil need 1685 litres, 415 left over | 3 bulk bags | £156.00
+    + Compost need 842 litres, 510 of it yours, 368 left over | 1 bulk bag | £61.00
+    + Sharp sand need 281 litres, 7 left over | 18 × 25kg | £57.60
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + All in | £309.60
+    + The sand weighs 450kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - 25cm deep
+    + 26cm deep
+    - [11 slider, "Soil depth in centimetres": "25"] [12 button] +
+    - 5cm below the top of the boards. The line on the bars is £300.
+    + [11 slider, "Soil depth in centimetres": "26"] [12 button] +
+    + 4cm below the top of the boards. The line on the bars is £300.
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £309.60"] 7
+    + £309.60 [14 radio, on, "6 £309.60"] 6
+    + £309.60 [15 radio, off, "5 £309.60"] 5
+    + £309.60 [16 radio, off, "4 £318.60"] 4
+    + £318.60 [17 radio, off, "3 £318.60"] 3
+    + £318.60
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + £252.00 [19 radio, on, "1 £309.60"] 1
+    + £309.60 [20 radio, off, "2 £367.20"] 2
+    + £367.20
+pressed again: 
+    - £309.60
+    - £9.60 over £300
+    - 3 topsoil, 1 compost, 18 sand, 1 delivery
+    - 4 beds, 26cm deep, mix 6:3:1
+    + £312.80
+    + £12.80 over £300
+    + 3 topsoil, 1 compost, 19 sand, 1 delivery
+    + 4 beds, 27cm deep, mix 6:3:1
+    - Topsoil need 1685 litres, 415 left over | 3 bulk bags | £156.00
+    - Compost need 842 litres, 510 of it yours, 368 left over | 1 bulk bag | £61.00
+    - Sharp sand need 281 litres, 7 left over | 18 × 25kg | £57.60
+    + Topsoil need 1750 litres, 350 left over | 3 bulk bags | £156.00
+    + Compost need 875 litres, 510 of it yours, 335 left over | 1 bulk bag | £61.00
+    + Sharp sand need 292 litres, 12 left over | 19 × 25kg | £60.80
+    - All in | £309.60
+    - The sand weighs 450kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + All in | £312.80
+    + The sand weighs 475kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - 26cm deep
+    + 27cm deep
+    - [11 slider, "Soil depth in centimetres": "26"] [12 button] +
+    - 4cm below the top of the boards. The line on the bars is £300.
+    + [11 slider, "Soil depth in centimetres": "27"] [12 button] +
+    + 3cm below the top of the boards. The line on the bars is £300.
+    - [13 radio, off, "7 £309.60"] 7
+    - £309.60 [14 radio, on, "6 £309.60"] 6
+    - £309.60 [15 radio, off, "5 £309.60"] 5
+    - £309.60 [16 radio, off, "4 £318.60"] 4
+    - £318.60 [17 radio, off, "3 £318.60"] 3
+    - £318.60
+    + [13 radio, off, "7 £312.80"] 7
+    + £312.80 [14 radio, on, "6 £312.80"] 6
+    + £312.80 [15 radio, off, "5 £312.80"] 5
+    + £312.80 [16 radio, off, "4 £321.80"] 4
+    + £321.80 [17 radio, off, "3 £321.80"] 3
+    + £321.80
+    - £252.00 [19 radio, on, "1 £309.60"] 1
+    - £309.60 [20 radio, off, "2 £367.20"] 2
+    - £367.20
+    + £252.00 [19 radio, on, "1 £312.80"] 1
+    + £312.80 [20 radio, off, "2 £370.40"] 2
+    + £370.40
+## Control 13, radio "7 £306.40" (was 'off')
+pressed: 
+    - 4 beds, 25cm deep, mix 6:3:1
+    + 4 beds, 25cm deep, mix 7:2:1
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    + Topsoil need 1890 litres, 210 left over | 3 bulk bags | £156.00
+    + Compost need 540 litres, 510 of it yours, 670 left over | 1 bulk bag | £61.00
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £174.20) (on pointing: 17cm: £177.40) (on pointing: 18cm: £180.60) (on pointing: 19cm: £232.60) (on pointing: 20cm: £235.80) (on pointing: 21cm: £239.00) (on pointing: 22cm: £239.00) (on pointing: 23cm: £242.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £399.80) (on pointing: 29cm: £403.00) (on pointing: 30cm: £406.20)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    + [13 radio, on, "7 £306.40"] 7
+    + £306.40 [14 radio, off, "6 £306.40"] 6
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    - 6 topsoil
+    - 3 compost
+    + £306.40 [20 radio, off, "2 £299.80"] 2
+    + £299.80
+    + 7 topsoil
+    + 2 compost
+## Control 17, radio "3 £315.40" (was 'off')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £315.40
+    + £15.40 over £300
+    + 2 topsoil, 2 compost, 17 sand, 1 delivery
+    + 4 beds, 25cm deep, mix 3:6:1
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    + Topsoil need 810 litres, 590 left over | 2 bulk bags | £104.00
+    + Compost need 1620 litres, 510 of it yours, 290 left over | 2 bulk bags | £122.00
+    - All in | £306.40
+    + All in | £315.40
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £183.20) (on pointing: 16cm: £183.20) (on pointing: 17cm: £186.40) (on pointing: 18cm: £189.60) (on pointing: 19cm: £250.60) (on pointing: 20cm: £253.80) (on pointing: 21cm: £257.00) (on pointing: 22cm: £309.00) (on pointing: 23cm: £312.20) (on pointing: 24cm: £315.40) (on pointing: 25cm: £315.40) (on pointing: 26cm: £318.60) (on pointing: 27cm: £321.80) (on pointing: 28cm: £321.80) (on pointing: 29cm: £325.00) (on pointing: 30cm: £424.20)
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    + £306.40 [14 radio, off, "6 £306.40"] 6
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    + £315.40 [17 radio, on, "3 £315.40"] 3
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    - 6 topsoil
+    - 3 compost
+    + [18 radio, off, "0 £261.00"] 0
+    + £261.00 [19 radio, on, "1 £315.40"] 1
+    + £315.40 [20 radio, off, "2 £369.80"] 2
+    + £369.80
+    + 3 topsoil
+    + 6 compost
+## Control 18, radio "0 £252.00" (was 'off')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £252.00
+    + £48.00 under £300
+    + 3 topsoil, 1 compost, 1 delivery
+    + 4 beds, 25cm deep, mix 6:4:0
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    + Compost need 1080 litres, 510 of it yours, 130 left over | 1 bulk bag | £61.00
+    + Sharp sand need 0 litres, 0 left over | 0 × 25kg | £0.00
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + All in | £252.00
+    + No sand to fetch.
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £200.00) (on pointing: 16cm: £200.00) (on pointing: 17cm: £200.00) (on pointing: 18cm: £200.00) (on pointing: 19cm: £200.00) (on pointing: 20cm: £200.00) (on pointing: 21cm: £200.00) (on pointing: 22cm: £252.00) (on pointing: 23cm: £252.00) (on pointing: 24cm: £252.00) (on pointing: 25cm: £252.00) (on pointing: 26cm: £252.00) (on pointing: 27cm: £252.00) (on pointing: 28cm: £252.00) (on pointing: 29cm: £348.00) (on pointing: 30cm: £348.00)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £252.00"] 7
+    + £252.00 [14 radio, on, "6 £252.00"] 6
+    + £252.00 [15 radio, off, "5 £261.00"] 5
+    + £261.00 [16 radio, off, "4 £261.00"] 4
+    + £261.00 [17 radio, off, "3 £261.00"] 3
+    + £261.00
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    + [18 radio, on, "0 £252.00"] 0
+    + £252.00 [19 radio, off, "1 £306.40"] 1
+    - 3 compost
+    - 1
+    + 4 compost
+## Control 20, radio "2 £360.80" (was 'off')
+pressed: 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £360.80
+    + £60.80 over £300
+    + 3 topsoil, 1 compost, 34 sand, 1 delivery
+    + 4 beds, 25cm deep, mix 6:2:2
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    + Compost need 540 litres, 510 of it yours, 670 left over | 1 bulk bag | £61.00
+    + Sharp sand need 540 litres, 4 left over | 34 × 25kg | £108.80
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + All in | £360.80
+    + The sand weighs 850kg, over your trailer's 500kg, so it's two trailer runs.
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £206.20) (on pointing: 16cm: £209.40) (on pointing: 17cm: £212.60) (on pointing: 18cm: £219.00) (on pointing: 19cm: £222.20) (on pointing: 20cm: £225.40) (on pointing: 21cm: £231.80) (on pointing: 22cm: £287.00) (on pointing: 23cm: £293.40) (on pointing: 24cm: £357.60) (on pointing: 25cm: £360.80) (on pointing: 26cm: £367.20) (on pointing: 27cm: £370.40) (on pointing: 28cm: £373.60) (on pointing: 29cm: £380.00) (on pointing: 30cm: £383.20)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £299.80"] 7
+    + £299.80 [14 radio, on, "6 £360.80"] 6
+    + £360.80 [15 radio, off, "5 £308.80"] 5
+    + £308.80 [16 radio, off, "4 £308.80"] 4
+    + £308.80 [17 radio, off, "3 £369.80"] 3
+    + £369.80
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    + £252.00 [19 radio, off, "1 £306.40"] 1
+    + £306.40 [20 radio, on, "2 £360.80"] 2
+    - 3 compost
+    - 1
+    + 2 compost
+    + 2 sand
+## Control 22, number box "Topsoil, £ a bulk bag" (was '52')
+set to '65': 
+    - £306.40
+    - £6.40 over £300
+    + £345.40
+    + £45.40 over £300
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    + Topsoil need 1620 litres, 480 left over | 3 bulk bags | £195.00
+    - All in | £306.40
+    + All in | £345.40
+    - £306.40
+    + £345.40
+    - £254.40
+    + £280.40
+    - £248.00
+    + £274.00
+    - then £96.60 in spring, £341.40 in all
+    - £244.80
+    + then £109.60 in spring, £380.40 in all
+    + £270.80
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £200.20) (on pointing: 16cm: £261.20) (on pointing: 17cm: £264.40) (on pointing: 18cm: £267.60) (on pointing: 19cm: £267.60) (on pointing: 20cm: £270.80) (on pointing: 21cm: £274.00) (on pointing: 22cm: £339.00) (on pointing: 23cm: £342.20) (on pointing: 24cm: £345.40) (on pointing: 25cm: £345.40) (on pointing: 26cm: £348.60) (on pointing: 27cm: £351.80) (on pointing: 28cm: £351.80) (on pointing: 29cm: £355.00) (on pointing: 30cm: £358.20)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £345.40"] 7
+    + £345.40 [14 radio, on, "6 £345.40"] 6
+    + £345.40 [15 radio, off, "5 £280.40"] 5
+    + £280.40 [16 radio, off, "4 £341.40"] 4
+    + £341.40 [17 radio, off, "3 £341.40"] 3
+    + £341.40
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £291.00"] 0
+    + £291.00 [19 radio, on, "1 £345.40"] 1
+    + £345.40 [20 radio, off, "2 £399.80"] 2
+    + £399.80
+    - Topsoil, £ a bulk bag [22 number box, "Topsoil, £ a bulk bag": "52"] Compost, £ a bulk bag [23 number box, "Compost, £ a bulk bag": "61"]
+    + Topsoil, £ a bulk bag [22 number box, "Topsoil, £ a bulk bag": "65"] Compost, £ a bulk bag [23 number box, "Compost, £ a bulk bag": "61"]
+set to '39': 
+    - £345.40
+    - £45.40 over £300
+    + £267.40
+    + £32.60 under £300
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £195.00
+    + Topsoil need 1620 litres, 480 left over | 3 bulk bags | £117.00
+    - All in | £345.40
+    + All in | £267.40
+    - £345.40
+    + £267.40
+    - £280.40
+    + £228.40
+    - £274.00
+    + £222.00
+    - then £109.60 in spring, £380.40 in all
+    - £270.80
+    + then £83.60 in spring, £302.40 in all
+    + £218.80
+    - [10 button] − (on pointing: 15cm: £200.20) (on pointing: 16cm: £261.20) (on pointing: 17cm: £264.40) (on pointing: 18cm: £267.60) (on pointing: 19cm: £267.60) (on pointing: 20cm: £270.80) (on pointing: 21cm: £274.00) (on pointing: 22cm: £339.00) (on pointing: 23cm: £342.20) (on pointing: 24cm: £345.40) (on pointing: 25cm: £345.40) (on pointing: 26cm: £348.60) (on pointing: 27cm: £351.80) (on pointing: 28cm: £351.80) (on pointing: 29cm: £355.00) (on pointing: 30cm: £358.20)
+    + [10 button] − (on pointing: 15cm: £148.20) (on pointing: 16cm: £209.20) (on pointing: 17cm: £212.40) (on pointing: 18cm: £215.60) (on pointing: 19cm: £215.60) (on pointing: 20cm: £218.80) (on pointing: 21cm: £222.00) (on pointing: 22cm: £261.00) (on pointing: 23cm: £264.20) (on pointing: 24cm: £267.40) (on pointing: 25cm: £267.40) (on pointing: 26cm: £270.60) (on pointing: 27cm: £273.80) (on pointing: 28cm: £273.80) (on pointing: 29cm: £277.00) (on pointing: 30cm: £280.20)
+    - [13 radio, off, "7 £345.40"] 7
+    - £345.40 [14 radio, on, "6 £345.40"] 6
+    - £345.40 [15 radio, off, "5 £280.40"] 5
+    - £280.40 [16 radio, off, "4 £341.40"] 4
+    - £341.40 [17 radio, off, "3 £341.40"] 3
+    - £341.40
+    + [13 radio, off, "7 £267.40"] 7
+    + £267.40 [14 radio, on, "6 £267.40"] 6
+    + £267.40 [15 radio, off, "5 £228.40"] 5
+    + £228.40 [16 radio, off, "4 £289.40"] 4
+    + £289.40 [17 radio, off, "3 £289.40"] 3
+    + £289.40
+    - [18 radio, off, "0 £291.00"] 0
+    - £291.00 [19 radio, on, "1 £345.40"] 1
+    - £345.40 [20 radio, off, "2 £399.80"] 2
+    - £399.80
+    + [18 radio, off, "0 £213.00"] 0
+    + £213.00 [19 radio, on, "1 £267.40"] 1
+    + £267.40 [20 radio, off, "2 £321.80"] 2
+    + £321.80
+    - Topsoil, £ a bulk bag [22 number box, "Topsoil, £ a bulk bag": "65"] Compost, £ a bulk bag [23 number box, "Compost, £ a bulk bag": "61"]
+    + Topsoil, £ a bulk bag [22 number box, "Topsoil, £ a bulk bag": "39"] Compost, £ a bulk bag [23 number box, "Compost, £ a bulk bag": "61"]
+## Control 23, number box "Compost, £ a bulk bag" (was '61')
+set to '76': 
+    - £306.40
+    - £6.40 over £300
+    + £321.40
+    + £21.40 over £300
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    + Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £76.00
+    - All in | £306.40
+    + All in | £321.40
+    - £306.40
+    + £321.40
+    - £254.40
+    + £269.40
+    - £248.00
+    + £263.00
+    - then £96.60 in spring, £341.40 in all
+    - £244.80
+    + then £96.60 in spring, £356.40 in all
+    + £259.80
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £250.20) (on pointing: 17cm: £253.40) (on pointing: 18cm: £256.60) (on pointing: 19cm: £256.60) (on pointing: 20cm: £259.80) (on pointing: 21cm: £263.00) (on pointing: 22cm: £315.00) (on pointing: 23cm: £318.20) (on pointing: 24cm: £321.40) (on pointing: 25cm: £321.40) (on pointing: 26cm: £324.60) (on pointing: 27cm: £327.80) (on pointing: 28cm: £327.80) (on pointing: 29cm: £331.00) (on pointing: 30cm: £334.20)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £321.40"] 7
+    + £321.40 [14 radio, on, "6 £321.40"] 6
+    + £321.40 [15 radio, off, "5 £269.40"] 5
+    + £269.40 [16 radio, off, "4 £345.40"] 4
+    + £345.40 [17 radio, off, "3 £345.40"] 3
+    + £345.40
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £267.00"] 0
+    + £267.00 [19 radio, on, "1 £321.40"] 1
+    + £321.40 [20 radio, off, "2 £375.80"] 2
+    + £375.80
+    - Topsoil, £ a bulk bag [22 number box, "Topsoil, £ a bulk bag": "52"] Compost, £ a bulk bag [23 number box, "Compost, £ a bulk bag": "61"]
+    + Topsoil, £ a bulk bag [22 number box, "Topsoil, £ a bulk bag": "52"] Compost, £ a bulk bag [23 number box, "Compost, £ a bulk bag": "76"]
+set to '46': 
+    - £321.40
+    - £21.40 over £300
+    + £291.40
+    + £8.60 under £300
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £76.00
+    + Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £46.00
+    - All in | £321.40
+    + All in | £291.40
+    - £321.40
+    + £291.40
+    - £269.40
+    + £239.40
+    - £263.00
+    + £233.00
+    - then £96.60 in spring, £356.40 in all
+    - £259.80
+    + then £96.60 in spring, £326.40 in all
+    + £229.80
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £250.20) (on pointing: 17cm: £253.40) (on pointing: 18cm: £256.60) (on pointing: 19cm: £256.60) (on pointing: 20cm: £259.80) (on pointing: 21cm: £263.00) (on pointing: 22cm: £315.00) (on pointing: 23cm: £318.20) (on pointing: 24cm: £321.40) (on pointing: 25cm: £321.40) (on pointing: 26cm: £324.60) (on pointing: 27cm: £327.80) (on pointing: 28cm: £327.80) (on pointing: 29cm: £331.00) (on pointing: 30cm: £334.20)
+    + [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £220.20) (on pointing: 17cm: £223.40) (on pointing: 18cm: £226.60) (on pointing: 19cm: £226.60) (on pointing: 20cm: £229.80) (on pointing: 21cm: £233.00) (on pointing: 22cm: £285.00) (on pointing: 23cm: £288.20) (on pointing: 24cm: £291.40) (on pointing: 25cm: £291.40) (on pointing: 26cm: £294.60) (on pointing: 27cm: £297.80) (on pointing: 28cm: £297.80) (on pointing: 29cm: £301.00) (on pointing: 30cm: £304.20)
+    - [13 radio, off, "7 £321.40"] 7
+    - £321.40 [14 radio, on, "6 £321.40"] 6
+    - £321.40 [15 radio, off, "5 £269.40"] 5
+    - £269.40 [16 radio, off, "4 £345.40"] 4
+    - £345.40 [17 radio, off, "3 £345.40"] 3
+    - £345.40
+    + [13 radio, off, "7 £291.40"] 7
+    + £291.40 [14 radio, on, "6 £291.40"] 6
+    + £291.40 [15 radio, off, "5 £239.40"] 5
+    + £239.40 [16 radio, off, "4 £285.40"] 4
+    + £285.40 [17 radio, off, "3 £285.40"] 3
+    + £285.40
+    - [18 radio, off, "0 £267.00"] 0
+    - £267.00 [19 radio, on, "1 £321.40"] 1
+    - £321.40 [20 radio, off, "2 £375.80"] 2
+    - £375.80
+    + [18 radio, off, "0 £237.00"] 0
+    + £237.00 [19 radio, on, "1 £291.40"] 1
+    + £291.40 [20 radio, off, "2 £345.80"] 2
+    + £345.80
+    - Topsoil, £ a bulk bag [22 number box, "Topsoil, £ a bulk bag": "52"] Compost, £ a bulk bag [23 number box, "Compost, £ a bulk bag": "76"]
+    + Topsoil, £ a bulk bag [22 number box, "Topsoil, £ a bulk bag": "52"] Compost, £ a bulk bag [23 number box, "Compost, £ a bulk bag": "46"]
+## Control 24, number box "Sharp sand, £ a 25kg bag" (was '3.2')
+set to '4.2': 
+    - £306.40
+    - £6.40 over £300
+    + £323.40
+    + £23.40 over £300
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    + Sharp sand need 270 litres, 2 left over | 17 × 25kg | £71.40
+    - All in | £306.40
+    + All in | £323.40
+    - £306.40
+    + £323.40
+    - £254.40
+    + £271.40
+    - £248.00
+    + £263.00
+    - then £96.60 in spring, £341.40 in all
+    - £244.80
+    + then £99.60 in spring, £358.40 in all
+    + £258.80
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £185.20) (on pointing: 16cm: £246.20) (on pointing: 17cm: £250.40) (on pointing: 18cm: £254.60) (on pointing: 19cm: £254.60) (on pointing: 20cm: £258.80) (on pointing: 21cm: £263.00) (on pointing: 22cm: £315.00) (on pointing: 23cm: £319.20) (on pointing: 24cm: £323.40) (on pointing: 25cm: £323.40) (on pointing: 26cm: £327.60) (on pointing: 27cm: £331.80) (on pointing: 28cm: £331.80) (on pointing: 29cm: £336.00) (on pointing: 30cm: £340.20)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £323.40"] 7
+    + £323.40 [14 radio, on, "6 £323.40"] 6
+    + £323.40 [15 radio, off, "5 £271.40"] 5
+    + £271.40 [16 radio, off, "4 £332.40"] 4
+    + £332.40 [17 radio, off, "3 £332.40"] 3
+    + £332.40
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + £252.00 [19 radio, on, "1 £323.40"] 1
+    + £323.40 [20 radio, off, "2 £394.80"] 2
+    + £394.80
+    - Sharp sand, £ a 25kg bag [24 number box, "Sharp sand, £ a 25kg bag": "3.2"] Delivery, £ a load [25 number box, "Delivery, £ a load": "35"]
+    + Sharp sand, £ a 25kg bag [24 number box, "Sharp sand, £ a 25kg bag": "4.2"] Delivery, £ a load [25 number box, "Delivery, £ a load": "35"]
+set to '2.2': 
+    - £323.40
+    - £23.40 over £300
+    + £289.40
+    + £10.60 under £300
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £71.40
+    + Sharp sand need 270 litres, 2 left over | 17 × 25kg | £37.40
+    - All in | £323.40
+    + All in | £289.40
+    - £323.40
+    + £289.40
+    - £271.40
+    + £237.40
+    - £263.00
+    + £233.00
+    - then £99.60 in spring, £358.40 in all
+    - £258.80
+    + then £93.60 in spring, £324.40 in all
+    + £230.80
+    - [10 button] − (on pointing: 15cm: £185.20) (on pointing: 16cm: £246.20) (on pointing: 17cm: £250.40) (on pointing: 18cm: £254.60) (on pointing: 19cm: £254.60) (on pointing: 20cm: £258.80) (on pointing: 21cm: £263.00) (on pointing: 22cm: £315.00) (on pointing: 23cm: £319.20) (on pointing: 24cm: £323.40) (on pointing: 25cm: £323.40) (on pointing: 26cm: £327.60) (on pointing: 27cm: £331.80) (on pointing: 28cm: £331.80) (on pointing: 29cm: £336.00) (on pointing: 30cm: £340.20)
+    + [10 button] − (on pointing: 15cm: £163.20) (on pointing: 16cm: £224.20) (on pointing: 17cm: £226.40) (on pointing: 18cm: £228.60) (on pointing: 19cm: £228.60) (on pointing: 20cm: £230.80) (on pointing: 21cm: £233.00) (on pointing: 22cm: £285.00) (on pointing: 23cm: £287.20) (on pointing: 24cm: £289.40) (on pointing: 25cm: £289.40) (on pointing: 26cm: £291.60) (on pointing: 27cm: £293.80) (on pointing: 28cm: £293.80) (on pointing: 29cm: £296.00) (on pointing: 30cm: £298.20)
+    - [13 radio, off, "7 £323.40"] 7
+    - £323.40 [14 radio, on, "6 £323.40"] 6
+    - £323.40 [15 radio, off, "5 £271.40"] 5
+    - £271.40 [16 radio, off, "4 £332.40"] 4
+    - £332.40 [17 radio, off, "3 £332.40"] 3
+    - £332.40
+    + [13 radio, off, "7 £289.40"] 7
+    + £289.40 [14 radio, on, "6 £289.40"] 6
+    + £289.40 [15 radio, off, "5 £237.40"] 5
+    + £237.40 [16 radio, off, "4 £298.40"] 4
+    + £298.40 [17 radio, off, "3 £298.40"] 3
+    + £298.40
+    - £252.00 [19 radio, on, "1 £323.40"] 1
+    - £323.40 [20 radio, off, "2 £394.80"] 2
+    - £394.80
+    + £252.00 [19 radio, on, "1 £289.40"] 1
+    + £289.40 [20 radio, off, "2 £326.80"] 2
+    + £326.80
+    - Sharp sand, £ a 25kg bag [24 number box, "Sharp sand, £ a 25kg bag": "4.2"] Delivery, £ a load [25 number box, "Delivery, £ a load": "35"]
+    + Sharp sand, £ a 25kg bag [24 number box, "Sharp sand, £ a 25kg bag": "2.2"] Delivery, £ a load [25 number box, "Delivery, £ a load": "35"]
+## Control 25, number box "Delivery, £ a load" (was '35')
+set to '44': 
+    - £306.40
+    - £6.40 over £300
+    + £315.40
+    + £15.40 over £300
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £306.40
+    + Delivery 4 bulk bags, 4 to a load | 1 load | £44.00
+    + All in | £315.40
+    - £306.40
+    + £315.40
+    - £254.40
+    + £263.40
+    - £248.00
+    + £257.00
+    - then £96.60 in spring, £341.40 in all
+    - £244.80
+    + then £105.60 in spring, £359.40 in all
+    + £253.80
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £183.20) (on pointing: 16cm: £244.20) (on pointing: 17cm: £247.40) (on pointing: 18cm: £250.60) (on pointing: 19cm: £250.60) (on pointing: 20cm: £253.80) (on pointing: 21cm: £257.00) (on pointing: 22cm: £309.00) (on pointing: 23cm: £312.20) (on pointing: 24cm: £315.40) (on pointing: 25cm: £315.40) (on pointing: 26cm: £318.60) (on pointing: 27cm: £321.80) (on pointing: 28cm: £321.80) (on pointing: 29cm: £325.00) (on pointing: 30cm: £328.20)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £315.40"] 7
+    + £315.40 [14 radio, on, "6 £315.40"] 6
+    + £315.40 [15 radio, off, "5 £263.40"] 5
+    + £263.40 [16 radio, off, "4 £324.40"] 4
+    + £324.40 [17 radio, off, "3 £324.40"] 3
+    + £324.40
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £261.00"] 0
+    + £261.00 [19 radio, on, "1 £315.40"] 1
+    + £315.40 [20 radio, off, "2 £369.80"] 2
+    + £369.80
+    - Sharp sand, £ a 25kg bag [24 number box, "Sharp sand, £ a 25kg bag": "3.2"] Delivery, £ a load [25 number box, "Delivery, £ a load": "35"]
+    + Sharp sand, £ a 25kg bag [24 number box, "Sharp sand, £ a 25kg bag": "3.2"] Delivery, £ a load [25 number box, "Delivery, £ a load": "44"]
+set to '26': 
+    - £315.40
+    - £15.40 over £300
+    + £297.40
+    + £2.60 under £300
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £44.00
+    - All in | £315.40
+    + Delivery 4 bulk bags, 4 to a load | 1 load | £26.00
+    + All in | £297.40
+    - £315.40
+    + £297.40
+    - £263.40
+    + £245.40
+    - £257.00
+    + £239.00
+    - then £105.60 in spring, £359.40 in all
+    - £253.80
+    + then £87.60 in spring, £323.40 in all
+    + £235.80
+    - [10 button] − (on pointing: 15cm: £183.20) (on pointing: 16cm: £244.20) (on pointing: 17cm: £247.40) (on pointing: 18cm: £250.60) (on pointing: 19cm: £250.60) (on pointing: 20cm: £253.80) (on pointing: 21cm: £257.00) (on pointing: 22cm: £309.00) (on pointing: 23cm: £312.20) (on pointing: 24cm: £315.40) (on pointing: 25cm: £315.40) (on pointing: 26cm: £318.60) (on pointing: 27cm: £321.80) (on pointing: 28cm: £321.80) (on pointing: 29cm: £325.00) (on pointing: 30cm: £328.20)
+    + [10 button] − (on pointing: 15cm: £165.20) (on pointing: 16cm: £226.20) (on pointing: 17cm: £229.40) (on pointing: 18cm: £232.60) (on pointing: 19cm: £232.60) (on pointing: 20cm: £235.80) (on pointing: 21cm: £239.00) (on pointing: 22cm: £291.00) (on pointing: 23cm: £294.20) (on pointing: 24cm: £297.40) (on pointing: 25cm: £297.40) (on pointing: 26cm: £300.60) (on pointing: 27cm: £303.80) (on pointing: 28cm: £303.80) (on pointing: 29cm: £307.00) (on pointing: 30cm: £310.20)
+    - [13 radio, off, "7 £315.40"] 7
+    - £315.40 [14 radio, on, "6 £315.40"] 6
+    - £315.40 [15 radio, off, "5 £263.40"] 5
+    - £263.40 [16 radio, off, "4 £324.40"] 4
+    - £324.40 [17 radio, off, "3 £324.40"] 3
+    - £324.40
+    + [13 radio, off, "7 £297.40"] 7
+    + £297.40 [14 radio, on, "6 £297.40"] 6
+    + £297.40 [15 radio, off, "5 £245.40"] 5
+    + £245.40 [16 radio, off, "4 £306.40"] 4
+    + £306.40 [17 radio, off, "3 £306.40"] 3
+    + £306.40
+    - [18 radio, off, "0 £261.00"] 0
+    - £261.00 [19 radio, on, "1 £315.40"] 1
+    - £315.40 [20 radio, off, "2 £369.80"] 2
+    - £369.80
+    + [18 radio, off, "0 £243.00"] 0
+    + £243.00 [19 radio, on, "1 £297.40"] 1
+    + £297.40 [20 radio, off, "2 £351.80"] 2
+    + £351.80
+    - Sharp sand, £ a 25kg bag [24 number box, "Sharp sand, £ a 25kg bag": "3.2"] Delivery, £ a load [25 number box, "Delivery, £ a load": "44"]
+    + Sharp sand, £ a 25kg bag [24 number box, "Sharp sand, £ a 25kg bag": "3.2"] Delivery, £ a load [25 number box, "Delivery, £ a load": "26"]
+## Control 26, number box "Bulk bags to a load" (was '4')
+set to '5': 
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    + Delivery 4 bulk bags, 5 to a load | 1 load | £35.00
+    - Bulk bags to a load [26 number box, "Bulk bags to a load": "4"] Bulk bag, cubic metres [27 number box, "Bulk bag, cubic metres": "0.7"]
+    + Bulk bags to a load [26 number box, "Bulk bags to a load": "5"] Bulk bag, cubic metres [27 number box, "Bulk bag, cubic metres": "0.7"]
+set to '3': 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + £341.40
+    + £41.40 over £300
+    + 3 topsoil, 1 compost, 17 sand, 2 deliveries
+    - Delivery 4 bulk bags, 5 to a load | 1 load | £35.00
+    - All in | £306.40
+    + Delivery 4 bulk bags, 3 to a load | 2 loads | £70.00
+    + All in | £341.40
+    - A topsoil bag is about 900kg and your trailer takes 500kg, so topsoil has to come on the lorry.
+    + A topsoil bag is about 900kg and your trailer takes 500kg, so topsoil has to come on the lorry. Ask what a compost bag weighs: fetching one yourself, if it's under 500kg, saves a £35.00 delivery.
+    - £306.40
+    + £341.40
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £335.00) (on pointing: 23cm: £338.20) (on pointing: 24cm: £341.40) (on pointing: 25cm: £341.40) (on pointing: 26cm: £344.60) (on pointing: 27cm: £347.80) (on pointing: 28cm: £347.80) (on pointing: 29cm: £351.00) (on pointing: 30cm: £354.20)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £341.40"] 7
+    + £341.40 [14 radio, on, "6 £341.40"] 6
+    + £341.40 [15 radio, off, "5 £254.40"] 5
+    + £254.40 [16 radio, off, "4 £350.40"] 4
+    + £350.40 [17 radio, off, "3 £350.40"] 3
+    + £350.40
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £287.00"] 0
+    + £287.00 [19 radio, on, "1 £341.40"] 1
+    + £341.40 [20 radio, off, "2 £395.80"] 2
+    + £395.80
+    - Bulk bags to a load [26 number box, "Bulk bags to a load": "5"] Bulk bag, cubic metres [27 number box, "Bulk bag, cubic metres": "0.7"]
+    + Bulk bags to a load [26 number box, "Bulk bags to a load": "3"] Bulk bag, cubic metres [27 number box, "Bulk bag, cubic metres": "0.7"]
+## Control 27, number box "Bulk bag, cubic metres" (was '0.7')
+set to '1.7': 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + £202.40
+    + £97.60 under £300
+    + 1 topsoil, 1 compost, 17 sand, 1 delivery
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    + Topsoil need 1620 litres, 80 left over | 1 bulk bag | £52.00
+    + Compost need 810 litres, 510 of it yours, 1400 left over | 1 bulk bag | £61.00
+    - Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £306.40
+    + Delivery 2 bulk bags, 4 to a load | 1 load | £35.00
+    + All in | £202.40
+    - £306.40
+    + £202.40
+    - £254.40
+    + £202.40
+    - £248.00
+    + £196.00
+    - then £96.60 in spring, £341.40 in all
+    - £244.80
+    + then £9.60 in spring, £202.40 in all
+    + £192.80
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £122.20) (on pointing: 16cm: £183.20) (on pointing: 17cm: £186.40) (on pointing: 18cm: £189.60) (on pointing: 19cm: £189.60) (on pointing: 20cm: £192.80) (on pointing: 21cm: £196.00) (on pointing: 22cm: £196.00) (on pointing: 23cm: £199.20) (on pointing: 24cm: £202.40) (on pointing: 25cm: £202.40) (on pointing: 26cm: £205.60) (on pointing: 27cm: £260.80) (on pointing: 28cm: £260.80) (on pointing: 29cm: £264.00) (on pointing: 30cm: £267.20)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £254.40"] 7
+    + £254.40 [14 radio, on, "6 £202.40"] 6
+    + £202.40 [15 radio, off, "5 £202.40"] 5
+    + £202.40 [16 radio, off, "4 £202.40"] 4
+    + £202.40 [17 radio, off, "3 £202.40"] 3
+    + £202.40
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + [18 radio, off, "0 £148.00"] 0
+    + £148.00 [19 radio, on, "1 £202.40"] 1
+    + £202.40 [20 radio, off, "2 £256.80"] 2
+    + £256.80
+    - Bulk bags to a load [26 number box, "Bulk bags to a load": "4"] Bulk bag, cubic metres [27 number box, "Bulk bag, cubic metres": "0.7"]
+    + Bulk bags to a load [26 number box, "Bulk bags to a load": "4"] Bulk bag, cubic metres [27 number box, "Bulk bag, cubic metres": "1.7"]
+set to '0': 
+    - £202.40
+    - £97.60 under £300
+    - 1 topsoil, 1 compost, 17 sand, 1 delivery
+    + £306.40
+    + £6.40 over £300
+    + 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - Topsoil need 1620 litres, 80 left over | 1 bulk bag | £52.00
+    - Compost need 810 litres, 510 of it yours, 1400 left over | 1 bulk bag | £61.00
+    + Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    + Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Delivery 2 bulk bags, 4 to a load | 1 load | £35.00
+    - All in | £202.40
+    + Delivery 4 bulk bags, 4 to a load | 1 load | £35.00
+    + All in | £306.40
+    - £202.40
+    + £306.40
+    - £202.40
+    + £254.40
+    - £196.00
+    + £248.00
+    - then £9.60 in spring, £202.40 in all
+    - £192.80
+    + then £96.60 in spring, £341.40 in all
+    + £244.80
+    - [10 button] − (on pointing: 15cm: £122.20) (on pointing: 16cm: £183.20) (on pointing: 17cm: £186.40) (on pointing: 18cm: £189.60) (on pointing: 19cm: £189.60) (on pointing: 20cm: £192.80) (on pointing: 21cm: £196.00) (on pointing: 22cm: £196.00) (on pointing: 23cm: £199.20) (on pointing: 24cm: £202.40) (on pointing: 25cm: £202.40) (on pointing: 26cm: £205.60) (on pointing: 27cm: £260.80) (on pointing: 28cm: £260.80) (on pointing: 29cm: £264.00) (on pointing: 30cm: £267.20)
+    + [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    - [13 radio, off, "7 £254.40"] 7
+    - £254.40 [14 radio, on, "6 £202.40"] 6
+    - £202.40 [15 radio, off, "5 £202.40"] 5
+    - £202.40 [16 radio, off, "4 £202.40"] 4
+    - £202.40 [17 radio, off, "3 £202.40"] 3
+    - £202.40
+    + [13 radio, off, "7 £306.40"] 7
+    + £306.40 [14 radio, on, "6 £306.40"] 6
+    + £306.40 [15 radio, off, "5 £254.40"] 5
+    + £254.40 [16 radio, off, "4 £315.40"] 4
+    + £315.40 [17 radio, off, "3 £315.40"] 3
+    + £315.40
+    - [18 radio, off, "0 £148.00"] 0
+    - £148.00 [19 radio, on, "1 £202.40"] 1
+    - £202.40 [20 radio, off, "2 £256.80"] 2
+    - £256.80
+    + [18 radio, off, "0 £252.00"] 0
+    + £252.00 [19 radio, on, "1 £306.40"] 1
+    + £306.40 [20 radio, off, "2 £360.80"] 2
+    + £360.80
+    - Bulk bags to a load [26 number box, "Bulk bags to a load": "4"] Bulk bag, cubic metres [27 number box, "Bulk bag, cubic metres": "1.7"]
+    + Bulk bags to a load [26 number box, "Bulk bags to a load": "4"] Bulk bag, cubic metres [27 number box, "Bulk bag, cubic metres": "0"]
+## Control 28, number box "Sand bag, litres" (was '16')
+set to '20': 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    + £296.80
+    + £3.20 under £300
+    + 3 topsoil, 1 compost, 14 sand, 1 delivery
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    + Sharp sand need 270 litres, 10 left over | 14 × 25kg | £44.80
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + All in | £296.80
+    + The sand weighs 350kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - £306.40
+    + £296.80
+    - £254.40
+    + £244.80
+    - £248.00
+    + £238.40
+    - then £96.60 in spring, £341.40 in all
+    - £244.80
+    + then £96.60 in spring, £331.80 in all
+    + £235.20
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £167.80) (on pointing: 16cm: £228.80) (on pointing: 17cm: £232.00) (on pointing: 18cm: £232.00) (on pointing: 19cm: £235.20) (on pointing: 20cm: £235.20) (on pointing: 21cm: £238.40) (on pointing: 22cm: £290.40) (on pointing: 23cm: £293.60) (on pointing: 24cm: £293.60) (on pointing: 25cm: £296.80) (on pointing: 26cm: £300.00) (on pointing: 27cm: £300.00) (on pointing: 28cm: £303.20) (on pointing: 29cm: £303.20) (on pointing: 30cm: £306.40)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £296.80"] 7
+    + £296.80 [14 radio, on, "6 £296.80"] 6
+    + £296.80 [15 radio, off, "5 £244.80"] 5
+    + £244.80 [16 radio, off, "4 £305.80"] 4
+    + £305.80 [17 radio, off, "3 £305.80"] 3
+    + £305.80
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + £252.00 [19 radio, on, "1 £296.80"] 1
+    + £296.80 [20 radio, off, "2 £338.40"] 2
+    + £338.40
+    - Sand bag, litres [28 number box, "Sand bag, litres": "16"] Barrows of your compost [29 number box, "Barrows of your compost": "6"]
+    + Sand bag, litres [28 number box, "Sand bag, litres": "20"] Barrows of your compost [29 number box, "Barrows of your compost": "6"]
+set to '12': 
+    - £296.80
+    - £3.20 under £300
+    - 3 topsoil, 1 compost, 14 sand, 1 delivery
+    + £325.60
+    + £25.60 over £300
+    + 3 topsoil, 1 compost, 23 sand, 1 delivery
+    - Sharp sand need 270 litres, 10 left over | 14 × 25kg | £44.80
+    + Sharp sand need 270 litres, 6 left over | 23 × 25kg | £73.60
+    - All in | £296.80
+    - The sand weighs 350kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + All in | £325.60
+    + The sand weighs 575kg, over your trailer's 500kg, so it's two trailer runs.
+    - £296.80
+    + £325.60
+    - £244.80
+    + £273.60
+    - £238.40
+    + £260.80
+    - then £96.60 in spring, £331.80 in all
+    - £235.20
+    + then £103.00 in spring, £360.60 in all
+    + £257.60
+    - [10 button] − (on pointing: 15cm: £167.80) (on pointing: 16cm: £228.80) (on pointing: 17cm: £232.00) (on pointing: 18cm: £232.00) (on pointing: 19cm: £235.20) (on pointing: 20cm: £235.20) (on pointing: 21cm: £238.40) (on pointing: 22cm: £290.40) (on pointing: 23cm: £293.60) (on pointing: 24cm: £293.60) (on pointing: 25cm: £296.80) (on pointing: 26cm: £300.00) (on pointing: 27cm: £300.00) (on pointing: 28cm: £303.20) (on pointing: 29cm: £303.20) (on pointing: 30cm: £306.40)
+    + [10 button] − (on pointing: 15cm: £183.80) (on pointing: 16cm: £248.00) (on pointing: 17cm: £251.20) (on pointing: 18cm: £254.40) (on pointing: 19cm: £257.60) (on pointing: 20cm: £257.60) (on pointing: 21cm: £260.80) (on pointing: 22cm: £316.00) (on pointing: 23cm: £319.20) (on pointing: 24cm: £322.40) (on pointing: 25cm: £325.60) (on pointing: 26cm: £328.80) (on pointing: 27cm: £332.00) (on pointing: 28cm: £335.20) (on pointing: 29cm: £338.40) (on pointing: 30cm: £338.40)
+    - [13 radio, off, "7 £296.80"] 7
+    - £296.80 [14 radio, on, "6 £296.80"] 6
+    - £296.80 [15 radio, off, "5 £244.80"] 5
+    - £244.80 [16 radio, off, "4 £305.80"] 4
+    - £305.80 [17 radio, off, "3 £305.80"] 3
+    - £305.80
+    + [13 radio, off, "7 £325.60"] 7
+    + £325.60 [14 radio, on, "6 £325.60"] 6
+    + £325.60 [15 radio, off, "5 £273.60"] 5
+    + £273.60 [16 radio, off, "4 £334.60"] 4
+    + £334.60 [17 radio, off, "3 £334.60"] 3
+    + £334.60
+    - £252.00 [19 radio, on, "1 £296.80"] 1
+    - £296.80 [20 radio, off, "2 £338.40"] 2
+    - £338.40
+    + £252.00 [19 radio, on, "1 £325.60"] 1
+    + £325.60 [20 radio, off, "2 £396.00"] 2
+    + £396.00
+    - Sand bag, litres [28 number box, "Sand bag, litres": "20"] Barrows of your compost [29 number box, "Barrows of your compost": "6"]
+    + Sand bag, litres [28 number box, "Sand bag, litres": "12"] Barrows of your compost [29 number box, "Barrows of your compost": "6"]
+## Control 29, number box "Barrows of your compost" (was '6')
+set to '8': 
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    + Compost need 810 litres, 680 of it yours, 570 left over | 1 bulk bag | £61.00
+    - then £96.60 in spring, £341.40 in all
+    - £244.80
+    + then £157.60 in spring, £341.40 in all
+    + £183.80
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £174.20) (on pointing: 17cm: £177.40) (on pointing: 18cm: £180.60) (on pointing: 19cm: £180.60) (on pointing: 20cm: £183.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    + [13 radio, off, "7 £245.40"] 7
+    + £245.40 [14 radio, on, "6 £306.40"] 6
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    + £254.40 [16 radio, off, "4 £254.40"] 4
+    + £254.40 [17 radio, off, "3 £315.40"] 3
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + £306.40 [20 radio, off, "2 £299.80"] 2
+    + £299.80
+    - Sand bag, litres [28 number box, "Sand bag, litres": "16"] Barrows of your compost [29 number box, "Barrows of your compost": "6"]
+    + Sand bag, litres [28 number box, "Sand bag, litres": "16"] Barrows of your compost [29 number box, "Barrows of your compost": "8"]
+set to '4': 
+    - Compost need 810 litres, 680 of it yours, 570 left over | 1 bulk bag | £61.00
+    + Compost need 810 litres, 340 of it yours, 230 left over | 1 bulk bag | £61.00
+    - £254.40
+    + £315.40
+    - then £157.60 in spring, £341.40 in all
+    - £183.80
+    + then £96.60 in spring, £341.40 in all
+    + £244.80
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £174.20) (on pointing: 17cm: £177.40) (on pointing: 18cm: £180.60) (on pointing: 19cm: £180.60) (on pointing: 20cm: £183.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £235.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    - [13 radio, off, "7 £245.40"] 7
+    - £245.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £254.40"] 4
+    - £254.40 [17 radio, off, "3 £315.40"] 3
+    + [13 radio, off, "7 £306.40"] 7
+    + £306.40 [14 radio, on, "6 £306.40"] 6
+    + £306.40 [15 radio, off, "5 £315.40"] 5
+    + £315.40 [16 radio, off, "4 £315.40"] 4
+    + £315.40 [17 radio, off, "3 £315.40"] 3
+    - [18 radio, off, "0 £252.00"] 0
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £299.80"] 2
+    - £299.80
+    + [18 radio, off, "0 £348.00"] 0
+    + £348.00 [19 radio, on, "1 £306.40"] 1
+    + £306.40 [20 radio, off, "2 £360.80"] 2
+    + £360.80
+    - Sand bag, litres [28 number box, "Sand bag, litres": "16"] Barrows of your compost [29 number box, "Barrows of your compost": "8"]
+    + Sand bag, litres [28 number box, "Sand bag, litres": "16"] Barrows of your compost [29 number box, "Barrows of your compost": "4"]
+## Control 30, number box "Your barrow, litres" (was '85')
+set to '106': 
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    + Compost need 810 litres, 636 of it yours, 526 left over | 1 bulk bag | £61.00
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £174.20) (on pointing: 17cm: £177.40) (on pointing: 18cm: £180.60) (on pointing: 19cm: £180.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    + [13 radio, off, "7 £245.40"] 7
+    + £245.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + £306.40 [20 radio, off, "2 £299.80"] 2
+    + £299.80
+    - Your barrow, litres [30 number box, "Your barrow, litres": "85"] Bed height, cm [31 number box, "Bed height, cm": "30"]
+    + Your barrow, litres [30 number box, "Your barrow, litres": "106"] Bed height, cm [31 number box, "Bed height, cm": "30"]
+set to '64': 
+    - Compost need 810 litres, 636 of it yours, 526 left over | 1 bulk bag | £61.00
+    + Compost need 810 litres, 384 of it yours, 274 left over | 1 bulk bag | £61.00
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £174.20) (on pointing: 17cm: £177.40) (on pointing: 18cm: £180.60) (on pointing: 19cm: £180.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £235.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    - [13 radio, off, "7 £245.40"] 7
+    - £245.40 [14 radio, on, "6 £306.40"] 6
+    + [13 radio, off, "7 £306.40"] 7
+    + £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [20 radio, off, "2 £299.80"] 2
+    - £299.80
+    + £306.40 [20 radio, off, "2 £360.80"] 2
+    + £360.80
+    - Your barrow, litres [30 number box, "Your barrow, litres": "106"] Bed height, cm [31 number box, "Bed height, cm": "30"]
+    + Your barrow, litres [30 number box, "Your barrow, litres": "64"] Bed height, cm [31 number box, "Bed height, cm": "30"]
+## Control 31, number box "Bed height, cm" (was '30')
+set to '38': 
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20)
+    + [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20) (on pointing: 31cm: £319.20) (on pointing: 32cm: £322.40) (on pointing: 33cm: £412.60) (on pointing: 34cm: £412.60) (on pointing: 35cm: £415.80) (on pointing: 36cm: £419.00) (on pointing: 37cm: £419.00) (on pointing: 38cm: £483.20)
+    - 5cm below the top of the boards. The line on the bars is £300.
+    + 13cm below the top of the boards. The line on the bars is £300.
+    - Your barrow, litres [30 number box, "Your barrow, litres": "85"] Bed height, cm [31 number box, "Bed height, cm": "30"]
+    + Your barrow, litres [30 number box, "Your barrow, litres": "85"] Bed height, cm [31 number box, "Bed height, cm": "38"]
+set to '22': 
+    - £306.40
+    - £6.40 over £300
+    - 3 topsoil, 1 compost, 17 sand, 1 delivery
+    - 4 beds, 25cm deep, mix 6:3:1
+    + £300.00
+    + exactly £300
+    + 3 topsoil, 1 compost, 15 sand, 1 delivery
+    + 4 beds, 22cm deep, mix 6:3:1
+    - Topsoil need 1620 litres, 480 left over | 3 bulk bags | £156.00
+    - Compost need 810 litres, 510 of it yours, 400 left over | 1 bulk bag | £61.00
+    - Sharp sand need 270 litres, 2 left over | 17 × 25kg | £54.40
+    + Topsoil need 1426 litres, 674 left over | 3 bulk bags | £156.00
+    + Compost need 713 litres, 510 of it yours, 497 left over | 1 bulk bag | £61.00
+    + Sharp sand need 238 litres, 2 left over | 15 × 25kg | £48.00
+    - All in | £306.40
+    - The sand weighs 425kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    + All in | £300.00
+    + The sand weighs 375kg. Take the trailer, or split it over a few car runs: check what your car is rated to carry.
+    - [2 button, on] Your plan
+    + [2 button, off] Your plan
+    - 25cm deep
+    - [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00) (on pointing: 23cm: £303.20) (on pointing: 24cm: £306.40) (on pointing: 25cm: £306.40) (on pointing: 26cm: £309.60) (on pointing: 27cm: £312.80) (on pointing: 28cm: £312.80) (on pointing: 29cm: £316.00) (on pointing: 30cm: £319.20) (on pointing: 31cm: £319.20) (on pointing: 32cm: £322.40) (on pointing: 33cm: £412.60) (on pointing: 34cm: £412.60) (on pointing: 35cm: £415.80) (on pointing: 36cm: £419.00) (on pointing: 37cm: £419.00) (on pointing: 38cm: £483.20)
+    - [11 slider, "Soil depth in centimetres": "25"] [12 button] +
+    - 13cm below the top of the boards. The line on the bars is £300.
+    + 22cm deep
+    + [10 button] − (on pointing: 15cm: £174.20) (on pointing: 16cm: £235.20) (on pointing: 17cm: £238.40) (on pointing: 18cm: £241.60) (on pointing: 19cm: £241.60) (on pointing: 20cm: £244.80) (on pointing: 21cm: £248.00) (on pointing: 22cm: £300.00)
+    + [11 slider, "Soil depth in centimetres": "22"] [12 button] +
+    + Level with the top of the boards. The line on the bars is £300.
+    - [13 radio, off, "7 £306.40"] 7
+    - £306.40 [14 radio, on, "6 £306.40"] 6
+    - £306.40 [15 radio, off, "5 £254.40"] 5
+    - £254.40 [16 radio, off, "4 £315.40"] 4
+    - £315.40 [17 radio, off, "3 £315.40"] 3
+    - £315.40
+    + [13 radio, off, "7 £239.00"] 7
+    + £239.00 [14 radio, on, "6 £300.00"] 6
+    + £300.00 [15 radio, off, "5 £248.00"] 5
+    + £248.00 [16 radio, off, "4 £248.00"] 4
+    + £248.00 [17 radio, off, "3 £309.00"] 3
+    + £309.00
+    - £252.00 [19 radio, on, "1 £306.40"] 1
+    - £306.40 [20 radio, off, "2 £360.80"] 2
+    - £360.80
+    + £252.00 [19 radio, on, "1 £300.00"] 1
+    + £300.00 [20 radio, off, "2 £287.00"] 2
+    + £287.00
+    - Your barrow, litres [30 number box, "Your barrow, litres": "85"] Bed height, cm [31 number box, "Bed height, cm": "38"]
+    + Your barrow, litres [30 number box, "Your barrow, litres": "85"] Bed height, cm [31 number box, "Bed height, cm": "22"]
+## Control 32, number box "Most you want to spend, £" (was '300')
+set to '375': 
+    - £6.40 over £300
+    + £68.60 under £375
+    - 5cm below the top of the boards. The line on the bars is £300.
+    + 5cm below the top of the boards. The line on the bars is £375.
+    - Most you want to spend, £ [32 number box, "Most you want to spend, £": "300"]
+    + Most you want to spend, £ [32 number box, "Most you want to spend, £": "375"]
+set to '225': 
+    - £68.60 under £375
+    + £81.40 over £225
+    - 5cm below the top of the boards. The line on the bars is £375.
+    + 5cm below the top of the boards. The line on the bars is £225.
+    - Most you want to spend, £ [32 number box, "Most you want to spend, £": "375"]
+    + Most you want to spend, £ [32 number box, "Most you want to spend, £": "225"]
+## Control 33, button "Start again"
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed

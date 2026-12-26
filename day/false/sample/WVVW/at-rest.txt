@@ -1,0 +1,68 @@
+1: These times fit
+2: There are never more than two big jobs at once. The last job ends at 03:50 UTC, 10 min to spare in summer, when 6:00 in Gdańsk is 04:00 UTC.
+3: [1 button] Load today's crontab [2 button, greyed out] Load suggested times [3 button, greyed out] Undo
+4: Drag a bar, or type a start time. All times are UTC.
+5: Every job runs longer by [4 slider, "Every job runs longer by 0%": "0"] 0%
+6: big job
+7: small job
+8: time in today's crontab
+9: more than two big jobs together
+10: 6:00 Gdańsksummer
+11: 6:00 Gdańskwinter
+12: 22:00
+13: 23:00
+14: 00:00
+15: 01:00
+16: 02:00
+17: 03:00
+18: 04:00
+19: 05:00
+20: 06:00
+21: 07:00
+22: backup_full
+23: 95 min [5 text box, "Start of backup_full, UTC": "23:30"] [6 slider, "Start of backup_full": ""] to 01:05
+24: sync_suppliers
+25: 40 min [7 text box, "Start of sync_suppliers, UTC": "01:30"] [8 slider, "Start of sync_suppliers": ""] to 02:10
+26: stock_recount
+27: 70 min [9 text box, "Start of stock_recount, UTC": "01:20"] [10 slider, "Start of stock_recount": ""] to 02:30
+28: invoices_pdf
+29: 25 min [11 text box, "Start of invoices_pdf, UTC": "02:15"] [12 slider, "Start of invoices_pdf": ""] to 02:40
+30: reindex_search
+31: 55 min [13 text box, "Start of reindex_search, UTC": "02:55"] [14 slider, "Start of reindex_search": ""] to 03:50
+32: sales_rollup
+33: 45 min [15 text box, "Start of sales_rollup, UTC": "02:45"] [16 slider, "Start of sales_rollup": ""] to 03:30
+34: vacuum_tables
+35: 150 min, Sunday only [17 text box, "Start of vacuum_tables, UTC": "00:00"] [18 slider, "Start of vacuum_tables": ""] to 02:30
+36: report_email
+37: 5 min [19 text box, "Start of report_email, UTC": "03:40"] [20 slider, "Start of report_email": ""] to 03:45
+38: archive_year
+39: 120 min, once a year
+40: 30 February does not exist, so this never runs. [21 button] Try first Monday of February
+41: price_feed
+42: 3 min, not moved
+43: every 15 min
+44: Big jobs running at once
+45: Monday to Saturday
+46: limit 2
+47: Sunday
+48: limit 2
+49: Point at the timeline to see what runs at that minute.
+50: Your rules
+51: Monday to Saturday | Sunday
+52: At most two big jobs at once | ✓ 2 at most | ✓ 2 at most
+53: Finished at 6:00 in Gdańsk | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter | ✓ ends 03:50 10 min to spare in summer1 h 10 min to spare in winter
+54: report_email after sales_rollup | ✓ in order 10 min between | ✓ in order 10 min between
+55: Your minutes are averages. The plan works up to 15% longer jobs. At 16%, on Sunday, backup_full, stock_recount, vacuum_tables run together at 01:20.
+56: New crontab lines [22 button] Copy lines
+57: 30 23 * * * backup_full was 0 1 * * *
+58: 30 1 * * * sync_suppliers
+59: 20 1 * * * stock_recount was 0 2 * * *
+60: 15 2 * * * invoices_pdf
+61: 55 2 * * * reindex_search was 30 2 * * *
+62: 45 2 * * * sales_rollup was 0 3 * * *
+63: 0 0 * * 0 vacuum_tables was 0 3 * * 0
+64: 40 3 * * * report_email was 30 3 * * *
+65: 0 4 30 2 * archive_year
+66: */15 * * * * price_feed
+67: The names stand for your real commands. Take only the five time fields.
+68: backup_full starts before midnight UTC, so the run has the date of the day before. Check this if file names use the date.

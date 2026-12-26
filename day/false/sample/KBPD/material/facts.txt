@@ -1,0 +1,14 @@
+  old kitchen out: Mon 08 Mar to Tue 09 Mar
+  Marek first: Wed 10 Mar to Fri 12 Mar
+  plaster: Mon 15 Mar to Tue 16 Mar
+  dry until the end of: Tue 23 Mar
+  units delivered: Tue 23 Mar
+  Neil fits: Wed 24 Mar, Thu 25 Mar, Tue 30 Mar, Wed 31 Mar
+  worktop measured: Thu 01 Apr
+  worktop fitted: Thu 15 Apr
+  sink and hob: Fri 16 Apr
+  tiles: Mon 19 Apr to Tue 20 Apr
+  nights without water: 39
+  days from his parents' arrival (10 April) to the sink: 6
+Easter 2027: Good Friday 26 March, Easter Monday 29 March. Function: kitchen(worktop_days=, fit_days=, units=date).
+Drying is counted in calendar days, from the day after the plaster.

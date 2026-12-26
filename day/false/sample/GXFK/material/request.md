@@ -1,0 +1,1 @@
+Can you write up what happened with checkout on Friday? It goes to the whole company, about 60 people and most of them aren't engineers, they'll read it once. The channel is exported in files/friday-outage/incident-channel.txt. People in sales have been saying we were down for two hours and lost everyone's orders so I'd like it to be clear and honest, not defensive.

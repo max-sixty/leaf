@@ -1,0 +1,196 @@
+1: Which screen should sit by the till?
+2: Three ways it could look, with this Saturday’s 12 orders in. Pick one to see it big, then tap it as you would at the counter.
+3: [1 radio, off, "The whole list Your paper list, but it can’t get lost. Nothing moves about. Smallest butto"] The whole list
+4: Your paper list, but it can’t get lost. Nothing moves about.
+5: Smallest buttons of the three.
+6: [2 radio, off, "One at a time Whoever’s next fills the screen. Everyone else waits at the side. Someone ou"] One at a time
+7: Whoever’s next fills the screen. Everyone else waits at the side.
+8: Someone out of turn takes one more tap.
+9: [3 radio, off, "Box, then hand over Tap an order and it moves along: to box, boxed, collected. Orders move"] Box, then hand over
+10: Tap an order and it moves along: to box, boxed, collected.
+11: Orders move about, and you mark money only as they collect.
+12: I’d go for One at a time: you can read it from a step back, and its buttons are hard to miss with floury fingers.
+13: Anything you’d change? (optional)
+14: [4 text box, "Anything you’d change? (optional)": ""]
+15: [5 button, off] Go with this one
+16: Then I’ll finish that one for your cousin to build from, including how you type a new order in.
+17: Pretend it’s
+18: [6 radio, off, "07.45, opening up"]
+19: 07.45, opening up
+20: [7 radio, on, "08.20, the rush"]
+21: 08.20, the rush
+22: [8 radio, off, "10.05, tailing off"]
+23: 10.05, tailing off
+24: The whole list
+25: 08.20
+26: 11 to collect
+27: 7 to box
+28: £145.20 owed
+29: 08.00
+30: Okafor
+31: 2 sourdough, 6 croissants [9 button, on] ✓
+32: Boxed
+33: ✓
+34: Paid [10 button, on] ✓ Collected
+35: 08.15
+36: Lindqvist
+37: another at 10.00
+38: Birthday cake
+39: “Happy 40th Mia” [11 button, on] ✓
+40: Boxed [12 button, off] Owes £48.00 [13 button, off] Collected?
+41: 08.30
+42: Shah
+43: 12 cinnamon buns [14 button, on] ✓
+44: Boxed
+45: ✓
+46: Paid [15 button, off] Collected?
+47: 08.30
+48: Moreau
+49: 1 rye, 1 sourdough [16 button, off] Not boxed
+50: ✓
+51: Paid [17 button, off] Collected?
+52: 08.45
+53: T. Okafor
+54: another at 08.00
+55: 24 croissants [18 button, off] Not boxed [19 button, off] Owes £55.20 [20 button, off] Collected?
+56: 09.00
+57: Brandt
+58: 3 baguettes [21 button, on] ✓
+59: Boxed
+60: ✓
+61: Paid [22 button, off] Collected?
+62: 09.15
+63: Haddad
+64: 2 sourdough
+65: SLICED [23 button, off] Not boxed
+66: ✓
+67: Paid [24 button, off] Collected?
+68: 09.30
+69: Pereira
+70: Gluten free loaf
+71: Keep away from the rest!! [25 button, off] Not boxed
+72: ✓
+73: Paid [26 button, off] Collected?
+74: 09.30
+75: Novak
+76: 8 pain au chocolat [27 button, off] Not boxed [28 button, off] Owes £22.40 [29 button, off] Collected?
+77: 10.00
+78: Lindqvist
+79: another at 08.15
+80: 1 sourdough [30 button, off] Not boxed
+81: ✓
+82: Paid [31 button, off] Collected?
+83: 10.30
+84: Achebe
+85: Wedding cake
+86: 2 people to carry [32 button, on] ✓
+87: Boxed
+88: ✓
+89: Paid [33 button, off] Collected?
+90: 11.00
+91: Doyle
+92: 4 baguettes, 2 rye [34 button, off] Not boxed [35 button, off] Owes £19.60 [36 button, off] Collected?
+93: One at a time
+94: 08.20
+95: 11 to collect
+96: 7 to box
+97: £145.20 owed
+98: 08.15
+99: 5 min late
+100: Lindqvist
+101: Check: there’s another Lindqvist order at 10.00
+102: Birthday cake
+103: “Happy 40th Mia”
+104: [37 button, on] ✓
+105: Boxed [38 button, off] Owes £48.00
+106: [39 button] Collected
+107: [40 button] 08.00
+108: Okafor
+109: [41 button] 08.15
+110: Lindqvist
+111: £48.00
+112: ✓
+113: [42 button] 08.30
+114: Shah
+115: ✓
+116: [43 button] 08.30
+117: Moreau
+118: [44 button] 08.45
+119: T. Okafor
+120: £55.20
+121: [45 button] 09.00
+122: Brandt
+123: ✓
+124: [46 button] 09.15
+125: Haddad
+126: [47 button] 09.30
+127: Pereira
+128: [48 button] 09.30
+129: Novak
+130: £22.40
+131: [49 button] 10.00
+132: Lindqvist
+133: [50 button] 10.30
+134: Achebe
+135: ✓
+136: [51 button] 11.00
+137: Doyle
+138: £19.60
+139: Box, then hand over
+140: 08.20
+141: 11 to collect
+142: 7 to box
+143: £145.20 owed
+144: To box
+145: Tap when it’s boxed
+146: [52 button] 08.30
+147: Moreau
+148: 1 rye, 1 sourdough [53 button] 08.45
+149: Owes £55.20
+150: T. Okafor
+151: also 08.00
+152: 24 croissants
+153: [54 button] 09.15
+154: Haddad
+155: 2 sourdough
+156: SLICED [55 button] 09.30
+157: Pereira
+158: Gluten free loaf
+159: Keep away from the rest!!
+160: [56 button] 09.30
+161: Owes £22.40
+162: Novak
+163: 8 pain au chocolat [57 button] 10.00
+164: Lindqvist
+165: also 08.15
+166: 1 sourdough
+167: [58 button] 11.00
+168: Owes £19.60
+169: Doyle
+170: 4 baguettes, 2 rye
+171: ✓ Boxed
+172: Tap when they’ve taken it
+173: [59 button] 08.15
+174: Owes £48.00
+175: Lindqvist
+176: also 10.00
+177: Birthday cake
+178: “Happy 40th Mia” [60 button] 08.30
+179: Shah
+180: 12 cinnamon buns
+181: [61 button] 09.00
+182: Brandt
+183: 3 baguettes [62 button] 10.30
+184: Achebe
+185: Wedding cake
+186: 2 people to carry
+187: Collected
+188: 08.00 Okafor
+189: The same on all three
+190: Yellow is who’s next.
+191: Green tick means it’s boxed.
+192: Pink means they still owe, and how much. You can’t hand it over without being asked about the money.
+193: Black is a note you mustn’t miss, like SLICED.
+194: Same name twice? You have two Okafors and two Lindqvists, so each one shows the other’s time.
+195: Wrong tap? Undo is always top right.
+196: Names, times, orders and prices are yours. Your list doesn’t say what’s been boxed or collected, so I made that up for each time of day.

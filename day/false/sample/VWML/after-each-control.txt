@@ -1,0 +1,1392 @@
+## Control 1, radio "0" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £80.50 short, and you'd be covering that. One night comes to £130.50: £70 cabin, £14 cleaning, £9 food and £37.50 hot tub. Without the hot tub it would be £93.
+    - [1 radio, off, "0"] 0 [2 radio, off, "1"] 1 [3 radio, off, "2"] 2 [4 radio, off, "3"] 3 [5 radio, on, "4"] 4 [6 checkbox, on, "Hot tub"] Hot tub
+    - £302
+    + not coming
+    + [1 radio, on, "0"] 0 [2 radio, off, "1"] 1 [3 radio, off, "2"] 2 [4 radio, off, "3"] 3 [5 radio, off, "4"] 4
+    + was £302 £0
+    - £142
+    + was £142 £172
+    - £207
+    + was £207 £251
+    - £152
+    + was £152 £217.50
+    - £172
+    + was £172 £209.50
+    - £107
+    + was £107 £130.50
+    - £1,082
+    + £980.50
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £367.50
+    + You pay out £1,348 for the cabin, cleaning and food. Getting £980.50 back leaves you £367.50 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £70 a night each, over 16 nights in all.
+    - You paid. £12 each between 7.
+    + You paid. £14 each between 6.
+    - You're paying. £180 in all.
+    + You're paying. £144 in all.
+    - Ali paid. £30 each between 5.
+    + Ali paid. £37.50 each between 4.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £280 | £14 | £36 | £37.50 | £367.50
+    + Tom | £0 | £0 | £0 | £0 | £0
+    + Priya | £140 | £14 | £18 | £0 | £172
+    + Sam | £210 | £14 | £27 | £0 | £251
+    + Ali | £280 | £14 | £36 | £37.50 | £367.50
+    + Beth | £140 | £14 | £18 | £37.50 | £209.50
+    + Marcus | £70 | £14 | £9 | £37.50 | £130.50
+    + Total | £1,120 | £84 | £144 | £150 | £1,498
+## Control 4, radio "3" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £59.95 short, and you'd be covering that. One night comes to £109.95: £58.95 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £79.95.
+    - [1 radio, off, "0"] 0 [2 radio, off, "1"] 1 [3 radio, off, "2"] 2 [4 radio, off, "3"] 3 [5 radio, on, "4"] 4 [6 checkbox, on, "Hot tub"] Hot tub
+    - £302
+    + [1 radio, off, "0"] 0 [2 radio, off, "1"] 1 [3 radio, off, "2"] 2 [4 radio, on, "3"] 3 [5 radio, off, "4"] 4 [6 checkbox, on, "Hot tub"] Hot tub
+    + was £302 £245.84
+    - £142
+    + was £142 £147.89
+    - £207
+    + was £207 £215.84
+    - £152
+    + was £152 £163.79
+    - £172
+    + was £172 £177.89
+    - £107
+    + was £107 £109.95
+    - £1,082
+    + £1,061.20
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £313.80
+    + You pay out £1,375 for the cabin, cleaning and food. Getting £1,061.20 back leaves you £313.80 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £58.95 a night each, over 19 nights in all.
+    - You're paying. £180 in all.
+    + You're paying. £171 in all.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £235.80 | £12 | £36 | £30 | £313.80
+    + Tom | £176.84 | £12 | £27 | £30 | £245.84
+    + Priya | £117.89 | £12 | £18 | £0 | £147.89
+    + Sam | £176.84 | £12 | £27 | £0 | £215.84
+    + Ali | £235.79 | £12 | £36 | £30 | £313.79
+    + Beth | £117.89 | £12 | £18 | £30 | £177.89
+    + Marcus | £58.95 | £12 | £9 | £30 | £109.95
+    + Total | £1,120 | £84 | £171 | £150 | £1,525
+## Control 6, checkbox "Hot tub" (was 'on')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £64.50 short, and you'd be covering that. One night comes to £114.50: £56 cabin, £12 cleaning, £9 food and £37.50 hot tub. Without the hot tub it would be £77.
+    - [1 radio, off, "0"] 0 [2 radio, off, "1"] 1 [3 radio, off, "2"] 2 [4 radio, off, "3"] 3 [5 radio, on, "4"] 4 [6 checkbox, on, "Hot tub"] Hot tub
+    - £302
+    + [1 radio, off, "0"] 0 [2 radio, off, "1"] 1 [3 radio, off, "2"] 2 [4 radio, off, "3"] 3 [5 radio, on, "4"] 4 [6 checkbox, off, "Hot tub"] Hot tub
+    + was £302 £272
+    - £152
+    + was £152 £159.50
+    - £172
+    + was £172 £179.50
+    - £107
+    + was £107 £114.50
+    - £1,082
+    + £1,074.50
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £309.50
+    + You pay out £1,384 for the cabin, cleaning and food. Getting £1,074.50 back leaves you £309.50 down, which is your share.
+    - Ali paid. £30 each between 5.
+    + Ali paid. £37.50 each between 4.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    + Jess | £224 | £12 | £36 | £37.50 | £309.50
+    + Tom | £224 | £12 | £36 | £0 | £272
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    + Ali | £224 | £12 | £36 | £37.50 | £309.50
+    + Beth | £112 | £12 | £18 | £37.50 | £179.50
+    + Marcus | £56 | £12 | £9 | £37.50 | £114.50
+## Control 7, radio "0" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £65.22 short, and you'd be covering that. One night comes to £115.22: £62.22 cabin, £14 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £85.22.
+    - £302
+    + was £302 £328.89
+    - [7 radio, off, "0"] 0 [8 radio, off, "1"] 1 [9 radio, on, "2"] 2 [10 radio, off, "3"] 3 [11 radio, off, "4"] 4 [12 checkbox, off, "Hot tub"] Hot tub
+    - £142
+    + not coming
+    + [7 radio, on, "0"] 0 [8 radio, off, "1"] 1 [9 radio, off, "2"] 2 [10 radio, off, "3"] 3 [11 radio, off, "4"] 4
+    + was £142 £0
+    - £207
+    + was £207 £227.67
+    - £152
+    + was £152 £178.89
+    - £172
+    + was £172 £186.44
+    - £107
+    + was £107 £115.22
+    - £1,082
+    + £1,037.11
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £328.89
+    + You pay out £1,366 for the cabin, cleaning and food. Getting £1,037.11 back leaves you £328.89 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £62.22 a night each, over 18 nights in all.
+    - You paid. £12 each between 7.
+    + You paid. £14 each between 6.
+    - You're paying. £180 in all.
+    + You're paying. £162 in all.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £248.89 | £14 | £36 | £30 | £328.89
+    + Tom | £248.89 | £14 | £36 | £30 | £328.89
+    + Priya | £0 | £0 | £0 | £0 | £0
+    + Sam | £186.67 | £14 | £27 | £0 | £227.67
+    + Ali | £248.89 | £14 | £36 | £30 | £328.89
+    + Beth | £124.44 | £14 | £18 | £30 | £186.44
+    + Marcus | £62.22 | £14 | £9 | £30 | £115.22
+    + Total | £1,120 | £84 | £162 | £150 | £1,516
+## Control 11, radio "4" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £51.91 short, and you'd be covering that. One night comes to £101.91: £50.91 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £71.91.
+    - £302
+    + was £302 £281.64
+    - [7 radio, off, "0"] 0 [8 radio, off, "1"] 1 [9 radio, on, "2"] 2 [10 radio, off, "3"] 3 [11 radio, off, "4"] 4 [12 checkbox, off, "Hot tub"] Hot tub
+    - £142
+    + [7 radio, off, "0"] 0 [8 radio, off, "1"] 1 [9 radio, off, "2"] 2 [10 radio, off, "3"] 3 [11 radio, on, "4"] 4 [12 checkbox, off, "Hot tub"] Hot tub
+    + was £142 £251.64
+    - £207
+    + was £207 £191.73
+    - £152
+    + was £152 £131.64
+    - £172
+    + was £172 £161.82
+    - £107
+    + was £107 £101.91
+    - £1,082
+    + £1,120.38
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £281.62
+    + You pay out £1,402 for the cabin, cleaning and food. Getting £1,120.38 back leaves you £281.62 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £50.91 a night each, over 22 nights in all.
+    - You're paying. £180 in all.
+    + You're paying. £198 in all.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £203.62 | £12 | £36 | £30 | £281.62
+    + Tom | £203.64 | £12 | £36 | £30 | £281.64
+    + Priya | £203.64 | £12 | £36 | £0 | £251.64
+    + Sam | £152.73 | £12 | £27 | £0 | £191.73
+    + Ali | £203.64 | £12 | £36 | £30 | £281.64
+    + Beth | £101.82 | £12 | £18 | £30 | £161.82
+    + Marcus | £50.91 | £12 | £9 | £30 | £101.91
+    + Total | £1,120 | £84 | £198 | £150 | £1,552
+## Control 12, checkbox "Hot tub" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £52 short, and you'd be covering that. One night comes to £102: £56 cabin, £12 cleaning, £9 food and £25 hot tub. Without the hot tub it would be £77.
+    - £302
+    + was £302 £297
+    - [7 radio, off, "0"] 0 [8 radio, off, "1"] 1 [9 radio, on, "2"] 2 [10 radio, off, "3"] 3 [11 radio, off, "4"] 4 [12 checkbox, off, "Hot tub"] Hot tub
+    - £142
+    + [7 radio, off, "0"] 0 [8 radio, off, "1"] 1 [9 radio, on, "2"] 2 [10 radio, off, "3"] 3 [11 radio, off, "4"] 4 [12 checkbox, on, "Hot tub"] Hot tub
+    + was £142 £167
+    - £152
+    + was £152 £147
+    - £172
+    + was £172 £167
+    - £107
+    + was £107 £102
+    - £1,082
+    + £1,087
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £297
+    + You pay out £1,384 for the cabin, cleaning and food. Getting £1,087 back leaves you £297 down, which is your share.
+    - Ali paid. £30 each between 5.
+    + Ali paid. £25 each between 6.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    + Jess | £224 | £12 | £36 | £25 | £297
+    + Tom | £224 | £12 | £36 | £25 | £297
+    + Priya | £112 | £12 | £18 | £25 | £167
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    + Ali | £224 | £12 | £36 | £25 | £297
+    + Beth | £112 | £12 | £18 | £25 | £167
+    + Marcus | £56 | £12 | £9 | £25 | £102
+## Control 13, radio "0" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £68.88 short, and you'd be covering that. One night comes to £118.88: £65.88 cabin, £14 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £88.88.
+    - £302
+    + was £302 £343.53
+    - £142
+    + was £142 £163.76
+    - [13 radio, off, "0"] 0 [14 radio, off, "1"] 1 [15 radio, off, "2"] 2 [16 radio, on, "3"] 3 [17 radio, off, "4"] 4 [18 checkbox, off, "Hot tub"] Hot tub
+    - £207
+    + not coming
+    + [13 radio, on, "0"] 0 [14 radio, off, "1"] 1 [15 radio, off, "2"] 2 [16 radio, off, "3"] 3 [17 radio, off, "4"] 4
+    + was £207 £0
+    - £152
+    + was £152 £193.53
+    - £172
+    + was £172 £193.76
+    - £107
+    + was £107 £118.88
+    - £1,082
+    + £1,013.46
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £343.54
+    + You pay out £1,357 for the cabin, cleaning and food. Getting £1,013.46 back leaves you £343.54 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £65.88 a night each, over 17 nights in all.
+    - You paid. £12 each between 7.
+    + You paid. £14 each between 6.
+    - You're paying. £180 in all.
+    + You're paying. £153 in all.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £263.54 | £14 | £36 | £30 | £343.54
+    + Tom | £263.53 | £14 | £36 | £30 | £343.53
+    + Priya | £131.76 | £14 | £18 | £0 | £163.76
+    + Sam | £0 | £0 | £0 | £0 | £0
+    + Ali | £263.53 | £14 | £36 | £30 | £343.53
+    + Beth | £131.76 | £14 | £18 | £30 | £193.76
+    + Marcus | £65.88 | £14 | £9 | £30 | £118.88
+    + Total | £1,120 | £84 | £153 | £150 | £1,507
+## Control 17, radio "4" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £54.33 short, and you'd be covering that. One night comes to £104.33: £53.33 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £74.33.
+    - £302
+    + was £302 £291.33
+    - £142
+    + was £142 £136.67
+    - [13 radio, off, "0"] 0 [14 radio, off, "1"] 1 [15 radio, off, "2"] 2 [16 radio, on, "3"] 3 [17 radio, off, "4"] 4 [18 checkbox, off, "Hot tub"] Hot tub
+    - £207
+    + [13 radio, off, "0"] 0 [14 radio, off, "1"] 1 [15 radio, off, "2"] 2 [16 radio, off, "3"] 3 [17 radio, on, "4"] 4 [18 checkbox, off, "Hot tub"] Hot tub
+    + was £207 £261.33
+    - £152
+    + was £152 £141.33
+    - £172
+    + was £172 £166.67
+    - £107
+    + was £107 £104.33
+    - £1,082
+    + £1,101.66
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £291.34
+    + You pay out £1,393 for the cabin, cleaning and food. Getting £1,101.66 back leaves you £291.34 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £53.33 a night each, over 21 nights in all.
+    - You're paying. £180 in all.
+    + You're paying. £189 in all.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £213.34 | £12 | £36 | £30 | £291.34
+    + Tom | £213.33 | £12 | £36 | £30 | £291.33
+    + Priya | £106.67 | £12 | £18 | £0 | £136.67
+    + Sam | £213.33 | £12 | £36 | £0 | £261.33
+    + Ali | £213.33 | £12 | £36 | £30 | £291.33
+    + Beth | £106.67 | £12 | £18 | £30 | £166.67
+    + Marcus | £53.33 | £12 | £9 | £30 | £104.33
+    + Total | £1,120 | £84 | £189 | £150 | £1,543
+## Control 18, checkbox "Hot tub" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £52 short, and you'd be covering that. One night comes to £102: £56 cabin, £12 cleaning, £9 food and £25 hot tub. Without the hot tub it would be £77.
+    - £302
+    + was £302 £297
+    - [13 radio, off, "0"] 0 [14 radio, off, "1"] 1 [15 radio, off, "2"] 2 [16 radio, on, "3"] 3 [17 radio, off, "4"] 4 [18 checkbox, off, "Hot tub"] Hot tub
+    - £207
+    + [13 radio, off, "0"] 0 [14 radio, off, "1"] 1 [15 radio, off, "2"] 2 [16 radio, on, "3"] 3 [17 radio, off, "4"] 4 [18 checkbox, on, "Hot tub"] Hot tub
+    + was £207 £232
+    - £152
+    + was £152 £147
+    - £172
+    + was £172 £167
+    - £107
+    + was £107 £102
+    - £1,082
+    + £1,087
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £297
+    + You pay out £1,384 for the cabin, cleaning and food. Getting £1,087 back leaves you £297 down, which is your share.
+    - Ali paid. £30 each between 5.
+    + Ali paid. £25 each between 6.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    + Jess | £224 | £12 | £36 | £25 | £297
+    + Tom | £224 | £12 | £36 | £25 | £297
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    + Sam | £168 | £12 | £27 | £25 | £232
+    + Ali | £224 | £12 | £36 | £25 | £297
+    + Beth | £112 | £12 | £18 | £25 | £167
+    + Marcus | £56 | £12 | £9 | £25 | £102
+## Control 19, radio "0" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £80.50 short, and you'd be covering that. One night comes to £130.50: £70 cabin, £14 cleaning, £9 food and £37.50 hot tub. Without the hot tub it would be £93.
+    - £302
+    + was £302 £367.50
+    - £142
+    + was £142 £172
+    - £207
+    + was £207 £251
+    - £150 tub taken off
+    - [19 radio, off, "0"] 0 [20 radio, off, "1"] 1 [21 radio, off, "2"] 2 [22 radio, off, "3"] 3 [23 radio, on, "4"] 4 [24 checkbox, on, "Hot tub"] Hot tub
+    - £152
+    + not coming, £150 tub taken off
+    + [19 radio, on, "0"] 0 [20 radio, off, "1"] 1 [21 radio, off, "2"] 2 [22 radio, off, "3"] 3 [23 radio, off, "4"] 4
+    + was £152 you pay £150
+    - £172
+    + was £172 £209.50
+    - £107
+    + was £107 £130.50
+    - £1,082
+    + £980.50
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £367.50
+    + You pay out £1,348 for the cabin, cleaning and food. Getting £980.50 back leaves you £367.50 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £70 a night each, over 16 nights in all.
+    - You paid. £12 each between 7.
+    + You paid. £14 each between 6.
+    - You're paying. £180 in all.
+    + You're paying. £144 in all.
+    - Ali paid. £30 each between 5.
+    + Ali paid. £37.50 each between 4.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £280 | £14 | £36 | £37.50 | £367.50
+    + Tom | £280 | £14 | £36 | £37.50 | £367.50
+    + Priya | £140 | £14 | £18 | £0 | £172
+    + Sam | £210 | £14 | £27 | £0 | £251
+    + Ali | £0 | £0 | £0 | £0 | £0
+    + Beth | £140 | £14 | £18 | £37.50 | £209.50
+    + Marcus | £70 | £14 | £9 | £37.50 | £130.50
+    + Total | £1,120 | £84 | £144 | £150 | £1,498
+## Control 22, radio "3" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £59.95 short, and you'd be covering that. One night comes to £109.95: £58.95 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £79.95.
+    - £302
+    + was £302 £313.79
+    - £142
+    + was £142 £147.89
+    - £207
+    + was £207 £215.84
+    - [19 radio, off, "0"] 0 [20 radio, off, "1"] 1 [21 radio, off, "2"] 2 [22 radio, off, "3"] 3 [23 radio, on, "4"] 4 [24 checkbox, on, "Hot tub"] Hot tub
+    - £152
+    + [19 radio, off, "0"] 0 [20 radio, off, "1"] 1 [21 radio, off, "2"] 2 [22 radio, on, "3"] 3 [23 radio, off, "4"] 4 [24 checkbox, on, "Hot tub"] Hot tub
+    + was £152 £95.84
+    - £172
+    + was £172 £177.89
+    - £107
+    + was £107 £109.95
+    - £1,082
+    + £1,061.20
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £313.80
+    + You pay out £1,375 for the cabin, cleaning and food. Getting £1,061.20 back leaves you £313.80 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £58.95 a night each, over 19 nights in all.
+    - You're paying. £180 in all.
+    + You're paying. £171 in all.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £235.80 | £12 | £36 | £30 | £313.80
+    + Tom | £235.79 | £12 | £36 | £30 | £313.79
+    + Priya | £117.89 | £12 | £18 | £0 | £147.89
+    + Sam | £176.84 | £12 | £27 | £0 | £215.84
+    + Ali | £176.84 | £12 | £27 | £30 | £245.84
+    + Beth | £117.89 | £12 | £18 | £30 | £177.89
+    + Marcus | £58.95 | £12 | £9 | £30 | £109.95
+    + Total | £1,120 | £84 | £171 | £150 | £1,525
+## Control 24, checkbox "Hot tub" (was 'on')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £64.50 short, and you'd be covering that. One night comes to £114.50: £56 cabin, £12 cleaning, £9 food and £37.50 hot tub. Without the hot tub it would be £77.
+    - £302
+    + was £302 £309.50
+    - [19 radio, off, "0"] 0 [20 radio, off, "1"] 1 [21 radio, off, "2"] 2 [22 radio, off, "3"] 3 [23 radio, on, "4"] 4 [24 checkbox, on, "Hot tub"] Hot tub
+    - £152
+    + [19 radio, off, "0"] 0 [20 radio, off, "1"] 1 [21 radio, off, "2"] 2 [22 radio, off, "3"] 3 [23 radio, on, "4"] 4 [24 checkbox, off, "Hot tub"] Hot tub
+    + was £152 £122
+    - £172
+    + was £172 £179.50
+    - £107
+    + was £107 £114.50
+    - £1,082
+    + £1,074.50
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £309.50
+    + You pay out £1,384 for the cabin, cleaning and food. Getting £1,074.50 back leaves you £309.50 down, which is your share.
+    - Ali paid. £30 each between 5.
+    + Ali paid. £37.50 each between 4.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    + Jess | £224 | £12 | £36 | £37.50 | £309.50
+    + Tom | £224 | £12 | £36 | £37.50 | £309.50
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    + Ali | £224 | £12 | £36 | £0 | £272
+    + Beth | £112 | £12 | £18 | £37.50 | £179.50
+    + Marcus | £56 | £12 | £9 | £37.50 | £114.50
+## Control 25, radio "0" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £72.72 short, and you'd be covering that. One night comes to £122.72: £62.22 cabin, £14 cleaning, £9 food and £37.50 hot tub. Without the hot tub it would be £85.22.
+    - £302
+    + was £302 £336.39
+    - £142
+    + was £142 £156.44
+    - £207
+    + was £207 £227.67
+    - £152
+    + was £152 £186.39
+    - [25 radio, off, "0"] 0 [26 radio, off, "1"] 1 [27 radio, on, "2"] 2 [28 radio, off, "3"] 3 [29 radio, off, "4"] 4 [30 checkbox, on, "Hot tub"] Hot tub
+    - £172
+    + not coming
+    + [25 radio, on, "0"] 0 [26 radio, off, "1"] 1 [27 radio, off, "2"] 2 [28 radio, off, "3"] 3 [29 radio, off, "4"] 4
+    + was £172 £0
+    - £107
+    + was £107 £122.72
+    - £1,082
+    + £1,029.61
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £336.39
+    + You pay out £1,366 for the cabin, cleaning and food. Getting £1,029.61 back leaves you £336.39 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £62.22 a night each, over 18 nights in all.
+    - You paid. £12 each between 7.
+    + You paid. £14 each between 6.
+    - You're paying. £180 in all.
+    + You're paying. £162 in all.
+    - Ali paid. £30 each between 5.
+    + Ali paid. £37.50 each between 4.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £248.89 | £14 | £36 | £37.50 | £336.39
+    + Tom | £248.89 | £14 | £36 | £37.50 | £336.39
+    + Priya | £124.44 | £14 | £18 | £0 | £156.44
+    + Sam | £186.67 | £14 | £27 | £0 | £227.67
+    + Ali | £248.89 | £14 | £36 | £37.50 | £336.39
+    + Beth | £0 | £0 | £0 | £0 | £0
+    + Marcus | £62.22 | £14 | £9 | £37.50 | £122.72
+    + Total | £1,120 | £84 | £162 | £150 | £1,516
+## Control 29, radio "4" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £51.91 short, and you'd be covering that. One night comes to £101.91: £50.91 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £71.91.
+    - £302
+    + was £302 £281.64
+    - £142
+    + was £142 £131.82
+    - £207
+    + was £207 £191.73
+    - £152
+    + was £152 £131.64
+    - [25 radio, off, "0"] 0 [26 radio, off, "1"] 1 [27 radio, on, "2"] 2 [28 radio, off, "3"] 3 [29 radio, off, "4"] 4 [30 checkbox, on, "Hot tub"] Hot tub
+    - £172
+    + [25 radio, off, "0"] 0 [26 radio, off, "1"] 1 [27 radio, off, "2"] 2 [28 radio, off, "3"] 3 [29 radio, on, "4"] 4 [30 checkbox, on, "Hot tub"] Hot tub
+    + was £172 £281.64
+    - £107
+    + was £107 £101.91
+    - £1,082
+    + £1,120.38
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £281.62
+    + You pay out £1,402 for the cabin, cleaning and food. Getting £1,120.38 back leaves you £281.62 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £50.91 a night each, over 22 nights in all.
+    - You're paying. £180 in all.
+    + You're paying. £198 in all.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £203.62 | £12 | £36 | £30 | £281.62
+    + Tom | £203.64 | £12 | £36 | £30 | £281.64
+    + Priya | £101.82 | £12 | £18 | £0 | £131.82
+    + Sam | £152.73 | £12 | £27 | £0 | £191.73
+    + Ali | £203.64 | £12 | £36 | £30 | £281.64
+    + Beth | £203.64 | £12 | £36 | £30 | £281.64
+    + Marcus | £50.91 | £12 | £9 | £30 | £101.91
+    + Total | £1,120 | £84 | £198 | £150 | £1,552
+## Control 30, checkbox "Hot tub" (was 'on')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £64.50 short, and you'd be covering that. One night comes to £114.50: £56 cabin, £12 cleaning, £9 food and £37.50 hot tub. Without the hot tub it would be £77.
+    - £302
+    + was £302 £309.50
+    - £152
+    + was £152 £159.50
+    - [25 radio, off, "0"] 0 [26 radio, off, "1"] 1 [27 radio, on, "2"] 2 [28 radio, off, "3"] 3 [29 radio, off, "4"] 4 [30 checkbox, on, "Hot tub"] Hot tub
+    - £172
+    + [25 radio, off, "0"] 0 [26 radio, off, "1"] 1 [27 radio, on, "2"] 2 [28 radio, off, "3"] 3 [29 radio, off, "4"] 4 [30 checkbox, off, "Hot tub"] Hot tub
+    + was £172 £142
+    - £107
+    + was £107 £114.50
+    - £1,082
+    + £1,074.50
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £309.50
+    + You pay out £1,384 for the cabin, cleaning and food. Getting £1,074.50 back leaves you £309.50 down, which is your share.
+    - Ali paid. £30 each between 5.
+    + Ali paid. £37.50 each between 4.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    + Jess | £224 | £12 | £36 | £37.50 | £309.50
+    + Tom | £224 | £12 | £36 | £37.50 | £309.50
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    + Ali | £224 | £12 | £36 | £37.50 | £309.50
+    + Beth | £112 | £12 | £18 | £0 | £142
+    + Marcus | £56 | £12 | £9 | £37.50 | £114.50
+## Control 31, radio "0" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + Marcus is down for 0 nights here, so there's nothing to pay.
+    - £302
+    + was £302 £323.29
+    - £142
+    + was £142 £149.89
+    - £207
+    + was £207 £217.84
+    - £152
+    + was £152 £173.29
+    - £172
+    + was £172 £187.39
+    - [31 radio, off, "0"] 0 [32 radio, on, "1"] 1 [33 radio, off, "2"] 2 [34 radio, off, "3"] 3 [35 radio, off, "4"] 4 [36 checkbox, on, "Hot tub"] Hot tub
+    - £107
+    + not coming
+    + [31 radio, on, "0"] 0 [32 radio, off, "1"] 1 [33 radio, off, "2"] 2 [34 radio, off, "3"] 3 [35 radio, off, "4"] 4
+    + was £107 £0
+    - £1,082
+    + £1,051.70
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £323.30
+    + You pay out £1,375 for the cabin, cleaning and food. Getting £1,051.70 back leaves you £323.30 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £58.95 a night each, over 19 nights in all.
+    - You paid. £12 each between 7.
+    + You paid. £14 each between 6.
+    - You're paying. £180 in all.
+    + You're paying. £171 in all.
+    - Ali paid. £30 each between 5.
+    + Ali paid. £37.50 each between 4.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £235.80 | £14 | £36 | £37.50 | £323.30
+    + Tom | £235.79 | £14 | £36 | £37.50 | £323.29
+    + Priya | £117.89 | £14 | £18 | £0 | £149.89
+    + Sam | £176.84 | £14 | £27 | £0 | £217.84
+    + Ali | £235.79 | £14 | £36 | £37.50 | £323.29
+    + Beth | £117.89 | £14 | £18 | £37.50 | £187.39
+    + Marcus | £0 | £0 | £0 | £0 | £0
+    + Total | £1,120 | £84 | £171 | £150 | £1,525
+## Control 35, radio "4" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £222.78 short, and you'd be covering that. 4 nights come to £272.78: £194.78 cabin, £12 cleaning, £36 food and £30 hot tub. Without the hot tub it would be £242.78.
+    - £302
+    + was £302 £272.78
+    - £142
+    + was £142 £127.39
+    - £207
+    + was £207 £185.09
+    - £152
+    + was £152 £122.78
+    - £172
+    + was £172 £157.39
+    - [31 radio, off, "0"] 0 [32 radio, on, "1"] 1 [33 radio, off, "2"] 2 [34 radio, off, "3"] 3 [35 radio, off, "4"] 4 [36 checkbox, on, "Hot tub"] Hot tub
+    - £107
+    + [31 radio, off, "0"] 0 [32 radio, off, "1"] 1 [33 radio, off, "2"] 2 [34 radio, off, "3"] 3 [35 radio, on, "4"] 4 [36 checkbox, on, "Hot tub"] Hot tub
+    + was £107 £272.78
+    - £1,082
+    + £1,138.21
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £272.79
+    + You pay out £1,411 for the cabin, cleaning and food. Getting £1,138.21 back leaves you £272.79 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £48.70 a night each, over 23 nights in all.
+    - You're paying. £180 in all.
+    + You're paying. £207 in all.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £194.79 | £12 | £36 | £30 | £272.79
+    + Tom | £194.78 | £12 | £36 | £30 | £272.78
+    + Priya | £97.39 | £12 | £18 | £0 | £127.39
+    + Sam | £146.09 | £12 | £27 | £0 | £185.09
+    + Ali | £194.78 | £12 | £36 | £30 | £272.78
+    + Beth | £97.39 | £12 | £18 | £30 | £157.39
+    + Marcus | £194.78 | £12 | £36 | £30 | £272.78
+    + Total | £1,120 | £84 | £207 | £150 | £1,561
+## Control 36, checkbox "Hot tub" (was 'on')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £27 short, and you'd be covering that. One night comes to £77: £56 cabin, £12 cleaning and £9 food.
+    - £302
+    + was £302 £309.50
+    - £152
+    + was £152 £159.50
+    - £172
+    + was £172 £179.50
+    - [31 radio, off, "0"] 0 [32 radio, on, "1"] 1 [33 radio, off, "2"] 2 [34 radio, off, "3"] 3 [35 radio, off, "4"] 4 [36 checkbox, on, "Hot tub"] Hot tub
+    - £107
+    + [31 radio, off, "0"] 0 [32 radio, on, "1"] 1 [33 radio, off, "2"] 2 [34 radio, off, "3"] 3 [35 radio, off, "4"] 4 [36 checkbox, off, "Hot tub"] Hot tub
+    + was £107 £77
+    - £1,082
+    + £1,074.50
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £309.50
+    + You pay out £1,384 for the cabin, cleaning and food. Getting £1,074.50 back leaves you £309.50 down, which is your share.
+    - Ali paid. £30 each between 5.
+    + Ali paid. £37.50 each between 4.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    + Jess | £224 | £12 | £36 | £37.50 | £309.50
+    + Tom | £224 | £12 | £36 | £37.50 | £309.50
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    + Ali | £224 | £12 | £36 | £37.50 | £309.50
+    + Beth | £112 | £12 | £18 | £37.50 | £179.50
+    + Marcus | £56 | £12 | £9 | £0 | £77
+## Control 37, radio "0" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £80.50 short, and you'd be covering that. One night comes to £130.50: £70 cabin, £14 cleaning, £9 food and £37.50 hot tub. Without the hot tub it would be £93.
+    - £302
+    + was £302 £367.50
+    - £142
+    + was £142 £172
+    - £207
+    + was £207 £251
+    - £152
+    + was £152 £217.50
+    - £172
+    + was £172 £209.50
+    - £107
+    + was £107 £130.50
+    - £1,082
+    + £1,348
+    - your own share
+    - [37 radio, off, "0"] 0 [38 radio, off, "1"] 1 [39 radio, off, "2"] 2 [40 radio, off, "3"] 3 [41 radio, on, "4"] 4 [42 checkbox, on, "Hot tub"] Hot tub
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + not coming
+    + [37 radio, on, "0"] 0 [38 radio, off, "1"] 1 [39 radio, off, "2"] 2 [40 radio, off, "3"] 3 [41 radio, off, "4"] 4
+    + was £302 £0
+    + You pay out £1,348 for the cabin, cleaning and food. Getting £1,348 back leaves you £0 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £70 a night each, over 16 nights in all.
+    - You paid. £12 each between 7.
+    + You paid. £14 each between 6.
+    - You're paying. £180 in all.
+    + You're paying. £144 in all.
+    - Ali paid. £30 each between 5.
+    + Ali paid. £37.50 each between 4.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £0 | £0 | £0 | £0 | £0
+    + Tom | £280 | £14 | £36 | £37.50 | £367.50
+    + Priya | £140 | £14 | £18 | £0 | £172
+    + Sam | £210 | £14 | £27 | £0 | £251
+    + Ali | £280 | £14 | £36 | £37.50 | £367.50
+    + Beth | £140 | £14 | £18 | £37.50 | £209.50
+    + Marcus | £70 | £14 | £9 | £37.50 | £130.50
+    + Total | £1,120 | £84 | £144 | £150 | £1,498
+## Control 40, radio "3" (was 'off')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £59.95 short, and you'd be covering that. One night comes to £109.95: £58.95 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £79.95.
+    - £302
+    + was £302 £313.79
+    - £142
+    + was £142 £147.89
+    - £207
+    + was £207 £215.84
+    - £152
+    + was £152 £163.79
+    - £172
+    + was £172 £177.89
+    - £107
+    + was £107 £109.95
+    - £1,082
+    + £1,129.15
+    - [37 radio, off, "0"] 0 [38 radio, off, "1"] 1 [39 radio, off, "2"] 2 [40 radio, off, "3"] 3 [41 radio, on, "4"] 4 [42 checkbox, on, "Hot tub"] Hot tub
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + [37 radio, off, "0"] 0 [38 radio, off, "1"] 1 [39 radio, off, "2"] 2 [40 radio, on, "3"] 3 [41 radio, off, "4"] 4 [42 checkbox, on, "Hot tub"] Hot tub
+    + was £302 £245.85
+    + You pay out £1,375 for the cabin, cleaning and food. Getting £1,129.15 back leaves you £245.85 down, which is your share.
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £58.95 a night each, over 19 nights in all.
+    - You're paying. £180 in all.
+    + You're paying. £171 in all.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £176.85 | £12 | £27 | £30 | £245.85
+    + Tom | £235.79 | £12 | £36 | £30 | £313.79
+    + Priya | £117.89 | £12 | £18 | £0 | £147.89
+    + Sam | £176.84 | £12 | £27 | £0 | £215.84
+    + Ali | £235.79 | £12 | £36 | £30 | £313.79
+    + Beth | £117.89 | £12 | £18 | £30 | £177.89
+    + Marcus | £58.95 | £12 | £9 | £30 | £109.95
+    + Total | £1,120 | £84 | £171 | £150 | £1,525
+## Control 42, checkbox "Hot tub" (was 'on')
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £64.50 short, and you'd be covering that. One night comes to £114.50: £56 cabin, £12 cleaning, £9 food and £37.50 hot tub. Without the hot tub it would be £77.
+    - £302
+    + was £302 £309.50
+    - £152
+    + was £152 £159.50
+    - £172
+    + was £172 £179.50
+    - £107
+    + was £107 £114.50
+    - £1,082
+    + £1,112
+    - [37 radio, off, "0"] 0 [38 radio, off, "1"] 1 [39 radio, off, "2"] 2 [40 radio, off, "3"] 3 [41 radio, on, "4"] 4 [42 checkbox, on, "Hot tub"] Hot tub
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + [37 radio, off, "0"] 0 [38 radio, off, "1"] 1 [39 radio, off, "2"] 2 [40 radio, off, "3"] 3 [41 radio, on, "4"] 4 [42 checkbox, off, "Hot tub"] Hot tub
+    + was £302 £272
+    + You pay out £1,384 for the cabin, cleaning and food. Getting £1,112 back leaves you £272 down, which is your share.
+    - Ali paid. £30 each between 5.
+    + Ali paid. £37.50 each between 4.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    + Jess | £224 | £12 | £36 | £0 | £272
+    + Tom | £224 | £12 | £36 | £37.50 | £309.50
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    + Ali | £224 | £12 | £36 | £37.50 | £309.50
+    + Beth | £112 | £12 | £18 | £37.50 | £179.50
+    + Marcus | £56 | £12 | £9 | £37.50 | £114.50
+## Control 43, button "Add someone"
+pressed: 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £46.17 short, and you'd be covering that. One night comes to £96.17: £46.67 cabin, £10.50 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £66.17.
+    - £302
+    + was £302 £263.17
+    - £142
+    + was £142 £121.83
+    - £207
+    + was £207 £177.50
+    - £152
+    + was £152 £113.17
+    - £172
+    + was £172 £151.83
+    - £107
+    + was £107 £96.17
+    + [50 text box, "Name": ""] [44 button] Remove
+    + [51 radio, off, "0"] 0 [52 radio, off, "1"] 1 [53 radio, off, "2"] 2 [54 radio, off, "3"] 3 [55 radio, on, "4"] 4 [56 checkbox, off, "Hot tub"] Hot tub
+    + £233.17
+    - £1,082
+    + £1,156.84
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    - [43 button] Add someone [44 button]
+    + was £302 £263.16
+    + You pay out £1,420 for the cabin, cleaning and food. Getting £1,156.84 back leaves you £263.16 down, which is your share.
+    + [43 button] Add someone [57 button]
+    - You paid. £56 a night each, over 20 nights in all.
+    + You paid. £46.67 a night each, over 24 nights in all.
+    - You paid. £12 each between 7.
+    + You paid. £10.50 each between 8.
+    - You're paying. £180 in all.
+    + You're paying. £216 in all.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £186.66 | £10.50 | £36 | £30 | £263.16
+    + Tom | £186.67 | £10.50 | £36 | £30 | £263.17
+    + Priya | £93.33 | £10.50 | £18 | £0 | £121.83
+    + Sam | £140 | £10.50 | £27 | £0 | £177.50
+    + Ali | £186.67 | £10.50 | £36 | £30 | £263.17
+    + Beth | £93.33 | £10.50 | £18 | £30 | £151.83
+    + Marcus | £46.67 | £10.50 | £9 | £30 | £96.17
+    + New person | £186.67 | £10.50 | £36 | £0 | £233.17
+    + Total | £1,120 | £84 | £216 | £150 | £1,570
+pressed again: 
+    - No, it's £46.17 short, and you'd be covering that. One night comes to £96.17: £46.67 cabin, £10.50 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £66.17.
+    + No, it's £38.33 short, and you'd be covering that. One night comes to £88.33: £40 cabin, £9.33 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £58.33.
+    - was £302 £263.17
+    + was £302 £235.33
+    - was £142 £121.83
+    + was £142 £107.33
+    - was £207 £177.50
+    + was £207 £156.33
+    - was £152 £113.17
+    + was £152 £85.33
+    - was £172 £151.83
+    + was £172 £137.33
+    - was £107 £96.17
+    + was £107 £88.33
+    - £233.17
+    + £205.33
+    + [58 text box, "Name": ""] [57 button] Remove
+    + [59 radio, off, "0"] 0 [60 radio, off, "1"] 1 [61 radio, off, "2"] 2 [62 radio, off, "3"] 3 [63 radio, on, "4"] 4 [64 checkbox, off, "Hot tub"] Hot tub
+    + £205.33
+    - £1,156.84
+    + £1,220.64
+    - was £302 £263.16
+    - You pay out £1,420 for the cabin, cleaning and food. Getting £1,156.84 back leaves you £263.16 down, which is your share.
+    - [43 button] Add someone [57 button]
+    + was £302 £235.36
+    + You pay out £1,456 for the cabin, cleaning and food. Getting £1,220.64 back leaves you £235.36 down, which is your share.
+    + [43 button] Add someone [65 button]
+    - You paid. £46.67 a night each, over 24 nights in all.
+    + You paid. £40 a night each, over 28 nights in all.
+    - You paid. £10.50 each between 8.
+    + You paid. £9.33 each between 9.
+    - You're paying. £216 in all.
+    + You're paying. £252 in all.
+    - Jess | £186.66 | £10.50 | £36 | £30 | £263.16
+    - Tom | £186.67 | £10.50 | £36 | £30 | £263.17
+    - Priya | £93.33 | £10.50 | £18 | £0 | £121.83
+    - Sam | £140 | £10.50 | £27 | £0 | £177.50
+    - Ali | £186.67 | £10.50 | £36 | £30 | £263.17
+    - Beth | £93.33 | £10.50 | £18 | £30 | £151.83
+    - Marcus | £46.67 | £10.50 | £9 | £30 | £96.17
+    - New person | £186.67 | £10.50 | £36 | £0 | £233.17
+    - Total | £1,120 | £84 | £216 | £150 | £1,570
+    + Jess | £160 | £9.36 | £36 | £30 | £235.36
+    + Tom | £160 | £9.33 | £36 | £30 | £235.33
+    + Priya | £80 | £9.33 | £18 | £0 | £107.33
+    + Sam | £120 | £9.33 | £27 | £0 | £156.33
+    + Ali | £160 | £9.33 | £36 | £30 | £235.33
+    + Beth | £80 | £9.33 | £18 | £30 | £137.33
+    + Marcus | £40 | £9.33 | £9 | £30 | £88.33
+    + New person | £160 | £9.33 | £36 | £0 | £205.33
+    + New person | £160 | £9.33 | £36 | £0 | £205.33
+    + Total | £1,120 | £84 | £252 | £150 | £1,606
+## Control 44, button "Back to the first plan"
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 45, number box "Cabin" (was '1120')
+set to '1400': 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £71 short, and you'd be covering that. One night comes to £121: £70 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £91.
+    - £302
+    + was £302 £358
+    - £142
+    + was £142 £170
+    - £207
+    + was £207 £249
+    - £152
+    + was £152 £208
+    - £172
+    + was £172 £200
+    - £107
+    + was £107 £121
+    - £1,082
+    + £1,306
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £358
+    + You pay out £1,664 for the cabin, cleaning and food. Getting £1,306 back leaves you £358 down, which is your share.
+    - £ [45 number box, "Cabin": "1120"]
+    - You paid. £56 a night each, over 20 nights in all.
+    + £ [45 number box, "Cabin": "1400"]
+    + You paid. £70 a night each, over 20 nights in all.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £280 | £12 | £36 | £30 | £358
+    + Tom | £280 | £12 | £36 | £30 | £358
+    + Priya | £140 | £12 | £18 | £0 | £170
+    + Sam | £210 | £12 | £27 | £0 | £249
+    + Ali | £280 | £12 | £36 | £30 | £358
+    + Beth | £140 | £12 | £18 | £30 | £200
+    + Marcus | £70 | £12 | £9 | £30 | £121
+    + Total | £1,400 | £84 | £180 | £150 | £1,814
+set to '840': 
+    - No, it's £71 short, and you'd be covering that. One night comes to £121: £70 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £91.
+    + No, it's £43 short, and you'd be covering that. One night comes to £93: £42 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £63.
+    - was £302 £358
+    + was £302 £246
+    - was £142 £170
+    + was £142 £114
+    - was £207 £249
+    + was £207 £165
+    - was £152 £208
+    + was £152 £96
+    - was £172 £200
+    + was £172 £144
+    - was £107 £121
+    + was £107 £93
+    - £1,306
+    + £858
+    - was £302 £358
+    - You pay out £1,664 for the cabin, cleaning and food. Getting £1,306 back leaves you £358 down, which is your share.
+    + was £302 £246
+    + You pay out £1,104 for the cabin, cleaning and food. Getting £858 back leaves you £246 down, which is your share.
+    - £ [45 number box, "Cabin": "1400"]
+    - You paid. £70 a night each, over 20 nights in all.
+    + £ [45 number box, "Cabin": "840"]
+    + You paid. £42 a night each, over 20 nights in all.
+    - Jess | £280 | £12 | £36 | £30 | £358
+    - Tom | £280 | £12 | £36 | £30 | £358
+    - Priya | £140 | £12 | £18 | £0 | £170
+    - Sam | £210 | £12 | £27 | £0 | £249
+    - Ali | £280 | £12 | £36 | £30 | £358
+    - Beth | £140 | £12 | £18 | £30 | £200
+    - Marcus | £70 | £12 | £9 | £30 | £121
+    - Total | £1,400 | £84 | £180 | £150 | £1,814
+    + Jess | £168 | £12 | £36 | £30 | £246
+    + Tom | £168 | £12 | £36 | £30 | £246
+    + Priya | £84 | £12 | £18 | £0 | £114
+    + Sam | £126 | £12 | £27 | £0 | £165
+    + Ali | £168 | £12 | £36 | £30 | £246
+    + Beth | £84 | £12 | £18 | £30 | £144
+    + Marcus | £42 | £12 | £9 | £30 | £93
+    + Total | £840 | £84 | £180 | £150 | £1,254
+## Control 46, number box "Cleaning" (was '84')
+set to '105': 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £60 short, and you'd be covering that. One night comes to £110: £56 cabin, £15 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £80.
+    - £302
+    + was £302 £305
+    - £142
+    + was £142 £145
+    - £207
+    + was £207 £210
+    - £152
+    + was £152 £155
+    - £172
+    + was £172 £175
+    - £107
+    + was £107 £110
+    - £1,082
+    + £1,100
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £305
+    + You pay out £1,405 for the cabin, cleaning and food. Getting £1,100 back leaves you £305 down, which is your share.
+    - £ [46 number box, "Cleaning": "84"]
+    - You paid. £12 each between 7.
+    + £ [46 number box, "Cleaning": "105"]
+    + You paid. £15 each between 7.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £224 | £15 | £36 | £30 | £305
+    + Tom | £224 | £15 | £36 | £30 | £305
+    + Priya | £112 | £15 | £18 | £0 | £145
+    + Sam | £168 | £15 | £27 | £0 | £210
+    + Ali | £224 | £15 | £36 | £30 | £305
+    + Beth | £112 | £15 | £18 | £30 | £175
+    + Marcus | £56 | £15 | £9 | £30 | £110
+    + Total | £1,120 | £105 | £180 | £150 | £1,555
+set to '63': 
+    - No, it's £60 short, and you'd be covering that. One night comes to £110: £56 cabin, £15 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £80.
+    + No, it's £54 short, and you'd be covering that. One night comes to £104: £56 cabin, £9 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £74.
+    - was £302 £305
+    + was £302 £299
+    - was £142 £145
+    + was £142 £139
+    - was £207 £210
+    + was £207 £204
+    - was £152 £155
+    + was £152 £149
+    - was £172 £175
+    + was £172 £169
+    - was £107 £110
+    + was £107 £104
+    - £1,100
+    + £1,064
+    - was £302 £305
+    - You pay out £1,405 for the cabin, cleaning and food. Getting £1,100 back leaves you £305 down, which is your share.
+    + was £302 £299
+    + You pay out £1,363 for the cabin, cleaning and food. Getting £1,064 back leaves you £299 down, which is your share.
+    - £ [46 number box, "Cleaning": "105"]
+    - You paid. £15 each between 7.
+    + £ [46 number box, "Cleaning": "63"]
+    + You paid. £9 each between 7.
+    - Jess | £224 | £15 | £36 | £30 | £305
+    - Tom | £224 | £15 | £36 | £30 | £305
+    - Priya | £112 | £15 | £18 | £0 | £145
+    - Sam | £168 | £15 | £27 | £0 | £210
+    - Ali | £224 | £15 | £36 | £30 | £305
+    - Beth | £112 | £15 | £18 | £30 | £175
+    - Marcus | £56 | £15 | £9 | £30 | £110
+    - Total | £1,120 | £105 | £180 | £150 | £1,555
+    + Jess | £224 | £9 | £36 | £30 | £299
+    + Tom | £224 | £9 | £36 | £30 | £299
+    + Priya | £112 | £9 | £18 | £0 | £139
+    + Sam | £168 | £9 | £27 | £0 | £204
+    + Ali | £224 | £9 | £36 | £30 | £299
+    + Beth | £112 | £9 | £18 | £30 | £169
+    + Marcus | £56 | £9 | £9 | £30 | £104
+    + Total | £1,120 | £63 | £180 | £150 | £1,513
+## Control 47, number box "Food, a night each" (was '9')
+set to '11': 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £59 short, and you'd be covering that. One night comes to £109: £56 cabin, £12 cleaning, £11 food and £30 hot tub. Without the hot tub it would be £79.
+    - £302
+    + was £302 £310
+    - £142
+    + was £142 £146
+    - £207
+    + was £207 £213
+    - £152
+    + was £152 £160
+    - £172
+    + was £172 £176
+    - £107
+    + was £107 £109
+    - £1,082
+    + £1,114
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £310
+    + You pay out £1,424 for the cabin, cleaning and food. Getting £1,114 back leaves you £310 down, which is your share.
+    - £ [47 number box, "Food, a night each": "9"]
+    - You're paying. £180 in all.
+    + £ [47 number box, "Food, a night each": "11"]
+    + You're paying. £220 in all.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £224 | £12 | £44 | £30 | £310
+    + Tom | £224 | £12 | £44 | £30 | £310
+    + Priya | £112 | £12 | £22 | £0 | £146
+    + Sam | £168 | £12 | £33 | £0 | £213
+    + Ali | £224 | £12 | £44 | £30 | £310
+    + Beth | £112 | £12 | £22 | £30 | £176
+    + Marcus | £56 | £12 | £11 | £30 | £109
+    + Total | £1,120 | £84 | £220 | £150 | £1,574
+set to '7': 
+    - No, it's £59 short, and you'd be covering that. One night comes to £109: £56 cabin, £12 cleaning, £11 food and £30 hot tub. Without the hot tub it would be £79.
+    + No, it's £55 short, and you'd be covering that. One night comes to £105: £56 cabin, £12 cleaning, £7 food and £30 hot tub. Without the hot tub it would be £75.
+    - was £302 £310
+    + was £302 £294
+    - was £142 £146
+    + was £142 £138
+    - was £207 £213
+    + was £207 £201
+    - was £152 £160
+    + was £152 £144
+    - was £172 £176
+    + was £172 £168
+    - was £107 £109
+    + was £107 £105
+    - £1,114
+    + £1,050
+    - was £302 £310
+    - You pay out £1,424 for the cabin, cleaning and food. Getting £1,114 back leaves you £310 down, which is your share.
+    + was £302 £294
+    + You pay out £1,344 for the cabin, cleaning and food. Getting £1,050 back leaves you £294 down, which is your share.
+    - £ [47 number box, "Food, a night each": "11"]
+    - You're paying. £220 in all.
+    + £ [47 number box, "Food, a night each": "7"]
+    + You're paying. £140 in all.
+    - Jess | £224 | £12 | £44 | £30 | £310
+    - Tom | £224 | £12 | £44 | £30 | £310
+    - Priya | £112 | £12 | £22 | £0 | £146
+    - Sam | £168 | £12 | £33 | £0 | £213
+    - Ali | £224 | £12 | £44 | £30 | £310
+    - Beth | £112 | £12 | £22 | £30 | £176
+    - Marcus | £56 | £12 | £11 | £30 | £109
+    - Total | £1,120 | £84 | £220 | £150 | £1,574
+    + Jess | £224 | £12 | £28 | £30 | £294
+    + Tom | £224 | £12 | £28 | £30 | £294
+    + Priya | £112 | £12 | £14 | £0 | £138
+    + Sam | £168 | £12 | £21 | £0 | £201
+    + Ali | £224 | £12 | £28 | £30 | £294
+    + Beth | £112 | £12 | £14 | £30 | £168
+    + Marcus | £56 | £12 | £7 | £30 | £105
+    + Total | £1,120 | £84 | £140 | £150 | £1,494
+## Control 48, number box "Real food bill"
+set to '1': 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £48.05 short, and you'd be covering that. One night comes to £98.05: £56 cabin, £12 cleaning, £0.05 food and £30 hot tub. Without the hot tub it would be £68.05.
+    - £302
+    + was £302 £266.20
+    - £142
+    + was £142 £124.10
+    - £207
+    + was £207 £180.15
+    - £152
+    + was £152 £116.20
+    - £172
+    + was £172 £154.10
+    - £107
+    + was £107 £98.05
+    - £1,082
+    + £938.80
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £266.20
+    + You pay out £1,205 for the cabin, cleaning and food. Getting £938.80 back leaves you £266.20 down, which is your share.
+    - You're paying. £180 in all.
+    + Not used now you've put in the real bill.
+    - £ [48 number box, "Real food bill": ""]
+    - After the shop, put the total here to replace the guess.
+    + £ [48 number box, "Real food bill": "1"]
+    + Works out at £0.05 a night each.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    - Priya | £112 | £12 | £18 | £0 | £142
+    - Sam | £168 | £12 | £27 | £0 | £207
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Jess | £224 | £12 | £0.20 | £30 | £266.20
+    + Tom | £224 | £12 | £0.20 | £30 | £266.20
+    + Priya | £112 | £12 | £0.10 | £0 | £124.10
+    + Sam | £168 | £12 | £0.15 | £0 | £180.15
+    + Ali | £224 | £12 | £0.20 | £30 | £266.20
+    + Beth | £112 | £12 | £0.10 | £30 | £154.10
+    + Marcus | £56 | £12 | £0.05 | £30 | £98.05
+    + Total | £1,120 | £84 | £1 | £150 | £1,355
+set to '2': 
+    - No, it's £48.05 short, and you'd be covering that. One night comes to £98.05: £56 cabin, £12 cleaning, £0.05 food and £30 hot tub. Without the hot tub it would be £68.05.
+    + No, it's £48.10 short, and you'd be covering that. One night comes to £98.10: £56 cabin, £12 cleaning, £0.10 food and £30 hot tub. Without the hot tub it would be £68.10.
+    - was £302 £266.20
+    + was £302 £266.40
+    - was £142 £124.10
+    + was £142 £124.20
+    - was £207 £180.15
+    + was £207 £180.30
+    - was £152 £116.20
+    + was £152 £116.40
+    - was £172 £154.10
+    + was £172 £154.20
+    - was £107 £98.05
+    + was £107 £98.10
+    - £938.80
+    + £939.60
+    - was £302 £266.20
+    - You pay out £1,205 for the cabin, cleaning and food. Getting £938.80 back leaves you £266.20 down, which is your share.
+    + was £302 £266.40
+    + You pay out £1,206 for the cabin, cleaning and food. Getting £939.60 back leaves you £266.40 down, which is your share.
+    - £ [48 number box, "Real food bill": "1"]
+    - Works out at £0.05 a night each.
+    + £ [48 number box, "Real food bill": "2"]
+    + Works out at £0.10 a night each.
+    - Jess | £224 | £12 | £0.20 | £30 | £266.20
+    - Tom | £224 | £12 | £0.20 | £30 | £266.20
+    - Priya | £112 | £12 | £0.10 | £0 | £124.10
+    - Sam | £168 | £12 | £0.15 | £0 | £180.15
+    - Ali | £224 | £12 | £0.20 | £30 | £266.20
+    - Beth | £112 | £12 | £0.10 | £30 | £154.10
+    - Marcus | £56 | £12 | £0.05 | £30 | £98.05
+    - Total | £1,120 | £84 | £1 | £150 | £1,355
+    + Jess | £224 | £12 | £0.40 | £30 | £266.40
+    + Tom | £224 | £12 | £0.40 | £30 | £266.40
+    + Priya | £112 | £12 | £0.20 | £0 | £124.20
+    + Sam | £168 | £12 | £0.30 | £0 | £180.30
+    + Ali | £224 | £12 | £0.40 | £30 | £266.40
+    + Beth | £112 | £12 | £0.20 | £30 | £154.20
+    + Marcus | £56 | £12 | £0.10 | £30 | £98.10
+    + Total | £1,120 | £84 | £2 | £150 | £1,356
+## Control 49, number box "Hot tub" (was '150')
+set to '188': 
+    - No, it's £57 short, and you'd be covering that. One night comes to £107: £56 cabin, £12 cleaning, £9 food and £30 hot tub. Without the hot tub it would be £77.
+    + No, it's £64.60 short, and you'd be covering that. One night comes to £114.60: £56 cabin, £12 cleaning, £9 food and £37.60 hot tub. Without the hot tub it would be £77.
+    - £302
+    + was £302 £309.60
+    - £150 tub taken off
+    + £188 tub taken off
+    - £152
+    + was £152 £121.60
+    - £172
+    + was £172 £179.60
+    - £107
+    + was £107 £114.60
+    - £1,082
+    + £1,074.40
+    - £302
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,082 back leaves you £302 down, which is your share.
+    + was £302 £309.60
+    + You pay out £1,384 for the cabin, cleaning and food. Getting £1,074.40 back leaves you £309.60 down, which is your share.
+    - £ [49 number box, "Hot tub": "150"]
+    - Ali paid. £30 each between 5.
+    + £ [49 number box, "Hot tub": "188"]
+    + Ali paid. £37.60 each between 5.
+    - Jess | £224 | £12 | £36 | £30 | £302
+    - Tom | £224 | £12 | £36 | £30 | £302
+    + Jess | £224 | £12 | £36 | £37.60 | £309.60
+    + Tom | £224 | £12 | £36 | £37.60 | £309.60
+    - Ali | £224 | £12 | £36 | £30 | £302
+    - Beth | £112 | £12 | £18 | £30 | £172
+    - Marcus | £56 | £12 | £9 | £30 | £107
+    - Total | £1,120 | £84 | £180 | £150 | £1,534
+    + Ali | £224 | £12 | £36 | £37.60 | £309.60
+    + Beth | £112 | £12 | £18 | £37.60 | £179.60
+    + Marcus | £56 | £12 | £9 | £37.60 | £114.60
+    + Total | £1,120 | £84 | £180 | £188 | £1,572
+set to '112': 
+    - No, it's £64.60 short, and you'd be covering that. One night comes to £114.60: £56 cabin, £12 cleaning, £9 food and £37.60 hot tub. Without the hot tub it would be £77.
+    + No, it's £49.40 short, and you'd be covering that. One night comes to £99.40: £56 cabin, £12 cleaning, £9 food and £22.40 hot tub. Without the hot tub it would be £77.
+    - was £302 £309.60
+    + was £302 £294.40
+    - £188 tub taken off
+    + £112 tub taken off
+    - was £152 £121.60
+    + was £152 £182.40
+    - was £172 £179.60
+    + was £172 £164.40
+    - was £107 £114.60
+    + was £107 £99.40
+    - £1,074.40
+    + £1,089.60
+    - was £302 £309.60
+    - You pay out £1,384 for the cabin, cleaning and food. Getting £1,074.40 back leaves you £309.60 down, which is your share.
+    + was £302 £294.40
+    + You pay out £1,384 for the cabin, cleaning and food. Getting £1,089.60 back leaves you £294.40 down, which is your share.
+    - £ [49 number box, "Hot tub": "188"]
+    - Ali paid. £37.60 each between 5.
+    + £ [49 number box, "Hot tub": "112"]
+    + Ali paid. £22.40 each between 5.
+    - Jess | £224 | £12 | £36 | £37.60 | £309.60
+    - Tom | £224 | £12 | £36 | £37.60 | £309.60
+    + Jess | £224 | £12 | £36 | £22.40 | £294.40
+    + Tom | £224 | £12 | £36 | £22.40 | £294.40
+    - Ali | £224 | £12 | £36 | £37.60 | £309.60
+    - Beth | £112 | £12 | £18 | £37.60 | £179.60
+    - Marcus | £56 | £12 | £9 | £37.60 | £114.60
+    - Total | £1,120 | £84 | £180 | £188 | £1,572
+    + Ali | £224 | £12 | £36 | £22.40 | £294.40
+    + Beth | £112 | £12 | £18 | £22.40 | £164.40
+    + Marcus | £56 | £12 | £9 | £22.40 | £99.40
+    + Total | £1,120 | £84 | £180 | £112 | £1,496

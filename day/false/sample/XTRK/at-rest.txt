@@ -1,0 +1,72 @@
+1: Repairing your van is cheapest, by about £1,500 over two years
+2: I'd repair it, as long as the garage expects no more big jobs after the clutch. If it does, go to Harlow's, but get the deposit down first: as quoted, it takes your savings below £2,000.
+3: Which way do you both want to go?
+4: Repair yours | Harlow's | Lease
+5: Cost over two years | £10,662 | £12,192 | £16,577
+6: Your £6,000 after the upfront costs | £3,660 £2,880 once the clutch is done | £1,850 £150 under your £2,000 limit | £3,469 counting £200 scrap for yours
+7: Monthly van payment | None | £179.50 for four years | £346.80 £289 plus VAT, 23 times
+8: What you have in two years | A van worth nothing | About £2,550 £6,500 van, about £3,950 still owed | Nothing the van goes back
+9: Pick one here when you've talked it over, or write your own answer. I'll then set out what to ask, sign and pay, in order. I won't contact or book anyone.
+10: [1 checkbox, off, "choose one: Repair your van, 1 of 3"] Repair your van ​ recommended
+11: Pay £2,340 now and keep £780 back for the clutch. Start saving for the next van.
+12: [2 checkbox, off, "choose one: Buy the van at Harlow's, 2 of 3"] Buy the van at Harlow's
+13: Pay about £1,500 more for a newer start and something to sell or keep in two years.
+14: [3 checkbox, off, "choose one: Lease a van, 3 of 3"] Lease a van
+15: Pay about £5,900 more than repairing, and hand the van back at the end.
+16: What you're missing
+17: You'd still owe about £3,950 on Harlow's van
+18: The payments run four years, not two. Sell it for £6,500 and most of that clears the finance. Leave the debt out and Harlow's looks cheapest at £8,238, which is wrong.
+19: Harlow's breaks your £2,000 limit
+20: £3,500 down plus £650 to move the bath and dryer is £4,150. A £3,350 deposit would fix it and add only about £4 a month.
+21: One more big repair wipes out the saving
+22: The £1,530 gap is all you have for surprises on your van. After a failed MOT and with a clutch due, that's the main risk.
+23: Repairing puts off buying a van
+24: In two years you'd need another, and another £650 to move the kit. Count that and the lead over Harlow's drops to about £880. Your bills would be about £127 a month lower than with Harlow's, so put that aside: it makes about £3,000.
+25: The lease is dearer than £289 looks
+26: You can't claim the VAT back, so it's £346.80, paid 29 times. Going 3,000 miles a year over adds £648. You may also pay £650 to take the kit out at the end, plus charges for any holes. Get permission in writing before fitting anything.
+27: Days off the road cost you too
+28: I haven't counted lost work, because I don't know your takings or how long each option takes. If Harlow's got you working a week sooner, a week's takings could close much of the gap.
+29: What would change the answer
+30: On its own, any one of these makes Harlow's the cheapest: more than £1,530 of extra repairs on your van, Harlow's van selling for more than £8,030, or driving about 22,000 miles a year. Try your own guesses.
+31: Extra repairs on your van, after the clutch: £0
+32: [4 slider: "0"]
+33: Harlow's van sells in two years for: £6,500
+34: [5 slider: "6500"]
+35: Miles you drive a year: 11,000
+36: [6 slider: "11000"]
+37: [7 checkbox, off, "Count £650 to move the kit again in two years, if you repair or lease"] Count £650 to move the kit again in two years, if you repair or lease
+38: Repair yours | Harlow's | Lease
+39: Cost over two years | £10,662 | £12,192 | £16,577
+40: Repairing yours is cheapest, by £1,530.
+41: What to ask before you pay anyone
+42: Tomorrow is Boxing Day, so they may be shut. If so, agree your choice tomorrow night and hold off paying until you have these answers.
+43: The garage
+44: Is £2,340 a fixed price for everything on the failure sheet, including the retest?
+45: Is there any serious rust? What else will it need in the next two years?
+46: What would the clutch cost if you did it at the same time?
+47: When would I have it back?
+48: If they expect £900 or more on top of the clutch, I'd switch to Harlow's. That uses up the lead you have once the next kit move is counted.
+49: Harlow's
+50: Will you take £3,350 down instead of £3,500?
+51: What would I pay to settle after 24 months? Is there a final payment on top of the 48?
+52: What warranty and service history does it have?
+53: Will my bath and dryer fit, and when could I collect it?
+54: You can look up its past MOTs free on GOV.UK with the number plate.
+55: Before you drive yours: don't if the failure sheet lists anything as “dangerous”, or if the old MOT has run out. The exception for an expired MOT is driving to a booked repair or test.
+56: How the totals add up
+57: Over two years | Repair yours | Harlow's | Lease
+58: Repair, deposit or first six months | £2,340 | £3,500 | £2,081
+59: Monthly payments | – | £4,308 | £7,976
+60: Finance still to clear | – | £3,954 | –
+61: Clutch | £780 | – | –
+62: Moving the bath and dryer | – | £650 | £650
+63: Road tax | £690 | £690 | included
+64: Insurance | £1,780 | £2,040 | £2,040
+65: Diesel, 22,000 miles | £5,072 | £3,550 | £3,381
+66: 6,000 miles over the lease limit | – | – | £648
+67: Money back from a sale or scrap | – | −£6,500 | −£200
+68: Total | £10,662 | £12,192 | £16,577
+69: Lines are rounded to the pound, so the lease column adds up £1 short.
+70: Finance still owed is my estimate. £11,400 less £600 for your van and £3,500 down leaves £7,300 borrowed. Paying back £8,616 works out at about 8.7% APR, which leaves £3,954 after 24 payments. The £600 is already in there, so it isn't counted again.
+71: Savings cover the upfront costs only. I've assumed tax, insurance, diesel and monthly payments come out of your earnings. If you pay a year's tax and insurance from savings too, repairing drops you to £1,645 after the clutch, Harlow's to £485 and the lease to £2,449.
+72: Not counted: servicing, tyres, MOTs, breakdowns, clean air zone charges and income tax relief. If you drive into a clean air zone, check your van's number plate on GOV.UK, as daily charges could change the answer.

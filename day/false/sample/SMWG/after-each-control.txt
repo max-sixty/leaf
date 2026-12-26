@@ -1,0 +1,15 @@
+## Control 1, button "Copy code"
+pressed: 
+    - [1 button, "Copy code"]
+    + [1 button, "Code copied"]
+pressed again: nothing else on the page changed
+## Control 2, button "Copy code"
+pressed: 
+    - [2 button, "Copy code"]
+    + [2 button, "Code copied"]
+pressed again: nothing else on the page changed
+## Control 4, button "Copy code"
+pressed: 
+    - [4 button, "Copy code"]
+    + [4 button, "Code copied"]
+pressed again: nothing else on the page changed

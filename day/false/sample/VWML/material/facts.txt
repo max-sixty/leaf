@@ -1,0 +1,10 @@
+As described: 20 nights in all; £1,120 / 20 = £56 a night; £84 / 7 = £12; tub £150 / 5 = £30.
+  Jess: {'cabin': 224.0, 'cleaning': 12.0, 'food': 36, 'tub': 30.0, 'owes': 302.0}
+  Tom: {'cabin': 224.0, 'cleaning': 12.0, 'food': 36, 'tub': 30.0, 'owes': 302.0}
+  Priya: {'cabin': 112.0, 'cleaning': 12.0, 'food': 18, 'tub': 0, 'owes': 142.0}
+  Sam: {'cabin': 168.0, 'cleaning': 12.0, 'food': 27, 'tub': 0, 'owes': 207.0}
+  Ali: {'cabin': 224.0, 'cleaning': 12.0, 'food': 36, 'tub': 30.0, 'owes': 302.0}
+  Beth: {'cabin': 112.0, 'cleaning': 12.0, 'food': 18, 'tub': 30.0, 'owes': 172.0}
+  Marcus: {'cabin': 56.0, 'cleaning': 12.0, 'food': 9, 'tub': 30.0, 'owes': 107.0}
+Total 1534.0 (food 20 x £9 = £180). Marcus without the tub £77. Paid so far: Jess £1,204 (cabin, cleaning), Ali £150; Jess will also buy the food (£180, an estimate).
+If Tom drops a night: cabin 58.95 a night. Function: cabin(nights={...}, tub=(...), cabin=, cleaning=, food=, hot_tub=).

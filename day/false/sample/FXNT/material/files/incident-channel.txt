@@ -1,0 +1,23 @@
+#incident-checkout, exported Mon 14 Dec 2026. Times are UTC. The office is an hour ahead.
+
+Fri 11 Dec 2026
+13:07  deploy-bot   payments 5.12.0 is live (by lena)
+13:09  monitor      ALERT checkout errors above 5%
+13:16  tomas        anyone else seeing checkout fail? I get "something went wrong" on the pay step
+13:18  lena         looking. I shipped payments at 13:07
+13:21  priyanka     support has 11 tickets already
+13:24  lena         it's the card library upgrade. it wants the postcode in a different field. cards with no postcode on file go through, everyone else fails
+13:26  tomas        so not everyone?
+13:27  lena         about 7 in 10 fail. PayPal is fine
+13:31  lena         rolling back
+13:38  deploy-bot   payments 5.11.4 is live (by lena)
+13:39  monitor      checkout errors back under 1%
+13:41  lena         confirmed, my test order went through. fixed as of 13:38
+13:58  priyanka     status page updated to say we had a problem and it's over. sorry, nobody had the login until now
+14:20  arjun (sales) customer says we've been down since 2 and lost all the orders??
+14:26  lena         down 13:07 to 13:38. nobody was charged for a failed order, the card step failed before any charge. carts are kept for 7 days
+14:40  hanne (data) 212 people hit the error. 131 of them came back and bought the same day. 81 haven't
+15:02  lena         the test card we use in staging has no postcode on file. that's why staging was green
+15:05  tomas        can we make the deploy stop itself if errors jump?
+15:06  lena         yes, I'll do that by Fri 18th. and add test cards with postcodes, today
+15:30  priyanka     I'll email the 81 on Monday with a link to their cart. three more of us have the status page login now

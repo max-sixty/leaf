@@ -1,0 +1,167 @@
+1: Three ideas for your Saturday orders screen
+2: Each one has this Saturday’s orders in it and it works, so tap things. Nothing you tap is saved.
+3: Show them
+4: in the rush, 08.40
+5: at opening, 08.00
+6: In the rush view, who has been boxed and handed over is made up, so you can see a busy moment.
+7: 1. The list
+8: Closest to your paper. The whole morning is there at once, with the next order bigger at the top. Tick when it’s boxed, tap the red when they pay.
+9: 08.40 Saturday, 10 orders to go [1 button] Handed over (2)
+10: Time
+11: Name
+12: Order
+13: Boxed?
+14: Money
+15: 08.15
+16: Next
+17: Lindqvist
+18: Another Lindqvist at 10.00
+19: birthday cake “Happy 40th Mia” [2 button, on] Boxed [3 button] Owes £48 [4 button] Hand over
+20: 08.30
+21: Moreau
+22: 1 rye, 1 sourdough [5 button, on] Boxed
+23: Paid [6 button] Hand over
+24: 08.45
+25: T. Okafor
+26: 24 croissants [7 button, off] Not yet [8 button] Owes £55.20 [9 button] Hand over
+27: 09.00
+28: Brandt
+29: 3 baguettes [10 button, on] Boxed
+30: Paid [11 button] Hand over
+31: 09.15
+32: Haddad
+33: 2 sourdough
+34: SLICED [12 button, off] Not yet
+35: Paid [13 button] Hand over
+36: 09.30
+37: Pereira
+38: gluten free loaf
+39: Keep away from the rest!! [14 button, off] Not yet
+40: Paid [15 button] Hand over
+41: 09.30
+42: Novak
+43: 8 pain au chocolat [16 button, off] Not yet [17 button] Owes £22.40 [18 button] Hand over
+44: 10.00
+45: Lindqvist
+46: Another Lindqvist at 08.15
+47: 1 sourdough [19 button, off] Not yet
+48: Paid [20 button] Hand over
+49: 10.30
+50: Achebe
+51: wedding cake
+52: 2 people to carry [21 button, off] Not yet
+53: Paid [22 button] Hand over
+54: 11.00
+55: Doyle
+56: 4 baguettes, 2 rye [23 button, off] Not yet [24 button] Owes £19.60 [25 button] Hand over
+57: Good for
+58: finding anyone fast when they turn up out of order.
+59: The catch
+60: it has the smallest writing and buttons of the three.
+61: Open full screen
+62: 2. One at a time
+63: The next order fills most of the screen, with three huge buttons. Everyone else queues down the side. Tap a name to bring it up.
+64: 08.40 Saturday, 10 orders to go [26 button] Handed over (2)
+65: 08.15
+66: Next
+67: Lindqvist
+68: Another Lindqvist at 10.00
+69: birthday cake “Happy 40th Mia”
+70: [27 button, on] Boxed [28 button] Owes £48 [29 button] Hand over
+71: [30 button] 08.15
+72: Lindqvist
+73: birthday cake “Happy 40th Mia”
+74: Owes £48
+75: Boxed
+76: [31 button] 08.30
+77: Moreau
+78: 1 rye, 1 sourdough
+79: Boxed
+80: [32 button] 08.45
+81: T. Okafor
+82: 24 croissants
+83: Owes £55.20
+84: Not boxed
+85: [33 button] 09.00
+86: Brandt
+87: 3 baguettes
+88: Boxed
+89: [34 button] 09.15
+90: Haddad
+91: 2 sourdough
+92: SLICED
+93: Not boxed
+94: [35 button] 09.30
+95: Pereira
+96: gluten free loaf
+97: Keep away from the rest!!
+98: Not boxed
+99: [36 button] 09.30
+100: Novak
+101: 8 pain au chocolat
+102: Owes £22.40
+103: Not boxed
+104: [37 button] 10.00
+105: Lindqvist
+106: 1 sourdough
+107: Not boxed
+108: [38 button] 10.30
+109: Achebe
+110: wedding cake
+111: 2 people to carry
+112: Not boxed
+113: [39 button] 11.00
+114: Doyle
+115: 4 baguettes, 2 rye
+116: Owes £19.60
+117: Not boxed
+118: Good for
+119: floury fingers, and reading from across the room.
+120: The catch
+121: if someone else comes in first, it takes an extra tap to get to them.
+122: Open full screen
+123: 3. Two sides
+124: Pink still needs boxing, green is boxed and waiting. Tap a card and it moves across. Tap it again when they come in.
+125: 08.40 Saturday, 10 orders to go [40 button] Handed over (2)
+126: To box Tap when it’s boxed
+127: [41 button, "T. Okafor 08.45: mark as boxed"] 08.45 [42 button] Owes £55.20
+128: T. Okafor
+129: 24 croissants [43 button, "Haddad 09.15: mark as boxed"] 09.15
+130: Paid
+131: Haddad
+132: 2 sourdough
+133: SLICED
+134: [44 button, "Pereira 09.30: mark as boxed"] 09.30
+135: Paid
+136: Pereira
+137: gluten free loaf
+138: Keep away from the rest!! [45 button, "Novak 09.30: mark as boxed"] 09.30 [46 button] Owes £22.40
+139: Novak
+140: 8 pain au chocolat
+141: [47 button, "Lindqvist 10.00: mark as boxed"] 10.00
+142: Paid
+143: Lindqvist another at 08.15
+144: 1 sourdough [48 button, "Achebe 10.30: mark as boxed"] 10.30
+145: Paid
+146: Achebe
+147: wedding cake
+148: 2 people to carry
+149: [49 button, "Doyle 11.00: mark as boxed"] 11.00 [50 button] Owes £19.60
+150: Doyle
+151: 4 baguettes, 2 rye
+152: Boxed Tap to hand over
+153: [51 button, "Lindqvist 08.15: hand over"] 08.15 Next [52 button] Owes £48
+154: Lindqvist another at 10.00
+155: birthday cake “Happy 40th Mia” [53 button, "Moreau 08.30: hand over"] 08.30
+156: Paid
+157: Moreau
+158: 1 rye, 1 sourdough
+159: [54 button, "Brandt 09.00: hand over"] 09.00
+160: Paid
+161: Brandt
+162: 3 baguettes
+163: Good for
+164: one person boxing while another serves.
+165: The catch
+166: cards move about, so you look in two places for a name.
+167: Open full screen

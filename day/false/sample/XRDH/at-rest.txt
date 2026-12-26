@@ -1,0 +1,75 @@
+1: Soil for the raised beds
+2: Sat 9 Jan. The yard shuts at 12.
+3: £306.40
+4: £6.40 over £300
+5: 3 topsoil, 1 compost, 17 sand, 1 delivery
+6: This is the full plan
+7: How high are the beds really?
+8: Two 15cm boards make 30cm, but you said 40cm. This starts at 30cm. Put a tape on one before Saturday, because it changes the whole order.
+9: [1 button, on] 30cm high
+10: Full plan £306.40 [2 button, off] 40cm high
+11: Full plan £415.80
+12: The full plan is £6.40 over £300
+13: Tap one to load it, then adjust it below.
+14: [3 button, on] Full plan
+15: £306.40
+16: 3 topsoil, 1 compost, 17 sand, 1 delivery
+17: [4 button, off] Leave the long bed till spring
+18: £244.80
+19: 2 topsoil, 1 compost, 14 sand, 1 delivery. Then about £96.60 in spring
+20: [5 button, off] Fill to 21cm, not 25cm
+21: £248
+22: 2 topsoil, 1 compost, 15 sand, 1 delivery
+23: [6 button, off] Swap 1 part topsoil for compost
+24: £254.40
+25: 2 topsoil, 1 compost, 17 sand, 1 delivery
+26: Which beds now?
+27: Tap a bed to leave it till later.
+28: [7 button, on] Bed 1
+29: 720 litres [8 button, on] Bed 2
+30: 720 litres [9 button, on] Bed 3
+31: 720 litres
+32: [10 button, on] Long bed
+33: 540 litres
+34: How deep to fill
+35: 25cm of soil
+36: 5cm short of the top
+37: [11 button] − [12 slider, "How deep to fill": "25"] [13 button] +
+38: With these beds and this mix, you can go to 21cm and stay under £300.
+39: The mix, in 10 parts
+40: Topsoil [14 button] −
+41: 6 [15 button] +
+42: Sharp sand [16 button] −
+43: 1 [17 button] +
+44: Compost makes up the rest
+45: 3
+46: Beds with more compost sink more as it rots, so expect to top them up sooner.
+47: What to order
+48: 10.8 square metres × 25cm = 2,700 litres of mix
+49: 3 bulk bags of topsoil
+50: £156
+51: Need 1,620 litres, 480 litres spare
+52: 1 bulk bag of compost
+53: £61
+54: Need 810 litres. Your own covers 510 litres, so 300 litres to buy and 400 litres spare
+55: 17 bags of sharp sand
+56: £54.40
+57: Need 270 litres. That’s 425 kilos, a lot for one run in a car. Split it, or take the trailer
+58: 1 delivery
+59: £35
+60: 4 bulk bags, 4 to a lorry. A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it
+61: All in
+62: £306.40
+63: [18 opener, open] Prices and sizes
+64: Change these if the yard tells you something different. Ask if the prices include VAT. I’ve assumed they do.
+65: Budget, £ [19 text box, "Budget, £": "300"]
+66: Topsoil, £ a bulk bag [20 text box, "Topsoil, £ a bulk bag": "52"]
+67: Compost, £ a bulk bag [21 text box, "Compost, £ a bulk bag": "61"]
+68: Bulk bag, cubic metres [22 text box, "Bulk bag, cubic metres": "0.7"]
+69: Sharp sand, £ a bag [23 text box, "Sharp sand, £ a bag": "3.2"]
+70: Sharp sand, litres a bag [24 text box, "Sharp sand, litres a bag": "16"]
+71: Delivery, £ a go [25 text box, "Delivery, £ a go": "35"]
+72: Bulk bags per lorry [26 text box, "Bulk bags per lorry": "4"]
+73: Barrows of your own compost [27 text box, "Barrows of your own compost": "6"]
+74: Litres in a barrow [28 text box, "Litres in a barrow": "85"]
+75: [29 button] Put these back as they were

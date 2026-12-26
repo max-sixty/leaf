@@ -1,0 +1,4 @@
+## Control 1, button "Copy this reply"
+pressed: 
+    + Copied
+pressed again: nothing else on the page changed

@@ -1,0 +1,422 @@
+## Control 1, button "Today’s times" (was 'on')
+pressed: nothing else on the page changed
+pressed again: nothing else on the page changed
+## Control 2, button "Suggested times" (was 'off')
+pressed: 
+    - [1 button, on] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    + [1 button, off] Today’s times [2 button, on] Suggested times [3 button, off] Nothing before 00:00 UTC
+    - Does not fit: 4 problems.
+    + Fits. All jobs can run up to 26% longer before something breaks.
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    - Sunday | ✕ 4, too many at 02:30–02:35 and 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    + Monday to Saturday | ✓ 2 | ✓ 04:35 in winter, 05:35 in summer (report_email)
+    + Sunday | ✓ 2 | ✓ 04:35 in winter, 05:35 in summer (report_email)
+    - Email after rollup | ✕ report_email starts 15 min before sales_rollup ends
+    + Email after rollup | ✓ report_email starts 15 min after sales_rollup ends
+    - 01:00–02:35 [5 slider, "backup_full": "60"] (on pointing: More than 2 big jobs)
+    + 23:00–00:35 (on pointing: backup_full today, 01:00) [5 slider, "backup_full": "-60"]
+    - 01:30–02:10 [6 slider, "sync_suppliers": "90"]
+    + 00:30–01:10 (on pointing: sync_suppliers today, 01:30) [6 slider, "sync_suppliers": "30"]
+    - 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 01:00–02:10 (on pointing: stock_recount today, 02:00) [7 slider, "stock_recount": "60"]
+    - 02:30–03:25 [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:15–03:10 (on pointing: reindex_search today, 02:30) [9 slider, "reindex_search": "135"]
+    - 03:00–03:45 [10 slider, "sales_rollup": "180"] (on pointing: More than 2 big jobs)
+    + 02:30–03:15 (on pointing: sales_rollup today, 03:00) [10 slider, "sales_rollup": "150"]
+    - 03:00–05:30 [11 slider, "vacuum_tables": "180"] (on pointing: More than 2 big jobs)
+    + 23:00–01:30 (on pointing: vacuum_tables today, 03:00) [11 slider, "vacuum_tables": "-60"]
+    - 04:00–06:00 [13 slider, "archive_year": "240"]
+    + 00:00–02:00 (on pointing: archive_year today, 04:00) [13 slider, "archive_year": "0"]
+    - Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1
+    - Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    + Monday to Saturday (on pointing: 1 big, 23:00–00:35 UTC) 1 (on pointing: 1 big, 01:00–02:10 UTC) 1 (on pointing: 1 big, 02:15–02:30 UTC) 1 (on pointing: 2 big, 02:30–03:10 UTC) 2 (on pointing: 1 big, 03:10–03:15 UTC)
+    + Sunday (on pointing: 2 big, 23:00–00:35 UTC) 2 (on pointing: 1 big, 00:35–01:00 UTC) 1 (on pointing: 2 big, 01:00–01:30 UTC) 2 (on pointing: 1 big, 01:30–02:10 UTC) 1 (on pointing: 1 big, 02:15–02:30 UTC) 1 (on pointing: 2 big, 02:30–03:10 UTC) 2 (on pointing: 1 big, 03:10–03:15 UTC)
+    - These times do not fit yet.
+    - 0 1 * * * backup_full | 0 1 * * * backup_full | no change
+    - 30 1 * * * sync_suppliers | 30 1 * * * sync_suppliers | no change
+    - 0 2 * * * stock_recount | 0 2 * * * stock_recount | no change
+    + 0 1 * * * backup_full | 0 23 * * * backup_full | 2 h earlier
+    + 30 1 * * * sync_suppliers | 30 0 * * * sync_suppliers | 1 h earlier
+    + 0 2 * * * stock_recount | 0 1 * * * stock_recount | 1 h earlier
+    - 30 2 * * * reindex_search | 30 2 * * * reindex_search | no change
+    - 0 3 * * * sales_rollup | 0 3 * * * sales_rollup | no change
+    - 0 3 * * 0 vacuum_tables | 0 3 * * 0 vacuum_tables | no change
+    + 30 2 * * * reindex_search | 15 2 * * * reindex_search | 15 min earlier
+    + 0 3 * * * sales_rollup | 30 2 * * * sales_rollup | 30 min earlier
+    + 0 3 * * 0 vacuum_tables | 0 23 * * 6 vacuum_tables | 4 h earlier, day is now Saturday
+    - 0 4 30 2 * archive_year | 0 4 30 2 * archive_year | still never runs
+    + 0 4 30 2 * archive_year | 0 0 30 2 * archive_year | 4 h earlier, still never runs
+pressed again: nothing else on the page changed
+## Control 3, button "Nothing before 00:00 UTC" (was 'off')
+pressed: 
+    - [1 button, on] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    + [1 button, off] Today’s times [2 button, off] Suggested times [3 button, on] Nothing before 00:00 UTC
+    - Does not fit: 4 problems.
+    + Fits. All jobs can run up to 10% longer before something breaks.
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    - Sunday | ✕ 4, too many at 02:30–02:35 and 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    + Monday to Saturday | ✓ 2 | ✓ 04:50 in winter, 05:50 in summer (stock_recount)
+    + Sunday | ✓ 2 | ✓ 04:50 in winter, 05:50 in summer (stock_recount)
+    - Email after rollup | ✕ report_email starts 15 min before sales_rollup ends
+    + Email after rollup | ✓ report_email starts 5 min after sales_rollup ends
+    - 01:00–02:35 [5 slider, "backup_full": "60"] (on pointing: More than 2 big jobs)
+    + 00:00–01:35 (on pointing: backup_full today, 01:00) [5 slider, "backup_full": "0"]
+    - 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:40–03:50 (on pointing: stock_recount today, 02:00) [7 slider, "stock_recount": "160"]
+    - 02:15–02:40 [8 slider, "invoices_pdf": "135"]
+    + 02:55–03:20 (on pointing: invoices_pdf today, 02:15) [8 slider, "invoices_pdf": "175"]
+    - 02:30–03:25 [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:45–03:40 (on pointing: reindex_search today, 02:30) [9 slider, "reindex_search": "165"]
+    - 03:00–03:45 [10 slider, "sales_rollup": "180"] (on pointing: More than 2 big jobs)
+    + 01:45–02:30 (on pointing: sales_rollup today, 03:00) [10 slider, "sales_rollup": "105"]
+    - 03:00–05:30 [11 slider, "vacuum_tables": "180"] (on pointing: More than 2 big jobs)
+    + 00:00–02:30 (on pointing: vacuum_tables today, 03:00) [11 slider, "vacuum_tables": "0"]
+    - 03:30–03:35 [12 slider, "report_email": "210"]
+    + 02:35–02:40 (on pointing: report_email today, 03:30) [12 slider, "report_email": "155"]
+    - 04:00–06:00 [13 slider, "archive_year": "240"]
+    + 00:00–02:00 (on pointing: archive_year today, 04:00) [13 slider, "archive_year": "0"]
+    - Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1
+    - Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    + Monday to Saturday (on pointing: 1 big, 00:00–01:35 UTC) 1 (on pointing: 1 big, 01:45–02:30 UTC) 1 (on pointing: 1 big, 02:40–02:45 UTC) (on pointing: 2 big, 02:45–03:40 UTC) 2 (on pointing: 1 big, 03:40–03:50 UTC) 1
+    + Sunday (on pointing: 2 big, 00:00–01:35 UTC) 2 (on pointing: 1 big, 01:35–01:45 UTC) 1 (on pointing: 2 big, 01:45–02:30 UTC) 2 (on pointing: 1 big, 02:40–02:45 UTC) (on pointing: 2 big, 02:45–03:40 UTC) 2 (on pointing: 1 big, 03:40–03:50 UTC) 1
+    - These times do not fit yet.
+    - 0 1 * * * backup_full | 0 1 * * * backup_full | no change
+    + 0 1 * * * backup_full | 0 0 * * * backup_full | 1 h earlier
+    - 0 2 * * * stock_recount | 0 2 * * * stock_recount | no change
+    - 15 2 * * * invoices_pdf | 15 2 * * * invoices_pdf | no change
+    - 30 2 * * * reindex_search | 30 2 * * * reindex_search | no change
+    - 0 3 * * * sales_rollup | 0 3 * * * sales_rollup | no change
+    - 0 3 * * 0 vacuum_tables | 0 3 * * 0 vacuum_tables | no change
+    - 30 3 * * * report_email | 30 3 * * * report_email | no change
+    - 0 4 30 2 * archive_year | 0 4 30 2 * archive_year | still never runs
+    + 0 2 * * * stock_recount | 40 2 * * * stock_recount | 40 min later
+    + 15 2 * * * invoices_pdf | 55 2 * * * invoices_pdf | 40 min later
+    + 30 2 * * * reindex_search | 45 2 * * * reindex_search | 15 min later
+    + 0 3 * * * sales_rollup | 45 1 * * * sales_rollup | 1 h 15 min earlier
+    + 0 3 * * 0 vacuum_tables | 0 0 * * 0 vacuum_tables | 3 h earlier
+    + 30 3 * * * report_email | 35 2 * * * report_email | 55 min earlier
+    + 0 4 30 2 * archive_year | 0 0 30 2 * archive_year | 4 h earlier, still never runs
+pressed again: nothing else on the page changed
+## Control 4, slider "" (was '0')
+set to '5': 
+    - If all jobs run longer: 0% [4 slider: "0"]
+    - Does not fit: 4 problems.
+    + If all jobs run longer: 5% [4 slider: "5"]
+    + Does not fit when all jobs run 5% longer: 4 problems.
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    - Sunday | ✕ 4, too many at 02:30–02:35 and 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    + Monday to Saturday | ✕ 3, too many at 02:30–02:40 and 03:00–03:14 UTC | ✓ 04:47 in winter, 05:47 in summer (sales_rollup)
+    + Sunday | ✕ 4, too many at 02:30–02:40 and 03:00–03:28 UTC | ✕ 06:38 in winter, 07:38 in summer (vacuum_tables)
+    - Email after rollup | ✕ report_email starts 15 min before sales_rollup ends
+    + Email after rollup | ✕ report_email starts 18 min before sales_rollup ends
+    - 01:00–02:35 [5 slider, "backup_full": "60"] (on pointing: More than 2 big jobs)
+    + 01:00–02:40 (on pointing: backup_full, extra time) [5 slider, "backup_full": "60"] (on pointing: More than 2 big jobs)
+    - 01:30–02:10 [6 slider, "sync_suppliers": "90"]
+    + 01:30–02:12 (on pointing: sync_suppliers, extra time) [6 slider, "sync_suppliers": "90"]
+    - 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:00–03:14 (on pointing: stock_recount, extra time) [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    - 02:15–02:40 [8 slider, "invoices_pdf": "135"]
+    + 02:15–02:41 (on pointing: invoices_pdf, extra time) [8 slider, "invoices_pdf": "135"]
+    - 02:30–03:25 [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:30–03:28 (on pointing: reindex_search, extra time) [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    - 03:00–03:45 [10 slider, "sales_rollup": "180"] (on pointing: More than 2 big jobs)
+    + 03:00–03:47 (on pointing: sales_rollup, extra time) [10 slider, "sales_rollup": "180"] (on pointing: More than 2 big jobs)
+    - 03:00–05:30 [11 slider, "vacuum_tables": "180"] (on pointing: More than 2 big jobs)
+    + 03:00–05:38 (on pointing: vacuum_tables, extra time) [11 slider, "vacuum_tables": "180"] (on pointing: More than 2 big jobs)
+    - 03:30–03:35 [12 slider, "report_email": "210"]
+    + 03:30–03:35 (on pointing: report_email, extra time) [12 slider, "report_email": "210"]
+    - 04:00–06:00 [13 slider, "archive_year": "240"]
+    + 04:00–06:06 (on pointing: archive_year, extra time) [13 slider, "archive_year": "240"]
+    - Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1
+    - Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    + Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:40 UTC) (on pointing: 2 big, 02:40–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:14 UTC) 3 (on pointing: 2 big, 03:14–03:28 UTC) 2 (on pointing: 1 big, 03:28–03:47 UTC) 1
+    + Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:40 UTC) (on pointing: 2 big, 02:40–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:14 UTC) 4 (on pointing: 3 big, 03:14–03:28 UTC) 3 (on pointing: 2 big, 03:28–03:47 UTC) 2 (on pointing: 1 big, 03:47–05:38 UTC) 1
+set to '10': 
+    - If all jobs run longer: 5% [4 slider: "5"]
+    - Does not fit when all jobs run 5% longer: 4 problems.
+    + If all jobs run longer: 10% [4 slider: "10"]
+    + Does not fit when all jobs run 10% longer: 4 problems.
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:40 and 03:00–03:14 UTC | ✓ 04:47 in winter, 05:47 in summer (sales_rollup)
+    - Sunday | ✕ 4, too many at 02:30–02:40 and 03:00–03:28 UTC | ✕ 06:38 in winter, 07:38 in summer (vacuum_tables)
+    + Monday to Saturday | ✕ 3, too many at 02:30–02:45 and 03:00–03:17 UTC | ✓ 04:50 in winter, 05:50 in summer (sales_rollup)
+    + Sunday | ✕ 4, too many at 02:30–02:45 and 03:00–03:31 UTC | ✕ 06:45 in winter, 07:45 in summer (vacuum_tables)
+    - Email after rollup | ✕ report_email starts 18 min before sales_rollup ends
+    + Email after rollup | ✕ report_email starts 20 min before sales_rollup ends
+    - 01:00–02:40 (on pointing: backup_full, extra time) [5 slider, "backup_full": "60"] (on pointing: More than 2 big jobs)
+    + 01:00–02:45 (on pointing: backup_full, extra time) [5 slider, "backup_full": "60"] (on pointing: More than 2 big jobs)
+    - 01:30–02:12 (on pointing: sync_suppliers, extra time) [6 slider, "sync_suppliers": "90"]
+    + 01:30–02:14 (on pointing: sync_suppliers, extra time) [6 slider, "sync_suppliers": "90"]
+    - 02:00–03:14 (on pointing: stock_recount, extra time) [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:00–03:17 (on pointing: stock_recount, extra time) [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    - 02:15–02:41 (on pointing: invoices_pdf, extra time) [8 slider, "invoices_pdf": "135"]
+    + 02:15–02:43 (on pointing: invoices_pdf, extra time) [8 slider, "invoices_pdf": "135"]
+    - 02:30–03:28 (on pointing: reindex_search, extra time) [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:30–03:31 (on pointing: reindex_search, extra time) [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    - 03:00–03:47 (on pointing: sales_rollup, extra time) [10 slider, "sales_rollup": "180"] (on pointing: More than 2 big jobs)
+    + 03:00–03:50 (on pointing: sales_rollup, extra time) [10 slider, "sales_rollup": "180"] (on pointing: More than 2 big jobs)
+    - 03:00–05:38 (on pointing: vacuum_tables, extra time) [11 slider, "vacuum_tables": "180"] (on pointing: More than 2 big jobs)
+    + 03:00–05:45 (on pointing: vacuum_tables, extra time) [11 slider, "vacuum_tables": "180"] (on pointing: More than 2 big jobs)
+    - 03:30–03:35 (on pointing: report_email, extra time) [12 slider, "report_email": "210"]
+    + 03:30–03:36 (on pointing: report_email, extra time) [12 slider, "report_email": "210"]
+    - 04:00–06:06 (on pointing: archive_year, extra time) [13 slider, "archive_year": "240"]
+    + 04:00–06:12 (on pointing: archive_year, extra time) [13 slider, "archive_year": "240"]
+    - Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:40 UTC) (on pointing: 2 big, 02:40–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:14 UTC) 3 (on pointing: 2 big, 03:14–03:28 UTC) 2 (on pointing: 1 big, 03:28–03:47 UTC) 1
+    - Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:40 UTC) (on pointing: 2 big, 02:40–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:14 UTC) 4 (on pointing: 3 big, 03:14–03:28 UTC) 3 (on pointing: 2 big, 03:28–03:47 UTC) 2 (on pointing: 1 big, 03:47–05:38 UTC) 1
+    + Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:45 UTC) 3 (on pointing: 2 big, 02:45–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:17 UTC) 3 (on pointing: 2 big, 03:17–03:31 UTC) 2 (on pointing: 1 big, 03:31–03:50 UTC) 1
+    + Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:45 UTC) 3 (on pointing: 2 big, 02:45–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:17 UTC) 4 (on pointing: 3 big, 03:17–03:31 UTC) 3 (on pointing: 2 big, 03:31–03:50 UTC) 2 (on pointing: 1 big, 03:50–05:45 UTC) 1
+## Control 5, slider "backup_full" (was '60')
+set to '75': 
+    - [1 button, on] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    + [1 button, off] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    - Sunday | ✕ 4, too many at 02:30–02:35 and 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    + Monday to Saturday | ✕ 3, too many at 02:30–02:50 and 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    + Sunday | ✕ 4, too many at 02:30–02:50 and 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    - 01:00–02:35 [5 slider, "backup_full": "60"] (on pointing: More than 2 big jobs)
+    + 01:15–02:50 (on pointing: backup_full today, 01:00) [5 slider, "backup_full": "75"] (on pointing: More than 2 big jobs)
+    - Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1
+    - Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    + Monday to Saturday (on pointing: 1 big, 01:15–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:50 UTC) 3 (on pointing: 2 big, 02:50–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1
+    + Sunday (on pointing: 1 big, 01:15–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:50 UTC) 3 (on pointing: 2 big, 02:50–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    - 0 1 * * * backup_full | 0 1 * * * backup_full | no change
+    + 0 1 * * * backup_full | 15 1 * * * backup_full | 15 min later
+set to '45': 
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:50 and 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    - Sunday | ✕ 4, too many at 02:30–02:50 and 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    + Monday to Saturday | ✕ 3, too many at 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    + Sunday | ✕ 4, too many at 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    - 01:15–02:50 (on pointing: backup_full today, 01:00) [5 slider, "backup_full": "75"] (on pointing: More than 2 big jobs)
+    + 00:45–02:20 (on pointing: backup_full today, 01:00) [5 slider, "backup_full": "45"]
+    - 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs)
+    - 02:30–03:25 [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:30–03:25 [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs)
+    - Monday to Saturday (on pointing: 1 big, 01:15–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:50 UTC) 3 (on pointing: 2 big, 02:50–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1
+    - Sunday (on pointing: 1 big, 01:15–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:50 UTC) 3 (on pointing: 2 big, 02:50–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    + Monday to Saturday (on pointing: 1 big, 00:45–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:20 UTC) 2 (on pointing: 1 big, 02:20–02:30 UTC) 1 (on pointing: 2 big, 02:30–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1
+    + Sunday (on pointing: 1 big, 00:45–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:20 UTC) 2 (on pointing: 1 big, 02:20–02:30 UTC) 1 (on pointing: 2 big, 02:30–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    - 0 1 * * * backup_full | 15 1 * * * backup_full | 15 min later
+    + 0 1 * * * backup_full | 45 0 * * * backup_full | 15 min earlier
+## Control 6, slider "sync_suppliers" (was '90')
+set to '110': 
+    - [1 button, on] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    + [1 button, off] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    - 01:30–02:10 [6 slider, "sync_suppliers": "90"]
+    + 01:50–02:30 (on pointing: sync_suppliers today, 01:30) [6 slider, "sync_suppliers": "110"]
+    - 30 1 * * * sync_suppliers | 30 1 * * * sync_suppliers | no change
+    + 30 1 * * * sync_suppliers | 50 1 * * * sync_suppliers | 20 min later
+set to '70': 
+    - 01:50–02:30 (on pointing: sync_suppliers today, 01:30) [6 slider, "sync_suppliers": "110"]
+    + 01:10–01:50 (on pointing: sync_suppliers today, 01:30) [6 slider, "sync_suppliers": "70"]
+    - 30 1 * * * sync_suppliers | 50 1 * * * sync_suppliers | 20 min later
+    + 30 1 * * * sync_suppliers | 10 1 * * * sync_suppliers | 20 min earlier
+## Control 7, slider "stock_recount" (was '120')
+set to '150': 
+    - [1 button, on] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    + [1 button, off] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    - Sunday | ✕ 4, too many at 02:30–02:35 and 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    + Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:25 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    + Sunday | ✕ 4, too many at 02:30–02:35 and 03:00–03:40 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    - 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:30–03:40 (on pointing: stock_recount today, 02:00) [7 slider, "stock_recount": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    - Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1
+    - Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    + Monday to Saturday (on pointing: 1 big, 01:00–02:30 UTC) 1 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:40 UTC) 2 (on pointing: 1 big, 03:40–03:45 UTC)
+    + Sunday (on pointing: 1 big, 01:00–02:30 UTC) 1 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:25 UTC) 4 (on pointing: 3 big, 03:25–03:40 UTC) 3 (on pointing: 2 big, 03:40–03:45 UTC) (on pointing: 1 big, 03:45–05:30 UTC) 1
+    - 0 2 * * * stock_recount | 0 2 * * * stock_recount | no change
+    + 0 2 * * * stock_recount | 30 2 * * * stock_recount | 30 min later
+set to '90': 
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:25 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    - Sunday | ✕ 4, too many at 02:30–02:35 and 03:00–03:40 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    + Monday to Saturday | ✕ 3, too many at 02:30–02:35 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    + Sunday | ✕ 3, too many at 02:30–02:35 and 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    - 02:30–03:40 (on pointing: stock_recount today, 02:00) [7 slider, "stock_recount": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 01:30–02:40 (on pointing: stock_recount today, 02:00) [7 slider, "stock_recount": "90"] (on pointing: More than 2 big jobs)
+    - Monday to Saturday (on pointing: 1 big, 01:00–02:30 UTC) 1 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:40 UTC) 2 (on pointing: 1 big, 03:40–03:45 UTC)
+    - Sunday (on pointing: 1 big, 01:00–02:30 UTC) 1 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:25 UTC) 4 (on pointing: 3 big, 03:25–03:40 UTC) 3 (on pointing: 2 big, 03:40–03:45 UTC) (on pointing: 1 big, 03:45–05:30 UTC) 1
+    + Monday to Saturday (on pointing: 1 big, 01:00–01:30 UTC) 1 (on pointing: 2 big, 01:30–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–02:40 UTC) (on pointing: 1 big, 02:40–03:00 UTC) 1 (on pointing: 2 big, 03:00–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1
+    + Sunday (on pointing: 1 big, 01:00–01:30 UTC) 1 (on pointing: 2 big, 01:30–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–02:40 UTC) (on pointing: 1 big, 02:40–03:00 UTC) 1 (on pointing: 3 big, 03:00–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    - 0 2 * * * stock_recount | 30 2 * * * stock_recount | 30 min later
+    + 0 2 * * * stock_recount | 30 1 * * * stock_recount | 30 min earlier
+## Control 8, slider "invoices_pdf" (was '135')
+set to '170': 
+    - [1 button, on] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    + [1 button, off] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    - 02:15–02:40 [8 slider, "invoices_pdf": "135"]
+    + 02:50–03:15 (on pointing: invoices_pdf today, 02:15) [8 slider, "invoices_pdf": "170"]
+    - 15 2 * * * invoices_pdf | 15 2 * * * invoices_pdf | no change
+    + 15 2 * * * invoices_pdf | 50 2 * * * invoices_pdf | 35 min later
+set to '100': 
+    - 02:50–03:15 (on pointing: invoices_pdf today, 02:15) [8 slider, "invoices_pdf": "170"]
+    + 01:40–02:05 (on pointing: invoices_pdf today, 02:15) [8 slider, "invoices_pdf": "100"]
+    - 15 2 * * * invoices_pdf | 50 2 * * * invoices_pdf | 35 min later
+    + 15 2 * * * invoices_pdf | 40 1 * * * invoices_pdf | 35 min earlier
+## Control 9, slider "reindex_search" (was '150')
+set to '190': 
+    - [1 button, on] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    + [1 button, off] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    - Sunday | ✕ 4, too many at 02:30–02:35 and 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    + Monday to Saturday | ✓ 2 | ✕ 05:05 in winter, 06:05 in summer (reindex_search)
+    + Sunday | ✕ 3, too many at 03:00–03:45 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    - 01:00–02:35 [5 slider, "backup_full": "60"] (on pointing: More than 2 big jobs)
+    + 01:00–02:35 [5 slider, "backup_full": "60"]
+    - 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs)
+    - 02:30–03:25 [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 03:10–04:05 (on pointing: reindex_search today, 02:30) [9 slider, "reindex_search": "190"] (on pointing: More than 2 big jobs)
+    - Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1
+    - Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    + Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:35 UTC) 2 (on pointing: 1 big, 02:35–03:00 UTC) 1 (on pointing: 2 big, 03:00–03:45 UTC) 2 (on pointing: 1 big, 03:45–04:05 UTC) 1
+    + Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:35 UTC) 2 (on pointing: 1 big, 02:35–03:00 UTC) 1 (on pointing: 3 big, 03:00–03:45 UTC) 3 (on pointing: 2 big, 03:45–04:05 UTC) 2 (on pointing: 1 big, 04:05–05:30 UTC) 1
+    - 30 2 * * * reindex_search | 30 2 * * * reindex_search | no change
+    + 30 2 * * * reindex_search | 10 3 * * * reindex_search | 40 min later
+set to '110': 
+    - Monday to Saturday | ✓ 2 | ✕ 05:05 in winter, 06:05 in summer (reindex_search)
+    - Sunday | ✕ 3, too many at 03:00–03:45 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    + Monday to Saturday | ✕ 3, too many at 02:00–02:35 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    + Sunday | ✕ 3, too many at 02:00–02:35 and 03:00–03:10 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    - 01:00–02:35 [5 slider, "backup_full": "60"]
+    + 01:00–02:35 [5 slider, "backup_full": "60"] (on pointing: More than 2 big jobs)
+    - 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs)
+    + 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    - 03:10–04:05 (on pointing: reindex_search today, 02:30) [9 slider, "reindex_search": "190"] (on pointing: More than 2 big jobs)
+    + 01:50–02:45 (on pointing: reindex_search today, 02:30) [9 slider, "reindex_search": "110"] (on pointing: More than 2 big jobs)
+    - Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:35 UTC) 2 (on pointing: 1 big, 02:35–03:00 UTC) 1 (on pointing: 2 big, 03:00–03:45 UTC) 2 (on pointing: 1 big, 03:45–04:05 UTC) 1
+    - Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:35 UTC) 2 (on pointing: 1 big, 02:35–03:00 UTC) 1 (on pointing: 3 big, 03:00–03:45 UTC) 3 (on pointing: 2 big, 03:45–04:05 UTC) 2 (on pointing: 1 big, 04:05–05:30 UTC) 1
+    + Monday to Saturday (on pointing: 1 big, 01:00–01:50 UTC) 1 (on pointing: 2 big, 01:50–02:00 UTC) 2 (on pointing: 3 big, 02:00–02:35 UTC) 3 (on pointing: 2 big, 02:35–02:45 UTC) 2 (on pointing: 1 big, 02:45–03:00 UTC) 1 (on pointing: 2 big, 03:00–03:10 UTC) 2 (on pointing: 1 big, 03:10–03:45 UTC) 1
+    + Sunday (on pointing: 1 big, 01:00–01:50 UTC) 1 (on pointing: 2 big, 01:50–02:00 UTC) 2 (on pointing: 3 big, 02:00–02:35 UTC) 3 (on pointing: 2 big, 02:35–02:45 UTC) 2 (on pointing: 1 big, 02:45–03:00 UTC) 1 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    - 30 2 * * * reindex_search | 10 3 * * * reindex_search | 40 min later
+    + 30 2 * * * reindex_search | 50 1 * * * reindex_search | 40 min earlier
+## Control 10, slider "sales_rollup" (was '180')
+set to '225': 
+    - [1 button, on] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    + [1 button, off] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    - Does not fit: 4 problems.
+    + Does not fit: 5 problems.
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    - Sunday | ✕ 4, too many at 02:30–02:35 and 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    + Monday to Saturday | ✕ 3, too many at 02:30–02:35 UTC | ✕ 05:30 in winter, 06:30 in summer (sales_rollup)
+    + Sunday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    - Email after rollup | ✕ report_email starts 15 min before sales_rollup ends
+    + Email after rollup | ✕ report_email starts 60 min before sales_rollup ends
+    - 03:00–03:45 [10 slider, "sales_rollup": "180"] (on pointing: More than 2 big jobs)
+    + 03:45–04:30 (on pointing: sales_rollup today, 03:00) [10 slider, "sales_rollup": "225"]
+    - Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1
+    - Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    + Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:10 UTC) 2 (on pointing: 1 big, 03:10–03:25 UTC) 1 (on pointing: 1 big, 03:45–04:30 UTC) 1
+    + Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1 (on pointing: 2 big, 03:45–04:30 UTC) 2 (on pointing: 1 big, 04:30–05:30 UTC) 1
+    - 0 3 * * * sales_rollup | 0 3 * * * sales_rollup | no change
+    + 0 3 * * * sales_rollup | 45 3 * * * sales_rollup | 45 min later
+set to '135': 
+    - Does not fit: 5 problems.
+    + Does not fit: 3 problems.
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:35 UTC | ✕ 05:30 in winter, 06:30 in summer (sales_rollup)
+    - Sunday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    + Monday to Saturday | ✕ 4, too many at 02:15–03:00 UTC | ✓ 04:35 in winter, 05:35 in summer (report_email)
+    + Sunday | ✕ 4, too many at 02:15–03:10 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    - Email after rollup | ✕ report_email starts 60 min before sales_rollup ends
+    + Email after rollup | ✓ report_email starts 30 min after sales_rollup ends
+    - 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs)
+    - 02:30–03:25 [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:30–03:25 [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs)
+    - 03:45–04:30 (on pointing: sales_rollup today, 03:00) [10 slider, "sales_rollup": "225"]
+    + 02:15–03:00 (on pointing: sales_rollup today, 03:00) [10 slider, "sales_rollup": "135"] (on pointing: More than 2 big jobs)
+    - Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:10 UTC) 2 (on pointing: 1 big, 03:10–03:25 UTC) 1 (on pointing: 1 big, 03:45–04:30 UTC) 1
+    - Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1 (on pointing: 2 big, 03:45–04:30 UTC) 2 (on pointing: 1 big, 04:30–05:30 UTC) 1
+    + Monday to Saturday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:15 UTC) 2 (on pointing: 3 big, 02:15–02:30 UTC) 3 (on pointing: 4 big, 02:30–02:35 UTC) (on pointing: 3 big, 02:35–03:00 UTC) 3 (on pointing: 2 big, 03:00–03:10 UTC) 2 (on pointing: 1 big, 03:10–03:25 UTC) 1
+    + Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:15 UTC) 2 (on pointing: 3 big, 02:15–02:30 UTC) 3 (on pointing: 4 big, 02:30–02:35 UTC) (on pointing: 3 big, 02:35–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–05:30 UTC) 1
+    - 0 3 * * * sales_rollup | 45 3 * * * sales_rollup | 45 min later
+    + 0 3 * * * sales_rollup | 15 2 * * * sales_rollup | 45 min earlier
+## Control 11, slider "vacuum_tables" (was '180')
+set to '225': 
+    - [1 button, on] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    + [1 button, off] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    - Sunday | ✕ 4, too many at 02:30–02:35 and 03:00–03:25 UTC | ✕ 06:30 in winter, 07:30 in summer (vacuum_tables)
+    + Sunday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✕ 07:15 in winter, 08:15 in summer (vacuum_tables)
+    - 03:00–05:30 [11 slider, "vacuum_tables": "180"] (on pointing: More than 2 big jobs)
+    + 03:45–06:15 (on pointing: vacuum_tables today, 03:00) [11 slider, "vacuum_tables": "225"]
+    - Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–05:30 UTC) 1
+    + Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–06:15 UTC) 1
+    - 0 3 * * 0 vacuum_tables | 0 3 * * 0 vacuum_tables | no change
+    + 0 3 * * 0 vacuum_tables | 45 3 * * 0 vacuum_tables | 45 min later
+set to '135': 
+    - Sunday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✕ 07:15 in winter, 08:15 in summer (vacuum_tables)
+    + Sunday | ✕ 4, too many at 02:15–03:25 UTC | ✕ 05:45 in winter, 06:45 in summer (vacuum_tables)
+    - 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:00–03:10 [7 slider, "stock_recount": "120"] (on pointing: More than 2 big jobs)
+    - 02:30–03:25 [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs) (on pointing: More than 2 big jobs)
+    + 02:30–03:25 [9 slider, "reindex_search": "150"] (on pointing: More than 2 big jobs)
+    - 03:45–06:15 (on pointing: vacuum_tables today, 03:00) [11 slider, "vacuum_tables": "225"]
+    + 02:15–04:45 (on pointing: vacuum_tables today, 03:00) [11 slider, "vacuum_tables": "135"] (on pointing: More than 2 big jobs)
+    - Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–06:15 UTC) 1
+    + Sunday (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:15 UTC) 2 (on pointing: 3 big, 02:15–02:30 UTC) 3 (on pointing: 4 big, 02:30–02:35 UTC) (on pointing: 3 big, 02:35–03:00 UTC) 3 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–04:45 UTC) 1
+    - 0 3 * * 0 vacuum_tables | 45 3 * * 0 vacuum_tables | 45 min later
+    + 0 3 * * 0 vacuum_tables | 15 2 * * 0 vacuum_tables | 45 min earlier
+## Control 12, slider "report_email" (was '210')
+set to '260': 
+    - [1 button, on] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    + [1 button, off] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    + Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✕ 05:25 in winter, 06:25 in summer (report_email)
+    - Email after rollup | ✕ report_email starts 15 min before sales_rollup ends
+    + Email after rollup | ✓ report_email starts 35 min after sales_rollup ends
+    - 03:30–03:35 [12 slider, "report_email": "210"]
+    + 04:20–04:25 (on pointing: report_email today, 03:30) [12 slider, "report_email": "260"]
+    - 30 3 * * * report_email | 30 3 * * * report_email | no change
+    + 30 3 * * * report_email | 20 4 * * * report_email | 50 min later
+set to '160': 
+    - Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✕ 05:25 in winter, 06:25 in summer (report_email)
+    + Monday to Saturday | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✓ 04:45 in winter, 05:45 in summer (sales_rollup)
+    - Email after rollup | ✓ report_email starts 35 min after sales_rollup ends
+    + Email after rollup | ✕ report_email starts 65 min before sales_rollup ends
+    - 04:20–04:25 (on pointing: report_email today, 03:30) [12 slider, "report_email": "260"]
+    + 02:40–02:45 (on pointing: report_email today, 03:30) [12 slider, "report_email": "160"]
+    - 30 3 * * * report_email | 20 4 * * * report_email | 50 min later
+    + 30 3 * * * report_email | 40 2 * * * report_email | 50 min earlier
+## Control 13, slider "archive_year" (was '240')
+set to '300': 
+    - [1 button, on] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    + [1 button, off] Today’s times [2 button, off] Suggested times [3 button, off] Nothing before 00:00 UTC
+    - 04:00–06:00 [13 slider, "archive_year": "240"]
+    + 05:00–07:00 (on pointing: archive_year today, 04:00) [13 slider, "archive_year": "300"]
+    - 0 4 30 2 * archive_year | 0 4 30 2 * archive_year | still never runs
+    + 0 4 30 2 * archive_year | 0 5 30 2 * archive_year | 1 h later, still never runs
+set to '180': 
+    - 05:00–07:00 (on pointing: archive_year today, 04:00) [13 slider, "archive_year": "300"]
+    + 03:00–05:00 (on pointing: archive_year today, 04:00) [13 slider, "archive_year": "180"]
+    - 0 4 30 2 * archive_year | 0 5 30 2 * archive_year | 1 h later, still never runs
+    + 0 4 30 2 * archive_year | 0 3 30 2 * archive_year | 1 h earlier, still never runs
+## Control 15, radio "28 February" (was 'off')
+pressed: 
+    - Does not fit: 4 problems.
+    + Does not fit: 6 problems.
+    - Archive night | Not tested: 30 February does not exist
+    + Archive night (Sun, 28 Feb 2027) | ✕ 4, too many at 02:30–02:35 and 03:00–03:25 UTC | ✕ 07:00 in winter (archive_year)
+    - Archive night
+    - Never runs
+    + Archive night (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 4 big, 03:00–03:10 UTC) 4 (on pointing: 3 big, 03:10–03:25 UTC) 3 (on pointing: 2 big, 03:25–03:45 UTC) 2 (on pointing: 1 big, 03:45–04:00 UTC) 1 (on pointing: 2 big, 04:00–05:30 UTC) 2 (on pointing: 1 big, 05:30–06:00 UTC) 1
+    - [14 radio, on, "30 February (never runs)"] 30 February (never runs) [15 radio, off, "28 February"] 28 February [16 radio, off, "1 March"] 1 March
+    + [14 radio, off, "30 February (never runs)"] 30 February (never runs) [15 radio, on, "28 February"] 28 February [16 radio, off, "1 March"] 1 March
+    - 0 4 30 2 * archive_year | 0 4 30 2 * archive_year | still never runs
+    + 0 4 30 2 * archive_year | 0 4 28 2 * archive_year | new date
+## Control 16, radio "1 March" (was 'off')
+pressed: 
+    - Does not fit: 4 problems.
+    + Does not fit: 6 problems.
+    - Archive night | Not tested: 30 February does not exist
+    + Archive night (Mon, 1 Mar 2027) | ✕ 3, too many at 02:30–02:35 and 03:00–03:10 UTC | ✕ 07:00 in winter (archive_year)
+    - Archive night
+    - Never runs
+    + Archive night (on pointing: 1 big, 01:00–02:00 UTC) 1 (on pointing: 2 big, 02:00–02:30 UTC) 2 (on pointing: 3 big, 02:30–02:35 UTC) (on pointing: 2 big, 02:35–03:00 UTC) 2 (on pointing: 3 big, 03:00–03:10 UTC) 3 (on pointing: 2 big, 03:10–03:25 UTC) 2 (on pointing: 1 big, 03:25–03:45 UTC) 1 (on pointing: 1 big, 04:00–06:00 UTC) 1
+    - [14 radio, on, "30 February (never runs)"] 30 February (never runs) [15 radio, off, "28 February"] 28 February [16 radio, off, "1 March"] 1 March
+    + [14 radio, off, "30 February (never runs)"] 30 February (never runs) [15 radio, off, "28 February"] 28 February [16 radio, on, "1 March"] 1 March
+    - 0 4 30 2 * archive_year | 0 4 30 2 * archive_year | still never runs
+    + 0 4 30 2 * archive_year | 0 4 1 3 * archive_year | new date
+## Control 17, button "Copy new lines"
+pressed: 
+    - These times do not fit yet.
+    + Copied.
+pressed again: nothing else on the page changed

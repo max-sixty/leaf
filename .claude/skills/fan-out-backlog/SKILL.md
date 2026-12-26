@@ -70,8 +70,10 @@ Send the findings back to the author with `SendMessage`, since it holds the
 context to fix them in minutes, and review every fix again: an unreviewed fix
 can break something else.
 
-When main moves under a PR, have its author merge main in, take what main
-landed, and re-measure what the PR still changes.
+When main conflicts with a PR or changes something it relies on, have its author
+merge main in, take what main landed, and re-measure what the PR still changes.
+Otherwise leave the branch alone: its CI runs on the merge with main, and a push
+dismisses its approval and starts another CI run and review.
 
 ## Land as you go
 
@@ -87,9 +89,9 @@ protects it that later changes must keep working with: a new mechanism, gate,
 public option, dependency or protocol bump. The author lists these under `adds`
 in its report, and the reviewer checks the list.
 
-Mark PRs ready as their reviews finish rather than all at once: each ready PR
-starts Tend runs, which share one GitHub API quota that agents landing in
-parallel can use up.
+There is no limit on how many PRs are open or ready at once: GitHub queues
+their jobs when its runners are busy. Two PRs that change the same lines land
+one after the other. Put each round of fixes in one push.
 
 ## Hand over
 

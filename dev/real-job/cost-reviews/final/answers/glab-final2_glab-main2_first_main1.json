@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main2",
+    "Q": "glab-final2"
+  },
+  "moment": "first",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.172,
+  "seconds": 19,
+  "said": {
+    "rather": "P",
+    "sure": "barely",
+    "decided_by": {
+      "quote_or_picture": "The first screen shows the same token's full JSON side by side, \"The same token on main\" and \"On this branch\": \"id\": 2 against \"ID\": \"2\", \"active\": true against \"Active\": \"true\", and user_id present only on the left.",
+      "file": "P/01.png"
+    },
+    "why": "I could see the break for myself before reading any argument: every key is different, the types have changed and user_id is gone. That is the evidence I need to refuse a merge whose tests pass. P also offers \\\"Send it back to the author\\\" with a drafted comment and patch, which is a normal thing for a maintainer to do. Its fix is shown as a small +15 −7 against the branch, so I can judge what I would be taking on. Q's comparison of main, the branch and the filter-only version is very good for choosing, and it gets nearly all the options onto the first screen, so this is close.",
+    "missing": "Q has no option to send the change back to the author, and its first screen only says \\\"Different names and types\\\" without showing the output. The actual fields come a screen later, as selected rows rather than a whole object. Its fix reads as +46 −42 with no note on why something called small is that size.",
+    "in_the_way_P": "The two JSON blocks sit between the question and its answers, so the recommended option is below the first screen and the first one I meet is \\\"Merge it as it is\\\". The bullets under finding 1 partly repeat what the JSON already showed. There is no table setting the outcomes of the choices side by side.",
+    "in_the_way_Q": "The first table asks me to take \\\"Different names and types\\\" on trust until I scroll. \\\"Filter only\\\" appears as a column heading and an option before the version is really explained. The +46 −42 on the folded fix made me doubt that it is small. The checks are a run of bullets that take more reading than a table would."
+  }
+}

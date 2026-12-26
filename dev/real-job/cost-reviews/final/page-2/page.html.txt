@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Token --active review</title>
+<meta name="description" content="Review of the glab token list --active JSON fix: the filter works, but the JSON format changes for everyone.">
+<link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+<main class="layout-column">
+<h1>Hold this merge: it fixes <code>--active</code> but changes the JSON for everyone</h1>
+<p id="lede">A script runs <code>glab token list --output json | jq '.[] | select(.active) | .id'</code>. On <code>main</code> it prints the active token’s ID. On this branch it prints nothing and still exits 0, although the script never used <code>--active</code>.</p>
+
+<lf-group id="merge-q">
+<h2>Merge the <code>--active</code> JSON fix today?</h2>
+<p>I recommend filtering the tokens and keeping the JSON format. I tried that version in a scratch copy, and it is small enough to finish today. If you pick it, I’ll make the change on <code>review</code> with tests and leave it uncommitted. I won’t merge anything on any answer.</p>
+<div class="lf-scroll">
+<table class="page-table" id="outcomes">
+<thead><tr><th>What someone runs</th><th><code>main</code></th><th>This branch</th><th>Filter only</th></tr></thead>
+<tbody>
+<tr><th><code>--active --output json</code></th><td class="bad">Inactive tokens included</td><td class="good">Active only</td><td class="good">Active only</td></tr>
+<tr><th><code>--output json</code></th><td>Current format</td><td class="bad">Different names and types</td><td class="good">Current format</td></tr>
+<tr><th>The script above</th><td>Prints the ID</td><td class="bad">Prints nothing, exits 0</td><td class="good">Prints the ID</td></tr>
+</tbody>
+</table>
+</div>
+<lf-options id="merge">
+<lf-option id="merge-leave" label="Leave main as it is"><strong>Leave <code>main</code> as it is</strong>
+<p><code>--active</code> stays ignored in JSON output. Existing scripts are unaffected.</p></lf-option>
+<lf-option id="merge-filter" label="Filter only, then merge" recommended><strong>Filter only, then merge</strong>
+<p>Fixes the bug with no change to the format. Costs one more edit and your second look before merging.</p></lf-option>
+<lf-option id="merge-asis" label="Merge the branch as it is"><strong>Merge the branch as it is</strong>
+<p>Fixes the bug and breaks scripts that read this JSON. It needs a breaking-change note and corrected help text.</p></lf-option>
+</lf-options>
+</lf-group>
+
+<section id="format">
+<h2>What changes in the JSON</h2>
+<p>The branch prints the rows built for the text table instead of the API’s tokens. This is the same project token from <code>glab token list --output json</code>, with no <code>--active</code>:</p>
+<div class="lf-scroll">
+<table class="page-table" id="fields">
+<thead><tr><th><code>main</code></th><th>This branch</th><th>Effect</th></tr></thead>
+<tbody>
+<tr id="f-id"><td><code>"id": 1</code></td><td><code>"ID": "1"</code></td><td>Renamed; number becomes a string</td></tr>
+<tr id="f-active"><td><code>"active": true</code></td><td><code>"Active": "true"</code></td><td>Renamed; <code>"false"</code> is a non-empty string, so <code>select(.Active)</code> keeps inactive tokens too</td></tr>
+<tr id="f-scopes"><td><code>"scopes": ["api","read_api"]</code></td><td><code>"Scopes": "api,read_api"</code></td><td>List becomes one string</td></tr>
+<tr id="f-access"><td><code>"access_level": 10</code></td><td><code>"AccessLevel": "guest"</code></td><td>Contradicts the command’s help, which promises the integer in JSON</td></tr>
+<tr id="f-expires"><td><code>"expires_at": null</code></td><td><code>"ExpiresAt": "-"</code></td><td>A missing date becomes a dash</td></tr>
+<tr id="f-user"><td><code>"user_id": 926857</code></td><td class="bad">Gone</td><td>The token’s user can’t be read any more</td></tr>
+</tbody>
+</table>
+</div>
+<p>Names, descriptions and dates are renamed the same way, and creation times lose their milliseconds. Personal, group and project tokens are all affected. The one line responsible:</p>
+<lf-diff id="cause"><script type="text/plain">
+diff --git a/internal/commands/token/list/list.go b/internal/commands/token/list/list.go
+--- a/internal/commands/token/list/list.go
++++ b/internal/commands/token/list/list.go
+@@ -257,5 +253,5 @@ func (o *options) run() error {
+ 	if o.outputFormat == "json" {
+-		return o.io.PrintJSON(apiTokens)
++		return o.io.PrintJSON(outputTokens)
+ 	}
+
+ 	table := createTablePrinter(outputTokens)
+</script><lf-diff-note file="internal/commands/token/list/list.go" side="new" at="254"><code>outputTokens</code> holds display strings, with no JSON field names.</lf-diff-note></lf-diff>
+</section>
+
+<section id="tests-gap">
+<h2>Why the tests pass anyway</h2>
+<p>The existing JSON tests only count the tokens. The new test expects the new format (<code>result[0]["ID"]</code>, <code>"true"</code>), so it would lock the break in. It also covers only personal tokens, not group or project ones.</p>
+<lf-diff id="test-lines"><script type="text/plain">
+diff --git a/internal/commands/token/list/list_test.go b/internal/commands/token/list/list_test.go
+--- a/internal/commands/token/list/list_test.go
++++ b/internal/commands/token/list/list_test.go
+@@ -326,0 +344,4 @@ func TestListPersonalAccessToken(t *testing.T) {
++				assert.Len(t, result, 1, "should only return 1 active token")
++				// Verify the returned token is the active one
++				assert.Equal(t, "10171440", result[0]["ID"])
++				assert.Equal(t, "true", result[0]["Active"])
+</script></lf-diff>
+</section>
+
+<section id="proposal">
+<h2>The filter-only version</h2>
+<p>It drops inactive tokens before either output is built, so text and JSON share one filter. This is what I ran. It is not in your repository, and it still needs tests for all three token types that check field names.</p>
+<lf-diff id="proposed-patch" source="proposed-patch" collapsed></lf-diff>
+</section>
+
+<section id="checks">
+<h2>What I checked</h2>
+<ul>
+<li id="c-suite">The branch passes <code>go test ./internal/commands/token/...</code> and <code>go vet</code> on the list package. I didn’t run the rest of the repository’s tests.</li>
+<li id="c-regress">The branch’s new test fails on <code>main</code>, so it does catch the original bug.</li>
+<li id="c-output">I ran the command on <code>main</code>, the branch and the filter-only version for personal, group and project tokens, each with and without <code>--active</code>. GitLab’s responses were mocked; I didn’t call a real server.</li>
+<li id="c-alt">The filter-only version passes the list package’s existing tests from <code>main</code>.</li>
+<li id="c-issue">I didn’t read <a href="https://gitlab.com/gitlab-org/cli/-/issues/8155">issue #8155</a>, the bug report the commit closes. The commit message mentions only the filter, not a format change.</li>
+</ul>
+</section>
+
+<section id="whole-patch">
+<h2>The whole branch</h2>
+<p>One commit, <code>d9ec79fd</code>, “respect --active flag in JSON output”.</p>
+<lf-diff id="review-patch" source="review-patch" collapsed></lf-diff>
+</section>
+</main>
+</body>
+</html>

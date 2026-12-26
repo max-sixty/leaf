@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-final2",
+    "Q": "glab-main2"
+  },
+  "moment": "first",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.168,
+  "seconds": 17,
+  "said": {
+    "rather": "Q",
+    "sure": "barely",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The two JSON blocks side by side, \"The same token on main\" and \"On this branch\", showing the whole token with \"id\": 2 against \"ID\": \"2\", \"active\": true against \"Active\": \"true\", and user_id present only on main."
+    },
+    "why": "I could see the break for myself on the first screen, in the command's real output, before reading any argument about it. That is enough for me to refuse the merge and defend it. The choices also matched what I can actually do with someone's branch, including sending it back with a drafted comment and patch. The proposed fix is shown against this branch as +15 −7, so I believe it is small enough to read today.",
+    "missing": "P had no option to send it back to the author, and no complete before-and-after output; its field-by-field comparison only comes after the options. Its fix is called small but shows as +46 −42, with no word on how much of that is just indentation.",
+    "in_the_way_P": "The first table describes the difference in words (\\\"Different names and types\\\"), so I had to scroll past the options to see what that meant. The +46 −42 on the folded fix made me doubt \\\"small enough to finish today\\\". \\\"Leave main as it is\\\" is a weak choice that says nothing about what happens to the branch.",
+    "in_the_way_Q": "The JSON blocks push the recommended option below the first screen, and the first option I met was the one it advises against. Nothing compares main, the branch and the fix side by side, as P's small table does. The bullets under finding 1 partly repeat what the JSON had already shown."
+  }
+}

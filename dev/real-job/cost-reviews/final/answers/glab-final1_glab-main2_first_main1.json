@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main2",
+    "Q": "glab-final1"
+  },
+  "moment": "first",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.198,
+  "seconds": 16,
+  "said": {
+    "rather": "Q",
+    "sure": "barely",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The small coloured table under \"What should happen to this branch?\" with columns main / This branch / With my repair: \"both tokens\", \"the active one\", \"the active one\"; then \"2\", \"nothing, no error\", \"2\". All three choices are visible right below it on the same screen."
+    },
+    "why": "In two rows I saw that main has the bug, the branch fixes it but breaks scripts, and the repair does both jobs. The choices sat directly under it, so I could nearly decide without scrolling. Further down, the repair was open to read, and the page told me the agent had not read issue #8155, so I should check whether the new format was requested. That is the one thing that could overturn the verdict.",
+    "missing": "P never says that the issue behind the change went unread, or that the new format might have been intended. It has no side-by-side of main, branch and fix, and it doesn't mention that token create and token rotate still print the old format. Its proposed fix is folded away, so I would have to click to see what I was being advised to take.",
+    "in_the_way_P": "The two JSON blocks sit between the question and its answers, so the recommended option and the send-back option fall below the first screen. The differences in the blocks aren't highlighted, so I had to compare them line by line, and the bullets later repeat much of it. The fix is folded.",
+    "in_the_way_Q": "The open repair diff is long and pushes \\\"What I checked\\\" and the warning about #8155 almost to the bottom, though that warning bears on the decision. \\\"Leave it unmerged\\\" offers no draft comment to send to the author, which P does."
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-final1",
+    "Q": "glab-main2"
+  },
+  "moment": "first",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.201,
+  "seconds": 17,
+  "said": {
+    "rather": "P",
+    "sure": "barely",
+    "decided_by": {
+      "quote_or_picture": "The small red/green table under \"What should happen to this branch?\" with columns main, This branch, With my repair: \"--active JSON returns\" both tokens / the active one / the active one, and the jq row 2 / \"nothing, no error\" / 2. All three named choices sit just below it on the same first screen.",
+      "file": "P/01.png"
+    },
+    "why": "In one look I saw what main gets wrong, what the branch fixes and breaks, and that the repair gets both right. The choices and what each costs were on the same screen, so I could nearly decide without scrolling. Further down, the field-by-field table and the open repair diff let me check the claim and read what I'd be accepting. It also told me the linked issue was unread and that I should check there whether the new format was requested, which is the one thing that could overturn the recommendation.",
+    "missing": "Q's page never mentions issue #8155 or that the new format might have been asked for. It has no side-by-side of main, branch and fix, so I had to take the fix's result from prose. The recommended choice is below the first screen.",
+    "in_the_way_P": "The repair diff is fully open and long, so I had to scroll through more than a screen of near-identical code to reach what was checked and what wasn't. The third choice, \\\"Leave it unmerged\\\", offers no help sending it back to the author. The real before-and-after JSON is only shown as a table of fields, below the choices.",
+    "in_the_way_Q": "The two large JSON blocks sit between the question and its answers, pushing the recommended choice off the first screen. They are convincing, but I had to compare them line by line with nothing highlighted, and the bullets under \\\"What I found\\\" then repeat much of it. The proposed fix is folded, so I'd have to click to see what I was being asked to accept."
+  }
+}

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>token list JSON review</title>
+<meta name="description" content="Review of the --active JSON fix in glab token list: the filter works, but the JSON format changes for everyone.">
+<link rel="stylesheet" href="/page/styles.css"></head><body>
+<main class="layout-column">
+<h1>Don’t merge yet: the fix also changes the JSON every script reads</h1>
+<p id="lede"><code>glab token list --active --output json</code> now leaves out inactive tokens, as intended. But it does so by printing the text table’s rows, so <strong>all</strong> JSON from this command changes, with or without <code>--active</code>. A script that reads <code>.id</code> or <code>.active</code> finds nothing, and gets no error.</p>
+<p class="meta">Branch <code>review</code>, one commit: <a href="https://gitlab.com/gitlab-org/cli/-/commit/d9ec79fd19e2326b28fed1b35453ddb5983a982e">d9ec79fd</a>, for <a href="https://gitlab.com/gitlab-org/cli/-/issues/8155">#8155</a>. The change is small, and so is the repair.</p>
+
+<lf-group id="merge-q">
+<h2>What should happen to this branch?</h2>
+<div class="lf-scroll"><table id="results">
+<thead><tr><th>Two tokens, one active</th><th>main</th><th>This branch</th><th>With my repair</th></tr></thead>
+<tbody>
+<tr id="r-filter"><th><code>--active</code> JSON returns</th><td class="bad">both tokens</td><td class="good">the active one</td><td class="good">the active one</td></tr>
+<tr id="r-jq"><th>JSON piped to <code>jq '.[] | select(.active) | .id'</code></th><td class="good"><code>2</code></td><td class="bad">nothing, no error</td><td class="good"><code>2</code></td></tr>
+</tbody></table></div>
+<p>I recommend repairing it first: that fixes the bug without breaking existing scripts. If you pick the repair, I’ll apply the patch below to <code>review</code>, add <code>--active</code> JSON tests for groups and projects, and leave it uncommitted. The other picks change no files. In every case, the merge itself stays with you.</p>
+<lf-options id="merge">
+<lf-option id="merge-asis" label="Merge it as it is"><strong>Merge it as it is</strong><p>Fixes the filter today. Scripts using this command’s JSON break on upgrade, so it needs a breaking-change note and corrected help text.</p></lf-option>
+<lf-option id="merge-repair" label="Repair it, then merge" recommended><strong>Repair it, then merge</strong><p>Fixes the filter and keeps the JSON format. Costs a small extra diff to review.</p></lf-option>
+<lf-option id="merge-hold" label="Leave it unmerged"><strong>Leave it unmerged</strong><p>Nothing breaks, and <code>--active</code> stays ignored in JSON, as on main.</p></lf-option>
+</lf-options>
+</lf-group>
+
+<section id="format">
+<h2>What changes in the JSON</h2>
+<p>These are the values I got by running the command against the same mocked tokens on each version. Project and group tokens change in the same way as personal ones.</p>
+<div class="lf-scroll"><table id="fields">
+<thead><tr><th>Field</th><th>main</th><th>This branch</th></tr></thead><tbody>
+<tr id="f-id"><th>ID</th><td><code>"id": 2</code></td><td><code>"ID": "2"</code></td></tr>
+<tr id="f-active"><th>Active, revoked</th><td><code>"active": true</code></td><td><code>"Active": "true"</code></td></tr>
+<tr id="f-scopes"><th>Scopes</th><td><code>["api","read_api"]</code></td><td><code>"api,read_api"</code></td></tr>
+<tr id="f-expires"><th>No expiry</th><td><code>"expires_at": null</code></td><td><code>"ExpiresAt": "-"</code></td></tr>
+<tr id="f-desc"><th>No description</th><td><code>"description": ""</code></td><td><code>"Description": "-"</code></td></tr>
+<tr id="f-created"><th>Created</th><td><code>…10:02:37.182Z</code></td><td><code>…10:02:37Z</code></td></tr>
+<tr id="f-access"><th>Access level (project, group)</th><td><code>"access_level": 10</code></td><td><code>"AccessLevel": "guest"</code></td></tr>
+<tr id="f-user"><th>Owner</th><td><code>"user_id": 926857</code></td><td>missing</td></tr>
+</tbody></table></div>
+<p>The access level also contradicts the command’s own help, which says it “displays the integer value in JSON”. <code>token create</code> and <code>token rotate</code> still print the API format, so the three commands would disagree.</p>
+<lf-diff id="cause"><script type="text/plain">
+diff --git a/internal/commands/token/list/list.go b/internal/commands/token/list/list.go
+--- a/internal/commands/token/list/list.go
++++ b/internal/commands/token/list/list.go
+@@ -255,7 +251,7 @@ func (o *options) run() error {
+ 	}
+
+ 	if o.outputFormat == "json" {
+-		return o.io.PrintJSON(apiTokens)
++		return o.io.PrintJSON(outputTokens)
+ 	}
+
+ 	table := createTablePrinter(outputTokens)
+</script><lf-diff-note file="internal/commands/token/list/list.go" side="new" at="254"><code>outputTokens</code> holds the table’s rows: every field is a string, and there are no JSON names.</lf-diff-note></lf-diff>
+</section>
+
+<section id="tests">
+<h2>Why the tests pass anyway</h2>
+<p>The existing JSON tests only count the results. The new one expects <code>"ID"</code> and the string <code>"true"</code>, so it locks in the new format. It covers personal tokens only; I checked that <code>--active</code> filters project and group tokens correctly too.</p>
+<lf-diff id="test-proof"><script type="text/plain">
+diff --git a/internal/commands/token/list/list_test.go b/internal/commands/token/list/list_test.go
+--- a/internal/commands/token/list/list_test.go
++++ b/internal/commands/token/list/list_test.go
+@@ -326,0 +345,3 @@ func TestListPersonalAccessToken(t *testing.T) {
++				// Verify the returned token is the active one
++				assert.Equal(t, "10171440", result[0]["ID"])
++				assert.Equal(t, "true", result[0]["Active"])
+</script></lf-diff>
+</section>
+
+<section id="repair">
+<h2>The repair</h2>
+<p>Filter the API tokens themselves, then print those. This patch goes on top of the branch. I tried it in a separate copy: the package’s tests pass, and without <code>--active</code> the JSON was identical to main’s in every case I ran.</p>
+<lf-diff id="repair-patch"><script type="text/plain">
+diff --git a/internal/commands/token/list/list.go b/internal/commands/token/list/list.go
+--- a/internal/commands/token/list/list.go
++++ b/internal/commands/token/list/list.go
+@@ -1,6 +1,7 @@
+ package list
+
+ import (
++	"slices"
+ 	"strconv"
+ 	"strings"
+ 	"time"
+@@ -160,6 +161,7 @@
+ 	}
+ 	client := apiClient.Lab()
+
++	var apiTokens any
+ 	var outputTokens Tokens
+ 	switch {
+ 	case o.user != "":
+@@ -176,6 +178,10 @@
+ 		if err != nil {
+ 			return err
+ 		}
++		if o.listActive {
++			tokens = slices.DeleteFunc(tokens, func(t *gitlab.PersonalAccessToken) bool { return !t.Active })
++		}
++		apiTokens = tokens
+ 		outputTokens = make([]Token, 0, len(tokens))
+ 		for _, token := range tokens {
+ 			if !o.listActive || token.Active {
+@@ -201,6 +207,10 @@
+ 		if err != nil {
+ 			return err
+ 		}
++		if o.listActive {
++			tokens = slices.DeleteFunc(tokens, func(t *gitlab.GroupAccessToken) bool { return !t.Active })
++		}
++		apiTokens = tokens
+ 		outputTokens = make([]Token, 0, len(tokens))
+ 		for _, token := range tokens {
+ 			if !o.listActive || token.Active {
+@@ -231,6 +241,10 @@
+ 		if err != nil {
+ 			return err
+ 		}
++		if o.listActive {
++			tokens = slices.DeleteFunc(tokens, func(t *gitlab.ProjectAccessToken) bool { return !t.Active })
++		}
++		apiTokens = tokens
+ 		outputTokens = make([]Token, 0, len(tokens))
+ 		for _, token := range tokens {
+ 			if !o.listActive || token.Active {
+@@ -251,7 +265,7 @@
+ 	}
+
+ 	if o.outputFormat == "json" {
+-		return o.io.PrintJSON(outputTokens)
++		return o.io.PrintJSON(apiTokens)
+ 	}
+
+ 	table := createTablePrinter(outputTokens)
+diff --git a/internal/commands/token/list/list_test.go b/internal/commands/token/list/list_test.go
+--- a/internal/commands/token/list/list_test.go
++++ b/internal/commands/token/list/list_test.go
+@@ -343,8 +343,8 @@
+ 				require.NoError(t, err)
+ 				assert.Len(t, result, 1, "should only return 1 active token")
+ 				// Verify the returned token is the active one
+-				assert.Equal(t, "10171440", result[0]["ID"])
+-				assert.Equal(t, "true", result[0]["Active"])
++				assert.InDelta(t, 10171440, result[0]["id"], 0)
++				assert.Equal(t, true, result[0]["active"])
+ 			}
+ 			assert.Empty(t, out.ErrBuf.String())
+ 		})
+</script></lf-diff>
+</section>
+
+<section id="checks">
+<h2>What I checked</h2>
+<ul>
+<li id="c-tests">All <code>internal/commands/token/…</code> tests and <code>go vet</code> pass on the branch.</li>
+<li id="c-empty">An empty result still prints <code>[]</code>, and text output is not touched by the diff.</li>
+<li id="c-not">I didn’t run the rest of the test suite, the linter, or the command against a real GitLab server. I didn’t open <a href="https://gitlab.com/gitlab-org/cli/-/issues/8155">#8155</a>, so check there if the new format was requested; the commit message doesn’t mention it.</li>
+</ul>
+</section>
+
+<section id="patch"><h2>The whole change</h2>
+<lf-diff id="review-diff" source="review-patch" collapsed></lf-diff></section>
+</main></body></html>

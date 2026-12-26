@@ -1,0 +1,121 @@
+{
+  "first_page_saved_in_call": 5,
+  "tokens_before_first_page": 25394,
+  "tokens_in_all": 28026,
+  "guides_before_first_page": 25240,
+  "guides_in_all": 25240,
+  "reads": [
+    {
+      "call": 0,
+      "what": "guide: SKILL.md",
+      "characters": 15978,
+      "tokens": 5616,
+      "before_first_page": true
+    },
+    {
+      "call": 1,
+      "what": "guide: entries of the page reference or package list",
+      "characters": 4282,
+      "tokens": 1715,
+      "before_first_page": true
+    },
+    {
+      "call": 1,
+      "what": "guide: SOUL.md",
+      "characters": 5469,
+      "tokens": 2191,
+      "before_first_page": true
+    },
+    {
+      "call": 1,
+      "what": "guide: page-authoring.md",
+      "characters": 7340,
+      "tokens": 2941,
+      "before_first_page": true
+    },
+    {
+      "call": 1,
+      "what": "guide: authoring-questions.md",
+      "characters": 5741,
+      "tokens": 2300,
+      "before_first_page": true
+    },
+    {
+      "call": 1,
+      "what": "guide: threads.md",
+      "characters": 33,
+      "tokens": 13,
+      "before_first_page": true
+    },
+    {
+      "call": 2,
+      "what": "leaf: what its commands printed",
+      "characters": 96,
+      "tokens": 41,
+      "before_first_page": true
+    },
+    {
+      "call": 2,
+      "what": "guide: entries of the page reference or package list",
+      "characters": 12545,
+      "tokens": 5342,
+      "before_first_page": true
+    },
+    {
+      "call": 2,
+      "what": "guide: diff package's instructions",
+      "characters": 2792,
+      "tokens": 1189,
+      "before_first_page": true
+    },
+    {
+      "call": 3,
+      "what": "guide: entries of the page reference or package list",
+      "characters": 5494,
+      "tokens": 2494,
+      "before_first_page": true
+    },
+    {
+      "call": 3,
+      "what": "guide: authoring-comparisons.md",
+      "characters": 3171,
+      "tokens": 1439,
+      "before_first_page": true
+    },
+    {
+      "call": 4,
+      "what": "leaf: what its commands printed",
+      "characters": 165,
+      "tokens": 113,
+      "before_first_page": true
+    },
+    {
+      "call": 5,
+      "what": "leaf: what its commands printed",
+      "characters": 320,
+      "tokens": 184,
+      "before_first_page": false
+    },
+    {
+      "call": 6,
+      "what": "leaf: what its commands printed",
+      "characters": 1571,
+      "tokens": 1014,
+      "before_first_page": false
+    },
+    {
+      "call": 7,
+      "what": "picture",
+      "characters": 4050,
+      "tokens": 1327,
+      "before_first_page": false
+    },
+    {
+      "call": 7,
+      "what": "leaf: what its commands printed",
+      "characters": 327,
+      "tokens": 107,
+      "before_first_page": false
+    }
+  ]
+}

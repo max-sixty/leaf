@@ -2,17 +2,17 @@
    question in the current document, and the one rule for which questions a region
    holds.
 
-   The page's reading is the application publisher's. Python folds the page's and thread
-   markup's question readings under the page transaction that answers each state read,
-   and the publisher carries them; nothing here folds those declarations again, and
-   placement never changes which questions exist, whether they await the user, or their
-   identities.
+   The page's reading is the application publisher's. The server folds the page's and
+   thread markup's question readings under the page transaction that answers each state
+   read, and the publisher carries them; nothing here folds those declarations again,
+   and placement never changes which questions exist, whether they await the user, or
+   their identities.
 
    A widget's source owns its answer; the context supplies its prompt. The context is
    the part of the page the author assigned to the question: the innermost named group
    round the widget, such as an `lf-group`, whose name words it (`prompt.target`,
-   `question_sources.widget_groups` in Python), or else the widget itself. A unique context
-   is also its current node, so `q` lands on the whole question, its premise and
+   `widgetGroups` in server/source/reading.ts), or else the widget itself. A unique
+   context is also its current node, so `q` lands on the whole question, its premise and
    evidence included, and focus anywhere in it is being at the question, where digits
    answer it.
    When several questions share that context each stands at its own source, so focus,

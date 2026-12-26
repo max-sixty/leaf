@@ -137,12 +137,12 @@ describe("storage/files", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("PAGE_WRITTEN matches src/leaf/page-storage.md", () =>
+  it.live("PAGE_WRITTEN matches server/storage/page-storage.md", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const text = yield* fs.readFileString(
-        pathService.join(yield* pluginRoot(), "src", "leaf", "page-storage.md"),
+        pathService.join(yield* pluginRoot(), "server", "storage", "page-storage.md"),
       );
       const section = text.split("\n## Files\n")[1]!.split("\n## ")[0]!;
       const documented = new Set<string>();

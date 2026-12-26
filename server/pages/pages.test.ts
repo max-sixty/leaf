@@ -24,7 +24,6 @@ import {
   Schedule,
   Scope,
 } from "effect";
-import { Base64 } from "effect/encoding";
 import { ChildProcessSpawner } from "effect/process";
 import { describe, expect, it, vi } from "vitest";
 import { Claims } from "../agents/claims";
@@ -68,6 +67,7 @@ import { composeLayerFiles, composeLayerRegistry } from "../source/layer-sheets"
 import { KERNEL_PROTOCOL, MODULES, type RegistryObject } from "../source/registry";
 import { EVENTS_FILE, PACKAGES_DIR, canonicalPath, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
+import { decodeExportBundle } from "./export-test-helpers";
 import {
   StaticExportBrowser,
   StaticExportBrowserError,
@@ -369,26 +369,10 @@ describe("server/pages/exporting", () => {
           expect(htmlText).not.toContain("SECRET_PRIVATE_DISCUSSION");
 
           // Decompress embedded gzip bundle and verify structure
-          const match =
-            /<script type="application\/gzip" data-lf-export>([^<]+)<\/script>/.exec(
-              htmlText,
-            );
-          expect(match).not.toBeNull();
-          const decodedB64 = Base64.decode(match![1]!);
-          expect(decodedB64._tag).toBe("Success");
-          if (decodedB64._tag === "Success") {
-            const gunzipped = Bun.gunzipSync(
-              decodedB64.success as Uint8Array<ArrayBuffer>,
-            );
-            const bundle = JSON.parse(new TextDecoder().decode(gunzipped)) as {
-              document: string;
-              prefix: string;
-              resources: Record<string, { mime: string }>;
-            };
-            expect(bundle.document).toContain("Export Test");
-            expect(bundle.document).not.toContain("SECRET_PRIVATE_DISCUSSION");
-            expect(Object.keys(bundle.resources).length).toBeGreaterThan(5);
-          }
+          const bundle = decodeExportBundle(htmlText);
+          expect(bundle.document).toContain("Export Test");
+          expect(bundle.document).not.toContain("SECRET_PRIVATE_DISCUSSION");
+          expect(Object.keys(bundle.resources).length).toBeGreaterThan(5);
 
           // Export --draft static (uses stub StaticExportBrowser)
           const staticOut = pathService.join(temp, "out-static.html");

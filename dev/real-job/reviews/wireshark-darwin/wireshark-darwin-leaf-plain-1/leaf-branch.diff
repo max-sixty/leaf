@@ -1,0 +1,285 @@
+$ git log
+d153f96760 Omer Shapira pcapng: Added dissection of Darwin metadata
+On Darwin-based systems, running `tcpdump -k` will collect useful
+metadata, including:
+ - Process information (pid, name, etc.)
+ - Packet metadata (Wake, Retry, First packet in flow, etc.)
+ - The id of the flow the packet belongs to
+ - Trace tag, which can be set by the kernel
+
+ In addition, if `tcpdump` is using the `droptap` pseudo-interface
+ for capturing packet that were dropped by the kernel, the metadata will
+ include:
+ - The drop reason code (for now, opaque)
+ - The function name that dropped the packet (not always present)
+ - The line number of the callsite of the packet drop (likewise, not always
+   present)
+
+These abilities were added to Darwin `tcpdump` about 13 years ago, and
+at the time the pcapng format did not support custom blocks that can be
+attributed to companies via the Private Enterprise Number (PEN).
+
+Because of that, Darwin `tcpdump` uses the "local" codes for the block
+that stores the process information, as well as for the EPB options that
+describe the metadata, or refer to the previously mentioned blocks.
+
+This presents a problem, since the "local" codes can be used by
+3rd-party plugins.
+
+In order to disambiguate the meaning of the "local" codes, the plugins
+are given priority in processing the pcapng block data. If no plugin
+claims the "local" codes, the block data is assumed to belong to Darwin
+systems.
+
+In the future the disambiguation mechanism can be enhanced, e.g. via
+preferences, but at the moment it is kept simple.
+
+Currently, the MR supports reading and writing DPEB information, but not
+merging.
+
+
+ cfile.h                              |   3 +
+ epan/dissectors/CMakeLists.txt       |   1 +
+ epan/dissectors/file-pcapng-darwin.c |  18 +-
+ epan/dissectors/file-pcapng.c        |  66 ++--
+ epan/dissectors/packet-darwin.c      | 579 ++++++++++++++++++++++++++++++++++
+ epan/dissectors/packet-frame.c       |  18 +-
+ epan/epan.c                          |  36 +++
+ epan/epan.h                          |  10 +
+ file.c                               |   5 +-
+ file_packet_provider.c               | 147 +++++++++
+ fuzz/fuzzshark.c                     |   5 +-
+ rawshark.c                           |   3 +
+ sharkd.c                             |   5 +-
+ tfshark.c                            |   3 +
+ tools/checkfiltername.pl             |   1 +
+ tshark.c                             |   3 +
+ wiretap/CMakeLists.txt               |   1 +
+ wiretap/file_access.c                |   2 +
+ wiretap/pcapng-darwin-custom.c       | 582 +++++++++++++++++++++++++++++++++++
+ wiretap/pcapng-darwin-custom.h       |  44 +++
+ wiretap/pcapng.c                     |  62 +++-
+ wiretap/pcapng_module.h              |   1 +
+ wiretap/wtap-int.h                   |  11 +-
+ wiretap/wtap.c                       |  20 ++
+ wiretap/wtap.h                       |   7 +
+ wiretap/wtap_opttypes.c              |  82 ++++-
+ wiretap/wtap_opttypes.h              |  58 ++++
+ 27 files changed, 1717 insertions(+), 56 deletions(-)
+1e36796e35 Gerald Combs Version: 4.5.0 → 4.7.0
+
+
+ CMakeLists.txt                           | 2 +-
+ doc/attributes.adoc                      | 2 +-
+ doc/wsdg_src/developer-guide-docinfo.xml | 2 +-
+ doc/wsug_src/user-guide-docinfo.xml      | 2 +-
+ packaging/debian/changelog               | 2 +-
+ 5 files changed, 5 insertions(+), 5 deletions(-)
+9934d79510 Gerald Combs tools: Make make-isobus.py runnable from anywhere
+
+
+ tools/make-isobus.py | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+420333d67c Gerald Combs epan: Make some protocol names easier to grep
+
+
+ epan/dissectors/packet-bpsec-cose.c      | 6 +-----
+ epan/dissectors/packet-bpsec-defaultsc.c | 6 +-----
+ epan/dissectors/packet-silabs-dch.c      | 5 +----
+ 3 files changed, 3 insertions(+), 14 deletions(-)
+f27892a906 Gerald Combs GitLab CI: Remove a no-longer-needed hack
+
+
+ .gitlab-ci.yml | 2 --
+ 1 file changed, 2 deletions(-)
+4ea8f0a766 Gerald Combs CMake+tools: Migrate win-setup.ps1 to FetchArtifacts
+Use the same tooling to download our precompiled Windows and macOS
+libraries.
+
+
+ CMakeLists.txt                     |  22 +--
+ cmake/modules/FetchArtifacts.cmake | 106 ++++++++++--
+ tools/win-setup.ps1                | 337 -------------------------------------
+ 3 files changed, 93 insertions(+), 372 deletions(-)
+5ea56efcbd John Thacker Qt: Get the BPF filter actually used in CompiledFilterOutput
+On Linux, at least, (and now Windows with recent npcap) the compiled
+capture filter for a live packet capture may use BPF extensions (e.g.,
+when filtering for VLAN, because what the kernel hands to libpcap may
+have the VLAN tag removed and placed elsewhere.) There are also some
+capture filter expressions that can be valid for a live capture but
+not when reading from a saved file (e.g., the Linux kernel can support
+the ifindex, inbound, and outbound keywords on any live capture).
+See pcap_compile(3PCAP) for details.
+
+The only way to get the actual BPF filter used is to call dumpcap with
+the actual interface name (and any necessary link-layer type), instead
+of compiling a generic filter for the link-layer type. Note that while
+this can fail with permission errors due to lack of privileges, it
+already failed in the same scenario with bad permissions - the
+difference is that the lack of permissions earlier led to an error
+message about an illegal "-1" link-layer type for "Unknown". Now the
+error message is more accurate.
+
+We can't do this for pipes, standard input, or extcaps, which
+aren't devices that dumpcap knows about.
+
+For the capture syntax worker that is called constantly whenever the
+text changes (as opposed to when a button is clicked), for now
+mark capture filters that use such expressions as unknown (yellow/
+deprecated). It's not clear if we want to hold open a bunch of pcap_t
+handles (or open them repeatedly, which might spawn UAC prompts on
+Windows.) That will at least allow filters with those keywords to be
+compiled, and to be used in a capture.
+
+The long term solution is probably something like holding dumpcap open
+as a child process and sending messages back and forth, so it only has
+to open devices once.
+
+
+ doc/Wireshark_Release_Notes.adoc       |   5 ++
+ ui/qt/capture_filter_syntax_worker.cpp |  32 ++++++++--
+ ui/qt/capture_options_dialog.cpp       |  12 +++-
+ ui/qt/compiled_filter_output.cpp       | 110 ++++++++++++++++++++++-----------
+ ui/qt/compiled_filter_output.h         |  25 +++++---
+ 5 files changed, 134 insertions(+), 50 deletions(-)
+f18f97506d Jaap Keuter BACAPP: Update vendor registery
+Update vendor codes from upstream registery.
+
+
+ epan/dissectors/packet-bacapp.c | 160 ++++++++++++++++++++++------------------
+ 1 file changed, 90 insertions(+), 70 deletions(-)
+
+$ git status
+M test/suite_fileformats.py
+ M wiretap/pcapng-darwin-custom.c
+
+$ git diff
+diff --git a/test/suite_fileformats.py b/test/suite_fileformats.py
+index 5d7c2a4575..54ae48c41e 100644
+--- a/test/suite_fileformats.py
++++ b/test/suite_fileformats.py
+@@ -9,6 +9,7 @@
+ '''File format conversion tests'''
+ 
+ import os.path
++import struct
+ from subprocesstest import count_output
+ import subprocess
+ import pytest
+@@ -251,6 +252,91 @@ class TestFileFormatsPcapngDsb:
+         assert dsb1_contents == dsb1_out
+         assert dsb2_contents == dsb2_out
+ 
++
++# Darwin-specific Enhanced Packet Block options, as written by "tcpdump -k".
++OPT_PKT_DARWIN_TRACE_TAG = 32774
++OPT_PKT_DARWIN_DROP_LINE = 32776
++OPT_PKT_DARWIN_DROP_FUNC = 32777
++
++
++def pcapng_block(block_type, body):
++    '''Returns a pcapng block in host byte order.'''
++    body += bytes(-len(body) % 4)
++    length = len(body) + 12
++    return struct.pack('=II', block_type, length) + body + struct.pack('=I', length)
++
++
++def pcapng_option(code, value):
++    '''Returns a pcapng option, padded to 32 bits.'''
++    return struct.pack('=HH', code, len(value)) + value + bytes(-len(value) % 4)
++
++
++def pcapng_with_packet_options(options):
++    '''Returns a pcapng file with a packet that has options, then one without.'''
++    packet = bytes(60)
++    epb = struct.pack('=IIIII', 0, 0, 0, len(packet), len(packet)) + packet
++    return b''.join((
++        pcapng_block(0x0A0D0D0A, struct.pack('=IHHq', 0x1A2B3C4D, 1, 0, -1)),
++        pcapng_block(1, struct.pack('=HHI', 1, 0, 0)),
++        pcapng_block(6, epb + options + pcapng_option(0, b'')),
++        pcapng_block(6, epb),
++    ))
++
++
++class TestFileFormatsPcapngDarwin:
++    # The drop function names cover each amount of padding (0 to 3 bytes).
++    @pytest.mark.parametrize('trace_tag,drop_line,drop_func', [
++        pytest.param(0x1234, None, None, id='trace_tag'),
++        pytest.param(None, 1234, None, id='drop_line'),
++        pytest.param(None, None, 'ip_input', id='drop_func_pad0'),
++        pytest.param(None, None, 'tcp_input', id='drop_func_pad3'),
++        pytest.param(None, None, 'udp6_input', id='drop_func_pad2'),
++        pytest.param(None, None, 'icmp6_input', id='drop_func_pad1'),
++        pytest.param(0x1234, 1234, 'tcp_input', id='all'),
++    ])
++    def test_pcapng_darwin_options_save(self, cmd_editcap, cmd_tshark, features, result_file, test_env,
++                                        trace_tag, drop_line, drop_func):
++        '''Check that Darwin packet options survive saving and reopening a file.'''
++        if not features.have_plugins:
++            pytest.skip('Darwin packet options are only read when plugin support is enabled.')
++
++        options = b''
++        if trace_tag is not None:
++            options += pcapng_option(OPT_PKT_DARWIN_TRACE_TAG, struct.pack('=H', trace_tag))
++        if drop_line is not None:
++            options += pcapng_option(OPT_PKT_DARWIN_DROP_LINE, struct.pack('=H', drop_line))
++        if drop_func is not None:
++            options += pcapng_option(OPT_PKT_DARWIN_DROP_FUNC, drop_func.encode('ascii'))
++
++        infile = result_file('darwin-options.pcapng')
++        outfile = result_file('darwin-options-saved.pcapng')
++        with open(infile, 'wb') as f:
++            f.write(pcapng_with_packet_options(options))
++        subprocess.run((cmd_editcap, infile, outfile), check=True, env=test_env)
++
++        # The second packet shows that the block after the options is intact too.
++        expected = [
++            '\t'.join((
++                '1',
++                '' if trace_tag is None else f'0x{trace_tag:08x}',
++                '' if drop_line is None else str(drop_line),
++                drop_func or '',
++            )),
++            '2\t\t\t',
++        ]
++        for filename in (infile, outfile):
++            proc = subprocess.run((cmd_tshark,
++                    '-r', filename,
++                    '-Tfields',
++                    '-e', 'frame.number',
++                    '-e', 'frame.darwin.trace_tag',
++                    '-e', 'frame.darwin.drop.line',
++                    '-e', 'frame.darwin.drop.func',
++                ), capture_output=True, encoding='utf-8', env=test_env)
++            assert proc.returncode == 0, f'{os.path.basename(filename)}: {proc.stderr}'
++            assert proc.stdout.splitlines() == expected
++
++
+ class TestFileFormatMime:
+     def test_mime_pcapng_gz(self, cmd_tshark, capture_file, test_env):
+         '''Test that the full uncompressed contents is shown.'''
+diff --git a/wiretap/pcapng-darwin-custom.c b/wiretap/pcapng-darwin-custom.c
+index 4ad0d4cf55..cdc13a5aef 100644
+--- a/wiretap/pcapng-darwin-custom.c
++++ b/wiretap/pcapng-darwin-custom.c
+@@ -200,7 +200,8 @@ pcapng_write_darwin_legacy_uint16_option(wtap_dumper *wdh, unsigned option_id, w
+     if (!wtap_dump_file_write(wdh, &option_val, 2, err))
+         return false;
+ 
+-    return true;
++    /* write padding */
++    return pcapng_write_padding(wdh, WS_PADDING_TO_4(2), err);
+ }
+ 
+ static bool
+@@ -263,7 +264,8 @@ pcapng_compute_epb_legacy_darwin_size(unsigned option_id, wtap_optval_t *optval)
+             break;
+         /* String options */
+         case OPT_PKT_DARWIN_DROP_FUNC:
+-            return WS_PADDING_TO_4(strlen(optval->stringval));
++            /* The caller adds the option header and padding. */
++            return (uint32_t)strlen(optval->stringval);
+             break;
+         default:
+             break;
+

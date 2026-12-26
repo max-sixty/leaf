@@ -1,0 +1,694 @@
+{
+  "change": "wireshark-darwin",
+  "run": "wireshark-darwin-leaf-plain-1",
+  "first_page": {
+    "saved_in_call": 5,
+    "seconds": 81.5
+  },
+  "calls": 42,
+  "how": "tokens: the next call's cache write less the output of the call before it, shared out by characters (3.6 a token; 1,300 a picture). call null: in the first prompt; after: arrived once that call had ended.",
+  "reads": [
+    {
+      "call": null,
+      "read": "Leaf's four entries in the list of skills",
+      "chars": 1237,
+      "pictures": 0,
+      "tokens": 403,
+      "before_first_page": true,
+      "sent": "nobody: the installed plugin",
+      "use": "first page or conversation",
+      "used": "The conversation: `leaf:leaf` was loaded in call 0. The entries for `leaf-session-review`, `developing-leaf` and `ui-sweep` were not used."
+    },
+    {
+      "call": 0,
+      "t": 1.3,
+      "read": "“Launching skill” line",
+      "chars": 26,
+      "pictures": 0,
+      "tokens": 9,
+      "before_first_page": true,
+      "sent": "the skill loading itself",
+      "use": "none found",
+      "used": "no use found"
+    },
+    {
+      "call": 0,
+      "t": 1.3,
+      "read": "SKILL.md",
+      "chars": 15130,
+      "pictures": 0,
+      "tokens": 5180,
+      "before_first_page": true,
+      "sent": "the person: “Use Leaf.”",
+      "use": "first page or conversation",
+      "used": "First page: its four parts (“what it sets out to do, its diff with the parts that matter first, and which checks your verdict waits for. Say that you have no verdict yet”) are `#what` (“What it sets out to do”), `#patch` (“Start with …”), `#checks` (“What the verdict waits for”) and “No verdict yet.”; also the directory, `page check`, `server start`, `task create`, and the short message with the URL (call 6)."
+    },
+    {
+      "call": 1,
+      "t": 4.2,
+      "read": "SOUL.md",
+      "chars": 5477,
+      "pictures": 0,
+      "tokens": 2255,
+      "before_first_page": true,
+      "sent": "“SOUL.md says what they can count on; read it before authoring or responding.” (SKILL.md)",
+      "use": "none found",
+      "used": "No use found: no words, markup or message that only this file asks for."
+    },
+    {
+      "call": 1,
+      "t": 4.2,
+      "read": "page-authoring.md",
+      "chars": 9910,
+      "pictures": 0,
+      "tokens": 4081,
+      "before_first_page": true,
+      "sent": "“`references/page-authoring.md`: all of it, before writing a page or revising one.” (SKILL.md)",
+      "use": "first page or conversation",
+      "used": "First page: `<title>Darwin pcapng review</title>` (short), `<meta name=\"description\">`, `/page/styles.css`, `color-scheme` and every `light-dark()` colour, `--lf-paper/--lf-ink/--lf-accent`, `--lf-sans/--lf-mono`, `main.layout-column`, an `id` on each section and check, and an opening on one case (“A capture made with `tcpdump -k` …”)."
+    },
+    {
+      "call": 1,
+      "t": 4.8,
+      "read": "authoring-evidence.md",
+      "chars": 4641,
+      "pictures": 0,
+      "tokens": 1911,
+      "before_first_page": true,
+      "sent": "“`references/authoring-evidence.md`: before putting a capture, another image, a recording, a file's text or a patch on the page, or drawing a figure in SVG.” (SKILL.md)",
+      "use": "none found",
+      "used": "No use found: no image, recording, bound file or drawing on any revision. The patch follows the diff package's own instructions."
+    },
+    {
+      "call": 1,
+      "t": 4.8,
+      "read": "handoff.md",
+      "chars": 4455,
+      "pictures": 0,
+      "tokens": 1835,
+      "before_first_page": true,
+      "sent": "“`references/handoff.md`: before serving or claiming a page, or before writing a final chat reply on a held page.” (SKILL.md)",
+      "use": "first page or conversation",
+      "used": "With the first page: “Review page, with testing under way: <url>” (call 6), one line under 200 characters, sent before a tool call as its Claude Code rule allows. Later: the shape of both closing messages."
+    },
+    {
+      "call": 1,
+      "t": 4.8,
+      "read": "authoring-questions.md",
+      "chars": 10544,
+      "pictures": 0,
+      "tokens": 4342,
+      "before_first_page": true,
+      "sent": "“`references/authoring-questions.md`: when the page or your reply leaves anything for the user to decide or approve an action, before choosing its widgets.” (SKILL.md)",
+      "use": "later only",
+      "used": "First page: none; it asks nothing. Later (verdict, call 26): `lf-group#merge-q` headed by the question, three options titled by result, `.lf-tag` chips (“not today”), `recommended`, and what a pick starts (“I apply the fix to this branch, uncommitted, with tests”)."
+    },
+    {
+      "call": 3,
+      "t": 49.7,
+      "read": "`leaf package list`",
+      "chars": 6537,
+      "pictures": 0,
+      "tokens": 2616,
+      "before_first_page": true,
+      "sent": "“`leaf package list` prints each one this machine can select … Select the ones that serve the page, as in `leaf page init --package diagram <page>`.” (SKILL.md)",
+      "use": "none found",
+      "used": "No use found: the same command went on to `page init --package diff`, so `diff` was chosen before the list was read. No other package was selected."
+    },
+    {
+      "call": 3,
+      "t": 49.7,
+      "read": "`page init`",
+      "chars": 102,
+      "pictures": 0,
+      "tokens": 41,
+      "before_first_page": true,
+      "sent": "“`leaf package list` prints each one this machine can select … Select the ones that serve the page, as in `leaf page init --package diagram <page>`.” (SKILL.md)",
+      "use": "none found",
+      "used": "No use found; it only confirms `\"packages\":[\"diff\"]`."
+    },
+    {
+      "call": 3,
+      "t": 49.7,
+      "read": "`page reference`: names of all entries",
+      "chars": 752,
+      "pictures": 0,
+      "tokens": 301,
+      "before_first_page": true,
+      "sent": "“Look through the selected packages before building a part. Read their instructions, scan the available elements and classes, and read the schema and instructions for each entry you use.” (page-authoring.md)",
+      "use": "none found",
+      "used": "No use found of its own: of the six names call 4 looked up, the package list just above holds five and authoring-questions.md the sixth, `.lf-tag`."
+    },
+    {
+      "call": 3,
+      "t": 49.7,
+      "read": "`page reference`: instruction lengths",
+      "chars": 37,
+      "pictures": 0,
+      "tokens": 15,
+      "before_first_page": true,
+      "sent": "“Check sizes first when a page selects several packages.” (page-authoring.md; this page selected one)",
+      "use": "none found",
+      "used": "No use found: call 4 read the one package's instructions, as it would have whatever the length."
+    },
+    {
+      "call": 3,
+      "t": 49.7,
+      "read": "conversation-loop.md (first 150 lines; the rest cut off)",
+      "chars": 8501,
+      "pictures": 0,
+      "tokens": 3402,
+      "before_first_page": true,
+      "sent": "“`references/conversation-loop.md`: when starting work that runs past the current turn (background work, external waits, or multi-step work that continues after the user answers) …” (SKILL.md)",
+      "use": "first page or conversation",
+      "used": "With the first page: `leaf task create $P page --title \"Build and test the change\" --status running --text \"building with AddressSanitizer\"`, its example line with new words. Later: `task status … --text` before each new phase."
+    },
+    {
+      "call": 4,
+      "t": 55.0,
+      "read": "`page reference`: diff package's instructions",
+      "chars": 3847,
+      "pictures": 0,
+      "tokens": 1562,
+      "before_first_page": true,
+      "sent": "“Look through the selected packages before building a part. Read their instructions, scan the available elements and classes, and read the schema and instructions for each entry you use.” (page-authoring.md)",
+      "use": "first page or conversation",
+      "used": "First page: `<lf-diff id=\"review-patch\" source=\"review-patch\" collapsed>` put last, the `patch_manifest.ts … | leaf data set` command, and three deep links of the form `#review-patch:[\"…\",\"file\"]`. Later: the small diffs with a note under each finding."
+    },
+    {
+      "call": 4,
+      "t": 55.0,
+      "read": "`page reference`: lf-diff",
+      "chars": 3075,
+      "pictures": 0,
+      "tokens": 1248,
+      "before_first_page": true,
+      "sent": "“Look through the selected packages before building a part. Read their instructions, scan the available elements and classes, and read the schema and instructions for each entry you use.” (page-authoring.md)",
+      "use": "none found",
+      "used": "First page: no use beyond what the instructions above already gave."
+    },
+    {
+      "call": 4,
+      "t": 55.0,
+      "read": "`page reference`: lf-diff-note",
+      "chars": 744,
+      "pictures": 0,
+      "tokens": 302,
+      "before_first_page": true,
+      "sent": "“Look through the selected packages before building a part. Read their instructions, scan the available elements and classes, and read the schema and instructions for each entry you use.” (page-authoring.md)",
+      "use": "later only",
+      "used": "First page: none. Later: six `lf-diff-note`s in the first revision with findings (call 15)."
+    },
+    {
+      "call": 4,
+      "t": 55.0,
+      "read": "`page reference`: lf-group",
+      "chars": 1621,
+      "pictures": 0,
+      "tokens": 658,
+      "before_first_page": true,
+      "sent": "“wrap each question … in a group declaring `reading-role: group` (such as `lf-group`)” (authoring-questions.md)",
+      "use": "later only",
+      "used": "First page: none. Later: `lf-group#merge-q`."
+    },
+    {
+      "call": 4,
+      "t": 55.0,
+      "read": "`page reference`: lf-options",
+      "chars": 5057,
+      "pictures": 0,
+      "tokens": 2053,
+      "before_first_page": true,
+      "sent": "“Match the control to the answer: a widget declaring `awaits` (such as `lf-options`) for choices or edits” (authoring-questions.md)",
+      "use": "later only",
+      "used": "First page: none. Later: the merge question, `settled` at the end."
+    },
+    {
+      "call": 4,
+      "t": 55.0,
+      "read": "`page reference`: lf-option",
+      "chars": 1878,
+      "pictures": 0,
+      "tokens": 762,
+      "before_first_page": true,
+      "sent": "“Match the control to the answer: a widget declaring `awaits` (such as `lf-options`) for choices or edits” (authoring-questions.md)",
+      "use": "later only",
+      "used": "First page: none. Later: three `lf-option`s with `label` and `recommended`."
+    },
+    {
+      "call": 4,
+      "t": 55.0,
+      "read": "`page reference`: .lf-tag",
+      "chars": 156,
+      "pictures": 0,
+      "tokens": 63,
+      "before_first_page": true,
+      "sent": "“Make options scannable via short `.lf-tag` chips” (authoring-questions.md)",
+      "use": "later only",
+      "used": "First page: none. Later: three chips on the options."
+    },
+    {
+      "call": 4,
+      "t": 55.0,
+      "read": "`page reference`: unified-diff contract",
+      "chars": 1097,
+      "pictures": 0,
+      "tokens": 445,
+      "before_first_page": true,
+      "sent": "“… and the data contract each of its `inputs` and `outputs` names” (page-authoring.md)",
+      "use": "none found",
+      "used": "No use found: it repeats the command in the diff instructions."
+    },
+    {
+      "call": 4,
+      "t": 55.0,
+      "read": "`leaf task create --help` (first 30 lines)",
+      "chars": 1384,
+      "pictures": 0,
+      "tokens": 562,
+      "before_first_page": true,
+      "sent": "“… and a command's `--help` gives its flags.” (SKILL.md)",
+      "use": "none found",
+      "used": "No use found beyond the example in conversation-loop.md, read one call earlier."
+    },
+    {
+      "call": 5,
+      "t": 81.5,
+      "read": "`data set`, refused",
+      "chars": 436,
+      "pictures": 0,
+      "tokens": 186,
+      "before_first_page": false,
+      "sent": "“leaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> review-patch” (the diff package's instructions)"
+    },
+    {
+      "call": 5,
+      "t": 81.5,
+      "read": "`page check`",
+      "chars": 587,
+      "pictures": 0,
+      "tokens": 250,
+      "before_first_page": false,
+      "sent": "“Run `leaf page check`, serve the page, send its URL in one short line … and open a task for the checks.” (SKILL.md)"
+    },
+    {
+      "call": 5,
+      "t": 81.5,
+      "read": "`server start`",
+      "chars": 338,
+      "pictures": 0,
+      "tokens": 144,
+      "before_first_page": false,
+      "sent": "“Run `leaf page check`, serve the page, send its URL in one short line … and open a task for the checks.” (SKILL.md)"
+    },
+    {
+      "call": 5,
+      "t": 81.5,
+      "read": "`task create`",
+      "chars": 239,
+      "pictures": 0,
+      "tokens": 102,
+      "before_first_page": false,
+      "sent": "“Run `leaf page check`, serve the page, send its URL in one short line … and open a task for the checks.” (SKILL.md)"
+    },
+    {
+      "call": 6,
+      "t": 98.8,
+      "read": "`data set`, again",
+      "chars": 164,
+      "pictures": 0,
+      "tokens": 93,
+      "before_first_page": false,
+      "sent": "its own idea, after the refusal"
+    },
+    {
+      "call": 6,
+      "t": 98.8,
+      "read": "`page state`: source",
+      "chars": 166,
+      "pictures": 0,
+      "tokens": 94,
+      "before_first_page": false,
+      "sent": "“… read `source.error` in `leaf page state <page>`.” (SKILL.md, for a revision that answers a message in chat)"
+    },
+    {
+      "call": 7,
+      "t": 104.6,
+      "read": "picture: desktop, first screen",
+      "chars": null,
+      "pictures": 1,
+      "tokens": 1612,
+      "before_first_page": false,
+      "sent": "“… open the picture it saves (`browser.screens`): the page as it opens in the user's window.” (SKILL.md)"
+    },
+    {
+      "call": 8,
+      "after": true,
+      "t": 165.1,
+      "read": "hook: “Leaf needs attention” (an item still marked running)",
+      "chars": 220,
+      "pictures": 0,
+      "tokens": 154,
+      "before_first_page": false,
+      "sent": "nobody: Leaf's hook sent it"
+    },
+    {
+      "call": 8,
+      "after": true,
+      "t": 165.1,
+      "read": "hook: “Leaf needs attention” (an item still marked running)",
+      "chars": 220,
+      "pictures": 0,
+      "tokens": 154,
+      "before_first_page": false,
+      "sent": "nobody: Leaf's hook sent it"
+    },
+    {
+      "call": 10,
+      "t": 172.8,
+      "read": "`task status`",
+      "chars": 311,
+      "pictures": 0,
+      "tokens": 161,
+      "before_first_page": false,
+      "sent": "“Write a new line whenever your phase changes” (conversation-loop.md)"
+    },
+    {
+      "call": 12,
+      "after": true,
+      "t": 250.7,
+      "read": "hook: “Leaf needs attention” (an item still marked running)",
+      "chars": 249,
+      "pictures": 0,
+      "tokens": 176,
+      "before_first_page": false,
+      "sent": "nobody: Leaf's hook sent it"
+    },
+    {
+      "call": 15,
+      "t": 288.4,
+      "read": "`page state`: source",
+      "chars": 122,
+      "pictures": 0,
+      "tokens": 88,
+      "before_first_page": false,
+      "sent": "“… read `source.error` in `leaf page state <page>`.” (SKILL.md, for a revision that answers a message in chat)"
+    },
+    {
+      "call": 15,
+      "after": true,
+      "t": 289.0,
+      "read": "hook: “Leaf needs attention” (an item still marked running)",
+      "chars": 231,
+      "pictures": 0,
+      "tokens": 166,
+      "before_first_page": false,
+      "sent": "nobody: Leaf's hook sent it"
+    },
+    {
+      "call": 17,
+      "after": true,
+      "t": 341.9,
+      "read": "hook: “Leaf needs attention” (an item still marked running)",
+      "chars": 231,
+      "pictures": 0,
+      "tokens": 112,
+      "before_first_page": false,
+      "sent": "nobody: Leaf's hook sent it"
+    },
+    {
+      "call": 23,
+      "t": 439.1,
+      "read": "`page state`: source",
+      "chars": 122,
+      "pictures": 0,
+      "tokens": 66,
+      "before_first_page": false,
+      "sent": "“… read `source.error` in `leaf page state <page>`.” (SKILL.md, for a revision that answers a message in chat)"
+    },
+    {
+      "call": 24,
+      "after": true,
+      "t": 447.6,
+      "read": "hook: “Leaf needs attention” (an item still marked running)",
+      "chars": 222,
+      "pictures": 0,
+      "tokens": 150,
+      "before_first_page": false,
+      "sent": "nobody: Leaf's hook sent it"
+    },
+    {
+      "call": 25,
+      "t": 488.4,
+      "read": "page-checkpoints.md (first 90 lines)",
+      "chars": 3171,
+      "pictures": 0,
+      "tokens": 1172,
+      "before_first_page": false,
+      "sent": "“`references/page-checkpoints.md`: before a pre-handover review, stamping, or ending a page.” (SKILL.md)"
+    },
+    {
+      "call": 26,
+      "t": 522.3,
+      "read": "`page check --render`",
+      "chars": 1408,
+      "pictures": 0,
+      "tokens": 669,
+      "before_first_page": false,
+      "sent": "“So review an important page once, before its first handoff.” (SKILL.md; page-checkpoints.md gives `leaf page check <page> --render`)"
+    },
+    {
+      "call": 27,
+      "t": 528.7,
+      "read": "`page state`: source",
+      "chars": 122,
+      "pictures": 0,
+      "tokens": 37,
+      "before_first_page": false,
+      "sent": "“… read `source.error` in `leaf page state <page>`.” (SKILL.md, for a revision that answers a message in chat)"
+    },
+    {
+      "call": 27,
+      "t": 528.9,
+      "read": "picture: desktop, screen 1",
+      "chars": null,
+      "pictures": 1,
+      "tokens": 1419,
+      "before_first_page": false,
+      "sent": "“Open the ones at the sizes that count, and the other colour scheme's.” (page-checkpoints.md)"
+    },
+    {
+      "call": 27,
+      "t": 528.9,
+      "read": "picture: desktop, screen 2",
+      "chars": null,
+      "pictures": 1,
+      "tokens": 1419,
+      "before_first_page": false,
+      "sent": "“Open the ones at the sizes that count, and the other colour scheme's.” (page-checkpoints.md)"
+    },
+    {
+      "call": 27,
+      "t": 529.4,
+      "read": "picture: desktop, screen 7",
+      "chars": null,
+      "pictures": 1,
+      "tokens": 1419,
+      "before_first_page": false,
+      "sent": "“Open the ones at the sizes that count, and the other colour scheme's.” (page-checkpoints.md)"
+    },
+    {
+      "call": 27,
+      "t": 530.0,
+      "read": "picture: dark, first screen",
+      "chars": null,
+      "pictures": 1,
+      "tokens": 1419,
+      "before_first_page": false,
+      "sent": "“Open the ones at the sizes that count, and the other colour scheme's.” (page-checkpoints.md)"
+    },
+    {
+      "call": 28,
+      "t": 537.3,
+      "read": "`page check`",
+      "chars": 26,
+      "pictures": 0,
+      "tokens": 16,
+      "before_first_page": false,
+      "sent": "its own idea; SKILL.md: “serve the page rather than check it again”"
+    },
+    {
+      "call": 28,
+      "t": 537.3,
+      "read": "`server start`",
+      "chars": 119,
+      "pictures": 0,
+      "tokens": 73,
+      "before_first_page": false,
+      "sent": "“`references/handoff.md`: before serving or claiming a page, or before writing a final chat reply on a held page.” (SKILL.md)"
+    },
+    {
+      "call": 32,
+      "t": 630.3,
+      "read": "`page check`",
+      "chars": 26,
+      "pictures": 0,
+      "tokens": 15,
+      "before_first_page": false,
+      "sent": "its own idea; SKILL.md says a revision answering a message “gets no check”"
+    },
+    {
+      "call": 32,
+      "t": 630.3,
+      "read": "`page state`: source",
+      "chars": 122,
+      "pictures": 0,
+      "tokens": 71,
+      "before_first_page": false,
+      "sent": "“… read `source.error` in `leaf page state <page>`.” (SKILL.md, for a revision that answers a message in chat)"
+    },
+    {
+      "call": 34,
+      "t": 654.4,
+      "read": "authoring-revisions.md (first 150 lines)",
+      "chars": 6862,
+      "pictures": 0,
+      "tokens": 2719,
+      "before_first_page": false,
+      "sent": "“`references/authoring-revisions.md`: before changing a handed-over page, proposing a rewrite, using a user-owned draft, or revising the page's current state.” (SKILL.md)"
+    },
+    {
+      "call": 34,
+      "t": 654.4,
+      "read": "`page state`: questions, threads, activity",
+      "chars": 654,
+      "pictures": 0,
+      "tokens": 259,
+      "before_first_page": false,
+      "sent": "“Run `leaf page state <page>` and read it beside the active revision's HTML” (authoring-revisions.md)"
+    },
+    {
+      "call": 37,
+      "t": 732.8,
+      "read": "`page check`",
+      "chars": 148,
+      "pictures": 0,
+      "tokens": 88,
+      "before_first_page": false,
+      "sent": "its own idea; SKILL.md says a revision answering a message “gets no check”"
+    },
+    {
+      "call": 37,
+      "t": 732.8,
+      "read": "`server start`",
+      "chars": 119,
+      "pictures": 0,
+      "tokens": 71,
+      "before_first_page": false,
+      "sent": "“`references/handoff.md`: before serving or claiming a page, or before writing a final chat reply on a held page.” (SKILL.md)"
+    },
+    {
+      "call": 38,
+      "t": 736.1,
+      "read": "picture: desktop, first screen",
+      "chars": null,
+      "pictures": 1,
+      "tokens": 1353,
+      "before_first_page": false,
+      "sent": "“… open the picture it saves (`browser.screens`): the page as it opens in the user's window.” (SKILL.md)"
+    },
+    {
+      "call": 40,
+      "t": 771.3,
+      "read": "`page state`: error, questions",
+      "chars": 9,
+      "pictures": 0,
+      "tokens": 6,
+      "before_first_page": false,
+      "sent": "“Look at both lists before you hand the page over or wait, and after you take in an answer” (conversation-loop.md)"
+    }
+  ],
+  "turn_end_checks": [
+    {
+      "t": 541.0,
+      "input": 5416,
+      "cache_write": 304,
+      "cache_read": 208108,
+      "output": 15,
+      "dollars": 0.065,
+      "answer": "empty",
+      "prompt": {
+        "prompt_chars": 16303,
+        "rules": 5966,
+        "guidance_quoted": 1205,
+        "page_text": 8143,
+        "rest": 989,
+        "rest_is": {
+          "page_name_and_lists": 367,
+          "reply_format_and_heading": 622
+        }
+      }
+    },
+    {
+      "t": 637.5,
+      "input": 5884,
+      "cache_write": 731,
+      "cache_read": 220957,
+      "output": 15,
+      "dollars": 0.072,
+      "answer": "empty",
+      "prompt": {
+        "prompt_chars": 17758,
+        "rules": 5966,
+        "guidance_quoted": 1205,
+        "page_text": 9598,
+        "rest": 989,
+        "rest_is": {
+          "page_name_and_lists": 367,
+          "reply_format_and_heading": 622
+        }
+      }
+    },
+    {
+      "t": 741.7,
+      "input": 5737,
+      "cache_write": 616,
+      "cache_read": 241094,
+      "output": 15,
+      "dollars": 0.075,
+      "answer": "empty",
+      "prompt": {
+        "prompt_chars": 17333,
+        "rules": 5966,
+        "guidance_quoted": 1205,
+        "page_text": 9173,
+        "rest": 989,
+        "rest_is": {
+          "page_name_and_lists": 367,
+          "reply_format_and_heading": 622
+        }
+      }
+    },
+    {
+      "t": 786.6,
+      "input": 5691,
+      "cache_write": 1863,
+      "cache_read": 242757,
+      "output": 15,
+      "dollars": 0.081,
+      "answer": "empty",
+      "prompt": {
+        "prompt_chars": 17243,
+        "rules": 5966,
+        "guidance_quoted": 1205,
+        "page_text": 9129,
+        "rest": 943,
+        "rest_is": {
+          "page_name_and_lists": 321,
+          "reply_format_and_heading": 622
+        }
+      }
+    }
+  ],
+  "thread_writer": null
+}

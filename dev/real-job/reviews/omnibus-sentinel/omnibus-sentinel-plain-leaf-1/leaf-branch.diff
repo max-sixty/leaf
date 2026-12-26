@@ -1,0 +1,386 @@
+$ git log
+2aa8f6302 Sam Okafor Keep the live Redis master's port together with its IP
+live_master_ip took the master IP from sentinel.conf but left the port to
+redis['master_port']. When the Redis nodes use different ports, a
+reconfigure after a failover wrote an address nothing listens on, and with
+all Sentinels reconfigured together none of them could recover.
+
+Take both from the same monitor line. The exception is a master_port
+changed in gitlab.rb: when sentinel.conf knows redis['master_ip'], but only
+on other ports, use the configured port so that the change still applies.
+
+Co-Authored-By: Claude Opus 5.6 <…@…>
+
+
+ .../gitlab-ee/libraries/sentinel_helper.rb         |  42 ++++++---
+ .../gitlab-ee/resources/sentinel_service.rb        |   2 +-
+ .../gitlab-ee/libraries/sentinel_helper_spec.rb    | 104 ++++++++++++++++++---
+ .../cookbooks/gitlab-ee/recipes/sentinel_spec.rb   |  23 +++++
+ 4 files changed, 143 insertions(+), 28 deletions(-)
+93ea73742 Grant Young Add warning log when live master IP differs from gitlab.rb
+Log a Chef warning when sentinel.conf reports a different master than
+redis['master_ip'] in gitlab.rb, so operators can see when Sentinel's
+post-failover state is being used.
+
+
+ .../gitlab-ee/libraries/sentinel_helper.rb           |  9 +++++++++
+ .../gitlab-ee/libraries/sentinel_helper_spec.rb      | 20 ++++++++++++++++++++
+ 2 files changed, 29 insertions(+)
+81182aeb9 Grant Young Guard against malformed sentinel monitor line in live_master_ip
+
+
+ .../gitlab-ee/libraries/sentinel_helper.rb                 |  7 +++++--
+ .../cookbooks/gitlab-ee/libraries/sentinel_helper_spec.rb  | 14 ++++++++++++++
+ 2 files changed, 19 insertions(+), 2 deletions(-)
+af30133e0 Grant Young Address Duo review: warn on rescue, escape regex in spec
+
+
+ files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb | 3 ++-
+ spec/chef/cookbooks/gitlab-ee/recipes/sentinel_spec.rb        | 2 +-
+ 2 files changed, 3 insertions(+), 2 deletions(-)
+3197c15f2 Grant Young Fix sentinel.conf master IP being reset on reconfigure after failover
+Closes https://gitlab.com/gitlab-org/omnibus-gitlab/-/issues/9989
+Changelog: fixed
+
+
+ .../gitlab-ee/libraries/sentinel_helper.rb         | 22 ++++++
+ .../gitlab-ee/resources/sentinel_service.rb        |  2 +-
+ .../gitlab-ee/libraries/sentinel_helper_spec.rb    | 85 ++++++++++++++++++++++
+ .../cookbooks/gitlab-ee/recipes/sentinel_spec.rb   | 23 ++++++
+ 4 files changed, 131 insertions(+), 1 deletion(-)
+36760fa18 Jason Plum Merge branch 'bump-container-registry-4.40.2' into 'master'
+Bump Container Registry to v4.40.2-gitlab
+
+See merge request https://gitlab.com/gitlab-org/omnibus-gitlab/-/merge_requests/9546
+
+Merged-by: Jason Plum <…@…>
+Approved-by: Jason Plum <…@…>
+Co-authored-by: Hayley Swimelar <…@…>
+584fdcf92 Robert Marshall Merge branch 'renovate/redis-redis-7.x' into 'master'
+Update dependency redis/redis to v7.2.14
+
+See merge request https://gitlab.com/gitlab-org/omnibus-gitlab/-/merge_requests/9426
+
+Merged-by: Robert Marshall <…@…>
+Approved-by: Gabriel Mazzetto <…@…>
+Approved-by: Robert Marshall <…@…>
+Reviewed-by: GitLab Duo <…@…>
+Co-authored-by: Stefan Constantin <…@…>
+Co-authored-by: GitLab Renovate Bot <…@…>
+a05452a6a GitLab Dependency Bot Bump redis to v7.2.14
+- Updates dependency redis/redis to v7.2.14
+
+Changelog: changed
+
+
+ config/software/redis.rb | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+$ git status
+
+
+$ git diff
+diff --git a/files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb b/files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb
+index 4ca4e776b..7923dc68e 100644
+--- a/files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb
++++ b/files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb
+@@ -26,39 +26,43 @@ class SentinelHelper
+     'no'
+   end
+ 
+-  # Return the current master IP by reading sentinel.conf if it already exists.
++  # Return the current master IP and port by reading sentinel.conf if it already exists.
+   # Sentinel rewrites that file on every failover, so the static redis['master_ip']
+   # from gitlab.rb may point at a replica after a failover. Preserving the
+   # Sentinel-managed value prevents reconfigure from triggering false failovers.
+-  # Falls back to redis['master_ip'] on a fresh install where the file does not exist yet.
+-  def live_master_ip
++  # The IP and port come from the same line, as each Redis node may use its own port.
++  # Falls back to gitlab.rb on a fresh install where the file does not exist yet.
++  def live_master
+     conf_path = File.join(sentinel['dir'], 'sentinel.conf')
+-    return redis['master_ip'] unless File.exist?(conf_path)
++    return configured_master unless File.exist?(conf_path)
+ 
+     master_name = Regexp.escape(redis['master_name'])
+-    line = File.readlines(conf_path).find { |l| l.match?(/\Asentinel monitor #{master_name}\s/) }
+-    return redis['master_ip'] unless line
++    lines = File.readlines(conf_path)
++    line = lines.find { |l| l.match?(/\Asentinel monitor #{master_name}\s/) }
++    return configured_master unless line
+ 
+     # Line format: sentinel monitor <name> <ip> <port> <quorum> (6 fields)
+     fields = line.split
+-    return redis['master_ip'] if fields.length < 6
++    return configured_master if fields.length < 6
+ 
+     ip = fields[3]
+-    return redis['master_ip'] if ip.nil? || ip.empty?
++    return configured_master if ip.nil? || ip.empty?
+ 
+     if ip != redis['master_ip']
+       Chef::Log.warn(
+-        "SentinelHelper#live_master_ip: sentinel.conf reports master as #{ip}, " \
++        "SentinelHelper#live_master: sentinel.conf reports master as #{ip}, " \
+         "which differs from redis['master_ip'] (#{redis['master_ip']}) in gitlab.rb. " \
+         "Using #{ip} from sentinel.conf. To deliberately change the primary, " \
+         "run: redis-cli -p 26379 SENTINEL failover #{redis['master_name']}"
+       )
+     end
+ 
+-    ip
++    port = master_port_edited?(lines) ? redis['master_port'] : fields[4]
++
++    { 'master_ip' => ip, 'master_port' => port }
+   rescue StandardError => e
+-    Chef::Log.warn("SentinelHelper#live_master_ip: failed to read #{conf_path} (#{e.class}: #{e.message}); falling back to redis['master_ip']")
+-    redis['master_ip']
++    Chef::Log.warn("SentinelHelper#live_master: failed to read #{conf_path} (#{e.class}: #{e.message}); falling back to gitlab.rb")
++    configured_master
+   end
+ 
+   def running_version
+@@ -110,6 +114,20 @@ class SentinelHelper
+ 
+   private
+ 
++  def configured_master
++    { 'master_ip' => redis['master_ip'], 'master_port' => redis['master_port'] }
++  end
++
++  # sentinel.conf lists every node Sentinel knows, including a demoted master. If
++  # it knows redis['master_ip'], but not on redis['master_port'], the port was
++  # changed in gitlab.rb and Sentinel has yet to learn about it.
++  def master_port_edited?(lines)
++    address = /\Asentinel (?:monitor|known-replica) #{Regexp.escape(redis['master_name'])} #{Regexp.escape(redis['master_ip'])} (\d+)\s/
++    known_ports = lines.filter_map { |l| l[address, 1] }
++
++    known_ports.any? && !known_ports.include?(redis['master_port'].to_s)
++  end
++
+   # Restore from node definition (gitlab.rb)
+   def restore_from_node
+     raise 'Sentinel myid must be exactly 40 hex-characters lowercase' unless MYID_PATTERN.match?(sentinel['myid'])
+diff --git a/files/gitlab-cookbooks/gitlab-ee/resources/sentinel_service.rb b/files/gitlab-cookbooks/gitlab-ee/resources/sentinel_service.rb
+index 419e6b3b3..7fe54728f 100644
+--- a/files/gitlab-cookbooks/gitlab-ee/resources/sentinel_service.rb
++++ b/files/gitlab-cookbooks/gitlab-ee/resources/sentinel_service.rb
+@@ -72,7 +72,7 @@ action :enable do
+     mode '0644'
+     variables(
+       {
+-        redis: new_resource.redis_configuration.to_hash.merge('master_ip' => sentinel_helper.live_master_ip),
++        redis: new_resource.redis_configuration.to_hash.merge(sentinel_helper.live_master),
+         sentinel: new_resource.sentinel_configuration.to_hash
+       }
+     )
+diff --git a/spec/chef/cookbooks/gitlab-ee/libraries/sentinel_helper_spec.rb b/spec/chef/cookbooks/gitlab-ee/libraries/sentinel_helper_spec.rb
+index e684174fd..efeb1f4a1 100644
+--- a/spec/chef/cookbooks/gitlab-ee/libraries/sentinel_helper_spec.rb
++++ b/spec/chef/cookbooks/gitlab-ee/libraries/sentinel_helper_spec.rb
+@@ -110,15 +110,18 @@ RSpec.describe SentinelHelper do
+     end
+   end
+ 
+-  context '#live_master_ip' do
++  context '#live_master' do
+     let(:sentinel_conf) { '/var/opt/gitlab/sentinel/sentinel.conf' }
+     let(:configured_master_ip) { '1.1.1.1' }
++    let(:configured_master_port) { 6379 }
++    let(:configured_master) { { 'master_ip' => configured_master_ip, 'master_port' => configured_master_port } }
+     let(:live_master_ip) { '2.2.2.2' }
+ 
+     before do
+       stub_gitlab_rb(
+         redis: {
+           master_ip: configured_master_ip,
++          master_port: configured_master_port,
+           master_name: 'gitlab-redis'
+         }
+       )
+@@ -130,8 +133,8 @@ RSpec.describe SentinelHelper do
+         allow(File).to receive(:exist?).with(sentinel_conf).and_return(false)
+       end
+ 
+-      it 'returns redis master_ip from gitlab.rb' do
+-        expect(subject.live_master_ip).to eq(configured_master_ip)
++      it 'returns the address from gitlab.rb' do
++        expect(subject.live_master).to eq(configured_master)
+       end
+     end
+ 
+@@ -144,8 +147,8 @@ RSpec.describe SentinelHelper do
+         )
+       end
+ 
+-      it 'returns the IP from the file' do
+-        expect(subject.live_master_ip).to eq(configured_master_ip)
++      it 'returns the configured address' do
++        expect(subject.live_master).to eq('master_ip' => configured_master_ip, 'master_port' => '6379')
+       end
+     end
+ 
+@@ -163,13 +166,84 @@ RSpec.describe SentinelHelper do
+         )
+       end
+ 
+-      it 'returns the live master IP from the file, not the gitlab.rb value' do
+-        expect(subject.live_master_ip).to eq(live_master_ip)
++      it 'returns the live master from the file, not the gitlab.rb value' do
++        expect(subject.live_master).to eq('master_ip' => live_master_ip, 'master_port' => '6379')
+       end
+ 
+       it 'logs a warning that the master IP differs from gitlab.rb' do
+         expect(Chef::Log).to receive(:warn).with(/#{Regexp.escape(live_master_ip)}.*differs from.*#{Regexp.escape(configured_master_ip)}/)
+-        subject.live_master_ip
++        subject.live_master
++      end
++    end
++
++    context 'when the Redis nodes listen on different ports' do
++      let(:sentinel_conf_lines) do
++        [
++          "sentinel monitor gitlab-redis #{live_master_ip} 6380 1\n",
++          "sentinel known-replica gitlab-redis #{configured_master_ip} 6379\n"
++        ]
++      end
++
++      before do
++        allow(File).to receive(:exist?).and_call_original
++        allow(File).to receive(:exist?).with(sentinel_conf).and_return(true)
++        allow(File).to receive(:readlines).with(sentinel_conf).and_return(sentinel_conf_lines)
++      end
++
++      it 'takes the IP and port from the same monitor line' do
++        expect(subject.live_master).to eq('master_ip' => live_master_ip, 'master_port' => '6380')
++      end
++
++      context 'when sentinel.conf no longer lists the configured master' do
++        let(:sentinel_conf_lines) { ["sentinel monitor gitlab-redis #{live_master_ip} 6380 1\n"] }
++
++        it 'takes the IP and port from the same monitor line' do
++          expect(subject.live_master).to eq('master_ip' => live_master_ip, 'master_port' => '6380')
++        end
++      end
++
++      context 'when the nodes share one IP' do
++        let(:live_master_ip) { configured_master_ip }
++
++        it 'takes the port of the live master' do
++          expect(subject.live_master).to eq('master_ip' => configured_master_ip, 'master_port' => '6380')
++        end
++      end
++    end
++
++    context 'when master_port is changed in gitlab.rb' do
++      let(:configured_master_port) { 6380 }
++
++      before do
++        allow(File).to receive(:exist?).and_call_original
++        allow(File).to receive(:exist?).with(sentinel_conf).and_return(true)
++        allow(File).to receive(:readlines).with(sentinel_conf).and_return(sentinel_conf_lines)
++      end
++
++      context 'without a failover' do
++        let(:sentinel_conf_lines) do
++          [
++            "sentinel monitor gitlab-redis #{configured_master_ip} 6379 1\n",
++            "sentinel known-replica gitlab-redis #{live_master_ip} 6379\n"
++          ]
++        end
++
++        it 'uses the new port' do
++          expect(subject.live_master).to eq(configured_master)
++        end
++      end
++
++      context 'after a failover' do
++        let(:sentinel_conf_lines) do
++          [
++            "sentinel monitor gitlab-redis #{live_master_ip} 6379 1\n",
++            "sentinel known-replica gitlab-redis #{configured_master_ip} 6379\n"
++          ]
++        end
++
++        it 'keeps the live master IP and uses the new port' do
++          expect(subject.live_master).to eq('master_ip' => live_master_ip, 'master_port' => 6380)
++        end
+       end
+     end
+ 
+@@ -184,7 +258,7 @@ RSpec.describe SentinelHelper do
+ 
+       it 'does not log a warning' do
+         expect(Chef::Log).not_to receive(:warn)
+-        subject.live_master_ip
++        subject.live_master
+       end
+     end
+ 
+@@ -197,8 +271,8 @@ RSpec.describe SentinelHelper do
+         )
+       end
+ 
+-      it 'falls back to redis master_ip from gitlab.rb' do
+-        expect(subject.live_master_ip).to eq(configured_master_ip)
++      it 'falls back to the address from gitlab.rb' do
++        expect(subject.live_master).to eq(configured_master)
+       end
+     end
+ 
+@@ -211,8 +285,8 @@ RSpec.describe SentinelHelper do
+         )
+       end
+ 
+-      it 'falls back to redis master_ip from gitlab.rb' do
+-        expect(subject.live_master_ip).to eq(configured_master_ip)
++      it 'falls back to the address from gitlab.rb' do
++        expect(subject.live_master).to eq(configured_master)
+       end
+     end
+ 
+@@ -223,8 +297,8 @@ RSpec.describe SentinelHelper do
+         allow(File).to receive(:readlines).with(sentinel_conf).and_raise(Errno::EACCES, 'permission denied')
+       end
+ 
+-      it 'falls back to redis master_ip from gitlab.rb' do
+-        expect(subject.live_master_ip).to eq(configured_master_ip)
++      it 'falls back to the address from gitlab.rb' do
++        expect(subject.live_master).to eq(configured_master)
+       end
+     end
+   end
+diff --git a/spec/chef/cookbooks/gitlab-ee/recipes/sentinel_spec.rb b/spec/chef/cookbooks/gitlab-ee/recipes/sentinel_spec.rb
+index 6571b5b56..4af64f627 100644
+--- a/spec/chef/cookbooks/gitlab-ee/recipes/sentinel_spec.rb
++++ b/spec/chef/cookbooks/gitlab-ee/recipes/sentinel_spec.rb
+@@ -76,6 +76,29 @@ RSpec.describe 'gitlab::redis' do
+         end
+       end
+ 
++      context 'when sentinel.conf already exists with a post-failover master on another port' do
++        let(:live_master_ip) { '9.9.9.9' }
++        cached(:chef_run) { sentinel_chef_run }
++
++        before do
++          allow(File).to receive(:exist?).and_call_original
++          allow(File).to receive(:exist?)
++            .with('/var/opt/gitlab/sentinel/sentinel.conf').and_return(true)
++          allow(File).to receive(:readlines)
++            .with('/var/opt/gitlab/sentinel/sentinel.conf').and_return(
++              ["sentinel monitor gitlab-redis #{live_master_ip} 6380 1\n"]
++            )
++        end
++
++        it 'renders the monitor line with the live master IP and port, not the gitlab.rb values' do
++          expect(chef_run).to render_file('/var/opt/gitlab/sentinel/sentinel.conf')
++            .with_content { |content|
++              expect(content).to match(%r{sentinel monitor gitlab-redis 9\.9\.9\.9 6380 1})
++              expect(content).not_to match(%r{sentinel monitor gitlab-redis #{Regexp.escape(redis_master_ip)}})
++            }
++        end
++      end
++
+       context 'with no overrides' do
+         cached(:chef_run) { sentinel_chef_run }
+

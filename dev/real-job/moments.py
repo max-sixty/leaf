@@ -3,7 +3,8 @@
     uv run --frozen python dev/real-job/moments.py RUN_DIRECTORY [WIDTH]
 
 Prints every step in order, seconds after the request and tokens held: `T` thinking the
-transcript shows, `S` what the agent said, `R` a tool call. `*` marks a step whose words
+transcript shows, `S` what the agent said, `R` a tool call, with an `s` after it where a
+subagent did it, whose tokens are its own. `*` marks a step whose words
 name Bun, `<` a call whose result does, and `=` one whose result says that a released
 program is built with Bun. A hand reads the times from it, since no pattern
 tells the branch's fetch code from its tests.
@@ -27,7 +28,8 @@ RELEASED = re.compile(
 def steps(run: Path) -> list[tuple[float, int, str, str, str]]:
     start = next(at(e["at"]) for e in spoken(run, "A") if e["from"] == "person")
     found = []
-    for path in (run / "A/claude").glob("*.jsonl"):
+    for path in (run / "A/claude").rglob("*.jsonl"):
+        sub = "s" * ("subagents" in path.parts)
         for record in lines(path):
             message = record.get("message") or {}
             if record.get("type") != "assistant":
@@ -45,7 +47,7 @@ def steps(run: Path) -> list[tuple[float, int, str, str, str]]:
                 if part["type"] in ("thinking", "text") and (
                     words := part.get(part["type"], "").strip()
                 ):
-                    what = "T" if part["type"] == "thinking" else "S"
+                    what = ("T" if part["type"] == "thinking" else "S") + sub
                     found.append(
                         (at(record["timestamp"]) - start, held, what, words, "")
                     )

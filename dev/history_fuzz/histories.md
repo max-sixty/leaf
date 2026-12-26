@@ -34,6 +34,9 @@ for a later turn. The rule is older than the server on Bun: `should_wake` in
 `src/leaf/commands/session.py` had it before e0b98a7b5 (#7191, 25 November), as far back as
 this clone goes, and 8a8312a75 (#11516) carried it over.
 
+A turn whose prompt hook was killed is woken in the same way while it works, for a task it
+has just created and not yet started (once in about 100 histories).
+
 **In an ordinary week?** Seldom: someone who comments and then turns to the terminal at
 once, or who has two windows open. It costs a turn each time.
 

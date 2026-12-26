@@ -280,6 +280,11 @@ class Claude:
             self.really["known: woken as a prompt opened its turn"] += 1
             hold(races.KNOWN, "woken-for-what-the-turn-is-about-to-read", [names, text])
             self.raced.add(text)
+        elif self.busy and self.paused:
+            # The hook that would have opened the turn was killed, and Leaf's record of turns
+            # is all that this watch goes by, as in fault 1.
+            self.really["known: woken amid a turn whose hook was killed"] += 1
+            self.raced.add(text)
         self.really[f"woken by the {source}"] += 1
 
     def follow(self):

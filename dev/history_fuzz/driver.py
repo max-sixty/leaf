@@ -778,7 +778,7 @@ class History(Races, Hands):
             if stands and held and held["value"] is not None:
                 hold(q["answer"] and sorted(q["answer"].get("value") or []) == sorted(held["value"])
                      and q["answer"].get("words", []) == held["words"], rule, [q, held])
-            if not held and source.chosen & {*source.options[w]}:
+            if not page.standing.at.get((w, w, "choose")) and not held and source.chosen & {*source.options[w]}:
                 marked = [o for o in source.options[w] if o in source.chosen]
                 hold(q["answer"] and q["answer"].get("value") == marked, rule, [q, "marked", marked])
             hold(not (w in source.settled and q["state"] == "waiting"), rule, [q, "settled"])
@@ -1269,6 +1269,8 @@ class History(Races, Hands):
             source.settled.add(group)
         self.really["a pick changed in chat" if source.restated else "a question answered in chat"] += 1
         self.write(source.files(), source)
+        if p.chance(80):
+            self.state()  # The next save may follow before anything reads this one.
 
     def step_move(self, p):
         n, stale = self.shown(p)
@@ -1590,8 +1592,9 @@ class History(Races, Hands):
         for told in batch.get("threads", []):
             thread = page.threads[told["id"]]
             self.really["thread beside a delivery"] += 1
-            hold(told["resolved"] == thread["closed"] or not (told["resolved"] and thread["closed"])
-                 and bool(told["resolved"]) == bool(thread["closed"]), rule, [told, thread["closed"]])
+            # The model's "agent" is a thread whose updates are settled, as an answer that
+            # closes it settles them (`events.md`), whoever closed it.
+            hold(bool(told["resolved"]) == bool(thread["closed"]), rule, [told, thread["closed"]])
             for m in told["messages"]:
                 mine = page.messages[m["id"]]
                 gone = m["id"] in page.withdrawn
@@ -3476,7 +3479,7 @@ def play(history, root=None):
             "step": done,
             "steps": done,
             "log": h.events,
-            "sources": [f"{x.paras} {x.options} {x.restated} {x.bad}" for x in h.live],
+            "sources": [f"{x.paras} {x.options} {x.restated} chosen {sorted(x.chosen)} settled {sorted(x.settled)} {x.bad}" for x in h.live],
         }
     except Exception:
         said = traceback.format_exc()

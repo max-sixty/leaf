@@ -126,11 +126,10 @@ it, since the project's own checks take minutes. First put the change itself on 
 page: what it sets out to do, its diff with the parts that matter first, and which checks
 your verdict waits for. Say that you have no verdict yet. Run `leaf page check`, serve
 the page, send its URL in one short line ("Hand over the page") and open a task for the
-checks. Then, in the same turn, read and test as you would have
-anyway. When a check ends or you've confirmed a finding, put it on the page before you
-start on the next; a check that you stopped early confirms no pass.
-Give your verdict, and ask for any decision it leaves to the user, once the last result
-is in.
+checks. Then, in the same turn, read and test as you would have anyway. When a check ends
+or you've confirmed a finding, put it on the page before you start on the next; a check
+that you stopped early confirms no pass. Give your verdict, and ask for any decision it
+leaves to the user, once the last result is in.
 
 Keep the page's directory where it lasts, since it holds the user's comments and
 decisions: the system deletes old files under `/tmp` and `$TMPDIR`. Pages usually live at
@@ -139,15 +138,16 @@ Codex's, use `.leaf/<slug>/` in the project, which Leaf hides from Git. Git dele
 hidden files without a warning when it removes a worktree or runs `clean -x`, so first
 export or copy anything that must outlive the page's directory.
 
-Packages add widgets and themes. This lists each one that this machine can select,
-bundled or installed by the user, with what it adds:
+Packages add widgets and themes. This lists each one this machine can select, bundled or
+installed by the user:
 
 ```bash
 leaf package list | jq -r '.packages[] | "\(.name): \(.description)"'
 ```
 
-Select the ones that serve the page, as in `leaf page init --package diagram <page>`. Select the `reading` theme,
-ahead of any other package, for prose-led narratives, essays, and editorial reports.
+Select the ones that serve the page, as in `leaf page init --package diagram <page>`.
+Select the `reading` theme, ahead of any other package, for prose-led narratives, essays,
+and editorial reports.
 Give any other page its own type, colours and spacing (`references/page-authoring.md`,
 "Style the page"), and select another theme only where the user installed one or asks for
 it. Running `page init` again with `--package` replaces the page's packages, so name
@@ -205,12 +205,12 @@ After each review of a record, run
 
 ## Hand over the page
 
-Serve a page with `leaf server start <page>`: it activates saved source, connects
-delivery for this session, prints JSON with the keyed `url`, how much Questions and Tasks
-hold (`questions`, `tasks`) and `source_error`, and returns. Don't run `leaf server run`
-in a turn, since it blocks. Fix a non-null `source_error` before handing over; the counts
-aren't reliable until you do. Look at both lists (`leaf page state <page>`) if a count
-differs from what you expect or the page asks for something no widget records.
+Serve a page with `leaf server start <page>`, which activates the saved source, connects
+delivery for this session, and prints the keyed `url`, how much Questions and Tasks hold
+(`questions`, `tasks`) and `source_error`. Fix a non-null `source_error` before handing
+over; the counts aren't reliable until you do. Look at both lists
+(`leaf page state <page>`) if a count differs from what you expect or the page asks for
+something no widget records.
 
 From the first handoff on, each turn's final message sends the user to the page, which
 holds the options, findings, answers and results. If chat gives them too, the user reads
@@ -227,7 +227,14 @@ Put a question you'd ask next, such as whether to commit, on the page.
 
 Give the exact page URL. Where the page shows what changed, one line beside the URL is
 enough. In Claude Code, a message you send before a tool call keeps its URL only if it
-is under 200 characters: longer text reaches the user as a summary without it.
+is under 200 characters: longer text reaches the user as a summary without it. Where
+Claude Desktop offers its Browser pane (`preview_start` with `url`, or `browser_repl`) or
+Codex offers `open_in_codex`, also open the page there, beside the chat.
+
+A Claude Code background session (`$CLAUDE_JOB_DIR` is set) ends that message with a line
+of its own, outside a code block and at most 200 characters, by which `claude agents`
+files it: `needs input: <what you want back>`, naming what Questions holds, or
+`result: <what you delivered>` once nothing waits on the user and no work is running.
 
 Then end your turn. Your harness watches every page this session holds and delivers
 input mid-turn or by waking an idle session, so don't run `leaf wait`. Once the user is
@@ -290,10 +297,8 @@ directory explicitly.
 
 Standing preferences that apply across every harness live under the `instructions`
 string key in `~/.config/leaf/config.toml` (or `$XDG_CONFIG_HOME/leaf/config.toml`).
-Keep long guides in a skill that `instructions` names, and use TOML literal strings
-(`'''...'''`) when the text spans multiple lines or contains backslashes. When the
-user states a preference meant for every page, suggest adding it to `instructions`
-(or to the skill `instructions` names), and write it there when they ask.
+When the user states a preference meant for every page, suggest adding it there, or to a
+skill that `instructions` names where it is long, and write it when they ask.
 
 ## Improve Leaf through use
 
@@ -332,13 +337,6 @@ summary from before a compaction, doesn't carry its rules.
 - `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
   parts the user may want to point at.
 
-### Serving and handoff
-
-- `references/handoff.md`: before claiming a page another session holds, or giving the
-  user a copy of a page or a link for a phone or another computer; and at the first
-  handoff in Claude Desktop, in Codex, or in a Claude Code background session
-  (`$CLAUDE_JOB_DIR` is set).
-
 ### Continue after input
 
 - `references/conversation-loop.md`: when work that runs past the turn has several steps
@@ -352,8 +350,8 @@ summary from before a compaction, doesn't carry its rules.
 
 ### Serve or extend a page
 
-- `references/serving-pages.md`: for `--export`, an unreachable URL or `--host`, a
-  persistent page, whether an operation changes a page's URL, a page a Leaf update or
-  protocol change broke, or taking up another session's page.
+- `references/serving-pages.md`: for a copy of a page, a link for a phone or another
+  computer, an unreachable URL, a persistent page, whether an operation changes a page's
+  URL, a page a Leaf update or protocol change broke, or taking up another session's page.
 - `references/extending-leaf.md`: when writing a custom widget, page script helper,
   theme, or package.

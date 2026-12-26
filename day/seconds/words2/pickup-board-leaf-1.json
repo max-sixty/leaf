@@ -1,0 +1,409 @@
+{
+ "request": "pickup-board",
+ "side": "leaf",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "You have two Okafors and two Lindqvists, so each one shows the other’s time.",
+   "Lindqvist, Birthday cake “Happy 40th Mia”: Owes £48.00",
+   "On the lists at 08.20, four orders carry a pink owed mark: Lindqvist £48.00, T. Okafor £55.20, Novak £22.40, Doyle £19.60 (\"Pink means they still owe, and how much.\")"
+  ],
+  "left": "I picked \\\"One at a time\\\" and, in the \\\"Anything you’d change?\\\" box, wrote: \\\"In the list at the side, put a small black mark on the orders with a note (Haddad sliced, Pereira gluten free, Achebe 2 people), so we see it before we box them.\\\" I pressed \\\"Go with this one\\\". The button then showed \\\"✓ Picked. Tap to undo · Sent to Claude\\\".",
+  "wanted_to_and_could_not": [
+   "See from the side list in \"One at a time\" which waiting orders have a warning note (SLICED, keep away from the rest, 2 people to carry). The list shows only time, name, money owed and the box tick, so I had to tap Pereira to see the note. I asked for this as a change."
+  ],
+  "misled": [],
+  "slowed": [],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "till",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "look": "next"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "till",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "look": "next",
+     "morning": "{\"when\":\"0820\",\"boxed\":[\"okafor\",\"lindqvist-cake\",\"shah\",\"brandt\",\"achebe\"],\"paid\":[\"lindqvist-cake\"],\"gone\":[\"okafor\",\"lindqvist-cake\"],\"last\":{\"words\":\"Lindqvist paid, collected\",\"back\":{\"boxed\":[\"okafor\",\"lindqvist-cake\",\"shah\",\"brandt\",\"achebe\"],\"paid\":[],\"gone\":[\"okafor\"]}}}"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "till",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "look": "next",
+     "note": "In the list at the side, put a small black mark on the orders with a note (Haddad sliced, Pereira gluten free, Achebe 2 people), so we see it before we box them.",
+     "morning": "{\"when\":\"0820\",\"boxed\":[\"okafor\",\"lindqvist-cake\",\"shah\",\"brandt\",\"achebe\"],\"paid\":[\"lindqvist-cake\"],\"gone\":[\"okafor\",\"lindqvist-cake\"],\"last\":{\"words\":\"Lindqvist paid, collected\",\"back\":{\"boxed\":[\"okafor\",\"lindqvist-cake\",\"shah\",\"brandt\",\"achebe\"],\"paid\":[],\"gone\":[\"okafor\"]}}}"
+    }
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "till",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "values": {
+     "look": "next",
+     "note": "In the list at the side, put a small black mark on the orders with a note (Haddad sliced, Pereira gluten free, Achebe 2 people), so we see it before we box them."
+    },
+    "changed": [
+     "look",
+     "note"
+    ]
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 1679,
+  "api_ms": 22345,
+  "turns": 18
+ },
+ "dollars": 0.208373,
+ "load": 3.17529296875,
+ "started": 1798243033,
+ "opened": {
+  "page": "Which screen should sit by the till? Three ways it could look, with this Saturday’s 12 orders in. Pick one to see it big, then tap it as you would at the counter. The whole list Your paper list, but it can’t get lost. Nothing moves about. Smallest buttons of the three. One at a time Whoever’s next fills the screen. Everyone else waits at the side. Someone out of turn takes one more tap. Box, then hand over Tap an order and it moves along: to box, boxed, collected. Orders move about, and you mark money only as they collect. I’d go for One at a time : you can read it from a step back, and its buttons are hard to miss with floury fingers. Anything you’d change? (optional) Go with this one Then I’ll finish that one for your cousin to build from, including how you type a new order in. Pretend it’s 07.45, opening up 08.20, the rush 10.05, tailing off The whole list One at a time Box, then hand over The same on all three Yellow is who’s next. Green tick means it’s boxed. Pink means they still owe, and how much. You can’t hand it over without being asked about the money. Black is a note you mustn’t miss, like SLICED. Same name twice? You have two Okafors and two Lindqvists, so each one shows the other’s time. Wrong tap? Undo is always top right.",
+  "leaf": "1",
+  "page_n": 242,
+  "leaf_n": 1
+ },
+ "height": 955,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 955,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 243,
+   "t0": 2.059,
+   "t1": 2.386
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 5.154,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 955,
+   "in_window": 0,
+   "t1": 5.154
+  },
+  {
+   "do": "click",
+   "args": [
+    "3"
+   ],
+   "target": {
+    "n": 3,
+    "x": 48,
+    "y": 229.046875,
+    "kind": "radio",
+    "name": "One at a time Whoever’s next fills the screen. Everyone else waits at the side. ",
+    "leaf": false,
+    "mute": false,
+    "state": "off",
+    "tag": "input"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.166,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 885,
+   "new": {
+    "page": "Start this time again Show all three 08.20 11 to collect 7 to box £145.20 owed 08.15 5 min late Lindqvist Check: there’s another Lindqvist order at 10.00 Birthday cake “Happy 40th Mia” ✓ Boxed Owes £48.00 Collected 08.00 Okafor 08.15 Lindqvist £48.00 ✓ 08.30 Shah ✓ 08.30 Moreau 08.45 T. Okafor £55.20 09.00 Brandt ✓ 09.15 Haddad 09.30 Pereira 09.30 Novak £22.40 10.00 Lindqvist 10.30 Achebe ✓ 11.00 Doyle £19.60",
+    "leaf": "",
+    "page_n": 71,
+    "leaf_n": 0
+   },
+   "in_window": 237,
+   "t0": 5.19,
+   "t1": 5.697
+  },
+  {
+   "do": "click",
+   "args": [
+    "14"
+   ],
+   "target": {
+    "n": 14,
+    "x": 637.2979431152344,
+    "y": 722.9378967285156,
+    "kind": "button",
+    "name": "Collected",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.091,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 885,
+   "new": {
+    "page": "Lindqvist still owes £48.00 They’ve paid now They’ve taken it, but still owe Go back",
+    "leaf": "",
+    "page_n": 15,
+    "leaf_n": 0
+   },
+   "in_window": 188,
+   "t0": 7.98,
+   "t1": 8.404
+  },
+  {
+   "do": "click",
+   "args": [
+    "12"
+   ],
+   "target": {
+    "n": 12,
+    "x": 788.84375,
+    "y": 426.71897888183594,
+    "kind": "button",
+    "name": "They’ve paid now",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.098,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 885,
+   "new": {
+    "page": "10 £97.20 Undo: Lindqvist paid, collected Next 12 cinnamon buns ✓ Paid Shah 08.30 ✓ ✓",
+    "leaf": "",
+    "page_n": 16,
+    "leaf_n": 0
+   },
+   "in_window": 228,
+   "t0": 10.993,
+   "t1": 11.444
+  },
+  {
+   "do": "click",
+   "args": [
+    "Pereira"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Pereira",
+    "leaf": false
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.113,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 885,
+   "new": {
+    "page": "in 70 min Gluten free loaf Keep away from the rest!! Not boxed Pereira 09.30",
+    "leaf": "",
+    "page_n": 15,
+    "leaf_n": 0
+   },
+   "in_window": 235,
+   "t0": 11.487,
+   "t1": 11.922
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 169,
+    "y": 593.9375,
+    "kind": "text box",
+    "name": "Anything you’d change? (optional)",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "textarea"
+   },
+   "trouble": null,
+   "notes": [
+    "(the words in the window are the same as before)"
+   ],
+   "acted_s": 0.058,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 885,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 235,
+   "t0": 14.184,
+   "t1": 14.518
+  },
+  {
+   "do": "type",
+   "args": [
+    "In the list at the side, put a small black mark on the orders with a note (Haddad sliced, Pereira gluten free, Achebe 2 people), so we see it before we box them."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.984,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 916,
+   "new": {
+    "page": "In the list at the side, put a small black mark on the orders with a note (Haddad sliced, Pereira gluten free, Achebe 2 people), so we see it before we box them.",
+    "leaf": "",
+    "page_n": 33,
+    "leaf_n": 0
+   },
+   "in_window": 266,
+   "t0": 14.638,
+   "t1": 17.918
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 169,
+    "y": 734.109375,
+    "kind": "button",
+    "name": "Go with this one",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.091,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 916,
+   "new": {
+    "page": "✓ Picked. Tap to undo",
+    "leaf": "Sent to Claude",
+    "page_n": 5,
+    "leaf_n": 3
+   },
+   "in_window": 269,
+   "t0": 19.819,
+   "t1": 20.216
+  },
+  {
+   "do": "wait",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.002,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 916,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 269,
+   "t0": 20.232,
+   "t1": 22.537
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 24.011,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 916,
+   "in_window": 0,
+   "t1": 24.011
+  }
+ ]
+}

@@ -1,0 +1,665 @@
+{
+ "request": "v1-switchoff",
+ "side": "leaf",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "The other enterprise customers need written notice by Thursday 31 December. Send it on Monday 28 December and 31 March holds for them too.",
+   "Osterlund & Vik’s contract gives them 180 days, so v1 has to stay up for them until the end of June, and you do need to tell Joost that.",
+   "They use labels, track and manifests. [...] How sure is end of February for manifests in v2? Four other customers depend on it and would have 31 days to move."
+  ],
+  "left": "1) Under \\\"What do you tell Joost?\\\" I picked \\\"31 March, with Osterlund & Vik until 30 June\\\". The card turned green with a tick, and the bar at the bottom went from \\\"Claude awaits\\\" to \\\"Working\\\". 2) I left a comment on the words \\\"The only contract that moves the date.\\\" in the Osterlund & Vik entry: \\\"Agreed: Osterlund & Vik get written to first, on Monday 28 December, with the other enterprise letters out the same day. 31 March stands for everyone else.\\\" It showed as a thread from \\\"Me\\\", marked \\\"Delivered\\\". I sent nothing in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The number of customers using manifests isn't stated as one total. I had to put together \"Four other customers depend on it\", inside the closed \"Message to Joost\", with Osterlund & Vik using it too.",
+   "The floating \"Claude awaits\" bar covers the text at the bottom of the window, so I had to scroll on to read those lines.",
+   "The options had no send button, so I had to look at the picture and scroll back up to be sure my pick had registered.",
+   "The choice covers the date but not who to write to first, so I had to add that as a separate comment."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "joost",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [
+     "joost-split"
+    ]
+   }
+  },
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "Agreed: Osterlund & Vik get written to first, on Monday 28 December, with the other enterprise letters out the same day. 31 March stands for everyone else.",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 2801,
+  "api_ms": 34356,
+  "turns": 33
+ },
+ "dollars": 0.324988,
+ "load": 2.9521484375,
+ "started": 1798243027,
+ "opened": {
+  "page": "31 March still works for everyone except Osterlund & Vik Osterlund & Vik’s contract gives them 180 days, so v1 has to stay up for them until the end of June, and you do need to tell Joost that. The other enterprise customers need written notice by Thursday 31 December . Send it on Monday 28 December and 31 March holds for them too. Jan Feb Mar Apr May Jun Osterlund & Vik 180 days 180 days from 28 Dec ends 26 Jun Other enterprise 90 days 90 days from 31 Dec Business 30 days tell them early 30 days Manifests in v2 Joost’s estimate being built 31 days 31 March notice you owe, or time left to move time left to send it past 31 March What do you tell Joost? I’d go with 31 March for everyone but Osterlund & Vik. You can always give a customer longer after the letters go out, but you can’t get back days you didn’t give. Once you pick, I’ll change the dates, the order and the letters below to match. I don’t send anything. 31 March, with Osterlund & Vik until 30 June v1 closes to 44 of 45 customers on time, customer 31 March for all, if Osterlund & Vik agree v1 closes completely on time. It 30 June for everyone One date for all, and only Osterlund & Vik’s letter is urgent. The rest of enterprise could wait until 1 April. All of v1 runs for three",
+  "leaf": "Claude awaits Next question q 1",
+  "page_n": 248,
+  "leaf_n": 6
+ },
+ "height": 5373,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 5373,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 254,
+   "t0": 2.032,
+   "t1": 2.335
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.138,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 5373,
+   "new": {
+    "page": "which is 86% of calls. Joost runs v1 labels, track and manifests for one customer for three more months. The enterprise letters have to be there by 31 December. needs their written yes, and they’d have 31 days to move manifests if Joost’s estimate holds. If they refuse, you are back to 30 June for them. more months, and the date has moved for everybody. Message to Joost written for the first option First: enterprise, Monday 28 December Send all the letters the same day, then phone in this order. Monday leaves three days before the deadline for a wrong address or a contact on holiday. Osterlund & Vik labels track manifests 96,311 calls, last 21 Dec The only contract that moves the date. Every day the letter waits is a day longer on v1: notice on 28 December runs to 26 June, and 30 June holds if they have it by 1 January. Manifests is the part they can’t move yet. Brennholt Versand labels rates 188,204 calls, last 21 Dec Your biggest v1 customer, with more than a quarter of all customer calls. Everything they use is",
+    "leaf": "",
+    "page_n": 188,
+    "leaf_n": 0
+   },
+   "in_window": 242,
+   "t0": 3.763,
+   "t1": 4.216
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 504,
+    "y": 325.2109375,
+    "kind": "opener",
+    "name": "Message to Joost written for the first option",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.092,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 5740,
+   "new": {
+    "page": "Joost, about switching v1 off on 31 March. Nobody ever told the customers, so the notice periods start now. 31 March still works for everybody except Osterlund & Vik. Their contract gives them 180 days, so v1 has to stay up for them until 30 June. They use labels, track and manifests. Three things I need from you: Can v1 stay up for one customer and refuse everybody else from 31 March? How sure is end of February for manifests in v2? Four other customers depend on it and would have 31 days to move. If it slips, I want to leave them on v1 next to Osterlund & Vik. Can you pull everyone who has called v1 in the last 12 months, by Monday 28 December? My list only covers 22 November to 21 December.",
+    "leaf": "",
+    "page_n": 136,
+    "leaf_n": 0
+   },
+   "in_window": 261,
+   "t0": 5.747,
+   "t1": 6.176
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.186,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 5740,
+   "new": {
+    "page": "already in v2, so ask them to start in January. Maison Delorge labels rates manifests 39,777 calls, last 20 Dec They can move labels and rates now. Manifests has to wait for Joost. Halvard Outdoor, both accounts HALVARD OUTDOOR AS, enterprise: labels manifests 6,530 calls, last 21 Dec Halvard Outdoor, business: labels rates 9,860 calls, last 21 Dec Probably one company with two plans; check before you phone. I’ve put both here with 90 days’ notice, so you’re covered whichever contract applies and they hear it once. One account needs manifests. Copperline track 12,604 calls, last 21 Dec",
+    "leaf": "Comment… c",
+    "page_n": 98,
+    "leaf_n": 2
+   },
+   "in_window": 218,
+   "t0": 6.262,
+   "t1": 6.752
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 5740,
+   "new": {
+    "page": "Tools They moved labels to v2 in November, so they know the way. Only track is left. Sablier Watches rates 3,642 calls, last 30 Nov No calls since 30 November, so they may have moved already. The contract still says 90 days, so send the letter and ask. Letter to Osterlund & Vik 30 June Letter to the other enterprise customers 31 March; also Halvard’s business account Extra paragraph about manifests Maison Delorge, Halvard Outdoor AS, Petrossa Wines, Kaneko Knives The manifests paragraph makes a promise: more time on v1 if v2 manifests is late. I put it in because v1 manifests has to keep running for Osterlund & Vik anyway. Check with Joost before you send it. Second: business, week of 4 January The contract lets you wait until Monday 1 March, but that leaves them 30 days to do the work. One email to all 18 in the first week of January gives them almost three months. Phone Parcelwright and Kestrel Yard as well: each makes more v1 calls than four of your six enterprise 18 customers: manifests first, then by calls, 22 Nov to 21 Dec",
+    "leaf": "",
+    "page_n": 189,
+    "leaf_n": 0
+   },
+   "in_window": 219,
+   "t0": 6.783,
+   "t1": 7.204
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 5740,
+   "new": {
+    "page": "customers. Work down the list when you chase replies. Customer Uses on v1 Calls Last call Petrossa Wines Add the manifests paragraph labels manifests 11,417 18 Dec Kaneko Knives Add the manifests paragraph labels manifests 455 9 Dec Parcelwright Phone as well labels rates track 71,950 21 Dec Kestrel Yard Phone as well labels 40,118 21 Dec Fjellpost Sport labels track 31,006 21 Dec Quillon Books labels rates 28,412 21 Dec Ludo & Fils labels 22,390 19 Dec Aldermoor Tea labels track 19,874 21 Dec Wiesenthaler Fahrradteile labels rates track 18,222 21 Dec Norrgard Yarns labels 15,038 21 Dec Bramblecombe Toys labels 9,122 21 Dec Verhagen Pet Supply labels track 6,904 21 Dec Teodora Shoes labels 5,511 20 Dec Pikkarainen Coffee labels rates 4,876 21 Dec Loom & Ladder 17 Dec",
+    "leaf": "",
+    "page_n": 131,
+    "leaf_n": 0
+   },
+   "in_window": 166,
+   "t0": 7.24,
+   "t1": 7.617
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 3520,
+   "height": 5740,
+   "new": {
+    "page": "labels 4,208 Grauwacke Mineralien labels 3,990 21 Dec Corvo Skate labels 1,987 14 Dec Zandstra Lighting labels 1,212 21 Dec Email to business customers 31 March Third: free, the same week You owe them no notice. Giving them the same date and the same three months costs one more email. Everything they use is already in v2. Write to Studio Okkerse separately. They make more v1 calls than Halvard’s enterprise account and are over the free limit. Help them move first, and talk about a paid plan another time. 20 customers, by calls, 22 Nov to 21 Dec Customer Uses on v1 Calls Last call Studio Okkerse Over the free limit; write personally labels rates 7,015 21 Dec Dunmarrow Seeds labels 2,871 21 Dec Ostrava Vinyl labels track 2,204 21 Dec Hexham Model Rail labels 1,730 21 Dec Papeterie Voisin labels rates 1,406 20 Dec Moth & Marrow 19 Dec",
+    "leaf": "",
+    "page_n": 150,
+    "leaf_n": 0
+   },
+   "in_window": 167,
+   "t0": 9.904,
+   "t1": 10.321
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.136,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 4224,
+   "height": 5740,
+   "new": {
+    "page": "labels 988 Tiber Leather labels 871 21 Dec Oskar Lind Frames labels 640 16 Dec Bellwether Candles labels track 602 21 Dec Rook Lane Games labels 391 21 Dec Sundby Kayaks rates 377 12 Dec Gwendraeth Honey labels 214 20 Dec Albrecht Orgelbau labels 163 10 Dec Three Rivers Fly labels 120 21 Dec Marchetti Violins labels 77 8 Dec Pluimen Hats labels 51 15 Dec Inkwell & Daughters rates 38 19 Dec Foxhole Records labels 22 11 Dec Tamsin Rowe Ceramics labels 14 2 Dec Yarrow Apothecary labels 9 25 Nov Email to free customers 31 March Then, Sun 28 Feb Is manifests in v2? If not, leave Maison Delorge, Halvard Outdoor AS, Petrossa",
+    "leaf": "",
+    "page_n": 115,
+    "leaf_n": 0
+   },
+   "in_window": 139,
+   "t0": 10.353,
+   "t1": 10.793
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.141,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 4928,
+   "height": 5740,
+   "new": {
+    "page": "before the switch-off Wines and Kaneko Knives on v1 past 31 March. Mon 1 Mar Last day to give a business customer notice. Pull the v1 list again and remind everyone still on it. Mon 15 Mar Phone any paying customer still calling v1. Email the free ones once more. Wed 31 Mar v1 closes to everyone except Osterlund & Vik. Nobody else needs v1 rates, so that part can go completely. Wed 30 Jun v1 goes off. Your own smoke tests, the 46th row on your list, stay on it until then. Check before the letters go out Who isn’t on the list. It only shows customers who called v1 between 22 November and 21 December. A seasonal shop or a monthly job wouldn’t appear. If Joost’s 12-month list adds an enterprise customer, they need a letter by 31 December too. What counts as notice in writing. I haven’t seen the contracts. If they ask for post, or count from the day it arrives, a letter posted on Monday may be too late, so look before then. An enterprise customer who gets it on 4 January can hold you to 4 April. Osterlund & Vik’s wording. I’ve taken “180 days” from your note. Check that it covers switching off an API version. Whether v1 can stay up for one customer. If it can’t, v1 stays up for everyone until 30 June, whatever the letters say.",
+    "leaf": "",
+    "page_n": 236,
+    "leaf_n": 0
+   },
+   "in_window": 258,
+   "t0": 10.826,
+   "t1": 11.249
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "t0": 13.147,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 4928,
+   "height": 5740,
+   "in_window": 0,
+   "t1": 13.147
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "4"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 3.52,
+   "y": 2112,
+   "height": 5740,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 219,
+   "t0": 13.43,
+   "t1": 14.965
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 504,
+    "y": 332.8515625,
+    "kind": "opener",
+    "name": "Letter to Osterlund & Vik 30 June",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.096,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2112,
+   "height": 6207,
+   "new": {
+    "page": "Subject: Notice: v1 of our API ends for you on 30 June 2027 Dear [name], This is written notice under our agreement, which gives you 180 days, that we will switch off v1 of our API for your account on 30 June 2027. For other customers it ends on 31 March. Yours keeps working until 30 June. You use labels, track and manifests on v1. Labels and track are in v2 now. We expect manifests in v2 at the end of February, and we'll write to you the day it's there. The guide to moving is here: [link]. Shall we get your developers and ours on a call in January? Please reply to confirm that you received this. [your name]",
+    "leaf": "",
+    "page_n": 120,
+    "leaf_n": 0
+   },
+   "in_window": 208,
+   "t0": 16.685,
+   "t1": 17.137
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.183,
+   "settled_s": 0.135,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 6207,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 200,
+   "t0": 18.799,
+   "t1": 19.372
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 504,
+    "y": 140.5703125,
+    "kind": "opener",
+    "name": "Letter to the other enterprise customers 31 March; also Halvard’s business account",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.063,
+   "settled_s": 0.135,
+   "windows": 0.0,
+   "y": 2816,
+   "height": 6624,
+   "new": {
+    "page": "Subject: Notice: v1 of our API ends on 31 March 2027 Dear [name], This is written notice under our agreement that we will switch off v1 of our API on 31 March 2027. Your account still uses it for [labels, rates]. v2 has labels, rates and track today. The guide to moving is here: [link]. I'd like to set up a call in the first weeks of January between your developers and ours to plan the move. Which day suits you? Please reply to confirm that you received this. [your name]",
+    "leaf": "",
+    "page_n": 91,
+    "leaf_n": 0
+   },
+   "in_window": 178,
+   "t0": 20.853,
+   "t1": 21.301
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.169,
+   "settled_s": 0.237,
+   "windows": 2.64,
+   "y": 704,
+   "height": 6624,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 264,
+   "t0": 21.336,
+   "t1": 22.822
+  },
+  {
+   "do": "click",
+   "args": [
+    "300",
+    "100"
+   ],
+   "target": {
+    "kind": "point",
+    "name": "300, 100"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.124,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 6624,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 260,
+   "t0": 24.658,
+   "t1": 25.182
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.234,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 6624,
+   "new": {
+    "page": "",
+    "leaf": "Working",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 216,
+   "t0": 27.447,
+   "t1": 27.997
+  },
+  {
+   "do": "mark",
+   "args": [
+    "The only contract that moves the date."
+   ],
+   "target": {
+    "kind": "words",
+    "name": "The only contract that moves the date."
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.202,
+   "settled_s": 0.137,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 6624,
+   "new": {
+    "page": "",
+    "leaf": "Working",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 216,
+   "t0": 28.024,
+   "t1": 28.655
+  },
+  {
+   "do": "click",
+   "args": [
+    "930",
+    "283"
+   ],
+   "target": {
+    "kind": "point",
+    "name": "930, 283"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.12,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 6624,
+   "new": {
+    "page": "",
+    "leaf": "⏎",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 216,
+   "t0": 30.429,
+   "t1": 30.847
+  },
+  {
+   "do": "type",
+   "args": [
+    "Agreed: Osterlund & Vik get written to first, on Monday 28 December, with the other enterprise letters out the same day. 31 March stands for everyone else."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 1.448,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 6624,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 214,
+   "t0": 31.078,
+   "t1": 32.816
+  },
+  {
+   "do": "press",
+   "args": [
+    "Enter"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.183,
+   "settled_s": 0.48,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 6624,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Delivered Agreed: Osterlund & Vik get written to first, on Monday 28 December, with the other enterprise letters out the same day. 31 March stands for everyone else. Reply…",
+    "page_n": 0,
+    "leaf_n": 34
+   },
+   "in_window": 249,
+   "t0": 35.211,
+   "t1": 36.146
+  },
+  {
+   "do": "wait",
+   "args": [
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.001,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 6624,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 249,
+   "t0": 36.174,
+   "t1": 38.481
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.218,
+   "settled_s": 0.0,
+   "windows": 1.76,
+   "y": 0,
+   "height": 6624,
+   "new": {
+    "page": "",
+    "leaf": "Sent to Claude",
+    "page_n": 0,
+    "leaf_n": 3
+   },
+   "in_window": 251,
+   "t0": 38.52,
+   "t1": 39.547
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 41.185,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 6624,
+   "in_window": 0,
+   "t1": 41.185
+  }
+ ]
+}

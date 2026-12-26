@@ -1,0 +1,322 @@
+{
+ "request": "cubs-trip",
+ "side": "leaf",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "no",
+  "yes"
+ ],
+ "report": {
+  "passages": [
+   "I'm afraid £20 won't cover it. It would leave you £337.40 short, even with the £120 from the bag packing.",
+   "26 cubs and 5 grown-ups is 31 people, and the coach has 29 seats.",
+   "Shared between the cubs | £857.40 ÷ 26 | £32.98"
+  ],
+  "left": "In the \\\"Something else…\\\" box under \\\"How will the other two people get there?\\\", sent with Enter: \\\"Charge £35 a cub. Keep the 29-seater at £465 and send two grown-ups by car, the driver pays their own petrol and parking. £35 covers us if two cubs drop out, so I don't have to go back to the parents. Please put £35 in both messages and in the sums for Graham.\\\" The page then showed it as a selected answer in a green box with a tick. The \\\"Next question\\\" button went away and the count badge turned into a tick. Nothing was sent in the chat.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "There was no box just for the price per cub. The only question was about how the other two people get there, so I put the price in its \"Something else…\" box.",
+   "The floating \"Claude awaits\" bar covered part of the \"Something else…\" box on the first screen and some table rows as I scrolled."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "coach",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [],
+    "words": [
+     "Charge £35 a cub. Keep the 29-seater at £465 and send two grown-ups by car, the driver pays their own petrol and parking. £35 covers us if two cubs drop out, so I don't have to go back to the parents. Please put £35 in both messages and in the sums for Graham."
+    ]
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 1906,
+  "api_ms": 24141,
+  "turns": 17
+ },
+ "dollars": 0.162157,
+ "load": 2.494140625,
+ "started": 1798242759,
+ "opened": {
+  "page": "The caves trip works out at £33 a cub, but the coach is two seats short 26 cubs and 5 grown-ups is 31 people, and the coach has 29 seats. Sort that out before you give parents a price, because a dearer coach puts it up. I'm afraid £20 won't cover it. It would leave you £337.40 short, even with the £120 from the bag packing. How will the other two people get there? I'd ask the coach firm for a bigger coach first, so all five grown-ups travel with the cubs. The £465 is only held until 10 January, which is a Sunday, so aim to have it settled by Friday 8th. Once you answer here, I'll update the price, the sums and the message to parents. Ask for a coach with at least 31 seats The price depends on their quote. Every extra £26 adds £1 a cub. When you have the figure, type it in “Something else…” below. Keep the 29-seater and send two grown-ups by car The price stays at £33 if the driver covers their own petrol and parking. It leaves three grown-ups on the coach with 26 cubs.",
+  "leaf": "Claude awaits Next question q 1",
+  "page_n": 194,
+  "leaf_n": 6
+ },
+ "height": 3058,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 3058,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 200,
+   "t0": 2.076,
+   "t1": 2.347
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 3058,
+   "new": {
+    "page": "What to charge if the bigger coach costs more, with all 26 cubs going Coach price Exact cost a cub Charge £465 (now) £32.98 £33 £500 £34.32 £35 £550 £36.25 £37 £600 £38.17 £39 £650 £40.09 £41 Leaving two grown-ups at home isn't a good way round it. Scouts recommend one adult to eight cubs, plus the leader in charge , on trips away. For 26 cubs that is five, exactly what you have. The sums for Graham 26 cubs, 5 grown-ups and the coach at £465 What Working Cost Coach, there and back fixed price £465.00 Caves, cubs 26 × £11.50 £299.00 Caves, £45.00 Hard hats 31 × £1.50 £46.50",
+    "leaf": "",
+    "page_n": 111,
+    "leaf_n": 0
+   },
+   "in_window": 125,
+   "t0": 3.988,
+   "t1": 4.356
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.127,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 3058,
+   "new": {
+    "page": "grown-ups 5, less 2 free = 3 × £15 Packed lunches 31 × £2.80 £86.80 Badges 26 × £1.35 £35.10 Total cost £977.40 Bag packing money −£120.00 Left for parents to cover £857.40 Shared between the cubs £857.40 ÷ 26 £32.98 Charge each cub £33 Checking it back: 26 × £33 is £858, which with the £120 makes £978. That covers £977.40 with 60p over. I counted two free grown-ups at the caves, one for each full ten cubs. The grown-ups' entry, hats and lunches come to £66.50, and that is included in what the cubs pay. £33 only works if all 26 cubs pay Each cub who drops out without paying leaves you £15.85 short, because the coach costs the same however many go. If you aren't sure of all 26, charge £35. That covers two dropping out, and leaves £52.60 over if nobody does. What you'd need to charge with fewer cubs, coach at £465 Cubs paying Charge 26 £32.98 £33",
+    "leaf": "",
+    "page_n": 163,
+    "leaf_n": 0
+   },
+   "in_window": 183,
+   "t0": 5.921,
+   "t1": 6.321
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.139,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 3058,
+   "new": {
+    "page": "Exact cost a cub 25 £33.61 £34 24 £34.30 £35 23 £35.04 £36 22 £35.85 £36 What to send, once the coach is sorted Both say £33, so check that's still the price before you send them. You can edit them here. To the mums you told £20 Hi, I told you £20 would cover the caves trip, but I hadn't added it all up. Now I and it's £33 a cub. Sorry about that! I wanted to tell you myself before the message goes out to everyone. To all the parents Hi all, the cubs' caves trip is on Saturday 13 March 2027 and the price is £33 a cub. That covers the coach there and back, entry to the caves, hard hat, a packed lunch and a down. The price is worked out on all 26 cubs who've signed up, so if yours can't come any",
+    "leaf": "",
+    "page_n": 148,
+    "leaf_n": 0
+   },
+   "in_window": 171,
+   "t0": 6.35,
+   "t1": 6.776
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "no",
+    "yes"
+   ],
+   "t0": 9.027,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2112,
+   "height": 3058,
+   "in_window": 0,
+   "t1": 9.027
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.153,
+   "settled_s": 0.0,
+   "windows": 0.18,
+   "y": 2258,
+   "height": 3058,
+   "new": {
+    "page": "badge. We've put £120 from the bag packing towards it to keep the cost more, please tell me as soon as you can.",
+    "leaf": "",
+    "page_n": 23,
+    "leaf_n": 0
+   },
+   "in_window": 170,
+   "t0": 9.065,
+   "t1": 9.475
+  },
+  {
+   "do": "click",
+   "args": [
+    "Next question"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Next question",
+    "leaf": true
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.131,
+   "settled_s": 0.181,
+   "windows": 0.0,
+   "y": 291,
+   "height": 3058,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 170,
+   "t0": 14.043,
+   "t1": 14.603
+  },
+  {
+   "do": "click",
+   "args": [
+    "500",
+    "494"
+   ],
+   "target": {
+    "kind": "point",
+    "name": "500, 494"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.109,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 291,
+   "height": 3058,
+   "new": {
+    "page": "Something else… ⏎",
+    "leaf": "",
+    "page_n": 3,
+    "leaf_n": 0
+   },
+   "in_window": 170,
+   "t0": 16.651,
+   "t1": 17.036
+  },
+  {
+   "do": "type",
+   "args": [
+    "Charge £35 a cub. Keep the 29-seater at £465 and send two grown-ups by car, the driver pays their own petrol and parking. £35 covers us if two cubs drop out, so I don't have to go back to the parents. Please put £35 in both messages and in the sums for Graham."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 2.784,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 291,
+   "height": 3137,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 161,
+   "t0": 19.348,
+   "t1": 22.447
+  },
+  {
+   "do": "press",
+   "args": [
+    "Enter"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.109,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 291,
+   "height": 3223,
+   "new": {
+    "page": "Charge £35 a cub. Keep the 29-seater at £465 and send two grown-ups by car, the driver pays their own petrol and parking. £35 covers us if two cubs drop out, so I don't have to go back to the parents. Please put £35 in both messages and in the sums for Graham.",
+    "leaf": "Comment… c",
+    "page_n": 53,
+    "leaf_n": 2
+   },
+   "in_window": 206,
+   "t0": 22.502,
+   "t1": 22.998
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 24.722,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 291,
+   "height": 3223,
+   "in_window": 0,
+   "t1": 24.723
+  }
+ ]
+}

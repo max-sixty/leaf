@@ -1,0 +1,837 @@
+{
+ "request": "deposit",
+ "side": "leaf",
+ "run": 2,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "no",
+  "yes",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "Ray’s list doesn’t add up. The six charges come to $765, but he says he’s keeping $640.",
+   "It is the same stain, in the same place, at about the same size, and Ray signed the report that recorded it before you moved in.",
+   "his list came four days after the lease’s deadline, and the lease says late deductions can’t be taken at all."
+  ],
+  "left": "All in the page's own choice boxes, nothing in the chat. \\\"Fight it\\\" on the carpet ($310), the living room repaint ($180) and the oven degrease ($65). \\\"Let him keep it\\\" on the full clean ($140), the blind ($45) and the mailbox key ($25). On the late list, \\\"Use the date to settle\\\". The picks I looked back at showed as selected with \\\"Sent to Claude\\\" beside them. The top strip read \\\"All 7 picked\\\", with $1,240 both for \\\"if your picks win\\\" and \\\"the reply asks for\\\". The reply to Ray had rewritten itself to dispute those three charges, accept the other three and ask for $1,240 by January 8. I did not copy or send the reply.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "After my first pick I pressed the next control by its old number without looking again. The numbers had shifted, so I hit the round leaf button in the corner instead. It opened a panel (\"No open threads\", Questions, Tasks, Threads) over the living room charge, and I had to close it and come back to that pick later. That was my own slip.",
+   "I opened Ray's email among the papers by a similar misplaced press. It did no harm."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "carpet",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [
+     "carpet-fight"
+    ]
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "oven",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [
+     "oven-fight"
+    ]
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "clean",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [
+     "clean-keep"
+    ]
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "key",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [
+     "key-keep"
+    ]
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "blind",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [
+     "blind-keep"
+    ]
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "date",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [
+     "date-settle"
+    ]
+   }
+  },
+  {
+   "kind": "action",
+   "widget": "paint",
+   "verb": "choose",
+   "text": null,
+   "detail": {
+    "value": [
+     "paint-fight"
+    ]
+   }
+  }
+ ],
+ "player": {
+  "output_tokens": 2425,
+  "api_ms": 35321,
+  "turns": 30
+ },
+ "dollars": 0.279194,
+ "load": 2.30029296875,
+ "started": 1798242706,
+ "opened": {
+  "page": "Which of Ray’s charges do you want to fight? I’d fight three of the six: the carpet, the repaint and the separate oven charge. The other three look fair. There’s also a bigger point: his list came four days after the lease’s deadline, and the lease says late deductions can’t be taken at all. That choice comes after the charges. Your picks write the reply to Ray at the bottom. Nothing goes to him unless you send it. $810 Ray’s offer $1,240 if your picks win $1,450 the reply asks for 0 of 7 picked. The rest count as I suggest. The six charges Ray’s list doesn’t add up. The six charges come to $765, but he says he’s keeping $640. So the first $125 you knock off only closes that gap. Winning the oven charge alone, for example, gets you nothing extra. The totals above allow for this. Replacing the back bedroom carpet, $310 Move-in, Aug 2023 stain by closet approx 8 in. across, worn at doorway Move-out, Oct 2026 stain by closet, 8 in. or so. doorway worn It is the same stain, in the same place, at about the same size, and Ray signed the report that recorded it before you moved in. The lease only lets him charge for getting the place back to how it was at move-in. Patching and repainting the living room, $180 Move-in, Aug 2023 repainted June 2023, clean Move-out, Oct 2026 6 small nail holes, scuffs where couch",
+  "leaf": "7",
+  "page_n": 247,
+  "leaf_n": 1
+ },
+ "height": 4181,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4181,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 248,
+   "t0": 1.927,
+   "t1": 2.21
+  },
+  {
+   "do": "answers",
+   "args": [
+    "no",
+    "yes",
+    "no"
+   ],
+   "t0": 4.349,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 4181,
+   "in_window": 0,
+   "t1": 4.349
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.14,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 4181,
+   "new": {
+    "page": "was The lease’s own list of ordinary wear and tear names “small nail holes from hanging pictures”, and scuffed paint once tenants have been there “24 months or more”. You were there 39. He could say the paint was fresh when you came, but the lease makes no exception for that. Full clean, $140 Move-in, Aug 2023 oven clean fridge clean, one shelf cracked floor ok Move-out, Oct 2026 oven greasy, racks burnt on fridge not wiped out floor needs mopping tub needs scrub This is his best charge. The oven and fridge were clean when you got them and dirty when you left, and the lease lets him bill for cleaning. You can still ask for the bill, since it has to be a “reasonable cost”. Theo was there for only the first half of the walk-through, so check whether Theo saw the kitchen and bathroom. Theo did sign the report. Degreasing the oven, $65 Move-in, Aug 2023 clean Move-out, Oct 2026 greasy, racks burnt on The oven was dirty, but Ray’s line for the $140 clean reads “Full clean of unit incl. oven , fridge, bathroom”. This bills the same oven again. He may say burnt racks took extra work,",
+    "leaf": "",
+    "page_n": 202,
+    "leaf_n": 0
+   },
+   "in_window": 237,
+   "t0": 4.36,
+   "t1": 4.789
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.171,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 4181,
+   "new": {
+    "page": "and then he should have a bill that shows it. Living room blind, $45 Move-in, Aug 2023 2, both working Move-out, Oct 2026 left one: cord snapped, two slats bent It worked when you moved in and was broken when you left. You could call a snapped cord wear and tear, but the bent slats are harder to explain, and the lease’s wear and tear list doesn’t mention blinds. Mailbox key, $25 Move-in, Aug 2023 2 mailbox Move-out, Oct 2026 1 mailbox You got two and gave back one. The lease charges lost keys “at cost, not more than $25 each”, so he has billed the maximum and you can ask for the receipt. It’s worth looking for the key tonight. His list was four days late. How hard do you want to push that? The lease gives him 30 days after the tenancy ends to send a written list. It ended October 31, so the list was due by November 30. His email is dated December 4. Section 11 says: A deduction that is not on a list sent within that time may not be taken.",
+    "leaf": "",
+    "page_n": 187,
+    "leaf_n": 0
+   },
+   "in_window": 227,
+   "t0": 6.199,
+   "t1": 6.665
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 4181,
+   "new": {
+    "page": "I’d ask for all of it. The wording is plain, and your case on the separate charges is still there if he refuses. It only holds if this email was his first list, so check that neither of you got one by post or text before December 1 . Leave the date out You ask back only the charges you fight. It’s the gentlest with someone offering you a reference. Accepting the other charges in writing could make it harder to bring up the date later. Use the date to settle You ask back only the charges you fight, point out that the lease would give you everything, and offer to leave it there if he pays by January 8. You give up the rest if he does. Ask for the full deposit You ask for all $1,450, with the charges you fight as a second argument. That includes money for a cleaning, a blind and a key he has a fair claim to, so he may take it badly. The reply to Ray Asks for $1,450, which is $640 more than he has offered. Copy the reply Fill in your address before you send it. Hi Ray,",
+    "leaf": "",
+    "page_n": 198,
+    "leaf_n": 0
+   },
+   "in_window": 238,
+   "t0": 8.319,
+   "t1": 8.739
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 4181,
+   "new": {
+    "page": "Thanks for the list, and for the kind words. Section 11 of the lease gives you 30 days after the tenancy ends to send the list of deductions, and says a deduction that isn't on a list sent in that time may not be taken. The tenancy ended on October 31, so the list was due by November 30. Yours came on December 4. So we're asking for the full $1,450 back. Please send it to [your new address] by January 8. Apart from the date, we also disagree with these charges: - Back bedroom carpet, $310. The move-in report you signed on August 1, 2023 already lists a stain by the closet, about 8 inches across, and wear at the doorway. The move-out report describes the same stain and the same wear. - Living room patch and repaint, $180. The move-out report lists small nail holes and scuffs. Section 13 counts both as ordinary wear and tear, scuffs included once tenants have been there 24 months. We were there 39. - Oven degrease, $65. Your full clean is listed as including the oven, so this charges for the oven twice. If the $810 is already on its way, we'll count it toward the total. Thanks, Corinne and Theo",
+    "leaf": "",
+    "page_n": 209,
+    "leaf_n": 0
+   },
+   "in_window": 235,
+   "t0": 8.771,
+   "t1": 9.168
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.132,
+   "settled_s": 0.0,
+   "windows": 0.71,
+   "y": 3381,
+   "height": 4181,
+   "new": {
+    "page": "Before you send it Send it by December 31. If Ray hears nothing by then, he’ll mail the $810 to whatever forwarding address the post office has. If a check arrives marked “paid in full” or similar, find out what cashing it means where you live first. In some places it can count as accepting the amount. I worked only from the four papers below. They don’t say which state you’re in, so I haven’t checked its deposit law, which may give you more than the lease does, or limit it. The papers Ray’s email, December 4, 2026 Move-in report, August 1, 2023 Move-out report, October 31, 2026 Lease sections on the deposit",
+    "leaf": "",
+    "page_n": 113,
+    "leaf_n": 0
+   },
+   "in_window": 155,
+   "t0": 9.201,
+   "t1": 9.585
+  },
+  {
+   "do": "click",
+   "args": [
+    "1"
+   ],
+   "target": {
+    "n": 1,
+    "x": 640,
+    "y": 549.921875,
+    "kind": "opener",
+    "name": "Ray’s email, December 4, 2026",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.084,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3381,
+   "height": 4758,
+   "new": {
+    "page": "From: Ray Dombrowski To: Corinne Applewhite Cc: Theo Marsh Date: Fri, Dec 4, 2026, 6:52 PM Subject: 3B deposit Hi Corinne and Theo, Sorry this took a while, the carpet guy was slow getting back to me. Here is what I'm keeping from the deposit.",
+    "leaf": "",
+    "page_n": 45,
+    "leaf_n": 0
+   },
+   "in_window": 185,
+   "t0": 12.501,
+   "t1": 12.917
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "9"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 4.23,
+   "y": 0,
+   "height": 4758,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 248,
+   "t0": 12.956,
+   "t1": 15.396
+  },
+  {
+   "do": "click",
+   "args": [
+    "3"
+   ],
+   "target": {
+    "n": 3,
+    "x": 977,
+    "y": 513.703125,
+    "kind": "checkbox",
+    "name": "choose one: Fight it, 1 of 2",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "span"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.137,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4758,
+   "new": {
+    "page": "1 of 7 picked. The rest count as I suggest.",
+    "leaf": "6",
+    "page_n": 10,
+    "leaf_n": 1
+   },
+   "in_window": 248,
+   "t0": 17.077,
+   "t1": 17.492
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 1244,
+    "y": 764,
+    "kind": "button",
+    "name": "6",
+    "leaf": true,
+    "mute": false,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.193,
+   "settled_s": 0.275,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4758,
+   "new": {
+    "page": "",
+    "leaf": "Sent to Claude No open threads. Menu Questions Tasks 1 Threads 0 Working Next question q 6",
+    "page_n": 0,
+    "leaf_n": 17
+   },
+   "in_window": 259,
+   "t0": 17.752,
+   "t1": 18.522
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.204,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 4758,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 232,
+   "t0": 18.562,
+   "t1": 19.109
+  },
+  {
+   "do": "click",
+   "args": [
+    "13"
+   ],
+   "target": {
+    "n": 13,
+    "x": 890,
+    "y": 723.5,
+    "kind": "button",
+    "name": "Close",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.11,
+   "settled_s": 0.118,
+   "windows": 0.0,
+   "y": 704,
+   "height": 4758,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 237,
+   "t0": 21.397,
+   "t1": 21.912
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 977,
+    "y": 700.625,
+    "kind": "checkbox",
+    "name": "choose one: Fight it, 1 of 2",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "span"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.107,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 4758,
+   "new": {
+    "page": "2 of 7 picked. The rest count as I suggest.",
+    "leaf": "5",
+    "page_n": 10,
+    "leaf_n": 1
+   },
+   "in_window": 237,
+   "t0": 23.247,
+   "t1": 23.643
+  },
+  {
+   "do": "click",
+   "args": [
+    "3"
+   ],
+   "target": {
+    "n": 3,
+    "x": 977,
+    "y": 385.984375,
+    "kind": "checkbox",
+    "name": "choose one: Let him keep it, 2 of 2",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "span"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.109,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 704,
+   "height": 4758,
+   "new": {
+    "page": "3 of 7 picked. The rest count as I suggest.",
+    "leaf": "Sent to Claude 4",
+    "page_n": 10,
+    "leaf_n": 4
+   },
+   "in_window": 240,
+   "t0": 25.104,
+   "t1": 25.562
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.124,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 4758,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 227,
+   "t0": 27.259,
+   "t1": 27.668
+  },
+  {
+   "do": "click",
+   "args": [
+    "5"
+   ],
+   "target": {
+    "n": 5,
+    "x": 977,
+    "y": 508.09375,
+    "kind": "checkbox",
+    "name": "choose one: Let him keep it, 2 of 2",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "span"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.08,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 4758,
+   "new": {
+    "page": "4 of 7 picked. The rest count as I suggest.",
+    "leaf": "3",
+    "page_n": 10,
+    "leaf_n": 1
+   },
+   "in_window": 227,
+   "t0": 29.224,
+   "t1": 29.622
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 977,
+    "y": 272.859375,
+    "kind": "checkbox",
+    "name": "choose one: Let him keep it, 2 of 2",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "span"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.095,
+   "settled_s": 0.306,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 4758,
+   "new": {
+    "page": "5 of 7 picked. The rest count as I suggest.",
+    "leaf": "Sent to Claude 2",
+    "page_n": 10,
+    "leaf_n": 4
+   },
+   "in_window": 230,
+   "t0": 29.649,
+   "t1": 30.318
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.134,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 4758,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 238,
+   "t0": 30.35,
+   "t1": 30.777
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 137,
+    "y": 368.46875,
+    "kind": "checkbox",
+    "name": "choose one: Use the date to settle, 2 of 3",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "span"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.092,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2112,
+   "height": 4854,
+   "new": {
+    "page": "$1,240 6 of 7 picked. The rest count as I suggest. Asks for $1,240, which is $430 more than he has offered. Hi Ray,",
+    "leaf": "",
+    "page_n": 24,
+    "leaf_n": 0
+   },
+   "in_window": 238,
+   "t0": 32.601,
+   "t1": 32.99
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 1.76,
+   "y": 704,
+   "height": 4854,
+   "new": {
+    "page": "",
+    "leaf": "Sent to Claude\nSent to Claude",
+    "page_n": 0,
+    "leaf_n": 6
+   },
+   "in_window": 243,
+   "t0": 33.026,
+   "t1": 33.855
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "1"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.133,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 0,
+   "height": 4854,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 251,
+   "t0": 35.249,
+   "t1": 35.715
+  },
+  {
+   "do": "click",
+   "args": [
+    "6"
+   ],
+   "target": {
+    "n": 6,
+    "x": 977,
+    "y": 769.34375,
+    "kind": "checkbox",
+    "name": "choose one: Fight it, 1 of 2",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "span"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.098,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 4854,
+   "new": {
+    "page": "All 7 picked",
+    "leaf": "",
+    "page_n": 3,
+    "leaf_n": 0
+   },
+   "in_window": 243,
+   "t0": 37.312,
+   "t1": 37.709
+  },
+  {
+   "do": "click",
+   "args": [
+    "2"
+   ],
+   "target": {
+    "n": 2,
+    "x": 311.15625,
+    "y": 173.265625,
+    "kind": "link",
+    "name": "reply to Ray",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "a"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.106,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2629,
+   "height": 4854,
+   "new": {
+    "page": "Thanks for the list, and for the kind words. We don't agree with all of the charges: - Back bedroom carpet, $310. The move-in report you signed on August 1, 2023 already lists a stain by the closet, about 8 inches across, and wear at the doorway. The move-out report describes the same stain and the same wear. - Living room patch and repaint, $180. The move-out report lists small nail holes and scuffs. Section 13 counts both as ordinary wear and tear, scuffs included once tenants have been there 24 months. We were there 39. - Oven degrease, $65. Your full clean is listed as including the oven, so this charges for the oven twice. To settle this, we'd accept the full clean ($140), living room blind ($45) and mailbox key ($25). Please send the receipts when you can. The $1,450 deposit less $210 leaves $1,240 to come back to us. Please send it to [your new address] by January 8. Section 11 of the lease gives you 30 days after the tenancy ends to send the list of deductions, and says a deduction that isn't on a list sent in that time may not be taken.",
+    "leaf": "",
+    "page_n": 198,
+    "leaf_n": 0
+   },
+   "in_window": 242,
+   "t0": 37.925,
+   "t1": 38.353
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.212,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 3333,
+   "height": 4854,
+   "new": {
+    "page": "The tenancy ended on October 31, so the list was due by November 30. Yours came on December 4. We'd rather settle this than argue over the date, so if $1,240 reaches us by January 8 we'll leave it there. If the $810 is already on its way, we'll count it toward the total. Thanks, Corinne and Theo",
+    "leaf": "",
+    "page_n": 58,
+    "leaf_n": 0
+   },
+   "in_window": 206,
+   "t0": 38.388,
+   "t1": 38.87
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 40.737,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3333,
+   "height": 4854,
+   "in_window": 0,
+   "t1": 40.737
+  }
+ ]
+}

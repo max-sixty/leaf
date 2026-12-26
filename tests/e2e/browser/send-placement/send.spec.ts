@@ -294,7 +294,7 @@ test("a Send in the task that scrolls the page opens the card where the box stoo
   });
 });
 
-test("a phone's Send keeps every line of a passage above its thread", async ({
+test("a phone's Send keeps every line of a passage clear of its thread", async ({
   browser,
   serve,
 }) => {
@@ -326,7 +326,7 @@ test("a phone's Send keeps every line of a passage above its thread", async ({
     ["log line", page.locator("#log").getByText("the kiln door opened")],
   ] as const) {
     await test.step(name, async () => {
-      // The words' last line stands at the window's foot, where the thread opens.
+      // The words' last line stands at the window's foot.
       await words.evaluate((node) =>
         scrollBy(0, node.getBoundingClientRect().bottom - innerHeight + 8),
       );
@@ -334,6 +334,8 @@ test("a phone's Send keeps every line of a passage above its thread", async ({
       await words.evaluate((node) => getSelection()!.selectAllChildren(node));
       await selectionField(page).tap();
       await page.keyboard.insertText("Why this?");
+      await rendered(page);
+      const before = await page.evaluate(() => scrollY);
       await sending(page, "comment", () =>
         page.locator(BOX).getByRole("button", { name: "Comment", exact: true }).tap(),
       );
@@ -344,12 +346,16 @@ test("a phone's Send keeps every line of a passage above its thread", async ({
         range.selectNodeContents(node);
         return [...range.getClientRects()].map(({ top, bottom }) => ({ top, bottom }));
       });
-      const foot = (await page.locator(".lf-fp-card").boundingBox())!.y;
-      expect(new Set(lines.map(({ top }) => Math.round(top))).size).toBeGreaterThan(1);
-      expect(Math.min(...lines.map(({ top }) => top))).toBeGreaterThanOrEqual(0);
-      expect(Math.max(...lines.map(({ bottom }) => bottom))).toBeLessThanOrEqual(foot);
+      const card = (await page.locator(".lf-fp-card").boundingBox())!;
+      const after = await page.evaluate(() => scrollY);
       await page.keyboard.press("Escape");
       await panelSettled(page, false);
+      expect(new Set(lines.map(({ top }) => Math.round(top))).size).toBeGreaterThan(1);
+      expect(Math.min(...lines.map(({ top }) => top))).toBeGreaterThanOrEqual(
+        card.y + card.height,
+      );
+      expect(Math.max(...lines.map(({ bottom }) => bottom))).toBeLessThanOrEqual(844);
+      expect(after).toBe(before);
     });
   }
 });

@@ -231,6 +231,16 @@ describe("commands/page {stamp, report, picture, _read}", () => {
           "text names media the page won't show",
         );
 
+        // A save that fails its checks is neither stamped nor kept as a revision.
+        const index = pathService.join(pageDir, "index.html");
+        yield* fs.writeFileString(index, workerHtml("active").replace("</main>", ""));
+        const broken = yield* runMainCli(["page", "stamp", pageDir, "--text=Broken"], {
+          env,
+        });
+        assert.strictEqual(broken.exitCode, 1);
+        assert.strictEqual((yield* readEvents(pageDir)).length, 2);
+        yield* fs.writeFileString(index, workerHtml("active"));
+
         // 4. Post a worker report on r1, then absorb it in r2 -> `settles` lists the report id.
         const repRes = yield* runMainCli(
           ["page", "report", pageDir, "t-parser", "status", "value=review"],

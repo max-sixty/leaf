@@ -44,9 +44,9 @@
    nothing accompanies a target, so under that choice an arrival opens no thread by
    itself, as on a phone; every route to a thread, a press on its marker included,
    opens it where a thread the page draws no view of opens (records/thread/destination.js): the
-   floating panel. On a phone-width window, the panel holds a whole thread
-   full-width from the window's foot, its passage quoted at its head and Show on page
-   taking the user to the passage itself. A card open as a narrowing window crosses that
+   floating panel. On a phone-width window, the panel holds a whole thread full-width,
+   at the end of the window its passage isn't in (panel/thread-place.ts), the passage
+   quoted at its head and Show on page taking the user to the passage itself. A card open as a narrowing window crosses that
    floor goes there too, and a widening one gives the thread back to a card under the
    cards choice, unless the user is in the panel: the margin reports where a card can stand
    (`standsCard`), and the reading of where the open thread is drawn moves it
@@ -56,11 +56,7 @@
    beside their targets without jumping into the bottom panel) over requiring room for the
    margin rail, while keeping the bottom panel at phone widths (`<= 40rem`). Keeping cards
    from 641px to 957px means a tall card placed above or below a full-width target can
-   shift back over its target's top border and pin when vertical room runs out. On a
-   phone, the panel's cost is that it covers most of the
-   window, so the passage shows there only in the quote and in the strip above the
-   panel, where a route that travels brings it (records/thread/destination.js), until Show on
-   page.
+   shift back over its target's top border and pin when vertical room runs out.
 
    The card follows its thread as the inventory changes (`followCard`), deciding from what
    the rail is about to draw, before it draws it, so where the user stood is read where

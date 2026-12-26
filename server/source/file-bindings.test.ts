@@ -887,19 +887,17 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           rev,
           { url: "/", process: false },
         );
-        yield* withServer(
-          startPageServer({ snapshot: snapshot.source }),
-          ({ ask }) =>
-            Effect.gen(function* () {
-              assert.strictEqual((yield* ask("/files.json")).status, 404);
-              const prevGet = yield* ask("/api/files/notes");
-              assert.strictEqual(prevGet.status, 200);
-              assert.strictEqual(yield* readText(prevGet), "null");
-              assert.strictEqual(
-                (yield* ask("/api/files/notes", { body: posted })).status,
-                403,
-              );
-            }),
+        yield* withServer(startPageServer({ snapshot: snapshot.source }), ({ ask }) =>
+          Effect.gen(function* () {
+            assert.strictEqual((yield* ask("/files.json")).status, 404);
+            const prevGet = yield* ask("/api/files/notes");
+            assert.strictEqual(prevGet.status, 200);
+            assert.strictEqual(yield* readText(prevGet), "null");
+            assert.strictEqual(
+              (yield* ask("/api/files/notes", { body: posted })).status,
+              403,
+            );
+          }),
         );
       }).pipe(Effect.scoped, Effect.provide(serverLayer)),
   );

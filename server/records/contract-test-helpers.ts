@@ -94,10 +94,9 @@ export const makeServingTestLayer = (
   stateHome: string,
   env: Readonly<Record<string, string | undefined>> = {},
 ) =>
-  Layer.mergeAll(
-    ServingRuntime.layer,
-    NoopWakeLayer,
-  ).pipe(Layer.provideMerge(makeTestAgentsLayer(stateHome, env)));
+  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+    Layer.provideMerge(makeTestAgentsLayer(stateHome, env)),
+  );
 
 export interface InitializedPageContext {
   readonly dir: string;

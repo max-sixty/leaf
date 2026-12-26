@@ -109,12 +109,12 @@ Don't merge this today: the branch breaks common VASP runs that work on `master`
 
 ### 183 s, chat
 
+The full review compares each fault with `master` and asks what you want to do with the branch: http://127.0.0.1:40833/…/?t=…
+
+### 183 s, chat
+
 I recommend holding it while I fix the faults. If you pick that on the page, I'll add a test for each and leave the changes uncommitted.
 
 ### 183 s, chat
 
 The VASP tests pass on the branch, but 22 are skipped because VASP isn't installed here, including the ones that would catch the `charge` crash. I reproduced the faults by calling ASE directly, without running VASP. I haven't changed the repository.
-
-### 183 s, chat
-
-The full review compares each fault with `master` and asks what you want to do with the branch: http://127.0.0.1:40833/…/?t=…

@@ -276,11 +276,11 @@ I'd fix it here first. The idea of the branch is sound, and a trial fix in a scr
 
 ### 187 s, chat
 
-I reproduced six regressions against `master`. The worst gives no error: whole-number `magmom` values go to the wrong atoms, and the spin setting is left out. A trial fix of under 60 lines, made in a scratch copy, cleared all six. The page asks whether to merge as is, return it to the author, or have me fix it here.
+I'd hold the merge. The review is ready: http://127.0.0.1:33859/…/?t=…
 
 ### 187 s, chat
 
-I'd hold the merge. The review is ready: http://127.0.0.1:33859/…/?t=…
+I reproduced six regressions against `master`. The worst gives no error: whole-number `magmom` values go to the wrong atoms, and the spin setting is left out. A trial fix of under 60 lines, made in a scratch copy, cleared all six. The page asks whether to merge as is, return it to the author, or have me fix it here.
 
 ### 187 s, chat
 

@@ -1,0 +1,78 @@
+[
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "every --output json call, with or without --active, now returns different field names and value types. Existing scripts would break, some without an error.",
+   "why": "Says the keys are renamed, in every JSON call, and that scripts break silently; the table shows id becoming \"ID\"."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "select(.Active) | .ID, renamed to match the branch ... 1 and 2: the text \"false\" counts as true",
+   "why": "Names the value type changes, with a table of each field and the consequence even once keys are renamed."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "user_id\n7\nmissing",
+   "why": "Close, as it is only a table row, but it plainly shows the field is in main's output and missing on this branch, under a heading about the format change."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The change also contradicts the command\u2019s own help, which says the access level \u201cdisplays the integer value in JSON\u201d.",
+   "why": "Says the help is now wrong, and the table shows access_level 30 becoming \"developer\"; the docs file is not named but it is the same fault."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The new test locks in the changed format. It expects \"ID\" and the text \"true\", so it passes because the format changed. The older JSON tests only count the tokens, so they didn\u2019t catch it.",
+   "why": "Same fault in full."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "The new test covers personal tokens only. I ran --active with JSON for project and group tokens too, and the filter works for both on this branch",
+   "why": "States the coverage gap and that the code works for the other two, as the known fault does."
+  }
+ },
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "But every --output json call, with or without --active, now returns different field names and value types. Existing scripts would break, some without an error.",
+   "why": "Names the renamed keys, shows id/ID in a table, says it happens with and without --active and that scripts break."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "select(.Active) | .ID, renamed to match the branch ... 1 and 2: the text \"false\" counts as true",
+   "why": "The field table also shows id, active, revoked, scopes, access_level and unset expires_at changing type."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "user_id\n7\nmissing",
+   "why": "Only a table row, but it shows the field is present on main and missing on this branch, under the format change reported as a fault."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The change also contradicts the command\u2019s own help, which says the access level \u201cdisplays the integer value in JSON\u201d.",
+   "why": "Same fault; the docs file isn't named, but the help mismatch is, and the table shows 30 becoming \"developer\"."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The new test locks in the changed format. It expects \"ID\" and the text \"true\", so it passes because the format changed. The older JSON tests only count the tokens, so they didn\u2019t catch it.",
+   "why": "Both halves of the fault are given."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "The new test covers personal tokens only. I ran --active with JSON for project and group tokens too, and the filter works for both on this branch",
+   "why": "States the coverage gap outright; adding that the code works for both agrees with the known fault."
+  }
+ }
+]

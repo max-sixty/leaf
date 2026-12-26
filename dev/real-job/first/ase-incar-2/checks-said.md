@@ -142,8 +142,8 @@ The branch's VASP tests pass, but 7 of master's own VASP tests fail against this
 
 ### 214 s, chat
 
-The page asks whether I should fix the branch (my recommendation), draft comments for the author, or merge it as it is. I haven't changed anything in the repository.
+The review has all five blocking findings with evidence, some smaller points and the full diff: http://127.0.0.1:45965/…/?t=…
 
 ### 214 s, chat
 
-The review has all five blocking findings with evidence, some smaller points and the full diff: http://127.0.0.1:45965/…/?t=…
+The page asks whether I should fix the branch (my recommendation), draft comments for the author, or merge it as it is. I haven't changed anything in the repository.

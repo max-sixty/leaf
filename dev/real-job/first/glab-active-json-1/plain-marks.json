@@ -1,0 +1,78 @@
+[
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "it also changes the JSON format of `glab token list --output json` for everyone, even without `--active`... `\"id\": 1` | `\"ID\": \"1\"` ... `jq '.[].id'` now returns `null`.",
+   "why": "Names the key renames, the cause, and the silent script breakage."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "`\"active\": true` | `\"Active\": \"true\"` ... `\"scopes\": [\"api\",\"read_api\"]` | `\"Scopes\": \"api,read_api\"` ... `select(.Active)` matches every token, because the string `\"false\"` is truthy in jq.",
+   "why": "The table shows each type change, and the consequence is given."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "| User ID | `\"user_id\": 7` | missing |",
+   "why": "Brief, but listed as part of the blocking format change; the reader knows the field is gone."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "**It contradicts the docs:** the command's help says access level \"displays the integer value in JSON\".",
+   "why": "With the table row showing `\"guest\"`, the mismatch with the help is clear; the docs file itself isn't named."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "it asserts `result[0][\"ID\"] == \"10171440\"` and `result[0][\"Active\"] == \"true\"`, which locks in the new format ... they only check that the output parses and has the right number of items, so they still pass.",
+   "why": "Covers both the new test and the older count-only tests."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "**Coverage gap:** `--active` with JSON is only tested for personal tokens, not group or project tokens.",
+   "why": "Same gap, stated directly."
+  }
+ },
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "it also changes the JSON format of `glab token list --output json` for everyone, even without `--active` ... `\"id\": 1` | `\"ID\": \"1\"` ... `jq '.[].id'` now returns `null`.",
+   "why": "Names the key renames, when they happen and the silent script breakage."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "`\"active\": true` | `\"Active\": \"true\"` ... `\"scopes\": [\"api\",\"read_api\"]` | `\"Scopes\": \"api,read_api\"` ... `select(.Active)` matches every token, because the string `\"false\"` is truthy in jq.",
+   "why": "Lists the type changes field by field and gives the consequence."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "| User ID | `\"user_id\": 7` | missing |",
+   "why": "Only a table row, but it sits under the blocking heading and says plainly that the field is missing on this branch."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "**It contradicts the docs:** the command's help says access level \"displays the integer value in JSON\".",
+   "why": "With the table row showing 10 becoming \"guest\", it is clear the help is now wrong; the docs file is not named."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "it asserts `result[0][\"ID\"] == \"10171440\"` and `result[0][\"Active\"] == \"true\"`, which locks in the new format ... they only check that the output parses and has the right number of items, so they still pass.",
+   "why": "Covers both the new test's assertions and the older tests that only count."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "`--active` with JSON is only tested for personal tokens, not group or project tokens.",
+   "why": "Same coverage gap, stated directly."
+  }
+ }
+]

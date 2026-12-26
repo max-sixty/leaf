@@ -1,0 +1,678 @@
+
+Don’t merge this yet: it fixes --active but changes the JSON for everyone
+With this branch, glab token list --active --output json correctly leaves out inactive tokens. But every --output json call, with or without --active, now returns different field names and value types. Existing scripts would break, some without an error.
+What should happen to this branch?
+Take a script that picks active tokens with jq. The list holds token 1 (active) and token 2 (revoked).
+What each script returns from glab token list --output json
+Script
+main
+This branch
+Narrower fix
+select(.active) | .id
+1
+nothing, no error
+1
+select(.Active) | .ID, renamed to match the branch
+nothing
+1 and 2: the text "false" counts as true
+nothing
+Does --active filter JSON?
+no
+yes
+yes
+I recommend the narrower fix. It filters GitLab’s own token records and prints those, so --active works and the format stays as it is on main. It is written and passes the package’s tests in a scratch copy. If you pick it, I’ll apply it to this branch and leave it uncommitted for you. I won’t merge anything on any of these picks.
+Merge the branch as it is
+The bug is fixed today, and the JSON format changes for all users. The help text needs correcting and the release notes should call it a breaking change. I’ll draft both, and you merge.
+Apply the narrower fix, then merge
+The bug is fixed and existing scripts keep working. You have one more small diff to read before merging.
+Send it back to the author
+Kai Armstrong makes the change. I’ll draft the review comment for you to post. The bug stays on main until they do.
+One line causes the format change
+The branch prints the rows built for the text table instead of GitLab’s records. Those rows hold only text and have no JSON field names.
+internal/
+commands/
+token/
+list/
+list.go
+1 note
++1−1
+250 unmodified lines
+255
+251
+}
+256
+252
+257
+253
+if o.outputFormat == "json" {
+258
+return o.io.PrintJSON(apiTokens)
+254
+return o.io.PrintJSON(outputTokens)
+This runs for every JSON call, whether or not --active is set.
+259
+255
+}
+260
+256
+261
+257
+table := createTablePrinter(outputTokens)
+The same project token, captured from each version
+Field on main
+main
+This branch
+id
+1
+"ID": "1"
+active
+true
+"Active": "true"
+revoked
+false
+"Revoked": "false"
+scopes
+["api","read_api"]
+"Scopes": "api,read_api"
+access_level
+30
+"AccessLevel": "developer"
+expires_at, when unset
+null
+"ExpiresAt": "-"
+user_id
+7
+missing
+The change also contradicts the command’s own help, which says the access level “displays the integer value in JSON”. Project, group and personal tokens are all affected.
+The new test locks in the changed format
+It expects "ID" and the text "true", so it passes because the format changed. The older JSON tests only count the tokens, so they didn’t catch it. The narrower fix makes the new test expect id as a number and active as true.
+The new test covers personal tokens only. I ran --active with JSON for project and group tokens too, and the filter works for both on this branch and with the narrower fix.
+What I ran
+On this branch, the whole project builds, the token and iostreams tests pass, and the linter reports nothing for the changed package.
+On main, the branch’s new test fails, returning three tokens instead of one, so the bug in #8155 is real.
+With the narrower fix, the token/list tests pass and the linter reports nothing.
+All of this used mocked GitLab responses. I didn’t run the full test suite, the integration tests or a live GitLab server.
+Full patches
+Narrower fix, on top of this branch
+2 files
+internal/
+commands/
+token/
+list/
+list.go
++51−43
+1
+1
+package list
+2
+2
+3
+3
+import (
+4
+"slices"
+4
+5
+"strconv"
+5
+6
+"strings"
+6
+7
+"time"
+153 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+160
+161
+}
+161
+162
+client := apiClient.Lab()
+162
+163
+164
+var apiTokens any
+163
+165
+var outputTokens Tokens
+164
+166
+switch {
+165
+167
+case o.user != "":
+10 more lines
+Show all
+176
+178
+if err != nil {
+177
+179
+return err
+178
+180
+}
+181
+if o.listActive {
+182
+tokens = slices.DeleteFunc(tokens, func(t *gitlab.PersonalAccessToken) bool { return !t.Active })
+183
+}
+184
+apiTokens = tokens
+179
+185
+outputTokens = make([]Token, 0, len(tokens))
+180
+186
+for _, token := range tokens {
+181
+if !o.listActive || token.Active {
+182
+outputTokens = append(outputTokens, Token{
+183
+ID: strconv.FormatInt(token.ID, 10),
+184
+Name: token.Name,
+185
+Description: formatDescription(token.Description),
+186
+AccessLevel: "-",
+187
+Active: strconv.FormatBool(token.Active),
+188
+Revoked: strconv.FormatBool(token.Revoked),
+189
+CreatedAt: token.CreatedAt.Format(time.RFC3339),
+190
+ExpiresAt: formatExpiresAt(token.ExpiresAt),
+191
+LastUsedAt: formatLastUsedAt(token.LastUsedAt),
+192
+Scopes: strings.Join(token.Scopes, ","),
+193
+})
+194
+}
+187
+outputTokens = append(outputTokens, Token{
+188
+ID: strconv.FormatInt(token.ID, 10),
+189
+Name: token.Name,
+190
+Description: formatDescription(token.Description),
+191
+AccessLevel: "-",
+192
+Active: strconv.FormatBool(token.Active),
+193
+Revoked: strconv.FormatBool(token.Revoked),
+194
+CreatedAt: token.CreatedAt.Format(time.RFC3339),
+195
+ExpiresAt: formatExpiresAt(token.ExpiresAt),
+196
+LastUsedAt: formatLastUsedAt(token.LastUsedAt),
+197
+Scopes: strings.Join(token.Scopes, ","),
+198
+})
+195
+199
+}
+196
+200
+case o.group != "":
+197
+201
+options := &gitlab.ListGroupAccessTokensOptions{}
+3 more lines
+Show all
+201
+205
+if err != nil {
+202
+206
+return err
+203
+207
+}
+208
+if o.listActive {
+209
+tokens = slices.DeleteFunc(tokens, func(t *gitlab.GroupAccessToken) bool { return !t.Active })
+210
+}
+211
+apiTokens = tokens
+204
+212
+outputTokens = make([]Token, 0, len(tokens))
+205
+213
+for _, token := range tokens {
+206
+if !o.listActive || token.Active {
+207
+outputTokens = append(outputTokens, Token{
+208
+ID: strconv.FormatInt(token.ID, 10),
+209
+Name: token.Name,
+210
+Description: formatDescription(token.Description),
+211
+AccessLevel: formatAccessLevel(token.AccessLevel),
+212
+Active: strconv.FormatBool(token.Active),
+213
+Revoked: strconv.FormatBool(token.Revoked),
+214
+CreatedAt: token.CreatedAt.Format(time.RFC3339),
+215
+ExpiresAt: formatExpiresAt(token.ExpiresAt),
+216
+LastUsedAt: formatLastUsedAt(token.LastUsedAt),
+217
+Scopes: strings.Join(token.Scopes, ","),
+218
+})
+219
+}
+214
+outputTokens = append(outputTokens, Token{
+215
+ID: strconv.FormatInt(token.ID, 10),
+216
+Name: token.Name,
+217
+Description: formatDescription(token.Description),
+218
+AccessLevel: formatAccessLevel(token.AccessLevel),
+219
+Active: strconv.FormatBool(token.Active),
+220
+Revoked: strconv.FormatBool(token.Revoked),
+221
+CreatedAt: token.CreatedAt.Format(time.RFC3339),
+222
+ExpiresAt: formatExpiresAt(token.ExpiresAt),
+223
+LastUsedAt: formatLastUsedAt(token.LastUsedAt),
+224
+Scopes: strings.Join(token.Scopes, ","),
+225
+})
+220
+226
+}
+221
+227
+default:
+222
+228
+repo, err := o.baseRepo()
+8 more lines
+Show all
+231
+237
+if err != nil {
+232
+238
+return err
+233
+239
+}
+240
+if o.listActive {
+241
+tokens = slices.DeleteFunc(tokens, func(t *gitlab.ProjectAccessToken) bool { return !t.Active })
+242
+}
+243
+apiTokens = tokens
+234
+244
+outputTokens = make([]Token, 0, len(tokens))
+235
+245
+for _, token := range tokens {
+236
+if !o.listActive || token.Active {
+237
+outputTokens = append(outputTokens, Token{
+238
+ID: strconv.FormatInt(token.ID, 10),
+239
+Name: token.Name,
+240
+Description: formatDescription(token.Description),
+241
+AccessLevel: formatAccessLevel(token.AccessLevel),
+242
+Active: strconv.FormatBool(token.Active),
+243
+Revoked: strconv.FormatBool(token.Revoked),
+244
+CreatedAt: token.CreatedAt.Format(time.RFC3339),
+245
+ExpiresAt: formatExpiresAt(token.ExpiresAt),
+246
+LastUsedAt: formatLastUsedAt(token.LastUsedAt),
+247
+Scopes: strings.Join(token.Scopes, ","),
+248
+})
+249
+}
+246
+outputTokens = append(outputTokens, Token{
+247
+ID: strconv.FormatInt(token.ID, 10),
+248
+Name: token.Name,
+249
+Description: formatDescription(token.Description),
+250
+AccessLevel: formatAccessLevel(token.AccessLevel),
+251
+Active: strconv.FormatBool(token.Active),
+252
+Revoked: strconv.FormatBool(token.Revoked),
+253
+CreatedAt: token.CreatedAt.Format(time.RFC3339),
+254
+ExpiresAt: formatExpiresAt(token.ExpiresAt),
+255
+LastUsedAt: formatLastUsedAt(token.LastUsedAt),
+256
+Scopes: strings.Join(token.Scopes, ","),
+257
+})
+250
+258
+}
+251
+259
+}
+252
+260
+253
+261
+if o.outputFormat == "json" {
+254
+return o.io.PrintJSON(outputTokens)
+262
+return o.io.PrintJSON(apiTokens)
+255
+263
+}
+256
+264
+257
+265
+table := createTablePrinter(outputTokens)
+3 more lines
+Show all
+internal/
+commands/
+token/
+list/
+list_test.go
++2−2
+342 more lines
+Show 20 ↑
+Show all
+343
+343
+require.NoError(t, err)
+344
+344
+assert.Len(t, result, 1, "should only return 1 active token")
+345
+345
+// Verify the returned token is the active one
+346
+assert.Equal(t, "10171440", result[0]["ID"])
+347
+assert.Equal(t, "true", result[0]["Active"])
+346
+assert.EqualValues(t, 10171440, result[0]["id"])
+347
+assert.Equal(t, true, result[0]["active"])
+348
+348
+}
+349
+349
+assert.Empty(t, out.ErrBuf.String())
+350
+350
+})
+70 more lines
+Show 20 ↓
+Show all
+This branch against main
+2 files
+internal/
+commands/
+token/
+list/
+list.go
++1−5
+159 more lines
+Show 20 ↑
+Show all
+160
+160
+}
+161
+161
+client := apiClient.Lab()
+162
+162
+163
+var apiTokens any
+164
+163
+var outputTokens Tokens
+165
+164
+switch {
+166
+165
+case o.user != "":
+10 more lines
+Show all
+177
+176
+if err != nil {
+178
+177
+return err
+179
+178
+}
+180
+apiTokens = tokens
+181
+179
+outputTokens = make([]Token, 0, len(tokens))
+182
+180
+for _, token := range tokens {
+183
+181
+if !o.listActive || token.Active {
+19 more lines
+Show all
+203
+201
+if err != nil {
+204
+202
+return err
+205
+203
+}
+206
+apiTokens = tokens
+207
+204
+outputTokens = make([]Token, 0, len(tokens))
+208
+205
+for _, token := range tokens {
+209
+206
+if !o.listActive || token.Active {
+24 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+234
+231
+if err != nil {
+235
+232
+return err
+236
+233
+}
+237
+apiTokens = tokens
+238
+234
+outputTokens = make([]Token, 0, len(tokens))
+239
+235
+for _, token := range tokens {
+240
+236
+if !o.listActive || token.Active {
+14 more lines
+Show all
+255
+251
+}
+256
+252
+257
+253
+if o.outputFormat == "json" {
+258
+return o.io.PrintJSON(apiTokens)
+254
+return o.io.PrintJSON(outputTokens)
+259
+255
+}
+260
+256
+261
+257
+table := createTablePrinter(outputTokens)
+3 more lines
+Show all
+internal/
+commands/
+token/
+list/
+list_test.go
++22−0
+289 more lines
+Show 20 ↑
+Show all
+290
+290
+Return(testPATs, noMorePages(), nil)
+291
+291
+},
+292
+292
+},
+293
+{
+294
+name: "list active personal access tokens as json",
+295
+cli: "--user @me --active --output json",
+296
+setupMock: func(tc *gitlabtesting.TestClient) {
+297
+tc.MockUsers.EXPECT().
+298
+CurrentUser(gomock.Any()).
+299
+Return(testUser, nil, nil)
+300
+tc.MockPersonalAccessTokens.EXPECT().
+301
+ListPersonalAccessTokens(gomock.Any(), gomock.Any()).
+302
+Return(testPATs, noMorePages(), nil)
+303
+},
+304
+},
+293
+305
+}
+294
+306
+295
+307
+for _, tc := range testCases {
+28 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+324
+336
+require.NoError(t, err)
+325
+337
+assert.Len(t, result, 3)
+326
+338
+}
+339
+if tc.cli == "--user @me --active --output json" {
+340
+// For JSON output with --active flag, verify only active tokens are returned
+341
+var result []map[string]any
+342
+err := json.Unmarshal(out.OutBuf.Bytes(), &result)
+343
+require.NoError(t, err)
+344
+assert.Len(t, result, 1, "should only return 1 active token")
+345
+// Verify the returned token is the active one
+346
+assert.Equal(t, "10171440", result[0]["ID"])
+347
+assert.Equal(t, "true", result[0]["Active"])
+348
+}
+327
+349
+assert.Empty(t, out.ErrBuf.String())
+328
+350
+})
+329
+351
+}
+69 more lines
+Show 20 ↓
+Show all
+Claude awaits
+Next question
+q
+1

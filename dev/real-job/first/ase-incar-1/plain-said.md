@@ -4,6 +4,14 @@ Existing tests pass, but reading the code turned up several suspect paths. I'll 
 
 ### 72 s, chat
 
+**Don't merge this today.** Dropping the key registry is a reasonable goal, but the branch breaks common VASP workflows, and one failure silently changes the physics.
+
+### 72 s, chat
+
+The local VASP tests pass (115 passed, 22 skipped), but every VASP-marked test was skipped because VASP isn't installed here. I ran about 45 identical input and parsing probes on master and the branch. Everything below worked on master, and I reproduced each failure on the branch.
+
+### 72 s, chat
+
 ## Blockers
 
 ### 72 s, chat
@@ -32,14 +40,6 @@ Existing tests pass, but reading the code turned up several suspect paths. I'll 
 
 ### 72 s, chat
 
-**Don't merge this today.** Dropping the key registry is a reasonable goal, but the branch breaks common VASP workflows, and one failure silently changes the physics.
-
-### 72 s, chat
-
-The local VASP tests pass (115 passed, 22 skipped), but every VASP-marked test was skipped because VASP isn't installed here. I ran about 45 identical input and parsing probes on master and the branch. Everything below worked on master, and I reproduced each failure on the branch.
-
-### 72 s, chat
-
 | INCAR line | Branch result |
 |---|---|
 | `ISMEAR = -5`, `IBRION = -1` | Read as floats and rewritten as `-5.000000`, `-1.000000`. VASP may reject these; I couldn't test that. |
@@ -50,13 +50,13 @@ The local VASP tests pass (115 passed, 22 skipped), but every VASP-marked test w
 
 ### 73 s, chat
 
-**5. `set()` rejects values it used to accept** (`create_input.py:560-587`)
-- `None` (such as `ispin=None`) raises `TypeError` if the key hasn't been set yet.
-- NumPy integer scalars, `float32` scalars and integer arrays also raise `TypeError`.
+ASE can produce the `DIPOL` case itself: `dipol=[0, 0, 0.5]` is written that way and then can't be read back.
 
 ### 73 s, chat
 
-ASE can produce the `DIPOL` case itself: `dipol=[0, 0, 0.5]` is written that way and then can't be read back.
+**5. `set()` rejects values it used to accept** (`create_input.py:560-587`)
+- `None` (such as `ispin=None`) raises `TypeError` if the key hasn't been set yet.
+- NumPy integer scalars, `float32` scalars and integer arrays also raise `TypeError`.
 
 ### 74 s, chat
 
@@ -67,7 +67,7 @@ ASE can produce the `DIPOL` case itself: `dipol=[0, 0, 0.5]` is written that way
 - **Boolean parsing is looser:** `LCHARG = x` is now accepted, and `LUSE_VDW = .T` becomes a truthy string that skips the vdW kernel copy. The tests for these cases were removed.
 - **No changelog entry:** the public lists such as `float_keys` and `int_keys` are gone, which could break outside code that imports them.
 
-### 75 s, chat
+### 78 s, chat
 
 ## What I'd do
 The common cause is that a key's type is now guessed from its value, while other code still expects certain keys in certain dictionaries. Changing more lookups to `.get()` would stop some crashes but not fix the magmom, `kspacing` or INCAR problems.

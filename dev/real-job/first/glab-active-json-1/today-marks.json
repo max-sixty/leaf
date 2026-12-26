@@ -1,0 +1,78 @@
+[
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "it also changes the field names and types of every --output json call, with or without --active, so scripts that read this output will break.",
+   "why": "Names the key changes, their scope, the cause and the effect on scripts."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "\"active\": true / \"Active\": \"true\" ... \"scopes\": [\"api\",\"read_api\"] / \"Scopes\": \"api,read_api\" ... \"expires_at\": null / \"ExpiresAt\": \"-\"",
+   "why": "The table shows each type change, and the text says field types change and break scripts."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "Owner \"user_id\": 926857 missing",
+   "why": "Brief, but the before/after table plainly shows user_id is gone on this branch."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "It also contradicts the command\u2019s own help, which says the access level \u201cdisplays the integer value in JSON\u201d (list.go lines 48\u201349, and docs/source/token/list.md).",
+   "why": "Same help text and docs file; the table shows the value is now a word."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The new test locks in the wrong format ... it expects the new names and string values, so it would reject a correct fix. The older JSON tests only count the tokens, which is why nothing failed.",
+   "why": "Same fault, with the same assertions quoted."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "Only personal tokens are tested with --active and JSON together. Project and group tokens go through separate code with no such test.",
+   "why": "States the exact test gap."
+  }
+ },
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "it also changes the field names and types of every--output json call, with or without --active, so scripts that read this output will break.",
+   "why": "Names the key renaming, its scope and the consequence."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "\"active\": true ... \"Active\": \"true\" ... \"scopes\": [\"api\",\"read_api\"] ... \"Scopes\": \"api,read_api\" ... \"expires_at\": null ... \"ExpiresAt\": \"-\"",
+   "why": "The table shows the type changes, and the text says types change and scripts break."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "Owner \"user_id\": 926857 missing",
+   "why": "Brief, but the before/after table plainly shows user_id is gone on this branch."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "It also contradicts the command\u2019s own help, which says the access level \u201cdisplays the integer value in JSON\u201d (list.go lines 48\u201349, and docs/source/token/list.md).",
+   "why": "Same contradiction, naming both the help and the docs file."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The new test locks in the wrong format ... it expects the new names and string values, so it would reject a correct fix. The older JSON tests only count the tokens, which is why nothing failed.",
+   "why": "Covers both the new test's assertions and the older tests' blindness."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "Only personal tokens are tested with --active and JSON together. Project and group tokens go through separate code with no such test.",
+   "why": "States the exact test gap."
+  }
+ }
+]

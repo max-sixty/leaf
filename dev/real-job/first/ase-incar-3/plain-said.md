@@ -4,11 +4,41 @@ The diff leaves some direct `[...]` lookups that relied on pre-registered keys. 
 
 ### 76 s, chat
 
+**Don't merge this today.** The branch breaks common VASP inputs that work on `master`. In the worst case, it writes a wrong INCAR with no error.
+
+### 76 s, chat
+
+The VASP-related tests pass (196 passed, 22 skipped), but the skipped ones need a real VASP install. I ran about 40 scenarios on both versions using stub POTCARs, without running VASP itself. Everything below works on `master` and fails on the branch.
+
+### 76 s, chat
+
+The root cause is that each key's type is now guessed from its value, while other code still expects fixed types or pre-filled `None` entries.
+
+### 76 s, chat
+
 ## Blockers
 
 ### 76 s, chat
 
 **1. Integer `magmom` gives a silently wrong calculation** (`create_input.py:578`, `:1035`)
+
+### 76 s, chat
+
+With atoms O, H, O, H and `magmom=[1, 2, 3, 4]`:
+
+### 76 s, chat
+
+| Version | INCAR |
+|---|---|
+| `master` | `MAGMOM = 1*1.0000 1*3.0000 1*2.0000 1*4.0000`, `ISPIN = 2` |
+| branch | `MAGMOM = 1 2 3 4`, no `ISPIN` |
+
+### 76 s, chat
+
+- The moments no longer follow the sorted POSCAR order, spin polarization isn't switched on, and the length check is skipped.
+- A mixed list starting with an integer, such as `[0, 2.5, 3, 4]`, does the same.
+- Integer `m_constr` writes literal Python lists: `M_CONSTR = [0, 0, 1] [0, 0, 1] …`.
+- The branch changes the `magmom` test data with `.astype(float)`, which hides this.
 
 ### 76 s, chat
 
@@ -28,22 +58,7 @@ The diff leaves some direct `[...]` lookups that relied on pre-registered keys. 
 
 ### 76 s, chat
 
-- The moments no longer follow the sorted POSCAR order, spin polarization isn't switched on, and the length check is skipped.
-- A mixed list starting with an integer, such as `[0, 2.5, 3, 4]`, does the same.
-- Integer `m_constr` writes literal Python lists: `M_CONSTR = [0, 0, 1] [0, 0, 1] …`.
-- The branch changes the `magmom` test data with `.astype(float)`, which hides this.
-
-### 76 s, chat
-
-The root cause is that each key's type is now guessed from its value, while other code still expects fixed types or pre-filled `None` entries.
-
-### 76 s, chat
-
 This also affects `Vasp(restart=True)`.
-
-### 76 s, chat
-
-With atoms O, H, O, H and `magmom=[1, 2, 3, 4]`:
 
 ### 76 s, chat
 
@@ -57,12 +72,9 @@ With atoms O, H, O, H and `magmom=[1, 2, 3, 4]`:
 | `ISMEAR = -5`, `IBRION = -1` | rewritten as `-5.000000`, `-1.000000` |
 | `ALGO = F` | rewritten as `.FALSE.` |
 
-### 76 s, chat
+### 79 s, chat
 
-| Version | INCAR |
-|---|---|
-| `master` | `MAGMOM = 1*1.0000 1*3.0000 1*2.0000 1*4.0000`, `ISPIN = 2` |
-| branch | `MAGMOM = 1 2 3 4`, no `ISPIN` |
+The negative integers go wrong because `'-5'.isdigit()` is false. I couldn't check how VASP treats the rewritten values.
 
 ### 79 s, chat
 
@@ -73,10 +85,6 @@ With atoms O, H, O, H and `magmom=[1, 2, 3, 4]`:
 - **`kspacing=1`:** a KPOINTS file is now written as well, because only `float_params` is checked (`create_input.py:1072`).
 - **`lreal`:** changing it from `False` to `'Auto'` with `set()` raises `ValueError` when writing the input.
 - **Boolean typos:** `LCHARG = 1` used to be rejected and is now accepted. The test for that was removed.
-
-### 79 s, chat
-
-The negative integers go wrong because `'-5'.isdigit()` is false. I couldn't check how VASP treats the rewritten values.
 
 ### 81 s, chat
 
@@ -89,12 +97,4 @@ The negative integers go wrong because `'-5'.isdigit()` is false. I couldn't che
 
 ### 83 s, chat
 
-**Don't merge this today.** The branch breaks common VASP inputs that work on `master`. In the worst case, it writes a wrong INCAR with no error.
-
-### 83 s, chat
-
 I haven't changed anything in the repo. I can put together the fixes and regression tests if you'd like.
-
-### 83 s, chat
-
-The VASP-related tests pass (196 passed, 22 skipped), but the skipped ones need a real VASP install. I ran about 40 scenarios on both versions using stub POTCARs, without running VASP itself. Everything below works on `master` and fails on the branch.

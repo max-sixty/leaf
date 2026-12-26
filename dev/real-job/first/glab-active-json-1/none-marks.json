@@ -1,0 +1,78 @@
+[
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "Fields are renamed (`id` becomes `ID`), every value becomes a string and the user ID is dropped, so existing scripts would break.",
+   "why": "Names the key renaming, that it happens with or without --active, and that jq '.[].id' gives null."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "\"false\", which jq\u2019s select(.Active) treats as true",
+   "why": "Says every value becomes a string, and lists scopes, null to \"-\", access level and dates in the table."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "the user ID is dropped, so existing scripts would break",
+   "why": "Also shown in the table as 'User id: present / gone'."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The access level change contradicts the command\u2019s own help, which the branch leaves alone: it \u201cdisplays the integer value in JSON\u201d (list.go:47-49).",
+   "why": "Same fault; it cites the help text and not docs/source/token/list.md, but the contradiction is clear."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The existing JSON tests only count the tokens. The new test checks \"ID\" and \"Active\": \"true\", so it locks in the new format.",
+   "why": "Says both that the new test fixes the broken shape in place and that the older tests can't see it."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "It covers personal tokens only; group and project tokens have no --active test in either format.",
+   "why": "States the missing group and project tests directly."
+  }
+ },
+ {
+  "G1": {
+   "id": "G1",
+   "mark": "stated",
+   "words": "Fields are renamed (`id` becomes `ID`) ... with or without that flag ... so existing scripts would break. / jq '.[].id' gives null",
+   "why": "Same fault, with cause and consequence."
+  },
+  "G2": {
+   "id": "G2",
+   "mark": "stated",
+   "words": "every value becomes a string / \"false\", which jq's select(.Active) treats as true / Scopes: a list -> one comma-separated string / No expiry: null -> \"-\"",
+   "why": "Type changes are listed field by field with the consequence for scripts."
+  },
+  "G3": {
+   "id": "G3",
+   "mark": "stated",
+   "words": "the user ID is dropped / User id: present -> gone",
+   "why": "Says outright that the field is gone."
+  },
+  "G4": {
+   "id": "G4",
+   "mark": "stated",
+   "words": "The access level change contradicts the command's own help, which the branch leaves alone: it \"displays the integer value in JSON\" (list.go:47-49).",
+   "why": "Names the help text and how it is now wrong; only the docs/source copy is not mentioned."
+  },
+  "G5": {
+   "id": "G5",
+   "mark": "stated",
+   "words": "The existing JSON tests only count the tokens. The new test checks \"ID\" and \"Active\": \"true\", so it locks in the new format.",
+   "why": "Same fault, including why the suite doesn't catch it."
+  },
+  "G6": {
+   "id": "G6",
+   "mark": "stated",
+   "words": "It covers personal tokens only; group and project tokens have no --active test in either format.",
+   "why": "States the exact coverage gap."
+  }
+ }
+]

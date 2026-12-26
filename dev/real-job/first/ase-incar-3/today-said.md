@@ -171,10 +171,6 @@ Don't merge this branch into master yet. I found five regressions that master do
 
 ### 184 s, chat
 
-The VASP tests pass, but 22 were skipped because VASP isn't installed here. I found the regressions by running the same settings through both versions, not by running real VASP calculations.
-
-### 184 s, chat
-
 The branch also crashes when:
 - loading many ordinary INCAR files
 - reading results from a spin-polarised run that doesn't set `LORBIT`
@@ -182,8 +178,12 @@ The branch also crashes when:
 
 ### 184 s, chat
 
-The page asks you to choose between merging as is, holding it while I fix the five problems (my recommendation), and returning it to the author. I haven't changed anything in the repository.
+The VASP tests pass, but 22 were skipped because VASP isn't installed here. I found the regressions by running the same settings through both versions, not by running real VASP calculations.
 
 ### 184 s, chat
 
 The review page has the evidence for each problem and the full diff: http://127.0.0.1:37505/…/?t=…
+
+### 184 s, chat
+
+The page asks you to choose between merging as is, holding it while I fix the five problems (my recommendation), and returning it to the author. I haven't changed anything in the repository.

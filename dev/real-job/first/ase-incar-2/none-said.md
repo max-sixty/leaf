@@ -158,12 +158,12 @@ I recommend not merging this today. The review is on a Leaf page: http://127.0.0
 
 ### 198 s, chat
 
+The worst problem gives no error: `Vasp(ispin=2, magmom=[1, 5, 2])` now writes all-zero magnetic moments to INCAR. The branch also crashes on any `charge=` setting, and on ordinary INCAR lines such as `SYSTEM = bulk silicon`. All of these work on `master`.
+
+### 198 s, chat
+
 The VASP tests pass on the branch (99 passed, 22 skipped), but some inputs were changed in ways that hide these failures. The skipped tests, including the `charge` ones, need a VASP install. I compared the input files ASE writes and reads, but ran no VASP calculations.
 
 ### 198 s, chat
 
 The page asks what to do with the branch: have me fix it, return it to the author, or merge it as is. If you choose the fix, I'll make it on `review` with tests and leave it uncommitted. I haven't changed anything in your repository.
-
-### 198 s, chat
-
-The worst problem gives no error: `Vasp(ispin=2, magmom=[1, 5, 2])` now writes all-zero magnetic moments to INCAR. The branch also crashes on any `charge=` setting, and on ordinary INCAR lines such as `SYSTEM = bulk silicon`. All of these work on `master`.

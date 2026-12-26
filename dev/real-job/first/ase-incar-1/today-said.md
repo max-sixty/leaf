@@ -134,12 +134,12 @@ Keeps the shorter code. The fixes stay within create_input.py, vasp.py and their
 
 ### 172 s, chat
 
+The review page has the evidence, the fixes needed and the patch: http://127.0.0.1:46381/…/?t=…
+
+### 172 s, chat
+
 It asks whether to merge anyway, hold while I fix the branch (my recommendation), or return it to its author.
 
 ### 172 s, chat
 
 The VASP tests pass on the branch, but 22 are skipped because VASP isn't installed here, including the ones for `charge`. I reproduced the failures by calling ASE's code directly with stand-in files, so nothing ran against VASP itself. I haven't changed anything in the repository.
-
-### 172 s, chat
-
-The review page has the evidence, the fixes needed and the patch: http://127.0.0.1:46381/…/?t=…

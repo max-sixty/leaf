@@ -45,17 +45,24 @@ class Side:
         ]
 
     def drawn(self, words: str) -> float | None:
-        """When the terminal first showed the start of `words`."""
+        """When the terminal first showed the start of `words`, if they are enough to know."""
         start = squeezed(words)[:45]
+        if len(start) < 15:
+            return None
         return next((t for t, screen in self.screens if t > 0 and start in screen), None)
 
     def paragraphs(self):
+        """The agent's words, each paragraph when the terminal drew it. A message is drawn
+        from its top, so a paragraph that had scrolled off came no later than the next."""
         for entry in self.chat[1:]:
             if entry["from"] == "agent":
-                said = at(entry["at"]) - self.asked
-                for part in re.split(r"\n\s*\n", entry["text"]):
+                came = at(entry["at"]) - self.asked
+                timed = []
+                for part in reversed(re.split(r"\n\s*\n", entry["text"])):
                     seen = self.drawn(part.split("\n")[0])
-                    yield (min(said, seen) if seen is not None else said), part
+                    came = came if seen is None else min(came, seen)
+                    timed.append((came, part))
+                yield from reversed(timed)
 
     def saves(self):
         """Each version of a page with the words it added, from the watched files and from
@@ -187,7 +194,7 @@ def keep(run: Path) -> None:
         (out / f"{name}-said.md").write_text(
             clean(
                 "\n\n".join(
-                    f"### {t:.0f} s, {where}\n\n{text}" for t, where, text in sorted(said)
+                    f"### {t:.0f} s, {where}\n\n{text}" for t, where, text in sorted(said, key=lambda each: each[0])
                 )
                 + "\n"
             )

@@ -204,15 +204,15 @@ I recommend not merging this today. On this branch, `Vasp(magmom=[1, 2, 3, 4], i
 
 ### 193 s, chat
 
+The review is here: http://127.0.0.1:45551/…/?t=…
+
+### 193 s, chat
+
 It has each failure compared with `master`, and the full diff. It asks you whether to hold the branch while I fix the failures (my recommendation), hold it unchanged, or merge it as it is.
 
 ### 193 s, chat
 
 The branch's VASP tests pass (99), but another 22 were skipped because there is no VASP program here, including the ones that cover `charge`. I compared the input files ASE writes and reads and never ran VASP itself, so run those 22 on a machine that has it before any merge. I haven't changed anything in the repository.
-
-### 193 s, chat
-
-The review is here: http://127.0.0.1:45551/…/?t=…
 
 ### 201 s, page thread
 

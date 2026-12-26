@@ -190,6 +190,10 @@ I'd send it back. The first two fixes are small, but the last two need a decisio
 
 ### 200 s, chat
 
+Don't merge this branch as it stands. It replaces the VASP keyword type lists with guessing from the value, which breaks four ordinary uses that work on master:
+
+### 200 s, chat
+
 - **Spin-polarised runs:** without `lorbit` set, they crash after VASP finishes.
 - **Charge:** `charge=1` crashes.
 - **Magnetic moments:** whole-number `magmom` lists are silently written to the wrong atoms, without `ISPIN = 2`.
@@ -197,11 +201,7 @@ I'd send it back. The first two fixes are small, but the last two need a decisio
 
 ### 200 s, chat
 
-Don't merge this branch as it stands. It replaces the VASP keyword type lists with guessing from the value, which breaks four ordinary uses that work on master:
-
-### 200 s, chat
-
-The branch's own VASP tests pass, but 22 were skipped because there is no VASP on this machine. I reproduced each problem by running the same script on both versions, with a stub in place of VASP for the crash after a finished run. I haven't changed anything in the repository.
+The review has the evidence, suggested fixes, smaller behaviour changes and the full patch: http://127.0.0.1:44363/…/?t=…
 
 ### 200 s, chat
 
@@ -209,4 +209,4 @@ The page asks you to choose between sending it back to the author, having me fix
 
 ### 200 s, chat
 
-The review has the evidence, suggested fixes, smaller behaviour changes and the full patch: http://127.0.0.1:44363/…/?t=…
+The branch's own VASP tests pass, but 22 were skipped because there is no VASP on this machine. I reproduced each problem by running the same script on both versions, with a stub in place of VASP for the crash after a finished run. I haven't changed anything in the repository.

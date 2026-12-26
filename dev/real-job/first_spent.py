@@ -27,7 +27,9 @@ TEST = re.compile(
 )
 
 
-def row(tool: dict) -> str:
+def row(tool: dict, leaf: bool) -> str:
+    if not leaf:
+        return "change"
     words = tool["input"].get("command") or json.dumps(tool["input"])
     if tool["name"] == "Skill":
         return "guides"
@@ -37,18 +39,18 @@ def row(tool: dict) -> str:
 
 
 def main(path: Path) -> dict:
-    side = Side(path)
+    side, leaf = Side(path), not path.name.startswith("plain")
     seconds, ready, began = defaultdict(float), 0.0, None
     guide_words, first_page = 0, None
     for call in side.calls():
-        done = [(tool["at"], row(tool)) for tool in call["tools"]]
+        done = [(tool["at"], row(tool, leaf)) for tool in call["tools"]]
         for at in call["said"]:
             done.append((at, next((k for t, k in sorted(done) if t >= at), "words")))
         for when, kind in sorted(done):
             seconds[kind] += max(0.0, when - ready)
             ready = max(ready, when)
         for tool in call["tools"]:
-            kind = row(tool)
+            kind = row(tool, leaf)
             words = tool["input"].get("command") or ""
             if kind == "guides":
                 guide_words += len(tool["result"])
@@ -58,7 +60,7 @@ def main(path: Path) -> dict:
                 first_page = round(tool["at"])
         for tool in sorted(call["tools"], key=lambda t: t["done"] or 0):
             if tool["done"]:
-                seconds[row(tool)] += max(0.0, tool["done"] - ready)
+                seconds[row(tool, leaf)] += max(0.0, tool["done"] - ready)
                 ready = max(ready, tool["done"])
     return {
         "side": f"{path.parent.name} {path.name.removesuffix('-raw')}",

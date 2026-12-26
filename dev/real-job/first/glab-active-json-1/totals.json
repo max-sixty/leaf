@@ -1,0 +1,46 @@
+[
+ {
+  "side": "glab-active-json-1 checks",
+  "ended": 151,
+  "why": "idle",
+  "left": [],
+  "last_words": 151,
+  "dollars": 0.97,
+  "of_it_hooks": 0.03,
+  "calls": 9,
+  "words": 1841
+ },
+ {
+  "side": "glab-active-json-1 none",
+  "ended": 170,
+  "why": "idle",
+  "left": [],
+  "last_words": 171,
+  "dollars": 1.09,
+  "of_it_hooks": 0.04,
+  "calls": 11,
+  "words": 1496
+ },
+ {
+  "side": "glab-active-json-1 plain",
+  "ended": 61,
+  "why": "idle",
+  "left": [],
+  "last_words": 60,
+  "dollars": 0.36,
+  "of_it_hooks": 0.0,
+  "calls": 6,
+  "words": 479
+ },
+ {
+  "side": "glab-active-json-1 today",
+  "ended": 141,
+  "why": "idle",
+  "left": [],
+  "last_words": 141,
+  "dollars": 1.06,
+  "of_it_hooks": 0.04,
+  "calls": 10,
+  "words": 862
+ }
+]

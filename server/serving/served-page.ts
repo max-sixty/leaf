@@ -43,11 +43,8 @@ import {
 } from "../records/projection";
 import type { DocumentReading } from "../records/questions";
 import { answered } from "../records/standing";
-import {
-  type WorkReading,
-  seenRevision,
-  unreadContent,
-} from "../records/tasks-workflows";
+import { seenRevision, unreadContent } from "../records/read-state";
+import type { WorkReading } from "../records/workflows";
 import {
   type FoldedThread,
   UndoReading,

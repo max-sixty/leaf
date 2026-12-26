@@ -1,7 +1,7 @@
 /**
  * Contract tests for workflows, update tasks, thread attention (`leading`),
  * terminal failure handback, quiet `--no-reply` settlement, Stop-hook gating,
- * and `pageWork` fold caching (`server/records/tasks-workflows.ts`,
+ * and `pageWork` fold caching (`server/records/workflows.ts`, `tasks.ts`,
  * `server/records/activity.ts`, `server/agents/thread.ts`,
  * `server/agents/delivery.ts`, `server/agents/hooks.ts`,
  * `server/serving/event-endpoint.ts`, `server/serving/page-source.ts`).
@@ -69,13 +69,8 @@ import { AdmissionReadings, admitEvent, createMemoryPageView } from "./admission
 import { type EventRecord, readEvents, toEventRecord, unacknowledged } from "./events";
 import { history as logHistory } from "./facts";
 import { collection, leading, on } from "./standing";
-import {
-  type AnswerAddress,
-  type UpdateTaskRecord,
-  answerRef,
-  attentionReading,
-  pageWork,
-} from "./tasks-workflows";
+import { type AnswerAddress, type UpdateTaskRecord, answerRef } from "./tasks";
+import { attentionReading, pageWork } from "./workflows";
 import {
   UNCLAIMED,
   appendComment as comment,

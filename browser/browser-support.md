@@ -904,4 +904,4 @@ its own code. Safari has not been checked.
 Playwright's Firefox screencasts sometimes leave out fixed layers that a native
 screenshot of the same moment shows (Firefox 155, October 22, 2026), so a Firefox
 recording can't prove that something was on screen in every frame
-(`dev/leaf_dev/panel_paint.py` samples Chromium's instead).
+(`dev/ts/panel-paint.ts` samples Chromium's instead).

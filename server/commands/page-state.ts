@@ -64,7 +64,7 @@ import {
   drawnVisuals,
 } from "../records/render-reading";
 import { type WorkRecord, answered, isOpen } from "../records/standing";
-import { seenRevision, unreadContent } from "../records/tasks-workflows";
+import { seenRevision, unreadContent } from "../records/read-state";
 import {
   activeSummaries,
   idSubject,

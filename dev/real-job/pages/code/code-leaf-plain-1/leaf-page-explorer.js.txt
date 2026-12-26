@@ -1,0 +1,30 @@
+import {DIRS,TODAY,run} from "/page/rank.js";
+const $=id=>document.getElementById(id);
+const fmt=n=>String(+n.toFixed(2));
+function draw(){
+  const f=$("try-form");if(!f)return;
+  const words=f.elements.words.value.trim().split(/\s+/).filter(Boolean),cwd=f.elements.cwd.value;
+  const m=["hour","day","week","older"].map(n=>Math.max(0,+f.elements[n].value||0));
+  const rows=run(words,cwd,m),win=r=>r.find(x=>x.state==="win")?.path;
+  const now=win(rows),was=win(run(words,cwd,TODAY));
+  const changed=m.some((x,i)=>x!==TODAY[i]);
+  $("verdict").replaceChildren(...line(words,now,was,changed));
+  $("rows").replaceChildren(...rows.map(d=>{
+    const tr=document.createElement("tr");tr.id=d.id;tr.className=d.state;
+    const a=document.createElement("td"),p=document.createElement("span"),w=document.createElement("span");
+    p.className="path";p.textContent=d.path;w.className="why";w.textContent=d.why;a.append(p,w);tr.append(a);
+    for(const [t,c] of [[d.rank,"num"],[d.ago,"num age"],["×"+fmt(d.m),"num"],[fmt(d.score),"num"]]){
+      const td=document.createElement("td");td.className=c;td.textContent=t;tr.append(td)}
+    return tr}));
+}
+function line(words,now,was,changed){
+  const c=t=>Object.assign(document.createElement("code"),{textContent:t});
+  const out=[c("z "+words.join(" "))];
+  out.push(now?" goes to ":" finds nothing.");if(now)out.push(c(now),".");
+  if(!words.length)return ["With no words every directory passes. (In a shell, plain ",c("z")," goes home without asking.)"];
+  if(changed)out.push(...(now===was?[" Same as with today’s multipliers."]:[" With today’s multipliers: ",was?c(was):"nothing","."]));
+  return out;
+}
+document.body.addEventListener("input",e=>{if(e.target.closest("#try"))draw()});
+document.addEventListener("lf-page-interface",draw);
+draw();

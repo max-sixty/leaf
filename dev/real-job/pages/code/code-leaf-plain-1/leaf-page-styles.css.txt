@@ -1,0 +1,43 @@
+:root{color-scheme:light dark;
+--lf-paper:light-dark(#fbfcfb,#14191a);--lf-ink:light-dark(#1b2426,#dfe6e4);--lf-accent:light-dark(#0b6b61,#6cc9ba);
+--soft:light-dark(#5a6769,#98a6a5);--line:light-dark(#d5dddb,#303a3b);--win:light-dark(#dcf0ea,#1b3a36);
+--lf-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--lf-mono:ui-monospace,"SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:16px/1.55 var(--lf-sans)}
+h1{font-size:1.75rem;line-height:1.2;margin:1.5rem 0 .6rem;letter-spacing:-.01em}
+h2{font-size:1.25rem;line-height:1.3;margin:2.6rem 0 .5rem}
+p{margin:.6rem 0}
+main a{color:var(--lf-accent);text-underline-offset:.2em;text-decoration-thickness:1px}
+code{font-family:var(--lf-mono);font-size:.88em}
+.note{color:var(--soft);font-size:.9rem}
+table{border-collapse:collapse;width:100%;font-size:.94rem}
+th{text-align:start;font-weight:600;font-size:.82rem;color:var(--soft)}
+th,td{padding:.5rem .8rem .5rem 0;border-bottom:1px solid var(--line);vertical-align:top}
+.num{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+ol.steps{padding:0 0 0 1.6rem}
+ol.steps li{margin:.75rem 0;padding-inline-start:.3rem}
+ol.steps li::marker{color:var(--soft);font-variant-numeric:tabular-nums}
+#traps article{margin:1.2rem 0}
+#traps h3{font-size:1rem;margin:0 0 .15rem}
+#traps p{margin:0}
+details{border-top:1px solid var(--line);padding:.55rem 0}
+summary{cursor:pointer}
+#try form{display:flex;flex-wrap:wrap;gap:.8rem 1.4rem;align-items:end;margin:1rem 0 .8rem}
+#try label{font-size:.82rem;color:var(--soft);display:grid;gap:.2rem}
+#try input,#try select{font:.95rem var(--lf-mono);color:var(--lf-ink);background:transparent;border:1px solid var(--line);border-radius:4px;padding:.35rem .5rem;box-sizing:border-box}
+#try select{background:var(--lf-paper);max-width:100%}
+#words{width:11rem}
+#try .mult input{width:4.8rem}
+#try .mult{display:flex;gap:.7rem;border:0;padding:0;margin:0;flex-wrap:wrap}
+#try .mult legend{font-size:.82rem;color:var(--soft);padding:0 0 .2rem}
+#verdict{min-height:3.1em;margin:.3rem 0}
+#rows td{height:2.7rem}
+#rows .path{font-family:var(--lf-mono);font-size:.85rem;overflow-wrap:anywhere}
+#rows .why{display:block;font-size:.82rem;color:var(--soft)}
+#rows tr.out .path,#rows tr.out .num{color:var(--soft)}
+#rows tr.win{background:var(--win)}
+#rows tr.win .path{font-weight:700}
+#rows tr.win .why{color:var(--lf-ink)}
+#rows td:first-child{padding-inline-start:.5rem}
+@media(max-width:40rem){th,td{padding-inline-end:.45rem}#try .age{display:none}}
+#writers,#changes{min-width:38rem}
+#try button[type=reset]{font:.9rem var(--lf-sans);color:var(--lf-ink);background:transparent;border:1px solid var(--line);border-radius:4px;padding:.4rem .8rem;cursor:pointer}

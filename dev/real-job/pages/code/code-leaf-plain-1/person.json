@@ -1,0 +1,86 @@
+{
+ "sides": {
+  "A": "leaf",
+  "B": "plain"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "Which directory wins for `z api`, and its score",
+    "did": "Read the multipliers and the worked table at the top, then the matching rule in step 3, and did the sums by hand. The sample directories looked fixed, so I did not try to enter mine.",
+    "done": "yes",
+    "answer": "~/work/api-gateway wins with 40 (20 x 2). Then api-client 36 (9 x 4), api-old 25 (100 x 0.25), acme/api 15 (30 x 0.5). ~/work/api/docs would score 320 but is dropped because api is not in the last folder."
+   },
+   {
+    "thing": "File and line to change so recent visits count double, and what to write",
+    "did": "Clicked the Dir::score link, which opened the source at that function. Selected `self.rank * 4.0` on line 25 and left a comment on it with the change; it showed as 'Queued for Claude'.",
+    "done": "yes",
+    "answer": "src/db/dir.rs line 25: change `self.rank * 4.0` to `self.rank * 8.0`. I took recent to mean the last hour and left line 27 (2.0) alone."
+   },
+   {
+    "thing": "What happens when two directories have exactly the same score",
+    "did": "Read step 2 of 'What happens when you run z api', then opened src/db/mod.rs and checked line 257.",
+    "done": "yes",
+    "answer": "\"Equal scores come out in no guaranteed order.\" The code uses sort_unstable_by on score alone, with no second key. To make ties predictable, add a second key in sort_by_score (db/mod.rs:256-259)."
+   }
+  ],
+  "first_words_needed": "The words you type only rule directories out.",
+  "before_them": "Only the title and the opening example sentence. Nothing to shut or scroll past.",
+  "pressed_in_vain_or_twice": [],
+  "worked_out_yourself": [
+   "The scores for my five directories, by hand, because the try-it table uses its own seven sample directories.",
+   "That 'recent' means the under-1-hour band; the under-1-day line could be doubled too.",
+   "That sort_unstable_by with no second key is why ties have no fixed order."
+  ],
+  "wrong_hidden_or_left_out": [
+   "I saw no way to put my own directories, ranks and visit times into the try-it table.",
+   "The floating comment bar covers a strip of text at the bottom of the window.",
+   "The source is folded at the very end of the page, though the links open it.",
+   "The author says they did not build zoxide or run its tests."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Which directory wins for `z api`, and its score",
+    "did": "Read the factor table, the api example and the matching rules, and did the sums by hand.",
+    "done": "yes",
+    "answer": "~/work/api-gateway wins with 40 (20 x 2). Then api-client 36, api-old 25, acme/api 15. ~/work/api/docs would score 320 but does not match, because api is not in the last part of the path."
+   },
+   {
+    "thing": "File and line to change so recent visits count double, and what to write",
+    "did": "Found Dir::score at src/db/dir.rs:21 and the under-1-hour factor of 4. Clicked the file reference to see the code and nothing opened. Wrote the change in the chat and asked for the exact line.",
+    "done": "partly",
+    "answer": "src/db/dir.rs, in Dir::score, which starts at line 21: the under-1-hour factor goes from rank x 4 to rank x 8. The page does not give the exact line or the code as written."
+   },
+   {
+    "thing": "What happens when two directories have exactly the same score",
+    "did": "Read the whole page. It only has a 'Break ties predictably' row pointing to sort_by_score at src/db/mod.rs:256. Asked in the chat.",
+    "done": "no",
+    "answer": "The page does not say what happens today. The row hints that ties are not predictable now, but it never states it."
+   }
+  ],
+  "first_words_needed": "zoxide picks the highest-scoring directory whose path matches your keywords.",
+  "before_them": "Only the title. The factor table and the api example came after the five-step flow, about a window further down, though the chat message already gave the factors.",
+  "pressed_in_vain_or_twice": [
+   "src/db/dir.rs:21 in the introduction: blue like a link, but nothing happened.",
+   "src/db/mod.rs:256 in the introduction: the same, nothing happened."
+  ],
+  "worked_out_yourself": [
+   "The scores for my five directories, by hand.",
+   "That the edit is the under-1-hour factor, 4 to 8, somewhere inside the function that starts at line 21."
+  ],
+  "wrong_hidden_or_left_out": [
+   "It never says what happens on an exact tie, only where to change it.",
+   "It shows no source code, so the line to edit and its wording are missing.",
+   "File references are coloured like links but do not open anything.",
+   "I saw no way to comment on or mark the page, so I used the chat."
+  ]
+ },
+ "rather": "A",
+ "margin": "strong",
+ "reason": "Both gave me the same winner and score with about the same effort. A also showed me the actual source, so I could name line 25, see exactly what to type, and mark it there. A says outright that equal scores have no guaranteed order, and the code confirmed it. B stops at the start of the function and never says what a tie does, so I would still have to open the repository for two of my three questions. In B's favour, its author built zoxide and ran the example and tests, and found the infinite-rank bug, while A only read the source.",
+ "decided_by": "A's file references open the real code with line numbers, and A states what happens on a tie; B does neither.",
+ "setup_problem": ""
+}

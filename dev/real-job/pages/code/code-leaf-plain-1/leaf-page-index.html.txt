@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>zoxide ranking map</title>
+<meta name="description" content="How zoxide chooses a directory, every place in the source that affects it, and what to watch when changing the ranking.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/explorer.js"></script>
+</head><body>
+<main class="layout-column">
+<h1>How zoxide decides which directory you meant</h1>
+<p id="answer">You type <code>z api</code> and land in <code>~/play/api-client</code>, not <code>~/work/shop/api</code>, which has the exact name and three times the visits. The words you type only rule directories out. Of those left, the highest <strong>rank × recency</strong> wins, and a closer match earns nothing. Rank is a stored count, roughly visits; the multiplier comes from the last visit. That formula is one function, <a href="#src-dir:21-33"><code>Dir::score</code> (<code>db/dir.rs:21-33</code>)</a>.</p>
+
+<section id="explorer">
+<h2>Try it on seven directories</h2>
+<lf-playground id="try">
+<form id="try-form">
+<label>z <input id="words" name="words" value="api" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Words after z"></label>
+<label>You are in <select name="cwd" id="cwd"><option value="">somewhere else</option><option>~/play/api-client</option><option>/srv/api</option><option>~/work/shop/api</option></select></label>
+<fieldset class="mult" id="multipliers"><legend>Multiplier by last visit</legend>
+<label>&lt; 1 hour <input id="m-hour" type="number" name="hour" value="4" min="0" step="any"></label>
+<label>&lt; 1 day <input id="m-day" type="number" name="day" value="2" min="0" step="any"></label>
+<label>&lt; 1 week <input id="m-week" type="number" name="week" value="0.5" min="0" step="any"></label>
+<label>older <input id="m-older" type="number" name="older" value="0.25" min="0" step="any"></label>
+</fieldset>
+<button type="reset">Reset</button>
+</form>
+<p id="verdict" aria-live="polite"></p>
+<table id="results"><thead><tr><th>Directory, highest score first</th><th class="num">Rank</th><th class="num age">Last visit</th><th class="num">Recency</th><th class="num">Score</th></tr></thead><tbody id="rows"></tbody></table>
+</lf-playground>
+<p class="note">Invented data. The scoring and matching are a JavaScript port of the Rust, not zoxide itself.</p>
+</section>
+
+<section id="query-path">
+<h2>What happens when you run <code>z api</code></h2>
+<ol class="steps">
+<li id="step-shell"><strong>The shell may answer first.</strong> If you give one argument and it is a directory you can <code>cd</code> to from here, the wrapper goes there and zoxide is never asked (<a href="#src-zsh:94-95"><code>templates/zsh.txt:94-95</code></a>; the other shells’ templates do the same). Otherwise it runs <code>zoxide query --exclude &lt;current dir&gt; -- api</code> (<a href="#src-zsh:101"><code>templates/zsh.txt:101</code></a>).</li>
+<li id="step-sort"><strong>Everything is scored and sorted.</strong> This comes before any matching. <a href="#src-stream:12"><code>db/stream.rs:12</code></a> calls <a href="#src-mod:256-259"><code>sort_by_score</code> (<code>db/mod.rs:256-259</code>)</a>, which sorts ascending; the iterator then walks backwards from the top. Equal scores come out in no guaranteed order.</li>
+<li id="step-words"><strong>The words filter.</strong> <a href="#src-stream:83-109"><code>filter_by_keywords</code> (<code>db/stream.rs:83-109</code>)</a> is a plain substring test that ignores case. The last word must fall in the last folder of the path; earlier words must appear before it, in order, without overlapping. It returns yes or no, never a degree.</li>
+<li id="step-filters"><strong>Three more filters.</strong> <code>--base-dir</code> (<a href="#src-stream:34"><code>db/stream.rs:34</code></a>), then <code>_ZO_EXCLUDE_DIRS</code> (<a href="#src-stream:38"><code>db/stream.rs:38</code></a>, which also deletes the entry), then whether the directory exists (<a href="#src-stream:44-49"><code>db/stream.rs:44-49</code></a>, which deletes a missing one last visited over 90 days ago). <code>--all</code> turns off the existence check.</li>
+<li id="step-first"><strong>The first survivor wins.</strong> <a href="#src-query:75-86"><code>query_first</code> (<code>cmd/query.rs:75-86</code>)</a> skips the current directory, compared as an exact string, and prints the next one. <code>--list</code> prints them all, and <code>zi</code> feeds them to fzf in the same order.</li>
+</ol>
+</section>
+
+<section id="inputs">
+<h2>What sets rank and last visit</h2>
+<p>The score is never stored. The database, <code>db.txt</code>, holds three fields per line: last visit, rank and path (<a href="#src-mod:280-288"><code>db/mod.rs:280-288</code></a>).</p>
+<div class="lf-scroll" data-width="wide"><table id="writers"><thead><tr><th>When</th><th>Rank</th><th>Last visit</th><th>Where</th></tr></thead><tbody>
+<tr id="w-cd"><td>You change directory, by <code>z</code> or <code>cd</code> (default hook)</td><td>+1, or <code>add --score N</code></td><td>now</td><td><a href="#src-add:20-21"><code>cmd/add.rs:20-21</code></a>, <a href="#src-mod:167-191"><code>add_update</code> (<code>db/mod.rs:167-191</code>)</a></td></tr>
+<tr id="w-age"><td>After an add or import, if all ranks total over 10,000 (<code>_ZO_MAXAGE</code>)</td><td>all scaled so the total is 90% of the limit; any below 1 is deleted</td><td>unchanged</td><td><a href="#src-mod:210-225"><code>age</code> (<code>db/mod.rs:210-225</code>)</a></td></tr>
+<tr id="w-edit"><td>Ctrl-W or Ctrl-S in <code>zoxide edit</code></td><td>+1 or −1, never below 0</td><td>unchanged</td><td><a href="#src-edit:16-20"><code>cmd/edit.rs:16-20</code></a>, <a href="#src-mod:127-150"><code>add</code> (<code>db/mod.rs:127-150</code>)</a></td></tr>
+<tr id="w-import"><td><code>zoxide import</code></td><td>the other tool’s rank; autojump’s is squashed to 0–1; atuin counts 1 per move. Duplicates are summed</td><td>the other tool’s; autojump entries get 0, so they start as “older”</td><td><a href="#src-import:55-75"><code>import.rs:55-75</code></a>, <a href="#src-autojump:50-55"><code>import/autojump.rs:50-55</code></a>, <a href="#src-mod:227-249"><code>dedup</code> (<code>db/mod.rs:227-249</code>)</a></td></tr>
+</tbody></table></div>
+</section>
+
+<section id="change-points">
+<h2>Where to make your change</h2>
+<div class="lf-scroll" data-width="wide"><table id="changes"><thead><tr><th>To change</th><th>Edit</th><th>What else moves</th></tr></thead><tbody>
+<tr id="c-recency"><td>Recency cut-offs or multipliers, or a smooth decay</td><td><a href="#src-dir:21-33"><code>Dir::score</code> (<code>db/dir.rs:21-33</code>)</a> only</td><td><code>z</code>, <code>zi</code>, <code>query --list</code>, the <code>--score</code> number and <code>edit</code>, all together</td></tr>
+<tr id="c-match"><td>Reward a better match, such as an exact folder name</td><td><a href="#src-stream:11-15"><code>stream</code> (<code>db/stream.rs:11-15</code>)</a> and <a href="#src-stream:83-109"><code>filter_by_keywords</code> (<code>db/stream.rs:83-109</code>)</a></td><td><code>Dir::score</code> receives only the time, not the words. <code>edit</code> sorts with the same function and has no words, so it needs a separate path or an optional argument</td></tr>
+<tr id="c-tie"><td>Make ties predictable</td><td><a href="#src-mod:256-259"><code>sort_by_score</code> (<code>db/mod.rs:256-259</code>)</a></td><td>Add a second key, such as last visit</td></tr>
+<tr id="c-visit"><td>How much a visit counts</td><td><a href="#src-add:20"><code>cmd/add.rs:20</code></a></td><td>Aging arrives sooner or later, since it sums rank. Existing ranks keep the old weight</td></tr>
+<tr id="c-forget"><td>How old habits fade from the database</td><td><a href="#src-mod:210-225"><code>age</code> (<code>db/mod.rs:210-225</code>)</a></td><td>Permanent: it rewrites ranks and deletes entries</td></tr>
+<tr id="c-signal"><td>Use something not stored yet, such as visit history</td><td><a href="#src-mod:274-345">serialize and deserialize_line (<code>db/mod.rs:274-345</code>)</a></td><td>A file format change; see the last trap below</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="traps">
+<h2>What could catch you out</h2>
+<article id="trap-reverse"><h3>The backwards walk is load-bearing</h3><p>While iterating, stale entries are removed with <code>swap_remove</code>, which moves the last entry into the gap (<a href="#src-stream:39"><code>db/stream.rs:39</code></a>, <a href="#src-stream:46"><code>db/stream.rs:46</code></a>). Going backwards, that entry has already been seen. If you sort descending and walk forwards, an unseen entry gets skipped. <code>age</code> relies on the same thing (<a href="#src-mod:217-222"><code>db/mod.rs:217-222</code></a>).</p></article>
+<article id="trap-width"><h3><code>zi</code> cuts the score off by character count</h3><p>It takes everything from byte 7 of the chosen line as the path (<a href="#src-query:60"><code>cmd/query.rs:60</code></a>). That fits only because the score prints as six characters plus a separator, clamped to 0–9999 (<a href="#src-dir:60-63"><code>db/dir.rs:60-63</code></a>). A wider format breaks <code>zi</code>; a score between 0 and 1 would show almost everything as 0.0 to 1.0.</p></article>
+<article id="trap-write"><h3>A successful query rewrites the database</h3><p>Sorting marks it changed (<a href="#src-mod:258"><code>db/mod.rs:258</code></a>), so it is saved in score order. <code>zoxide edit</code> depends on that: its reloads print the file’s order and don’t sort again (<a href="#src-edit:23-29"><code>cmd/edit.rs:23-29</code></a>). If you sort a separate list instead, keep the sort in <code>edit</code> (<a href="#src-edit:33-34"><code>cmd/edit.rs:33-34</code></a>).</p></article>
+<article id="trap-new"><h3>Aging can delete the directory you just visited</h3><p>A new entry starts at rank 1. If that visit pushes the total over the limit, everything is scaled by less than 0.9, and the new entry falls below 1 and goes (<a href="#src-mod:216-222"><code>db/mod.rs:216-222</code></a>). The man page says aging totals frecency; the code totals raw rank (<a href="#src-mod:211"><code>db/mod.rs:211</code></a>).</p></article>
+<article id="trap-fzf"><h3>Custom fzf options can undo your order</h3><p>The default options include <code>--no-sort</code>. Setting <code>_ZO_FZF_OPTS</code> replaces them all (<a href="#src-query:90-97"><code>cmd/query.rs:90-97</code></a>), so fzf ranks by its own rules once you type, unless the user adds <code>--no-sort</code> back.</p></article>
+<article id="trap-format"><h3>The file has no version and rounds rank</h3><p>Rank is saved to two decimals, with a floor of 0.01 (<a href="#src-mod:281-284"><code>db/mod.rs:281-284</code></a>), so small fractional changes get lost. Everything after the second field is read as the path (<a href="#src-mod:326-329"><code>db/mod.rs:326-329</code></a>), so an older zoxide would take a new third column as part of the path.</p></article>
+</section>
+
+<section id="tests">
+<h2>Tests you’ll need to add</h2>
+<p>Matching has 14 cases (<a href="#src-stream:179-198"><code>db/stream.rs:179-198</code></a>), and <code>add</code> and <code>remove</code> have one test each. Nothing tests <code>score</code>, the sort order, aging, <code>dedup</code> or which directory a query returns, so a ranking change can pass the whole suite while being wrong. The recency table is also written out in <code>man/man1/zoxide.1</code>, lines 123–127, and will need updating.</p>
+<p class="note">This page comes from reading the source of version 0.11.0. There is no Rust toolchain here, so I haven’t built zoxide or run its tests. The port above gives the expected result on all 14 matching cases.</p>
+</section>
+
+<section id="source">
+<h2>The source behind the links</h2>
+<details id="file-dir"><summary><code>src/db/dir.rs</code></summary>
+<lf-code id="src-dir" lines="16-34,58-69"><pre><code class="language-rust">impl Dir&lt;'_&gt; {
+    pub fn display(&amp;self) -&gt; DirDisplay&lt;'_&gt; {
+        DirDisplay::new(self)
+    }
+
+    pub fn score(&amp;self, now: Epoch) -&gt; Rank {
+        // The older the entry, the lesser its importance.
+        let duration = now.saturating_sub(self.last_accessed);
+        if duration &lt; HOUR {
+            self.rank * 4.0
+        } else if duration &lt; DAY {
+            self.rank * 2.0
+        } else if duration &lt; WEEK {
+            self.rank * 0.5
+        } else {
+            self.rank * 0.25
+        }
+    }
+}
+impl Display for DirDisplay&lt;'_&gt; {
+    fn fmt(&amp;self, f: &amp;mut Formatter&lt;'_&gt;) -&gt; fmt::Result {
+        if let Some(now) = self.now {
+            let score = self.dir.score(now).clamp(0.0, 9999.0);
+            write!(f, "{score:&gt;6.1}{}", self.separator)?;
+        }
+        write!(f, "{}", self.dir.path)
+    }
+}
+
+pub type Rank = f64;
+pub type Epoch = u64;
+</code></pre></lf-code></details>
+<details id="file-stream"><summary><code>src/db/stream.rs</code></summary>
+<lf-code id="src-stream" lines="9-109,179-209"><pre><code class="language-rust">/// Yields matching directories from highest to lowest score, removing stale
+/// ones.
+pub fn stream&lt;'a&gt;(db: &amp;mut Database&lt;'a&gt;, options: StreamOptions) -&gt; impl Iterator&lt;Item = Dir&lt;'a&gt;&gt; {
+    db.sort_by_score(options.now);
+    let idxs = (0..db.dirs().len()).rev();
+    Stream { db, idxs, options }
+}
+
+struct Stream&lt;'a, 'b&gt; {
+    db: &amp;'a mut Database&lt;'b&gt;,
+    idxs: Rev&lt;Range&lt;usize&gt;&gt;,
+    options: StreamOptions,
+}
+
+impl&lt;'b&gt; Iterator for Stream&lt;'_, 'b&gt; {
+    type Item = Dir&lt;'b&gt;;
+
+    fn next(&amp;mut self) -&gt; Option&lt;Dir&lt;'b&gt;&gt; {
+        while let Some(idx) = self.idxs.next() {
+            let dir = &amp;self.db.dirs()[idx];
+
+            if !self.filter_by_keywords(&amp;dir.path) {
+                continue;
+            }
+
+            if !self.filter_by_base_dir(&amp;dir.path) {
+                continue;
+            }
+
+            if !self.filter_by_exclude(&amp;dir.path) {
+                self.db.swap_remove(idx);
+                continue;
+            }
+
+            // Exists queries are slow, this should always be checked last.
+            if !self.filter_by_exists(&amp;dir.path) {
+                if dir.last_accessed &lt; self.options.ttl {
+                    self.db.swap_remove(idx);
+                }
+                continue;
+            }
+
+            return Some(dir.clone());
+        }
+
+        None
+    }
+}
+
+impl Stream&lt;'_, '_&gt; {
+    fn filter_by_base_dir(&amp;self, path: &amp;str) -&gt; bool {
+        match &amp;self.options.base_dir {
+            Some(base_dir) =&gt; Path::new(path).starts_with(base_dir),
+            None =&gt; true,
+        }
+    }
+
+    fn filter_by_exclude(&amp;self, path: &amp;str) -&gt; bool {
+        !self.db.is_excluded(path)
+    }
+
+    fn filter_by_exists(&amp;self, path: &amp;str) -&gt; bool {
+        if !self.options.exists {
+            return true;
+        }
+
+        // The logic here is reversed - if we resolve symlinks when adding entries to
+        // the database, we should not return symlinks when querying from
+        // the database.
+        let resolver =
+            if self.options.resolve_symlinks { fs::symlink_metadata } else { fs::metadata };
+        resolver(path).map(|metadata| metadata.is_dir()).unwrap_or_default()
+    }
+
+    fn filter_by_keywords(&amp;self, path: &amp;str) -&gt; bool {
+        let (keywords_last, keywords) = match self.options.keywords.split_last() {
+            Some(split) =&gt; split,
+            None =&gt; return true,
+        };
+
+        let path = util::to_lowercase(path);
+        let mut path = path.as_str();
+        match path.rfind(keywords_last) {
+            Some(idx) =&gt; {
+                if path[idx + keywords_last.len()..].contains(path::is_separator) {
+                    return false;
+                }
+                path = &amp;path[..idx];
+            }
+            None =&gt; return false,
+        }
+
+        for keyword in keywords.iter().rev() {
+            match path.rfind(keyword) {
+                Some(idx) =&gt; path = &amp;path[..idx],
+                None =&gt; return false,
+            }
+        }
+
+        true
+    }
+    #[rstest]
+    // Case normalization
+    #[case(&amp;["fOo", "bAr"], "/foo/bar", true)]
+    // Last component
+    #[case(&amp;["ba"], "/foo/bar", true)]
+    #[case(&amp;["fo"], "/foo/bar", false)]
+    // Slash as suffix
+    #[case(&amp;["foo/"], "/foo", false)]
+    #[case(&amp;["foo/"], "/foo/bar", true)]
+    #[case(&amp;["foo/"], "/foo/bar/baz", false)]
+    #[case(&amp;["foo", "/"], "/foo", false)]
+    #[case(&amp;["foo", "/"], "/foo/bar", true)]
+    #[case(&amp;["foo", "/"], "/foo/bar/baz", true)]
+    // Split components
+    #[case(&amp;["/", "fo", "/", "ar"], "/foo/bar", true)]
+    #[case(&amp;["oo/ba"], "/foo/bar", true)]
+    // Overlap
+    #[case(&amp;["foo", "o", "bar"], "/foo/bar", false)]
+    #[case(&amp;["/foo/", "/bar"], "/foo/bar", false)]
+    #[case(&amp;["/foo/", "/bar"], "/foo/baz/bar", true)]
+    fn query(#[case] keywords: &amp;[&amp;str], #[case] path: &amp;str, #[case] is_match: bool) {
+        let db = &amp;mut Database {
+            path: PathBuf::new(),
+            dirs: Vec::new(),
+            dirty: false,
+            exclude_dirs: Vec::new(),
+        };
+        let options = StreamOptions::new(0).with_keywords(keywords.iter());
+        let stream = Stream { db, idxs: (0..0).rev(), options };
+        assert_eq!(is_match, stream.filter_by_keywords(path));
+    }
+</code></pre></lf-code></details>
+<details id="file-mod"><summary><code>src/db/mod.rs</code></summary>
+<lf-code id="src-mod" lines="126-191,205-259,274-345"><pre><code class="language-rust">    /// Increments the rank of a directory, or creates it if it does not exist.
+    pub fn add(
+        &amp;mut self,
+        path: impl AsRef&lt;str&gt; + Into&lt;String&gt;,
+        by: Rank,
+        now: Epoch,
+    ) -&gt; Result&lt;()&gt; {
+        if self.is_excluded(path.as_ref()) {
+            self.remove(path);
+            return Ok(());
+        }
+        if !Path::new(path.as_ref()).is_dir() {
+            bail!("not a directory: {}", path.as_ref());
+        }
+
+        match self.dirs.iter().position(|dir| dir.path == path.as_ref()) {
+            Some(idx) =&gt; {
+                let dir = &amp;mut self.dirs[idx];
+                dir.rank = (dir.rank + by).max(0.0);
+                self.dirty = true;
+            }
+            None =&gt; self.add_unchecked(path, by.max(0.0), now),
+        }
+        Ok(())
+    }
+
+    /// Creates a new directory. This will create a duplicate entry if this
+    /// directory is already in the database, it is expected that the user
+    /// either does a check before calling this, or calls `dedup()`
+    /// afterward.
+    pub fn add_unchecked(&amp;mut self, path: impl AsRef&lt;str&gt; + Into&lt;String&gt;, rank: Rank, now: Epoch) {
+        if self.is_excluded(path.as_ref()) {
+            return;
+        }
+
+        self.dirs.push(Dir { path: path.into().into(), rank, last_accessed: now });
+        self.dirty = true;
+    }
+
+    /// Increments the rank and updates the last_accessed of a directory, or
+    /// creates it if it does not exist.
+    pub fn add_update(
+        &amp;mut self,
+        path: impl AsRef&lt;str&gt; + Into&lt;String&gt;,
+        by: Rank,
+        now: Epoch,
+    ) -&gt; Result&lt;()&gt; {
+        if self.is_excluded(path.as_ref()) {
+            self.remove(path);
+            return Ok(());
+        }
+        if !Path::new(path.as_ref()).is_dir() {
+            bail!("not a directory: {}", path.as_ref());
+        }
+
+        match self.dirs.iter().position(|dir| dir.path == path.as_ref()) {
+            Some(idx) =&gt; {
+                let dir = &amp;mut self.dirs[idx];
+                dir.rank = (dir.rank + by).max(0.0);
+                dir.last_accessed = now;
+                self.dirty = true;
+            }
+            None =&gt; self.add_unchecked(path, by.max(0.0), now),
+        }
+        Ok(())
+    }
+    pub fn swap_remove(&amp;mut self, idx: usize) {
+        self.dirs.swap_remove(idx);
+        self.dirty = true;
+    }
+
+    pub fn age(&amp;mut self, max_age: Rank) {
+        let total_age = self.dirs.iter().map(|dir| dir.rank).sum::&lt;Rank&gt;();
+        if total_age &lt;= max_age {
+            return;
+        }
+
+        let factor = 0.9 * max_age / total_age;
+        for idx in (0..self.dirs.len()).rev() {
+            let dir = &amp;mut self.dirs[idx];
+            dir.rank *= factor;
+            if dir.rank &lt; 1.0 {
+                self.dirs.swap_remove(idx);
+            }
+        }
+        self.dirty = true;
+    }
+
+    pub fn dedup(&amp;mut self) {
+        // Sort by path, so that equal paths are next to each other.
+        self.sort_by_path();
+
+        for idx in (1..self.dirs.len()).rev() {
+            // Check if curr_dir and next_dir have equal paths.
+            let curr_dir = &amp;self.dirs[idx];
+            let next_dir = &amp;self.dirs[idx - 1];
+            if next_dir.path != curr_dir.path {
+                continue;
+            }
+
+            // Merge curr_dir's rank and last_accessed into next_dir.
+            let rank = curr_dir.rank;
+            let last_accessed = curr_dir.last_accessed;
+            let next_dir = &amp;mut self.dirs[idx - 1];
+            next_dir.last_accessed = next_dir.last_accessed.max(last_accessed);
+            next_dir.rank += rank;
+
+            // Delete curr_dir.
+            self.dirs.swap_remove(idx);
+        }
+    }
+
+    pub fn sort_by_path(&amp;mut self) {
+        self.dirs.sort_unstable_by(|dir1, dir2| dir1.path.cmp(&amp;dir2.path));
+        self.dirty = true;
+    }
+
+    pub fn sort_by_score(&amp;mut self, now: Epoch) {
+        self.dirs.sort_unstable_by(|dir1, dir2| dir1.score(now).total_cmp(&amp;dir2.score(now)));
+        self.dirty = true;
+    }
+    fn serialize(dirs: &amp;[Dir&lt;'_&gt;]) -&gt; Result&lt;Vec&lt;u8&gt;&gt; {
+        // timestamp + tab + rank + tab + path + newline.
+        let size_hint: usize =
+            dirs.iter().map(|dir| COL_WIDTH + 1 + COL_WIDTH + 1 + dir.path.len() + 1).sum();
+        let mut buffer = Vec::with_capacity(size_hint);
+
+        for dir in dirs {
+            let rank = dir.rank.clamp(MIN_RANK, MAX_RANK);
+            writeln!(
+                buffer,
+                "{:0COL_WIDTH$}\t{rank:0COL_WIDTH$.2}\t{}",
+                dir.last_accessed, dir.path
+            )
+            .context("could not serialize database")?;
+        }
+        Ok(buffer)
+    }
+
+    fn deserialize(bytes: &amp;[u8]) -&gt; Result&lt;Vec&lt;Dir&lt;'_&gt;&gt;&gt; {
+        let bytes = bytes.strip_prefix(UTF8_BOM).unwrap_or(bytes);
+
+        let mut dirs = Vec::new();
+        let mut errors = Vec::new();
+
+        for (idx, line) in bytes.split(|byte| *byte == b'\n').enumerate() {
+            match Self::deserialize_line(line) {
+                Ok(Some(dir)) =&gt; dirs.push(dir),
+                Ok(None) =&gt; {}
+                Err(e) =&gt; errors.push(format!("line {}: {e:#}", idx + 1)),
+            }
+        }
+
+        if !errors.is_empty() {
+            const MAX_ERRORS: usize = 8;
+            let total = errors.len();
+            if total &gt; MAX_ERRORS {
+                errors.truncate(MAX_ERRORS);
+                errors.push(format!("... and {} more", total - MAX_ERRORS));
+            }
+            bail!("{}", errors.join("\n"));
+        }
+        Ok(dirs)
+    }
+
+    fn deserialize_line(line: &amp;[u8]) -&gt; Result&lt;Option&lt;Dir&lt;'_&gt;&gt;&gt; {
+        let line = str::from_utf8(line).context("invalid UTF-8")?;
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if line.trim().is_empty() {
+            return Ok(None);
+        }
+
+        const EXPECTED: &amp;str = "expected: &lt;timestamp&gt; &lt;rank&gt; &lt;path&gt;";
+        let (last_accessed, line) =
+            line.trim_start().split_once(char::is_whitespace).context(EXPECTED)?;
+        let (rank, path) = line.trim_start().split_once(char::is_whitespace).context(EXPECTED)?;
+        let path = path.trim_start();
+
+        let last_accessed = last_accessed
+            .parse::&lt;Epoch&gt;()
+            .with_context(|| format!("could not parse timestamp: {last_accessed}"))?;
+        let rank = rank
+            .parse::&lt;Rank&gt;()
+            .with_context(|| format!("could not parse rank: {rank}"))?
+            .clamp(MIN_RANK, MAX_RANK);
+        if rank.is_nan() {
+            bail!("could not parse rank: {rank}");
+        }
+        if path.is_empty() {
+            bail!("{EXPECTED}");
+        }
+        Ok(Some(Dir { path: Cow::Borrowed(path), rank, last_accessed }))
+    }
+</code></pre></lf-code></details>
+<details id="file-query"><summary><code>src/cmd/query.rs</code></summary>
+<lf-code id="src-query" lines="38-114"><pre><code class="language-rust">    fn query_interactive&lt;'a&gt;(
+        &amp;self,
+        mut stream: impl Iterator&lt;Item = Dir&lt;'a&gt;&gt;,
+        now: Epoch,
+    ) -&gt; Result&lt;()&gt; {
+        let mut fzf = Self::get_fzf()?;
+        let selection = loop {
+            match stream.next() {
+                Some(dir) if Some(dir.path.as_ref()) == self.exclude.as_deref() =&gt; continue,
+                Some(dir) =&gt; {
+                    if let Some(selection) = fzf.write(&amp;dir, now)? {
+                        break selection;
+                    }
+                }
+                None =&gt; break fzf.wait()?,
+            }
+        };
+
+        let stdout = &amp;mut io::stdout();
+        if self.score {
+            write!(stdout, "{selection}").pipe_exit("stdout")?;
+        } else {
+            let path = selection.get(7..).context("could not read selection from fzf")?;
+            write!(stdout, "{path}").pipe_exit("stdout")?;
+        }
+        stdout.flush().pipe_exit("stdout")
+    }
+
+    fn query_list&lt;'a&gt;(&amp;self, stream: impl Iterator&lt;Item = Dir&lt;'a&gt;&gt;, now: Epoch) -&gt; Result&lt;()&gt; {
+        let handle = &amp;mut io::stdout().lock();
+        for dir in stream.filter(|dir| Some(dir.path.as_ref()) != self.exclude.as_deref()) {
+            let dir = if self.score { dir.display().with_score(now) } else { dir.display() };
+            writeln!(handle, "{dir}").pipe_exit("stdout")?;
+        }
+        Ok(())
+    }
+
+    fn query_first&lt;'a&gt;(&amp;self, stream: impl Iterator&lt;Item = Dir&lt;'a&gt;&gt;, now: Epoch) -&gt; Result&lt;()&gt; {
+        let handle = &amp;mut io::stdout();
+
+        let mut stream = stream.peekable();
+        stream.peek().context("no match found")?;
+        let dir = stream
+            .find(|dir| Some(dir.path.as_ref()) != self.exclude.as_deref())
+            .context("you are already in the only match")?;
+
+        let dir = if self.score { dir.display().with_score(now) } else { dir.display() };
+        writeln!(handle, "{dir}").pipe_exit("stdout")
+    }
+
+    fn get_fzf() -&gt; Result&lt;FzfChild&gt; {
+        let mut fzf = Fzf::new()?;
+        if let Some(fzf_opts) = config::fzf_opts() {
+            fzf.env("FZF_DEFAULT_OPTS", fzf_opts)
+        } else {
+            fzf.args([
+                // Search mode
+                "--exact",
+                // Search result
+                "--no-sort",
+                // Interface
+                "--bind=ctrl-z:ignore,btab:up,tab:down",
+                "--cycle",
+                "--keep-right",
+                // Layout
+                "--border=sharp", // rounded edges don't display correctly on some terminals
+                "--height=45%",
+                "--info=inline",
+                "--layout=reverse",
+                // Display
+                "--tabstop=1",
+                // Scripting
+                "--exit-0",
+            ])
+            .enable_preview()
+        }
+        .spawn()
+</code></pre></lf-code></details>
+<details id="file-add"><summary><code>src/cmd/add.rs</code></summary>
+<lf-code id="src-add" lines="6-30"><pre><code class="language-rust">impl Run for Add {
+    fn run(&amp;self) -&gt; Result&lt;()&gt; {
+        let max_age = config::maxage()?;
+        let now = util::current_time()?;
+
+        db::with(|db| {
+            for path in &amp;self.paths {
+                let path = if config::resolve_symlinks() {
+                    util::canonicalize
+                } else {
+                    util::resolve_path
+                }(path)?;
+                let path = util::path_to_str(&amp;path)?;
+
+                let by = self.score.unwrap_or(1.0);
+                db.add_update(path, by, now)?;
+            }
+
+            if db.dirty() {
+                db.age(max_age);
+            }
+            Ok(())
+        })
+    }
+}
+</code></pre></lf-code></details>
+<details id="file-edit"><summary><code>src/cmd/edit.rs</code></summary>
+<lf-code id="src-edit" lines="10-40"><pre><code class="language-rust">impl Run for Edit {
+    fn run(&amp;self) -&gt; Result&lt;()&gt; {
+        let now = util::current_time()?;
+        db::with(|db| match &amp;self.cmd {
+            Some(cmd) =&gt; {
+                match cmd {
+                    EditCommand::Decrement { path } =&gt; db.add(path, -1.0, now)?,
+                    EditCommand::Delete { path } =&gt; {
+                        db.remove(path);
+                    }
+                    EditCommand::Increment { path } =&gt; db.add(path, 1.0, now)?,
+                    EditCommand::Reload =&gt; {}
+                }
+                db.save()?;
+
+                let stdout = &amp;mut io::stdout().lock();
+                for dir in db.dirs().iter().rev() {
+                    write!(stdout, "{}\0", dir.display().with_score(now).with_separator('\t'))
+                        .pipe_exit("fzf")?;
+                }
+                Ok(())
+            }
+            None =&gt; {
+                db.sort_by_score(now);
+                db.save()?;
+                Self::get_fzf()?.wait()?;
+                Ok(())
+            }
+        })
+    }
+}
+</code></pre></lf-code></details>
+<details id="file-import"><summary><code>src/import.rs</code></summary>
+<lf-code id="src-import" lines="51-78"><pre><code class="language-rust">pub(crate) fn run(importer: &amp;impl Importer, db: &amp;mut Database&lt;'_&gt;) -&gt; Result&lt;()&gt; {
+    let stderr = io::stderr();
+    let mut stderr = stderr.lock();
+
+    for entry in importer.dirs()? {
+        match entry {
+            Ok(dir) if Path::new(&amp;*dir.path).is_relative() =&gt; {
+                _ = writeln!(stderr, "skipping relative path: {:?}", dir.path);
+            }
+            Ok(dir) =&gt; db.add_unchecked(dir.path, dir.rank, dir.last_accessed),
+            Err(e) =&gt; {
+                let location = match &amp;e.path {
+                    Some(path) =&gt; format!("{}:{}", path.display(), e.line_num),
+                    None =&gt; format!("line {}", e.line_num),
+                };
+                _ = writeln!(stderr, "{location}: {:#}", e.source);
+            }
+        }
+    }
+
+    if db.dirty() {
+        db.dedup();
+        let max_age = config::maxage()?;
+        db.age(max_age);
+    }
+
+    Ok(())
+}
+</code></pre></lf-code></details>
+<details id="file-autojump"><summary><code>src/import/autojump.rs</code></summary>
+<lf-code id="src-autojump" lines="40-56,122-124"><pre><code class="language-rust">    fn parse_line(&amp;self, line: &amp;[u8]) -&gt; Result&lt;Dir&lt;'static&gt;, ImportError&gt; {
+        let line =
+            str::from_utf8(line).map_err(|e| self.err(anyhow!(e).context("invalid utf-8")))?;
+
+        let (rank, path) =
+            line.split_once('\t').ok_or_else(|| self.err(anyhow!("invalid entry: {line}")))?;
+        let rank = rank
+            .parse::&lt;f64&gt;()
+            .map_err(|e| self.err(anyhow!(e).context(format!("invalid rank: {rank}"))))?;
+
+        // Normalize the rank using a sigmoid function. Don't import actual ranks from
+        // autojump, since its scoring algorithm is very different and might
+        // take a while to normalize.
+        let rank = sigmoid(rank);
+
+        Ok(Dir { path: Cow::Owned(path.to_string()), rank, last_accessed: 0 })
+    }
+fn sigmoid(x: f64) -&gt; f64 {
+    1.0 / (1.0 + (-x).exp())
+}
+</code></pre></lf-code></details>
+<details id="file-zsh"><summary><code>templates/zsh.txt</code></summary>
+<lf-code id="src-zsh" lines="87-110"><pre><code class="language-bash"># Jump to a directory using only keywords.
+function __zoxide_z() {
+    __zoxide_doctor
+    if [[ "$#" -eq 0 ]]; then
+        __zoxide_cd ~
+    elif [[ "$#" -eq 1 ]] &amp;&amp; [[ "$1" = '-' ]]; then
+        __zoxide_cd "${OLDPWD}"
+    elif [[ "$#" -eq 1 ]] &amp;&amp; { [[ "$1" =~ ^[-+][0-9]+$ ]] || (\builtin cd -q -- "$1") &amp;&gt;/dev/null; }; then
+        __zoxide_cd "$1"
+    elif [[ "$#" -eq 2 ]] &amp;&amp; [[ "$1" = "--" ]]; then
+        __zoxide_cd "$2"
+    else
+        \builtin local result
+        # shellcheck disable=SC2312
+        result="$(\command zoxide query --exclude "$(__zoxide_pwd)" -- "$@")" &amp;&amp; __zoxide_cd "${result}"
+    fi
+}
+
+# Jump to a directory using interactive search.
+function __zoxide_zi() {
+    __zoxide_doctor
+    \builtin local result
+    result="$(\command zoxide query --interactive -- "$@")" &amp;&amp; __zoxide_cd "${result}"
+}
+</code></pre></lf-code></details>
+</section>
+</main></body></html>

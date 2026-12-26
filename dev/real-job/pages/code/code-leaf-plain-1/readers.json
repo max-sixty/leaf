@@ -1,0 +1,115 @@
+[
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "Code references are working links. Clicking Dir::score (db/dir.rs:21-33) opened the actual numbered, highlighted source on the page, so I could read the code I am about to change straight from the explanation.",
+    "page": "left",
+    "where": "Green reference links throughout, starting in the opening paragraph, leading to 'The source behind the links' at the bottom"
+   },
+   {
+    "what": "I could edit the recency multipliers and see the result at once. Setting '< 1 hour' to 1 changed the winner to /srv/api, and the page still named today's winner for comparison. That makes the ranking rule concrete and lets me rehearse a change.",
+    "page": "left",
+    "where": "'Try it on seven directories', the multiplier boxes and results table just below the introduction"
+   },
+   {
+    "what": "The file and line references are coloured blue like links, but clicking src/db/dir.rs:21 did nothing, and the page shows none of the source. I get accurate locations but must look up every one myself, which is weaker for a 'where does everything happen' question.",
+    "page": "right",
+    "where": "Blue src/... references in the second introductory paragraph and in the numbered step boxes"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "Every file:line reference is a link that opens the real source on the page. Clicking Dir::score took me straight to the numbered, highlighted function. For someone who needs to know where everything happens, this let me read the code while reading the explanation.",
+    "page": "right",
+    "where": "The green references throughout, e.g. 'Dir::score (db/dir.rs:21-33)' in the opening paragraph, leading to 'The source behind the links' at the end"
+   },
+   {
+    "what": "A working simulator lets me change the recency multipliers and see the order and winner change. Setting '< 1 hour' to 1 moved the winner to /srv/api and still named today's winner. It makes the filter-then-score behaviour obvious and lets me try a ranking change before editing.",
+    "page": "right",
+    "where": "'Try it on seven directories', just under the introduction"
+   },
+   {
+    "what": "The opening is plainer and quicker to use: it names the two ranking functions, says a formula change is one edit and keyword-aware ranking takes more, then gives jump links and a boxed five-step flow with the ranking step highlighted. But the blue file references did nothing visible when I clicked one, and no source is shown, so I would have to look up each one myself.",
+    "page": "left",
+    "where": "The top two paragraphs, the 'Jump to' line and the numbered boxes under 'What happens when you type z foo'"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "Code references open the actual source inside the page. Clicking Dir::score took me to the numbered, highlighted Rust with the 4/2/0.5/0.25 branches, so I could see the code I am about to change. On the other page, clicking the same reference visibly did nothing.",
+    "page": "left",
+    "where": "The Dir::score (db/dir.rs:21-33) link in the opening paragraph, leading to 'The source behind the links' at the bottom"
+   },
+   {
+    "what": "A working model of the ranking. I changed the under-an-hour multiplier and the query, and the table re-sorted, gave a reason for each dropped directory, and said whether the winner differed from today's multipliers. That lets me try a ranking change before editing, though it pushes the code walkthrough below the first screen.",
+    "page": "left",
+    "where": "'Try it on seven directories', just under the introduction"
+   },
+   {
+    "what": "The opening names both ranking functions with file and line, and says that changing the formula is one edit while using keywords takes more. Jump links and a boxed five-step flow with the sort step highlighted follow. This is the quicker orientation to where everything happens, and it counted in this page's favour. It also ran a real build and the tests, which the other page admits it could not do.",
+    "page": "right",
+    "where": "The first two paragraphs, the 'Jump to' line and the numbered boxes under 'What happens when you type z foo'"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "File references are working links that open the real source on the page. Clicking Dir::score took me to numbered, highlighted Rust at line 21, so I could read the code I am about to change without leaving. This serves 'where everything happens' directly.",
+    "page": "right",
+    "where": "The green underlined references throughout, such as Dir::score (db/dir.rs:21-33) in the opening paragraph, leading to 'The source behind the links' at the end"
+   },
+   {
+    "what": "A live model lets me edit the recency multipliers and see the winner change. Setting '< 1 hour' to 1 moved the win to /srv/api and still told me today's result. It shows the filter-versus-score logic and previews a ranking change.",
+    "page": "right",
+    "where": "'Try it on seven directories', the multiplier boxes and results table just below the introduction"
+   },
+   {
+    "what": "The opening is plainer and quicker to use: a bold direct answer, the two functions that hold the ranking, a warning that keyword-aware ranking takes more work, jump links, and a boxed flow with the sort step highlighted. It orients me faster than the other page's example-led opening.",
+    "page": "left",
+    "where": "The first two paragraphs, the 'Jump to' line and the numbered boxes under 'What happens when you type z foo'"
+   },
+   {
+    "what": "File references look like blue links, but clicking one did nothing visible and no source code is shown anywhere. I would have to look up every location myself.",
+    "page": "left",
+    "where": "Blue path references such as src/db/dir.rs:21 in the second paragraph and in the tables"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

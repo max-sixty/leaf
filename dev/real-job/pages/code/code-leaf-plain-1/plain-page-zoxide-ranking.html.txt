@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How zoxide picks a directory</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1d2126;--mut:#5b636d;--line:#d9dde2;--soft:#f4f5f7;--acc:#0b5cad;--hot:#fff4d6;--hotline:#c98a00}
+@media(prefers-color-scheme:dark){:root{--bg:#15181c;--fg:#e4e7eb;--mut:#a0a8b2;--line:#343a42;--soft:#1e2227;--acc:#7db7f5;--hot:#33290f;--hotline:#d9a02b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:40px 20px 80px}
+h1{font-size:1.9rem;line-height:1.2;margin:0 0 16px}
+h2{font-size:1.3rem;margin:48px 0 10px}
+h3{font-size:1rem;margin:24px 0 4px}
+p{margin:0 0 14px}
+code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.87em}
+code{background:var(--soft);padding:1px 4px;border-radius:3px;overflow-wrap:anywhere}
+pre{background:var(--soft);padding:14px;border-radius:6px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;overflow-wrap:normal}
+.ref{color:var(--acc);background:none;padding:0}
+nav{color:var(--mut);margin:20px 0 0}
+a{color:var(--acc)}
+.scroll{overflow-x:auto;margin:0 0 16px}
+td code{white-space:nowrap;overflow-wrap:normal}
+@media(max-width:600px){.scroll table{min-width:620px}}
+.scroll td{min-width:90px}
+.scroll td.n{min-width:0}
+table{border-collapse:collapse;width:100%;font-size:.94rem}
+th,td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:600}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+ol.flow{list-style:none;margin:18px 0;padding:0;counter-reset:s}
+.flow li{counter-increment:s;border:1px solid var(--line);border-radius:6px;padding:12px 16px 12px 48px;position:relative;margin-bottom:22px}
+.flow li::before{content:counter(s);position:absolute;left:18px;font-weight:700;color:var(--mut)}
+.flow li:not(:last-child)::after{content:"↓";position:absolute;left:18px;bottom:-24px;color:var(--mut)}
+.flow li.hot{background:var(--hot);border-color:var(--hotline)}
+.win td{font-weight:600}
+.out td{color:var(--mut)}
+</style>
+</head>
+<body><main>
+<h1>How zoxide picks a directory</h1>
+<p><strong>zoxide picks the highest-scoring directory whose path matches your keywords.</strong> The score is how often you've visited the directory, multiplied by a factor for how recently. Your keywords only decide whether a directory is in or out. A better match doesn't rank higher.</p>
+<p>The ranking lives in two small functions: <code>Dir::score</code> (<code class="ref">src/db/dir.rs:21</code>) computes the number, and <code>Database::sort_by_score</code> (<code class="ref">src/db/mod.rs:256</code>) sorts by it. Changing the formula takes one edit. Making the <em>keywords</em> affect the order takes more, because neither function can see them.</p>
+<nav>Jump to: <a href="#path">what happens on <code>z foo</code></a> · <a href="#score">the score</a> · <a href="#match">matching</a> · <a href="#rank">where rank comes from</a> · <a href="#change">where to make your change</a> · <a href="#traps">what could break</a></nav>
+
+<h2 id="path">What happens when you type <code>z foo</code></h2>
+<ol class="flow">
+<li><strong>The shell function looks for shortcuts.</strong> <code>z</code>, <code>z -</code>, and a single argument that is already a directory you can enter go straight to <code>cd</code>, with no ranking. Otherwise it runs <code>zoxide query --exclude "$PWD" -- foo</code>.<br><code class="ref">templates/bash.txt:115</code>, with an equivalent in each shell's template</li>
+<li><strong>The database is loaded.</strong> Each line of <code>db.txt</code> is a last-visit time, a rank and a path.<br><code class="ref">src/db/mod.rs:45</code></li>
+<li class="hot"><strong>Every entry is sorted by score.</strong> This happens before any filtering, in ascending order. The next step reads from the end.<br><code class="ref">src/db/stream.rs:12</code> → <code class="ref">src/db/mod.rs:256</code> → <code class="ref">src/db/dir.rs:21</code></li>
+<li><strong>Entries are filtered one at a time, best first.</strong> The checks are keywords, then <code>--base-dir</code>, then <code>_ZO_EXCLUDE_DIRS</code>, then whether the directory exists.<br><code class="ref">src/db/stream.rs:26</code></li>
+<li><strong>The first survivor that isn't your current directory wins.</strong> The shell then changes to it.<br><code class="ref">src/cmd/query.rs:75</code></li>
+</ol>
+<p><code>zi</code> and <code>query --list</code> use the same sorted stream, but show all of it instead of taking the first entry. So a ranking change affects all three.</p>
+
+<h2 id="score">The score</h2>
+<p>An entry stores two numbers: <strong>rank</strong>, which goes up by 1 per recorded visit, and <strong>last_accessed</strong>, the time of the latest one. The score is worked out on each query and never stored.</p>
+<div class="scroll"><table>
+<tr><th>Last visit</th><th>Score</th></tr>
+<tr><td>Under 1 hour ago</td><td>rank × 4</td></tr>
+<tr><td>Under 1 day ago</td><td>rank × 2</td></tr>
+<tr><td>Under 1 week ago</td><td>rank × 0.5</td></tr>
+<tr><td>1 week ago or more</td><td>rank × 0.25</td></tr>
+</table></div>
+<p>These are steps, not a smooth decay, so the winner can change just because an hour passed.</p>
+<h3>Example: <code>zoxide query api</code></h3>
+<p>I ran this on a build of your source, with a made-up database:</p>
+<div class="scroll"><table>
+<tr><th>Directory</th><th class="n">Rank</th><th>Last visit</th><th class="n">Score</th><th>Result</th></tr>
+<tr class="win"><td><code>~/work/api-gateway</code></td><td class="n">3</td><td>10 min ago</td><td class="n">12</td><td>Wins</td></tr>
+<tr><td><code>~/archive/api-old</code></td><td class="n">40</td><td>8 days ago</td><td class="n">10</td><td>Second</td></tr>
+<tr><td><code>~/work/api</code></td><td class="n">4</td><td>3 hours ago</td><td class="n">8</td><td>Third, despite being named exactly <code>api</code></td></tr>
+<tr class="out"><td><code>~/api/docs</code></td><td class="n">90</td><td>1 min ago</td><td class="n">360</td><td>No match: <code>api</code> isn't in the last part of the path</td></tr>
+<tr class="out"><td><code>~/gone/api</code></td><td class="n">50</td><td>100 days ago</td><td class="n">12.5</td><td>Skipped: the directory no longer exists</td></tr>
+</table></div>
+<p>With <code>api-gateway</code> last visited 70 minutes ago instead, its score drops to 6 and <code>api-old</code> wins.</p>
+
+<h2 id="match">Matching: which directories are eligible</h2>
+<p>The rules are in <code>filter_by_keywords</code> (<code class="ref">src/db/stream.rs:83</code>), which returns only true or false:</p>
+<ul>
+<li>Case is ignored, and each keyword must appear as an exact piece of text. There is no fuzzy matching.</li>
+<li>Keywords must appear in the order typed, without overlapping.</li>
+<li>No path separator may follow the last keyword's match. So <code>z fo</code> doesn't match <code>/foo/bar</code>, but <code>z ba</code> does.</li>
+</ul>
+<p>Two of the filters also delete entries. An excluded directory is removed when a query reaches it, and so is a missing one if it was last visited more than 90 days ago (<code class="ref">src/db/stream.rs:38-49</code>, cutoff at <code class="ref">:141</code>).</p>
+
+<h2 id="rank">Where rank comes from</h2>
+<div class="scroll"><table>
+<tr><th>Event</th><th>Effect</th><th>Code</th></tr>
+<tr><td>You enter a directory, by <code>cd</code> or <code>z</code></td><td>The shell hook runs <code>zoxide add</code>: rank +1, last visit set to now. With <code>--hook prompt</code> this happens at every prompt instead, so rank measures time spent as much as visits.</td><td><code class="ref">src/cmd/add.rs:20</code><br><code class="ref">src/db/mod.rs:167</code></td></tr>
+<tr><td>Total rank goes over 10,000 (<code>_ZO_MAXAGE</code>)</td><td>Checked after each add. All ranks shrink so they total 90% of the limit, and any now below 1 are deleted.</td><td><code class="ref">src/db/mod.rs:210</code></td></tr>
+<tr><td>You adjust an entry in <code>zoxide edit</code></td><td>Rank ±1. The last visit doesn't change for an existing entry.</td><td><code class="ref">src/db/mod.rs:127</code></td></tr>
+<tr><td>You import from another tool</td><td>z, z.lua, zsh-z and fasd ranks are kept as they are. autojump's are squeezed into 0.5–1 with no visit time. atuin gives 1 per run of consecutive history entries in the same directory. Duplicates are then added together.</td><td><code class="ref">src/import.rs:51</code><br><code class="ref">src/db/mod.rs:227</code></td></tr>
+<tr><td>The database is saved</td><td>Rank is rounded to 2 decimals and kept between 0.01 and 9,999,999.99.</td><td><code class="ref">src/db/mod.rs:281</code></td></tr>
+</table></div>
+
+<h2 id="change">Where to make your change</h2>
+<div class="scroll"><table>
+<tr><th>If you want to…</th><th>Edit</th><th>Also check</th></tr>
+<tr><td>Change the recency weights, or use a smooth decay</td><td><code>Dir::score</code><br><code class="ref">src/db/dir.rs:21</code></td><td>The displayed score is limited to 0–9999 with one decimal, so a new scale may show many entries as identical.</td></tr>
+<tr><td>Break ties predictably</td><td><code>sort_by_score</code><br><code class="ref">src/db/mod.rs:256</code></td><td>The sort is ascending, so the entry you prefer must compare as greater.</td></tr>
+<tr><td>Rank better keyword matches higher</td><td><code>stream()</code><br><code class="ref">src/db/stream.rs:11</code></td><td>The keywords are available here in <code>options</code>. The matcher must return a quality value instead of a bool, and the sort must use it. <code>zoxide edit</code> also calls <code>sort_by_score</code>, with no keywords.</td></tr>
+<tr><td>Change what counts as a visit, or by how much</td><td><code>add_update</code> and<br><code>Add::run</code><br><code class="ref">src/db/mod.rs:167</code><br><code class="ref">src/cmd/add.rs:20</code></td><td>Aging assumes ranks around 1 or more. If a visit adds less than 1, new entries can be deleted when aging runs.</td></tr>
+<tr><td>Store something new per directory</td><td><code>Dir</code>,<br><code>serialize</code>,<br><code>deserialize_line</code><br><code class="ref">src/db/dir.rs:9</code><br><code class="ref">src/db/mod.rs:274</code><br><code class="ref">src/db/mod.rs:318</code></td><td>This changes the file format. The path is everything after the second column, so a new column placed before it would be read as part of the path by older versions. The old binary format also reads into <code>Dir</code>, so migration needs its own copy of the current struct.</td></tr>
+</table></div>
+
+<h2 id="traps">What could break</h2>
+<h3>No test covers the ranking</h3>
+<p>The 18 unit tests pass, but none checks <code>score</code>, sort order, aging or deduplication. The query tests cover only keyword matching. Add ranking tests first, or a mistake here will go unnoticed.</p>
+<h3>The loop depends on reading backwards</h3>
+<p>Filtering deletes entries with <code>swap_remove</code>, which moves the last entry into the gap. That's safe only because the loop runs from the end, so the moved entry has already been seen. If you sort descending and loop forwards, a deletion will put an unseen low-scoring entry in a slot you've passed, and it will be skipped.</p>
+<h3>Sort order is saved to disk</h3>
+<p>Sorting marks the database as changed, so every successful query rewrites <code>db.txt</code> in score order. <code>zoxide edit</code> relies on this: it sorts once, then its list reloads read the file order without sorting again (<code class="ref">src/cmd/edit.rs:26</code>). With keyword-aware ranking, a query run while <code>edit</code> is open could reorder that list.</p>
+<h3>Interactive mode cuts off the score by position</h3>
+<p><code>zi</code> gets the path by dropping the first 7 characters of the selected line (<code class="ref">src/cmd/query.rs:60</code>). That matches the 6-character score plus a separator printed in <code class="ref">src/db/dir.rs:61</code>. If you widen the score, change both, or the path will be wrong.</p>
+<h3>Custom fzf options replace the defaults</h3>
+<p>By default <code>zi</code> passes <code>--no-sort</code>, so your order holds while you type. Setting <code>_ZO_FZF_OPTS</code> replaces all those defaults, including that one, and fzf may then reorder results as you type (<code class="ref">src/cmd/query.rs:90</code>).</p>
+<h3>An infinite rank makes the database unreadable</h3>
+<p>This bug already exists: <code>zoxide add --score inf &lt;dir&gt;</code> writes a rank of <code>NaN</code>, and later commands fail with “could not parse database”. Infinity passes through aging as infinity × 0. If your new formula can write infinite or NaN values into rank, it will hit the same problem.</p>
+</main></body></html>

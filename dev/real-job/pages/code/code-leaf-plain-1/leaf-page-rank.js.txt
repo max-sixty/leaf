@@ -1,0 +1,38 @@
+// Port of zoxide's src/db/dir.rs score(), src/db/stream.rs filters.
+const H=3600,D=24*H;
+export const DIRS=[
+ ["~/notes",50,600,"10 min"],
+ ["~/work/api/docs",40,2*H,"2 h"],
+ ["~/work/old-api",26,4*H,"4 h",true],
+ ["~/play/api-client",4,1200,"20 min"],
+ ["/srv/api",5,5*H,"5 h"],
+ ["~/work/api-gateway",30,14*D,"2 weeks"],
+ ["~/work/shop/api",12,3*D,"3 days"],
+].map(([path,rank,age,ago,gone],i)=>({id:"dir-"+(i+1),path,rank,age,ago,gone}));
+export const TODAY=[4,2,.5,.25];
+export const mult=(age,m)=>age<H?m[0]:age<D?m[1]:age<7*D?m[2]:m[3];
+export function matches(words,path){
+  if(!words.length)return true;
+  const w=words.map(x=>x.toLowerCase());let p=path.toLowerCase();
+  const last=w[w.length-1];let i=p.lastIndexOf(last);
+  if(i<0||p.slice(i+last.length).includes("/"))return false;
+  p=p.slice(0,i);
+  for(const k of w.slice(0,-1).reverse()){i=p.lastIndexOf(k);if(i<0)return false;p=p.slice(0,i)}
+  return true;
+}
+export function run(words,cwd,m){
+  let won=false;
+  return DIRS.map(d=>({...d,m:mult(d.age,m),score:d.rank*mult(d.age,m)}))
+    .sort((a,b)=>b.score-a.score)
+    .map(d=>{
+      let state="out",why;
+      if(!matches(words,d.path)){
+        const l=words[words.length-1].toLowerCase();
+        why=d.path.toLowerCase().includes(l)?"Dropped: the words don’t fit in order, ending in the last folder":"Dropped: no match";
+      }else if(d.gone)why="Skipped: no longer on disk";
+      else if(d.path===cwd)why="Skipped: you are already here";
+      else if(!won){won=true;state="win";why="Wins: highest score left"}
+      else{state="also";why="Matches, lower score"}
+      return {...d,state,why};
+    });
+}

@@ -1150,11 +1150,10 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             >Sandbox settings</a
           >
           gives each agent’s setting to stop it asking, and what that allows. Apart from
-          the sandbox, Leaf’s skill lets Claude Code run <code>jq</code>,
-          <code>mktemp</code> and most <code>leaf</code> commands without a permission
-          prompt until your next message. In its manual mode Claude Code still asks
-          before the agent installs a package or runs its scripts, exports a page to a
-          file, or lets a page edit one of your files or use one of your credentials.
+          the sandbox, Claude Code’s auto mode rarely asks about Leaf’s commands. In its
+          manual mode you approve most of them. Leaf’s skill allows the ones that only
+          read or change a page, but Claude usually writes them in a line that also sets
+          a variable or runs something else, and Claude Code asks about those.
         </p>
       </section>
 

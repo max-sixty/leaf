@@ -61,7 +61,9 @@ def comment(text,quote=None,send=True,wait=.4):
     if (b[2] or '').strip()!=text.strip(): print('  !! box holds',b,'meant',text)
     if send: f.key('Return'); mine(PG[CUR['t']],'comment',text,on=quote); sleep(wait)
     else: mine(PG[CUR['t']],'half',text,on=quote)
-def new(p,since): return [e for e in log(PG[p]) if e.get('ts','')[11:23]>since]
+def new(p,since):
+    since=since if since.startswith('20') else ('2026-12-26T' if since<'12' else '2026-12-25T')+since
+    return [e for e in log(PG[p]) if e.get('ts','')>since]
 def show(p,since,who=None):
     for e in new(p,since):
         if who and e.get('author')!=who or e['kind'] in('pickup','read','seen','thread_title'): continue

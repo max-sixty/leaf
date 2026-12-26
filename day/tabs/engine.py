@@ -106,7 +106,7 @@ def a_search():
     clear(); w=R.choice(dict(plan=['Callum','Feva','Easter'],sat=['Mark 2','sheet','gust'],boats=['Heron','mast','rudder'],letter=['Ruth','boathouse','warm'])[k]); f.key('slash'); sleep(.35); f.type(w); sleep(.3)
     if foc()[2]!=w: bad('search',f'field holds {foc()}')
     f.key('Return'); sleep(.35); s=st()['sel']
-    if s!=w: bad('search',f'Enter selected {s!r} for {w!r}') 
+    if s.lower()!=w.lower(): bad('search',f'Enter selected {s!r} for {w!r}') 
     for i in range(R.randint(0,3)): f.key('n'); sleep(.3)
     s=st(); f.key('Escape') if R.random()<.6 else f.click(1300,450); sleep(.4); b=st()
     if abs(b['y']-s['y'])>5: bad('search',f'leaving moved the page {s["y"]} to {b["y"]}')

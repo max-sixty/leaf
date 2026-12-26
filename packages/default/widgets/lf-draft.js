@@ -677,12 +677,13 @@ const keptEdit = (id        , saved        ) => {
   return null;
 };
 
-/** `own`, which began as `was`, with the paragraphs `now` changed, except those `own`
- *  changed too, which stand as `own` has them. Where `now` holds each of those word for
- *  word, they stand where `now` moved them. */
-export function mergeParagraphs(was        , own        , now        ) {
-  const parts = (text        ) => text.split(/(\n\s*\n)/);
-  const [base, edited, current] = [parts(was), parts(own), parts(now)];
+/** `own`, which began as `was`, with what `now` changed in it, except where `own` changed
+ *  the same words. Where `now` holds each paragraph `own` changed word for word, they
+ *  stand where `now` moved them. */
+export function mergeEdits(was        , own        , now        ) {
+  const [base, edited, current] = [was, own, now].map((text) =>
+    text.split(PARAGRAPHS),
+  )                                  ;
   const keptOnce = (paragraph        ) =>
     [base, current].every(
       (text) => text.filter((part) => part === paragraph).length === 1,
@@ -692,6 +693,27 @@ export function mergeParagraphs(was        , own        , now        ) {
     base.every((part, at) => part === edited[at] || keptOnce(part))
   )
     return current.map((part) => edited[base.indexOf(part)] ?? part).join("");
+  return mergeBy([PARAGRAPHS, SENTENCES, WORDS], was, own, now);
+}
+
+const PARAGRAPHS = /(\n\s*\n)/;
+const SENTENCES = /((?<=[.!?])\s+|\s*\n\s*)/;
+const WORDS = /(\s+)/;
+
+// The user can go on typing on another device where a save from this one was refused.
+const goesOn = (put          , longer          ) =>
+  longer.join("").trim().startsWith(put.join("").trim());
+
+// The two edits of `was` together, part by part. A part both changed merges by its own
+// parts, down to the words of a sentence. Two rewrites of a sentence make no sense
+// interleaved, so one whose words both changed stays the user's.
+function mergeBy(
+  [split, ...finer]          ,
+  was        ,
+  own        ,
+  now        ,
+)         {
+  const base = was.split(split );
   const editsIn = (text          ) => {
     const edits                                                = [];
     let at = 0;
@@ -705,17 +727,30 @@ export function mergeParagraphs(was        , own        , now        ) {
     }
     return edits;
   };
-  const mine = editsIn(edited);
-  const theirs = editsIn(current).filter((edit) =>
-    mine.every(
-      ({ from, to, put }) =>
-        (to <= edit.from || edit.to <= from) &&
-        !(from === edit.from && to === edit.to && put.join() === edit.put.join()),
-    ),
-  );
-  for (const { from, to, put } of [...mine, ...theirs].sort(
-    (a, b) => b.from - a.from || b.to - a.to,
-  ))
+  const mine = editsIn(own.split(split ));
+  const edits = [...mine];
+  for (const edit of editsIn(now.split(split ))) {
+    const { from, to, put } = edit;
+    const same = mine.find((at) => at.from === from && at.to === to);
+    if (!same && mine.every((at) => at.to <= from || to <= at.from)) edits.push(edit);
+    else if (same?.put.join() === put.join()) continue;
+    else if (same && from === to && goesOn(put, same.put)) continue;
+    else if (same && from === to && goesOn(same.put, put)) same.put = put;
+    else if (!finer.length) return own;
+    else if (same)
+      same.put =
+        from === to
+          ? [...same.put, ...put]
+          : [
+              mergeBy(
+                finer,
+                base.slice(from, to).join(""),
+                same.put.join(""),
+                put.join(""),
+              ),
+            ];
+  }
+  for (const { from, to, put } of edits.sort((a, b) => b.from - a.from || b.to - a.to))
     base.splice(from, to - from, ...put);
   return base.join("");
 }
@@ -724,7 +759,7 @@ export function mergeParagraphs(was        , own        , now        ) {
 // words since the ones the edit began from (`over`, kept beside it in the draft store).
 const wordsToSave = (id        , saved        ) => {
   const kept = unsentEdit(id);
-  return kept ? mergeParagraphs(kept.over ?? saved, kept.text, saved) : saved;
+  return kept ? mergeEdits(kept.over ?? saved, kept.text, saved) : saved;
 };
 
 // Saves the open editor's words: words left as they were close it, keeping nothing.

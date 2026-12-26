@@ -46,6 +46,8 @@ HELPER = r"""() => {
     },
     boxes: () => { const got = []; for (const f of all(FIELD)) { const parent = near(up(f), "leaf-text"); if (!parent && value(f)) got.push([place(f), value(f)]); } return got; },
     traffic: () => JSON.parse(document.documentElement.getAttribute("data-lf-traffic") ?? "{}"),
+    // The thread the keyboard is in.
+    into: () => near(deep(), "[data-lf-thread], #lf-margin-preview, .lf-fp-view") !== null,
     // What stands at a spot, by its ids.
     ids: (x, y) => { const got = []; for (let e = document.elementFromPoint(x, y); e; e = up(e)) if (e.id) got.push(e.id); return got; },
     // Where to press a control: brought into view first, as a person would.

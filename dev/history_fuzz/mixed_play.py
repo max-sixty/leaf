@@ -426,6 +426,7 @@ class Play(Troubles):
             trouble = self.trouble(d, thing, p, "pressed and not answered", soon=True)
             if owed in self.expect:
                 self.expect[owed]["trouble"] = trouble
+        return owed, value
 
     def undo(self, d):
         if d.hand == "touch":
@@ -690,6 +691,117 @@ class Play(Troubles):
                     self.acted.add(e["widget"])
                 else:
                     known.stop(self, True, "a press that answers what the person didn't aim at", stood, e)
+
+    def step_undone(self, p):
+        """No signal. The person presses one thing and then another by mistake, and takes that
+        back. Another device may set something meanwhile, and the browser may end. The undo
+        takes back its own act and no other."""
+        d = self.someone(p)
+        if d.hand == "touch":
+            raise No("no key to undo with")
+        far = self.other(d)
+        kinds = {k: v for k, v in acts.PRESSES.items() if k in ("pick", "set", "row", "move")}
+        name, thing = self.draw(p, kinds)
+        self.mend_all()
+        self.rest()
+        self.net(d, "offline")
+        self.forget()
+        want = {}
+        if p.chance(65):
+            key, value = self.press(d, name, thing, p, quick=True)
+            want[key] = value
+            self.pump(p.of([100, 700]))
+        before = d.state()
+        key, mistake = self.press(d, name, thing, p, quick=True)
+        want[key] = before[key[0]].get(key[1])
+        self.pump(p.of([100, 700, 1500]))
+        self.undo(d)
+        self.pump(p.of([100, 700]))
+        ended = p.chance(40)
+        if far and p.chance(60):
+            with suppress(No):
+                other, value = self.press(far, name, thing, p, quick=True)
+                self.pump(p.of([300, 1000]))
+                if other in want and other[0] == "chosen":
+                    # A question's answer is one, and either device's may stand.
+                    del want[other]
+                elif other == key and value == mistake:
+                    del want[other]
+                else:
+                    want[other] = value
+        self.count_as("an undo with no signal" + (", and the browser ended" if ended else ""))
+        if ended:
+            self.say(d.name, "has", known.CLOSED)
+            d.drop(False, p.chance(50))
+        else:
+            self.net(d, "pass")
+        self.forget()
+        wrong = []
+        for _ in range(40):
+            self.pump(250)
+            shown = {x.name: x.state() for x in self.devices}
+            wrong = [(x, k, v, s[k[0]].get(k[1])) for x, s in shown.items() for k, v in want.items() if k[1] in s[k[0]] and s[k[0]].get(k[1]) != v]
+            if ended and thing != "pg":
+                # An answer that never went is lost with the browser, and the page says so.
+                wrong = [x for x in wrong if x[1] == key and x[3] == mistake]
+            if not wrong:
+                break
+        if wrong:
+            self.say("an undo took back more or less than its own act:", wrong, "want", want)
+            if thing == "pg":
+                # To be a fault once its mend is on main.
+                self.count_as("KNOWN an undo with no signal, in a playground, that " + ("takes back more than its act" if ended else "doesn't last"))
+            else:
+                known.stop(self, True, "an undo that takes back more or less than its own act", wrong, want)
+
+    def step_digits(self, p):
+        """The agent has asked something about a card of the deck. Someone who knows Leaf's
+        keys answers one card after another by their digits."""
+        d = self.someone(p)
+        deck = [q for q in ("da", "dm", "db") if q in self.source.there()]
+        if d.hand == "touch" or d.offline or self.broken or len(deck) < 2:
+            raise No("no deck to answer by digits")
+        # Mostly the cards from the second on are answered, one of which the agent asks about.
+        order = d.state()["deck"]
+        deck = [q for q in deck if f"g-{q}" in order]
+        first, *later = sorted(deck, key=lambda q: order.index(f"g-{q}"))
+        for q in later if p.chance(70) else []:
+            with suppress(No):
+                if not d.state()["chosen"][q]:
+                    self.press(d, "pick", q, p, quick=True)
+                    self.pump(900)
+                if q in acts.MANY and not d.state()["done"][q]:
+                    self.press(d, "done", q, p, quick=True)
+                    self.pump(900)
+        asked = p.of(later or deck)
+        self.leaf.run("thread", "create", self.leaf.page, "--element", asked if p.chance(50) else f"g-{asked}", "--title", "About this", "--question", "--text", "Is this one right?")
+        self.pump(p.of([600, 1500]))
+        d.quiet()
+        self.forget()
+        self.acted |= {*deck}
+        acts.reach(self, d, first if p.chance(70) else p.of(deck))
+        if not d.js("(at) => mx.focus(at)", f"#{d.state()['card']}"):
+            raise No("the card takes no keys")
+        pace = p.of([60, 150, 400])
+        self.count_as(f"a deck answered by digits, {pace} ms apart")
+        for _ in range(p.of([3, 4, 5])):
+            card = d.state()["card"]
+            since = len(self.events())
+            for key in [p.of(["1", "2", "3"]), *(["Enter"] if card == "g-dm" else [])]:
+                d.key(key)
+                d.page.wait_for_timeout(pace)
+            view = d.view()
+            into = d.js("mx.into()")
+            self.say(d.name, "answers", card, "and is in", view["place"], "in a thread" if into else "")
+            if into:
+                # To be a fault once its mend is on main.
+                self.count_as("KNOWN a deck answered by digits that goes on into a thread")
+                break
+            self.pump(300)
+            for e in self.events()[since:]:
+                if e["kind"] == "action" and e.get("author") == "user" and e["widget"] in deck:
+                    known.stop(self, len(self.devices) == 1 and "g-" + e["widget"] != card, "a digit that answers another card than the one shown", card, e)
+        d.quiet()
 
     def step_clash(self, p):
         """The agent writes on the line of the file that the person is typing in, and on

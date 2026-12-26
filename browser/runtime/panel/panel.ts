@@ -268,7 +268,11 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { entersPanel, stood } from "../annotations/composing/box.js";
+import {
+  boxElement,
+  type CommentBox,
+  entersPanel,
+} from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
 import type { AnchorTravel, supplyClearance } from "../features/anchor-travel.js";
@@ -412,6 +416,7 @@ import { typingAtom } from "../dom/on-screen-keyboard.js";
 // A thread's row in Threads, which names the thread by its key.
 
 export type PanelOptions = {
+  comment: Context.Service.Shape<typeof CommentBox>;
   modes: PageModesService;
   threadActions: ReturnType<typeof createThreadActions>;
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
@@ -472,6 +477,7 @@ export type PanelDrawing = ReturnType<typeof panelCore>["drawing"];
 const modeOwnsExit = (search: SearchMode) => !search || search === "menu";
 
 function panelCore({
+  comment,
   modes,
   threadActions,
   registerChromeThreadPresentation,
@@ -497,11 +503,13 @@ function panelCore({
     firstUnread,
   });
   const workLists = createWorkLists({
+    commentOn: comment.commentOn,
     workListActions,
     withdraw,
     hasPrimaryReader: thread.hasPrimaryReader,
   });
   const field = createField({
+    comment,
     modes,
     threadActions,
     resumeDraft,
@@ -730,7 +738,7 @@ function panelCore({
       ) {
         clearPanelRow();
       }
-      if (panelTop(read)?.thread && under(node, stood.peek()?.element)) closePanel();
+      if (panelTop(read)?.thread && under(node, boxElement(read))) closePanel();
       const inside = underPanel(node);
       const leaf = drawnPanelLeaf();
       const on = focusedLeaf.at;

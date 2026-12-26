@@ -125,8 +125,8 @@ import { inlineText } from "../lib/inline.js";
 
 
 
-// Every route that mints an anchor starts once the shown document's words are its
-// author's: Leaf has drawn the page and the page's scripts have run over it
+// Every act on the page's words, such as a comment, a reaction or a chosen match, starts once the shown document's words
+// are its author's: Leaf has drawn the page and the page's scripts have run over it
 // (state/page-source.js, `pageScriptsRan`). Private history can still be loading: the
 // gesture names the revision and coordinate the user actually saw. A key that waits on
 // it reads it through `get`, so the key follows it, and so does placement, which places

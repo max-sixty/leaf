@@ -1332,7 +1332,8 @@ flowchart TD
                   hook runs it after a compaction. Each prompt and each Stop also starts
                   a background hook, which runs <code>leaf hook --watch</code> and wakes
                   the session when an update arrives. A failing launcher pauses the
-                  module's hooks until a prompt's hook succeeds or
+                  module's hooks until a prompt's hook succeeds, a <code>leaf</code>
+                  command runs on a page or the user types
                   <code>/reload-plugins</code>.
                 </p>
                 <p id="claude-activity">
@@ -6048,8 +6049,9 @@ sequenceDiagram
                 accepted page search. In Threads search, <kbd>↑</kbd> /
                 <kbd>↓</kbd> cycle matches while focus stays in the search input, and
                 <kbd>Enter</kbd> opens the selected match. Escape cancels page search
-                and restores the earlier focus; in Threads it clears the query, then
-                closes search. Editors keep letter shortcuts.
+                and restores the earlier focus and selection; in Threads it clears the
+                query, then closes search. Back returns from a match in another tab to
+                where the search began. Editors keep letter shortcuts.
               </p>
             </details>
           </section>

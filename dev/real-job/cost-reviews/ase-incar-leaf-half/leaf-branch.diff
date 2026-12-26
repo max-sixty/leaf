@@ -1,0 +1,162 @@
+$ git log
+3f52e696a Fix integer `magmom` and `m_constr` in `Vasp`
+
+ ase/calculators/vasp/create_input.py        |  8 ++-
+ ase/test/calculator/vasp/test_vasp_input.py | 98 ++++++++++++++++++++++++++++-
+ 2 files changed, 104 insertions(+), 2 deletions(-)
+
+$ git status
+
+
+$ git diff
+diff --git a/ase/calculators/vasp/create_input.py b/ase/calculators/vasp/create_input.py
+index f0880c15f..8b8909bf3 100644
+--- a/ase/calculators/vasp/create_input.py
++++ b/ase/calculators/vasp/create_input.py
+@@ -45,6 +45,10 @@ EXP_FORMAT = '5.2e'
+ _T_STRINGS = {'t', 'true', '.true.'}
+ _F_STRINGS = {'f', 'false', '.false.'}
+ 
++# Tags with values per atom, which `write_incar` checks and sorts. They are
++# always stored in `list_float_params`, even if integers are given.
++_PER_ATOM_KEYS = {'magmom', 'm_constr'}
++
+ 
+ def check_ichain(ichain, ediffg, iopt):
+     ichain_dct = {}
+@@ -535,7 +539,9 @@ class GenerateVaspInput:
+         if 'xc' in kwargs:
+             self.set_xc_params(kwargs['xc'])
+         for key, value in kwargs.items():
+-            if key in self.float_params:
++            if key in _PER_ATOM_KEYS:
++                self.list_float_params[key] = value
++            elif key in self.float_params:
+                 self.float_params[key] = value
+             elif key in self.exp_params:
+                 self.exp_params[key] = value
+diff --git a/ase/test/calculator/vasp/test_vasp_input.py b/ase/test/calculator/vasp/test_vasp_input.py
+index 109ea0138..a0ca09649 100644
+--- a/ase/test/calculator/vasp/test_vasp_input.py
++++ b/ase/test/calculator/vasp/test_vasp_input.py
+@@ -4,7 +4,9 @@ from unittest import mock
+ import numpy as np
+ import pytest
+ 
++from ase import Atoms
+ from ase.build import bulk
++from ase.calculators.calculator import InputError
+ from ase.calculators.vasp.create_input import (
+     GenerateVaspInput,
+     _args_without_comment,
+@@ -95,7 +97,7 @@ def magmoms_factory(rng, request):
+     elif kind == 'binaries':
+         # Array of 0's and 1's
+         def rand_binary(x):
+-            return rng.randint(2, size=x).astype(float)
++            return rng.randint(2, size=x)
+ 
+         func = rand_binary
+     else:
+@@ -183,6 +185,100 @@ def test_atoms_with_initial_magmoms(
+     assert_magmom_equal_to_incar_value(nacl, magmom, vaspinput)
+ 
+ 
+…@…()
++def feofe():
++    """Atoms that ASE reorders to Fe, Fe, O when writing VASP input"""
++    return Atoms('FeOFe', positions=[[0, 0, 0], [2, 0, 0], [4, 0, 0]])
++
++
++def read_incar_tags() -> dict[str, str]:
++    with open('INCAR') as fd:
++        return dict(line.strip().split(' = ', 1) for line in fd)
++
++
+…@…('kwargs', [{}, {'ispin': 2}])
+…@…('atoms_magmoms', [None, [1, 2, 5]])
+…@…(
++    'magmom, expected',
++    [
++        ([3, 0, -3], '1*3.0000 1*-3.0000 1*0.0000'),
++        ((3, 0, -3), '1*3.0000 1*-3.0000 1*0.0000'),
++        (np.array([3, 0, -3]), '1*3.0000 1*-3.0000 1*0.0000'),
++        ([3.0, 0.0, -3.0], '1*3.0000 1*-3.0000 1*0.0000'),
++        ([0, 1.5, 2], '1*0.0000 1*2.0000 1*1.5000'),
++    ],
++)
++def test_write_magmom_types(
++    magmom, expected, atoms_magmoms, kwargs, feofe, vaspinput_factory, testdir
++):
++    """Test that `magmom` of any numerical type is sorted, turns on spin
++    polarization, and takes precedence over the moments of `Atoms`"""
++    feofe.set_initial_magnetic_moments(atoms_magmoms)
++    vaspinput = vaspinput_factory(atoms=feofe, magmom=magmom, **kwargs)
++    vaspinput.write_incar(feofe)
++    assert read_incar_tags() == {'MAGMOM': expected, 'ISPIN': '2'}
++
++
+…@…('magmom', [[3, 0], [3.0, 0.0]])
++def test_write_magmom_wrong_length(magmom, feofe, vaspinput_factory, testdir):
++    vaspinput = vaspinput_factory(atoms=feofe, magmom=magmom)
++    with pytest.raises(ValueError, match='Expected length of magmom'):
++        vaspinput.write_incar(feofe)
++
++
+…@…('dtype', [int, float])
+…@…('to_input', [np.array, np.ndarray.tolist])
++def test_write_m_constr_types(
++    dtype, to_input, feofe, vaspinput_factory, testdir
++):
++    m_constr = to_input(np.array([[0, 0, 1], [0, 0, 2], [0, 0, 3]], dtype))
++    vaspinput = vaspinput_factory(
++        atoms=feofe, lnoncollinear=True, m_constr=m_constr
++    )
++    vaspinput.write_incar(feofe)
++    expected = '2*0.0000 1*1.0000 2*0.0000 1*3.0000 2*0.0000 1*2.0000'
++    assert read_incar_tags()['M_CONSTR'] == expected
++
++
+…@…('m_constr', [[0, 0, 1], [[0, 0, 1], [0, 0, 2]]])
++def test_write_m_constr_wrong_shape(
++    m_constr, feofe, vaspinput_factory, testdir
++):
++    vaspinput = vaspinput_factory(
++        atoms=feofe, lnoncollinear=True, m_constr=m_constr
++    )
++    with pytest.raises(InputError, match='Expected m_constr'):
++        vaspinput.write_incar(feofe)
++
++
+…@…(
++    'value, expected',
++    [('3 0 -3', [3.0, 0.0, -3.0]), ('3*2', [2.0, 2.0, 2.0])],
++)
++def test_read_integer_magmom(
++    value, expected, feofe, vaspinput_factory, testdir
++):
++    """Test that whole numbers in INCAR are read as float `magmom`"""
++    with open('INCAR', 'w') as fd:
++        fd.write(f'MAGMOM = {value}\n')
++    vaspinput = vaspinput_factory(atoms=feofe)
++    vaspinput.read_incar('INCAR')
++    assert vaspinput.list_float_params['magmom'] == expected
++    assert 'magmom' not in vaspinput.list_int_params
++
++
++def test_set_m_constr_after_reading_integers(feofe, vaspinput_factory, testdir):
++    """Test that `m_constr` is sorted also if INCAR had whole numbers"""
++    with open('INCAR', 'w') as fd:
++        fd.write('LNONCOLLINEAR = .TRUE.\nM_CONSTR = 0 0 4 0 0 5 0 0 6\n')
++    vaspinput = vaspinput_factory(atoms=feofe)
++    vaspinput.read_incar('INCAR')
++    vaspinput.set(m_constr=[[0, 0, 1], [0, 0, 2], [0, 0, 3]])
++    vaspinput.write_incar(feofe)
++    expected = '2*0.0000 1*1.0000 2*0.0000 1*3.0000 2*0.0000 1*2.0000'
++    assert read_incar_tags()['M_CONSTR'] == expected
++
++
+ def test_vasp_from_bool():
+     for s in ('T', '.true.'):
+         assert _from_vasp_bool(s) is True
+

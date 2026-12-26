@@ -1,0 +1,41 @@
+Decided: the fixed --active branch gets merged
+
+You are merging it yourself through the merge request. Local main stays as it is. glab token list --active --output json now returns only active tokens, and the JSON keeps main's field names and types. The fix is commit 20406453 on review. I have not pushed it, so it needs pushing before the merge.
+
+With JSON output	main	before the fix	now
+--active, some tokens active	all tokens	active only	active only
+--active, none active	all tokens	[]	[]
+Fields	"id": 1	"ID": "1"	"id": 1
+What I checked
+Six new tests: user, group and project tokens, each with some active and with none active. They compare every JSON field and type. All six fail on main, and the three format tests fail on the branch before the fix.
+All token command tests pass, and the linter reports no issues in the changed package.
+In all of internal/, one test fails: TestAcceptableZipFile, in the job artifact code. It fails the same way on main here, and this branch does not touch it.
+GitLab's responses are mocked; I haven't run this against a live server.
+The fix
+
+It filters GitLab's token objects, prints those as JSON and builds the table from the same list. I replaced the branch's own JSON test, since it expected the renamed fields.
+
+2 files
+internal/commands/token/list/
+list.go
++51 −43
+internal/commands/token/list/
+list_test.go
++113 −22
+Everything that would merge
+2 files
+internal/commands/token/list/
+list.go
++46 −42
+internal/commands/token/list/
+list_test.go
++113 −0
+Settled
+Merge the original commit?
+
+You chose in chat to fix the JSON format first, as a separate commit.
+
+Settled: Fix the JSON format on this branch first
+Claude awaits
+Comment…
+c

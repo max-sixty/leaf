@@ -1,0 +1,474 @@
+Decided: review goes back to the author
+
+Integer magmom and m_constr now come out as they do on master. The fix is committed locally on review as 3f52e696a, not pushed, and the VASP tests pass. It doesn’t change the decision: findings 2–5 are untouched, so charged cells, spin-polarized runs without lorbit and common INCAR files still crash.
+
+1. Whole-number magnetic moments fixed
+
+On Fe, O, Fe, magmom=[3, 0, -3] used to give 3 0 -3 on the wrong atoms, or zeros with ispin=2. It now gives 1*3.0000 1*-3.0000 1*0.0000 with ISPIN = 2. The two tags are always stored with the float lists, where the code that checks and reorders them looks.
+
+Tests	Before the fix	After
+VASP tests, with the new and restored ones	25 failed, 105 passed, 22 skipped	130 passed, 22 skipped
+master’s own VASP tests	7 failed, 81 passed, 22 skipped	4 failed, 84 passed, 22 skipped. Those four are not about magmom.
+The magmom and m_constr tests against master’s code	43 passed, so they expect what master does
+2 files
+ase/calculators/vasp/
+create_input.py
+1 note
++7 −1
+44 unmodified lines
+45
+45
+_T_STRINGS = {'t', 'true', '.true.'}
+46
+46
+_F_STRINGS = {'f', 'false', '.false.'}
+47
+47
+48
+# Tags with values per atom, which `write_incar` checks and sorts. They are
+49
+# always stored in `list_float_params`, even if integers are given.
+50
+_PER_ATOM_KEYS = {'magmom', 'm_constr'}
+51
+48
+52
+49
+53
+def check_ichain(ichain, ediffg, iopt):
+50
+54
+    ichain_dct = {}
+484 unmodified lines
+535
+539
+        if 'xc' in kwargs:
+536
+540
+            self.set_xc_params(kwargs['xc'])
+537
+541
+        for key, value in kwargs.items():
+538
+            if key in self.float_params:
+542
+            if key in _PER_ATOM_KEYS:
+This also accepts None for these two tags, as master does.
+543
+                self.list_float_params[key] = value
+544
+            elif key in self.float_params:
+539
+545
+                self.float_params[key] = value
+540
+546
+            elif key in self.exp_params:
+541
+547
+                self.exp_params[key] = value
+ase/test/calculator/vasp/
+test_vasp_input.py
++97 −1
+3 unmodified lines
+4
+4
+import numpy as np
+5
+5
+import pytest
+6
+6
+7
+from ase import Atoms
+7
+8
+from ase.build import bulk
+9
+from ase.calculators.calculator import InputError
+8
+10
+from ase.calculators.vasp.create_input import (
+9
+11
+    GenerateVaspInput,
+10
+12
+    _args_without_comment,
+84 unmodified lines
+95
+97
+    elif kind == 'binaries':
+96
+98
+        # Array of 0's and 1's
+97
+99
+        def rand_binary(x):
+98
+            return rng.randint(2, size=x).astype(float)
+100
+            return rng.randint(2, size=x)
+99
+101
+100
+102
+        func = rand_binary
+101
+103
+    else:
+81 unmodified lines
+183
+185
+    assert_magmom_equal_to_incar_value(nacl, magmom, vaspinput)
+184
+186
+185
+187
+188
+@pytest.fixture()
+189
+def feofe():
+190
+    """Atoms that ASE reorders to Fe, Fe, O when writing VASP input"""
+191
+    return Atoms('FeOFe', positions=[[0, 0, 0], [2, 0, 0], [4, 0, 0]])
+192
+193
+194
+def read_incar_tags() -> dict[str, str]:
+195
+    with open('INCAR') as fd:
+196
+        return dict(line.strip().split(' = ', 1) for line in fd)
+197
+198
+199
+@pytest.mark.parametrize('kwargs', [{}, {'ispin': 2}])
+200
+@pytest.mark.parametrize('atoms_magmoms', [None, [1, 2, 5]])
+201
+@pytest.mark.parametrize(
+202
+    'magmom, expected',
+203
+    [
+204
+        ([3, 0, -3], '1*3.0000 1*-3.0000 1*0.0000'),
+205
+        ((3, 0, -3), '1*3.0000 1*-3.0000 1*0.0000'),
+206
+        (np.array([3, 0, -3]), '1*3.0000 1*-3.0000 1*0.0000'),
+207
+        ([3.0, 0.0, -3.0], '1*3.0000 1*-3.0000 1*0.0000'),
+208
+        ([0, 1.5, 2], '1*0.0000 1*2.0000 1*1.5000'),
+209
+    ],
+210
+)
+211
+def test_write_magmom_types(
+212
+    magmom, expected, atoms_magmoms, kwargs, feofe, vaspinput_factory, testdir
+213
+):
+214
+    """Test that `magmom` of any numerical type is sorted, turns on spin
+215
+    polarization, and takes precedence over the moments of `Atoms`"""
+216
+    feofe.set_initial_magnetic_moments(atoms_magmoms)
+217
+    vaspinput = vaspinput_factory(atoms=feofe, magmom=magmom, **kwargs)
+218
+    vaspinput.write_incar(feofe)
+219
+    assert read_incar_tags() == {'MAGMOM': expected, 'ISPIN': '2'}
+220
+221
+222
+@pytest.mark.parametrize('magmom', [[3, 0], [3.0, 0.0]])
+223
+def test_write_magmom_wrong_length(magmom, feofe, vaspinput_factory, testdir):
+224
+    vaspinput = vaspinput_factory(atoms=feofe, magmom=magmom)
+225
+    with pytest.raises(ValueError, match='Expected length of magmom'):
+226
+        vaspinput.write_incar(feofe)
+227
+228
+229
+@pytest.mark.parametrize('dtype', [int, float])
+230
+@pytest.mark.parametrize('to_input', [np.array, np.ndarray.tolist])
+231
+def test_write_m_constr_types(
+232
+    dtype, to_input, feofe, vaspinput_factory, testdir
+233
+):
+234
+    m_constr = to_input(np.array([[0, 0, 1], [0, 0, 2], [0, 0, 3]], dtype))
+235
+    vaspinput = vaspinput_factory(
+236
+        atoms=feofe, lnoncollinear=True, m_constr=m_constr
+237
+    )
+238
+    vaspinput.write_incar(feofe)
+239
+    expected = '2*0.0000 1*1.0000 2*0.0000 1*3.0000 2*0.0000 1*2.0000'
+240
+    assert read_incar_tags()['M_CONSTR'] == expected
+241
+242
+243
+@pytest.mark.parametrize('m_constr', [[0, 0, 1], [[0, 0, 1], [0, 0, 2]]])
+244
+def test_write_m_constr_wrong_shape(
+245
+    m_constr, feofe, vaspinput_factory, testdir
+246
+):
+247
+    vaspinput = vaspinput_factory(
+248
+        atoms=feofe, lnoncollinear=True, m_constr=m_constr
+249
+    )
+250
+    with pytest.raises(InputError, match='Expected m_constr'):
+251
+        vaspinput.write_incar(feofe)
+252
+253
+254
+@pytest.mark.parametrize(
+255
+    'value, expected',
+256
+    [('3 0 -3', [3.0, 0.0, -3.0]), ('3*2', [2.0, 2.0, 2.0])],
+257
+)
+258
+def test_read_integer_magmom(
+259
+    value, expected, feofe, vaspinput_factory, testdir
+260
+):
+261
+    """Test that whole numbers in INCAR are read as float `magmom`"""
+262
+    with open('INCAR', 'w') as fd:
+263
+        fd.write(f'MAGMOM = {value}\n')
+264
+    vaspinput = vaspinput_factory(atoms=feofe)
+265
+    vaspinput.read_incar('INCAR')
+266
+    assert vaspinput.list_float_params['magmom'] == expected
+267
+    assert 'magmom' not in vaspinput.list_int_params
+268
+269
+270
+def test_set_m_constr_after_reading_integers(feofe, vaspinput_factory, testdir):
+271
+    """Test that `m_constr` is sorted also if INCAR had whole numbers"""
+272
+    with open('INCAR', 'w') as fd:
+273
+        fd.write('LNONCOLLINEAR = .TRUE.\nM_CONSTR = 0 0 4 0 0 5 0 0 6\n')
+274
+    vaspinput = vaspinput_factory(atoms=feofe)
+275
+    vaspinput.read_incar('INCAR')
+276
+    vaspinput.set(m_constr=[[0, 0, 1], [0, 0, 2], [0, 0, 3]])
+277
+    vaspinput.write_incar(feofe)
+278
+    expected = '2*0.0000 1*1.0000 2*0.0000 1*3.0000 2*0.0000 1*2.0000'
+279
+    assert read_incar_tags()['M_CONSTR'] == expected
+280
+281
+186
+282
+def test_vasp_from_bool():
+187
+283
+    for s in ('T', '.true.'):
+188
+284
+        assert _from_vasp_bool(s) is True
+Whole numbers in an INCAR on disk new
+
+The reader doesn’t go through set(), but it handles MAGMOM separately and always stores floats. I restarted from each file below with Vasp(restart=True) and wrote it again, for atoms Fe, O, Fe.
+
+INCAR on disk	Rewritten by master	Rewritten by review
+MAGMOM = 3 0 -3	1*3.0000 1*-3.0000 1*0.0000	Same
+MAGMOM = 3.0 0.0 -3.0	1*3.0000 1*-3.0000 1*0.0000	Same
+MAGMOM = 3*2	3*2.0000	Same
+M_CONSTR = 0 0 1 0 0 2 0 0 3	InputError about its shape	Written back unchanged
+
+The first two rows are wrong on both versions. The file is already in Fe, Fe, O order, and ASE reorders it a second time, so the second Fe and the O swap moments. This is an older bug that also affects floats, so I didn’t fix it here. It only shows when ASE has to reorder the atoms.
+
+The restart did expose a gap in the first version of the fix: after reading a whole-number M_CONSTR, a later set(m_constr=…) still went wrong. The commit covers that, with a test.
+
+What should happen to the rest of the branch?
+
+You decided not to merge it. The review comment is drafted in our chat for you to post; I haven’t posted it.
+
+Settled: Send it back to the author
+What the branch does
+
+You write Vasp(encut=400). On master, ASE finds encut in a hand-kept list and treats it as a float. The branch deletes nearly all those lists, about 800 lines, and uses the Python type of the value: 400 is an int and 400.0 a float. When reading INCAR, it guesses the type from the text. New VASP tags would then need no change in ASE, which is a worthwhile aim.
+
+2. Charged cells, spin-polarized results and calc.encut crash
+
+Unset tags used to be stored as None; now they are absent. The branch switched most lookups to .get but missed these:
+
+What the user does	master	Branch
+Sets any charge, even 0, without a float nelect	Writes INCAR	KeyError: 'nelect'
+Finishes a spin-polarized run without setting lorbit	Reads the moments	KeyError: 'lorbit' after VASP has run
+Reads calc.encut after encut=400	400	KeyError: 'encut'
+
+ase/calculators/vasp/vasp.py, on the branch
+
+        """Direct access to the encut parameter"""
+
+highlighted
+        return self.float_params['encut']
+
+        p = self.int_params
+
+        q = self.list_float_params
+
+        if self.spinpol:
+
+            magnetic_moment = self._read_magnetic_moment(lines=lines)
+
+highlighted
+            if (p['lorbit'] is not None and p['lorbit'] >= 10) or (
+
+highlighted
+                p['lorbit'] is None and q['rwigs']
+
+rwigs fails the same way once lorbit is fixed.
+            ):
+
+
+ase/calculators/vasp/create_input.py, on the branch
+
+        if (
+
+            'charge' in self.input_params
+
+            and self.input_params['charge'] is not None
+
+        ):
+
+            nelect_val = _calc_nelect_from_charge(
+
+                self.float_params['nelect'],
+
+highlighted
+                self.input_params['charge'],
+
+                self.default_nelect_from_ppp(),
+
+            )
+
+3. Common INCAR files can’t be read
+
+A user reopens a finished run with Vasp(restart=True), which reads its INCAR. Any of these lines now stops it with a ValueError. master reads them all.
+
+Line in INCAR	Why the branch fails
+SYSTEM = bulk iron oxide	Several words are assumed to be numbers. ASE writes this line itself when given system=, then can’t read it back.
+ISMEAR = 0 !Gaussian	A comment with no space after ! counts as a second value.
+ENCUT = 400 eV	The unit counts as a second value.
+DIPOL = 0 0 0.5
+LDAUU = 0 4.5	The first value looks like an int, so all must be.
+
+ase/calculators/vasp/create_input.py, on the branch
+
+highlighted
+                elif len(_args_without_comment(data)) > 3:  # multiple values
+
+                    data = _args_without_comment(data)
+
+                    if data[2].lower() in _T_STRINGS | _F_STRINGS:
+
+                        value = [_from_vasp_bool(x) for x in data[2:]]
+
+                        self.set_if_none(self.list_bool_params, key, value)
+
+highlighted
+                    elif data[2].isdigit():
+
+highlighted
+                        value = [int(x) for x in data[2:]]
+
+highlighted
+                        self.set_if_none(self.list_int_params, key, value)
+
+highlighted
+                    else:
+
+highlighted
+                        value = [float(x) for x in data[2:]]
+
+                        self.set_if_none(self.list_float_params, key, value)
+
+                elif data[2].lower() in _T_STRINGS | _F_STRINGS:
+
+
+Negative integers are also misread: ISMEAR = -5 becomes -5.0 and is written back as ISMEAR = -5.000000. The same happens to IBRION = -1 and ISYM = -1. I couldn’t check whether VASP accepts that.
+
+4. NumPy integers and None are refused
+
+A script that loops over np.arange(300, 600, 50) and passes each value as encut works on master. On the branch it raises TypeError: cannot handle type of value. So do integer arrays such as ldaul=np.array([2, -1]), and encut=None, which used to mean “leave it unset”.
+
+Unchanged by the branch
+Misspelled tags. Vasp(encutt=500) writes ENCUTT = 500 with no warning on both versions. master already accepted unknown tags.
+exp_keys. It stays because ediff, ediffg, symprec and fdstep need scientific notation. As an ordinary float, 1e-8 would be written 0.000000.
+5. Smaller points
+Changing lreal=False to lreal='Auto' on an existing calculator raises ValueError when INCAR is written.
+kspacing=1 (an int) no longer suppresses the KPOINTS file.
+ALGO = F is read as false and written back as ALGO = .FALSE..
+An invalid value such as LCHARG = x is no longer rejected. The test for that was removed.
+There is no changelog entry, though code that reads calc.int_params['nsw'] directly can now hit a KeyError.
+What I ran for the review
+
+These results are for the branch before the finding 1 fix.
+
+Check	Result
+VASP tests on the branch	99 passed, 22 skipped because VASP isn’t installed here
+master’s VASP tests against the branch’s code	7 failed, 81 passed, 22 skipped. The branch edits all seven.
+71 identical inputs through both versions	The differences are findings 1–5
+A real VASP run	Not done. Files were written with placeholder POTCARs, master’s charge result used a fixed electron count, and the lorbit crash comes from calling the results reader on a one-line OUTCAR.
+
+Some skipped tests should fail where VASP is installed: test_vasp_charge.py reads float_params['nelect'] when it is unset.
+
+The branch’s whole patch, including the fix
+4 files
+ase/calculators/vasp/
+create_input.py
++74 −851
+ase/calculators/vasp/
+vasp.py
++4 −4
+ase/test/calculator/vasp/
+test_vasp_incar.py
++1 −1
+ase/test/calculator/vasp/
+test_vasp_input.py
++126 −36
+Claude awaits
+Comment…
+c

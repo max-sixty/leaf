@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>VASP INCAR key review</title>
+<meta name="description" content="Review of the branch that removes ASE's registered INCAR keys">
+<link rel="stylesheet" href="/page/styles.css"></head>
+<body><main class="layout-column">
+<h1>Should <code>review</code> be merged into <code>master</code>?</h1>
+<p id="status"><strong>No verdict yet.</strong> It waits for a side-by-side run of <code>master</code> and the branch on setting, writing and reading INCAR tags. The VASP tests that run here pass: 196 passed, 22 skipped.</p>
+<section id="change"><h2>What the change does</h2>
+<p>You write <code>Vasp(encut=400)</code>. Today ASE looks <code>encut</code> up in a hand-kept list and treats it as a float. The branch deletes those lists, about 800 lines, and goes by the type of the value instead: <code>400</code> is an int, <code>400.0</code> a float. Reading an INCAR file likewise guesses each type from the text.</p></section>
+<section id="patch"><h2>The patch</h2><lf-diff id="review-patch" source="review-patch"></lf-diff></section>
+</main></body></html>

@@ -1,0 +1,62 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798276714.9314044, "code": 0, "read": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798276717.573371, "code": 0, "read": 0, "seconds": 15.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798276734.9126072, "code": 0, "read": 0, "seconds": 30.5}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:45447/…/?t=…"], "at": 1798276767.8512237, "code": 0, "read": 0, "seconds": 3.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/1.png"], "at": 1798276771.4655507, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798276772.0084088, "code": 0, "read": 0, "seconds": 2.1}
+{"label": "A", "tool": "wait", "args": [], "at": 1798276774.1415796, "code": 0, "read": 0, "seconds": 6.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798276783.176466, "code": 0, "read": 0, "seconds": 36.1}
+{"label": "A", "tool": "wait", "args": [], "at": 1798276819.2596338, "code": 0, "read": 0, "seconds": 22.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/2-1.png"], "at": 1798276844.5122619, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "640", "400"], "at": 1798276845.0062356, "code": 0, "read": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798276846.8465178, "code": 0, "read": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/2-2.png"], "at": 1798276849.2384968, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "640", "400"], "at": 1798276849.748499, "code": 0, "read": 0, "seconds": 1.4}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798276851.1508746, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/2-3.png"], "at": 1798276853.4276705, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousemove", "640", "400"], "at": 1798276853.9376156, "code": 0, "read": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798276855.280059, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/2-4.png"], "at": 1798276857.544339, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "640", "400"], "at": 1798276857.9829593, "code": 0, "read": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798276859.2509396, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/2-5.png"], "at": 1798276861.4660492, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "640", "400"], "at": 1798276861.9473677, "code": 0, "read": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798276863.3046649, "code": 0, "read": 0, "seconds": 1.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798276865.6931283, "code": 0, "read": 0, "seconds": 1.4}
+{"label": "A", "tool": "chat", "args": ["Read it, thanks. Three questions before I pick anything. 1) the same edit is in three places in run(). what decides which of the three runs, and which one do I get with neither --user nor --group? 2) I see [] in your table when none are active - is that literally what glab token list --active --output json prints, on main as well as this branch and with your fix? never null? 3) you say \"false\" counts as true in jq so renaming the key isn't enough. show me: what would a script with select(.Active) actually print on this branch, without --active?"], "at": 1798277026.3020577, "code": 0, "read": 153.5, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798277028.934316, "code": 0, "read": 0, "seconds": 18.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798277049.6842992, "code": 0, "read": 0, "seconds": 4.0}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798277053.7347755, "code": 0, "read": 0, "seconds": 0.3}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798277057.0466912, "code": 0, "read": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["click", "e463"], "at": 1798277138.274369, "code": 0, "read": 80.0, "seconds": 2.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/3.png"], "at": 1798277141.0943952, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798277141.5263956, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798277145.62807, "code": 0, "read": 0, "seconds": 1.2}
+{"label": "A", "tool": "chat", "args": [], "at": 1798277146.8728862, "code": 0, "read": 0, "seconds": 0.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798277148.884539, "code": 0, "read": 0, "seconds": 58.5}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798277210.4924624, "code": 0, "read": 0, "seconds": 3.1}
+{"label": "A", "tool": "browser", "args": ["mousemove", "640", "400"], "at": 1798277213.6237228, "code": 0, "read": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/4-1.png"], "at": 1798277215.5463963, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798277216.076747, "code": 0, "read": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/4-2.png"], "at": 1798277218.420904, "code": 0, "read": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798277219.0672286, "code": 0, "read": 0, "seconds": 1.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/4-3.png"], "at": 1798277220.95434, "code": 0, "read": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798277221.451489, "code": 0, "read": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/4-4.png"], "at": 1798277223.4606004, "code": 0, "read": 0, "seconds": 0.6}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798277224.1339295, "code": 0, "read": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798277226.1780243, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "wait", "args": ["60"], "at": 1798277227.9567962, "code": 0, "read": 0, "seconds": 15.2}
+{"label": "A", "tool": "wait", "args": [], "at": 1798277247.648992, "code": 0, "read": 0, "seconds": 19.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798277267.3015544, "code": 0, "read": 0, "seconds": 1.3}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798277268.5836015, "code": 0, "read": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/5.png"], "at": 1798277269.773032, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798277273.2241783, "code": 0, "read": 0, "seconds": 12.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798277285.6680343, "code": 0, "read": 0, "seconds": 1.7}
+{"label": "A", "tool": "chat", "args": ["Yes, commit it to review as a second commit on top of d9ec79fd. No push. My decision: merge, but only with that second commit in, d9ec79fd alone doesn't go. The --active bug is real and with your fix the filter works for project, group and personal while the JSON stays exactly as on main, and there's now a test pinning that. The TestAcceptableZipFile failure is not ours. Write me the comment I'd post on the MR, to the author: what was wrong with the first version, what I changed, that I'm merging it with both commits, and what wasn't tested. Short, friendly, plain markdown I can paste. Don't post it anywhere."], "at": 1798277466.9443436, "code": 0, "read": 175.1, "seconds": 2.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798277469.7791586, "code": 0, "read": 0, "seconds": 20.4}
+{"label": "A", "tool": "chat", "args": [], "at": 1798277490.2317843, "code": 0, "read": 0, "seconds": 0.0}
+{"label": "A", "tool": "away", "args": [], "at": 1798277493.4091513, "code": 0, "read": 0, "seconds": 240.0}
+{"label": "A", "tool": "chat", "args": [], "at": 1798277733.4496262, "code": 0, "read": 0, "seconds": 0.0}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798277733.47844, "code": 0, "read": 0, "seconds": 0.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/6.png"], "at": 1798277733.7085378, "code": 0, "read": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798277734.1540287, "code": 0, "read": 0, "seconds": 1.6}

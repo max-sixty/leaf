@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>glab --active JSON review</title>
+<meta name="description" content="Review of the fix that makes glab token list --active apply to JSON output.">
+<link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+<main class="layout-column">
+<h1>Review: <code>--active</code> in <code>glab token list</code> JSON output</h1>
+<p>You run <code>glab token list --active --output json</code> and get every token, expired ones included; the table output filters correctly. Commit <code>d9ec79fd</code> fixes that by printing the list built for the table instead of the API's own objects.</p>
+<p id="status"><strong>No verdict yet.</strong> It waits on the token tests and on comparing the JSON that <code>main</code> and this branch print for the same tokens.</p>
+<section id="change">
+<h2>The change</h2>
+<lf-diff id="patch" source="review-patch"></lf-diff>
+</section>
+</main>
+</body>
+</html>

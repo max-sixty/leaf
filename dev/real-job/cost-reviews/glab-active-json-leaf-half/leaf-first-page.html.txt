@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Review: token --active</title>
+<meta name="description" content="Review of d9ec79fd, which makes glab token list --active filter JSON output.">
+<link rel="stylesheet" href="/page/styles.css"></head><body><main class="layout-column">
+<h1>Should the <code>--active</code> JSON fix merge into main?</h1>
+<p id="status">No verdict yet. You run <code>glab token list --active --output json</code> and expired or revoked tokens still come back. This branch (commit <code>d9ec79fd</code>, closes #8155) aims to stop that by printing the filtered list instead of the raw API response.</p>
+<section id="checks"><h2>What the verdict waits for</h2><ul>
+<li id="c-shape">Whether the JSON keeps its field names and types, compared by running main and the branch on the same tokens</li>
+<li id="c-tests">The token command tests and <code>go vet</code></li></ul></section>
+<section id="patch"><h2>The change</h2>
+<lf-diff id="full-patch"><script type="text/plain">
+diff --git a/internal/commands/token/list/list.go b/internal/commands/token/list/list.go
+index dec0d121..b47e6957 100644
+--- a/internal/commands/token/list/list.go
++++ b/internal/commands/token/list/list.go
+@@ -160,7 +160,6 @@ func (o *options) run() error {
+ 	}
+ 	client := apiClient.Lab()
+ 
+-	var apiTokens any
+ 	var outputTokens Tokens
+ 	switch {
+ 	case o.user != "":
+@@ -177,7 +176,6 @@ func (o *options) run() error {
+ 		if err != nil {
+ 			return err
+ 		}
+-		apiTokens = tokens
+ 		outputTokens = make([]Token, 0, len(tokens))
+ 		for _, token := range tokens {
+ 			if !o.listActive || token.Active {
+@@ -203,7 +201,6 @@ func (o *options) run() error {
+ 		if err != nil {
+ 			return err
+ 		}
+-		apiTokens = tokens
+ 		outputTokens = make([]Token, 0, len(tokens))
+ 		for _, token := range tokens {
+ 			if !o.listActive || token.Active {
+@@ -234,7 +231,6 @@ func (o *options) run() error {
+ 		if err != nil {
+ 			return err
+ 		}
+-		apiTokens = tokens
+ 		outputTokens = make([]Token, 0, len(tokens))
+ 		for _, token := range tokens {
+ 			if !o.listActive || token.Active {
+@@ -255,7 +251,7 @@ func (o *options) run() error {
+ 	}
+ 
+ 	if o.outputFormat == "json" {
+-		return o.io.PrintJSON(apiTokens)
++		return o.io.PrintJSON(outputTokens)
+ 	}
+ 
+ 	table := createTablePrinter(outputTokens)
+diff --git a/internal/commands/token/list/list_test.go b/internal/commands/token/list/list_test.go
+index e128c0c0..4724a002 100644
+--- a/internal/commands/token/list/list_test.go
++++ b/internal/commands/token/list/list_test.go
+@@ -290,6 +290,18 @@ func TestListPersonalAccessToken(t *testing.T) {
+ 					Return(testPATs, noMorePages(), nil)
+ 			},
+ 		},
++		{
++			name: "list active personal access tokens as json",
++			cli:  "--user @me --active --output json",
++			setupMock: func(tc *gitlabtesting.TestClient) {
++				tc.MockUsers.EXPECT().
++					CurrentUser(gomock.Any()).
++					Return(testUser, nil, nil)
++				tc.MockPersonalAccessTokens.EXPECT().
++					ListPersonalAccessTokens(gomock.Any(), gomock.Any()).
++					Return(testPATs, noMorePages(), nil)
++			},
++		},
+ 	}
+ 
+ 	for _, tc := range testCases {
+@@ -324,6 +336,16 @@ func TestListPersonalAccessToken(t *testing.T) {
+ 				require.NoError(t, err)
+ 				assert.Len(t, result, 3)
+ 			}
++			if tc.cli == "--user @me --active --output json" {
++				// For JSON output with --active flag, verify only active tokens are returned
++				var result []map[string]any
++				err := json.Unmarshal(out.OutBuf.Bytes(), &result)
++				require.NoError(t, err)
++				assert.Len(t, result, 1, "should only return 1 active token")
++				// Verify the returned token is the active one
++				assert.Equal(t, "10171440", result[0]["ID"])
++				assert.Equal(t, "true", result[0]["Active"])
++			}
+ 			assert.Empty(t, out.ErrBuf.String())
+ 		})
+ 	}
+</script></lf-diff></section>
+</main></body></html>

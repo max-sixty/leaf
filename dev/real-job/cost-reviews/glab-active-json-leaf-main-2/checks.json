@@ -1,0 +1,52 @@
+[
+ {
+  "at": 124,
+  "source": "fork",
+  "input": 3837,
+  "cache_written": 0,
+  "cache_read": 93415,
+  "output": 15,
+  "dollars": 0.0343,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 335,
+  "source": "fork",
+  "input": 3837,
+  "cache_written": 0,
+  "cache_read": 98680,
+  "output": 15,
+  "dollars": 0.0354,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 495,
+  "source": "fork",
+  "input": 3835,
+  "cache_written": 225,
+  "cache_read": 111196,
+  "output": 833,
+  "dollars": 0.0554,
+  "answer": "{\"asks\": [], \"findings\": [{\"kind\": \"stale\", \"page\": \"~/A~/state/leaf/pages/glab-token-active-json\", \"summary\": \"The heading over the broken JSON sample says it is this branch's output, but the working tree on review now prints main's shape. The sample is from d9ec79fd alone.\", \"quote\": \"The fix is in your working tree on `review`, uncommitted\", \"edit\": {\"words\": \"On this branch\", \"replacement\": \"With d9ec79fd alone\"}}, {\"kind\": \"stale\", \"page\": \"~/A~/state/leaf/pages/glab-token-active-json\", \"summary\": \"Finding 1 says the branch prints the Token struct, which is no longer true with the fix applied. Only d9ec79fd alone does.\", \"quote\": \"`--active` now filters the JSON for project, group and personal tokens, and the field names and types match `main`.\", \"edit\": {\"words\": \"The branch prints the Token struct built for the table.\", \"replacement\": \"d9ec79fd prints the Token struct built for the table.\"}}, {\"kind\": \"stale\", \"page\": \"~/A~/state/leaf/pages/glab-token-active-json\", \"summary\": \"Finding 2 says --active with JSON is tested for personal tokens only, but the new tests now cover project and group tokens too.\", \"quote\": \"I added tests for both and corrected the commit's own test, which expected the renamed fields.\", \"edit\": {\"words\": \"--active with JSON is tested for personal tokens only, not project or group ones.\", \"replacement\": \"In d9ec79fd, --active with JSON is tested for personal tokens only, not project or group ones.\"}}]}"
+ },
+ {
+  "at": 567,
+  "source": "fork",
+  "input": 4015,
+  "cache_written": 0,
+  "cache_read": 118673,
+  "output": 15,
+  "dollars": 0.0401,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 772,
+  "source": "fork",
+  "input": 3987,
+  "cache_written": 0,
+  "cache_read": 121802,
+  "output": 15,
+  "dollars": 0.0406,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ }
+]

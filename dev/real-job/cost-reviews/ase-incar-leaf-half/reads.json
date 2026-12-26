@@ -1,0 +1,149 @@
+{
+ "first_page_saved_in_call": 3,
+ "tokens_before_first_page": 19317,
+ "tokens_in_all": 26579,
+ "guides_before_first_page": 19281,
+ "guides_in_all": 21781,
+ "reads": [
+  {
+   "call": 0,
+   "what": "guide: SKILL.md",
+   "characters": 15327,
+   "tokens": 5299,
+   "before_first_page": true
+  },
+  {
+   "call": 1,
+   "what": "guide: SOUL.md",
+   "characters": 5469,
+   "tokens": 2111,
+   "before_first_page": true
+  },
+  {
+   "call": 1,
+   "what": "guide: page-authoring.md",
+   "characters": 7181,
+   "tokens": 2772,
+   "before_first_page": true
+  },
+  {
+   "call": 1,
+   "what": "guide: entries of the page reference or package list",
+   "characters": 4233,
+   "tokens": 1634,
+   "before_first_page": true
+  },
+  {
+   "call": 1,
+   "what": "guide: authoring-questions.md",
+   "characters": 5200,
+   "tokens": 2007,
+   "before_first_page": true
+  },
+  {
+   "call": 1,
+   "what": "guide: threads.md",
+   "characters": 33,
+   "tokens": 13,
+   "before_first_page": true
+  },
+  {
+   "call": 2,
+   "what": "leaf: what its commands printed",
+   "characters": 94,
+   "tokens": 36,
+   "before_first_page": true
+  },
+  {
+   "call": 2,
+   "what": "guide: entries of the page reference or package list",
+   "characters": 11568,
+   "tokens": 4402,
+   "before_first_page": true
+  },
+  {
+   "call": 2,
+   "what": "guide: diff package's instructions",
+   "characters": 2740,
+   "tokens": 1043,
+   "before_first_page": true
+  },
+  {
+   "call": 3,
+   "what": "leaf: what its commands printed",
+   "characters": 1349,
+   "tokens": 535,
+   "before_first_page": false
+  },
+  {
+   "call": 6,
+   "what": "leaf: what its commands printed",
+   "characters": 637,
+   "tokens": 278,
+   "before_first_page": false
+  },
+  {
+   "call": 7,
+   "what": "leaf: what its commands printed",
+   "characters": 301,
+   "tokens": 109,
+   "before_first_page": false
+  },
+  {
+   "call": 7,
+   "what": "picture",
+   "characters": 4050,
+   "tokens": 1466,
+   "before_first_page": false
+  },
+  {
+   "call": 8,
+   "what": "leaf: what its commands printed",
+   "characters": 591,
+   "tokens": 311,
+   "before_first_page": false
+  },
+  {
+   "call": 10,
+   "what": "guide: authoring-revisions.md",
+   "characters": 5841,
+   "tokens": 2500,
+   "before_first_page": false
+  },
+  {
+   "call": 10,
+   "what": "leaf: what its commands printed",
+   "characters": 2501,
+   "tokens": 1070,
+   "before_first_page": false
+  },
+  {
+   "call": 11,
+   "what": "leaf: what its commands printed",
+   "characters": 140,
+   "tokens": 75,
+   "before_first_page": false
+  },
+  {
+   "call": 15,
+   "what": "leaf: what its commands printed",
+   "characters": 702,
+   "tokens": 388,
+   "before_first_page": false
+  },
+  {
+   "call": 21,
+   "what": "leaf: what its commands printed",
+   "characters": 442,
+   "tokens": 240,
+   "before_first_page": false
+  },
+  {
+   "call": 23,
+   "what": "leaf: what its commands printed",
+   "characters": 490,
+   "tokens": 290,
+   "before_first_page": false
+  }
+ ]
+}

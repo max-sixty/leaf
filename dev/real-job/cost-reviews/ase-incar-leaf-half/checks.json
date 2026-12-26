@@ -1,0 +1,52 @@
+[
+ {
+  "at": 179,
+  "source": "fork",
+  "input": 4669,
+  "cache_written": 261,
+  "cache_read": 102667,
+  "output": 15,
+  "dollars": 0.0408,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 396,
+  "source": "fork",
+  "input": 5005,
+  "cache_written": 723,
+  "cache_read": 110785,
+  "output": 15,
+  "dollars": 0.0461,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 601,
+  "source": "fork",
+  "input": 4804,
+  "cache_written": 0,
+  "cache_read": 129499,
+  "output": 15,
+  "dollars": 0.0454,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 877,
+  "source": "fork",
+  "input": 5085,
+  "cache_written": 727,
+  "cache_read": 152850,
+  "output": 15,
+  "dollars": 0.0548,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ },
+ {
+  "at": 1097,
+  "source": "fork",
+  "input": 5046,
+  "cache_written": 1641,
+  "cache_read": 155786,
+  "output": 15,
+  "dollars": 0.0598,
+  "answer": "{\"asks\": [], \"findings\": []}"
+ }
+]

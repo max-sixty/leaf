@@ -1,0 +1,3263 @@
+Decided: review goes back to the author
+
+Integer magmom and m_constr now come out as they do on master. The fix is committed locally on review as 3f52e696a, not pushed, and the VASP tests pass. It doesn’t change the decision: findings 2–5 are untouched, so charged cells, spin-polarized runs without lorbit and common INCAR files still crash.
+
+1. Whole-number magnetic moments fixed
+
+On Fe, O, Fe, magmom=[3, 0, -3] used to give 3 0 -3 on the wrong atoms, or zeros with ispin=2. It now gives 1*3.0000 1*-3.0000 1*0.0000 with ISPIN = 2. The two tags are always stored with the float lists, where the code that checks and reorders them looks.
+
+Tests	Before the fix	After
+VASP tests, with the new and restored ones	25 failed, 105 passed, 22 skipped	130 passed, 22 skipped
+master’s own VASP tests	7 failed, 81 passed, 22 skipped	4 failed, 84 passed, 22 skipped. Those four are not about magmom.
+The magmom and m_constr tests against master’s code	43 passed, so they expect what master does
+2 files
+ase/calculators/vasp/
+create_input.py
+1 note
++7 −1
+44 unmodified lines
+45
+45
+_T_STRINGS = {'t', 'true', '.true.'}
+46
+46
+_F_STRINGS = {'f', 'false', '.false.'}
+47
+47
+48
+# Tags with values per atom, which `write_incar` checks and sorts. They are
+49
+# always stored in `list_float_params`, even if integers are given.
+50
+_PER_ATOM_KEYS = {'magmom', 'm_constr'}
+51
+48
+52
+49
+53
+def check_ichain(ichain, ediffg, iopt):
+50
+54
+    ichain_dct = {}
+484 unmodified lines
+535
+539
+        if 'xc' in kwargs:
+536
+540
+            self.set_xc_params(kwargs['xc'])
+537
+541
+        for key, value in kwargs.items():
+538
+            if key in self.float_params:
+542
+            if key in _PER_ATOM_KEYS:
+This also accepts None for these two tags, as master does.
+543
+                self.list_float_params[key] = value
+544
+            elif key in self.float_params:
+539
+545
+                self.float_params[key] = value
+540
+546
+            elif key in self.exp_params:
+541
+547
+                self.exp_params[key] = value
+ase/test/calculator/vasp/
+test_vasp_input.py
++97 −1
+3 unmodified lines
+4
+4
+import numpy as np
+5
+5
+import pytest
+6
+6
+7
+from ase import Atoms
+7
+8
+from ase.build import bulk
+9
+from ase.calculators.calculator import InputError
+8
+10
+from ase.calculators.vasp.create_input import (
+9
+11
+    GenerateVaspInput,
+10
+12
+    _args_without_comment,
+84 unmodified lines
+95
+97
+    elif kind == 'binaries':
+96
+98
+        # Array of 0's and 1's
+97
+99
+        def rand_binary(x):
+98
+            return rng.randint(2, size=x).astype(float)
+100
+            return rng.randint(2, size=x)
+99
+101
+100
+102
+        func = rand_binary
+101
+103
+    else:
+81 unmodified lines
+183
+185
+    assert_magmom_equal_to_incar_value(nacl, magmom, vaspinput)
+184
+186
+185
+187
+188
+@pytest.fixture()
+189
+def feofe():
+190
+    """Atoms that ASE reorders to Fe, Fe, O when writing VASP input"""
+191
+    return Atoms('FeOFe', positions=[[0, 0, 0], [2, 0, 0], [4, 0, 0]])
+192
+193
+194
+def read_incar_tags() -> dict[str, str]:
+195
+    with open('INCAR') as fd:
+196
+        return dict(line.strip().split(' = ', 1) for line in fd)
+197
+198
+199
+@pytest.mark.parametrize('kwargs', [{}, {'ispin': 2}])
+200
+@pytest.mark.parametrize('atoms_magmoms', [None, [1, 2, 5]])
+201
+@pytest.mark.parametrize(
+202
+    'magmom, expected',
+203
+    [
+204
+        ([3, 0, -3], '1*3.0000 1*-3.0000 1*0.0000'),
+205
+        ((3, 0, -3), '1*3.0000 1*-3.0000 1*0.0000'),
+206
+        (np.array([3, 0, -3]), '1*3.0000 1*-3.0000 1*0.0000'),
+207
+        ([3.0, 0.0, -3.0], '1*3.0000 1*-3.0000 1*0.0000'),
+208
+        ([0, 1.5, 2], '1*0.0000 1*2.0000 1*1.5000'),
+209
+    ],
+210
+)
+211
+def test_write_magmom_types(
+212
+    magmom, expected, atoms_magmoms, kwargs, feofe, vaspinput_factory, testdir
+213
+):
+214
+    """Test that `magmom` of any numerical type is sorted, turns on spin
+215
+    polarization, and takes precedence over the moments of `Atoms`"""
+216
+    feofe.set_initial_magnetic_moments(atoms_magmoms)
+217
+    vaspinput = vaspinput_factory(atoms=feofe, magmom=magmom, **kwargs)
+218
+    vaspinput.write_incar(feofe)
+219
+    assert read_incar_tags() == {'MAGMOM': expected, 'ISPIN': '2'}
+220
+221
+222
+@pytest.mark.parametrize('magmom', [[3, 0], [3.0, 0.0]])
+223
+def test_write_magmom_wrong_length(magmom, feofe, vaspinput_factory, testdir):
+224
+    vaspinput = vaspinput_factory(atoms=feofe, magmom=magmom)
+225
+    with pytest.raises(ValueError, match='Expected length of magmom'):
+226
+        vaspinput.write_incar(feofe)
+227
+228
+229
+@pytest.mark.parametrize('dtype', [int, float])
+230
+@pytest.mark.parametrize('to_input', [np.array, np.ndarray.tolist])
+231
+def test_write_m_constr_types(
+232
+    dtype, to_input, feofe, vaspinput_factory, testdir
+233
+):
+234
+    m_constr = to_input(np.array([[0, 0, 1], [0, 0, 2], [0, 0, 3]], dtype))
+235
+    vaspinput = vaspinput_factory(
+236
+        atoms=feofe, lnoncollinear=True, m_constr=m_constr
+237
+    )
+238
+    vaspinput.write_incar(feofe)
+239
+    expected = '2*0.0000 1*1.0000 2*0.0000 1*3.0000 2*0.0000 1*2.0000'
+240
+    assert read_incar_tags()['M_CONSTR'] == expected
+241
+242
+243
+@pytest.mark.parametrize('m_constr', [[0, 0, 1], [[0, 0, 1], [0, 0, 2]]])
+244
+def test_write_m_constr_wrong_shape(
+245
+    m_constr, feofe, vaspinput_factory, testdir
+246
+):
+247
+    vaspinput = vaspinput_factory(
+248
+        atoms=feofe, lnoncollinear=True, m_constr=m_constr
+249
+    )
+250
+    with pytest.raises(InputError, match='Expected m_constr'):
+251
+        vaspinput.write_incar(feofe)
+252
+253
+254
+@pytest.mark.parametrize(
+255
+    'value, expected',
+256
+    [('3 0 -3', [3.0, 0.0, -3.0]), ('3*2', [2.0, 2.0, 2.0])],
+257
+)
+258
+def test_read_integer_magmom(
+259
+    value, expected, feofe, vaspinput_factory, testdir
+260
+):
+261
+    """Test that whole numbers in INCAR are read as float `magmom`"""
+262
+    with open('INCAR', 'w') as fd:
+263
+        fd.write(f'MAGMOM = {value}\n')
+264
+    vaspinput = vaspinput_factory(atoms=feofe)
+265
+    vaspinput.read_incar('INCAR')
+266
+    assert vaspinput.list_float_params['magmom'] == expected
+267
+    assert 'magmom' not in vaspinput.list_int_params
+268
+269
+270
+def test_set_m_constr_after_reading_integers(feofe, vaspinput_factory, testdir):
+271
+    """Test that `m_constr` is sorted also if INCAR had whole numbers"""
+272
+    with open('INCAR', 'w') as fd:
+273
+        fd.write('LNONCOLLINEAR = .TRUE.\nM_CONSTR = 0 0 4 0 0 5 0 0 6\n')
+274
+    vaspinput = vaspinput_factory(atoms=feofe)
+275
+    vaspinput.read_incar('INCAR')
+276
+    vaspinput.set(m_constr=[[0, 0, 1], [0, 0, 2], [0, 0, 3]])
+277
+    vaspinput.write_incar(feofe)
+278
+    expected = '2*0.0000 1*1.0000 2*0.0000 1*3.0000 2*0.0000 1*2.0000'
+279
+    assert read_incar_tags()['M_CONSTR'] == expected
+280
+281
+186
+282
+def test_vasp_from_bool():
+187
+283
+    for s in ('T', '.true.'):
+188
+284
+        assert _from_vasp_bool(s) is True
+Whole numbers in an INCAR on disk new
+
+The reader doesn’t go through set(), but it handles MAGMOM separately and always stores floats. I restarted from each file below with Vasp(restart=True) and wrote it again, for atoms Fe, O, Fe.
+
+INCAR on disk	Rewritten by master	Rewritten by review
+MAGMOM = 3 0 -3	1*3.0000 1*-3.0000 1*0.0000	Same
+MAGMOM = 3.0 0.0 -3.0	1*3.0000 1*-3.0000 1*0.0000	Same
+MAGMOM = 3*2	3*2.0000	Same
+M_CONSTR = 0 0 1 0 0 2 0 0 3	InputError about its shape	Written back unchanged
+
+The first two rows are wrong on both versions. The file is already in Fe, Fe, O order, and ASE reorders it a second time, so the second Fe and the O swap moments. This is an older bug that also affects floats, so I didn’t fix it here. It only shows when ASE has to reorder the atoms.
+
+The restart did expose a gap in the first version of the fix: after reading a whole-number M_CONSTR, a later set(m_constr=…) still went wrong. The commit covers that, with a test.
+
+What should happen to the rest of the branch?
+
+You decided not to merge it. The review comment is drafted in our chat for you to post; I haven’t posted it.
+
+Settled: Send it back to the author
+What the branch does
+
+You write Vasp(encut=400). On master, ASE finds encut in a hand-kept list and treats it as a float. The branch deletes nearly all those lists, about 800 lines, and uses the Python type of the value: 400 is an int and 400.0 a float. When reading INCAR, it guesses the type from the text. New VASP tags would then need no change in ASE, which is a worthwhile aim.
+
+2. Charged cells, spin-polarized results and calc.encut crash
+
+Unset tags used to be stored as None; now they are absent. The branch switched most lookups to .get but missed these:
+
+What the user does	master	Branch
+Sets any charge, even 0, without a float nelect	Writes INCAR	KeyError: 'nelect'
+Finishes a spin-polarized run without setting lorbit	Reads the moments	KeyError: 'lorbit' after VASP has run
+Reads calc.encut after encut=400	400	KeyError: 'encut'
+
+ase/calculators/vasp/vasp.py, on the branch
+
+        """Direct access to the encut parameter"""
+
+highlighted
+        return self.float_params['encut']
+
+        p = self.int_params
+
+        q = self.list_float_params
+
+        if self.spinpol:
+
+            magnetic_moment = self._read_magnetic_moment(lines=lines)
+
+highlighted
+            if (p['lorbit'] is not None and p['lorbit'] >= 10) or (
+
+highlighted
+                p['lorbit'] is None and q['rwigs']
+
+rwigs fails the same way once lorbit is fixed.
+            ):
+
+
+ase/calculators/vasp/create_input.py, on the branch
+
+        if (
+
+            'charge' in self.input_params
+
+            and self.input_params['charge'] is not None
+
+        ):
+
+            nelect_val = _calc_nelect_from_charge(
+
+                self.float_params['nelect'],
+
+highlighted
+                self.input_params['charge'],
+
+                self.default_nelect_from_ppp(),
+
+            )
+
+3. Common INCAR files can’t be read
+
+A user reopens a finished run with Vasp(restart=True), which reads its INCAR. Any of these lines now stops it with a ValueError. master reads them all.
+
+Line in INCAR	Why the branch fails
+SYSTEM = bulk iron oxide	Several words are assumed to be numbers. ASE writes this line itself when given system=, then can’t read it back.
+ISMEAR = 0 !Gaussian	A comment with no space after ! counts as a second value.
+ENCUT = 400 eV	The unit counts as a second value.
+DIPOL = 0 0 0.5
+LDAUU = 0 4.5	The first value looks like an int, so all must be.
+
+ase/calculators/vasp/create_input.py, on the branch
+
+highlighted
+                elif len(_args_without_comment(data)) > 3:  # multiple values
+
+                    data = _args_without_comment(data)
+
+                    if data[2].lower() in _T_STRINGS | _F_STRINGS:
+
+                        value = [_from_vasp_bool(x) for x in data[2:]]
+
+                        self.set_if_none(self.list_bool_params, key, value)
+
+highlighted
+                    elif data[2].isdigit():
+
+highlighted
+                        value = [int(x) for x in data[2:]]
+
+highlighted
+                        self.set_if_none(self.list_int_params, key, value)
+
+highlighted
+                    else:
+
+highlighted
+                        value = [float(x) for x in data[2:]]
+
+                        self.set_if_none(self.list_float_params, key, value)
+
+                elif data[2].lower() in _T_STRINGS | _F_STRINGS:
+
+
+Negative integers are also misread: ISMEAR = -5 becomes -5.0 and is written back as ISMEAR = -5.000000. The same happens to IBRION = -1 and ISYM = -1. I couldn’t check whether VASP accepts that.
+
+4. NumPy integers and None are refused
+
+A script that loops over np.arange(300, 600, 50) and passes each value as encut works on master. On the branch it raises TypeError: cannot handle type of value. So do integer arrays such as ldaul=np.array([2, -1]), and encut=None, which used to mean “leave it unset”.
+
+Unchanged by the branch
+Misspelled tags. Vasp(encutt=500) writes ENCUTT = 500 with no warning on both versions. master already accepted unknown tags.
+exp_keys. It stays because ediff, ediffg, symprec and fdstep need scientific notation. As an ordinary float, 1e-8 would be written 0.000000.
+5. Smaller points
+Changing lreal=False to lreal='Auto' on an existing calculator raises ValueError when INCAR is written.
+kspacing=1 (an int) no longer suppresses the KPOINTS file.
+ALGO = F is read as false and written back as ALGO = .FALSE..
+An invalid value such as LCHARG = x is no longer rejected. The test for that was removed.
+There is no changelog entry, though code that reads calc.int_params['nsw'] directly can now hit a KeyError.
+What I ran for the review
+
+These results are for the branch before the finding 1 fix.
+
+Check	Result
+VASP tests on the branch	99 passed, 22 skipped because VASP isn’t installed here
+master’s VASP tests against the branch’s code	7 failed, 81 passed, 22 skipped. The branch edits all seven.
+71 identical inputs through both versions	The differences are findings 1–5
+A real VASP run	Not done. Files were written with placeholder POTCARs, master’s charge result used a fixed electron count, and the lorbit crash comes from calling the results reader on a one-line OUTCAR.
+
+Some skipped tests should fail where VASP is installed: test_vasp_charge.py reads float_params['nelect'] when it is unset.
+
+The branch’s whole patch, including the fix
+4 files
+ase/calculators/vasp/
+create_input.py
++74 −851
+25 more lines
+Show 20 ↑
+Show all
+26
+26
+import re
+27
+27
+import shutil
+28
+28
+import warnings
+29
+from collections.abc import Sequence
+29
+from collections.abc import Iterable, Sequence
+30
+30
+from os.path import join
+31
+31
+from typing import Any, TextIO
+32
+32
+9 more lines
+Show all
+42
+42
+FLOAT_FORMAT = '5.6f'
+43
+43
+EXP_FORMAT = '5.2e'
+44
+44
+45
+_T_STRINGS = {'t', 'true', '.true.'}
+46
+_F_STRINGS = {'f', 'false', '.false.'}
+47
+48
+# Tags with values per atom, which `write_incar` checks and sorts. They are
+49
+# always stored in `list_float_params`, even if integers are given.
+50
+_PER_ATOM_KEYS = {'magmom', 'm_constr'}
+51
+45
+52
+46
+53
+def check_ichain(ichain, ediffg, iopt):
+47
+54
+    ichain_dct = {}
+223 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+271
+278
+    return ''.join(tokens)
+272
+279
+273
+280
+274
+# Parameters that can be set in INCAR. The values which are None
+275
+# are not written and default parameters of VASP are used for them.
+276
+277
+float_keys = [
+278
+    'aexx',  # Fraction of exact/DFT exchange
+279
+    'aggac',  # Fraction of gradient correction to correlation
+280
+    'aggax',  # Fraction of gradient correction to exchange
+281
+    'aldac',  # Fraction of LDA correlation energy
+282
+    'amggac',  # parameter that multiplies the meta-GGA correlation functional
+283
+    'amggax',  # parameter that multiplies the meta-GGA exchange functional
+284
+    'amin',  # minimal mixing parameter in Kerker's initial approximatio
+285
+    'amix',  # linear mixing parameter
+286
+    'amix_mag',  # linear mixing parameter for the magnetization density
+287
+    'bmix',  # tags for mixing
+288
+    'bmix_mag',  #
+289
+    'cshift',  # Complex shift for dielectric tensor calculation (LOPTICS)
+290
+    'deper',  # relative stopping criterion for optimization of eigenvalue
+291
+    'ebreak',  # absolute stopping criterion for optimization of eigenvalues
+292
+    # (EDIFF/N-BANDS/4)
+293
+    'efield',  # applied electrostatic field
+294
+    'emax',  # energy-range for DOSCAR file
+295
+    'emin',  #
+296
+    'enaug',  # Density cutoff
+297
+    'encut',  # Planewave cutoff
+298
+    'encutgw',  # energy cutoff for response function
+299
+    'encutfock',  # FFT grid in the HF related routines
+300
+    'hfscreen',  # attribute to change from PBE0 to HSE
+301
+    'kspacing',  # determines the number of k-points if the KPOINTS
+302
+    # file is not present. KSPACING is the smallest
+303
+    # allowed spacing between k-points in units of
+304
+    # $\AA$^{-1}$.
+305
+    'potim',  # time-step for ion-motion (fs)
+306
+    'nelect',  # total number of electrons
+307
+    'param1',  # Exchange parameter
+308
+    'param2',  # Exchange parameter
+309
+    'pomass',  # mass of ions in am
+310
+    'pstress',  # add this stress to the stress tensor, and energy E = V *
+311
+    # pstress
+312
+    'sigma',  # broadening in eV
+313
+    'smass',  # Nose mass-parameter (am)
+314
+    'spring',  # spring constant for NEB
+315
+    'time',  # special control tag
+316
+    'weimin',  # maximum weight for a band to be considered empty
+317
+    'zab_vdw',  # vdW-DF parameter
+318
+    'zval',  # ionic valence
+319
+    # The next keywords pertain to the VTST add-ons from Graeme Henkelman's
+320
+    # group at UT Austin
+321
+    'jacobian',  # Weight of lattice to atomic motion
+322
+    'ddr',  # (DdR) dimer separation
+323
+    'dfnmin',  # (DFNMin) rotational force below which dimer is not rotated
+324
+    'dfnmax',  # (DFNMax) rotational force below which dimer rotation stops
+325
+    'sltol',  # convergence ratio for minimum eigenvalue
+326
+    'sdr',  # finite difference for setting up Lanczos matrix and step
+327
+    # size when translating
+328
+    'maxmove',  # Max step for translation for IOPT > 0
+329
+    'invcurv',  # Initial curvature for LBFGS (IOPT = 1)
+330
+    'timestep',  # Dynamical timestep for IOPT = 3 and IOPT = 7
+331
+    'sdalpha',  # Ratio between force and step size for IOPT = 4
+332
+    # The next keywords pertain to IOPT = 7 (i.e. FIRE)
+333
+    'ftimemax',  # Max time step
+334
+    'ftimedec',  # Factor to dec. dt
+335
+    'ftimeinc',  # Factor to inc. dt
+336
+    'falpha',  # Parameter for velocity damping
+337
+    'falphadec',  # Factor to dec. alpha
+338
+    'clz',  # electron count for core level shift
+339
+    'vdw_radius',  # Cutoff radius for Grimme's DFT-D2 and DFT-D3 and
+340
+    # Tkatchenko and Scheffler's DFT-TS dispersion corrections
+341
+    'vdw_scaling',  # Global scaling parameter for Grimme's DFT-D2 dispersion
+342
+    # correction
+343
+    'vdw_d',  # Global damping parameter for Grimme's DFT-D2 and Tkatchenko
+344
+    # and Scheffler's DFT-TS dispersion corrections
+345
+    'vdw_cnradius',  # Cutoff radius for calculating coordination number in
+346
+    # Grimme's DFT-D3 dispersion correction
+347
+    'vdw_s6',  # Damping parameter for Grimme's DFT-D2 and DFT-D3 and
+348
+    # Tkatchenko and Scheffler's DFT-TS dispersion corrections
+349
+    'vdw_s8',  # Damping parameter for Grimme's DFT-D3 dispersion correction
+350
+    'vdw_sr',  # Scaling parameter for Grimme's DFT-D2 and DFT-D3 and
+351
+    # Tkatchenko and Scheffler's DFT-TS dispersion correction
+352
+    'vdw_a1',  # Damping parameter for Grimme's DFT-D3 dispersion correction
+353
+    'vdw_a2',  # Damping parameter for Grimme's DFT-D3 dispersion correction
+354
+    'eb_k',  # solvent permitivity in Vaspsol
+355
+    'tau',  # surface tension parameter in Vaspsol
+356
+    'langevin_gamma_l',  # Friction for lattice degrees of freedom
+357
+    'pmass',  # Mass for latice degrees of freedom
+358
+    'bparam',  # B parameter for nonlocal VV10 vdW functional
+359
+    'cparam',  # C parameter for nonlocal VV10 vdW functional
+360
+    'aldax',  # Fraction of LDA exchange (for hybrid calculations)
+361
+    'tebeg',  #
+362
+    'teend',  # temperature during run
+363
+    'andersen_prob',  # Probability of collision in Andersen thermostat
+364
+    'apaco',  # Distance cutoff for pair correlation function calc.
+365
+    'auger_ecblo',  # Undocumented parameter for Auger calculations
+366
+    'auger_edens',  # Density of electrons in conduction band
+367
+    'auger_hdens',  # Density of holes in valence band
+368
+    'auger_efermi',  # Fixed Fermi level for Auger calculations
+369
+    'auger_evbhi',  # Upper bound for valence band maximum
+370
+    'auger_ewidth',  # Half-width of energy window function
+371
+    'auger_occ_fac_eeh',  # Undocumented parameter for Auger calculations
+372
+    'auger_occ_fac_ehh',  # Undocumented parameter for Auger calculations
+373
+    'auger_temp',  # Temperature for Auger calculation
+374
+    'dq',  # Finite difference displacement magnitude (NMR)
+375
+    'avgap',  # Average gap (Model GW)
+376
+    'ch_sigma',  # Broadening of the core electron absorption spectrum
+377
+    'bpotim',  # Undocumented Bond-Boost parameter (GH patches)
+378
+    'qrr',  # Undocumented Bond-Boost parameter (GH patches)
+379
+    'prr',  # Undocumented Bond-Boost parameter (GH patches)
+380
+    'rcut',  # Undocumented Bond-Boost parameter (GH patches)
+381
+    'dvmax',  # Undocumented Bond-Boost parameter (GH patches)
+382
+    'bfgsinvcurv',  # Initial curvature for BFGS (GH patches)
+383
+    'damping',  # Damping parameter for LBFGS (GH patches)
+384
+    'efirst',  # Energy of first NEB image (GH patches)
+385
+    'elast',  # Energy of final NEB image (GH patches)
+386
+    'fmagval',  # Force magnitude convergence criterion (GH patches)
+387
+    'cmbj',  # Modified Becke-Johnson MetaGGA c-parameter
+388
+    'cmbja',  # Modified Becke-Johnson MetaGGA alpha-parameter
+389
+    'cmbjb',  # Modified Becke-Johnson MetaGGA beta-parameter
+390
+    'sigma_nc_k',  # Width of ion gaussians (VASPsol)
+391
+    'sigma_k',  # Width of dielectric cavidty (VASPsol)
+392
+    'nc_k',  # Cavity turn-on density (VASPsol)
+393
+    'lambda_d_k',  # Debye screening length (VASPsol)
+394
+    'ediffsol',  # Tolerance for solvation convergence (VASPsol)
+395
+    'soltemp',  # Solvent temperature for isol 2 in Vaspsol++
+396
+    'a_k',  # Smoothing length for FFT for isol 2 in Vaspsol++
+397
+    'r_cav',  # Offset for solute surface area for isol 2 in Vaspsol++
+398
+    'epsilon_inf',  # Bulk optical dielectric for isol 2 in Vaspsol++
+399
+    'n_mol',  # Solvent density for isol 2 in Vaspsol++
+400
+    'p_mol',  # Solvent dipole moment for isol 2 in Vaspsol++
+401
+    'r_solv',  # Solvent radius for isol 2 in Vaspsol++
+402
+    'r_diel',  # Dielectric radius for isol 2 in Vaspsol++
+403
+    'r_b',  # Bound charge smearing length for isol 2 in Vaspsol++
+404
+    'c_molar',  # Electrolyte concentration for isol 2 in Vaspsol++
+405
+    'zion',  # Electrolyte ion valency for isol 2 in Vaspsol++
+406
+    'd_ion',  # Packing diameter of electrolyte ions for isol 2 in Vaspsol++
+407
+    'r_ion',  # Ionic radius of electrolyte ions for isol 2 in Vaspsol++
+408
+    'efermi_ref',  # Potential vs vacuum for isol 2 in Vaspsol++
+409
+    'capacitance_init',  # Initial guess for isol 2 in Vaspsol++
+410
+    'deg_threshold',  # Degeneracy threshold
+411
+    'omegamin',  # Minimum frequency for dense freq. grid
+412
+    'omegamax',  # Maximum frequency for dense freq. grid
+413
+    'rtime',  # Undocumented parameter
+414
+    'wplasma',  # Undocumented parameter
+415
+    'wplasmai',  # Undocumented parameter
+416
+    'dfield',  # Undocumented parameter
+417
+    'omegatl',  # Maximum frequency for coarse freq. grid
+418
+    'encutgwsoft',  # Soft energy cutoff for response kernel
+419
+    'encutlf',  # Undocumented parameter
+420
+    'scissor',  # Scissor correction for GW/BSE calcs
+421
+    'dimer_dist',  # Distance between dimer images
+422
+    'step_size',  # Step size for finite difference in dimer calculation
+423
+    'step_max',  # Maximum step size for dimer calculation
+424
+    'minrot',  # Minimum rotation allowed in dimer calculation
+425
+    'dummy_mass',  # Mass of dummy atom(s?)
+426
+    'shaketol',  # Tolerance for SHAKE algorithm
+427
+    'shaketolsoft',  # Soft tolerance for SHAKE algorithm
+428
+    'shakesca',  # Scaling of each step taken in SHAKE algorithm
+429
+    'hills_stride',  # Undocumented metadynamics parameter
+430
+    'hills_h',  # Height (in eV) of gaussian bias for metadynamics
+431
+    'hills_w',  # Width of gaussian bias for metadynamics
+432
+    'hills_k',  # Force constant coupling dummy&real for metadynamics
+433
+    'hills_m',  # Mass of dummy particle for use in metadynamics
+434
+    'hills_temperature',  # Temp. of dummy particle for metadynamics
+435
+    'hills_andersen_prob',  # Probability of thermostat coll. for metadynamics
+436
+    'hills_sqq',  # Nose-hoover particle mass for metadynamics
+437
+    'dvvdelta0',  # Undocumented parameter
+438
+    'dvvvnorm0',  # Undocumented parameter
+439
+    'dvvminpotim',  # Undocumented parameter
+440
+    'dvvmaxpotim',  # Undocumented parameter
+441
+    'enchg',  # Undocumented charge fitting parameter
+442
+    'tau0',  # Undocumented charge fitting parameter
+443
+    'encut4o',  # Cutoff energy for 4-center integrals (HF)
+444
+    'param3',  # Undocumented HF parameter
+445
+    'model_eps0',  # Undocumented HF parameter
+446
+    'model_alpha',  # Undocumented HF parameter
+447
+    'qmaxfockae',  # Undocumented HF parameter
+448
+    'hfscreenc',  # Range-separated screening length for correlations
+449
+    'hfrcut',  # Cutoff radius for HF potential kernel
+450
+    'encutae',  # Undocumented parameter for all-electron density calc.
+451
+    'encutsubrotscf',  # Undocumented subspace rotation SCF parameter
+452
+    'enini',  # Cutoff energy for wavefunctions (?)
+453
+    'wc',  # Undocumented mixing parameter
+454
+    'enmax',  # Cutoff energy for wavefunctions (?)
+455
+    'scalee',  # Undocumented parameter
+456
+    'eref',  # Reference energy
+457
+    'epsilon',  # Dielectric constant of bulk charged cells
+458
+    'rcmix',  # Mixing parameter for core density in rel. core calcs.
+459
+    'esemicore',  # Energetic lower bound for states considered "semicore"
+460
+    'external_pressure',  # Pressure for NPT calcs., equivalent to PSTRESS
+461
+    'lj_radius',  # Undocumented classical vdW parameter
+462
+    'lj_epsilon',  # Undocumented classical vdW parameter
+463
+    'lj_sigma',  # Undocumented classical vdW parameter
+464
+    'mbd_beta',  # TS MBD vdW correction damping parameter
+465
+    'scsrad',  # Cutoff radius for dipole-dipole interaction tensor in SCS
+466
+    'hitoler',  # Iterative Hirschfeld partitioning tolerance
+467
+    'lambda',  # "Spring constant" for magmom constraint calcs.
+468
+    'kproj_threshold',  # Threshold for k-point projection scheme
+469
+    'maxpwamp',  # Undocumented HF parameter
+470
+    'vcutoff',  # Undocumented parameter
+471
+    'mdtemp',  # Temperature for AIMD
+472
+    'mdgamma',  # Undocumented AIMD parameter
+473
+    'mdalpha',  # Undocumented AIMD parameter
+474
+    'ofield_kappa',  # Bias potential strength for interface pinning method
+475
+    'ofield_q6_near',  # Steinhardt-Nelson Q6 parameters for interface pinning
+476
+    'ofield_q6_far',  # Steinhardt-Nelson Q6 parameters for interface pinning
+477
+    'ofield_a',  # Target order parameter for interface pinning method
+478
+    'pthreshold',  # Don't print timings for routines faster than this value
+479
+    'qltol',  # Eigenvalue tolerance for Lanczos iteration (instanton)
+480
+    'qdr',  # Step size for building Lanczos matrix & CG (instanton)
+481
+    'qmaxmove',  # Max step size (instanton)
+482
+    'qdt',  # Timestep for quickmin minimization (instanton)
+483
+    'qtpz',  # Temperature (instanton)
+484
+    'qftol',  # Tolerance (instanton)
+485
+    'nupdown',  # fix spin moment to specified value
+486
+]
+487
+488
+281
+exp_keys = [
+489
+282
+    'ediff',  # stopping-criterion for electronic upd.
+490
+283
+    'ediffg',  # stopping-criterion for ionic upd.
+3 more lines
+Show all
+494
+287
+    'fdstep',  # Finite diference step for IOPT = 1 or 2
+495
+288
+]
+496
+289
+497
+string_keys = [
+498
+    'algo',  # algorithm: Normal (Davidson) | Fast | Very_Fast (RMM-DIIS)
+499
+    'bandgap',  # determines the verbosity for reporting the bandgap info
+500
+    'bseprec',  # precision of the time-evolution algorithm
+501
+    'gga',  # xc-type: PW PB LM or 91 (LDA if not set)
+502
+    'metagga',  #
+503
+    'prec',  # Precission of calculation (Low, Normal, Accurate)
+504
+    'system',  # name of System
+505
+    'precfock',  # FFT grid in the HF related routines
+506
+    'radeq',  # Which type of radial equations to use for rel. core calcs.
+507
+    'localized_basis',  # Basis to use in CRPA
+508
+    'proutine',  # Select profiling routine
+509
+    'efermi',  # Sets the FERMI level in VASP 6.4.0+
+510
+]
+511
+512
+int_keys = [
+513
+    'ialgo',  # algorithm: use only 8 (CG) or 48 (RMM-DIIS)
+514
+    'ibrion',  # ionic relaxation: 0-MD 1-quasi-New 2-CG
+515
+    'icharg',  # charge: 0-WAVECAR 1-CHGCAR 2-atom 10-const
+516
+    'idipol',  # monopol/dipol and quadropole corrections
+517
+    'images',  # number of images for NEB calculation
+518
+    'imix',  # specifies density mixing
+519
+    'iniwav',  # initial electr wf. : 0-lowe 1-rand
+520
+    'isif',  # calculate stress and what to relax
+521
+    'ismear',  # part. occupancies: -5 Blochl -4-tet -1-fermi 0-gaus >0 MP
+522
+    'isearch',  # line-search algorithm for ALGO = All
+523
+    'ispin',  # spin-polarized calculation
+524
+    'istart',  # startjob: 0-new 1-cont 2-samecut
+525
+    'isym',  # symmetry: 0-nonsym 1-usesym 2-usePAWsym
+526
+    'iwavpr',  # prediction of wf.: 0-non 1-charg 2-wave 3-comb
+527
+    'kpar',  # k-point parallelization paramater
+528
+    'ldauprint',  # 0-silent, 1-occ. matrix written to OUTCAR, 2-1+pot. matrix
+529
+    # written
+530
+    'ldautype',  # L(S)DA+U: 1-Liechtenstein 2-Dudarev 4-Liechtenstein(LDAU)
+531
+    'lmaxmix',  #
+532
+    'lorbit',  # create PROOUT
+533
+    'maxmix',  #
+534
+    'ngx',  # FFT mesh for wavefunctions, x
+535
+    'ngxf',  # FFT mesh for charges x
+536
+    'ngy',  # FFT mesh for wavefunctions, y
+537
+    'ngyf',  # FFT mesh for charges y
+538
+    'ngz',  # FFT mesh for wavefunctions, z
+539
+    'ngzf',  # FFT mesh for charges z
+540
+    'nbands',  # Number of bands
+541
+    'nblk',  # blocking for some BLAS calls (Sec. 6.5)
+542
+    'nbmod',  # specifies mode for partial charge calculation
+543
+    'nelm',  # nr. of electronic steps (default 60)
+544
+    'nelmdl',  # nr. of initial electronic steps
+545
+    'nelmgw',  # nr. of self-consistency cycles for GW
+546
+    'nelmin',
+547
+    'nfree',  # number of steps per DOF when calculting Hessian using
+548
+    # finite differences
+549
+    'nkred',  # define sub grid of q-points for HF with
+550
+    # nkredx=nkredy=nkredz
+551
+    'nkredx',  # define sub grid of q-points in x direction for HF
+552
+    'nkredy',  # define sub grid of q-points in y direction for HF
+553
+    'nkredz',  # define sub grid of q-points in z direction for HF
+554
+    'nomega',  # number of frequency points
+555
+    'nomegar',  # number of frequency points on real axis
+556
+    'npar',  # parallelization over bands
+557
+    'nsim',  # evaluate NSIM bands simultaneously if using RMM-DIIS
+558
+    'nsw',  # number of steps for ionic upd.
+559
+    'nwrite',  # verbosity write-flag (how much is written)
+560
+    'vdwgr',  # extra keyword for Andris program
+561
+    'vdwrn',  # extra keyword for Andris program
+562
+    'voskown',  # use Vosko, Wilk, Nusair interpolation
+563
+    # The next keywords pertain to the VTST add-ons from Graeme Henkelman's
+564
+    # group at UT Austin
+565
+    'ichain',  # Flag for controlling which method is being used (0=NEB,
+566
+    # 1=DynMat, 2=Dimer, 3=Lanczos) if ichain > 3, then both
+567
+    # IBRION and POTIM are automatically set in the INCAR file
+568
+    'iopt',  # Controls which optimizer to use.  for iopt > 0, ibrion = 3
+569
+    # and potim = 0.0
+570
+    'drotmax',  # (DRotMax) number of rotation steps per translation step
+571
+    'snl',  # Maximum dimentionality of the Lanczos matrix
+572
+    'lbfgsmem',  # Steps saved for inverse Hessian for IOPT = 1 (LBFGS)
+573
+    'fnmin',  # Max iter. before adjusting dt and alpha for IOPT = 7 (FIRE)
+574
+    'icorelevel',  # core level shifts
+575
+    'clnt',  # species index
+576
+    'cln',  # main quantum number of excited core electron
+577
+    'cll',  # l quantum number of excited core electron
+578
+    'ivdw',  # Choose which dispersion correction method to use
+579
+    'nbandsgw',  # Number of bands for GW
+580
+    'nbandso',  # Number of occupied bands for electron-hole treatment
+581
+    'nbandsv',  # Number of virtual bands for electron-hole treatment
+582
+    'ncore',  # Number of cores per band, equal to number of cores divided
+583
+    # by npar
+584
+    'mdalgo',  # Determines which MD method of Tomas Bucko to use
+585
+    'nedos',  # Number of grid points in DOS
+586
+    'turbo',  # Ewald, 0 = Normal, 1 = PME
+587
+    'omegapar',  # Number of groups for response function calc.
+588
+    # (Possibly Depricated) Number of groups in real time for
+589
+    # response function calc.
+590
+    'taupar',
+591
+    'ntaupar',  # Number of groups in real time for response function calc.
+592
+    'antires',  # How to treat antiresonant part of response function
+593
+    'magatom',  # Index of atom at which to place magnetic field (NMR)
+594
+    'jatom',  # Index of atom at which magnetic moment is evaluated (NMR)
+595
+    'ichibare',  # chi_bare stencil size (NMR)
+596
+    'nbas',  # Undocumented Bond-Boost parameter (GH patches)
+597
+    'rmds',  # Undocumented Bond-Boost parameter (GH patches)
+598
+    'ilbfgsmem',  # Number of histories to store for LBFGS (GH patches)
+599
+    'vcaimages',  # Undocumented parameter (GH patches)
+600
+    'ntemper',  # Undocumented subspace diagonalization param. (GH patches)
+601
+    'ncshmem',  # Share memory between this many cores on each process
+602
+    'lmaxtau',  # Undocumented MetaGGA parameter (prob. max ang.mom. for tau)
+603
+    'kinter',  # Additional finer grid (?)
+604
+    'ibse',  # Type of BSE calculation
+605
+    'nbseeig',  # Number of BSE wfns to write
+606
+    'naturalo',  # Use NATURALO (?)
+607
+    'nbandsexact',  # Undocumented parameter
+608
+    'nbandsgwlow',  # Number of bands for which shifts are calculated
+609
+    'nbandslf',  # Number of bands included in local field effect calc.
+610
+    'omegagrid',  # Undocumented parameter
+611
+    'telescope',  # Undocumented parameter
+612
+    'maxmem',  # Amount of memory to allocate per core in MB
+613
+    'nelmhf',  # Number of iterations for HF part (GW)
+614
+    'dim',  # Undocumented parameter
+615
+    'nkredlf',  # Reduce k-points for local field effects
+616
+    'nkredlfx',  # Reduce k-points for local field effects in X
+617
+    'nkredlfy',  # Reduce k-points for local field effects in Y
+618
+    'nkredlfz',  # Reduce k-points for local field effects in Z
+619
+    'lmaxmp2',  # Undocumented parameter
+620
+    'switch',  # Undocumented dimer parameter
+621
+    'findiff',  # Use forward (1) or central (2) finite difference for dimer
+622
+    'engine',  # Undocumented dimer parameter
+623
+    'restartcg',  # Undocumented dimer parameter
+624
+    'thermostat',  # Deprecated parameter for selecting MD method (use MDALGO)
+625
+    'scaling',  # After how many steps velocities should be rescaled
+626
+    'shakemaxiter',  # Maximum # of iterations in SHAKE algorithm
+627
+    'equi_regime',  # Number of steps to equilibrate for
+628
+    'hills_bin',  # Update metadynamics bias after this many steps
+629
+    'hills_maxstride',  # Undocumented metadynamics parameter
+630
+    'dvvehistory',  # Undocumented parameter
+631
+    'ipead',  # Undocumented parameter
+632
+    'ngaus',  # Undocumented charge fitting parameter
+633
+    'exxoep',  # Undocumented HF parameter
+634
+    'fourorbit',  # Undocumented HF parameter
+635
+    'model_gw',  # Undocumented HF parameter
+636
+    'hflmax',  # Maximum L quantum number for HF calculation
+637
+    'lmaxfock',  # Maximum L quantum number for HF calc. (same as above)
+638
+    'lmaxfockae',  # Undocumented HF parameter
+639
+    'nmaxfockae',  # Undocumented HF parameter
+640
+    'nblock_fock',  # Undocumented HF parameter
+641
+    'idiot',  # Determines which warnings/errors to print
+642
+    'nrmm',  # Number of RMM-DIIS iterations
+643
+    'mremove',  # Undocumented mixing parameter
+644
+    'inimix',  # Undocumented mixing parameter
+645
+    'mixpre',  # Undocumented mixing parameter
+646
+    'nelmall',  # Undocumented parameter
+647
+    'nblock',  # How frequently to write data
+648
+    'kblock',  # How frequently to write data
+649
+    'npaco',  # Undocumented pair correlation function parameter
+650
+    'lmaxpaw',  # Max L quantum number for on-site charge expansion
+651
+    'irestart',  # Undocumented parameter
+652
+    'nreboot',  # Undocumented parameter
+653
+    'nmin',  # Undocumented parameter
+654
+    'nlspline',  # Undocumented parameter
+655
+    'ispecial',  # "Select undocumented and unsupported special features"
+656
+    'rcrep',  # Number of steps between printing relaxed core info
+657
+    'rcndl',  # Wait this many steps before updating core density
+658
+    'rcstrd',  # Relax core density after this many SCF steps
+659
+    'vdw_idampf',  # Select type of damping function for TS vdW
+660
+    'i_constrained_m',  # Select type of magmom. constraint to use
+661
+    'igpar',  # "G parallel" direction for Berry phase calculation
+662
+    'nppstr',  # Number of kpts in "igpar' direction for Berry phase calc.
+663
+    'nbands_out',  # Undocumented QP parameter
+664
+    'kpts_out',  # Undocumented QP parameter
+665
+    'isp_out',  # Undocumented QP parameter
+666
+    'nomega_out',  # Undocumented QP parameter
+667
+    'maxiter_ft',  # Max iterations for sloppy Remez algorithm
+668
+    'nmaxalt',  # Max sample points for alternant in Remez algorithms
+669
+    'itmaxlsq',  # Max iterations in LSQ search algorithm
+670
+    'ndatalsq',  # Number of sample points for LSQ search algorithm
+671
+    'ncore_in_image1',  # Undocumented parameter
+672
+    'kimages',  # Undocumented parameter
+673
+    'ncores_per_band',  # Undocumented parameter
+674
+    'maxlie',  # Max iterations in CRPA diagonalization routine
+675
+    'ncrpalow',  # Undocumented CRPA parameter
+676
+    'ncrpahigh',  # Undocumented CRPA parameter
+677
+    'nwlow',  # Undocumented parameter
+678
+    'nwhigh',  # Undocumented parameter
+679
+    'nkopt',  # Number of k-points to include in Optics calculation
+680
+    'nkoffopt',  # K-point "counter offset" for Optics
+681
+    'nbvalopt',  # Number of valence bands to write in OPTICS file
+682
+    'nbconopt',  # Number of conduction bands to write in OPTICS file
+683
+    'ch_nedos',  # Number dielectric function calculation grid points for XAS
+684
+    'plevel',  # No timings for routines with "level" higher than this
+685
+    'qnl',  # Lanczos matrix size (instanton)
+686
+    'isol',  # vaspsol++ flag 1 linear, 2 nonlinear
+687
+]
+688
+689
+bool_keys = [
+690
+    'addgrid',  # finer grid for augmentation charge density
+691
+    'kgamma',  # The generated kpoint grid (from KSPACING) is either
+692
+    # centred at the $\Gamma$
+693
+    # point (e.g. includes the $\Gamma$ point)
+694
+    # (KGAMMA=.TRUE.)
+695
+    'laechg',  # write AECCAR0/AECCAR1/AECCAR2
+696
+    'lasph',  # non-spherical contributions to XC energy (and pot for
+697
+    # VASP.5.X)
+698
+    'lasync',  # overlap communcation with calculations
+699
+    'lcharg',  #
+700
+    'lcorr',  # Harris-correction to forces
+701
+    'ldau',  # L(S)DA+U
+702
+    'ldiag',  # algorithm: perform sub space rotation
+703
+    'ldipol',  # potential correction mode
+704
+    'lelf',  # create ELFCAR
+705
+    'lepsilon',  # enables to calculate and to print the BEC tensors
+706
+    'lhfcalc',  # switch to turn on Hartree Fock calculations
+707
+    'loptics',  # calculate the frequency dependent dielectric matrix
+708
+    'lpard',  # evaluate partial (band and/or k-point) decomposed charge
+709
+    # density
+710
+    'lplane',  # parallelisation over the FFT grid
+711
+    'lscalapack',  # switch off scaLAPACK
+712
+    'lscalu',  # switch of LU decomposition
+713
+    'lsepb',  # write out partial charge of each band separately?
+714
+    'lsepk',  # write out partial charge of each k-point separately?
+715
+    'lthomas',  #
+716
+    'luse_vdw',  # Invoke vdW-DF implementation by Klimes et. al
+717
+    'lvdw',  # Invoke DFT-D2 method of Grimme
+718
+    'lvhar',  # write Hartree potential to LOCPOT (vasp 5.x)
+719
+    'lvtot',  # create WAVECAR/CHGCAR/LOCPOT
+720
+    'lwave',  #
+721
+    # The next keywords pertain to the VTST add-ons from Graeme Henkelman's
+722
+    # group at UT Austin
+723
+    'lclimb',  # Turn on CI-NEB
+724
+    'ltangentold',  # Old central difference tangent
+725
+    'ldneb',  # Turn on modified double nudging
+726
+    'lnebcell',  # Turn on SS-NEB
+727
+    'lglobal',  # Optmize NEB globally for LBFGS (IOPT = 1)
+728
+    'llineopt',  # Use force based line minimizer for translation (IOPT = 1)
+729
+    'lbeefens',  # Switch on print of BEE energy contributions in OUTCAR
+730
+    'lbeefbas',  # Switch off print of all BEEs in OUTCAR
+731
+    'lcalcpol',  # macroscopic polarization (vasp5.2). 'lcalceps'
+732
+    'lcalceps',  # Macroscopic dielectric properties and Born effective charge
+733
+    # tensors (vasp 5.2)
+734
+    'lvdw',  # Turns on dispersion correction
+735
+    'lvdw_ewald',  # Turns on Ewald summation for Grimme's DFT-D2 and
+736
+    # Tkatchenko and Scheffler's DFT-TS dispersion correction
+737
+    'lspectral',  # Use the spectral method to calculate independent particle
+738
+    # polarizability
+739
+    'lrpa',  # Include local field effects on the Hartree level only
+740
+    'lwannier90',  # Switches on the interface between VASP and WANNIER90
+741
+    'lsorbit',  # Enable spin-orbit coupling
+742
+    'lsol',  # turn on solvation for Vaspsol
+743
+    'lnldiel',  # turn on nonlinear dielectric in Vaspsol++
+744
+    'lnlion',  # turn on nonlinear ionic in Vaspsol++
+745
+    'lsol_scf',  # turn on solvation in SCF cycle in Vaspsol++
+746
+    'lautoscale',  # automatically calculate inverse curvature for VTST LBFGS
+747
+    'interactive',  # Enables interactive calculation for VaspInteractive
+748
+    'lauger',  # Perform Auger calculation (Auger)
+749
+    'lauger_eeh',  # Calculate EEH processes (Auger)
+750
+    'lauger_ehh',  # Calculate EHH processes (Auger)
+751
+    'lauger_collect',  # Collect wfns before looping over k-points (Auger)
+752
+    'lauger_dhdk',  # Auto-determine E. window width from E. derivs. (Auger)
+753
+    'lauger_jit',  # Distribute wavefunctions for k1-k4 (Auger)
+754
+    'orbitalmag',  # Enable orbital magnetization (NMR)
+755
+    'lchimag',  # Use linear response for shielding tensor (NMR)
+756
+    'lwrtcur',  # Write response of current to mag. field to file (NMR)
+757
+    'lnmr_sym_red',  # Reduce symmetry for finite difference (NMR)
+758
+    'lzora',  # Use ZORA approximation in linear-response NMR (NMR)
+759
+    'lbone',  # Use B-component in AE one-center terms for LR NMR (NMR)
+760
+    'lmagbloch',  # Use Bloch summations to obtain orbital magnetization (NMR)
+761
+    'lgauge',  # Use gauge transformation for zero moment terms (NMR)
+762
+    'lbfconst',  # Use constant B-field with sawtooth vector potential (NMR)
+763
+    'nucind',  # Use nuclear independent calculation (NMR)
+764
+    'lnicsall',  # Use all grid points for 'nucind' calculation (NMR)
+765
+    'llraug',  # Use two-center corrections for induced B-field (NMR)
+766
+    'lbbm',  # Undocumented Bond-Boost parameter (GH patches)
+767
+    'lnoncollinear',  # Do non-collinear spin polarized calculation
+768
+    'bfgsdfp',  # Undocumented BFGS parameter (GH patches)
+769
+    'linemin',  # Use line minimization (GH patches)
+770
+    'ldneborg',  # Undocumented NEB parameter (GH patches)
+771
+    'dseed',  # Undocumented dimer parameter (GH patches)
+772
+    'linteract',  # Undocumented parameter (GH patches)
+773
+    'lmpmd',  # Undocumented parameter (GH patches)
+774
+    'ltwodim',  # Makes stress tensor two-dimensional (GH patches)
+775
+    'fmagflag',  # Use force magnitude as convergence criterion (GH patches)
+776
+    'ltemper',  # Use subspace diagonalization (?) (GH patches)
+777
+    'qmflag',  # Undocumented FIRE parameter (GH patches)
+778
+    'lmixtau',  # Undocumented MetaGGA parameter
+779
+    'ljdftx',  # Undocumented VASPsol parameter (VASPsol)
+780
+    'lrhob',  # Write the bound charge density (VASPsol)
+781
+    'lrhoion',  # Write the ionic charge density (VASPsol)
+782
+    'lnabla',  # Undocumented parameter
+783
+    'linterfast',  # Interpolate in K using linear response routines
+784
+    'lvel',  # Undocumented parameter
+785
+    'lrpaforce',  # Calculate RPA forces
+786
+    'lhartree',  # Use IP approx. in BSE (testing only)
+787
+    'ladder',  # Use ladder diagrams
+788
+    'lfxc',  # Use approximate ladder diagrams
+789
+    'lrsrpa',  # Undocumented parameter
+790
+    'lsingles',  # Calculate HF singles
+791
+    'lfermigw',  # Iterate Fermi level
+792
+    'ltcte',  # Undocumented parameter
+793
+    'ltete',  # Undocumented parameter
+794
+    'ltriplet',  # Undocumented parameter
+795
+    'lfxceps',  # Undocumented parameter
+796
+    'lfxheg',  # Undocumented parameter
+797
+    'l2order',  # Undocumented parameter
+798
+    'lmp2lt',  # Undocumented parameter
+799
+    'lgwlf',  # Undocumented parameter
+800
+    'lusew',  # Undocumented parameter
+801
+    'selfenergy',  # Undocumented parameter
+802
+    'oddonlygw',  # Avoid gamma point in response function calc.
+803
+    'evenonlygw',  # Avoid even points in response function calc.
+804
+    'lspectralgw',  # More accurate self-energy calculation
+805
+    'ch_lspec',  # Calculate matrix elements btw. core and conduction states
+806
+    'fletcher_reeves',  # Undocumented dimer parameter
+807
+    'lidm_selective',  # Undocumented dimer parameter
+808
+    'lblueout',  # Write output of blue-moon algorithm
+809
+    'hills_variable_w',  # Enable variable-width metadynamics bias
+810
+    'dvvminus',  # Undocumented parameter
+811
+    'lpead',  # Calculate cell-periodic orbital derivs. using finite diff.
+812
+    'skip_edotp',  # Skip updating elec. polarization during scf
+813
+    'skip_scf',  # Skip calculation w/ local field effects
+814
+    'lchgfit',  # Turn on charge fitting
+815
+    'lgausrc',  # Undocumented charge fitting parameter
+816
+    'lstockholder',  # Enable ISA charge fitting (?)
+817
+    'lsymgrad',  # Restore symmetry of gradient (HF)
+818
+    'lhfone',  # Calculate one-center terms (HF)
+819
+    'lrscor',  # Include long-range correlation (HF)
+820
+    'lrhfcalc',  # Include long-range HF (HF)
+821
+    'lmodelhf',  # Model HF calculation (HF)
+822
+    'shiftred',  # Undocumented HF parameter
+823
+    'hfkident',  # Undocumented HF parameter
+824
+    'oddonly',  # Undocumented HF parameter
+825
+    'evenonly',  # Undocumented HF parameter
+826
+    'lfockaedft',  # Undocumented HF parameter
+827
+    'lsubrot',  # Enable subspace rotation diagonalization
+828
+    'mixfirst',  # Mix before diagonalization
+829
+    'lvcader',  # Calculate derivs. w.r.t. VCA parameters
+830
+    'lcompat',  # Enable "full compatibility"
+831
+    'lmusic',  # "Joke" parameter
+832
+    'ldownsample',  # Downsample WAVECAR to fewer k-points
+833
+    'lscaaware',  # Disable ScaLAPACK for some things but not all
+834
+    'lorbitalreal',  # Undocumented parameter
+835
+    'lmetagga',  # Undocumented parameter
+836
+    'lspiral',  # Undocumented parameter
+837
+    'lzeroz',  # Undocumented parameter
+838
+    'lmono',  # Enable "monopole" corrections
+839
+    'lrelcore',  # Perform relaxed core calculation
+840
+    'lmimicfc',  # Mimic frozen-core calcs. for relaxed core calcs.
+841
+    'lmatchrw',  # Match PS partial waves at RWIGS? (otherwise PAW cutoff)
+842
+    'ladaptelin',  # Linearize core state energies to avoid divergences
+843
+    'lonlysemicore',  # Only linearize semi-core state energies
+844
+    'gga_compat',  # Enable backwards-compatible symmetrization of GGA derivs.
+845
+    'lrelvol',  # Undocumented classical vdW parameter
+846
+    'lj_only',  # Undocumented classical vdW parameter
+847
+    'lvdwscs',  # Include self-consistent screening in TS vdW correction
+848
+    'lcfdm',  # Use coupled fluctuating dipoles model for TS vdW
+849
+    'lvdw_sametype',  # Include interactions between atoms of the same type
+850
+    'lrescaler0',  # Rescale damping parameters in SCS vdW correction
+851
+    'lscsgrad',  # Calculate gradients for TS+SCS vdW correction energies
+852
+    'lvdwexpansion',  # Write 2-6 body contribs. to MBD vdW correction energy
+853
+    'lvdw_relvolone',  # Undocumented classical vdW parameter
+854
+    'lberry',  # Enable Berry-phase calculation
+855
+    'lpade_fit',  # Undocumented QP parameter
+856
+    'lkproj',  # Enable projection onto k-points
+857
+    'l_wr_moments',  # Undocumented parameter
+858
+    'l_wr_density',  # Undocumented parameter
+859
+    'lkotani',  # Undocumented parameter
+860
+    'ldyson',  # Undocumented parameter
+861
+    'laddherm',  # Undocumented parameter
+862
+    'lcrpaplot',  # Plot bands used in CRPA response func. calc.
+863
+    'lplotdis',  # Plot disentangled bands in CRPA response func. calc.
+864
+    'ldisentangle',  # Disentangle bands in CRPA
+865
+    'lweighted',  # "Weighted" CRPA approach
+866
+    'luseorth_lcaos',  # Use orthogonalized LCAOs in CRPA
+867
+    'lfrpa',  # Use full RPA in CRPA
+868
+    'lregularize',  # Regularize projectors in CRPA
+869
+    'ldrude',  # Include Drude term in CRPA
+870
+    'ldmatrix',  # Undocumented parameter
+871
+    'lefg',  # Calculate electric field gradient at atomic nuclei
+872
+    'lhyperfine',  # Enable Hyperfine calculation
+873
+    'lwannier',  # Enable Wannier interface
+874
+    'localize',  # Undocumented Wannier parameter
+875
+    'lintpol_wpot',  # Interpolate WPOT for Wannier
+876
+    'lintpol_orb',  # Interpolate orbitals for Wannier
+877
+    'lintpol_kpath',  # Interpolate bandstructure on given kpath for Wannier
+878
+    'lintpol_kpath_orb',  # Interpolate orbitals on given kpath for Wannier
+879
+    'lread_eigenvalues',  # Use Eigenvalues from EIGENVALUES.INT file
+880
+    'lintpol_velocity',  # Interpolate electron velocity for Wannier
+881
+    'lintpol_conductivity',  # Interpolate conductivity for Wannier
+882
+    'lwannierinterpol',  # Undocumented Wannier parameter
+883
+    'wanproj',  # Undocumented Wannier parameter
+884
+    'lorbmom',  # Undocumented LDA+U parameter
+885
+    'lwannier90_run',  # Undocumented WANNIER90 parameter
+886
+    'lwrite_wanproj',  # Write UWAN files for WANNIER90
+887
+    'lwrite_unk',  # Write UNK files for WANNIER90
+888
+    'lwrite_mmn_amn',  # Write MMN and AMN files for WANNIER90
+889
+    'lread_amn',  # Read AMN files instead of recomputing (WANNIER90)
+890
+    'lrhfatm',  # Undocumented HF parameter
+891
+    'lvpot',  # Calculate unscreened potential
+892
+    'lwpot',  # Calculate screened potential
+893
+    'lwswq',  # Undocumented parameter
+894
+    'pflat',  # Only print "flat" timings to OUTCAR
+895
+    'qifcg',  # Use CG instead of quickmin (instanton)
+896
+    'qdo_ins',  # Find instanton
+897
+    'qdo_pre',  # Calculate prefactor (instanton)
+898
+    # The next keyword pertains to the periodic NBO code of JR Schmidt's group
+899
+    # at UW-Madison (https://github.com/jrschmidt2/periodic-NBO)
+900
+    'lnbo',  # Enable NBO analysis
+901
+]
+902
+903
+list_int_keys = [
+904
+    'iband',  # bands to calculate partial charge for
+905
+    'kpuse',  # k-point to calculate partial charge for
+906
+    'ldaul',  # DFT+U parameters, overruled by dict key 'ldau_luj'
+907
+    'random_seed',  # List of ints used to seed RNG for advanced MD routines
+908
+    # (Bucko)
+909
+    'auger_bmin_eeh',  # 4 ints | Various undocumented parameters for Auger
+910
+    'auger_bmax_eeh',  # 4 ints | calculations
+911
+    'auger_bmin_ehh',  # 4 ints |
+912
+    'auger_bmax_ehh',  # 4 ints |
+913
+    'balist',  # nbas ints | Undocumented Bond-Boost parameter (GH patches)
+914
+    'kpoint_bse',  # 4 ints | Undocumented parameter
+915
+    'nsubsys',  # <=3 ints | Last atom # for each of up to 3 thermostats
+916
+    'vdw_refstate',  # ntyp ints | Undocumented classical vdW parameter
+917
+    'vdw_mbd_size',  # 3 ints | Supercell size for TS MBD vdW correction
+918
+    'nbands_index',  # nbands_out ints | Undocumented QP parameter
+919
+    'kpts_index',  # kpts_out ints | Undocumented QP parameter
+920
+    'isp_index',  # isp_out ints | Undocumented QP parameter
+921
+    'nomega_index',  # nomega_out ints | Undocumented QP parameter
+922
+    'ntarget_states',  # nbands ints | Undocumented CRPA parameter
+923
+    'wanproj_i',  # nions ints | Undocumented Wannier parameter
+924
+    'wanproj_l',  # ? ints | Undocumented Wannier parameter
+925
+]
+926
+927
+list_bool_keys = [
+928
+    'lattice_constraints',  # 3 bools | Undocumented advanced MD parameter
+929
+    'lrctype',  # ntyp bools | Enable relaxed-core calc. for these atoms
+930
+    'lvdw_onecell',  # 3 bools | Enable periodicity in A, B, C vector for vdW
+931
+]
+932
+933
+list_float_keys = [
+934
+    'dipol',  # center of cell for dipol
+935
+    'eint',  # energy range to calculate partial charge for
+936
+    'ferwe',  # Fixed band occupation (spin-paired)
+937
+    'ferdo',  # Fixed band occupation (spin-plarized)
+938
+    'magmom',  # initial magnetic moments
+939
+    'ropt',  # number of grid points for non-local proj in real space
+940
+    'rwigs',  # Wigner-Seitz radii
+941
+    'ldauu',  # ldau parameters, has potential to redundant w.r.t. dict
+942
+    'ldauj',  # key 'ldau_luj', but 'ldau_luj' can't be read direct from
+943
+    # the INCAR (since it needs to know information about atomic
+944
+    # species. In case of conflict 'ldau_luj' gets written out
+945
+    # when a calculation is set up
+946
+    'vdw_c6',  # List of floats of C6 parameters (J nm^6 mol^-1) for each
+947
+    # species (DFT-D2 and DFT-TS)
+948
+    'vdw_c6au',  # List of floats of C6 parameters (a.u.) for each species
+949
+    # (DFT-TS)
+950
+    'vdw_r0',  # List of floats of R0 parameters (angstroms) for each
+951
+    # species (DFT-D2 and DFT-TS)
+952
+    'vdw_r0au',  # List of floats of R0 parameters (a.u.) for each species
+953
+    # (DFT-TS)
+954
+    'vdw_alpha',  # List of floats of free-atomic polarizabilities for each
+955
+    # species (DFT-TS)
+956
+    'langevin_gamma',  # List of floats for langevin friction coefficients
+957
+    'auger_emin_eeh',  # 4 floats | Various undocumented parameters for Auger
+958
+    'auger_emax_eeh',  # 4 floats | calculations
+959
+    'auger_emin_ehh',  # 4 floats |
+960
+    'auger_emax_ehh',  # 4 floats |
+961
+    'avecconst',  # 3 floats | magnitude of magnetic moment (NMR)
+962
+    'magdipol',  # 3 floats | magnitude of magnetic dipole (NMR)
+963
+    'bconst',  # 3 floats | magnitude of constant magnetic field (NMR)
+964
+    'magpos',  # 3 floats | position for magnetic moment w/ 'nucind' (NMR)
+965
+    'bext',  # 3 floats | Undocumented (probably external magnetic field)
+966
+    'core_c',  # ntyp floats | pseudo-core charge magnitude (VASPsol)
+967
+    'sigma_rc_k',  # ntyp floats | width of pseudo-core gaussians (VASPsol)
+968
+    'darwinr',  # ntypd (?) floats | Undocumented parameter
+969
+    'darwinv',  # ntypd (?) floats | Undocumented parameter
+970
+    'dummy_k',  # ? floats | Force const. connecting dummy atoms to sys.
+971
+    'dummy_r0',  # ? floats | Minimum dist., ang., etc. for dummy atom DOFs
+972
+    'dummy_positions',  # 3 floats | Position of dummy atom(s?)
+973
+    'psubsys',  # <=3 floats | Coll. prob. for each of up to 3 thermostats
+974
+    'tsubsys',  # <=3 floats | Temp. for each of up to 3 thermostats
+975
+    'increm',  # ? floats | Undocumented advanced MD parameter
+976
+    'value_min',  # ? floats | Undocumented advanced MD parameter
+977
+    'value_max',  # ? floats | Undocumented advanced MD parameter
+978
+    'hills_position',  # ? floats | Dummy particle(s) pos. for metadynamics
+979
+    'hills_velocity',  # ? floats | Dummy particle(s) vel. for metadynamics
+980
+    'spring_k',  # ? floats | Spring constant for harmonic constraints
+981
+    'spring_r0',  # ? floats | Spring minima for harmonic constraints
+982
+    'spring_v0',  # ? floats | Initial velocity of harmonic constraints
+983
+    'hills_wall_lower',  # ? floats | Undocumented metadynamics parameter
+984
+    'hills_wall_upper',  # ? floats | Undocumented metadynamics parameter
+985
+    'efield_pead',  # 3 floats | homogeneous electric field for PEAD calc.
+986
+    'zct',  # ? floats | Undocumented charge fitting parameter
+987
+    'rgaus',  # ? floats | Undocumented charge fitting parameter
+988
+    'hfalpha',  # 10 floats | Undocumented HF parameter
+989
+    'mcalpha',  # 10 floats | Undocumented HF parameter
+990
+    'saxis',  # 3 floats | Coordinate for collinear spin calculations
+991
+    'vca',  # ? floats | Atom weight for VCA calculations
+992
+    'stm',  # 7 floats | "range for STM data"
+993
+    'qspiral',  # 3 floats | Undocumented parameter
+994
+    'external_stress',  # 6 floats | Target stress (adds w/ external_pressure)
+995
+    'm_constr',  # 3*nions floats | Local magmom assigned to each spin DOF
+996
+    'quad_efg',  # ntyp floats | Nuclear quadrupole moments
+997
+    'ngyromag',  # ntyp floats | Nuclear gyromagnetic ratios
+998
+    'rcrhocut',  # ntyp floats | Core density cutoff rad. for HF relcore calc
+999
+    'ofield_k',  # 3 floats | Undocumented parameter
+1000
+    'paripot',  # ? floats | Undocumented parameter
+1001
+    'smearings',  # ? floats | ismear,sigma smearing params to loop over
+1002
+    'wanproj_e',  # 2 floats | Undocumented Wannier parameter
+1003
+]
+1004
+1005
+special_keys = [
+1006
+    'lreal',  # non-local projectors in real space
+1007
+]
+1008
+1009
+290
+dict_keys = [
+1010
+291
+    'ldau_luj',  # dictionary with L(S)DA+U parameters, e.g. {'Fe':{'L':2,
+1011
+292
+    # 'U':4.0, 'J':0.9}, ...}
+1012
+293
+]
+1013
+294
+1014
+keys: list[str] = [
+1015
+    # 'NBLOCK' and KBLOCK       inner block; outer block
+1016
+    # 'NPACO' and APACO         distance and nr. of slots for P.C.
+1017
+    # 'WEIMIN, EBREAK, DEPER    special control tags
+1018
+]
+1019
+1020
+295
+1021
+296
+class GenerateVaspInput:
+1022
+297
+    # Parameters corresponding to 'xc' settings.  This may be modified
+170 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+1193
+468
+        self.special_params = {}
+1194
+469
+        self.dict_params = {}
+1195
+470
+        self.atoms = None
+1196
+        for key in float_keys:
+1197
+            self.float_params[key] = None
+1198
+471
+        for key in exp_keys:
+1199
+472
+            self.exp_params[key] = None
+1200
+        for key in string_keys:
+1201
+            self.string_params[key] = None
+1202
+        for key in int_keys:
+1203
+            self.int_params[key] = None
+1204
+        for key in bool_keys:
+1205
+            self.bool_params[key] = None
+1206
+        for key in list_bool_keys:
+1207
+            self.list_bool_params[key] = None
+1208
+        for key in list_int_keys:
+1209
+            self.list_int_params[key] = None
+1210
+        for key in list_float_keys:
+1211
+            self.list_float_params[key] = None
+1212
+        for key in special_keys:
+1213
+            self.special_params[key] = None
+1214
+473
+        for key in dict_keys:
+1215
+474
+            self.dict_params[key] = None
+1216
+475
+63 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+1280
+539
+        if 'xc' in kwargs:
+1281
+540
+            self.set_xc_params(kwargs['xc'])
+1282
+541
+        for key, value in kwargs.items():
+1283
+            if key in self.float_params:
+542
+            if key in _PER_ATOM_KEYS:
+543
+                self.list_float_params[key] = value
+544
+            elif key in self.float_params:
+1284
+545
+                self.float_params[key] = value
+1285
+546
+            elif key in self.exp_params:
+1286
+547
+                self.exp_params[key] = value
+25 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+1312
+573
+                self.int_params[key] = value
+1313
+574
+            elif isinstance(value, float):
+1314
+575
+                self.float_params[key] = value
+1315
+            elif isinstance(value, list):
+576
+            elif isinstance(value, Iterable) and not isinstance(
+577
+                value, (str, bytes)
+578
+            ):
+1316
+579
+                if len(value) == 0:
+1317
+580
+                    msg = f'empty list is given for {key}'
+1318
+581
+                    raise ValueError(msg)
+1319
+                if isinstance(value[0], bool):
+582
+                if isinstance(_flatten(value)[0], bool):
+1320
+583
+                    self.list_bool_params[key] = value
+1321
+                elif isinstance(value[0], int):
+584
+                elif isinstance(_flatten(value)[0], int):
+1322
+585
+                    self.list_int_params[key] = value
+1323
+                elif isinstance(value[0], float):
+586
+                elif isinstance(_flatten(value)[0], float):
+1324
+587
+                    self.list_float_params[key] = value
+1325
+588
+                else:
+1326
+589
+                    msg = f'cannot handle type of value for {key} = {value!r}'
+15 more lines
+Show all
+1342
+605
+        # set of pseudopotentials without 'pp' being set.
+1343
+606
+        # Usually, 'pp' will be set by 'xc'.
+1344
+607
+        if 'pp' not in p or p['pp'] is None:
+1345
+            if self.string_params['gga'] is None:
+608
+            if self.string_params.get('gga') is None:
+1346
+609
+                p.update({'pp': 'lda'})
+1347
+610
+            elif self.string_params['gga'].lower() == 'pe':
+1348
+611
+                p.update({'pp': 'pbe'})
+46 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+1395
+658
+        return srt, resrt
+1396
+659
+1397
+660
+    def _set_spinpol(self, atoms):
+1398
+        if self.int_params['ispin'] is None:
+661
+        if self.int_params.get('ispin') is None:
+1399
+662
+            self.spinpol = atoms.get_initial_magnetic_moments().any()
+1400
+663
+        else:
+1401
+664
+            # VASP runs non-spin-polarized calculations when `ispin=1`,
+189 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+1591
+854
+        if os.path.isfile(dst):
+1592
+855
+            return
+1593
+856
+1594
+        if self.bool_params['luse_vdw']:
+857
+        if self.bool_params.get('luse_vdw'):
+1595
+858
+            src = None
+1596
+859
+            if vdw_env in cfg:
+1597
+860
+                src = os.path.join(cfg[vdw_env], kernel)
+156 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+1754
+1017
+            for key, val in self.special_params.items()
+1755
+1018
+            if val is not None
+1756
+1019
+        }
+1757
+        if 'lreal' in special_dct.keys():
+1758
+            if isinstance(special_dct['lreal'], bool):
+1759
+                special_dct['lreal'] = _to_vasp_bool(special_dct['lreal'])
+1760
+1020
+        incar_params.update(special_dct)
+1761
+1021
+1762
+1022
+        # dict params
+2 more lines
+Show all
+1765
+1025
+        }
+1766
+1026
+        if 'ldau_luj' in dict_dct.keys():
+1767
+1027
+            ldau_dict = set_ldau(
+1768
+                ldau_param=self.bool_params['ldau'],
+1028
+                ldau_param=self.bool_params.get('ldau'),
+1769
+1029
+                luj_params=dict_dct['ldau_luj'],
+1770
+1030
+                symbol_count=self.symbol_count,
+1771
+1031
+            )
+4 more lines
+Show all
+1776
+1036
+        # set magmom based on input or initial atoms object
+1777
+1037
+        spinpol, magmom_dct = set_magmom(
+1778
+1038
+            atoms=atoms,
+1779
+            ispin=self.int_params['ispin'],
+1039
+            ispin=self.int_params.get('ispin'),
+1780
+1040
+            spinpol=self.spinpol,
+1781
+1041
+            magmom_input=float_dct.get('magmom', None),
+1782
+1042
+            sorting=self.sort,
+32 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+1815
+1075
+            atoms = self.atoms
+1816
+1076
+1817
+1077
+        # Don't write anything if KSPACING is being used
+1818
+        if self.float_params['kspacing'] is not None:
+1078
+        if self.float_params.get('kspacing') is not None:
+1819
+1079
+            if self.float_params['kspacing'] > 0:
+1820
+1080
+                return
+1821
+1081
+            else:
+2 more lines
+Show all
+1824
+1084
+                    'Please use None or a positive number.'
+1825
+1085
+                    ''.format(self.float_params['kspacing'])
+1826
+1086
+                )
+1827
+        if self.input_params['kpts'] is None:
+1087
+        if self.input_params.get('kpts') is None:
+1828
+1088
+            return
+1829
+1089
+1830
+1090
+        kpointstring = format_kpoints(
+1831
+            kpts=self.input_params['kpts'],
+1091
+            kpts=self.input_params.get('kpts'),
+1832
+1092
+            atoms=atoms,
+1833
+            reciprocal=self.input_params['reciprocal'],
+1834
+            gamma=self.input_params['gamma'],
+1093
+            reciprocal=self.input_params.get('reciprocal'),
+1094
+            gamma=self.input_params.get('gamma'),
+1835
+1095
+        )
+1836
+1096
+        with open(join(directory, 'KPOINTS'), 'w') as kpoints:
+1837
+1097
+            kpoints.write(kpointstring)
+62 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+1900
+1160
+                    # Add everything before comment as a string to custom dict
+1901
+1161
+                    value = value.split('#', 1)[0].strip()
+1902
+1162
+                    self.set_if_none(self.inputs_params['custom'], key, value)
+1903
+                elif key in float_keys:
+1904
+                    self.set_if_none(self.float_params, key, float(data[2]))
+1905
+1163
+                elif key in exp_keys:
+1906
+1164
+                    self.set_if_none(self.exp_params, key, float(data[2]))
+1907
+                elif key in string_keys:
+1908
+                    self.set_if_none(self.string_params, key, str(data[2]))
+1909
+                elif key in int_keys:
+1910
+                    if key == 'ispin':
+1911
+                        # JRK added. not sure why we would want to leave ispin
+1912
+                        # out
+1913
+                        self.set_if_none(self.int_params, key, int(data[2]))
+1914
+                        if int(data[2]) == 2:
+1915
+                            self.spinpol = True
+1916
+                    else:
+1917
+                        self.set_if_none(self.int_params, key, int(data[2]))
+1918
+                elif key in bool_keys:
+1919
+                    try:
+1920
+                        bool_val = _from_vasp_bool(data[2])
+1921
+                    except ValueError as exc:
+1922
+                        raise ValueError(
+1923
+                            f'Invalid value "{data[2]}" for bool key "{key}"'
+1924
+                        ) from exc
+1925
+                    self.set_if_none(self.bool_params, key, bool_val)
+1926
+1927
+                elif key in list_bool_keys:
+1928
+                    self.set_if_none(
+1929
+                        self.list_bool_params,
+1930
+                        key,
+1931
+                        [
+1932
+                            _from_vasp_bool(x)
+1933
+                            for x in _args_without_comment(data[2:])
+1934
+                        ],
+1935
+                    )
+1936
+1937
+                elif key in list_int_keys:
+1938
+                    self.set_if_none(
+1939
+                        self.list_int_params,
+1940
+                        key,
+1941
+                        [int(x) for x in _args_without_comment(data[2:])],
+1942
+                    )
+1943
+1944
+                elif key in list_float_keys:
+1945
+                    if key == 'magmom':
+1946
+                        lst = []
+1947
+                        i = 2
+1948
+                        while i < len(data):
+1949
+                            if data[i] in ['#', '!']:
+1950
+                                break
+1951
+                            if data[i] == '*':
+1952
+                                b = lst.pop()
+1953
+                                i += 1
+1954
+                                for _ in range(int(b)):
+1955
+                                    lst.append(float(data[i]))
+1956
+                            else:
+1957
+                                lst.append(float(data[i]))
+1165
+                elif key == 'ispin':
+1166
+                    self.set_if_none(self.int_params, key, int(data[2]))
+1167
+                    if int(data[2]) == 2:
+1168
+                        self.spinpol = True
+1169
+                elif key == 'magmom':
+1170
+                    lst = []
+1171
+                    i = 2
+1172
+                    while i < len(data):
+1173
+                        if data[i] in ['#', '!']:
+1174
+                            break
+1175
+                        if data[i] == '*':
+1176
+                            b = lst.pop()
+1958
+1177
+                            i += 1
+1959
+                        self.set_if_none(self.list_float_params, 'magmom', lst)
+1960
+                        lst = np.array(lst)
+1961
+                        if self.atoms is not None:
+1962
+                            self.atoms.set_initial_magnetic_moments(
+1963
+                                lst[self.resort]
+1964
+                            )
+1965
+                    else:
+1966
+                        data = _args_without_comment(data)
+1967
+                        self.set_if_none(
+1968
+                            self.list_float_params,
+1969
+                            key,
+1970
+                            [float(x) for x in data[2:]],
+1178
+                            for _ in range(int(b)):
+1179
+                                lst.append(float(data[i]))
+1180
+                        else:
+1181
+                            lst.append(float(data[i]))
+1182
+                        i += 1
+1183
+                    self.set_if_none(self.list_float_params, 'magmom', lst)
+1184
+                    lst = np.array(lst)
+1185
+                    if self.atoms is not None:
+1186
+                        self.atoms.set_initial_magnetic_moments(
+1187
+                            lst[self.resort]
+1971
+1188
+                        )
+1972
+                elif key in special_keys:
+1973
+                    if key == 'lreal':
+1974
+                        # can't use set_if_none since value might be in one of
+1975
+                        # two dicts
+1976
+                        if (
+1977
+                            self.bool_params.get(key) is not None
+1978
+                            or self.special_params.get(key) is not None
+1979
+                        ):
+1980
+                            continue
+1981
+                        try:
+1982
+                            val = _from_vasp_bool(data[2])
+1983
+                            self.bool_params[key] = val
+1984
+                        except ValueError:
+1985
+                            self.special_params[key] = data[2]
+1986
+1189
+1987
+1190
+                # non-registered keys
+1988
+                elif data[2].lower() in {'t', 'true', '.true.'}:
+1989
+                    self.set_if_none(self.bool_params, key, True)
+1990
+                elif data[2].lower() in {'f', 'false', '.false.'}:
+1991
+                    self.set_if_none(self.bool_params, key, False)
+1191
+                elif len(_args_without_comment(data)) > 3:  # multiple values
+1192
+                    data = _args_without_comment(data)
+1193
+                    if data[2].lower() in _T_STRINGS | _F_STRINGS:
+1194
+                        value = [_from_vasp_bool(x) for x in data[2:]]
+1195
+                        self.set_if_none(self.list_bool_params, key, value)
+1196
+                    elif data[2].isdigit():
+1197
+                        value = [int(x) for x in data[2:]]
+1198
+                        self.set_if_none(self.list_int_params, key, value)
+1199
+                    else:
+1200
+                        value = [float(x) for x in data[2:]]
+1201
+                        self.set_if_none(self.list_float_params, key, value)
+1202
+                elif data[2].lower() in _T_STRINGS | _F_STRINGS:
+1203
+                    value = _from_vasp_bool(data[2])
+1204
+                    self.set_if_none(self.bool_params, key, value)
+1992
+1205
+                elif data[2].isdigit():
+1993
+1206
+                    self.set_if_none(self.int_params, key, int(data[2]))
+1994
+1207
+                else:
+12 more lines
+Show all
+2007
+1220
+    def read_kpoints(self, filename):
+2008
+1221
+        """Read kpoints file, typically named KPOINTS."""
+2009
+1222
+        # If we used VASP builtin kspacing,
+2010
+        if self.float_params['kspacing'] is not None:
+1223
+        if self.float_params.get('kspacing') is not None:
+2011
+1224
+            # Don't update kpts array
+2012
+1225
+            return
+2013
+1226
+119 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+2133
+1346
+        return '.FALSE.'
+2134
+1347
+2135
+1348
+1349
+def _flatten(values: Iterable) -> Iterable:
+1350
+    result: list[Any] = []
+1351
+    for value in values:
+1352
+        if isinstance(value, Iterable) and not isinstance(value, (str, bytes)):
+1353
+            result.extend(_flatten(value))
+1354
+        else:
+1355
+            result.append(value)
+1356
+    return result
+1357
+1358
+2136
+1359
+def open_potcar(filename):
+2137
+1360
+    """Open POTCAR file with transparent decompression if archive (.Z)"""
+2138
+1361
+    import gzip
+63 more lines
+Show 20 ↓
+Show all
+ase/calculators/vasp/
+vasp.py
++4 −4
+572 more lines
+Show 20 ↑
+Show all
+573
+573
+    def update_atoms(self, atoms):
+574
+574
+        """Update the atoms object with new positions and cell"""
+575
+575
+        if (
+576
+            self.int_params['ibrion'] is not None
+577
+            and self.int_params['nsw'] is not None
+576
+            self.int_params.get('ibrion') is not None
+577
+            and self.int_params.get('nsw') is not None
+578
+578
+        ):
+579
+579
+            if self.int_params['ibrion'] > -1 and self.int_params['nsw'] > 0:
+580
+580
+                # Update atomic positions and unit cell with the ones read
+493 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+1074
+1074
+                    continue
+1075
+1075
+        # Then if ibrion in [1,2,3] check whether ionic relaxation
+1076
+1076
+        # condition been fulfilled
+1077
+        if self.int_params['ibrion'] in [1, 2, 3] and self.int_params[
+1077
+        if self.int_params.get('ibrion') in [1, 2, 3] and self.int_params.get(
+1078
+1078
+            'nsw'
+1079
+        ] not in [0]:
+1079
+        ) not in [0]:
+1080
+1080
+            if not self.read_relaxed():
+1081
+1081
+                converged = False
+1082
+1082
+            else:
+275 more lines
+Show 20 ↓
+Show all
+ase/test/calculator/vasp/
+test_vasp_incar.py
++1 −1
+45 more lines
+Show 20 ↑
+Show all
+46
+46
+47
+47
+48
+48
+def test_float_key(vaspinput_factory, tmpdir):
+49
+    parameters = {'encut': 400}
+49
+    parameters = {'encut': 400.0}
+50
+50
+    expected_output = 'ENCUT = 400.000000\n'
+51
+51
+    check_written_incar(parameters, expected_output, vaspinput_factory, tmpdir)
+52
+52
+56 more lines
+Show 20 ↓
+Show all
+ase/test/calculator/vasp/
+test_vasp_input.py
++126 −36
+3 more lines
+Show all
+4
+4
+import numpy as np
+5
+5
+import pytest
+6
+6
+7
+from ase import Atoms
+7
+8
+from ase.build import bulk
+9
+from ase.calculators.calculator import InputError
+8
+10
+from ase.calculators.vasp.create_input import (
+9
+11
+    GenerateVaspInput,
+10
+12
+    _args_without_comment,
+172 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+183
+185
+    assert_magmom_equal_to_incar_value(nacl, magmom, vaspinput)
+184
+186
+185
+187
+188
+@pytest.fixture()
+189
+def feofe():
+190
+    """Atoms that ASE reorders to Fe, Fe, O when writing VASP input"""
+191
+    return Atoms('FeOFe', positions=[[0, 0, 0], [2, 0, 0], [4, 0, 0]])
+192
+193
+194
+def read_incar_tags() -> dict[str, str]:
+195
+    with open('INCAR') as fd:
+196
+        return dict(line.strip().split(' = ', 1) for line in fd)
+197
+198
+199
+@pytest.mark.parametrize('kwargs', [{}, {'ispin': 2}])
+200
+@pytest.mark.parametrize('atoms_magmoms', [None, [1, 2, 5]])
+201
+@pytest.mark.parametrize(
+202
+    'magmom, expected',
+203
+    [
+204
+        ([3, 0, -3], '1*3.0000 1*-3.0000 1*0.0000'),
+205
+        ((3, 0, -3), '1*3.0000 1*-3.0000 1*0.0000'),
+206
+        (np.array([3, 0, -3]), '1*3.0000 1*-3.0000 1*0.0000'),
+207
+        ([3.0, 0.0, -3.0], '1*3.0000 1*-3.0000 1*0.0000'),
+208
+        ([0, 1.5, 2], '1*0.0000 1*2.0000 1*1.5000'),
+209
+    ],
+210
+)
+211
+def test_write_magmom_types(
+212
+    magmom, expected, atoms_magmoms, kwargs, feofe, vaspinput_factory, testdir
+213
+):
+214
+    """Test that `magmom` of any numerical type is sorted, turns on spin
+215
+    polarization, and takes precedence over the moments of `Atoms`"""
+216
+    feofe.set_initial_magnetic_moments(atoms_magmoms)
+217
+    vaspinput = vaspinput_factory(atoms=feofe, magmom=magmom, **kwargs)
+218
+    vaspinput.write_incar(feofe)
+219
+    assert read_incar_tags() == {'MAGMOM': expected, 'ISPIN': '2'}
+220
+221
+222
+@pytest.mark.parametrize('magmom', [[3, 0], [3.0, 0.0]])
+223
+def test_write_magmom_wrong_length(magmom, feofe, vaspinput_factory, testdir):
+224
+    vaspinput = vaspinput_factory(atoms=feofe, magmom=magmom)
+225
+    with pytest.raises(ValueError, match='Expected length of magmom'):
+226
+        vaspinput.write_incar(feofe)
+227
+228
+229
+@pytest.mark.parametrize('dtype', [int, float])
+230
+@pytest.mark.parametrize('to_input', [np.array, np.ndarray.tolist])
+231
+def test_write_m_constr_types(
+232
+    dtype, to_input, feofe, vaspinput_factory, testdir
+233
+):
+234
+    m_constr = to_input(np.array([[0, 0, 1], [0, 0, 2], [0, 0, 3]], dtype))
+235
+    vaspinput = vaspinput_factory(
+236
+        atoms=feofe, lnoncollinear=True, m_constr=m_constr
+237
+    )
+238
+    vaspinput.write_incar(feofe)
+239
+    expected = '2*0.0000 1*1.0000 2*0.0000 1*3.0000 2*0.0000 1*2.0000'
+240
+    assert read_incar_tags()['M_CONSTR'] == expected
+241
+242
+243
+@pytest.mark.parametrize('m_constr', [[0, 0, 1], [[0, 0, 1], [0, 0, 2]]])
+244
+def test_write_m_constr_wrong_shape(
+245
+    m_constr, feofe, vaspinput_factory, testdir
+246
+):
+247
+    vaspinput = vaspinput_factory(
+248
+        atoms=feofe, lnoncollinear=True, m_constr=m_constr
+249
+    )
+250
+    with pytest.raises(InputError, match='Expected m_constr'):
+251
+        vaspinput.write_incar(feofe)
+252
+253
+254
+@pytest.mark.parametrize(
+255
+    'value, expected',
+256
+    [('3 0 -3', [3.0, 0.0, -3.0]), ('3*2', [2.0, 2.0, 2.0])],
+257
+)
+258
+def test_read_integer_magmom(
+259
+    value, expected, feofe, vaspinput_factory, testdir
+260
+):
+261
+    """Test that whole numbers in INCAR are read as float `magmom`"""
+262
+    with open('INCAR', 'w') as fd:
+263
+        fd.write(f'MAGMOM = {value}\n')
+264
+    vaspinput = vaspinput_factory(atoms=feofe)
+265
+    vaspinput.read_incar('INCAR')
+266
+    assert vaspinput.list_float_params['magmom'] == expected
+267
+    assert 'magmom' not in vaspinput.list_int_params
+268
+269
+270
+def test_set_m_constr_after_reading_integers(feofe, vaspinput_factory, testdir):
+271
+    """Test that `m_constr` is sorted also if INCAR had whole numbers"""
+272
+    with open('INCAR', 'w') as fd:
+273
+        fd.write('LNONCOLLINEAR = .TRUE.\nM_CONSTR = 0 0 4 0 0 5 0 0 6\n')
+274
+    vaspinput = vaspinput_factory(atoms=feofe)
+275
+    vaspinput.read_incar('INCAR')
+276
+    vaspinput.set(m_constr=[[0, 0, 1], [0, 0, 2], [0, 0, 3]])
+277
+    vaspinput.write_incar(feofe)
+278
+    expected = '2*0.0000 1*1.0000 2*0.0000 1*3.0000 2*0.0000 1*2.0000'
+279
+    assert read_incar_tags()['M_CONSTR'] == expected
+280
+281
+186
+282
+def test_vasp_from_bool():
+187
+283
+    for s in ('T', '.true.'):
+188
+284
+        assert _from_vasp_bool(s) is True
+45 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+234
+330
+    assert calc_vdw.bool_params['luse_vdw'] is True
+235
+331
+236
+332
+    calc_hse = vaspinput_factory(
+237
+        xc='hse06', hfscreen=0.1, gga='RE', encut=400, sigma=0.5
+333
+        xc='hse06', hfscreen=0.1, gga='RE', encut=400.0, sigma=0.5
+238
+334
+    )
+239
+335
+240
+336
+    assert dict_is_subset(
+241
+        {'hfscreen': 0.1, 'encut': 400, 'sigma': 0.5}, calc_hse.float_params
+337
+        {'hfscreen': 0.1, 'encut': 400.0, 'sigma': 0.5}, calc_hse.float_params
+242
+338
+    )
+243
+339
+    assert calc_hse.bool_params['lhfcalc'] is True
+244
+340
+    assert dict_is_subset({'gga': 'RE'}, calc_hse.string_params)
+59 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+304
+400
+    assert calc.int_params['libxc2'] == 267
+305
+401
+306
+402
+307
+def test_bool(tmp_path, vaspinput_factory):
+403
+# '.T' and 'tbob' are also parsed as True in VASP for boolean keys,
+404
+# but ASE does not distinguish them from string now.
+405
+@pytest.mark.parametrize(
+406
+    'bool_str',
+407
+    ['t', 'T', 'true', 'TRUE', 'TrUe', '.true.'],
+408
+)
+409
+def test_bool_true(tmp_path, vaspinput_factory, bool_str):
+308
+410
+    """Test that INCAR parser behaves similarly to Vasp, which uses
+309
+411
+    default fortran 'read' parsing
+310
+412
+    """
+413
+    with open(tmp_path / 'INCAR', 'w') as fout:
+414
+        fout.write('ENCUT = 100\n')
+415
+        fout.write(f'LCHARG = {bool_str}\n')
+416
+    calc = vaspinput_factory(encut=100)
+417
+    calc.read_incar(tmp_path / 'INCAR')
+418
+    assert calc.bool_params['lcharg']
+311
+419
+312
+    for bool_str in ['t', 'T', 'true', 'TRUE', 'TrUe', '.true.', '.T', 'tbob']:
+313
+        with open(tmp_path / 'INCAR', 'w') as fout:
+314
+            fout.write('ENCUT = 100\n')
+315
+            fout.write(f'LCHARG = {bool_str}\n')
+316
+        calc = vaspinput_factory(encut=100)
+317
+        calc.read_incar(tmp_path / 'INCAR')
+318
+        assert calc.bool_params['lcharg']
+319
+320
+    for bool_str in [
+321
+        'f',
+322
+        'F',
+323
+        'false',
+324
+        'FALSE',
+325
+        'FaLSe',
+326
+        '.false.',
+327
+        '.F',
+328
+        'fbob',
+329
+    ]:
+330
+        with open(tmp_path / 'INCAR', 'w') as fout:
+331
+            fout.write('ENCUT = 100\n')
+332
+            fout.write(f'LCHARG = {bool_str}\n')
+333
+        calc = vaspinput_factory(encut=100)
+334
+        calc.read_incar(tmp_path / 'INCAR')
+335
+        assert not calc.bool_params['lcharg']
+336
+420
+337
+    for bool_str in ['x', '..true.', '1']:
+338
+        with open(tmp_path / 'INCAR', 'w') as fout:
+339
+            fout.write('ENCUT = 100\n')
+340
+            fout.write(f'LCHARG = {bool_str}\n')
+341
+        calc = vaspinput_factory(encut=100)
+342
+        with pytest.raises(ValueError):
+343
+            calc.read_incar(tmp_path / 'INCAR')
+421
+# '.F' and 'fbob' are also parsed as False in VASP for boolean keys,
+422
+# but ASE does not distinguish them from string now.
+423
+@pytest.mark.parametrize(
+424
+    'bool_str',
+425
+    ['f', 'F', 'false', 'FALSE', 'FaLSe', '.false.'],
+426
+)
+427
+def test_bool_false(tmp_path, vaspinput_factory, bool_str):
+428
+    with open(tmp_path / 'INCAR', 'w') as fout:
+429
+        fout.write('ENCUT = 100\n')
+430
+        fout.write(f'LCHARG = {bool_str}\n')
+431
+    calc = vaspinput_factory(encut=100)
+432
+    calc.read_incar(tmp_path / 'INCAR')
+433
+    assert not calc.bool_params['lcharg']
+344
+434
+345
+435
+346
+436
+def test_read_potcar_numbers_of_electrons() -> None:
+27 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+374
+464
+        ('KGAMMA', 'bool', (True, False)),
+375
+465
+        ('IBAND', 'list_int', ([1, 2], [2, 3])),
+376
+466
+        ('LRCTYPE', 'list_bool', ([True, False], [False, True])),
+377
+        ('DIPOL', 'list_float', ([1, 1, 1], [2, 2, 2])),
+378
+        ('LREAL', 'special', ('auto', 'off')),
+467
+        ('DIPOL', 'list_float', ([1.0, 1.0, 1.0], [2.0, 2.0, 2.0])),
+468
+        ('LREAL', 'string', ('auto', 'off')),
+379
+469
+    ]:
+380
+470
+        with open(tmp_path / 'INCAR', 'w') as fout:
+381
+471
+            for val in vals:
+8 more lines
+Show all
+Claude awaits
+Claude awaits
+Comment…
+c

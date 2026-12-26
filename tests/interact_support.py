@@ -3140,3 +3140,18 @@ def adapter_lease(session_id):
     lease = leases_model.take_adapter_lease(session_id, _this_leaf())
     assert lease
     return lease
+
+
+# A Chrome user agent, as `navigator.userAgent` reports it.
+CHROME = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
+    " (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
+)
+
+
+def reader_snapshot(width=900, height=700, color_scheme="light", user_agent=CHROME):
+    return {
+        "viewport": {"width": width, "height": height},
+        "color_scheme": color_scheme,
+        "user_agent": user_agent,
+    }

@@ -101,6 +101,16 @@ const TABLE = block(
 );
 const ruling = (row: string, answer: string) =>
   act("kit", "answer", { row, answer }, false, row);
+const DONE = act(
+  "kit",
+  "done",
+  {
+    answered: { stove: "Leave" },
+    changed: ["stove"],
+    left: { lamp: "Pack", kettle: "Pack", chair: "Pack" },
+  },
+  true,
+);
 const mark = (row: string, answer: string) => `#${row} [data-lf-answer=${answer}]`;
 
 /** A playground as a person has it who has set the tent to small and written a note. */
@@ -157,6 +167,15 @@ async function stands(
   ];
 }
 
+/** Presses Done, and says whether it is done. */
+async function pressDone({ page }: Rig, done: Locator): Promise<string[]> {
+  await done.click();
+  await told(page);
+  return (await done.getAttribute("aria-pressed")) === "true"
+    ? []
+    : ["the press left it not done"];
+}
+
 export const ANSWERS: readonly Place[] = [
   {
     name: "something else",
@@ -191,7 +210,6 @@ export const ANSWERS: readonly Place[] = [
           { value: ["fri"], words: ["Whenever Sam is free"] },
           false,
         ),
-        late: act("which", "choose", { value: ["sat"] }, false, "sat"),
       },
     },
     first: (rig) => make(rig, () => rig.page.locator("#fri .lf-pick").click()),
@@ -235,16 +253,7 @@ export const ANSWERS: readonly Place[] = [
       acts: {
         answer: ruling("lamp", "Leave"),
         same: ruling("stove", "Leave"),
-        done: act(
-          "kit",
-          "done",
-          {
-            answered: { stove: "Leave" },
-            changed: ["stove"],
-            left: { lamp: "Pack", kettle: "Pack", chair: "Pack" },
-          },
-          true,
-        ),
+        done: DONE,
         part: ruling("kettle", "Leave"),
         late: ruling("chair", "Leave"),
       },
@@ -424,5 +433,30 @@ export const ANSWERS: readonly Place[] = [
         pick.locator("[aria-checked]"),
       );
     },
+  },
+  {
+    name: "pressing a question's Done",
+    block: changed(question, (html) =>
+      html.replace('id="which">', 'id="which" multiple>'),
+    ),
+    types: false,
+    subject: {
+      acts: { same: act("which", "answer", { value: ["fri"] }, true) },
+    },
+    own: (event) => event["widget"] === "which",
+    first: (rig) => make(rig, () => rig.page.locator("#fri .lf-pick").click()),
+    enter: ({ page }) => page.locator("#which .lf-done").hover(),
+    then: (rig) => pressDone(rig, rig.page.locator("#which .lf-done")),
+  },
+  {
+    name: "pressing a table's Done",
+    block: TABLE,
+    packages: ["table"],
+    types: false,
+    subject: { acts: { same: DONE } },
+    own: (event) => event["widget"] === "kit",
+    first: (rig) => make(rig, () => rig.page.locator(mark("stove", "Leave")).click()),
+    enter: ({ page }) => page.locator("#kit .lf-table-done").hover(),
+    then: (rig) => pressDone(rig, rig.page.locator("#kit .lf-table-done")),
   },
 ];

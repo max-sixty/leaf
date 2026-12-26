@@ -179,8 +179,8 @@
  * selection, and Align current item at top stand under Navigate on desktop and touch
  * alike (base/page-controls.js, the `navigate` group). The row's end shows the presses standing
  * there: external actions as clickable controls (`data-lf-control`, trial), with key
- * caps where keys apply, and `Comment…`/`Reply…` with `c` while `c` enters the field
- * (`pressReading`). The menu's rows carry every other key and `?` opens the full
+ * caps where keys apply, `Comment…`/`Reply…` with `c` while `c` enters the field
+ * (`pressReading`), and under a finger `Comment…` alone after the status. The menu's rows carry every other key and `?` opens the full
  * reference, which the user chose over a hint or two in the line over the field, to
  * keep the panel quietest. A row shows its key only where it runs from where focus
  * stands, as the row's end does, so no row shows one while the user types in the

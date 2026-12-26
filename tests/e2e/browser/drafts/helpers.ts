@@ -302,7 +302,7 @@ export async function expectErrorWaitsInMenu(
   message: string,
   runPress?: string,
 ) {
-  await expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeVisible();
+  await expect(page.locator(".lf-fp-icon .lf-fp-error-dot")).toBeVisible();
   await (await panelControl(page, "errors")).click();
   const newest = page.locator(panelView("errors")).locator(".lf-fp-error").first();
   await expect(newest.locator(".lf-fp-error-words b")).toHaveText(message);

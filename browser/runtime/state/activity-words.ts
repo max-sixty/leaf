@@ -46,7 +46,7 @@ type Status = {
   addsParts?: Said[];
 };
 
-// The Leaf icon's tone for where the agent's side stands (server/records/activity.ts):
+// The icon's tone for where the agent's side stands (server/records/activity.ts):
 // at work (including while held by a dialog in its own window); there with nothing
 // stalled; stalled, between turns, or unheld with an update unanswered; and no tone
 // where no session holds the page otherwise.
@@ -307,7 +307,7 @@ export function pageStatus(
   // itself that it is waiting. Unless the browser says it has no network (`cutOff`), a tab
   // can't tell a session that ended while the tab was hidden from a dropped network, so a
   // local page's words are true of both. No session of the user's can bring back a hosted
-  // copy (`publication`). The Leaf icon turns red and the words stay a report
+  // copy (`publication`). The icon turns red and the words stay a report
   // (floating-panel.css), except where the last reading had already said that no session
   // holds the page.
   if (reach !== "reached") {
@@ -492,7 +492,7 @@ const statusKind = (
         : "away";
 
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
-// beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the Leaf
+// beside the page's work lists (`workListsAtom`) and the `agent` they wait on: the
 // icon's `tone`, the row's `summary`, the `explanation` and what it `adds` to the
 // summary, and whether the status `asks` the user to act. The explanation names each open
 // task the agent opened itself, so it is joined only when a seat reads it: most reads of

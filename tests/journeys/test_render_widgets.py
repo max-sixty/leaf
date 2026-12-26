@@ -152,14 +152,14 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first).to_have_attribute("aria-selected", "true")
 
     answer = tabs.first.locator(".lf-tab-answer")
-    questions = tabs.first.locator("[data-lf-icon=inbox]")
+    questions = tabs.first.locator("[data-lf-symbol=inbox]")
     expect(questions).to_be_visible()
     expect(answer).to_have_count(0)
     page.locator("#o-a-fix .lf-pick").click()
     told(page)
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
-    expect(tabs.first.locator("[data-lf-icon=check]")).to_be_visible()
+    expect(tabs.first.locator("[data-lf-symbol=check]")).to_be_visible()
     expect(tabs.first).to_have_accessible_name("Ticket a Fix")
     expect(tabs.first).to_have_accessible_description("sev a · suggested fix. Answered")
     expect(tabs.nth(1)).to_have_accessible_description("To answer")
@@ -218,7 +218,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     assert settled.count("settled") == 1 and settled.count(" selected>") == 1
     wait_for_revision(page, stamp_page(serve.page_dir, settled, "Settle a")["revision"])
     expect(page.locator("#o-a .lf-settled")).to_be_visible()
-    expect(tabs.first.locator("[data-lf-icon=check]")).to_be_visible()
+    expect(tabs.first.locator("[data-lf-symbol=check]")).to_be_visible()
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
     expect(tabs.first).to_have_accessible_description("sev a · suggested fix. Answered")
@@ -545,8 +545,8 @@ def test_a_decision_travels_between_tabs_and_the_log_has_the_last_word(browser, 
     # action without adding a second status beside the settled content.
     row = second.locator("[data-lf-margin-for='sug-refill']")
     accepted = row.get_by_role("button", name=re.compile(r"^Undo accepting"))
-    expect(accepted.locator(".lf-margin-entry-icon")).to_have_attribute(
-        "data-lf-icon", "undo"
+    expect(accepted.locator(".lf-margin-entry-symbol")).to_have_attribute(
+        "data-lf-symbol", "undo"
     )
     expect(row.locator(".lf-margin-receipt")).to_have_count(0)
     expect(accepted).to_be_enabled()
@@ -838,11 +838,11 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     assert started.exit_code == 0, started.output
     told(page)
     # The workspace leaves no rail, so the playground's activity row, a status-only
-    # row, is withheld rather than pinned over the configuration; the Leaf icon
+    # row, is withheld rather than pinned over the configuration; the icon
     # says what the agent is doing.
-    leaf = page.locator(".lf-fp-leaf")
+    icon = page.locator(".lf-fp-icon")
     creating = re.compile("creating deployment-notification")
-    expect(leaf).to_have_attribute("aria-label", creating)
+    expect(icon).to_have_attribute("aria-label", creating)
 
     artifact = serve.page_dir / "deployment-notification.html"
     first_artifact = """<!doctype html>
@@ -909,7 +909,7 @@ body { font-family: system-ui, sans-serif; }
     )
     wait_for_revision(page, first_result["revision"])
     # A revision alone leaves the configuration owed; the agent settles it by name.
-    expect(leaf).to_have_attribute("aria-label", creating)
+    expect(icon).to_have_attribute("aria-label", creating)
     run_leaf("task", "status", serve.page_dir, logged_action["id"], "done")
     told(page)
 
@@ -919,7 +919,7 @@ body { font-family: system-ui, sans-serif; }
     expect(source_widget.locator("code")).to_contain_text(
         "<title>Checkout needs attention</title>"
     )
-    expect(leaf).not_to_have_attribute("aria-label", creating)
+    expect(icon).not_to_have_attribute("aria-label", creating)
 
     configuration = page.locator("#notification-configuration")
     expect(configuration).to_have_attribute("open", "")

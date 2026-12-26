@@ -252,7 +252,7 @@ test(
     );
     await rendered(page);
     const scrolled = await page.evaluate(() => Math.round(scrollY));
-    await page.locator(".lf-fp-leaf").tap();
+    await page.locator(".lf-fp-icon").tap();
     await panelSettled(page, true, "threads");
     await page.locator(`.lf-fp-thread[data-lf-key="${roots["p4"]!}"]`).tap();
     await threadOpens(page, roots["p4"]!);
@@ -328,7 +328,7 @@ test(
     ] as const)
       await test.step(`${id} at ${top}, from the list`, async () => {
         await stand(id, top);
-        await page.locator(".lf-fp-leaf").tap();
+        await page.locator(".lf-fp-icon").tap();
         await panelSettled(page, true, "threads");
         await page.locator(`.lf-fp-thread[data-lf-key="${roots[id]!}"]`).tap();
         await clears(id);

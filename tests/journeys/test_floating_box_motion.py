@@ -589,7 +589,7 @@ def _sample_panel_expand(page, trigger, *, wait_target=".lf-fp-card"):
     sample_js = """() => {
       const host = document.querySelector('.lf-floating-panel');
       const card = host.querySelector('.lf-fp-card');
-      const leaf = host.querySelector('.lf-fp-leaf');
+      const icon = host.querySelector('.lf-fp-icon');
       const openHead = Boolean(host.getAttribute('data-lf-open'));
       const expand = host.querySelector(openHead ? '.lf-fp-head-expand' : '.lf-fp-expand');
       const row = host.querySelector('.lf-fp-row');
@@ -598,14 +598,14 @@ def _sample_panel_expand(page, trigger, *, wait_target=".lf-fp-card"):
       const fieldText = host.querySelector('.lf-fp-field leaf-text');
       const h = host.getBoundingClientRect();
       const c = card.getBoundingClientRect();
-      const l = leaf.getBoundingClientRect();
+      const l = icon.getBoundingClientRect();
       const e = expand ? expand.getBoundingClientRect() : null;
       const r = row.getBoundingClientRect();
       return {
         host: { left: h.left, width: h.width },
         card: { top: c.top, bottom: c.bottom, height: c.height },
         row: { top: r.top, bottom: r.bottom, height: r.height },
-        leaf: { left: l.left, top: l.top, bottom: l.bottom },
+        icon: { left: l.left, top: l.top, bottom: l.bottom },
         expand: e ? { left: e.left, top: e.top, bottom: e.bottom } : null,
         scrollTop: fieldText ? fieldText.scrollTop : 0,
         keyOpacity: key ? Number(getComputedStyle(key).opacity) : null,
@@ -704,7 +704,7 @@ def _verify_panel_expand_motion(page):
         at_rest(page, "panel")
 
     # 1) Bare-row wrapped draft shrinking on Expand and growing on Collapse while blurred
-    # (the `c` key stays unclipped, `.lf-fp-leaf` stays on
+    # (the `c` key stays unclipped, `.lf-fp-icon` stays on
     # `card.bottom`, width and height advance synchronously along the easing curve).
     set_cm(
         "\n".join(
@@ -733,8 +733,8 @@ def _verify_panel_expand_motion(page):
         ("card.height", lambda f: f["card"]["height"]),
         ("expand.top", lambda f: f["expand"]["top"]),
         ("expand.left", lambda f: f["expand"]["left"]),
-        ("leaf.left", lambda f: f["leaf"]["left"]),
-        ("leaf.bottom", lambda f: f["leaf"]["bottom"]),
+        ("icon.left", lambda f: f["icon"]["left"]),
+        ("icon.bottom", lambda f: f["icon"]["bottom"]),
     ]
     _assert_one_way_series(exp_frames, "bare expand", bare_pairs)
     w_prog = (exp_frames[1]["host"]["width"] - narrow["width"]) / (
@@ -752,7 +752,7 @@ def _verify_panel_expand_motion(page):
                 assert f["sendOpacity"] == 1 and f["keyOpacity"] == 1, f
             elif not f["keyCorner"]:
                 assert f["keyOpacity"] == 1, f
-            assert f["leaf"]["bottom"] <= f["card"]["bottom"] + SLACK, f
+            assert f["icon"]["bottom"] <= f["card"]["bottom"] + SLACK, f
             if check_row:
                 assert abs(f["row"]["bottom"] - f["card"]["bottom"]) <= SLACK, f
 

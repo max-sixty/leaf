@@ -50,8 +50,8 @@
  * Leaf. Leaf reads the session's directory from the payload instead (`hooks.py`).
  * The first hook or pages follower that fails (`hook` says how) pauses every launch
  * the module makes but the prompt's hook, whose first success ends the pause, as does a
- * `leaf` command that runs (`noticeLeaf`), so Leaf comes back by itself from a failure
- * that passes, such as a full disk or a Bun the agent has yet to install.
+ * `leaf` command that runs on a page (`noticeLeaf`), so Leaf comes back by itself from a
+ * failure that passes, such as a full disk or a Bun the agent has yet to install.
  * `/reload-plugins`, which raises `command.run` even where Claude Code keeps the same
  * module (measured at 2.1.332), and the session's end lift the pause too. The failure's
  * diagnostic goes to the transcript (`pause`) and the band says Leaf paused. A report of

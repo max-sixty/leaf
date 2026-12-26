@@ -574,6 +574,7 @@ test("errors stand in the field until edited and wait in Errors", async ({
 });
 
 test("an error copies as About this page's report of it alone", async ({
+  browserName,
   context,
   page,
   serve,
@@ -594,7 +595,7 @@ test("an error copies as About this page's report of it alone", async ({
   ).split("\n");
   expect(copied.map((line) => line.split(" ")[0])).toEqual([
     "Leaf",
-    "Chrome",
+    { chromium: "Chrome", firefox: "Firefox", webkit: "Safari" }[browserName],
     "Page",
     "Error",
   ]);

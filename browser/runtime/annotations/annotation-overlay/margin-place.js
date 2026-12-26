@@ -64,6 +64,8 @@ import { findThreadEntry, threadReading } from "../../features/margin-model.js";
 
 
 
+
+
 /** The live derived reading of an open margin card against the current inventory. */
 
 
@@ -177,6 +179,7 @@ export function advanceCardIntent(
       accompanies: prev.accompanies,
       disclosed: prev.disclosed,
       origin: null,
+      scroll: true,
       route: null,
     };
   }
@@ -193,6 +196,7 @@ export function advanceCardIntent(
     accompanies: true,
     disclosed: false,
     origin: null,
+    scroll: true,
     route: null,
   };
 }

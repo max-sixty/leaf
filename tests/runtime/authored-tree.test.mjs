@@ -476,7 +476,7 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
   }
 });
 
-test("Kept isolates page vs message scopes and Output waits for a message-authored producer", () => {
+test("Kept isolates page vs message scopes and Output waits for a message-authored producer", async () => {
   const msgScope = { kind: "message", thread: "t1", message: "m1" };
   documentRuntime.registry.set(
     Kept.family({ id: "same", name: "open", tag: "lf-options", scope: "page" }),
@@ -506,7 +506,7 @@ test("Kept isolates page vs message scopes and Output waits for a message-author
     assert.equal(readWidgetOutput(readAtom, msgScope, "ed")?.outputs.text, "msg text");
   } finally {
     dropSourceIndex(msgScope, token);
-    Effect.runSync(Scope.close(standing, Exit.void));
+    await Effect.runPromise(Scope.close(standing, Exit.void));
   }
 });
 

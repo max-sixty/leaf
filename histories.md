@@ -104,6 +104,42 @@ Newest first within each part. Each command runs from the root of this branch;
   or Firefox, and also so on 9537fda3a7. Play it with
   `python dev/history_fuzz/reader.py --replay dev/history_fuzz/cases/fail-1101110006.json`.
 
+## Left after the playground mend (`widgets/undone-setting`, 32a5780466)
+
+Fault 1's two plays held on it: 5 of 5 in Firefox and WebKit, 1 of 1 in Chromium. Twenty
+new histories (`dev/history_fuzz/form_reloads.py`, seeds 120000000 to 120000019, the first
+ten in Firefox, the rest in WebKit) met no undone setting sent again as the person's. On
+the mend's base, b67f0ed8d9, a taken-back value was sent again in 15 of the 20. Both faults below are on the
+base too, so the mend didn't bring them.
+
+### 5. An undo the server hadn't been sent is dropped by a reload, with no word
+
+- **The person**: sets a field or types in a playground, or picks an option, and undoes it
+  before the server's answer comes. The server took the act, but the answer is late or
+  lost. They reload.
+- **What goes wrong**: the setting, words or pick stands again, and stays on the log as
+  theirs. Nothing says "Not undone", which Leaf does say when it had heard the answer.
+- **Shortest steps**: `python dev/history_fuzz/shortest.py undo-unheard-setting --browser
+  webkit`, and `undo-unheard-pick`
+- **How often**: settings 3 of 3 in Firefox and WebKit; picks 1 of 3 and 3 of 3. Seeds
+  120000001, 08, 13, 15, 17 and 18.
+- **Where**: `notSent` and `keep` in `browser/runtime/records/undo.ts`. The act isn't kept,
+  since it is being taken back, and its undo isn't, since the page doesn't know the log
+  holds the act. The comment there states this as a choice, so the maintainer may keep it.
+
+### 6. After a reload in Firefox, a playground can show an older reading of the log
+
+- **The person**: ticks a box, changes a number, clears the box, undoes all three on a slow
+  network, and reloads while those requests are on their way.
+- **What goes wrong**: the form shows the values from before the last of them landed, such
+  as the box ticked though the log has it clear. It stays so until the next reload. The
+  page has read the newest log by then (`lfReading` is the server's), so it is the form
+  that is behind.
+- **Shortest steps**: `python dev/history_fuzz/shortest.py undos-on-the-way --browser
+  firefox --times 8`
+- **How often**: 4 of 32 in Firefox, 0 of 16 in WebKit and 0 of 8 in Chromium; 1 of 8 in
+  Firefox on the base. Seed 120000009. The cause isn't found.
+
 ## The player's mistake
 
 - **A version that holds no one save** (`version-holds-what-was-saved`, 5100781 and

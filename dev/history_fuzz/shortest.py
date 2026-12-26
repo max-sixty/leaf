@@ -180,7 +180,74 @@ def reply_undone_as_its_comment_lands(h, tab):
     return lost
 
 
-PLAYS = {"reply-undone-as-its-comment-lands": reply_undone_as_its_comment_lands, "undo-as-an-image-uploads": undo_as_an_image_uploads, "done-yet-asked": done_yet_asked, "refused-words-twice": refused_words_twice, "undone-setting": undone_setting, "undone-words": undone_words}
+def undo_unheard(act, shows):
+    """Act, and undo it before the server's answer has come. The server took the act, and
+    its answer is lost. Reload. The act stands again: is the person told?"""
+
+    def play(h, tab):
+        tab.mode = "hold"
+        act(h, tab)
+        h.pump(700)
+        h.undo(tab)
+        h.pump(300)
+        before = shows(tab)
+        held, tab.held = tab.held, []
+        for route in held:
+            route.fetch()
+        tab.page.evaluate("() => { setTimeout(() => location.reload(), 0); }")
+        h.pump(50)
+        tab.mode = "pass"
+        h.pump(1500)
+        h.settle()
+        h.pump(2500)
+        after, said = shows(tab), tab.js("fz.said")
+        log = [e["kind"] for e in h.mine()]
+        return after != before and not any("Not undone" in x for x in said) and ["after the undo it showed", before, "after the reload", after, "said", said, "the log", log, "sent", len(held)]
+
+    return play
+
+
+unheard_setting = undo_unheard(lambda h, tab: h.act_form(tab, Kind("size")), lambda tab: tab.js("fz.page().form"))
+unheard_pick = undo_unheard(lambda h, tab: h.act_pick(tab, Pick([0] * 60), group="opt", option="ob"), lambda tab: tab.js("[...document.querySelectorAll('#opt lf-option')].map((e) => [e.id, e.matches('[aria-checked=true],[aria-selected=true]') || !!e.querySelector('[aria-checked=true],:checked')])"))
+
+
+def undos_on_the_way(h, tab):
+    """In a playground tick a box, change a number and clear the box. Undo all three, with
+    a second on each request, and reload as the undos are on their way."""
+    tab.mode = 1.0
+    for kind in ("thanks", "size", "thanks"):
+        h.act_form(tab, Kind(kind))
+        h.pump(40)
+    for _ in range(3):
+        tab.js("document.activeElement?.blur()")
+        h.undo(tab)
+        h.pump(150)
+    tab.release()
+    h.pump(ON_THE_WAY.pop(0))
+    tab.js("() => { setTimeout(() => location.reload(), 0); }")
+    h.pump(5000)
+    h.settle()
+    saw = []
+    for _ in range(2):
+        h.read_log()
+        form = [e for e in h.standing() if e["kind"] == "action" and e["widget"] == "play"]
+        values = {"words": "Keep it down.", "size": "1", "close": "", "thanks": False} | (form[-1]["detail"]["values"] if form else {})
+        saw.append([values == tab.js("fz.page().form"), "the log stands on", values, "the form shows", tab.js("fz.page().form")])
+        h.pump(6000)
+    page = tab.js("({ ...document.body.dataset })")
+    server = tab.page.request.get(h.w.url.partition("?")[0] + "api/state").json()
+    reads = {k: v for k, v in page.items() if "Read" in k or "Appl" in k}
+    served = {k: v for k, v in server.items() if isinstance(v, (str, int))}
+    said, log = tab.js("fz.said"), [[e["kind"], e.get("detail", {}).get("values")] for e in h.mine()]
+    tab.page.reload()
+    h.pump(3000)
+    return not saw[-1][0] and [saw, "said", said, "the page has read", reads, "the server is at", served, "the log", log, "after another reload the form shows", tab.js("fz.page().form")]
+
+
+ON_THE_WAY = [200, 50, 100, 300, 200, 50, 100, 400]
+
+
+PLAYS = {"undos-on-the-way": undos_on_the_way, "undo-unheard-setting": unheard_setting, "undo-unheard-pick": unheard_pick, "reply-undone-as-its-comment-lands": reply_undone_as_its_comment_lands, "undo-as-an-image-uploads": undo_as_an_image_uploads, "done-yet-asked": done_yet_asked, "refused-words-twice": refused_words_twice, "undone-setting": undone_setting, "undone-words": undone_words}
 
 
 def main():

@@ -512,7 +512,7 @@ _(No open maintainer decisions.)_
   PRs off `tests/e2e/harness/` so PR CI stays focused, batching shared helper
   consolidations into dedicated harness PRs.
 - **Delete replaced code and tests in the same PR:** Every `#10097` Playwright PR
-  deletes its replaced Python test files and any fixtures or imports `vulture` or
+  deletes its replaced Python test files, any fixtures only they used and any imports
   `ruff` flags as dead, updating comments that named the deleted files. Before
   deleting a parametrized Python cross-browser test, tag its TypeScript replacement
   with `@firefox` (run by `firefox-main` in CI) and `@webkit` (run by `webkit-main` in

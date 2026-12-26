@@ -782,9 +782,10 @@ const messageReading = (
   return { ...kept, text: "", withdrawn };
 };
 
+/** The threads of `events` on `page`, whose nesting says which actions `restated` takes back. */
 export const buildThreads = (
   events: ReadonlyArray<EventRecord>,
-  within: ReadonlyMap<string, ReadonlyArray<string>>,
+  page: { readonly within: ReadonlyMap<string, ReadonlyArray<string>> },
   structure?: ThreadStructure,
 ): Map<string, FoldedThread> => {
   const struct = structure ?? threadStructure(events);
@@ -798,7 +799,7 @@ export const buildThreads = (
     }
   }
 
-  const inForce = new InForce(within);
+  const inForce = new InForce(page.within);
   const closures = new ClosureHistory();
   const threads = new Map<string, FoldedThread>();
   const threadFor = new Map<string, FoldedThread>();

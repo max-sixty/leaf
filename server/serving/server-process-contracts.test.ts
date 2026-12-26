@@ -3113,9 +3113,9 @@ describe("frozen page snapshots and non-blocking render check", () => {
           );
         const runSpy = vi
           .spyOn(renderCheckMod, "runBrowserPageCheck")
-          .mockImplementation((_browser, name, opts) =>
+          .mockImplementation((_browser, request) =>
             Effect.gen(function* () {
-              const stateUrl = new URL(opts.url);
+              const stateUrl = new URL(request.url);
               stateUrl.pathname = `${stateUrl.pathname.replace(/\/$/, "")}/api/state`;
               const before = yield* Effect.promise(() =>
                 fetch(stateUrl.toString()).then((r) => r.text()),
@@ -3128,16 +3128,14 @@ describe("frozen page snapshots and non-blocking render check", () => {
                 ),
               ).toBe(before);
               return {
-                ok: true as const,
-                browser: name,
-                page_code: [],
+                pageCode: [],
                 render: {
                   findings: [],
                   arrangement: [],
                   complete: true,
                   visuals: {},
                   outputs: [],
-                  has_questions: false,
+                  hasQuestions: false,
                 },
                 screens: null,
               };

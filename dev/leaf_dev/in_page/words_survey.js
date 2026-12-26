@@ -1,4 +1,4 @@
-/* Compiled from words_survey.ts by build/typescript.mjs; edit that file. */ /* What `leaf-dev words` reads in the page after each press (commands/words.py): what
+/* Compiled from words_survey.ts by build/typescript.mjs; edit that file. */ /* What `leaf-dev words` reads in the page after each press (dev/ts/commands/words.ts): what
    the panel's seat says, what the live region said since the last press, the walk's
    position, and where focus stands. */
 import { walkPosition } from "/runtime/check-api.js";

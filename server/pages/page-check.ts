@@ -69,12 +69,7 @@ import {
 } from "../source/registry";
 import { parseSourceDocument, type SourceDocument } from "../source/html";
 import { readLayerPackages, readLayerRecord, readPageCandidate } from "../source/layer";
-import {
-  checkPackageLayer,
-  composeLayerFiles,
-  readPackageBytes,
-  readPublicModules,
-} from "../source/layer-sheets";
+import { checkPackageLayer, readPackageBytes } from "../source/layer-sheets";
 import {
   captureCandidateArtifact,
   latestRevision,
@@ -525,7 +520,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   }
 
   if (browserRun.render !== null && Object.keys(browserRun.render.visuals).length > 0) {
-    const threads = [...buildThreads(events, new Map()).values()];
+    const threads = [...buildThreads(events, result.reading).values()];
     const undrawn = undrawnThreadFindings(threads, browserRun.render.visuals);
     if (undrawn.length > 0) {
       browserRun = {
@@ -885,10 +880,6 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
               reason: `could not read throwaway layer in ${tmpPage}`,
             });
           }
-          const [layerFiles, publicModules] = yield* Effect.all(
-            [composeLayerFiles(candidate.packages), readPublicModules()],
-            { concurrency: "unbounded" },
-          );
           yield* fs.makeDirectory(pathService.join(tmpPage, MEDIA_DIR), {
             recursive: true,
           });
@@ -908,13 +899,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
                 blankStandInImage(pathService.extname(target)),
               );
             }
-            const artifact = yield* captureCandidateArtifact(
-              tmpPage,
-              doc,
-              candidate.registry,
-              layerFiles,
-              publicModules,
-            );
+            const artifact = yield* captureCandidateArtifact(tmpPage, doc, candidate);
             const snapshot = yield* capturePageSnapshot(tmpPage, doc, 1, {
               url: "/",
               artifact,

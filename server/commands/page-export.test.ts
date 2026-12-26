@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
+import { KERNEL_PROTOCOL } from "../storage/files";
 import { runMainCli } from "./cli-test-helpers";
 
 const workspace = Effect.gen(function* () {
@@ -249,5 +250,34 @@ describe("commands/page-export (page init, media and export)", () => {
       assert.notInclude(answer.error, "layer.json");
       assert.isFalse(yield* fs.exists(at("p")));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "`page init` reports malformed current source after re-vendoring from an older protocol",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        yield* leaf("page", "init", at("p"));
+        yield* fs.writeFileString(
+          at("p/index.html"),
+          '<!doctype html><html lang="en"><head><title>T</title></head><body><main>' +
+            '<section id="plan"><p>First.</p></section><p id="plan">Duplicate.</p>' +
+            "</main></body></html>",
+        );
+        const layerPath = at("p/layer.json");
+        const record = JSON.parse(yield* fs.readFileString(layerPath)) as Record<
+          string,
+          unknown
+        >;
+        yield* fs.writeFileString(
+          layerPath,
+          JSON.stringify({ ...record, format: `leaf-layer/${KERNEL_PROTOCOL - 1}` }),
+        );
+        const { answer, exitCode } = yield* leaf("page", "init", at("p"));
+        assert.strictEqual(exitCode, 0);
+        const rendered = JSON.stringify(answer);
+        assert.include(rendered, "index.html will not activate until");
+        assert.include(rendered, "duplicate id");
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

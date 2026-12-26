@@ -4,13 +4,8 @@
  *
  * Pure TypeScript functions with zero I/O or global caches.
  */
-import { Predicate } from "effect";
-import type {
-  ServedAnswer,
-  ServedMessageQuestionSource,
-  ServedQuestion,
-  ServedWidgetQuestionSource,
-} from "../../browser/types/contract";
+import { Predicate, type Types } from "effect";
+import type { ServedQuestion } from "../../browser/types/contract";
 import type { LfElementRecord, SourceDocument } from "../source/html";
 import { type Spoken, collapse, enclosingOf, pagePassages } from "../source/passages";
 import { type QuestionSources, asks, questionSources } from "../source/reading";
@@ -32,7 +27,14 @@ import {
   questionValue,
   retirementOutcomes,
 } from "./projection";
-import { type WorkRecord, ended, eventReference, isOpen, on } from "./standing";
+import {
+  type DistributiveOmit,
+  type WorkRecord,
+  ended,
+  eventReference,
+  isOpen,
+  on,
+} from "./standing";
 import {
   type FoldedThread,
   coordinateKey,
@@ -40,70 +42,10 @@ import {
   updatesToAnswer,
 } from "./threads";
 
-export type QuestionRecord =
-  | (Omit<Extract<ServedQuestion, { readonly thread: null }>, "answered"> & {
-      readonly source: ServedWidgetQuestionSource;
-    })
-  | (Omit<
-      Extract<
-        ServedQuestion,
-        { readonly source: ServedWidgetQuestionSource; readonly thread: string }
-      >,
-      "answered"
-    > & {
-      readonly source: ServedWidgetQuestionSource;
-    })
-  | (Omit<
-      Extract<ServedQuestion, { readonly source: ServedMessageQuestionSource }>,
-      "answered"
-    > & {
-      readonly source: ServedMessageQuestionSource;
-    });
-
-type MutableQuestionBase = {
-  id: string;
-  source: ServedWidgetQuestionSource | ServedMessageQuestionSource;
-  thread: string | null;
-  message: string | null;
-  prompt: { readonly text: string | null; readonly target: string | null };
-  answer: ServedAnswer | null;
-  end: null;
-  next_actor: WorkRecord["next_actor"];
-  state: WorkRecord["state"];
-  reason: WorkRecord["reason"];
-  outcome: WorkRecord["outcome"];
-};
-
-type MutableQuestionRecord = MutableQuestionBase;
-
-const toQuestionRecord = (r: MutableQuestionRecord): QuestionRecord => {
-  if (r.source.kind === "message") {
-    return {
-      ...r,
-      source: r.source,
-      thread: r.thread!,
-      message: r.message!,
-      answer: r.answer as Extract<
-        ServedQuestion,
-        { readonly source: ServedMessageQuestionSource }
-      >["answer"],
-    };
-  }
-  if (r.thread !== null && r.message !== null) {
-    return {
-      ...r,
-      source: r.source,
-      thread: r.thread,
-      message: r.message,
-    };
-  }
-  return {
-    ...r,
-    source: r.source,
-    thread: null,
-    message: null,
-  };
-};
+/** A question as it is served, before `answered` is read off its standing. */
+export type QuestionRecord = Types.Mutable<
+  DistributiveOmit<ServedQuestion, "answered">
+>;
 
 export const questionIds = (message: EventRecord): ReadonlyArray<string> => {
   const asked = message.question;
@@ -125,16 +67,17 @@ export const questionsInWords = (
   return out;
 };
 
-const settleByWords = (
-  record: MutableQuestionRecord,
-  answer: FoldedMessage | null,
-): void => {
+const settleByWords = (record: QuestionRecord, answer: FoldedMessage | null): void => {
   if (answer === null) return;
   Object.assign(record, ended("done"));
-  const value: Record<string, unknown> = {};
-  if (Object.hasOwn(answer, "text")) value["text"] = answer.text;
-  if (Object.hasOwn(answer, "emoji")) value["emoji"] = answer.emoji;
-  record.answer = { value, event: eventReference(answer) };
+  const { text, emoji } = answer;
+  record.answer = {
+    value: {
+      ...(text !== undefined ? { text } : {}),
+      ...(emoji !== undefined ? { emoji } : {}),
+    },
+    event: eventReference(answer),
+  };
 };
 
 export const actionAnswers = (
@@ -308,7 +251,7 @@ export const answeredInWords = (record: WorkRecord): boolean =>
 
 /** Hand each open question that a thread at one of `anchors` holds to the agent. */
 const markDiscussed = (
-  records: ReadonlyArray<MutableQuestionRecord>,
+  records: ReadonlyArray<QuestionRecord>,
   anchors: ReadonlyArray<LiveAnchor>,
   within: ReadonlyMap<string, ReadonlyArray<string>>,
   registry: ComposedRegistry,
@@ -322,7 +265,7 @@ const markDiscussed = (
 };
 
 export const applyTaskGates = (
-  records: ReadonlyArray<MutableQuestionRecord>,
+  records: ReadonlyArray<QuestionRecord>,
   openOwnTasks: ReadonlyArray<
     Readonly<{ readonly gates?: ReadonlyArray<string> | undefined }>
   >,
@@ -353,7 +296,12 @@ const reduceQuestions = (params: {
   readonly settledAway: ReadonlySet<string>;
   readonly revision: number | null;
   readonly events: ReadonlyArray<EventRecord>;
-}): Array<MutableQuestionRecord> => {
+  readonly placeOf: (
+    unit: string,
+  ) =>
+    | { readonly thread: null; readonly message: null }
+    | { readonly thread: string; readonly message: string };
+}): Array<QuestionRecord> => {
   const {
     sources,
     projection,
@@ -364,6 +312,7 @@ const reduceQuestions = (params: {
     settledAway,
     revision,
     events,
+    placeOf,
   } = params;
 
   const marks = attributeMarks(byId, spoken, registry);
@@ -371,7 +320,7 @@ const reduceQuestions = (params: {
   const answers = actionAnswers(events, projection, enclosingOf(spoken), revision);
   const asked = onceAsked(events, revision);
 
-  const records: Array<MutableQuestionRecord> = [];
+  const records: Array<QuestionRecord> = [];
   for (const [record, shown] of sources.asking) {
     const unit = record.attrs.id;
     if (unit === undefined || unit.length === 0) continue;
@@ -420,8 +369,7 @@ const reduceQuestions = (params: {
     records.push({
       id: `widget:${unit}`,
       source: { kind: "widget", id: unit, tag: record.tag },
-      thread: null,
-      message: null,
+      ...placeOf(unit),
       prompt: { text: prompt.text, target: prompt.target },
       answer: hasContent
         ? {
@@ -460,6 +408,7 @@ const pageQuestionReadings = (params: {
     settledAway: params.settledAway ?? new Set(),
     revision: params.revision ?? null,
     events: params.events ?? [],
+    placeOf: () => ({ thread: null, message: null }),
   });
   markDiscussed(
     records,
@@ -467,7 +416,7 @@ const pageQuestionReadings = (params: {
     params.within,
     params.registry,
   );
-  return records.map(toQuestionRecord);
+  return records;
 };
 
 /** What follows a message in its thread. */
@@ -517,13 +466,14 @@ export const threadQuestionReadings = (
     settledAway: new Set(),
     revision: null,
     events,
+    placeOf: (unit) => ({
+      thread: reading.threadByWidget.get(unit)!,
+      message: reading.structure.messageByWidget.get(unit)!,
+    }),
   });
 
   const asking = new Set(sources.asking.map(([{ attrs }]) => attrs.id));
   for (const record of records) {
-    const source = record.source.id;
-    record.thread = reading.threadByWidget.get(source) ?? null;
-    record.message = reading.structure.messageByWidget.get(source) ?? null;
     if (record.prompt.text) continue;
     // Options with no name of their own are asked in the words of their message.
     const fragment = reading.structure.fragments.get(record.message ?? "");
@@ -592,7 +542,7 @@ export const threadQuestionReadings = (
       record.next_actor = "agent";
     }
   }
-  return records.map(toQuestionRecord);
+  return records;
 };
 
 // --- `DocumentReading` ---

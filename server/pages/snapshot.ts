@@ -51,7 +51,6 @@ import {
   payloadProvenance,
   readPageCandidate,
 } from "../source/layer";
-import { composeLayerFiles, readPublicModules } from "../source/layer-sheets";
 import { createSourceReading } from "../source/reading";
 import {
   type LoadedRevision,
@@ -120,15 +119,7 @@ const resolveArtifact = Effect.fnUntraced(function* (
       reason: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
     });
   }
-  const layerFiles = yield* composeLayerFiles(candidate.packages);
-  const publicModules = yield* readPublicModules();
-  return yield* captureCandidateArtifact(
-    pageDir,
-    document,
-    candidate.registry,
-    layerFiles,
-    publicModules,
-  );
+  return yield* captureCandidateArtifact(pageDir, document, candidate);
 });
 
 /**

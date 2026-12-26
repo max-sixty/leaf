@@ -11,17 +11,12 @@ import {
   FileSystem,
   Option,
   Path,
-  type PlatformError,
+  PlatformError,
   Predicate,
   Schema,
   Semaphore,
 } from "effect";
-import {
-  appendFdAtomic,
-  fstatFdIdentity,
-  preadFdRange,
-  readFdAll,
-} from "../platform/fs-ops";
+import { appendFdAtomic } from "../platform/fs-ops";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import type {
   Event as ContractEvent,
@@ -599,137 +594,35 @@ export const admittedAttempts = Effect.fn("events.admittedAttempts")(function* (
   return found;
 });
 
-const NEWLINE_BYTE = Uint8Array.of(0x0a);
-
-const trailingChunkIsValidJson = (bytes: Uint8Array): boolean => {
-  if (bytes.byteLength === 0 || bytes[bytes.byteLength - 1] === 0x0a) return false;
-  const lastLf = bytes.lastIndexOf(0x0a);
-  try {
-    JSON.parse(utf8FatalDecoder.decode(bytes.subarray(lastLf + 1)));
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-export interface LockedEventsState {
-  readonly events: Array<EventRecord>;
-  readonly byteLength: number;
-  readonly lineCount: number;
-  readonly needsLeadingNewline: boolean;
-}
-
-const repairTrailingNewline = Effect.fnUntraced(function* (
-  fd: number,
-  chunk: Uint8Array,
-  fileSize: number,
-): Effect.fn.Return<
-  {
-    readonly bytes: Uint8Array;
-    readonly byteLength: number;
-    readonly needsLeadingNewline: boolean;
-  },
-  PlatformError.PlatformError
-> {
-  if (chunk.byteLength === 0 || chunk[chunk.byteLength - 1] === 0x0a) {
-    return { bytes: chunk, byteLength: fileSize, needsLeadingNewline: false };
-  }
-  if (trailingChunkIsValidJson(chunk)) {
-    yield* appendFdAtomic(fd, NEWLINE_BYTE, fileSize);
-    return {
-      bytes: Buffer.concat([chunk, NEWLINE_BYTE]),
-      byteLength: fileSize + 1,
-      needsLeadingNewline: false,
-    };
-  }
-  return { bytes: chunk, byteLength: fileSize, needsLeadingNewline: true };
-});
-
 /**
- * Read a locked `events.jsonl` descriptor using the per-`FileSystem` incremental
- * tail cache via `advanceTail` whenever inode, offset, and `lastLine` still
- * match; repairs a valid trailing JSON record missing its trailing LF.
+ * The log for the holder of its lock, whose descriptor is `fd`. Only a writer that died
+ * leaves a last line without its newline, so the line is ended here: it counts where it
+ * holds a whole event, and is skipped like any other torn line where it doesn't.
  */
-export const readLockedEvents = Effect.fn("events.readLockedEvents")(function* (
-  eventsPath: string,
+export const readLockedLog = Effect.fn("events.readLockedLog")(function* (
+  pageDir: string,
   fd: number,
 ): Effect.fn.Return<
-  LockedEventsState,
+  EventLogSnapshot,
   PlatformError.PlatformError,
-  FileSystem.FileSystem
+  FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
-  const slot = slotForPath(fs, eventsPath);
-
-  return yield* slot.lock.withPermits(1)(
-    Effect.gen(function* () {
-      const { ino, size } = yield* fstatFdIdentity(fd);
-      const prev = slot.snapshot;
-
-      if (
-        prev !== undefined &&
-        prev.tail.inode === ino &&
-        size >= prev.tail.offset &&
-        prev.tail.offset - prev.tail.lastLine.byteLength >= 0
-      ) {
-        const heldPrefix = yield* preadFdRange(
-          fd,
-          prev.tail.offset - prev.tail.lastLine.byteLength,
-          prev.tail.lastLine.byteLength,
-        );
-        if (Equal.equals(heldPrefix, prev.tail.lastLine)) {
-          if (size === prev.tail.offset) {
-            return {
-              events: [...prev.events],
-              byteLength: size,
-              lineCount: prev.tail.lines,
-              needsLeadingNewline: false,
-            };
-          }
-          const rawDelta = yield* preadFdRange(
-            fd,
-            prev.tail.offset,
-            size - prev.tail.offset,
-          );
-          const repaired = yield* repairTrailingNewline(fd, rawDelta, size);
-          const advanced = advanceTail(prev.tail, {
-            inode: ino,
-            heldPrefix,
-            appended: repaired.bytes,
-          });
-          if (advanced._tag === "ok") {
-            const next = extendSnapshot(prev, advanced.state, advanced.events);
-            slot.snapshot = repaired.needsLeadingNewline ? undefined : next;
-            return {
-              events: [...next.events],
-              byteLength: repaired.byteLength,
-              lineCount: advanced.state.lines,
-              needsLeadingNewline: repaired.needsLeadingNewline,
-            };
-          }
-        }
-      }
-
-      const rawBytes = yield* readFdAll(fd);
-      const repaired = yield* repairTrailingNewline(fd, rawBytes, rawBytes.byteLength);
-      const fresh = advanceTail(initialTailState(), {
-        inode: ino,
-        heldPrefix: new Uint8Array(0),
-        appended: repaired.bytes,
-      });
-      if (fresh._tag !== "ok") {
-        return yield* Effect.die("initialTailState advance cannot report gone");
-      }
-      const events = [...fresh.events];
-      slot.snapshot = repaired.needsLeadingNewline
-        ? undefined
-        : makeSnapshot(fresh.state, events);
-      return {
-        events,
-        byteLength: repaired.byteLength,
-        lineCount: fresh.state.lines,
-        needsLeadingNewline: repaired.needsLeadingNewline,
-      };
-    }),
+  const pathService = yield* Path.Path;
+  const logPath = pathService.join(pageDir, EVENTS_FILE);
+  const size = Number((yield* fs.stat(logPath)).size);
+  const read = readCachedLog(pageDir).pipe(
+    Effect.filterOrFail(Predicate.isNotUndefined, () =>
+      PlatformError.systemError({
+        _tag: "NotFound",
+        module: "FileSystem",
+        method: "open",
+        pathOrDescriptor: logPath,
+      }),
+    ),
   );
+  const log = yield* read;
+  if (log.tail.offset === size) return log;
+  yield* appendFdAtomic(fd, Uint8Array.of(0x0a), size);
+  return yield* read;
 });

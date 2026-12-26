@@ -1,7 +1,7 @@
 /**
  * Locked `withPageTransaction` & `appendFdAtomic` tests:
  * - Cursor tracking (`acknowledged`, `unacknowledged`, `requiresAgentAttention`)
- * - Trailing-newline repair (valid JSON repaired on open vs torn fragment left untouched until append)
+ * - Trailing-newline repair (a whole event then counts, a torn fragment is skipped)
  * - Direct `appendFdAtomic` rollback on fsync failure AND error propagation when `ftruncate` fails
  * - `DuplicateEventIdError` rejection
  * - `SessionContext` persistence (stripped by `parseEvents`)
@@ -308,7 +308,7 @@ describe("withPageTransaction", () => {
     );
   });
 
-  test("leaves a torn non-JSON fragment untouched on open and separates it cleanly on append", async () => {
+  test("ends a torn non-JSON fragment on open, so what is appended after it is read", async () => {
     const line1 = jsonlLine({
       kind: "comment",
       id: "c1",
@@ -329,7 +329,7 @@ describe("withPageTransaction", () => {
         );
         expect(readOnlyEvents.map((e) => e.id)).toEqual(["c1"]);
         expect(yield* fs.readFileString(path.join(pageDir, EVENTS_FILE))).toBe(
-          `${line1}\n${torn}`,
+          `${line1}\n${torn}\n`,
         );
 
         const appended = yield* withPageTransaction(pageDir, {}, (tx) =>

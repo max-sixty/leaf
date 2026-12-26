@@ -20,12 +20,19 @@ import { McpProtocol, McpTest } from "effect/ai";
 import { Command } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
+import codexManifest from "../../.codex-plugin/plugin.json";
 import { runLeafCommand } from "../platform/cli-presenter";
+import { runScrubbed } from "../platform/launcher-test-helpers";
 import { ProcessInfo } from "../platform/process-info";
 import { signalExitCode, signalNumber } from "../platform/run-main";
 import { readData } from "../source/data";
 import { readPageCandidate } from "../source/layer";
-import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
+import {
+  EVENTS_FILE,
+  KERNEL_PROTOCOL,
+  canonicalPath,
+  launcher,
+} from "../storage/files";
 import { McpConfig, mcpCommand, mcpRegistrationLayer, runMcpServer } from "./mcp";
 
 const testConfig = (
@@ -1071,6 +1078,34 @@ esac
 
         yield* session.closeStdin();
         yield* session.handle.exitStatus;
+      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
+  it("Codex plugin manifest declares Leaf's MCP server through bin/leaf mcp", () => {
+    assert.deepInclude(codexManifest.mcpServers.leaf, {
+      command: "./bin/leaf",
+      args: ["mcp"],
+      startup_timeout_sec: 120,
+    });
+  });
+
+  it.live.skipIf(process.platform !== "darwin")(
+    "a Codex sandbox refusal names the MCP run tool",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+        const profile = `(version 1)(allow default)(deny file-write* (subpath "${dir}"))`;
+        const refused = yield* runScrubbed(
+          "sandbox-exec",
+          ["-p", profile, yield* launcher(), "page", "init", `${dir}/page`],
+          { env: { CODEX_SANDBOX: "seatbelt", XDG_STATE_HOME: `${dir}/state` } },
+        );
+        assert.strictEqual(refused.exitCode, 1, refused.stderr);
+        assert.include(
+          refused.stdout,
+          "rerun it with the `run` tool of the `leaf` MCP server",
+        );
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 });

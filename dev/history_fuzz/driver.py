@@ -2044,6 +2044,8 @@ class History(Races, Hands):
         message = p.of(asked)
         first = next(e for e in self.events if e["id"] == message["id"])["text"]
         text = p.of(["Never mind, I'll use A.", first, first.replace(">B<", f">B{self.count}<")])
+        if text == message["text"]:  # An edit that changes nothing is refused.
+            text = first.replace(">A<", f">A{len(self.events)}<")
         self.agent_does(p, "thread", "edit", self.w.page, message["id"], "--text", text,
                         whole=["edit"], may=self.valid() and self.w.session, activates=True)
         self.really["question taken out of its message" if "Never" in text else "question put again"] += 1
@@ -3004,7 +3006,7 @@ class History(Races, Hands):
             ),
         ]
         if KNOWN and any(re.search(r"\.leaf-[0-9a-f]{16}$", p) for p in left):
-            # Fault 2 of `histories.md`, counted and played past.
+            # Fault 2 of the list before this one, counted and played past.
             self.really["known: a watch left its file"] += 1
             left = [p for p in left if not re.search(r"\.leaf-[0-9a-f]{16}$", p)]
         hold(self.kills or not left, "no-temporary-file-stays", left)

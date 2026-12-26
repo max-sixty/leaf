@@ -302,7 +302,7 @@ class Races:
             time.sleep(0.05)
             self.explain(())
         if self.pending() is not None and KNOWN:
-            # Fault 1 of `histories.md`, counted and played past.
+            # Fault 1 of the list before this one, counted and played past.
             self.really["known: a flurry's last save waits for a reader"] += 1
             self.state()
         hold(self.pending() is None, "a-valid-save-goes-live", "by itself, within 15 s")

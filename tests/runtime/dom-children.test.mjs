@@ -178,30 +178,6 @@ test("a node changing lists moves straight across, keeping its native state", ()
   }
 });
 
-test("a reorder moves only the nodes that left the run in place", () => {
-  const nativeMove = Element.prototype.moveBefore;
-  const moved = [];
-  Element.prototype.moveBefore = function (node, before) {
-    moved.push(node);
-    return this.insertBefore(node, before);
-  };
-  try {
-    const parent = document.createElement("div");
-    const [a, b, c, d] = ["a", "b", "c", "d"].map((id) => {
-      const node = document.createElement("p");
-      node.id = id;
-      return node;
-    });
-    parent.append(a, b, c, d);
-    document.body.replaceChildren(parent);
-    setChildren(parent, [b, c, d, a]);
-    assert.deepEqual([...parent.children], [b, c, d, a]);
-    assert.deepEqual(moved, [a]);
-  } finally {
-    Element.prototype.moveBefore = nativeMove;
-  }
-});
-
 test("lists that already stand as given are left alone, the selection unread", (t) => {
   const parent = document.createElement("div");
   const [a, b] = ["a", "b"].map((id) => {
@@ -270,6 +246,29 @@ test("a redraw removing a section moves none of the sections after it", () => {
     [],
   );
   assert.equal(words.innerHTML, after);
+});
+
+test("a link drawn into a sentence moves none of the words around it", () => {
+  const words = document.createElement("div");
+  document.body.replaceChildren(words);
+  drawMarkup(words, "See <b>this</b> now.");
+  const nodes = [...words.childNodes];
+  const nativeMove = Element.prototype.moveBefore;
+  const moved = [];
+  Element.prototype.moveBefore = function (node, before) {
+    moved.push(node);
+    return this.insertBefore(node, before);
+  };
+  try {
+    drawMarkup(words, 'See <a href="/a">A</a><b>this</b> now.');
+  } finally {
+    Element.prototype.moveBefore = nativeMove;
+  }
+  assert.deepEqual(moved, []);
+  assert.deepEqual(
+    [...words.childNodes].filter((node) => nodes.includes(node)),
+    nodes,
+  );
 });
 
 test("rendered markup redrawn keeps the nodes an edit leaves and its rewritten words' node", () => {

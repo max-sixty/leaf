@@ -161,11 +161,7 @@ function withTrail(
   { trail: views, ...turned }        ,
   entered                ,
 )               {
-  const trail = views.length
-    ? views
-    : state.trail.length
-      ? EMPTY_TRAIL
-      : state.trail;
+  const trail = views.length ? views : state.trail.length ? EMPTY_TRAIL : state.trail;
   const before = state.trail.at(-1);
   const after = trail.at(-1);
   const keyChanged =
@@ -184,9 +180,7 @@ function withTrail(
     // A change of view is entered as the act says, or not at all.
     ...(keyChanged && {
       openItem: null,
-      entry: entered
-        ? { ...entered, at: `${openingId}:${state.workListTab}` }
-        : null,
+      entry: entered ? { ...entered, at: `${openingId}:${state.workListTab}` } : null,
     }),
   };
   return sameFields(state, next) ? state : next;
@@ -212,7 +206,9 @@ export const actsOn =         (act                        ) => ({
       const under = replace ? state.trail.slice(0, -1) : [];
       const trail = under.length
         ? [...under, route]
-        : !replace && before && panelRouteOver(route)?.some((view) => view === before.view)
+        : !replace &&
+            before &&
+            panelRouteOver(route)?.some((view) => view === before.view)
           ? [before, route]
           : pathToRoute(route);
       return withTrail(state, { trail }, entry);

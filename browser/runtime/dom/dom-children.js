@@ -104,62 +104,26 @@ function reconcile(live                   , after      ) {
 // moving only a node that is not already where it belongs. A retained move within one
 // shadow-including tree preserves native state where the browser supports it (`move`),
 // but the browser still lays the node out afresh, and Firefox then anchors scrolling on
-// whatever ends the viewport. So the nodes that stay are the most that can, elements
-// before text (`staying`): a revision that drops a section moves the whitespace that
-// stood after it, not each section below.
+// whatever ends the viewport. So the walk goes past text standing where an element
+// belongs, and moves that text to its own place: a redraw that drops a section moves the
+// whitespace that stood after it, not each section below.
 function order(
   parent                   ,
   nodes                ,
   passed                          = () => false,
 ) {
-  const list = [...nodes];
-  const stay = staying(parent, list);
   let cursor = parent.firstChild;
-  for (const node of list) {
-    while (cursor && passed(cursor)) cursor = cursor.nextSibling;
+  for (const node of nodes) {
+    const stands = node instanceof Element && node.parentNode === parent;
+    while (
+      cursor &&
+      cursor !== node &&
+      (passed(cursor) || (stands && cursor instanceof Text))
+    )
+      cursor = cursor.nextSibling;
     if (node === cursor) cursor = cursor.nextSibling;
-    // Whatever stands between is moved after it, where it belongs.
-    else if (stay.has(node)) cursor = node.nextSibling;
     else move(parent, node, cursor);
   }
-}
-
-
-
-// The heaviest run of `nodes` already in order under `parent`: an increasing subsequence
-// of their places, where an element outweighs every text node together. Of runs that
-// weigh the same it keeps the later nodes, so a swap moves the earlier of the two, as a
-// cursor walk does. A Fenwick tree holds the heaviest run ending at or before each place,
-// so a long list costs n log n.
-function staying(parent      , nodes                 ) {
-  const places                    = new Map(
-    [...parent.childNodes].map((node, at) => [node, at + 1]),
-  );
-  const size = places.size;
-  const best                        = new Array(size + 1);
-  let last               = null;
-  for (const node of nodes) {
-    const place = places.get(node);
-    if (!place) continue;
-    let before               = null;
-    for (let i = place - 1; i > 0; i -= i & -i) {
-      const candidate = best[i];
-      if (candidate && (!before || candidate.weight >= before.weight))
-        before = candidate;
-    }
-    const weight =
-      (node.nodeType === Node.ELEMENT_NODE ? nodes.length + 1 : 1) +
-      (before?.weight ?? 0);
-    const chain        = { node, weight, previous: before };
-    for (let i = place; i <= size; i += i & -i) {
-      const held = best[i];
-      if (!held || weight >= held.weight) best[i] = chain;
-    }
-    if (!last || weight >= last.weight) last = chain;
-  }
-  const stay = new Set();
-  for (let chain = last; chain; chain = chain.previous) stay.add(chain.node);
-  return stay;
 }
 
 // A template's tree is its content fragment, not its children; `childNodes` is empty
@@ -167,56 +131,13 @@ function staying(parent      , nodes                 ) {
 const tree =                 (node   )                       =>
   node instanceof HTMLTemplateElement ? node.content : node;
 
-// Only where the two disagree. An attribute both carry is left exactly as the page has
-// it, which is how anything a script wrote beside the renderer's own survives.
+// Only where the two disagree, so an attribute both carry alike is not written.
 function patchAttributes(live         , after         ) {
-  const before = [...live.attributes].map(({ name, value }) => [name, value]         );
-  for (const [name, value] of before) {
-    if (after.hasAttribute(name)) continue;
-    if (name === "class") live.classList.remove(...tokens(value));
-    else if (name === "style") restyle(live, value, "");
-    else live.removeAttribute(name);
-  }
-  for (const { name, value } of after.attributes) {
-    const held = live.getAttribute(name);
-    if (held === value) continue;
-    // Classes and inline declarations are sets the page shares with the runtime, so
-    // only the renderer's own members move.
-    if (name === "class") {
-      live.classList.remove(...tokens(held ?? ""));
-      live.classList.add(...tokens(value));
-    } else if (name === "style") restyle(live, held ?? "", value);
-    else live.setAttribute(name, value);
-  }
+  for (const name of live.getAttributeNames())
+    if (!after.hasAttribute(name)) live.removeAttribute(name);
+  for (const { name, value } of after.attributes)
+    if (live.getAttribute(name) !== value) live.setAttribute(name, value);
 }
-
-// The runtime and page scripts write properties of their own inline on authored
-// elements, `body`'s included (readings/content-layout.js), so a revision
-// writes whatever the live element holds that neither the old text nor the new one
-// declares, then the author's new text, in one write. The carried part goes as
-// serialized text, since a shorthand written with `var()` reads back empty longhand by
-// longhand, so moving declarations by name drops it. The author's text comes last,
-// where it ends the attribute as it would alone: a `calc(` or quote it leaves open
-// still closes at the end, and its `margin-inline-start` beats a script's
-// `margin-left`, which the names alone don't match.
-function restyle(live         , held        , next        ) {
-  const parse = (text        ) => {
-    const parsed = document.createElement("div").style;
-    parsed.cssText = text;
-    return parsed;
-  };
-  const names = (declared                     ) =>
-    Array.from({ length: declared.length }, (_, at) => declared.item(at));
-  const carried = parse(live.getAttribute("style") ?? "");
-  for (const property of [...names(parse(held)), ...names(parse(next))])
-    carried.removeProperty(property);
-  const text = [carried.cssText, next.trim()].filter(Boolean).join(" ");
-  if (text) live.setAttribute("style", text);
-  else live.removeAttribute("style");
-}
-
-// Source text, so any run of whitespace separates two classes.
-const tokens = (value        ) => value.split(/\s+/).filter(Boolean);
 
 // Only the run of words that actually changed. Assigning `data` replaces the node's
 // whole content, and the platform's replace-data step collapses every Range endpoint

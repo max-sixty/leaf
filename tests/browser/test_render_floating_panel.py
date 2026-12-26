@@ -22,15 +22,14 @@ from in_page import (
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
-    record_claim,
-    working,
-    write_handover,
 )
 from leaf_support import (
+    claim_page,
     read_events,
     read_observations,
     resolve_thread,
     run_leaf,
+    start_work,
 )
 from model_folds import leaf_page
 from playwright.sync_api import expect
@@ -95,7 +94,6 @@ from render_harness import (
 from render_harness import leaf_page as titled_page
 
 from browser.threads import dispatch_paste, paste_image
-from leaf.agents import thread as thread_model
 from leaf_dev import browser as dev_browser
 from leaf_dev.browser import (
     devtools,
@@ -2410,14 +2408,16 @@ def test_threads_search_finds_a_thread_by_the_words_it_quotes(browser, serve):
     assert field(page).evaluate("(el, original) => el === original", editor)
 
 
-def test_threads_search_reads_rendered_messages_and_summaries(browser, serve):
+def test_threads_search_reads_rendered_messages_and_summaries(
+    browser, serve, _bun_leaf_host
+):
     """Words in formatted prose, embedded questions and a summary find the thread
     that shows them, even before the reader opens it."""
     from browser.threads import summarize_thread
 
     url = serve(AGENDA_PAGE)
     root = panel_comment(serve.page_dir, "Where should we meet?")
-    reply = thread_model.post_reply(
+    reply = _bun_leaf_host.post_reply(
         serve.page_dir,
         {"responds": root},
         "The **room** photo.\n\n"
@@ -2657,7 +2657,9 @@ def risen(before, after, by):
     )
 
 
-def test_new_reply_leads_to_the_reply_once_one_follows_the_work(browser, serve):
+def test_new_reply_leads_to_the_reply_once_one_follows_the_work(
+    browser, serve, _bun_leaf_host
+):
     """Work under way below the view's foot is no news, so nothing stands there for it;
     the reply that follows it waits behind New reply. Shift+Tab from the reply box
     reaches the press, and Enter on it brings the reply's start into sight, with the
@@ -2682,7 +2684,7 @@ def test_new_reply_leads_to_the_reply_once_one_follows_the_work(browser, serve):
     settled(page)
 
     def say(text, **kwargs):
-        thread_model.post_reply(serve.page_dir, {"responds": turn}, text, **kwargs)
+        _bun_leaf_host.post_reply(serve.page_dir, {"responds": turn}, text, **kwargs)
         told(page)
 
     press = view.locator(".lf-new-reply")
@@ -3513,17 +3515,15 @@ def test_a_reader_arriving_later_leaves_focus_the_user_moved_elsewhere(browser, 
 
 @pytest.mark.parametrize("shown_by", ["placeholder", "menu", "peek"])
 def test_floating_status_records_feedback_only_when_its_words_show(
-    browser, serve, request, shown_by
+    browser, serve, request, shown_by, _bun_leaf_host
 ):
     """Authored status words retain their exact source through the native placeholder
     slot, the menu's head and the folded peek. A draft, focus, or folded panel cannot
     claim them visible.
     """
-    from browser.threads import claim_for_codex
-
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Can we simplify the logging?")
-    claim_for_codex(serve.page_dir, request)
+    serve.claim_for_codex()
     page = floating(browser, url)
     if shown_by != "peek":
         write(field(page), "Keep my unfinished question")
@@ -3531,7 +3531,7 @@ def test_floating_status_records_feedback_only_when_its_words_show(
         panel_menu(page)
         page.locator(".lf-fp-item", has_text="Fold to the icon").click()
         page.mouse.move(5, 5)
-    progress = thread_model.post_reply(
+    progress = _bun_leaf_host.post_reply(
         serve.page_dir,
         {"responds": root},
         "Reading the diagnostic transport.",
@@ -3695,8 +3695,8 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     placeholder to where the words go; words in the field need no additional line. It never names who reads them, since every word here goes
     to the one agent."""
     url = serve(LONG_PAGE)
-    record_claim(serve.page_dir)
-    working(serve.page_dir, "Drafting the rollout")
+    claim_page(serve.page_dir)
+    start_work(serve.page_dir, "Drafting the rollout")
     page = open_page(browser, url, init_script=EDITOR_ROOTS)
     status = re.compile(r"Drafting the rollout")
     expect(field(page)).to_have_attribute("placeholder", status)
@@ -3769,7 +3769,7 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
     page.mouse.click(5, 5)
     expect(field(page)).to_have_attribute("placeholder", status)
     sheen(True)
-    write_handover(serve.page_dir)
+    append_carried_log_record(serve.page_dir, {"kind": "handover", "author": "agent"})
     told(page)
     expect(field(page)).not_to_have_attribute("placeholder", status)
     sheen(False)
@@ -3782,8 +3782,8 @@ def test_the_working_sheen_leaves_field_end_controls_and_walk_pips_still(
     bleeds onto the field-end control (`Next question` in `slot="end"`) or walk pips
     (`slot="start"`)."""
     url = serve(QUESTION_PAGE)
-    record_claim(serve.page_dir)
-    working(serve.page_dir, "Drafting the rollout")
+    claim_page(serve.page_dir)
+    start_work(serve.page_dir, "Drafting the rollout")
     page = open_page(browser, url, init_script=EDITOR_ROOTS)
     expect(page.locator(".lf-floating-panel")).to_be_visible()
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
@@ -3815,8 +3815,8 @@ def test_a_refused_key_is_an_error_the_field_says(browser, serve):
     the field says it as an error and the menu keeps the full status. Focus leaves
     the error in the field until the user writes."""
     url = serve(LONG_PAGE)
-    record_claim(serve.page_dir)
-    working(serve.page_dir, "Drafting the rollout")
+    claim_page(serve.page_dir)
+    start_work(serve.page_dir, "Drafting the rollout")
     page = floating(browser, url)
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
     peek = page.locator(".lf-fp-peek")
@@ -3833,7 +3833,7 @@ def test_a_refused_key_is_an_error_the_field_says(browser, serve):
     expect(peek).to_be_hidden()
 
     page.route("**/api/state*", lambda route: route.fulfill(status=401, body="{}"))
-    write_handover(serve.page_dir)
+    append_carried_log_record(serve.page_dir, {"kind": "handover", "author": "agent"})
     expect(field(page)).to_have_attribute("data-lf-says", "error")
     expect(field(page)).to_have_attribute(
         "placeholder", re.compile("^This tab lost access")
@@ -5238,12 +5238,10 @@ def test_tasks_lists_its_work_in_hand_queued_and_done_or_says_it(
     each with its stage and how long it has stood there, and under the running work,
     what its running step wrote. The chooser at its foot shows the same work as a
     summary instead, a choice the browser keeps across a reload."""
-    from leaf.base import sessions as sessions_model
-
     url = serve(LONG_PAGE)
     page_dir = serve.page_dir
-    claim = record_claim(page_dir)
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", claim["id"])
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "restarted")
+    claim_page(page_dir)
 
     def task(*args):
         done = run_leaf("task", *args)
@@ -5287,8 +5285,8 @@ def test_tasks_lists_its_work_in_hand_queued_and_done_or_says_it(
         "--text",
         "Replaying the trace",
     )
-    sessions_model.end_session(claim["id"])
-    record_claim(page_dir, turn="turn-after-restart")
+    run_leaf("session", "end", "restarted")
+    claim_page(page_dir)
     task(
         "status",
         str(page_dir),
@@ -6326,8 +6324,8 @@ def test_the_leaf_s_menu_says_the_agent_s_state_once(browser, serve):
     itself, so no word for it stands above, and a line that only reports, as work under
     way does, reads in ink, as the row's status does."""
     url = serve(QUESTION_PAGE)
-    record_claim(serve.page_dir)
-    working(serve.page_dir, "Drafting the rollout")
+    claim_page(serve.page_dir)
+    start_work(serve.page_dir, "Drafting the rollout")
     page = floating(browser, url)
     line = re.compile(r"^Drafting the rollout")
     head = panel_menu(page).locator(".lf-fp-state")
@@ -6356,11 +6354,7 @@ def test_news_under_the_open_menu_moves_nothing_in_it(browser, serve):
     the head's words nor the rows move. The shift watch holds the words; the boxes are
     read here."""
     url = serve(LONG_PAGE)
-    record_claim(
-        serve.page_dir,
-        turn_opened="2026-01-01T00:00:00+00:00",
-        turn_closed="2026-01-01T00:00:00+00:00",
-    )
+    claim_page(serve.page_dir)
     page = floating(browser, url)
     menu = panel_menu(page)
     head = menu.locator(".lf-fp-state")
@@ -6371,11 +6365,12 @@ def test_news_under_the_open_menu_moves_nothing_in_it(browser, serve):
         ".map(n => { const r = n.getBoundingClientRect(); return [r.top, r.height]; })"
     )
     before = page.evaluate(boxes)
+    task = None
     for line in (
         "Drafting the rollout plan for the schema migration across every cluster",
         "Checking",
     ):
-        working(serve.page_dir, line)
+        task = start_work(serve.page_dir, line, task=task)
         expect(head.locator("span").first).to_contain_text(line)
         assert page.evaluate(boxes) == before
 
@@ -6605,7 +6600,7 @@ def test_a_long_draft_leaves_an_open_view_its_head(browser, serve):
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_wheel_as_the_thread_gives_up_room_moves_it_as_far_as_without(
-    engine, request, serve
+    engine, request, serve, _bun_leaf_host
 ):
     """A wheel up the open thread's view, as the view gives up room at its top in the
     same moment, as it does to a reply that gains a line or to a draft from another tab,
@@ -6616,7 +6611,7 @@ def test_a_wheel_as_the_thread_gives_up_room_moves_it_as_far_as_without(
     rather than 100px further up it."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Which job comes first?")
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir, {"responds": root}, "The mounts come first. " * 120
     )
     page = floating(request.getfixturevalue(engine), url)
@@ -6689,14 +6684,16 @@ def test_the_panel_s_foot_room_is_as_tall_as_the_row_stands_up(browser, serve, t
 
 
 @pytest.mark.parametrize("touch", [False, True])
-def test_a_press_arriving_in_a_line_of_answers_moves_nothing(browser, serve, touch):
+def test_a_press_arriving_in_a_line_of_answers_moves_nothing(
+    browser, serve, touch, _bun_leaf_host
+):
     """A line of answers holding only words is already a press tall, so the Undo a
     reading brings later moves nothing beside it. Under a finger the panel's presses
     are the row's 34px line, so a line keeping the mouse's 28px would grow as a press
     arrived."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Should the rollout wait?")
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir,
         {"responds": root},
         "Which week suits?\n\n"
@@ -6725,7 +6722,7 @@ def test_a_press_arriving_in_a_line_of_answers_moves_nothing(browser, serve, tou
     assert heights[1] == pytest.approx(heights[0], abs=0.5), heights
 
 
-def test_a_count_arriving_moves_no_mark_under_a_finger(browser, serve):
+def test_a_count_arriving_moves_no_mark_under_a_finger(browser, serve, _bun_leaf_host):
     """The icon's count stands on a badge over its corner, under a finger as under
     a mouse, so a question arriving in a reply shows Questions' count there and moves
     nothing beside it."""
@@ -6740,7 +6737,7 @@ def test_a_count_arriving_moves_no_mark_under_a_finger(browser, serve):
     questions = page.locator(".lf-fp-icon")
     expect(questions.locator(".lf-fp-badge")).to_have_text("")
     before = [box.bounding_box() for box in (field_box, questions)]
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir,
         {"responds": root},
         "Which week suits?\n\n"
@@ -6813,7 +6810,7 @@ def test_a_thread_the_page_draws_nowhere_opens_in_the_panel(browser, serve):
     expect(reader.locator(".lf-msg")).to_contain_text("Should the rollout pause")
 
 
-def test_a_reply_s_widget_stands_in_its_card(browser, serve):
+def test_a_reply_s_widget_stands_in_its_card(browser, serve, _bun_leaf_host):
     """A thread's card beside its passage draws a reply carrying a widget whole, widget
     and all, and the panel stays shut."""
     url = serve(LONG_PAGE)
@@ -6822,7 +6819,7 @@ def test_a_reply_s_widget_stands_in_its_card(browser, serve):
         "Which job should come first?",
         {"element": "p3", "quote": "Paragraph 3."},
     )
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir,
         {"responds": root},
         "Choose the first job.\n\n"

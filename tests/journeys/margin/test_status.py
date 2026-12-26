@@ -8,8 +8,8 @@ import pytest
 from axe_playwright_python.sync_playwright import Axe
 from browser.margin import COMMENT_ON_QUESTION
 from in_page import margin_status
-from interact_support import append_carried_log_record, record_claim, write_handover
-from leaf_support import DEFAULT_PACKAGE, read_events, run_leaf
+from interact_support import append_carried_log_record
+from leaf_support import DEFAULT_PACKAGE, claim_page, read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url
 from render_cases_layout import MARK, token_colour
@@ -169,7 +169,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     roots = [
         event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
-    record_claim(serve.page_dir)
+    claim_page(serve.page_dir)
     _bun_leaf_host.pick_up(serve.page_dir, *(root["id"] for root in roots))
     told(page)
     expect(marker).to_have_attribute("data-lf-agent-workflow", "delivered")
@@ -269,7 +269,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     del options["awaits"]["receipt"]
     url = live_url(serve(single, layer_registry={"lf-options": options}))
     page_dir = serve.page_dir
-    record_claim(page_dir)
+    claim_page(page_dir)
     page = open_page(browser, url)
     resized(page, 1440, 900)
     marker = page.locator('[data-lf-margin-for="jobs-decision"] > .lf-margin-marker')
@@ -435,7 +435,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     # then let the ordinary state read advance the retained margin entry in place.
     sent_at = datetime.fromisoformat(logged_action["ts"])
     hold_server_time(sent_at + timedelta(minutes=3))
-    write_handover(page_dir)
+    append_carried_log_record(page_dir, {"kind": "handover", "author": "agent"})
     told(page)
     expect(marker).to_have_attribute(
         "aria-label", re.compile(r"^Still queued for Claude,")
@@ -443,7 +443,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     assert_status("Still queued for Claude")
 
     # Pickup belongs to an active agent turn; an unclaimed pickup is stale work.
-    record_claim(page_dir)
+    claim_page(page_dir)
     _bun_leaf_host.pick_up(page_dir, logged_action["id"])
     told(page)
     assert_status("Delivered")

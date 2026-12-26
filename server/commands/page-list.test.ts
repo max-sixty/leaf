@@ -425,7 +425,7 @@ describe("commands/page-list", () => {
             }),
           );
 
-          // Write a standing claim@68.json and only a legacy @69.lifecycle (no @70.lifecycle).
+          // A standing claim whose session has no lifecycle record.
           const sid = "claude-before-prompt";
           yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
             page: pageDir,
@@ -437,30 +437,6 @@ describe("commands/page-list", () => {
             agent: "Claude",
             cwd: "/work/project",
           });
-          const legacyPath = SESSION_LIFECYCLE.file(
-            home.sessionFile(sid, LIFECYCLE_SUFFIX),
-            pathService,
-          ).replace("@70.lifecycle", "@69.lifecycle");
-          yield* fs.makeDirectory(pathService.dirname(legacyPath), {
-            recursive: true,
-          });
-          yield* fs.writeFileString(
-            legacyPath,
-            JSON.stringify({
-              format: "leaf-session/69",
-              id: sid,
-              generation: "gen-old",
-              revision: 1,
-              began: "2026-12-24T10:00:00Z",
-              ended: null,
-              provider: false,
-              turn: null,
-              turn_opened: null,
-              turn_closed: null,
-              owner: { pid: process.pid },
-            }),
-          );
-
           // Live page reading: session is not alive, not listening, presence is "gone",
           // and the posted comment triggers intervention: "reclaim" (not queued/waiting on Claude).
           const present = yield* presence.presence(pageDir, events);

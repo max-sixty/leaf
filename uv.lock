@@ -776,19 +776,35 @@ version = "0"
 source = { editable = "dev" }
 dependencies = [
     { name = "click" },
+    { name = "jsonschema" },
+    { name = "markdown-it-py" },
     { name = "pillow" },
     { name = "playwright" },
+    { name = "psutil" },
     { name = "pyyaml" },
     { name = "selenium" },
+    { name = "tinycss2" },
+    { name = "tree-sitter" },
+    { name = "tree-sitter-javascript" },
+    { name = "turbohtml" },
+    { name = "websockets" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "click", specifier = ">=8" },
+    { name = "click", specifier = ">=8.2" },
+    { name = "jsonschema", specifier = ">=4.18" },
+    { name = "markdown-it-py", specifier = ">=4" },
     { name = "pillow", specifier = ">=12.1" },
     { name = "playwright", specifier = ">=1.65" },
+    { name = "psutil", specifier = ">=6" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "selenium", specifier = ">=4.51" },
+    { name = "tinycss2", specifier = ">=1.4" },
+    { name = "tree-sitter", specifier = ">=0.25.2" },
+    { name = "tree-sitter-javascript", specifier = ">=0.25.0" },
+    { name = "turbohtml", specifier = ">=1.7" },
+    { name = "websockets", specifier = ">=15" },
 ]
 
 [[package]]

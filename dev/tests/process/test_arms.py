@@ -1,7 +1,6 @@
 """The arms an A/B command runs are copies taken as it starts (`leaf_dev.arms`)."""
 
 import subprocess
-import sys
 
 from leaf_dev import arms
 
@@ -29,7 +28,6 @@ def test_the_head_is_the_working_tree_as_the_run_starts(tmp_path, monkeypatch):
     monkeypatch.setattr(arms, "ROOT", tree)
     # The tree holds no launcher or TypeScript; the copy is what's under test.
     monkeypatch.setattr(arms, "run_leaf", lambda *args, **kwargs: None)
-    monkeypatch.setattr(arms, "arm_python", lambda arm: [sys.executable, "-I"])
     monkeypatch.setattr(arms, "ensure_typescript", lambda root: None)
 
     head = arms.choose_arms(None, tmp_path / "scratch")["head"]

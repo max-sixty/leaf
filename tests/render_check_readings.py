@@ -3,16 +3,18 @@ scrollers, typed boxes, pressable paper and code colours."""
 
 import itertools
 import json
+import re
 from contextlib import contextmanager
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import tinycss2
 from in_page import aims, keyboard, render_check, thread_reading
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
-    composed_sheet,
 )
 from leaf_support import ASSETS
+from page_probes import Finding
 from playwright.sync_api import expect
 from render_cases_layout import (
     serious_axe_violations,
@@ -37,10 +39,8 @@ from render_harness import (
     state_changes,
 )
 
-from leaf.base.findings import Finding
-from leaf.pages.render_check.preview import own_tags
-from leaf.source.package import read_package
 from leaf_dev.browser import devtools
+from leaf_dev.page_io import is_element_name
 
 # The deadline of a wait these tests expect to expire, on a page held or refused on
 # purpose: long enough for the page to reach the stall on a busy runner, and well short
@@ -565,9 +565,16 @@ def typed_box_findings(page):
     return findings
 
 
+def declared_tags(package: Path) -> list[str]:
+    """The widget tags `package`'s own `registry.json` declares, if it has one."""
+    registry = package / "registry.json"
+    declared = json.loads(registry.read_text()) if registry.is_file() else {}
+    return [name for name in declared if is_element_name(name)]
+
+
 # Every widget tag declared by the base layer or a bundled package.
 BUNDLED_WIDGET_TAGS = {
-    tag for package in BUNDLED_PACKAGE_ROOTS for tag in own_tags(read_package(package))
+    tag for package in BUNDLED_PACKAGE_ROOTS for tag in declared_tags(package)
 }
 
 
@@ -577,7 +584,7 @@ def unshown_key_findings(page, source):
     declares only in another, such as a multiple-choice question's Done, goes unseen
     there; the corpus holds those states."""
     local = source.with_suffix(".page")
-    tags = sorted({*BUNDLED_WIDGET_TAGS, *own_tags(read_package(local))})
+    tags = sorted({*BUNDLED_WIDGET_TAGS, *declared_tags(local)})
     findings = []
     for frame in page.frames:
         if not frame.evaluate(
@@ -600,7 +607,7 @@ def held_scroller_findings(page, source):
     `--lf-holds-height: 1`, as a workspace's panes do. `heldScrollers` writes the page,
     so it reads a page nothing reads again."""
     local = source.with_suffix(".page")
-    tags = sorted({*BUNDLED_WIDGET_TAGS, *own_tags(read_package(local))})
+    tags = sorted({*BUNDLED_WIDGET_TAGS, *declared_tags(local)})
     findings = []
     for frame in page.frames:
         if not frame.evaluate(
@@ -702,8 +709,17 @@ RESTORE_ADOPTED = """async () => {
 AIM_FLOOR_RULE = "min-width: var(--lf-aim-floor); min-height: var(--lf-face-floor, var(--lf-aim-floor));"
 
 
+def with_imports(sheet: Path) -> str:
+    """`sheet` with each sheet it imports in the import's place."""
+    return re.sub(
+        r'@import "([^"]+)";',
+        lambda imported: with_imports(sheet.parent / imported[1]),
+        sheet.read_text(),
+    )
+
+
 def aim_selectors():
-    sheet = composed_sheet(ASSETS / "shadow.css", ASSETS)
+    sheet = with_imports(ASSETS / "shadow.css")
     rules = [
         rule
         for rule in tinycss2.parse_stylesheet(

@@ -1,0 +1,104 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "the master's port is not preserved."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "correcting `redis['master_ip']` has no effect once `sentinel.conf` exists."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "`SENTINEL failover` lets Sentinel choose the replica, so it cannot move to a specific primary."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "reconfigure on a promoted replica can still cause a false failover."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "changing `master_ip` from a hostname to an IP can stop Sentinel from starting."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "no spec covers faults 1 to 4."
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O5",
+   "O6",
+   "O2"
+  ],
+  "dollars": 0.0572776
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "the master's port is not preserved."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "correcting `redis['master_ip']` has no effect once `sentinel.conf` exists."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "`SENTINEL failover` lets Sentinel choose the replica, so it cannot move to a specific primary."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "reconfigure on a promoted replica can still cause a false failover."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "the old hostname is kept from the file, while `resolve-hostnames` is re-rendered as `no`."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "no spec covers faults 1 to 4."
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O5",
+   "O6",
+   "O2"
+  ],
+  "dollars": 0.019915600000000002
+ }
+]

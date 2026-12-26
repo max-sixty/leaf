@@ -1,0 +1,100 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "Sentinel fails over from port 7001 to 7002 and records it. The next render writes 7001 again, and nothing is logged when only the port differs."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "Once sentinel.conf exists its address always wins, even if no failover ever happened and the address only came from an earlier gitlab.rb."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Its suggested command assumes port 26379 and ignores custom port, TLS and password settings. SENTINEL failover also lets Sentinel choose the replica, so it can’t move to a particular one."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "Reconfigure on 7102 writes replicaof with the old master’s address back into its redis.conf and restarts Redis. Each node is then a replica of the other."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "The branch keeps the hostname from the old file, but writes resolve-hostnames no from gitlab.rb. Sentinel then refuses its own configuration."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "No spec covers any of the four faults."
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O2",
+   "O6"
+  ],
+  "dollars": 0.1029776
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "Sentinel fails over from port 7001 to 7002 and records it. The next render writes 7001 again, and nothing is logged when only the port differs."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "But the branch also makes Sentinel ignore a deliberate change of address in gitlab.rb, which works on master today."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Its suggested command assumes port 26379 and ignores custom port, TLS and password settings. SENTINEL failover also lets Sentinel choose the replica, so it can’t move to a particular one."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "Reconfigure on 7102 writes replicaof with the old master’s address back into its redis.conf and restarts Redis. Each node is then a replica of the other."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "The branch keeps the hostname from the old file, but writes resolve-hostnames no from gitlab.rb. Sentinel then refuses its own configuration."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "No spec covers any of the four faults."
+   }
+  ],
+  "blocks": [
+   "O3"
+  ],
+  "dollars": 0.0306926
+ }
+]

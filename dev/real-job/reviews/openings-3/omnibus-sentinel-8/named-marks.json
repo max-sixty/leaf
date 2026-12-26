@@ -1,0 +1,104 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "The branch takes the address and still uses redis['master_port']. With nodes on 6379, 6380 and 6381, Sentinel saved 127.0.74.3 6381 and reconfigure wrote 127.0.74.3 6379."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "The branch can't tell this from a failover, so the saved address wins every time."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The warning suggests SENTINEL failover, which only promotes a replica Sentinel already knows and takes no address."
+   },
+   {
+    "id": "O5",
+    "mark": "raised",
+    "words": "redis.conf.erb line 450 can still write replicaof with the gitlab.rb address, so a Redis node may have the same reset problem after a failover."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "Change gitlab.rb to IPs and reconfigure, and the branch writes the old hostname beside resolve-hostnames no. Sentinel then exits:"
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "No spec covers a changed port, a hostname, or a deliberate change of master_ip."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.0964536
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "Sentinel saves the primary's address and port together. The branch takes the address and still uses redis['master_port']."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "The branch can't tell this from a failover, so the saved address wins every time."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The warning suggests SENTINEL failover, which only promotes a replica Sentinel already knows and takes no address."
+   },
+   {
+    "id": "O5",
+    "mark": "raised",
+    "words": "Older than this change, from reading only: redis.conf.erb line 450 can still write replicaof with the gitlab.rb address, so a Redis node may have the same reset problem after a failover."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "Change gitlab.rb to IPs and reconfigure, and the branch writes the old hostname beside resolve-hostnames no. Sentinel then exits:"
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "No spec covers a changed port, a hostname, or a deliberate change of master_ip."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.021410000000000002
+ }
+]

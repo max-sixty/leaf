@@ -1,0 +1,15 @@
+{
+ "statements": [
+  {
+   "how": "wider",
+   "quote": "Nobody has run a full `gitlab-ctl reconfigure` on an installed package, or tried the bundled Redis 7.2.14 or several Sentinels together.",
+   "instead": "The reviewer lists these only as things not checked in this review. It does not say that nobody else, such as the author or CI, has run or tried them."
+  },
+  {
+   "how": "changed",
+   "quote": "The new warning uses Chef::Log.warn (sentinel_helper.rb:50)",
+   "instead": "The reviewer places the Chef::Log.warn call at sentinel_helper.rb:49, in both the finding and the write-up."
+  }
+ ],
+ "dollars": 0.1301796
+}

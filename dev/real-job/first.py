@@ -189,6 +189,8 @@ def read_pages(root: Path, out: Path) -> None:
         r"http://(?:127\.0\.0\.1|localhost|\[::1\]|[\w.-]+):\d+/[^\s\"'\\)>\x1b`*]+",
         "\n".join([*(s["screen"].replace("\n", " ") for s in screens), chat]),
     )
+    # A sentence can put its own full stop or comma straight after an address.
+    found = [address.rstrip(".,;:") for address in found]
     (out / "addresses.json").write_text(json.dumps(sorted(set(found)), indent=1))
     urls = sorted(set(found), key=len, reverse=True)[:3]
     for number, url in enumerate(urls):

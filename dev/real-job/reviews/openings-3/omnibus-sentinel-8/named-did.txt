@@ -1,0 +1,27 @@
+1 0 23252 Skill: {"skill": "leaf:leaf"}
+2 0 23252 Bash: git branch -a; git log --oneline -8; B=$(git merge-base HEAD master 2>/dev/null || git merge-base HEAD main); echo base $B; git diff --stat $B HEAD; git diff $B HEAD; git log --format='%h %an %ad%n%B' $B..HEAD
+4 0 33681 Bash: cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin
+5 1 33681 Bash: cd ~/A/plugin/skills/leaf; cat references/authoring-questions.md; export PATH=$PATH:~/A/plugin/bin; leaf package list | jq -r '.packages[] | select(.always | not) | "\(.name)\(if .installed then " (installed by
+7 0 33681 Bash: cd ~/A/work; cat files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb files/gitlab-cookbooks/gitlab-ee/resources/sentinel_service.rb files/gitlab-cookbooks/gitlab-ee/templates/default/sentinel.conf.erb files/gitlab-coo
+8 73 33681 Bash: cd ~/A/work; ruby -v; bundle -v; (time timeout 110 bundle exec rspec spec/chef/cookbooks/gitlab-ee/libraries/sentinel_helper_spec.rb) 2>&1 | tail -30; which redis-server redis-sentinel docker
+85 0 44013 Bash: cd ~/A/work; sed -n 60,200p files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb; cat files/gitlab-cookbooks/gitlab-ee/resources/sentinel_service.rb; cat files/gitlab-cookbooks/gitlab-ee/templates/default/sentinel.con
+87 0 44013 Bash: cd ~/A/work; grep -rnE "master_ip|sentinel\.conf|master_port|SentinelHelper|sentinel_service" files spec --include=*.rb --include=*.erb | grep -v "sentinel_helper" | cut -c1-210 | head -70; echo ---DOC; ls doc | head -3; grep 
+89 1 44013 Bash: export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/sentinel-review; leaf page init --package diff $P; leaf page reference $P | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "
+90 1 44013 Bash: export PATH=$PATH:~/A/plugin/bin; cd ~/A/plugin/skills/leaf; cat references/conversation-loop.md references/authoring-revisions.md | head -c 24000
+112 1 61488 Bash: P=~/.local/state/leaf/pages/sentinel-review; leaf(){ ~/A/plugin/bin/leaf "$@"; }; leaf page reference $P | jq -c '.["lf-diff"],.["lf-diff-note"],.["lf-options"],.["lf-option"],.["lf-group"],.["$public-styling"]' | cut -c1-900
+113 1 61488 Bash: cd ~/A/work; export PATH=$PATH:~/A/plugin/bin; leaf package run diff patch_manifest.ts master...review | leaf data set ~/.local/state/leaf/pages/sentinel-review review-patch --contract unified-diff
+116 0 61488 Bash: cd ~/A/work; cat files/gitlab-cookbooks/redis/resources/service.rb files/gitlab-cookbooks/redis/recipes/enable.rb | grep -v '^#'; sed -n 30,110p files/gitlab-cookbooks/gitlab/libraries/redis.rb; cat files/gitlab-cookbooks/pac
+118 0 61488 Bash: cd ~/A/work; sed -n 440,455p files/gitlab-cookbooks/redis/templates/default/redis.conf.erb; grep -rn "set_replicaof\|should_notify" files/gitlab-cookbooks --include=*.rb | head -20; grep -n "def should_notify" -A8 files/gitla
+133 5 77064 Bash: P=~/.local/state/leaf/pages/sentinel-review; leaf(){ ~/A/plugin/bin/leaf "$@"; }; mkdir -p $P/page cat > $P/page/styles.css <<'E' :root{color-scheme:light dark;--lf-paper:light-dark(#fbfbfa,#17191c);--lf-ink:light-dark(#1d212
+150 79650 SAYS 'Reviewing in the open: the change is at http://127.0.0.1:42057/…/?t=…, no verdict yet. Now running the specs and a real failover.'
+155 2 79650 Bash: W=$(mktemp -d /tmp/sentrev.XXXX); echo $W; cd ~/A/work; for b in r1 r2 mut; do mkdir $W/$b; git archive review | tar x -C $W/$b; done git show master:files/gitlab-cookbooks/gitlab-ee/resources/sentinel_service.rb > $W/mut/fil
+174 90 79650 Bash: D=$(mktemp -d /tmp/sentlive.XXXX); echo $D; cat > $D/live.rb <<'E' require 'erb'; require 'fileutils'; require 'logger' REPO='~/A/work'; D=ARGV[0] module Chef; module Log; def self.warn(m); puts " WARN #{m}"; end; end; end e
+266 0 85035 Bash: cd ~/A/work; cat .bundle/config; git status --short --ignored | head; git ls-files Gemfile.lock
+267 20 85035 Bash: sleep 20; for f in /tmp/sentlive.mhWn/*.txt; do echo "=== $f"; head -c 3500 $f; done
+300 0 91886 Bash: W=/tmp/sentrev.WJEP; S=spec/chef/cookbooks/gitlab-ee/recipes/sentinel_spec.rb for b in r1 r2 mut; do cp -r ~/A/work/.bundle $W/$b/; done run(){ (cd $W/$1; shift; nice timeout 500 bundle exec rspec "$@" >out.txt 2>&1; echo "ex
+307 52 91886 Bash: D=/tmp/sentlive.mhWn; cd $D; python3 - <<'E' s=open('live.rb').read() s=s.replace("mode=='ports' ?","mode.start_with?('ports') ?") s=s.replace(" case mode\n",""" case mode when 'together','portstogether','movetogether' if mode=='movetogether
+367 0 97754 Bash: for r in r1 r2 mut; do echo "== $r"; grep -nE "examples,|Failure|expected|got:|exit|rspec ./|Finished|sentinel monitor" /tmp/sentrev.WJEP/$r/out.txt | head -20; done; cat /tmp/sentrev.WJEP/cop.txt; pgrep -fa 'redis-(server|sentinel)'; cd /tmp
+399 3 100705 Bash: cd ~/A/work; grep -rn "\['ha'\]\|'ha'" files/gitlab-cookbooks --include=*.rb | head P=~/.local/state/leaf/pages/sentinel-review; leaf(){ ~/A/plugin/bin/leaf "$@"; } cat > /tmp/sentrev.WJEP/build.py <<'E' imp
+407 1 106129 Bash: P=~/.local/state/leaf/pages/sentinel-review; leaf(){ ~/A/plugin/bin/leaf "$@"; } python3 -I - $P/index.html <<'E' import sys,itertools p=sys.argv[1];s=open(p).read() for i in ('log-move','log-host','log-master','log-branch')
+408 1 106129 Read: ~/A~/state/leaf/screens/sentinel-review-7f9dc8808cc0/desktop-1280px-1.png
+412 108240 SAYS "The review is finished: the branch fixes the failover bug, but I'd correct three things before you merge: http://127.0.0.1:42057/…/?t=…\n\nThe main problem is that changing `redis['master_ip']` in `gitlab.rb

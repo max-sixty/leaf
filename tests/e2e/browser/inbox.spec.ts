@@ -258,3 +258,51 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
   );
   await expect(provenance).toContainText("Left queue");
 });
+
+test("a double tap that opens a question answers nothing in it", async ({
+  browser,
+  serve,
+}) => {
+  const open = (html: string, ...extra: string[]) =>
+    serve(html, { packages: ["ui", ...extra], reading: false, lifetime: "persistent" });
+  const review = await open(MULTI_PAGE_HTML);
+  await open(SECTION_PAGE_HTML);
+  const queue = await open(INBOX_QUEUE_HTML, "inbox");
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 760 },
+    hasTouch: true,
+  });
+  await openPage(page, queue.baseUrl);
+  const rows = page.locator("lf-inbox .lf-inbox-row");
+  await expect(rows).toHaveCount(3);
+  const row = rows.filter({ hasText: "Default client timeout?" });
+  const spot = (await row.boundingBox())!;
+  await row.tap();
+  const option = page
+    .frameLocator('lf-inbox iframe[data-lf-active="1"]')
+    .locator("#timeout-choice");
+  await expect(option).toBeVisible();
+  // The question's options come up where its row stood.
+  const y = spot.y + spot.height - 6;
+  await expect
+    .poll(async () => {
+      const options = await option.boundingBox();
+      return options !== null && options.y < y && y < options.y + options.height;
+    })
+    .toBe(true);
+  await page.getByRole("button", { name: "← Queue" }).tap();
+
+  await page.touchscreen.tap(spot.x + 60, y);
+  await page.touchscreen.tap(spot.x + 60, y);
+  await expect(option).toBeVisible();
+  // Once a second tap can't be the double one's, it answers.
+  await expect(page.locator("lf-inbox iframe[data-lf-active='1']")).toHaveCSS(
+    "pointer-events",
+    "auto",
+  );
+  const answers = async () =>
+    (await review.readEvents()).filter(({ verb }) => verb === "choose").length;
+  expect(await answers()).toBe(0);
+  await option.locator("#t-30s").tap();
+  await expect.poll(answers).toBe(1);
+});

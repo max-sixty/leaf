@@ -1103,13 +1103,11 @@ for (const width of [320, 390] as const) {
     await page.route("**/api/files/production", failPost);
     await editorBox(widget).click();
     await page.keyboard.insertText("# draft");
-    const retry = retryBtn(widget);
-    await expect(retry).toBeVisible();
+    await expect(retryBtn(widget)).toBeVisible();
     expect((await head.boundingBox())!.height).toBe(resting);
     expect((await shown()).path).toBe(rels["production"]);
     await page.unroute("**/api/files/production", failPost);
     writeText(paths["production"]!, "# from elsewhere\n");
-    await retry.click();
     await expect(widget.locator(".lf-file-editor-conflict")).toBeVisible();
     expect((await head.boundingBox())!.height).toBe(resting);
     expect((await shown()).path).toBe(rels["production"]);

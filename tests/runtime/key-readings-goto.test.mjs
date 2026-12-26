@@ -26,6 +26,8 @@ import { Notifications } from "/runtime/transport/notifications.js";
 import { PageWalk } from "/runtime/readings/passages.js";
 import "./first-answer.mjs";
 
+document.elementsFromPoint = () => [];
+
 // The widgets a page declares, which its targets are read by.
 adoptRegistry(
   JSON.parse(

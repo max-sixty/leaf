@@ -156,7 +156,7 @@ export interface OffersHandle {
 }
 
 /**
- * Stateful offer controller for one Codex task (`codex_adapter.Offers`).
+ * Stateful offer controller for one Codex task.
  *
  * Offers at most one delivery pointer per idle turn, retrying unwritten queue
  * pickup records before queueing anything new.
@@ -229,7 +229,7 @@ export const makeOffers = (
   return { sessionId, step, settle };
 };
 
-/** Spawn detached `leaf codex run` inheriting `lock` (`codex_adapter.start_adapter`). */
+/** Spawn detached `leaf codex run` inheriting `lock`. */
 const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
   harness: HarnessInstance,
   codexPath: string,
@@ -272,7 +272,7 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
 
 /**
  * Acquire the session start lock and ensure a live Codex delivery adapter is
- * running while the caller commits page ownership (`codex_adapter.preparing_adapter`).
+ * running while the caller commits page ownership.
  */
 export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(function* (
   harness: HarnessInstance,
@@ -345,7 +345,7 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
 });
 
 /**
- * Run the long-lived Codex delivery adapter loop (`codex_run.run_adapter`),
+ * Run the long-lived Codex delivery adapter loop,
  * superseding any earlier wait lease, taking the adapter lease, tracking
  * terminal dialogs, and offering waiting deliveries between turns.
  */

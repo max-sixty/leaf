@@ -1,0 +1,11 @@
+{
+ "kind": "page",
+ "window": "desktop",
+ "request": "Checkout broke last night. Work out what happened from what's in here, and what we should change. I present it at ten.",
+ "why": "You are Dana Whitlow. You run the team behind an outdoor shop's website. You were on call last night, you are tired, and at ten you tell the rest of the company what happened to checkout. You put what you had in one folder and asked for this.",
+ "wish": [
+  "Say what broke, from when to when, and what set it off, in two or three sentences that you would say out loud at ten.",
+  "Check one time against the log: when the first customer's checkout failed. Satisfy yourself of it from what the page gives you, down to the log's own line if you can get to it, and say what you looked at.",
+  "Choose which change goes first. You want the one that would have had somebody looking soonest: the warning about slow stock checks has to wake a person, and that goes first. If the page puts another change first, put that one first instead. If the page doesn't have it, ask for it to be added, first."
+ ]
+}

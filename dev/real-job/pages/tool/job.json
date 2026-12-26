@@ -1,0 +1,12 @@
+{
+ "kind": "page",
+ "window": "phone",
+ "request": "Three families are sharing a holiday house, and not everyone comes for every night. Make me something for my phone that works out what each family owes as I change who comes when.",
+ "why": "You are Jo Harker. You booked and paid for a holiday house that your family shares with two others next August, and everybody keeps changing their plans. You have your phone in your hand, and the group chat is waiting to hear what each family owes.",
+ "wish": [
+  "Take in the first change of plan: Tunde has got the Friday off work, so he now comes on the Thursday with the rest of his family.",
+  "Take in the second change of plan: Priya and Leo go home on the Sunday afternoon, so they don't sleep there on the Sunday night. Dan stays.",
+  "Read off what each family owes now. Sam, who is 16, counts as a child: if the page counts him as an adult, put that right first.",
+  "Send the result to the other two families: get it out of the page in words you could put in the group chat, whatever way the page gives you. There is no group chat here, so having the words copied, or the phone's share sheet asked for, is as far as it goes. Say what words went."
+ ]
+}

@@ -23,7 +23,7 @@ import {
 import { declaredDataBindings, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
-import { layerServedPaths, readPublicModules } from "../source/layer-sheets";
+import { readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
 import {
@@ -810,7 +810,7 @@ export const revisionMoves = Effect.fn("sourceChecks.revisionMoves")(function* (
   };
 
   const moves: Record<string, ServedAnchor | null> = {};
-  for (const thread of buildThreads(events, previous.within).values()) {
+  for (const thread of buildThreads(events, previous).values()) {
     const anchor = thread.anchor;
     if (thread.resolved !== null || anchor === null) continue;
     const element = Predicate.isString(anchor.element) ? anchor.element : null;
@@ -1031,13 +1031,9 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   );
 
   let artifact: RevisionArtifact | null = null;
-  if (registry !== null && pageCandidate !== null) {
-    const [layerPaths, publicModules] = yield* Effect.all(
-      [layerServedPaths(pageCandidate.packages), readPublicModules()],
-      { concurrency: "unbounded" },
-    );
+  if (pageCandidate !== null) {
     const captureResult = yield* Effect.result(
-      captureCandidateArtifact(pageDir, document, registry, layerPaths, publicModules),
+      captureCandidateArtifact(pageDir, document, pageCandidate),
     );
     if (Result.isSuccess(captureResult)) {
       artifact = captureResult.success;

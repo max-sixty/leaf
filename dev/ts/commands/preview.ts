@@ -39,21 +39,14 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { Effect, Option, Path, Schema } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import type { ChildProcessSpawner } from "effect/process";
 import { readEnv } from "../../../server/platform/util.ts";
 import { expandHome } from "../../../server/storage/files.ts";
 import { userError } from "../lib/cli.ts";
+import { isFile, namedSource, safeRealPath } from "../lib/page-fixtures.ts";
+import { runInherited } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { DEFAULT_DEVTOOLS_PORT } from "./_preview/devtools.ts";
-import {
-  isFile,
-  LeafFailed,
-  namedSource,
-  type PreviewError,
-  type PreviewFailure,
-  safeRealPath,
-  toPreviewError,
-} from "./_preview/fixtures.ts";
 import {
   exportPreview,
   previewDirectory,
@@ -105,9 +98,7 @@ const resolveSource = (
       }
       return selected;
     }
-    return yield* namedSource(example ?? "triage-board").pipe(
-      Effect.mapError((err) => userError(err.message)),
-    );
+    return yield* namedSource(example ?? "triage-board");
   });
 
 /**
@@ -120,63 +111,62 @@ const runForeignWorker = (options: {
   readonly runtime: string;
   readonly user: boolean;
   readonly devtoolsPort: number | undefined;
-}): Effect.Effect<number, PreviewError, ChildProcessSpawner.ChildProcessSpawner> =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const tsBuild =
-        (yield* readEnv("LEAF_TYPESCRIPT_BUILD")) ||
-        path.join(REPO_ROOT, "build", "typescript.mjs");
-      const tsconfig = existsSync(path.join(options.runtime, "node_modules"))
-        ? path.join(options.runtime, "dev", "tsconfig.json")
-        : path.join(options.runtime, "server", "vendor", "tsconfig.json");
-      const handle = yield* spawner.spawn(
-        ChildProcess.make(
-          process.execPath,
-          [
-            "--no-install",
-            "--no-env-file",
-            "--config=/dev/null",
-            `--tsconfig-override=${tsconfig}`,
-            path.join(options.runtime, "dev", "ts", "main.ts"),
-            "preview",
-            "--source",
-            options.source,
-            "--runtime",
-            options.runtime,
-            "--slot",
-            path.basename(options.pageDir),
-            ...(options.user ? ["--user"] : []),
-            ...(options.devtoolsPort !== undefined
-              ? ["--devtools-port", String(options.devtoolsPort)]
-              : []),
-          ],
-          {
-            cwd: options.runtime,
-            env: {
-              LEAF_PREVIEWS_ROOT: path.dirname(options.pageDir),
-              LEAF_TYPESCRIPT_BUILD: tsBuild,
-            },
-            extendEnv: true,
-            stdin: "inherit",
-            stdout: "inherit",
-            stderr: "inherit",
-          },
-        ),
-      );
-      return Number(yield* handle.exitCode);
-    }),
-  ).pipe(Effect.mapError(toPreviewError));
+}): Effect.Effect<
+  number,
+  CliError.UserError,
+  ChildProcessSpawner.ChildProcessSpawner
+> =>
+  Effect.gen(function* () {
+    const tsBuild =
+      (yield* readEnv("LEAF_TYPESCRIPT_BUILD")) ||
+      path.join(REPO_ROOT, "build", "typescript.mjs");
+    const tsconfig = existsSync(path.join(options.runtime, "node_modules"))
+      ? path.join(options.runtime, "dev", "tsconfig.json")
+      : path.join(options.runtime, "server", "vendor", "tsconfig.json");
+    return yield* runInherited(
+      process.execPath,
+      [
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        `--tsconfig-override=${tsconfig}`,
+        path.join(options.runtime, "dev", "ts", "main.ts"),
+        "preview",
+        "--source",
+        options.source,
+        "--runtime",
+        options.runtime,
+        "--slot",
+        path.basename(options.pageDir),
+        ...(options.user ? ["--user"] : []),
+        ...(options.devtoolsPort !== undefined
+          ? ["--devtools-port", String(options.devtoolsPort)]
+          : []),
+      ],
+      {
+        cwd: options.runtime,
+        env: {
+          LEAF_PREVIEWS_ROOT: path.dirname(options.pageDir),
+          LEAF_TYPESCRIPT_BUILD: tsBuild,
+        },
+        extendEnv: true,
+      },
+    );
+  });
 
 const previewCommand = Command.make(
   "preview",
   {
     example: Argument.String("example").pipe(Argument.optional),
-    source: Flag.Path("source").pipe(
+    // Use `Flag.String` instead of `Flag.Path` so `--source=~/...` reaches `expandHome`
+    // before path resolution against the current working directory.
+    source: Flag.String("source").pipe(
+      Flag.withMetavar("PATH"),
       Flag.optional,
       Flag.withDescription("Authored HTML source to preview."),
     ),
-    runtime: Flag.Path("runtime").pipe(
+    runtime: Flag.String("runtime").pipe(
+      Flag.withMetavar("PATH"),
       Flag.withDefault(REPO_ROOT),
       Flag.withDescription(
         "Leaf checkout whose bin/leaf initializes and serves the page.",
@@ -269,31 +259,20 @@ const previewCommand = Command.make(
       return yield* userError("--authored builds the base's page; add --base");
     }
     if (baseVal !== undefined) {
+      const pathService = yield* Path.Path;
       if (
         exportFlag ||
         slotVal !== undefined ||
-        safeRealPath(runtime) !== safeRealPath(REPO_ROOT)
+        safeRealPath(expandHome(runtime, pathService)) !== safeRealPath(REPO_ROOT)
       ) {
         return yield* userError(
           "--base serves two previews; omit --export, --slot and --runtime",
         );
       }
       const chosen = yield* resolveSource(exampleVal, sourceVal);
-      yield* serveVersions(chosen, baseVal, authored, user).pipe(
-        Effect.mapError((err) => userError(err.message)),
-      );
+      yield* serveVersions(chosen, baseVal, authored, user);
       return;
     }
-
-    const handleRuntimeError = (
-      err: PreviewFailure | { readonly message: string },
-    ): Effect.Effect<void, CliError.UserError> => {
-      if (err instanceof LeafFailed) {
-        process.exitCode = err.returncode;
-        return Effect.void;
-      }
-      return Effect.fail(userError(err.message));
-    };
 
     const [resolvedRuntime, launcher] = yield* resolveCheckout(runtime);
     const chosen = yield* resolveSource(exampleVal, sourceVal);
@@ -301,7 +280,6 @@ const previewCommand = Command.make(
     if (exportFlag) {
       yield* exportPreview(resolvedRuntime, launcher, chosen, slotVal).pipe(
         Effect.provide(PreviewLiveLayer),
-        Effect.catch(handleRuntimeError),
       );
       return;
     }
@@ -311,7 +289,7 @@ const previewCommand = Command.make(
     if (resolvedRuntime === safeRealPath(REPO_ROOT)) {
       yield* runPreview(chosen, pageDir, launcher, resolvedRuntime, user, {
         devtoolsPort: selectedDevtoolsPort,
-      }).pipe(Effect.provide(PreviewLiveLayer), Effect.catch(handleRuntimeError));
+      }).pipe(Effect.provide(PreviewLiveLayer));
       return;
     }
 
@@ -321,7 +299,7 @@ const previewCommand = Command.make(
       runtime: resolvedRuntime,
       user,
       devtoolsPort: selectedDevtoolsPort,
-    }).pipe(Effect.mapError((err) => userError(err.message)));
+    });
     if (code !== 0) process.exitCode = code;
   }),
 ).pipe(Command.withDescription(DESCRIPTION));

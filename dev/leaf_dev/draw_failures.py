@@ -20,8 +20,8 @@ import json
 import re
 from pathlib import Path
 
-from leaf.log.events import logged_fragment
 from leaf_dev.authoring_eval import leaf_command
+from leaf_dev.html_source import logged_fragment
 from leaf_dev.page_io import read_events
 
 # The findings that say something failed to run or draw, as opposed to the geometry

@@ -3,7 +3,7 @@
 import json
 
 from leaf_dev import package_lint_check
-from leaf_dev.page_fixtures import leaf_in_process
+from leaf_dev.page_fixtures import leaf_subprocess
 
 
 def _grade(work, plain_output: str | None = None) -> dict:
@@ -33,7 +33,7 @@ def _make_sample(tmp_path, monkeypatch, *, css: str, js: str):
     (pkg / "widgets" / "lf-chip.js").write_text(js)
     monkeypatch.chdir(work)
     page = work / "page"
-    leaf_in_process(
+    leaf_subprocess(
         "page", "init", "--package", "reading", "--package", "./demo-kit", str(page)
     )
     return work
@@ -87,7 +87,7 @@ def test_plain_check_error_and_missing_local_package_fail(tmp_path, monkeypatch)
     assert "attribute-content" in failed["reason"]
 
     no_pkg_work = tmp_path / "no-pkg"
-    leaf_in_process("page", "init", "--package", "reading", str(no_pkg_work / "page"))
+    leaf_subprocess("page", "init", "--package", "reading", str(no_pkg_work / "page"))
     missing = _grade(no_pkg_work)
     assert not missing["pass"], missing
     assert "no local package" in missing["reason"]

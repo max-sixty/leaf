@@ -249,9 +249,8 @@ export type Undoing = Readonly<{
 }>;
 
 // `gestures` are the ledger's thread gestures, oldest first: each comment, reply or
-// rewrite as the thread draws it, and each resolution under its pending id with the
-// `localName` its pending thread went by. `undone` holds the undo that takes each gesture
-// back, and `events` the user's events the log holds.
+// rewrite as the thread draws it, and each resolution under its pending id. `undone` holds
+// the undo that takes each gesture back, and `events` the user's events the log holds.
 export function foldThreads(
   threads: readonly Thread[],
   gestures: readonly ThreadGesture[],
@@ -344,13 +343,10 @@ export function foldThreads(
       });
       thread.resolved = null;
     } else if (gesture.kind === "resolve" || gesture.kind === "reopen") {
-      const { localName, ...resolution } = gesture;
-      const named =
-        byName.get(resolution.thread) ??
-        (localName ? byName.get(localName) : undefined);
+      const named = byName.get(gesture.thread);
       if (!named) continue;
       own(named).resolved =
-        resolution.kind === "resolve" ? { ...resolution, author: "user" } : null;
+        gesture.kind === "resolve" ? { ...gesture, author: "user" } : null;
     }
   }
   const drawn = [...copies, ...opened];

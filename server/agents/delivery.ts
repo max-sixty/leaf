@@ -873,10 +873,10 @@ const buildBatchThreads = (
   return carried;
 };
 
-const applyHandlingClauses = (
+export const applyHandlingClauses = (
   batch: {
     readonly page: string;
-    readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
     readonly threads: ReadonlyArray<Readonly<Record<string, unknown>>>;
     readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
   },

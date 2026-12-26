@@ -12,8 +12,10 @@ import {
   Layer,
   Option,
   Path,
+  PlatformError,
   Scope,
 } from "effect";
+import { vi } from "vitest";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { runMainCli } from "../commands/cli-test-helpers";
@@ -3411,13 +3413,54 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
       ),
   );
 
-  it.live.each(["fold-defect", "missing-package", "malformed-clause"] as const)(
+  it.live.each([
+    "fold-defect",
+    "missing-package",
+    "malformed-clause",
+    "denied-file",
+    "denied-folder",
+  ] as const)(
     "watch, wait, codex waitingDelivery, pages follower, and wakeSession skip unreadable pages (%s) while serving readable siblings",
     (mode) =>
       withTempEnv("leaf-hc-skip-", ({ fs, p, at, stateHome }) =>
         Effect.gen(function* () {
           const { rel: relVerdict, html: verdictHtml } = yield* verdictSpec();
           const broken = yield* Effect.gen(function* () {
+            if (mode === "denied-file" || mode === "denied-folder") {
+              const page = yield* initPage(at("broken"));
+              yield* say(page, "Why?");
+              const { readFileString, stat } = fs;
+              const refuse = (path: string) =>
+                Effect.fail(
+                  PlatformError.systemError({
+                    _tag: "PermissionDenied",
+                    module: "FileSystem",
+                    method: "open",
+                    pathOrDescriptor: path,
+                  }),
+                );
+              const reads = vi
+                .spyOn(fs, "readFileString")
+                .mockImplementation((path, encoding) =>
+                  path === p.join(page, "layer.json")
+                    ? refuse(path)
+                    : readFileString(path, encoding),
+                );
+              const stats = vi
+                .spyOn(fs, "stat")
+                .mockImplementation((path) =>
+                  mode === "denied-folder" && path === p.join(page, "events.jsonl")
+                    ? refuse(path)
+                    : stat(path),
+                );
+              yield* Effect.addFinalizer(() =>
+                Effect.sync(() => {
+                  reads.mockRestore();
+                  stats.mockRestore();
+                }),
+              );
+              return page;
+            }
             if (mode === "fold-defect") {
               const page = yield* initPage(at("broken"));
               yield* appendRawEvent(page, {
@@ -3481,8 +3524,13 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             assert.strictEqual(nudged.length, 1);
             assert.include(nudged[0]!, sibling);
             assert.notInclude(nudged[0]!, broken);
+            if (mode === "denied-file") {
+              const said = yield* readObservations(broken, { types: ["wake_failed"] });
+              assert.strictEqual(said.length, 1);
+              assert.include(String(said[0]!["detail"]), "layer.json");
+            }
 
-            if (mode !== "fold-defect") {
+            if (mode === "missing-package" || mode === "malformed-clause") {
               const explicitErr = yield* cmdWait(broken).pipe(Effect.flip);
               assert.include(explicitErr.reason, "leaf page init --package");
 

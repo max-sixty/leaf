@@ -2,10 +2,11 @@
  * Shared CLI flags, error helpers, and typed bridges to Leaf's canonical Python
  * runners (`probe_runner.py`, `stills_worker.py`, `words_runner.py`).
  */
-import { Cause, Data, Deferred, Effect, Exit, Option, Queue, Stream } from "effect";
+import { Cause, Deferred, Effect, Exit, Option, Queue, Stream } from "effect";
 import { CliError, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { userError } from "./cli.ts";
+import { runProcess } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 export interface Window {
@@ -18,54 +19,26 @@ const ENGINES = ["chromium", "firefox", "webkit", "ios"] as const;
 export type Engine = (typeof ENGINES)[number];
 export type Scheme = "light" | "dark";
 
-export class DevToolError extends Data.TaggedError("DevToolError")<{
-  readonly message: string;
-  readonly nameOverride?: string | undefined;
-  readonly cause?: unknown;
-}> {}
-
-export const toDevToolError = (error: unknown): DevToolError =>
-  error instanceof DevToolError
-    ? error
-    : new DevToolError({
-        message: error instanceof Error ? error.message : String(error),
-        nameOverride: error instanceof Error ? error.name : undefined,
-        cause: error,
-      });
-
 export const said = (error: unknown): string => {
-  if (error instanceof CliError.UserError)
+  if (error instanceof CliError.UserError) {
     return (
       ((error.userMessage ?? "").trim().split("\n").at(-1) ?? "").split("; ")[0] ||
       "Error"
     );
-  if (error instanceof DevToolError)
-    return error.message.split("\n", 1)[0]?.trim() || error.nameOverride || "Error";
-  if (error instanceof Error)
+  }
+  if (error instanceof Error) {
     return error.message.split("\n", 1)[0]?.trim() || error.name || "Error";
+  }
   return String(error).split("\n", 1)[0]?.trim() || "Error";
 };
 
 export const formatTraceback = (error: unknown): string => {
-  if (error instanceof DevToolError) {
-    if (error.cause instanceof Error)
-      return `${error.cause.stack ?? `${error.cause.name}: ${error.cause.message}`}\n`;
-    const head = `${error.nameOverride ?? "Error"}: ${error.message}`;
-    const rest = error.stack?.split("\n").slice(1).join("\n") ?? "";
-    return `${rest ? `${head}\n${rest}` : head}\n`;
+  if (error instanceof Error && error.cause instanceof Error) {
+    return `${error.cause.stack ?? `${error.cause.name}: ${error.cause.message}`}\n`;
   }
   return error instanceof Error
     ? `${error.stack ?? `${error.name}: ${error.message}`}\n`
     : `${String(error)}\n`;
-};
-
-export const chosenWindow = (
-  own: Window,
-  viewport: Window | undefined,
-  touch: boolean | undefined,
-): Window => {
-  const base = viewport ?? own;
-  return touch === undefined ? base : { ...base, touch };
 };
 
 export const pairedBaseFlag = Flag.String("base").pipe(
@@ -113,33 +86,24 @@ export const describeArms = (arms: Readonly<Record<string, string>>): string =>
 const enc = new TextEncoder();
 
 export const armCommit = (ref?: string | null) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const handle = yield* spawner.spawn(
-        ChildProcess.make(
-          "git",
-          ["-C", REPO_ROOT, "rev-parse", "--verify", "-q", `${ref || "HEAD"}^{commit}`],
-          { stdin: "ignore", stdout: "pipe", stderr: "pipe" },
-        ),
+  Effect.gen(function* () {
+    const { stdout, stderr, exitCode } = yield* runProcess("git", [
+      "-C",
+      REPO_ROOT,
+      "rev-parse",
+      "--verify",
+      "-q",
+      `${ref || "HEAD"}^{commit}`,
+    ]);
+    if (exitCode !== 0) {
+      return yield* userError(
+        ref
+          ? `no commit ${JSON.stringify(ref)}; omit --base to use the merge base`
+          : stderr.trim() || "no commit HEAD",
       );
-      const [stdout, stderr, exitCode] = yield* Effect.all(
-        [
-          Stream.mkString(Stream.decodeText(handle.stdout)),
-          Stream.mkString(Stream.decodeText(handle.stderr)),
-          handle.exitCode,
-        ],
-        { concurrency: "unbounded" },
-      );
-      if (Number(exitCode) !== 0)
-        return yield* userError(
-          ref
-            ? `no commit ${JSON.stringify(ref)}; omit --base to use the merge base`
-            : stderr.trim() || "no commit HEAD",
-        );
-      return stdout.trim();
-    }),
-  );
+    }
+    return stdout.trim();
+  });
 
 export interface StateInfo {
   readonly name: string;
@@ -182,30 +146,21 @@ interface PythonProbeResult {
 
 /** Run `leaf_dev.probe_runner`, streaming stderr live so journey output appears immediately. */
 export const runPythonProbe = (config: Record<string, unknown>) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const handle = yield* spawner.spawn(
-        ChildProcess.make(
-          "uv",
-          ["run", "--frozen", "python", "-m", "leaf_dev.probe_runner"],
-          {
-            cwd: REPO_ROOT,
-            stdin: Stream.make(enc.encode(JSON.stringify(config))),
-            stdout: "pipe",
-            stderr: "inherit",
-          },
-        ),
-      );
-      const [stdout, exitCode] = yield* Effect.all(
-        [Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode],
-        { concurrency: "unbounded" },
-      );
-      if (Number(exitCode) !== 0)
-        return yield* userError(stdout.trim() || "probe runner failed");
-      return JSON.parse(stdout) as ReadonlyArray<PythonProbeResult>;
-    }),
-  );
+  Effect.gen(function* () {
+    const { stdout, exitCode } = yield* runProcess(
+      "uv",
+      ["run", "--frozen", "python", "-m", "leaf_dev.probe_runner"],
+      {
+        cwd: REPO_ROOT,
+        stdin: JSON.stringify(config),
+        inheritStderr: true,
+      },
+    );
+    if (exitCode !== 0) {
+      return yield* userError(stdout.trim() || "probe runner failed");
+    }
+    return JSON.parse(stdout) as ReadonlyArray<PythonProbeResult>;
+  });
 
 /** Run `leaf_dev.words_runner`, streaming stderr live and yielding each completed page. */
 export const runPythonWords = <A, R>(
@@ -309,11 +264,10 @@ export const scopedPythonStillsWorker = (init: {
           Effect.timeoutOption("500 millis"),
           Effect.map(Option.getOrElse(() => "")),
         );
-        return yield* new DevToolError({
-          message:
-            err.trim() ||
+        return yield* userError(
+          err.trim() ||
             `python stills worker exited unexpectedly${code !== undefined ? ` (exit ${code})` : ""}`,
-        });
+        );
       });
     const recv = <A>() =>
       Effect.gen(function* () {
@@ -338,7 +292,7 @@ export const scopedPythonStillsWorker = (init: {
           readonly arms: Readonly<Record<string, string>>;
           readonly states: ReadonlyArray<StateInfo>;
         }
-    >().pipe(Effect.mapError((err) => userError(err.message, err)));
+    >();
     if ("error" in startup) return yield* userError(startup.error);
 
     return {

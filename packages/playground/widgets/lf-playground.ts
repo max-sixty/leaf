@@ -1525,7 +1525,14 @@ export const Playground = Html.component({
     ReadLog: ($) => {
       const { mine, logged, unsent } = $.model;
       const next = tunedIn($.props.state);
-      if (!unsent) return $.evolve({ mine: next, logged: next, acted: false });
+      if (!unsent) {
+        // An undo leaves nothing for a reload to send again.
+        const kept = $.props.kept?.unsent;
+        const over = isRecord(kept) && !same(kept, next);
+        return $.evolve({ mine: next, logged: next, acted: false }).run(
+          ...(over ? hold($.props, undefined) : []),
+        );
+      }
       // What this tab has set or put back since stands over what another one recorded.
       const merged = {
         ...only(next, (name) => name in mine || !(name in logged)),

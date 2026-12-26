@@ -18,34 +18,31 @@ import { collectPageExceptions } from "../../../../server/render/console.ts";
 import type { RenderFinding } from "../../../../server/render/findings.ts";
 import { formatRenderFinding } from "../../../../server/render/format-finding.ts";
 import { isHtmlElement, parseSourceDocument } from "../../../../server/source/html.ts";
-import { asUserError, userError } from "../../lib/cli.ts";
+import {
+  launchHeadlessShell,
+  openTab,
+  settle,
+  takeScreenshot,
+  type ViewportWindow,
+} from "../../lib/browser.ts";
+import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
 import { pinnedAssets, publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
+import { sourcePackages } from "../../lib/page-fixtures.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import {
-  buildSite,
-  catalogSources,
-  publishPages,
-  sourcePackages,
-  walkHtmlElements,
-} from "./build.ts";
+import { buildSite, catalogSources, publishPages, walkHtmlElements } from "./build.ts";
 import {
   makeLeafRunner,
-  scopedHeadlessShell,
   scopedServer,
-  scopedTab,
-  screenshot,
   serveSite,
-  settlePage,
   SITE,
   SiteServingLayer,
-  tryAsync,
 } from "./common.ts";
 import { captureDemo } from "./demo.ts";
 
-const WINDOW = { width: 1120, height: 700 } as const;
+const WINDOW: ViewportWindow = { size: [1120, 700] };
 // A page that draws the whole window lays itself out for a laptop's.
-const WHOLE_WINDOW = { width: 1440, height: 900 } as const;
+const WHOLE_WINDOW: ViewportWindow = { size: [1440, 900] };
 // docs/index.html and docs/examples.html reserve this 8:5 box before a preview loads.
 const OUTPUT_SIZE = [896, 560] as const;
 const REQUIRED_FONTS: ReadonlyArray<readonly [string, string]> = [
@@ -120,20 +117,21 @@ const requireCaptureFonts = (page: Playwright.Page) =>
     }
   });
 
-const wholeDocument = (source: string): boolean => {
-  const packages = sourcePackages(source);
-  if (packages.length === 1 && packages[0] === "ui") return true;
-  const doc = parseSourceDocument(fs.readFileSync(source, "utf8"));
-  const body = walkHtmlElements(doc.tree).find((el) => el.tagName === "body");
-  if (!body) return false;
-  return body.childNodes.some(
-    (child) =>
-      isHtmlElement(child) &&
-      child.tagName !== "main" &&
-      child.tagName !== "script" &&
-      child.tagName !== "template",
-  );
-};
+const wholeDocument = (source: string) =>
+  Effect.gen(function* () {
+    const packages = yield* sourcePackages(source);
+    if (packages.length === 1 && packages[0] === "ui") return true;
+    const doc = parseSourceDocument(fs.readFileSync(source, "utf8"));
+    const body = walkHtmlElements(doc.tree).find((el) => el.tagName === "body");
+    if (!body) return false;
+    return body.childNodes.some(
+      (child) =>
+        isHtmlElement(child) &&
+        child.tagName !== "main" &&
+        child.tagName !== "script" &&
+        child.tagName !== "template",
+    );
+  });
 
 /** Copy pinned assets into `target`, supplying a placeholder preview for new routes. */
 export const bootstrapAssets = Effect.fn("site.previews.bootstrapAssets")(function* (
@@ -193,10 +191,10 @@ export const previewsCommand = Command.make(
         const staging = yield* files
           .makeTempDirectoryScoped({ prefix: "leaf-preview-site-" })
           .pipe(Effect.mapError(asUserError));
-        const browser = yield* scopedHeadlessShell;
+        const browser = yield* launchHeadlessShell();
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const checkPage = yield* scopedTab(browser, WINDOW);
+            const checkPage = yield* openTab(browser, WINDOW);
             yield* requireCaptureFonts(checkPage);
           }),
         );
@@ -206,19 +204,21 @@ export const previewsCommand = Command.make(
           includeProducts: false,
         });
         const origin = yield* serveExamples(site);
-        const page = yield* scopedTab(browser, WINDOW);
+        const page = yield* openTab(browser, WINDOW);
         const errors: Array<RenderFinding> = [];
         collectPageExceptions(page, errors);
         for (const source of sources) {
           errors.length = 0;
-          const size = wholeDocument(source) ? WHOLE_WINDOW : WINDOW;
+          const [width, height] = (yield* wholeDocument(source))
+            ? WHOLE_WINDOW.size
+            : WINDOW.size;
           const stem = path.parse(source).name;
           yield* tryAsync(async () => {
-            await page.setViewportSize(size);
+            await page.setViewportSize({ width, height });
             await page.goto(`${origin}/examples/${stem}/`);
           });
-          yield* settlePage(page);
-          const png = yield* screenshot(page);
+          yield* settle(page);
+          const png = yield* takeScreenshot(page);
           if (errors.length > 0) {
             const detail = errors
               .slice(0, 3)

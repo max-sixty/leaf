@@ -16,7 +16,7 @@ import path from "node:path";
 import { Console, Effect, Option } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
 import { ChildProcess } from "effect/process";
-import { runDirectory, tryUser, userError } from "../../lib/cli.ts";
+import { runDirectory, userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   checkout,
@@ -133,10 +133,8 @@ const pytestCopies = Effect.fn(function* (
 ) {
   const candidate = path.join(scratch, "snapshot");
   const collection = path.join(scratch, "collection");
-  yield* tryUser(() => {
-    snapshot(root, candidate);
-    checkout(root, candidate, collection);
-  });
+  yield* snapshot(root, candidate);
+  yield* checkout(root, candidate, collection);
   const items = yield* collect(collection, selection, path.join(outDir, "collect.log"));
   fs.rmSync(collection, { recursive: true });
   const args = options.throttle
@@ -146,7 +144,7 @@ const pytestCopies = Effect.fn(function* (
     const name = `copy-${String(n + 1).padStart(2, "0")}`;
     const target = path.join(scratch, name);
     const out = path.join(outDir, name);
-    return tryUser(() => checkout(root, candidate, target)).pipe(
+    return checkout(root, candidate, target).pipe(
       Effect.andThen(runSelection(target, selection, items, out, args, BACKGROUND)),
       Effect.ensuring(
         Effect.sync(() => {

@@ -120,6 +120,7 @@ import {
   SESSION,
   type Blank,
   type InputField,
+  type SessionField,
   type SessionReading,
 } from "./editor-sessions.js";
 import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "./media.js";
@@ -402,7 +403,7 @@ const FieldModel = Schema.Struct({
   scope: Schema.String,
   // Whether the browser hears speech, read as the box stood.
   dictates: Schema.Boolean,
-  // The draft a kept press sends (`Landed`), until its owner has saved it: a package's
+  // The draft a kept press sends (`PutMedia`), until its owner has saved it: a package's
   // owner reads the draft as it hears the send (extending-leaf.md, `WidgetField`).
   sends: Schema.NullOr(
     Schema.Struct({
@@ -419,16 +420,16 @@ const FieldMessage = UiSchema.TaggedEnum({
   Typed: { text: Schema.String },
   Composing: { on: Schema.Boolean },
   CameBack: {},
-  // An upload brought pictures.
-  Landed: {
-    paths: Schema.Array(Schema.String),
+  // An upload landing, or a step of the box's history taken back or redone, changes its
+  // pictures from `from` to `to` (`changePictures`), and then goes on with the press of
+  // Send kept while they uploaded.
+  PutMedia: {
+    from: Schema.Array(Schema.String),
+    to: Schema.Array(Schema.String),
     send: Schema.NullOr(
       Schema.Struct({ alternate: Schema.Boolean, lands: Schema.Boolean }),
     ),
   },
-  // Taking back or redoing a step of the box's history changes its pictures from
-  // `from` to `to` (`changePictures`).
-  PutMedia: { from: Schema.Array(Schema.String), to: Schema.Array(Schema.String) },
   Stood: { scope: Schema.String, dictates: Schema.Boolean },
   Moved: {},
   PressedSend: { alternate: Schema.Boolean },
@@ -794,8 +795,9 @@ const AttachEditor = Mount.makeStream(
               options,
             );
             if (args.cuts) titleWhereCut(editor, signal);
-            (editor as WithMedia)[PUT_MEDIA] = (from, to) =>
-              send(FieldMessage.PutMedia({ from: [...from], to: [...to] }));
+            const putMedia: SessionField["putMedia"] = (from, to, kept) =>
+              send(FieldMessage.PutMedia({ from: [...from], to: [...to], send: kept }));
+            (editor as WithMedia)[PUT_MEDIA] = (from, to) => putMedia(from, to, null);
             closeBox(editor, args.closed);
             const unregister = registerDraftEditor(args.draft, {
               input: editor,
@@ -810,8 +812,7 @@ const AttachEditor = Mount.makeStream(
               get blank() {
                 return current.blank;
               },
-              land: (paths, kept) =>
-                send(FieldMessage.Landed({ paths: [...paths], send: kept })),
+              putMedia,
             });
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
@@ -899,7 +900,7 @@ const takesSend = (props: CommentFieldProps, reads: SendReads) =>
 
 // A send: a covered box only lifts its cover and puts the caret at the words' end
 // (`toWordsEnd`); one held sends nothing; one whose picture is still uploading keeps the
-// press until the picture lands (`Landed`); and a send key on a box holding nothing says
+// press until the picture lands (`PutMedia`); and a send key on a box holding nothing says
 // the nothing out loud, since silence reads as a send that happened.
 const sending = <M, S, R, L, W>(
   $: Component.Step<M, S, FieldEvent, R, L>,
@@ -1250,23 +1251,11 @@ const CommentFieldNoDeps = Html.component({
       return own === $.model.own ? $ : $.evolve({ own });
     },
     CameBack: ($) => ($.reads.error === null ? $ : $.run(acting("pass", $.props))),
-    // The pictures an upload brought join the draft as a step of its history.
-    Landed: ($, { paths, send }) => {
-      const { text, paths: before } = shownDraft($.props, $.reads.draft);
-      const after = [...before, ...paths];
-      const raw = writeAttachedMedia(text, after);
-      const held = send === null || $.props.busy || $.reads.error !== null;
-      return edited($, $.props, raw)
-        .evolve({ sends: held ? null : { raw, ...send } })
-        .run(RecordPictures.make({ before, after }));
-    },
-    PutMedia: ($, { from, to }) => {
+    PutMedia: ($, { from, to, send }) => {
       const { text, paths } = shownDraft($.props, $.reads.draft);
-      return edited(
-        $,
-        $.props,
-        writeAttachedMedia(text, changePictures(paths, from, to)),
-      );
+      const raw = writeAttachedMedia(text, changePictures(paths, from, to));
+      const held = send === null || $.props.busy || $.reads.error !== null;
+      return edited($, $.props, raw).evolve({ sends: held ? null : { raw, ...send } });
     },
     PressedSend: ($, { alternate }) =>
       sending($, $.props, $.reads, alternate, ToWordsEnd.make({})).run(

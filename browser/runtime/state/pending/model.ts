@@ -57,6 +57,9 @@ export const editForAttempt = (
 // log refused goes with it (`refuse`, state/semantic-application.js). A new field naming an event
 // joins this list, and nothing that reads or renames dependencies changes.
 const NAMING_FIELDS = ["parent", "thread", "message", "base", "undoes"] as const;
+/** Those that name an event for itself, where `parent` and `thread` name the thread it
+ * stands in. */
+export const EVENT_FIELDS = ["message", "base", "undoes"] as const;
 
 const pendingId = (value: unknown): value is string =>
   typeof value === "string" && value.startsWith(PENDING);
@@ -69,14 +72,15 @@ export const namesEvent = (event: Command, id: string) =>
 export const namesPending = (event: Command) =>
   NAMING_FIELDS.some((field) => pendingId((event as Record<string, unknown>)[field]));
 
-/** `event` with each pending id it names replaced by the id `admitted` gives that
- * gesture's attempt, where the log has one; `event` itself where none changes. */
+/** `event` with each pending id it names in `fields` replaced by the id `admitted` gives
+ * that gesture's attempt, where the log has one; `event` itself where none changes. */
 export const nameAdmitted = <E extends Command>(
   event: E,
   admitted: (attempt: string) => string | null,
+  fields: readonly (typeof NAMING_FIELDS)[number][] = NAMING_FIELDS,
 ): E => {
   let named = event;
-  for (const field of NAMING_FIELDS) {
+  for (const field of fields) {
     const value = (event as Record<string, unknown>)[field];
     const id = pendingId(value) ? admitted(value.slice(PENDING.length)) : null;
     if (id) named = { ...named, [field]: id };

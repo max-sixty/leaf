@@ -37,7 +37,7 @@ export const rawPrefix = (repository: string): string =>
 const runGit = (args: ReadonlyArray<string>, cwd: string) =>
   runChecked("git", args, { cwd }).pipe(Effect.map((out) => out.trim()));
 
-const assetsCacheDir = Effect.fn("leafAssets.cacheDir")(function* () {
+export const assetsCacheDir = Effect.fn("leafAssets.cacheDir")(function* () {
   const xdg = yield* readEnv("XDG_CACHE_HOME");
   return path.join(xdg ?? path.join(os.homedir(), ".cache"), "leaf-dev", "leaf-assets");
 });

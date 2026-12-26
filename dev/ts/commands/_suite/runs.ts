@@ -2,14 +2,14 @@
  * Run a selection of the Python test suite in a snapshot checkout and read JUnit XML
  * outcomes (`leaf-dev suite flake`, `bugback`, `profile`).
  */
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { Effect, Option } from "effect";
 import { ChildProcess } from "effect/process";
 import { Window } from "happy-dom";
 import { SignalExit } from "../../../../server/platform/run-main.ts";
-import { userError } from "../../lib/cli.ts";
+import { tryUser, userError } from "../../lib/cli.ts";
+import { runChecked } from "../../lib/process.ts";
 
 export type ResultKind = "passed" | "failed" | "error" | "skipped" | "not run";
 export interface Outcome {
@@ -31,12 +31,8 @@ export const relativeTo = (root: string, target: string): string => {
   return rel.startsWith("..") ? target : rel;
 };
 
-export const git = (cwd: string, ...args: ReadonlyArray<string>): string =>
-  execFileSync("git", ["-C", cwd, ...args], {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+export const git = (cwd: string, ...args: ReadonlyArray<string>) =>
+  runChecked("git", ["-C", cwd, ...args], { cwd });
 
 /** Run a command with stdout and stderr combined into `outPath`, returning its status.
  * It stays in this process group so Ctrl-C reaches pytest for clean teardowns. */
@@ -101,30 +97,40 @@ const clone = (source: string, dest: string, ...opts: ReadonlyArray<string>) =>
 
 /** Clone `root` and commit its current working tree (uncommitted edits included). The
  * clone holds only the commit, for `checkout`, and no files. */
-export const snapshot = (root: string, dest: string): void => {
-  clone(root, dest, "--no-checkout");
+export const snapshot = Effect.fn(function* (root: string, dest: string) {
+  yield* clone(root, dest, "--no-checkout");
   const exclude = ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"];
-  fs.copyFileSync(git(root, ...exclude).trim(), path.join(dest, ".git/info/exclude"));
+  const excludePath = (yield* git(root, ...exclude)).trim();
+  yield* tryUser(() =>
+    fs.copyFileSync(excludePath, path.join(dest, ".git/info/exclude")),
+  );
   const into = [`--git-dir=${dest}/.git`, `--work-tree=${root}`];
-  git(root, ...into, "add", "--all");
-  git(
+  yield* git(root, ...into, "add", "--all");
+  yield* git(
     root,
     ...[...into, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"],
     ...["-c", "user.name=Leaf snapshot", "-c", "user.email=snapshot@localhost"],
     ...["commit", "-q", "--allow-empty", "-m", "Working tree snapshot"],
   );
-};
+});
 
 /** Clone `snapshotDir` into `dest` and symlink gitignored `node_modules` from `root`. */
-export const checkout = (root: string, snapshotDir: string, dest: string): void => {
-  clone(snapshotDir, dest);
+export const checkout = Effect.fn(function* (
+  root: string,
+  snapshotDir: string,
+  dest: string,
+) {
+  yield* clone(snapshotDir, dest);
   const ignored = ["--others", "--ignored", "--directory", "--exclude-standard"];
-  for (const raw of git(root, "ls-files", "-z", ...ignored).split("\0")) {
-    const dep = raw.replace(/\/$/, "");
-    if (path.basename(dep) === "node_modules")
-      fs.symlinkSync(path.join(root, dep), path.join(dest, dep));
-  }
-};
+  const listed = yield* git(root, "ls-files", "-z", ...ignored);
+  yield* tryUser(() => {
+    for (const raw of listed.split("\0")) {
+      const dep = raw.replace(/\/$/, "");
+      if (path.basename(dep) === "node_modules")
+        fs.symlinkSync(path.join(root, dep), path.join(dest, dep));
+    }
+  });
+});
 
 /** Expand `selection` to pytest node ids, refusing one pytest would not run whole. */
 export const collect = Effect.fn(function* (

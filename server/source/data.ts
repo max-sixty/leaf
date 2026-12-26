@@ -774,7 +774,7 @@ export const drawnReadings = Effect.fn("data.drawnReadings")(function* (
 
 /**
  * Digest of all current sources' contracts, revisions, runs, error presence,
- * and validity used to key `render-reading@57` and `drawn-visuals@74` caches.
+ * and validity used to key `render-reading@58` and `drawn-visuals@75` caches.
  * Valid sources hash `null` in the error slot;
  * errored sources hash `"error"` rather than runtime-specific prose.
  */

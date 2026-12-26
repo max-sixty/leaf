@@ -75,12 +75,13 @@ import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
 import { focused, midUse } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import { pressHeld } from "../dom/press.js";
+import { claimReleaseClick, onPress, pressHeld } from "../dom/press.js";
 import { handsBusy } from "../dom/user-inputs.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { PageModes,                                      } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
+import { registered } from "../lib/effect-helpers.js";
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
@@ -97,7 +98,7 @@ import {
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
-import { recentPlaceInput } from "../readings/user-place.js";
+import { recentPlaceInput, underPointer } from "../readings/user-place.js";
 import { captureCarry, pageState, restoreCarry } from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import {
@@ -836,6 +837,11 @@ export class RevisionHost extends Context.Service                               
 const handsUnderWay = (get          ) =>
   pressHeld(get) || (handsBusy(get) && recentPlaceInput() === "pointer");
 
+// How long after a revision puts another control under a resting pointer a press there
+// is still for what stood there before: twice what it takes a person to see the change
+// and stop a press they had begun.
+const UNSEEN_MS = 1000;
+
 // The hold the newest revision waits on, whose end `rereads` follows: `hands` where it
 // ends by itself as the user's hands rest.
 const heldBy = Atom.make                                     (null).pipe(
@@ -918,6 +924,18 @@ export class Versions extends Context.Service                           ()(
             notifications,
             errors: yield* Errors,
             serverClient,
+          }),
+        );
+
+        let unseen                                                       = null;
+        yield* registered(() =>
+          onPress((start, path) => {
+            if (
+              unseen &&
+              path.includes(unseen.control) &&
+              start.timeStamp < unseen.since + UNSEEN_MS
+            )
+              claimReleaseClick();
           }),
         );
 
@@ -1004,6 +1022,7 @@ export class Versions extends Context.Service                           ()(
           const source = pageDocument(doc);
           const carry = captureCarry(live, outgoing.source);
           const restoreSelection = keepSelectionAcross();
+          const pointedAt = underPointer();
           if (outgoing.root && !seenAssetRoots.includes(outgoing.root))
             seenAssetRoots.push(outgoing.root);
           const prior = readApplication().document;
@@ -1108,6 +1127,11 @@ export class Versions extends Context.Service                           ()(
                 if (currentIntent()) {
                   continuity.restoreView(view, currentIntent);
                   restoreCarryScroll();
+                  const control = underPointer();
+                  unseen =
+                    control && control !== pointedAt
+                      ? { control, since: performance.now() }
+                      : null;
                   await continuity.restoreEditingContinuity(
                     editingContinuity,
                     currentIntent,

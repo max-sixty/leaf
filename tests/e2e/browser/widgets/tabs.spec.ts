@@ -417,6 +417,30 @@ for (const targetId of ["x", "two"] as const) {
   );
 }
 
+test(
+  "after Back the arrow keys go on from the tab that shows",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const views = ["One", "Two", "Three", "Four"].map(
+      (name) => `<lf-tab id="${name}" label="${name}"><p>${name}.</p></lf-tab>`,
+    );
+    const served = await serve(
+      leafPage("Tabs", `<h1>Tabs</h1><lf-tabs id="views">${views.join("")}</lf-tabs>`),
+    );
+    await openPage(page, served.url);
+    const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+
+    await tab("Two").click();
+    await tab("Four").click();
+    await tab("Four").focus();
+    await page.goBack();
+    await expect(tab("Two")).toHaveAttribute("aria-selected", "true");
+    await expect(tab("Two")).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(tab("Three")).toHaveAttribute("aria-selected", "true");
+  },
+);
+
 test("page tabs take the page width and its one left edge", async ({ page, serve }) => {
   const source = ROOT_TABS_HTML.replace('<main class="layout-column">', "<main>");
   const served = await serve(source);

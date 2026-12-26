@@ -107,6 +107,7 @@ import {
   scrollChoices,
   steeredSince,
 } from "../dom/scrolling.js";
+import { followingItsEnd } from "./bounds.js";
 import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
 import {
   closestAcross,
@@ -542,7 +543,10 @@ export const pointsAt = (node         ) => {
 const standsInWindow = (place                 ) =>
   ![...carriersOf(place)].includes(pageScroller);
 export function holdUserPlace(holds                                      = () => true) {
-  const node = focusedNode();
+  const on = focusedNode();
+  // A press on a log's words focuses the box that scrolls it in Chromium. The user is
+  // then on the log, which follows its end while they stand there (bounds.js).
+  const node = on && followingItsEnd(on) ? null : on;
   const pointer = underPointer();
   const first =
     recentPlaceInput() === "pointer" &&

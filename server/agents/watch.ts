@@ -650,7 +650,8 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                 const lastWake = state?.lastWake;
                 const woken =
                   lastWake?.ending === turnEnding(holder.session) &&
-                  curMs - DateTime.toEpochMillis(lastWake.at) < SUCCESSOR_SECONDS * 1000;
+                  curMs - DateTime.toEpochMillis(lastWake.at) <
+                    SUCCESSOR_SECONDS * 1000;
                 if (
                   !woken &&
                   shouldWake(gate, holder.session, timestamps, {

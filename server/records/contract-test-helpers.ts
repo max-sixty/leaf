@@ -14,8 +14,9 @@ import browserRegistryJson from "../../browser/registry.json";
 import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { cmdInit } from "../pages/vendoring";
+import { cmdStamp } from "./stamping";
 import { ServingRuntime } from "../serving/runtime";
-import { WakeNotifier } from "../serving/services";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import {
   type ComposedRegistry,
   KERNEL_PROTOCOL,
@@ -84,26 +85,70 @@ export const makeTestAgentsLayer = (
         ConfigProvider.fromEnvRecord({
           ...SESSIONLESS_ENV,
           XDG_STATE_HOME: stateHome,
+          XDG_CONFIG_HOME: `${stateHome}/config`,
           ...env,
         }),
       ),
     ),
   );
 
+export const SIMPLE_PAGE =
+  '<!doctype html><html lang="en"><head><title>t</title></head><body><main><section id="plan"><h2>Plan</h2><p>Body.</p></section></main></body></html>';
+
 export const makeServingTestLayer = (
   stateHome: string,
   env: Readonly<Record<string, string | undefined>> = {},
 ) =>
-  Layer.mergeAll(
-    ServingRuntime.layer,
-    Layer.succeed(WakeNotifier, {
-      wakePage: () => Effect.void,
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
-    }),
-  ).pipe(Layer.provideMerge(makeTestAgentsLayer(stateHome, env)));
+  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+    Layer.provideMerge(makeTestAgentsLayer(stateHome, env)),
+  );
+
+type AgentsTestEnv = Layer.Success<ReturnType<typeof makeTestAgentsLayer>>;
+type ServingTestEnv = Layer.Success<ReturnType<typeof makeServingTestLayer>>;
+
+export const makePageRunner =
+  <R = ServingTestEnv, LE = never>(defaults?: {
+    readonly html?: string | undefined;
+    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+    readonly layer?:
+      | ((stateHome: string) => Layer.Layer<AgentsTestEnv | R, LE>)
+      | undefined;
+  }) =>
+  <A, E>(
+    prefix: string,
+    body: (
+      pageDir: string,
+      dir: string,
+    ) => Effect.Effect<A, E, AgentsTestEnv | R | Scope.Scope>,
+    options?: {
+      readonly html?: string | undefined;
+      readonly stamp?: boolean | undefined;
+    },
+  ) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix });
+      const stateHome = pathService.join(dir, "state");
+      const layer =
+        defaults?.layer !== undefined
+          ? defaults.layer(stateHome)
+          : (makeServingTestLayer(stateHome, defaults?.env) as unknown as Layer.Layer<
+              AgentsTestEnv | R,
+              LE
+            >);
+      return yield* Effect.gen(function* () {
+        const pageDir = pathService.join(dir, "page");
+        yield* cmdInit(pageDir, { selected: ["default"] });
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          options?.html ?? defaults?.html ?? SIMPLE_PAGE,
+        );
+        const canonical = yield* canonicalPath(pageDir);
+        if (options?.stamp) yield* cmdStamp(canonical, "v1");
+        return yield* body(canonical, dir);
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
 
 export interface InitializedPageContext {
   readonly dir: string;

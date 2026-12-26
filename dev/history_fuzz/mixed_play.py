@@ -406,6 +406,9 @@ class Play(Troubles):
             self.count_as("a page closed with a press on its way")
         self.say(d.name, "loads the page again")
         d.goto()
+        for entry in self.typed.values():
+            if entry["device"] == d.name and entry["state"] == "draft":
+                entry["reloaded"] = True
         self.count_as("page loaded again")
 
     # The steps
@@ -652,6 +655,14 @@ class Play(Troubles):
             w, entry = files[-1]
             if entry.get("calm") == self.hurts and entry["state"] != "forgiven" and "file" not in found.get(w, []):
                 raise Stop("words typed in a file that are never saved", w, entry, found.get(w), [d.js("mx.said.slice(-6)") for d in self.devices])
+        for w, entry in self.typed.items():
+            if entry["kind"] != "letter" or not entry.get("away") or "dr" in self.rewritten:
+                continue
+            d = next(d for d in self.devices if d.name == entry["device"])
+            # The editor stands open without the caret, and nothing by it says "Not saved".
+            if [x for x in found.get(w, []) if x not in ("draft widget", f"box letter:dr on {d.name}")] or not d.js("mx.kept('#dr')"):
+                continue
+            raise Stop("words kept in a letter over a reload, and not saved as they click away", w, entry, found.get(w))
         for w, places in found.items():
             entry = self.typed.get(w)
             if not entry or entry["state"] == "forgiven" or entry["place"] not in ("comment", "reply"):
@@ -705,6 +716,8 @@ class Play(Troubles):
             self.pump(250)
         # Loading again may have cleared what was owed, as each known find does.
         while wrong:
+            if self.form_asleep and wrong[0] == "an answer lost" and wrong[1] in ("fields", "used"):
+                wrong[4]["trouble"] = known.SLEPT
             known.stop(self, True, *wrong)
             self.expect.pop(wrong[1:3], None)
             wrong = self.answers_wrong(states) if wrong[0] != "the devices show different answers" else None

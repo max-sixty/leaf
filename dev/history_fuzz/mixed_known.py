@@ -23,6 +23,9 @@ def stop(h, wrong, rule, *what):
 SO_FAR = re.compile(r"(.*\s)?r\d+(\.(a(l(ly?( w?\d*)?)?)?)?)?", re.DOTALL)
 
 
+SLEPT = "a device wakes to another's answer and a version at once"
+
+
 def taken_out(h, question):
     """Whether what stands as a question's answer names an option that a version took out."""
     acts = [e for e in h.standing() if e.get("widget") == question and e.get("verb") in ("choose", "answer")]
@@ -35,9 +38,6 @@ def excused(h, rule, what):
     if what[0] in ("chosen", "done") and rule != "the devices show different answers" and taken_out(h, what[1]):
         # Until the mend of found-mixed.md's first find is on main.
         return "a question that refuses every answer once a picked option is taken out"
-    if h.form_asleep and what[0] in ("fields", "used"):
-        # Until #12058 is on main. Use sends the old setting as well, and stands for less.
-        return "a form's setting from another device, come with a version"
     if rule in ("a message nobody wrote", "a message holds letters nobody typed there") and SO_FAR.fullmatch(what[0]["text"]):
         # Resolve sends what the box holds, which on a device away from the network is the
         # other's words as far as they had come.
@@ -65,9 +65,6 @@ def lost(h, word, entry):
     gone = {e["undoes"] for e in events if e["kind"] == "undo"}
     undone = any(e["id"] in gone and f" {word}" in str(e.get("detail")) for e in events)
     later = any((int(w[1:]) > int(word[1:]) or x["device"] != entry["device"]) and x["kind"] == entry["kind"] for w, x in h.typed.items())
-    if entry["kind"] == "field" and h.form_asleep:
-        # Until #12058 is on main.
-        return "a form's setting from another device, come with a version"
     if undone and entry["kind"] == "field":
         return "a form's field taken back by an undo"
     if undone and entry["kind"] == "letter" and later:
@@ -84,6 +81,8 @@ def cause(h, word, entry):
     """What met the words that were lost, in a few words, which names the fault."""
     device = next(d for d in h.devices if d.name == entry["device"])
     trouble = entry["trouble"]
+    if entry["kind"] == "field" and h.form_asleep:
+        return SLEPT
     if "cut" in entry:
         return f"{trouble} as {entry['moment'] == 'open' and 'the box had just opened' or 'they typed'}"
     refused = "Not sa", "Not se"

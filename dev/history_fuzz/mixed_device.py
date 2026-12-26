@@ -87,6 +87,10 @@ HELPER = r"""() => {
       for (const detail of clicks) for (const type of ["mousedown", "mouseup", "click"])
         el.dispatchEvent(new MouseEvent(type, { ...at, detail }));
     },
+    kept: (at) => {
+      const e = one(at), b = e?.getBoundingClientRect(), held = e && near(deep(), at);
+      return Boolean(e && fits(b) && !held && !/not saved/i.test(e.shadowRoot?.textContent ?? "") && !/not saved/i.test(e.textContent));
+    },
     focus: (at) => { const e = one(at); if (!e?.getClientRects().length) return false; if (!fits(e.getBoundingClientRect())) e.scrollIntoView({ block: "center", behavior: "instant" }); e.focus({ preventScroll: true }); return Boolean(near(deep(), "*") && (e === document.activeElement || e.contains(document.activeElement) || e === deep() || near(deep(), at))); },
     state: () => ({
       chosen: Object.fromEntries(all("lf-options").map((g) => [g.id, [...new Set([...g.querySelectorAll(":scope > lf-option[selected]")].map((o) => o.hasAttribute("data-lf-gen") ? "own" : o.id))].sort()])),
@@ -236,6 +240,9 @@ class Device:
         else:
             self.page.mouse.click(x, y, click_count=times)
         self.tapped = (x, y, time.monotonic())
+        for entry in self.h.typed.values():
+            if entry.get("reloaded") and entry["device"] == self.name and not self.js("([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('#dr'))", [x, y]):
+                entry["away"] = True
 
     def press(self, at, dx=None, dy=None, times=1, gap=0):
         """A press on a control, where it stands now. Whether it could be pressed."""

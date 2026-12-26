@@ -12,6 +12,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, FileSystem, Layer, Path, Result } from "effect";
 import { describe, expect, test } from "vitest";
+import tableRegistry from "../../packages/table/registry.json";
 import { valueRevision } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
@@ -36,6 +37,7 @@ import {
   voiced,
   writeRefusal,
 } from "./admission";
+import { composeDefaultLayer } from "./contract-test-helpers";
 import { type EventRecord, toEventRecord } from "./events";
 import type { EventRefusedError } from "./findings";
 import { attributeSlotErrors } from "./markup-checks";
@@ -691,6 +693,26 @@ describe("Event admission refusal classes & enrichment", () => {
       }),
       "left-out-widget",
     );
+    // Another browser's unread edit doesn't hide what the agent did since.
+    const drafts = createMemoryPageView({ document: doc1, registry: TEST_REGISTRY });
+    for (const [widget, code] of [
+      ["d-restated", "stale-decision"],
+      ["d", "left-out-widget"],
+    ] as const) {
+      const edit = (browser: string, value: string) => ({
+        kind: "action",
+        author: "user",
+        revision: 1,
+        widget,
+        verb: "edit",
+        detail: { value },
+        attempt: browser.repeat(64),
+        through_seq: 0,
+      });
+      const laptop = Result.getOrThrow(admit(drafts, [], edit("a", "Laptop")));
+      const log = [laptop, { ...rev2Log[0]!, seq: 2 }];
+      expectRefused(admit(multiView, log, edit("b", "Phone")), code);
+    }
   });
 
   test("unread-action: only over another's later action on the same thing", () => {
@@ -756,6 +778,38 @@ describe("Event admission refusal classes & enrichment", () => {
     const phone = { ...by("b", "1"), through_seq: 0 };
     logged(admit(view, moved, move("card-2", phone)));
     expectRefused(admit(view, moved, move("card-1", phone)), "unread-action");
+
+    // Taken back, an action refuses nobody.
+    const undo = { kind: "undo", author: "user", undoes: moved[0]!.id };
+    const undone = [...moved, logged(admit(view, moved, undo))];
+    logged(admit(view, undone, move("card-1", phone)));
+
+    // Done on a table sets every row, one it left alone too.
+    const table = createMemoryPageView({
+      document: parseSourceDocument(
+        `<main><lf-table id="t" answers="Yes, No"><table><tbody><tr id="row-1" data-answer="No"><td>First</td></tr></tbody></table></lf-table></main>`,
+      ),
+      registry: composeDefaultLayer([tableRegistry], ["widgets/lf-table.js"]),
+    });
+    const done = act(
+      "t",
+      "done",
+      { answered: {}, changed: [], left: { "row-1": "No" } },
+      { ...by("a", "1"), answered: true },
+    );
+    expectRefused(
+      admit(
+        table,
+        [logged(admit(table, [], done))],
+        act(
+          "t",
+          "answer",
+          { row: "row-1", answer: "Yes" },
+          { ...phone, answered: false },
+        ),
+      ),
+      "unread-action",
+    );
 
     // A form's unsent settings go in as they always have.
     const tune = (value: number, more: object) =>

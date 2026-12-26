@@ -1,0 +1,49 @@
+name: phone-check
+on:
+  push:
+    branches: [hc/phone-check]
+permissions: {}
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        ios: ["", "27.2"]
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      UV_PYTHON: "3.14"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - uses: pnpm/action-setup@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+          no-cache: true
+      - name: Install Leaf twice, as main and with the mend
+        run: |
+          uv sync --frozen
+          pnpm install --frozen-lockfile
+          git fetch --depth 50 origin mend/back-from-home
+          git worktree add --detach ~/mend FETCH_HEAD
+          cd ~/mend
+          uv sync --frozen
+          pnpm install --frozen-lockfile
+      - uses: ./.github/actions/iphone
+        with:
+          ios: ${{ matrix.ios }}
+      - name: Do each thing and take pictures
+        env:
+          IOS: ${{ matrix.ios }}
+        run: bash .github/phone-check.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shots-${{ matrix.ios || 'newest' }}
+          path: ~/shots

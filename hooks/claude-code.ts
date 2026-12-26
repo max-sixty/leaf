@@ -231,7 +231,7 @@ let remote: boolean | undefined;
 // draws as a task notification's row, and the words that open the nudge Leaf sends
 // through session messaging (`NUDGE_OPENING` in `server/agents/harnesses/types.ts`). A
 // module can import neither home, so its test draws both rows from them
-// (test_interact_claude_code_module.py).
+// (server/agents/claude-code-module.test.ts).
 const WAKE_SUMMARY = "Leaf wake";
 const NUDGE_OPENING = "leaf wake: ";
 

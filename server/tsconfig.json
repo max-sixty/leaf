@@ -50,5 +50,10 @@
       }
     ]
   },
-  "include": ["**/*.ts", "../tests/e2e/leaf-host/*.ts", "../tests/served-records.ts"]
+  "include": [
+    "**/*.ts",
+    "../tests/e2e/leaf-host/*.ts",
+    "../tests/render-check.ts",
+    "../tests/served-records.ts"
+  ]
 }

@@ -154,6 +154,9 @@ describe("tests/quote_cases.json (server passage parity)", () => {
     expect(fitted("one\x1ctwo\x1dthree\x1efour\x1ffive", 100)).toBe(
       "one two three four five",
     );
+    // A cut counts and keeps whole characters.
+    expect(fitted("😀".repeat(8), 8)).toBe("😀".repeat(8));
+    expect(fitted("😀".repeat(9), 8)).toBe(`${"😀".repeat(7)}…`);
   });
 });
 

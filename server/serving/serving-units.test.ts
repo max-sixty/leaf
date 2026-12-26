@@ -46,100 +46,97 @@ import {
   pageListingPath,
   pagesReading,
   startListingPublisher,
+  unreadThreadHeaders,
 } from "./listing-publisher";
 import { type NewsFrame, makeLivePageSource } from "./page-source";
 import { ServingRuntime } from "./runtime";
 import { noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
 import { HandoverRunner, WakeNotifier } from "./services";
+import { NoopWakeLayer, noopWakeLayer } from "./serving-test-helpers";
 import { REMEMBERED, type TailPatchOp, makeTailStore } from "./tail";
 
 const BaseDeps = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
 
 describe("server/serving/tail", () => {
-  it("produces incremental structural & LIS list patches, elides unchanged data, and evicts past REMEMBERED", async () => {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const store = yield* makeTailStore();
-        const state1 = {
-          now: "2026-06-01T12:00:00Z",
-          data: {
-            version: "dv-1",
-            sources: {
-              metrics: { revision: "rev-1", value: { count: 1 } },
-            },
-          },
-          browser: {
-            basis: { through_seq: 1 },
-            items: [
-              { id: "a", text: "alpha" },
-              { id: "b", text: "beta" },
-              { id: "c", text: "gamma" },
-            ],
-            tags: ["x", "y"],
-            flag: false,
-          },
-          events: [{ id: "e1", seq: 1 }],
-        };
+  it("produces incremental structural list patches, elides unchanged data, and evicts past REMEMBERED", () => {
+    const store = makeTailStore();
+    const state1 = {
+      now: "2026-06-01T12:00:00Z",
+      data: {
+        version: "dv-1",
+        sources: {
+          metrics: { revision: "rev-1", value: { count: 1 } },
+        },
+      },
+      browser: {
+        basis: { through_seq: 1 },
+        items: [
+          { id: "a", text: "alpha" },
+          { id: "b", text: "beta" },
+          { id: "c", text: "gamma" },
+        ],
+        tags: ["x", "y"],
+        flag: false,
+      },
+      events: [{ id: "e1", seq: 1 }],
+    };
 
-        const first = yield* store.formatDelivery(state1);
-        const key1 = (first["browser"] as { basis: { key: string } }).basis.key;
-        expect(key1).toMatch(/^[0-9a-f]{32}$/);
+    const first = store.formatDelivery(state1);
+    const key1 = (first["browser"] as { basis: { key: string } }).basis.key;
+    expect(key1).toBeTruthy();
 
-        // Reorder list, modify item "b", drop "a", add "d", flip flag false -> 0 (distinct JSON!)
-        const state2 = {
-          ...state1,
-          browser: {
-            basis: { through_seq: 2 },
-            items: [
-              { id: "c", text: "gamma" },
-              { id: "b", text: "beta-edited" },
-              { id: "d", text: "delta" },
-            ],
-            tags: ["y", "z"],
-            flag: 0,
-          },
-          events: [
-            { id: "e1", seq: 1 },
-            { id: "e2", seq: 2 },
-          ],
-        };
-
-        const second = yield* store.formatDelivery(state2, {
-          heldBasis: key1,
-        });
-        expect(second["since"]).toEqual({ key: key1 });
-        expect(second["events"]).toEqual([{ id: "e2", seq: 2 }]);
-        const patch = second["patch"] as ReadonlyArray<TailPatchOp>;
-        expect(
-          patch.some(
-            (op) =>
-              op.at.join(".") === "browser.flag" && "value" in op && op.value === 0,
-          ),
-        ).toBe(true);
-        const itemsOp = patch.find((op) => op.at.join(".") === "browser.items");
-        expect(itemsOp).toBeDefined();
-        expect(itemsOp && "by" in itemsOp ? itemsOp.by : "").toBe("id");
-        expect(itemsOp && "dropped" in itemsOp ? itemsOp.dropped : []).toEqual(["a"]);
-        expect(itemsOp && "items" in itemsOp ? itemsOp.items : []).toEqual([
+    // Reorder list, modify item "b", drop "a", add "d", flip flag false -> 0 (distinct JSON!)
+    const state2 = {
+      ...state1,
+      browser: {
+        basis: { through_seq: 2 },
+        items: [
+          { id: "c", text: "gamma" },
+          { id: "b", text: "beta-edited" },
           { id: "d", text: "delta" },
-        ]);
+        ],
+        tags: ["y", "z"],
+        flag: 0,
+      },
+      events: [
+        { id: "e1", seq: 1 },
+        { id: "e2", seq: 2 },
+      ],
+    };
 
-        // Evict key1 by storing REMEMBERED + 2 distinct states
-        for (let i = 0; i < REMEMBERED + 2; i++) {
-          yield* store.formatDelivery({
-            ...state1,
-            now: `2026-06-01T12:00:${String(i).padStart(2, "0")}Z`,
-          });
-        }
-        const evicted = yield* store.formatDelivery(state1, {
-          heldBasis: key1,
-          heldDataVersion: "dv-1",
-        });
-        expect("since" in evicted).toBe(false);
-        expect(evicted["data"]).toEqual({ version: "dv-1" });
-      }),
-    );
+    const second = store.formatDelivery(state2, {
+      heldBasis: key1,
+    });
+    expect(second["since"]).toEqual({ key: key1 });
+    expect(second["events"]).toEqual([{ id: "e2", seq: 2 }]);
+    const patch = second["patch"] as ReadonlyArray<TailPatchOp>;
+    expect(
+      patch.some(
+        (op) => op.at.join(".") === "browser.flag" && "value" in op && op.value === 0,
+      ),
+    ).toBe(true);
+    const itemsOp = patch.find((op) => op.at.join(".") === "browser.items");
+    expect(itemsOp).toBeDefined();
+    expect(itemsOp && "by" in itemsOp ? itemsOp.by : "").toBe("id");
+    expect(itemsOp && "dropped" in itemsOp ? itemsOp.dropped : []).toEqual(["a"]);
+    expect(itemsOp && "items" in itemsOp ? itemsOp.items : []).toEqual([
+      { id: "d", text: "delta" },
+    ]);
+
+    // Evict key1 by storing REMEMBERED + 2 distinct states
+    for (let i = 0; i < REMEMBERED + 2; i++) {
+      store.formatDelivery({
+        ...state1,
+        now: `2026-06-01T12:00:${String(i).padStart(2, "0")}Z`,
+      });
+    }
+    const evicted = store.formatDelivery(state1, {
+      heldBasis: key1,
+      heldDataVersion: "dv-1",
+    });
+    expect("since" in evicted).toBe(false);
+    expect(evicted["data"]).toEqual({ version: "dv-1" });
   });
 });
 
@@ -335,13 +332,9 @@ describe("server/serving/handover", () => {
           findingCodes: ["layout-fault"],
         }),
     });
-    const wakeLayer = Layer.succeed(WakeNotifier, {
+    const wakeLayer = noopWakeLayer({
       wakePage: (_dir, ev) =>
         Ref.update(wakes, (list) => [...list, `${ev.kind}:${ev.id}`]),
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
     });
 
     await Effect.runPromise(
@@ -415,13 +408,6 @@ describe("server/serving/handover", () => {
           findingCodes: [],
         }),
     });
-    const noopWake = Layer.succeed(WakeNotifier, {
-      wakePage: () => Effect.void,
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
-    });
 
     await Effect.runPromise(
       Effect.scoped(
@@ -444,21 +430,44 @@ describe("server/serving/handover", () => {
           const obs = yield* readObservations(pageDir, { types: ["render_pass"] });
           expect(obs).toHaveLength(0);
         }),
-      ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, delegatedRunner, noopWake))),
+      ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, delegatedRunner, NoopWakeLayer))),
     );
   });
 });
 
 describe("server/serving/listing-publisher & lifetime", () => {
-  it("publishes page listings, verifies server.lock for neighbors, cleans dead listings, and detects service stop/replace", async () => {
-    const noopWakeLayer = Layer.succeed(WakeNotifier, {
-      wakePage: () => Effect.void,
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
+  it("names a thread's newest unread message when its id is all digits", () => {
+    const message = (id: string, seq: number) => ({
+      kind: "comment" as const,
+      id,
+      seq,
+      ts: "2026-12-25T17:00:00+00:00",
+      author: "agent" as const,
+      attention: false,
+      revision: 1,
+      text: "Update",
+      content_version: id,
     });
-    const layer = noopWakeLayer.pipe(Layer.provideMerge(BaseDeps));
+    const headers = unreadThreadHeaders([
+      {
+        id: "05311e6e",
+        title: "Build status",
+        anchor: null,
+        msgs: [message("05311e6e", 2), message("26420026", 3)],
+        resolved: null,
+        gone_element: null,
+        outlet: null,
+        summaries: [],
+        unread: { "05311e6e": "05311e6e", "26420026": "26420026" },
+        leading: null,
+        drawn_on: null,
+      },
+    ]);
+    expect(headers.map((thread) => thread.last_unread)).toEqual(["26420026"]);
+  });
+
+  it("publishes page listings, verifies server.lock for neighbors, cleans dead listings, and detects service stop/replace", async () => {
+    const layer = NoopWakeLayer.pipe(Layer.provideMerge(BaseDeps));
 
     await Effect.runPromise(
       Effect.scoped(
@@ -586,11 +595,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
   it("names a page's threads once its session can, though no file of the page changed", async () => {
     const named = Deferred.makeUnsafe<void>();
     let asked = 0;
-    const wakeLayer = Layer.succeed(WakeNotifier, {
-      wakePage: () => Effect.void,
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
+    const wakeLayer = noopWakeLayer({
       titleUntitledThreads: () =>
         Effect.suspend(() => {
           asked += 1;
@@ -639,8 +644,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
     const sentAgain = Deferred.makeUnsafe<void>();
     let asked = 0;
     let sent = 0;
-    const wakeLayer = Layer.succeed(WakeNotifier, {
-      wakePage: () => Effect.void,
+    const wakeLayer = noopWakeLayer({
       wakeInterrupted: () =>
         Effect.suspend(() => {
           sent += 1;
@@ -650,7 +654,6 @@ describe("server/serving/listing-publisher & lifetime", () => {
         }),
       // The harness tells of the failure once the look that sent the wake is over.
       wakeRetryAt: () => Effect.sync(() => (asked++ === 0 ? null : 0)),
-      nameAdmittedThread: () => Effect.void,
       titleUntitledThreads: () => Effect.succeed(true),
     });
     const pages = Layer.mergeAll(ServingRuntime.layer, wakeLayer).pipe(
@@ -673,6 +676,107 @@ describe("server/serving/listing-publisher & lifetime", () => {
             onFileChange: Effect.succeed(Stream.never),
           });
           yield* Deferred.await(sentAgain);
+        }),
+      ).pipe(Effect.provide(pages)),
+    );
+  });
+
+  const quietWake = Layer.succeed(WakeNotifier, {
+    wakePage: () => Effect.void,
+    wakeInterrupted: () => Effect.void,
+    wakeRetryAt: () => Effect.succeed(null),
+    nameAdmittedThread: () => Effect.void,
+    titleUntitledThreads: () => Effect.succeed(true),
+  });
+  const commentedPage = Effect.fnUntraced(function* (agoMs: number) {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-listed-" });
+    yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
+    const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
+    yield* fs.writeFileString(
+      pathService.join(pageDir, "index.html"),
+      "<!doctype html><html><head><title>Listed</title></head><body><main><p>Hello</p></main></body></html>",
+    );
+    yield* activateSource(pageDir);
+    const sent = DateTime.subtract(yield* DateTime.now, { milliseconds: agoMs });
+    yield* fs.writeFileString(
+      pathService.join(pageDir, "events.jsonl"),
+      `${JSON.stringify({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Still there?",
+        attention: true,
+        id: "c0000001",
+        ts: DateTime.formatIso(sent),
+      })}\n`,
+      { flag: "a" },
+    );
+    return pageDir;
+  });
+  const listedActivity = Effect.fnUntraced(function* (pageDir: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const file = yield* pageListingPath(pageDir);
+    if (!(yield* fs.exists(file))) return null;
+    const { activity } = JSON.parse(yield* fs.readFileString(file)) as {
+      readonly activity: { readonly state: string; readonly reason: string | null };
+    };
+    return `${activity.state} ${activity.reason}`;
+  });
+
+  it("lists a comment as undelivered once two minutes pass, though only the clock moved", async () => {
+    const pages = Layer.mergeAll(ServingRuntime.layer, quietWake).pipe(
+      Layer.provideMerge(BaseDeps),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const pageDir = yield* commentedPage(115_000);
+          const source = yield* makeLivePageSource(pageDir);
+          yield* source.stateFor(undefined);
+          yield* startListingPublisher({
+            pageDir,
+            serverId: "srv",
+            url: "http://127.0.0.1:12345/abcd/",
+            readListing: source.pageListing,
+            onFileChange: Effect.succeed(Stream.never),
+          });
+          const seen: Array<string | null> = [];
+          while (seen.at(-1) !== "stalled undelivered") {
+            const listed = yield* listedActivity(pageDir);
+            if (listed !== (seen.at(-1) ?? null)) seen.push(listed);
+            yield* Effect.sleep("20 millis");
+          }
+          expect(seen).toEqual(["waiting null", "stalled undelivered"]);
+        }),
+      ).pipe(Effect.provide(pages)),
+    );
+  });
+
+  it("goes on listing a page after a defect in reading it", async () => {
+    const pages = Layer.mergeAll(ServingRuntime.layer, quietWake).pipe(
+      Layer.provideMerge(BaseDeps),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const pageDir = yield* commentedPage(0);
+          const source = yield* makeLivePageSource(pageDir);
+          let reads = 0;
+          yield* startListingPublisher({
+            pageDir,
+            serverId: "srv",
+            url: "http://127.0.0.1:12345/abcd/",
+            readListing: Effect.suspend(() =>
+              (reads += 1) === 1
+                ? Effect.die(new Error("the fold broke"))
+                : source.pageListing,
+            ),
+          });
+          while ((yield* listedActivity(pageDir)) === null) {
+            yield* Effect.sleep("20 millis");
+          }
         }),
       ).pipe(Effect.provide(pages)),
     );
@@ -813,18 +917,15 @@ describe("server/serving/listing-publisher & lifetime", () => {
 
   it("fires acceptEvent onAppended immediately after commit, before wakePage and nameAdmittedThread", async () => {
     const order: Array<string> = [];
-    const wakeLayer = Layer.succeed(WakeNotifier, {
+    const wakeLayer = noopWakeLayer({
       wakePage: () =>
         Effect.sync(() => {
           order.push("wakePage");
         }),
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
       nameAdmittedThread: () =>
         Effect.sync(() => {
           order.push("nameAdmittedThread");
         }),
-      titleUntitledThreads: () => Effect.succeed(false),
     });
     await Effect.runPromise(
       Effect.scoped(

@@ -434,6 +434,33 @@ describe("records/activation", () => {
         );
         expect(afterDot.wasChecked).toBe(true);
 
+        // A stylesheet's link counts as it is made, turned to another file, broken,
+        // removed, and put in place of the file it leads to.
+        const at = (name: string) => pathService.join(pageDir, "page", name);
+        yield* fs.writeFileString(at("v1.css"), "p { color: red }");
+        yield* fs.writeFileString(at("v2.css"), "p { color: tan }");
+        const linkTo = (target: string) =>
+          fs
+            .remove(at("active.css"), { force: true })
+            .pipe(Effect.andThen(fs.symlink(target, at("active.css"))));
+        const moved = pathService.join(pageDir, "moved.css");
+        const stamps = [yield* sourceStamp(pageDir)];
+        for (const change of [
+          linkTo("v1.css"),
+          linkTo("v2.css"),
+          linkTo("gone.css"),
+          fs.remove(at("active.css")),
+          fs
+            .rename(at("v1.css"), moved)
+            .pipe(Effect.andThen(fs.symlink(moved, at("v1.css")))),
+        ]) {
+          yield* change;
+          stamps.push(yield* sourceStamp(pageDir));
+        }
+        for (const [i, stamp] of stamps.slice(1).entries()) {
+          expect(stamp).not.toBe(stamps[i]);
+        }
+
         // 5. Editing a package file invalidates BOTH sourceStamp AND RevisionCache.
         const stampBeforePkg = yield* sourceStamp(pageDir);
         yield* fs.writeFileString(

@@ -1392,6 +1392,62 @@ test("a pick made before the page read another device's leaves that standing, an
   await consumeBrowserErrors(page, httpErrorConsole(400), "ERR_INTERNET_DISCONNECTED");
 });
 
+test("words typed on one device are the answer of the device that sends them", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Roof",
+      `<h1>Roof</h1><lf-group id="roof-q"><h2>What does it need?</h2><lf-options id="roof" multiple>
+<lf-option id="felt" label="Felt">Felt</lf-option>
+<lf-option id="tin" label="Tin">Tin</lf-option></lf-options></lf-group>`,
+    ),
+  );
+  const field = (device: Page) => textField(device.locator("#roof"));
+  const done = (device: Page) =>
+    device.locator("#roof").getByRole("button", { name: "Done", exact: true });
+  const recorded = async () =>
+    (await served.readEvents()).flatMap((event) =>
+      event.kind === "action" ? [[event.verb, event.detail]] : [],
+    );
+  await openPage(page, served.url);
+  const phone = await openPage(
+    await (await browser.newContext()).newPage(),
+    served.url,
+  );
+  await writeField(field(page), "A gutter");
+  await expect(field(phone)).toHaveJSProperty("value", "A gutter");
+  await done(phone).click();
+  await expectQuestionsAnswered(page, "1/1");
+  await expect(field(page)).toHaveJSProperty("value", "");
+  const gutter = { value: [], words: ["A gutter"] };
+  expect(await recorded()).toEqual([
+    ["choose", gutter],
+    ["answer", gutter],
+  ]);
+
+  // Sent late, they don't replace what the device they were typed on has set since.
+  await writeField(field(page), "A vent");
+  await expect(field(phone)).toHaveJSProperty("value", "A vent");
+  await phone.context().setOffline(true);
+  await field(phone).press("Enter");
+  await expect(field(phone)).toHaveJSProperty("value", "");
+  await page.locator("#tin .lf-pick").click();
+  await roundTrip(page);
+  await phone.context().setOffline(false);
+  await expect(panelField(phone)).toHaveAttribute(
+    "placeholder",
+    "Not saved — Changed elsewhere",
+  );
+  expect((await recorded()).slice(2)).toEqual([
+    ["choose", { value: ["tin"], words: ["A gutter"] }],
+  ]);
+  await expect(field(phone)).toHaveJSProperty("value", "A vent");
+  await consumeBrowserErrors(phone, httpErrorConsole(400), "ERR_INTERNET_DISCONNECTED");
+});
+
 test("a browser that refuses its store isn't refused over its own other tab", async ({
   context,
   page,

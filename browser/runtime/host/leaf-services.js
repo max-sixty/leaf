@@ -21,7 +21,7 @@ import { Notifications } from "../transport/notifications.js";
 import { keyLocation } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { sendDraft } from "../records/draft-delivery.js";
-import { loadDraft, widgetDraft } from "../records/drafts.js";
+import { actionAttempt, loadDraft, widgetDraft } from "../records/drafts.js";
 import { unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
 import { offlineInteractive } from "../state/context.js";
@@ -385,11 +385,11 @@ export const leafServicesLayer = (
       Effect.gen(function* () {
         const commandDispatch = yield* CommandDispatch;
         return (action) => {
-          const dispatch = (wrote        ) => {
+          const dispatch = (sent                                                ) => {
             if (!identity.id) return null;
             return commandDispatch.recordWidgetAction(
               identity,
-              stripUndefined({ ...action, wrote })
+              stripUndefined({ ...action, ...sent })
 
                   ,
             );
@@ -404,16 +404,19 @@ export const leafServicesLayer = (
             // Words that begin a new unit, as a launch's do, were written before it had a
             // name, so they stand in the verb's own draft.
             const own = widgetDraft(identity.id, action.verb);
-            const holding = (draft        ) => loadDraft(draft)?.attempt === attempt;
+            const holding = (draft        , generation = attempt) =>
+              loadDraft(draft)?.attempt === generation;
             const ctx = holding(own)
               ? own
               : widgetDraft(identity.id, action.verb, unitOf(verb, action.detail));
-            const holds = () => holding(ctx);
+            const sent = holding(ctx) ? actionAttempt(ctx) : attempt;
+            const holds = () => holding(ctx, sent);
             const send = () => {
               const { text = "", payload } = loadDraft(ctx) ?? {};
               // As JSON, which the tab keeps it as (`state/storage.js`).
               const kept = payload && (JSON.parse(JSON.stringify(payload))          );
-              return dispatch({ ctx, text, ...(kept && { payload: kept }) });
+              const wrote = { ctx, text, ...(kept && { payload: kept }) };
+              return dispatch({ attempt: sent, wrote });
             };
             // Words beside a record are composed apart from the next ones, as a
             // message's are (draft-delivery.js, `sendDraft`).

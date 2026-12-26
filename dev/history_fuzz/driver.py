@@ -697,6 +697,31 @@ class History(Races, Hands):
             one, _ = self.run("page", "state", self.w.page, named)
             hold(one.code == 0, "state-answers", repr(one))
             self.check_thread_printed(one.json, root)
+        if p.chance(50):
+            self.check_listed()
+
+    def check_listed(self):
+        """`leaf page list` counts what waits on the user and the threads that are open."""
+        if not self.w.server_pid():
+            return
+        page = self.page()
+        want = sum(not page.threads[r]["closed"] for r in page.shown)
+        until = time.monotonic() + 12
+        while True:
+            ran = self.w.leaf("page", "list")
+            hold(ran.code == 0, "a-page-is-listed", repr(ran))
+            [row] = [r for r in ran.json["pages"] if r["page"] == str(self.w.page)] or [None]
+            if row and row["threads"]["open"] == want:
+                break
+            hold(time.monotonic() < until, "a-page-is-listed", [row, want])
+            time.sleep(0.2)
+        self.really["the list of pages read"] += 1
+        view = self.state()["browser"]["views"][str(len(self.live))]
+        asks = len(view["work_lists"]["questions"])
+        while row["questions"] != asks and time.monotonic() < until:
+            time.sleep(0.2)
+            [row] = [r for r in self.w.leaf("page", "list").json["pages"] if r["page"] == str(self.w.page)]
+        hold(row["questions"] == asks, "a-page-is-listed", [row, "questions", asks])
 
     def check_thread_printed(self, said, root):
         """What `leaf page state` prints of a thread is what the page shows of it."""
@@ -753,6 +778,10 @@ class History(Races, Hands):
             if stands and held and held["value"] is not None:
                 hold(q["answer"] and sorted(q["answer"].get("value") or []) == sorted(held["value"])
                      and q["answer"].get("words", []) == held["words"], rule, [q, held])
+            if not held and source.chosen & {*source.options[w]}:
+                marked = [o for o in source.options[w] if o in source.chosen]
+                hold(q["answer"] and q["answer"].get("value") == marked, rule, [q, "marked", marked])
+            hold(not (w in source.settled and q["state"] == "waiting"), rule, [q, "settled"])
             if not stands:
                 # A question asked again keeps the pick it had, which no longer answers it.
                 kept = (q["answer"] or {}).get("event")
@@ -1219,6 +1248,26 @@ class History(Races, Hands):
             self.count += 1
             source.words[option] = f"{option} again {self.count}"
             source.restated = {p.of([option, option, group])}
+        self.write(source.files(), source)
+
+    def step_chat(self, p):
+        """The user answers a question in chat, or changes their pick there: the agent marks
+        what they had picked `restated` and what they chose `selected`, and ends it."""
+        self.settle()
+        if not self.live:
+            return
+        source, page = (self.saved or self.source).copy(), self.page()
+        group = p.of(source.options)
+        offered = source.options[group]
+        held = page.standing.at.get((group, group, "choose"))
+        source.bad = None
+        source.restated = {v for v in (held[-1]["value"] if held else []) if v in offered}
+        chosen = {p.of(offered) for _ in range(1 + (group == "optm"))}
+        source.chosen = source.chosen - {*offered} | chosen
+        source.settled = {*source.settled} - {group}
+        if p.chance(75):
+            source.settled.add(group)
+        self.really["a pick changed in chat" if source.restated else "a question answered in chat"] += 1
         self.write(source.files(), source)
 
     def step_move(self, p):
@@ -2590,10 +2639,11 @@ class History(Races, Hands):
         while True:
             drafts = self.get("/api/drafts")[1]["drafts"]
             # An undone save's words are kept for Resume writing until new ones
-            # replace them.
-            if LETTER not in self.typed and drafts.get(LETTER, {}).get("text") in (
-                self.undone_letters
-            ):
+            # replace them, one save's ahead of another's.
+            rest = drafts.get(LETTER, {}).get("text", "")
+            for was in sorted(self.undone_letters, key=len, reverse=True):
+                rest = rest.replace(was, "", 1)
+            if LETTER not in self.typed and LETTER in drafts and not rest.strip():
                 del drafts[LETTER]
             # The tab names the attempt of words it gave back to their field itself.
             same = {
@@ -2842,7 +2892,8 @@ class History(Races, Hands):
         lists = view.get("work_lists") or {"questions": view["on_lists"]["on_user"]}
         on_user = {item["id"] for item in lists["questions"]}
         for widget in ("opt", "optm"):
-            mine = not page.standing.said.get(widget, False) and not page.keeps(widget)
+            ended = widget in page.source.settled
+            mine = not ended and not page.standing.said.get(widget, False) and not page.keeps(widget)
             hold(
                 (f"widget:{widget}" in on_user) == mine,
                 "what-waits-on-the-user",
@@ -3223,6 +3274,7 @@ ASKING = {
     History.step_words: 7,
     History.step_undo: 14,
     History.step_revise: 12,
+    History.step_chat: 9,
     History.step_draft: 4,
     History.step_ask: 5,
     History.step_offer: 5,

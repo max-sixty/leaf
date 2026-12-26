@@ -133,6 +133,9 @@ class Source:
         self.letter = {n: f"{n}: First words." for n in ("a1", "b2", "c3")}
         self.columns = {"todo": ["ca", "cb"], "doing": ["cc"]}
         self.restated = set()
+        # What the agent marks as chosen in chat, and the questions it ended so.
+        self.chosen = set()
+        self.settled = set()
         self.picture = None
         self.media = None
         self.script = None
@@ -184,9 +187,9 @@ class Source:
         )
         groups = "".join(
             f'<lf-group id="g-{g}" label="Which {g}?"><h2>Which {g}?</h2>'
-            f'<lf-options id="{g}"{" multiple" if g == "optm" else ""}{mark(g)}>'
+            f'<lf-options id="{g}"{" multiple" if g == "optm" else ""}{mark(g)}{" settled" if g in self.settled else ""}>'
             + "".join(
-                f'<lf-option id="{o}"{mark(o)}>{self.words.get(o, o.upper())}</lf-option>'
+                f'<lf-option id="{o}"{mark(o)}{" selected" if o in self.chosen else ""}>{self.words.get(o, o.upper())}</lf-option>'
                 for o in options
             )
             + "</lf-options></lf-group>\n"
@@ -392,6 +395,9 @@ class Standing:
 
     def value(self, widget, unit, verb):
         held = self.at.get((widget, unit, verb))
+        if not held and verb == "choose":
+            # With no pick in force, the page shows what the markup marks `selected`.
+            return [o for o in self.source.options.get(widget, ()) if o in self.source.chosen] or None
         return held[-1]["value"] if held else None
 
     def answered_after(self, widget, but=None, pick=None):

@@ -1,0 +1,531 @@
+/**
+ * Recorded and visible first feedback on a Leaf page, read from its logs via
+ * Leaf's canonical server readers (`dev/leaf_dev/page_timings.py`).
+ */
+import { Effect, type FileSystem, type Path, Predicate } from "effect";
+import { claudeCodeTranscriptPath } from "../../../../server/agents/harnesses/claude-code.ts";
+import { type EventRecord, getOrInsert } from "../../../../server/records/events.ts";
+import {
+  type ObservationInstant,
+  type ObservationRecord,
+  readObservations,
+} from "../../../../server/records/observations.ts";
+import { startReading } from "../../../../server/records/tasks-workflows.ts";
+import {
+  buildThreads,
+  isAnswer,
+  settle,
+  threadNames,
+  threadStructure,
+  updatesToAnswer,
+} from "../../../../server/records/threads.ts";
+import { kindsDeclaring } from "../../../../server/source/registry.ts";
+import { revisionEvents } from "../../../../server/source/revisions.ts";
+import { canonicalPath } from "../../../../server/storage/files.ts";
+import {
+  claudeCodeRecords,
+  instantUs,
+  leafCommandsMs,
+  type PhaseRecord,
+  pickupWait,
+  replyBreakdown,
+  transcriptRecords,
+} from "./reply-phases.ts";
+
+type Milestone = {
+  readonly event_id: string | null;
+  readonly at: string;
+  readonly elapsed_s: number;
+  readonly clock: "server_wall" | "browser_monotonic";
+  readonly session?: string | null | undefined;
+  readonly harness?: string | null | undefined;
+  readonly [key: string]: unknown;
+};
+
+export type SessionRecordsLoader = (
+  milestone: Milestone,
+) => Effect.Effect<
+  ReadonlyArray<PhaseRecord> | undefined,
+  never,
+  FileSystem.FileSystem | Path.Path
+>;
+
+const elapsedS = (from: ObservationInstant, to: ObservationInstant): number =>
+  Number(to - from) / 1_000_000;
+
+const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
+
+const visibleFeedback = (
+  diagnostics: ReadonlyArray<ObservationRecord>,
+  inputAttempts: ReadonlyMap<string, string>,
+  replyInputs: ReadonlyMap<string, ReadonlyArray<string>>,
+): Map<string, Milestone> => {
+  const browser = diagnostics
+    .filter(
+      (r) =>
+        r.source === "client" &&
+        r["page"] === "/" &&
+        typeof r.tab === "string" &&
+        typeof r["sequence"] === "number",
+    )
+    .sort((a, b) =>
+      a.tab! !== b.tab!
+        ? a.tab! < b.tab!
+          ? -1
+          : 1
+        : (a["sequence"] as number) - (b["sequence"] as number),
+    );
+
+  const origins = new Map<string, ObservationRecord>();
+  const submitted = new Set<string>();
+  for (const row of browser) {
+    const id =
+      typeof row["attempt"] === "string"
+        ? inputAttempts.get(row["attempt"])
+        : undefined;
+    if (row.type !== "event_submit" || id === undefined) continue;
+    const key = `${row.tab!}\0${id}`;
+    if (submitted.has(key)) continue;
+    submitted.add(key);
+    const origin = origins.get(id);
+    if (origin === undefined || instantUs(row.ts) < instantUs(origin.ts))
+      origins.set(id, row);
+  }
+
+  const result = new Map<string, Milestone>();
+  for (const row of browser) {
+    if (row.type !== "reply_visible" || row["visibility"] !== "visible") continue;
+    const inputId = typeof row["input_id"] === "string" ? row["input_id"] : undefined;
+    const replyId = typeof row["reply_id"] === "string" ? row["reply_id"] : undefined;
+    const targets =
+      inputId !== undefined
+        ? [inputId]
+        : replyId !== undefined
+          ? (replyInputs.get(replyId) ?? [])
+          : [];
+    for (const id of targets) {
+      const origin = origins.get(id);
+      if (origin === undefined || row.tab !== origin.tab || result.has(id)) continue;
+      const visibleMs = row["monotonic_ms"] as number;
+      const submitMs = origin["monotonic_ms"] as number;
+      result.set(id, {
+        event_id: replyId ?? null,
+        at: String(row["observed_at"]),
+        elapsed_s: (visibleMs - submitMs) / 1000,
+        tab: row.tab!,
+        clock: "browser_monotonic",
+        submit_sequence: origin["sequence"] as number,
+        submit_monotonic_ms: submitMs,
+        visible_sequence: row["sequence"] as number,
+        visible_monotonic_ms: visibleMs,
+        submit_visibility: String(origin["visibility"]),
+        presentation_kind: String(row["presentation_kind"]),
+        reply_kind: String(row["reply_kind"]),
+        surface: String(row["surface"]),
+      });
+    }
+  }
+  return result;
+};
+
+const agentContext = (
+  session: string | null,
+  turn: string | null,
+  context: Readonly<Record<string, unknown>>,
+) => ({
+  session,
+  turn,
+  harness: strOrNull(context["harness"]),
+  turn_provider:
+    turn !== null &&
+    context["turn"] === turn &&
+    typeof context["provider"] === "boolean"
+      ? ((context["provider"] ? "native" : "leaf") as "native" | "leaf")
+      : null,
+  cwd: strOrNull(context["cwd"]),
+  transcript_path: strOrNull(context["transcript_path"]),
+});
+
+/** Build a per-run memoized Claude Code transcript loader for `pageTimings`. */
+export const makeTranscriptLoader = (): SessionRecordsLoader => {
+  const cache = new Map<string, ReadonlyArray<PhaseRecord> | undefined>();
+  return (milestone) =>
+    Effect.gen(function* () {
+      if (milestone.harness !== "claude-code" || !milestone.session) return undefined;
+      if (cache.has(milestone.session)) return cache.get(milestone.session);
+      const p = yield* claudeCodeTranscriptPath(milestone.session);
+      const loaded =
+        p === undefined ? undefined : claudeCodeRecords(yield* transcriptRecords(p));
+      cache.set(milestone.session, loaded);
+      return loaded;
+    });
+};
+
+const bisectRight = (
+  sorted: ReadonlyArray<ObservationInstant>,
+  target: ObservationInstant,
+): number => {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sorted[mid]! <= target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+};
+
+export const pageTimings = Effect.fn("logs.pageTimings")(function* (
+  pageDir: string,
+  options: {
+    readonly since?: ObservationInstant | undefined;
+    readonly until: ObservationInstant;
+    readonly records: SessionRecordsLoader;
+  },
+) {
+  const page = yield* canonicalPath(pageDir);
+  const observations = yield* readObservations(page, {
+    until: options.until,
+    types: [
+      "event",
+      "event_submit",
+      "reply_visible",
+      "run_context",
+      "leaf_command",
+      "watch",
+      "fork_outcome",
+    ],
+  });
+
+  const contexts = observations.filter(
+    (r) => r.source === "developer" && r.type === "run_context",
+  );
+  const contextTimes = contexts.map((r) => instantUs(r.ts));
+  const semantic = observations
+    .filter((r) => r.source === "semantic" && Predicate.isObject(r.event))
+    .sort((a, b) => (a.event!["seq"] as number) - (b.event!["seq"] as number));
+
+  const forkLines = new Map<string, string>();
+  for (const r of observations) {
+    if (
+      r.type === "fork_outcome" &&
+      typeof r["line"] === "string" &&
+      Array.isArray(r["inputs"])
+    ) {
+      const last = r["inputs"].at(-1);
+      if (typeof last === "string") forkLines.set(r["line"], last);
+    }
+  }
+
+  const messages = kindsDeclaring("message");
+  const events = semantic.map((obs) => obs.event as unknown as EventRecord);
+  const threads = threadNames(events);
+  const structure = threadStructure(events);
+  const folded = buildThreads(events, new Map(), structure);
+
+  const settledBy = new Map<string, ReadonlyArray<string>>();
+  const owed = new Set<string>();
+  for (const thread of folded.values()) {
+    for (const s of settle(thread).settlements)
+      settledBy.set(
+        s.answer.id,
+        s.turns.map((t) => t.id),
+      );
+    for (const turn of updatesToAnswer(thread)) owed.add(turn.id);
+  }
+
+  const makeRow = (
+    identity: string,
+    kind: string,
+    messageId: string,
+    ts: string,
+    stamp: ObservationInstant,
+    context: ObservationRecord | undefined,
+  ) => ({
+    page,
+    input_id: identity,
+    input_kind: kind,
+    message_id: messageId,
+    superseded_by_edit: null as string | null,
+    owed: owed.has(identity),
+    admitted_at: ts,
+    observed_for_s: elapsedS(stamp, options.until),
+    provenance:
+      context === undefined
+        ? null
+        : Object.fromEntries(
+            (["purpose", "run", "authored_source", "test"] as const)
+              .filter((k) => k in context)
+              .map((k) => [k, context[k]]),
+          ),
+    milestones: {} as Record<string, Milestone>,
+    agent_sessions: {} as Record<string, ReturnType<typeof agentContext>>,
+    first_reply_kind: null as string | null,
+    first_reply_agent: null as string | null,
+    fork: null as {
+      readonly outcome: string;
+      readonly elapsed_s: number | null;
+      readonly why: string | null;
+    } | null,
+    reply: null as
+      | (ReturnType<typeof replyBreakdown> & {
+          readonly case: "working" | "waiting";
+        })
+      | null,
+    pickup: null as
+      | (ReturnType<typeof pickupWait> & { readonly watch: ObservationRecord | null })
+      | null,
+    leaf_commands_s: null as number | null,
+  });
+
+  const rows = new Map<string, ReturnType<typeof makeRow>>();
+  const admittedTimes = new Map<string, ObservationInstant>();
+  const inputAttempts = new Map<string, string>();
+  const replyInputs = new Map<string, ReadonlyArray<string>>();
+  const unlinked: Array<string> = [];
+  const titled = new Set<string>();
+  const untitled = new Map<string, Array<string>>();
+  const answers = new Map<string, EventRecord>();
+
+  for (const obs of semantic) {
+    const event = obs.event as unknown as EventRecord;
+    const stamp = instantUs(event.ts);
+    const inCohort = options.since === undefined || stamp >= options.since;
+    const { id: identity, kind } = event;
+
+    if (event.author === "user" && (messages.has(kind) || kind === "edit")) {
+      const edited = kind === "edit" ? rows.get(event.base ?? "") : undefined;
+      if (edited !== undefined && !structure.withdrawn.has(identity))
+        edited.superseded_by_edit = identity;
+      if (!event.attention || !inCohort) continue;
+      const messageId = kind === "edit" ? event.message : identity;
+      const thread = threads.get(messageId);
+      if (thread !== undefined && !titled.has(thread))
+        getOrInsert(untitled, thread, () => []).push(identity);
+      const ctxIndex = bisectRight(contextTimes, stamp) - 1;
+      admittedTimes.set(identity, stamp);
+      if (event.attempt !== undefined) inputAttempts.set(event.attempt, identity);
+      rows.set(
+        identity,
+        makeRow(
+          identity,
+          kind,
+          messageId,
+          event.ts,
+          stamp,
+          ctxIndex >= 0 ? contexts[ctxIndex] : undefined,
+        ),
+      );
+      continue;
+    }
+
+    const marks = new Map<string, Array<string>>();
+    const add = (id: string, names: ReadonlyArray<string>) =>
+      getOrInsert(marks, id, () => []).push(...names);
+    let replyKind: string | null = null;
+    const start = startReading(event);
+    if (kind === "pickup") {
+      const phase = event.phase === "failed" ? "failure" : event.phase;
+      for (const id of event.events) add(id, [phase]);
+    } else if (forkLines.has(identity)) {
+      add(forkLines.get(identity)!, ["progress", "first_reply"]);
+      replyKind = "progress";
+    } else if (start !== null) {
+      add(start.item, ["started"]);
+      if (kind === "reply" && event.ephemeral) {
+        add(start.item, ["progress", "first_reply"]);
+        replyKind = "progress";
+      }
+    } else if (kind === "reply" && event.author === "agent") {
+      const targets =
+        settledBy.get(identity) ?? (event.responds ? [event.responds] : []);
+      if (isAnswer(event)) {
+        for (const target of targets) {
+          add(target, ["answered", "first_reply"]);
+          getOrInsert(answers, target, () => event);
+        }
+        replyKind = "answer";
+      } else if (event.failure !== undefined) {
+        for (const target of targets) add(target, ["failure"]);
+      } else if (inCohort) unlinked.push(identity);
+    }
+
+    if (replyKind !== null) replyInputs.set(identity, [...marks.keys()]);
+
+    const named =
+      kind === "thread_title"
+        ? event.thread
+        : messages.has(kind) && event.title !== undefined
+          ? threads.get(identity)
+          : undefined;
+    if (named !== undefined && !titled.has(named)) {
+      titled.add(named);
+      for (const inputId of untitled.get(named) ?? []) add(inputId, ["titled"]);
+      untitled.delete(named);
+    }
+
+    if (marks.size === 0) continue;
+    const rawContext = Predicate.isObject(obs["context"]) ? obs["context"] : {};
+    const actor = agentContext(event.session ?? null, event.turn ?? null, rawContext);
+
+    for (const [inputId, marked] of marks) {
+      const row = rows.get(inputId);
+      if (row === undefined) continue;
+      if (
+        kind === "pickup" &&
+        event.phase !== "failed" &&
+        ("started" in row.milestones ||
+          "answered" in row.milestones ||
+          "failure" in row.milestones)
+      ) {
+        continue;
+      }
+      row.agent_sessions[identity] = actor;
+      const milestone: Milestone = {
+        event_id: identity,
+        at: event.ts,
+        elapsed_s: elapsedS(admittedTimes.get(inputId)!, stamp),
+        ...actor,
+        clock: "server_wall",
+      };
+      if (marked.includes("first_reply") && !("first_reply" in row.milestones)) {
+        row.first_reply_kind = replyKind;
+        row.first_reply_agent = event.agent ?? null;
+      }
+      for (const name of marked)
+        if (!(name in row.milestones)) row.milestones[name] = milestone;
+    }
+  }
+
+  const activated = revisionEvents(events);
+  for (const [inputId, answer] of answers) {
+    const row = rows.get(inputId);
+    const rev = answer.revision;
+    const at = rev === undefined ? undefined : activated.get(rev)?.ts;
+    if (row === undefined || at === undefined) continue;
+    const elapsed = elapsedS(admittedTimes.get(inputId)!, instantUs(at));
+    if (elapsed >= 0 && elapsed < row.observed_for_s) {
+      row.milestones["activated"] = {
+        event_id: answer.id,
+        revision: rev,
+        at,
+        elapsed_s: elapsed,
+        ...row.agent_sessions[answer.id],
+        clock: "server_wall",
+      };
+    }
+  }
+
+  for (const [id, obs] of visibleFeedback(observations, inputAttempts, replyInputs)) {
+    const row = rows.get(id);
+    if (row !== undefined) row.milestones["send_to_visible"] = obs;
+  }
+
+  const commands = observations.filter(
+    (r) => r.source === "cli" && r.type === "leaf_command",
+  );
+  const watches = observations.filter((r) => r.source === "cli" && r.type === "watch");
+  const decided = new Map<string, ObservationRecord>();
+  for (const r of observations) {
+    if (r.type === "fork_outcome" && Array.isArray(r["inputs"])) {
+      for (const message of r["inputs"])
+        if (typeof message === "string") decided.set(message, r);
+    }
+  }
+
+  for (const row of rows.values()) {
+    const fork = decided.get(row.message_id);
+    if (fork !== undefined) {
+      row.fork = {
+        outcome: String(fork["outcome"]),
+        elapsed_s:
+          typeof fork["elapsedMs"] === "number" ? fork["elapsedMs"] / 1000 : null,
+        why: strOrNull(fork["why"]),
+      };
+    }
+
+    const answered = row.milestones["answered"];
+    const opened = row.milestones["opened"];
+    const mine =
+      answered !== undefined
+        ? commands.filter((c) => c["session"] === answered.session)
+        : [];
+
+    if (answered !== undefined && opened !== undefined) {
+      const read = yield* options.records(answered);
+      const reply =
+        read && replyBreakdown(read, mine, row.admitted_at, opened.at, answered.at);
+      if (reply !== undefined)
+        row.reply = { ...reply, case: reply.busyMs ? "working" : "waiting" };
+    }
+
+    if (opened !== undefined) {
+      const read = yield* options.records(opened);
+      if (read !== undefined) {
+        const admitted = instantUs(row.admitted_at);
+        const watch =
+          watches.find(
+            (w) =>
+              w["session"] === opened.session &&
+              typeof w["started"] === "string" &&
+              instantUs(w["started"]) <= admitted &&
+              admitted <= instantUs(w.ts),
+          ) ?? null;
+        row.pickup = { ...pickupWait(read, row.admitted_at, opened.at), watch };
+      }
+    }
+
+    const took = opened?.at ?? row.admitted_at;
+    row.leaf_commands_s =
+      answered === undefined
+        ? null
+        : row.reply !== null
+          ? row.reply.leafCommandsMs / 1000
+          : leafCommandsMs(mine, took, answered.at) / 1000;
+  }
+
+  return { page, unlinked_agent_replies: unlinked, samples: [...rows.values()] };
+});
+
+export type PageTimingReport = Effect.Success<ReturnType<typeof pageTimings>>;
+export type SampleRow = PageTimingReport["samples"][number];
+
+const inclusivePercentile = (sorted: ReadonlyArray<number>, pct: number): number => {
+  if (sorted.length === 1) return sorted[0]!;
+  const prod = pct * (sorted.length - 1);
+  const j = Math.floor(prod / 100);
+  const delta = prod - j * 100;
+  return (sorted[j]! * (100 - delta) + sorted[j + 1]! * delta) / 100;
+};
+
+export const spread = (
+  rows: ReadonlyArray<unknown>,
+  observed: ReadonlyArray<number>,
+) => {
+  const valid = observed.filter((v) => v >= 0).sort((a, b) => a - b);
+  const mid = Math.floor(valid.length / 2);
+  return {
+    inputs: rows.length,
+    observed: valid.length,
+    missing: rows.length - observed.length,
+    clock_errors: observed.length - valid.length,
+    p50_s:
+      valid.length === 0
+        ? null
+        : valid.length % 2 === 1
+          ? valid[mid]!
+          : (valid[mid - 1]! + valid[mid]!) / 2,
+    p90_s: valid.length > 0 ? inclusivePercentile(valid, 90) : null,
+    p95_s: valid.length > 0 ? inclusivePercentile(valid, 95) : null,
+    max_s: valid.length > 0 ? valid.at(-1)! : null,
+    total_s: valid.reduce((a, b) => a + b, 0),
+  };
+};
+
+export const distribution = (rows: ReadonlyArray<SampleRow>, milestone: string) =>
+  spread(
+    rows,
+    rows.flatMap((row) =>
+      milestone in row.milestones ? [row.milestones[milestone]!.elapsed_s] : [],
+    ),
+  );

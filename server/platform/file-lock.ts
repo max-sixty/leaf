@@ -30,6 +30,7 @@ import {
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { errorMessage } from "./refusals";
 import {
   closeFdQuiet,
   errorCode,
@@ -77,7 +78,7 @@ export interface StartLock {
 export interface AcquireOptions {
   /** Opens with `O_RDWR` only (never `O_CREAT`), preventing recreation of deleted `events.jsonl`. */
   readonly openExisting?: boolean | undefined;
-  /** Opens an existing directory with `O_RDONLY | O_DIRECTORY` (`leases.page_locked`). */
+  /** Opens an existing directory with `O_RDONLY | O_DIRECTORY`. */
   readonly directory?: boolean | undefined;
   /** Maximum duration to wait on contention before failing with `LockTimeoutError`. */
   readonly deadline?: Duration.Input | undefined;
@@ -484,7 +485,7 @@ export class FileLock extends Context.Service<
             path: filePath,
             operation: "supersede",
             errno: errorErrno(cause),
-            message: `Failed to supersede lease ${filePath}: ${String(cause)}`,
+            message: `Failed to supersede lease ${filePath}: ${errorMessage(cause)}`,
             cause,
           });
         const fd = yield* Effect.gen(function* () {

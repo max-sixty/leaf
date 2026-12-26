@@ -36,6 +36,7 @@ workflows:
   ci-failures:
     watched_workflows:
       - ci
+      - main-suite
       # A red `publish-site` leaves <https://leaf.page/> stale on whatever it
       # last built, which is invisible from the repo — worth a fix PR.
       - publish-site

@@ -1,6 +1,6 @@
 /**
  * Machine-scoped Leaf state home service, content-addressed keys, and
- * permission-preserving mode checks (`src/leaf/base/state.py`).
+ * permission-preserving mode checks.
  *
  * `StateHome` resolves `$XDG_STATE_HOME/leaf` (default `~/.local/state/leaf`)
  * once at layer construction, holds its mode at `0o700` without calling `chmod`
@@ -36,11 +36,11 @@ export const hmacSha256Hex = (key: string, input: string): string => {
   return hasher.digest("hex");
 };
 
-/** Filesystem-safe identity for a canonicalized page directory (`state.page_key`). */
+/** Filesystem-safe identity for a canonicalized page directory. */
 export const pageKeyOfCanonical = (canonicalPageDir: string): string =>
   sha256Hex(canonicalPageDir);
 
-/** Prefix shared by every state-home file belonging to `sessionId` (`state.session_key`). */
+/** Prefix shared by every state-home file belonging to `sessionId`. */
 export const sessionKey = (sessionId: string): string =>
   sha256Hex(sessionId).slice(0, 32);
 
@@ -85,6 +85,8 @@ export interface StateHomeService {
   readonly sessionsDir: string;
   readonly claimsHome: string;
   readonly claimsLockPath: string;
+  /** Where the agent makes a page that belongs to no project. */
+  readonly pagesDir: string;
   readonly pageListingsDir: string;
   readonly deliveriesDir: string;
   readonly packagesDir: string;
@@ -92,6 +94,8 @@ export interface StateHomeService {
   readonly accessLockPath: string;
   readonly antigravityAppPath: string;
   readonly bridgeDir: string;
+  /** How the path of each file kept for the session begins. */
+  readonly sessionFiles: (sessionId: string) => string;
   readonly sessionFile: (sessionId: string, suffix: string) => string;
   readonly sessionLockPath: (sessionId: string) => string;
   readonly sessionLeasePath: (sessionId: string, kind: SessionLeaseKind) => string;
@@ -136,6 +140,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
       const sessionsDir = pathService.join(root, "sessions");
       const claimsHome = pathService.join(canonicalRoot, "claims");
       const claimsLockPath = pathService.join(canonicalRoot, "claims.lock");
+      const pagesDir = pathService.join(root, "pages");
       const pageListingsDir = pathService.join(root, PAGE_LISTINGS_DIR);
       const deliveriesDir = pathService.join(root, "deliveries");
       const packagesDir = pathService.join(canonicalRoot, "packages");
@@ -144,14 +149,17 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
       const antigravityAppPath = pathService.join(root, "antigravity-app.json");
       const bridgeDir = pathService.join(root, "bridge");
 
+      const sessionFiles = (sessionId: string): string =>
+        pathService.join(sessionsDir, sessionKey(sessionId));
       const sessionFile = (sessionId: string, suffix: string): string =>
-        pathService.join(sessionsDir, `${sessionKey(sessionId)}.${suffix}`);
+        `${sessionFiles(sessionId)}.${suffix}`;
 
       return StateHome.of({
         root,
         sessionsDir,
         claimsHome,
         claimsLockPath,
+        pagesDir,
         pageListingsDir,
         deliveriesDir,
         packagesDir,
@@ -159,6 +167,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         accessLockPath,
         antigravityAppPath,
         bridgeDir,
+        sessionFiles,
         sessionFile,
         sessionLockPath: (sessionId) => sessionFile(sessionId, "delivery.lock"),
         sessionLeasePath: (sessionId, kind) => sessionFile(sessionId, kind),

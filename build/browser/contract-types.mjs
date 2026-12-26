@@ -278,7 +278,7 @@ function written(schema, references) {
   };
 }
 
-// Package data schemas are the contract for both their Python producers and widgets.
+// Package data schemas are the contract for both their producers and widgets.
 // Local definitions retain their contract's namespace, so two packages can call a
 // definition "node" without creating a second browser vocabulary for either.
 async function packageDataTypes(root) {

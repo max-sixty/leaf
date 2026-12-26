@@ -3,6 +3,20 @@
 /** A test's environment, which stands in for that of a `leaf` process of its own. */
 export type HostSessionEnv = Readonly<Record<string, string | undefined>>;
 
+export interface HostReplyAddress {
+  readonly parent?: string;
+  readonly responds?: string;
+}
+
+export interface HostReplyOptions {
+  readonly done?: boolean;
+  readonly ephemeral?: boolean;
+  readonly question?: boolean;
+  readonly task?: Readonly<Record<string, unknown>>;
+  readonly running?: string;
+  readonly identity?: Readonly<{ readonly agent: string; readonly session?: string }>;
+}
+
 export type HostOperation =
   | {
       readonly op: "run";
@@ -11,7 +25,32 @@ export type HostOperation =
     }
   | { readonly op: "serve"; readonly pageDir: string; readonly env: HostSessionEnv }
   | { readonly op: "events"; readonly pageDir: string; readonly env: HostSessionEnv }
-  | { readonly op: "stop"; readonly url: string };
+  | { readonly op: "stop"; readonly url: string }
+  | {
+      readonly op: "postReply";
+      readonly pageDir: string;
+      readonly address: HostReplyAddress;
+      readonly options: HostReplyOptions & { readonly text: string };
+      readonly env: HostSessionEnv;
+    }
+  | {
+      readonly op: "failAnswer";
+      readonly pageDir: string;
+      readonly responds: string;
+      readonly env: HostSessionEnv;
+    }
+  | {
+      readonly op: "freezeEvent";
+      readonly pageDir: string;
+      readonly eventId: string;
+      readonly env: HostSessionEnv;
+    }
+  | {
+      readonly op: "claimCodex";
+      readonly url: string;
+      readonly pageDir: string;
+      readonly env: HostSessionEnv;
+    };
 
 export type HostRequest = HostOperation & { readonly id: number };
 

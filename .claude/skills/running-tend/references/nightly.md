@@ -46,7 +46,7 @@ Starting links (not exhaustive — follow provider model docs as needed):
 
 Keep every configured model default in the repo (for example, eval pins in
 `dev/leaf_dev/arms.py` and harness inference defaults in
-`src/leaf/agents/inference/`) on a current stable model that fits its role and
+`server/agents/inference/`) on a current stable model that fits its role and
 tier — quality, latency, cost, and availability. Look beyond the scan window for
 already-stale defaults, and update the owning defaults rather than historical
 references in prose or tests.

@@ -32,6 +32,8 @@ dev/leaf_dev/in_page/[!_]*.py linguist-generated=true
 /dev/** export-ignore
 /dev/pyproject.toml -export-ignore
 /server/**/*.test.ts export-ignore
+/server/**/*test-helpers.ts export-ignore
+/server/**/__snapshots__ export-ignore
 /server/tsconfig.json export-ignore
 /packages/tsconfig.json export-ignore
 /worker/** export-ignore

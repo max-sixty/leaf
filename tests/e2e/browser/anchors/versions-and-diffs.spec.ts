@@ -259,7 +259,55 @@ test("a state-only version change does not offer an empty card", async ({
   await expect(change).not.toHaveAttribute("aria-controls", /.*/);
   await change.click();
   await expect(page.locator("#lf-change-card")).toHaveCount(0);
-  await expectPanelSays(page, "1 card changed since v1");
+  await expectPanelSays(page, "1 card changed");
+});
+
+test("a phone's change card says what changed and stands whole above the bar", async ({
+  page,
+  serve,
+}) => {
+  const kept = "The path runs along the old tram line and past the school. ";
+  const line = (words: string) => `<p>${kept.repeat(4)}${words}</p>`;
+  const first = leafPage(
+    "Path",
+    `<h1>Path</h1><lf-chart id="walkers"><pre>{ariaLabel: "Walkers", marks: [Plot.barY([3, 2])]}</pre></lf-chart>
+${line("It opens daily.").repeat(4)}<p>It floods at high tide.</p><p>${"Buses leave hourly. ".repeat(20)}</p>`,
+  );
+  const second = first
+    .replace("3, 2", "3, 5")
+    .replace("It opens daily.</p><p>It floods", "It shuts at noon.</p><p>It floods")
+    .replaceAll("Buses leave hourly.", "Walkers go round.");
+  const served = await serve(first);
+  await openPage(page, served.baseUrl);
+  await served.publish(2, second, "revise the path");
+  await waitForRevision(page, 2);
+  await compareWith(page, 1);
+  await resized(page, 393, 664);
+  const card = page.locator("#lf-change-card");
+  const entries = page.locator('[data-lf-kinds~="change"]');
+  await expect(entries).toHaveCount(3);
+  const opened = async (n: number) => {
+    await entries.nth(n).click();
+    await expect(card).toBeVisible();
+    await rendered(page);
+    return {
+      del: await card.locator("del").allInnerTexts(),
+      ins: await card.locator("ins").allInnerTexts(),
+    };
+  };
+
+  expect(await opened(0)).toEqual({ del: ["2"], ins: ["5"] });
+  const edit = await opened(1);
+  expect(edit.del.join(" ")).not.toContain("tram");
+  expect(edit.ins.join(" ")).toContain("noon");
+  await opened(2);
+  const [box, bar] = await Promise.all(
+    ["#lf-change-card", ".lf-fp-card"].map(
+      async (part) => (await page.locator(part).first().boundingBox())!,
+    ),
+  );
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(bar!.y);
 });
 
 test("version comparison distinguishes authored graphics from button icons", async ({

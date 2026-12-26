@@ -1,6 +1,5 @@
 /**
- * Tasks, goals, read state, workflows (handovers), and `WorkReading`
- * (`src/leaf/records/{tasks,goals,read_state,workflows,work_reading}.py`).
+ * Tasks, goals, read state, workflows (handovers), and `WorkReading`.
  *
  * Pure TypeScript folds with zero I/O, zero Effect services, zero mutable
  * global `page_memory` caches, and zero in-place mutation of shared readings.
@@ -69,7 +68,7 @@ import {
 } from "./threads";
 
 // ============================================================================
-// Tasks (`src/leaf/records/tasks.py`)
+// Tasks
 // ============================================================================
 
 export type TaskSubject = ServedSubject;
@@ -396,7 +395,7 @@ export const ownTaskIds = (events: ReadonlyArray<EventRecord>): Set<string> => {
 };
 
 // ============================================================================
-// Goals (`src/leaf/records/goals.py`)
+// Goals
 // ============================================================================
 
 export const parentTaskError = (
@@ -451,7 +450,7 @@ export const goalSteps = (
 
 /**
  * The id of the record under each open goal that speaks for it, for each one
- * that doesn't speak for itself (`goals.goal_leads`).
+ * that doesn't speak for itself.
  */
 export const goalLeads = (
   steps: ReadonlyMap<string, ReadonlyArray<string>>,
@@ -493,7 +492,7 @@ export const waitsOnStep = (
   record.state === "waiting" && record.leading !== undefined && record.leading !== null;
 
 // ============================================================================
-// Read state (`src/leaf/records/read_state.py`)
+// Read state
 // ============================================================================
 
 const userMessageContent = (event: EventRecord): boolean =>
@@ -590,7 +589,7 @@ export const seenRevision = (
 };
 
 // ============================================================================
-// Workflows (`src/leaf/records/workflows.py`)
+// Workflows
 // ============================================================================
 
 export interface WorkflowStartEntry {
@@ -727,14 +726,30 @@ export const agentInputs = (work: WorkReading): Set<string> => {
   return out;
 };
 
+/**
+ * For page actions: the latest seq that changed each coordinate, an action or the undo of
+ * one; the latest seq at which an undo there withdrew an action the agent knew of, and so
+ * may have acted on; and the latest `done` that settled an action on each widget.
+ */
 const pageActionClocks = (
   events: ReadonlyArray<EventRecord>,
   byId: ReadonlyMap<string, EventRecord>,
-): readonly [Map<string, number>, Map<string, number>] => {
+): {
+  readonly coordSeq: ReadonlyMap<string, number>;
+  readonly reopenedSeq: ReadonlyMap<string, number>;
+  readonly settledWidgetSeq: ReadonlyMap<string, number>;
+} => {
   const coordSeq = new Map<string, number>();
+  const reopenedSeq = new Map<string, number>();
   const settledWidgetSeq = new Map<string, number>();
+  const known = new Set<string>();
 
   for (const event of events) {
+    if (event.kind === "pickup" && event.phase !== "failed") {
+      for (const id of event.events) known.add(id);
+    } else if (event.kind === "start" || event.kind === "task_status") {
+      known.add(event.item);
+    }
     if (event.kind === "task_status" && event.state === "done") {
       const action = byId.get(event.item);
       if (action?.kind === "action" && action.meaning.scope === "page") {
@@ -748,18 +763,26 @@ const pageActionClocks = (
       action.author === "user" &&
       action.meaning.scope === "page"
     ) {
-      coordSeq.set(coordinateKey(eventCoordinate(action)), event.seq);
+      const coordinate = coordinateKey(eventCoordinate(action));
+      coordSeq.set(coordinate, event.seq);
+      if (event.kind === "undo" && known.has(action.id)) {
+        reopenedSeq.set(coordinate, event.seq);
+      }
     }
   }
-  return [coordSeq, settledWidgetSeq];
+  return { coordSeq, reopenedSeq, settledWidgetSeq };
 };
 
+/**
+ * Whether a press the agent owes on a page widget was made since its widget's latest
+ * `done`, or brought back since from one the agent knew of.
+ */
 const pageActionUnsettled = (
   source: EventMap["action"],
-  coordSeq: ReadonlyMap<string, number>,
+  reopenedSeq: ReadonlyMap<string, number>,
   settledWidgetSeq: ReadonlyMap<string, number>,
 ): boolean =>
-  (coordSeq.get(coordinateKey(eventCoordinate(source))) ?? 0) >
+  Math.max(source.seq, reopenedSeq.get(coordinateKey(eventCoordinate(source))) ?? 0) >
   (settledWidgetSeq.get(source.widget) ?? 0);
 
 export const pageActionBatches = (work: WorkReading): Map<string, string> => {
@@ -970,7 +993,7 @@ const handedOver = (params: {
     }
   }
 
-  const [coordSeq, settledWidgetSeq] = pageActionClocks(events, byId);
+  const { coordSeq, reopenedSeq, settledWidgetSeq } = pageActionClocks(events, byId);
   const owedPage = new Map<string, Array<EventMap["action"]>>();
   const inThread = new Map<
     string | undefined,
@@ -989,7 +1012,7 @@ const handedOver = (params: {
     const byIdPage = page!.document.byId;
     if (!byIdPage.has(source.meaning.unit) && !owed && spec["record"]) continue;
     if (owed) {
-      if (pageActionUnsettled(source, coordSeq, settledWidgetSeq)) {
+      if (pageActionUnsettled(source, reopenedSeq, settledWidgetSeq)) {
         getOrInsert(owedPage, source.widget, () => []).push(source);
       }
     } else if (byIdPage.has(source.widget) && !stamped.has(source.id)) {
@@ -1109,7 +1132,7 @@ const handedOver = (params: {
 };
 
 // ============================================================================
-// WorkReading (`src/leaf/records/work_reading.py`)
+// WorkReading
 // ============================================================================
 
 const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
@@ -1257,13 +1280,13 @@ export class WorkReading {
 interface KeptWork {
   readonly revision: number;
   readonly length: number;
-  readonly last: string | undefined;
+  readonly last: EventRecord | undefined;
   readonly reading: WorkReading;
 }
 const keptWork = new WeakMap<SourceReading, KeptWork>();
 
 /**
- * Pure `WorkReading` factory for one log beside a revision (`work_reading.page_work`),
+ * Pure `WorkReading` factory for one log beside a revision,
  * taking a defensive copy of `events`. The latest reading of each source is kept, so
  * what a caller works out before it takes the page's log stands once it holds it,
  * unless the log moved (`Presence.readAhead`).
@@ -1274,7 +1297,7 @@ export const pageWork = (
   revision: number,
 ): WorkReading => {
   const { length } = events;
-  const last = events[length - 1]?.id;
+  const last = events[length - 1];
   const kept = keptWork.get(source);
   if (kept?.revision === revision && kept.length === length && kept.last === last) {
     return kept.reading;

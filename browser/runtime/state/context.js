@@ -135,7 +135,6 @@ export class DocumentConfig extends Context.Service
 // ---------- unported module exports (until remaining chrome owners move onto DocumentConfig) ----------
 export const LIVE_ROOT = initialConfig.liveRoot;
 export const PAGE_ROOT = initialConfig.pageRoot;
-export const DELIVERY = initialConfig.delivery;
 export const SHARE_ROOT = initialConfig.shareRoot;
 export const pageUrl = initialConfig.pageUrl;
 export const annotationMode = initialConfig.annotationMode;

@@ -3,18 +3,19 @@ modules share."""
 
 import pytest
 from in_page import margin_card, margin_refresh
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_harness import (
     leaf_page,
     open_page,
     regions_side_by_side,
+    rendered,
     resized,
     round_trip,
     scroll_settled,
     write,
 )
 
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools, text_field
 
 COMMENT_ON_QUESTION = {
@@ -43,7 +44,6 @@ ACTION_ON_QUESTION = {
             "origin": "lf-options",
             "unit": "widget",
             "record": {"kind": "attribute", "attr": "selected"},
-            "creates": None,
             "decides": False,
             "detail": {
                 "type": "object",

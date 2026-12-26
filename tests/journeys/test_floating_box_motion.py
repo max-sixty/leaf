@@ -28,13 +28,14 @@ from render_cases_interaction import HOLD_MOTION
 from render_harness import (
     open_page,
     open_threads,
+    rendered,
     resized,
     scroll_settled,
     sending,
+    wait_for_probe,
     write,
 )
 
-from leaf.source.render_probes import rendered, wait_for_probe
 from leaf_dev import ROOT
 from leaf_dev.browser import text_field
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT

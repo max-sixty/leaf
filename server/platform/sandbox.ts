@@ -1,5 +1,5 @@
 /**
- * Agent-sandbox refusal detection and remedy wording (`src/leaf/base/machine.py`).
+ * Agent-sandbox refusal detection and remedy wording.
  *
  * When a harness sandbox denies an OS operation (`EPERM` on macOS Seatbelt,
  * `EROFS` on Linux read-only bind mounts), the CLI boundary turns the OS error
@@ -18,7 +18,7 @@ import {
 import * as net from "node:net";
 import { pluginRoot } from "../storage/files";
 import { FileLockError } from "./file-lock";
-import { RefusedError } from "./refusals";
+import { RefusedError, errorMessage } from "./refusals";
 
 const SANDBOX_CODES: ReadonlySet<unknown> = new Set(["EPERM", "EROFS"]);
 
@@ -41,7 +41,7 @@ const probeTcpConnect = (
     };
     socket.once("connect", () => done(Effect.undefined));
     socket.once("timeout", () => done(Effect.succeed("timed out")));
-    socket.once("error", (error) => done(Effect.succeed(error.message)));
+    socket.once("error", (error) => done(Effect.succeed(errorMessage(error))));
     return Effect.sync(() => socket.destroy());
   });
 
@@ -53,11 +53,11 @@ const antigravitySandboxRemedy = (
     const address = yield* readEnv("ANTIGRAVITY_LS_ADDRESS");
     const endpoint = URL.parse(`http://${address}`);
     if (!endpoint?.port) return undefined;
-    const failure = yield* probeTcpConnect(
-      endpoint.hostname,
-      Number(endpoint.port),
-      1000,
-    );
+    const host =
+      endpoint.hostname.startsWith("[") && endpoint.hostname.endsWith("]")
+        ? endpoint.hostname.slice(1, -1)
+        : endpoint.hostname;
+    const failure = yield* probeTcpConnect(host, Number(endpoint.port), 1000);
     if (failure === undefined) return undefined;
     return (
       `cannot reach Antigravity at ${address} (${failure}) because this command ` +

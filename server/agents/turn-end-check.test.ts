@@ -382,7 +382,7 @@ const testChoicesGatingAndReopening = Effect.fnUntraced(function* ({
   );
   assert.include(
     (yield* askTurnEnd()).prompt,
-    '\n- decision in the agent\'s message in "LRU or TTL": LRU or TTL: which would you like? <lf-options id="cache">',
+    '\n- decision in the agent\'s message in "LRU or TTL": LRU or TTL: which would you like?\n',
   );
 
   assert.deepStrictEqual(

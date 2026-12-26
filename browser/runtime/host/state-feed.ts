@@ -382,10 +382,10 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         // The clock has no state to replay; time-dependent paints remember their own
         // displayed readings.
         async function tick() {
-          if (readAtom(stateApplying.atom)) return;
+          if (stateApplying.now) return;
           // A repaint through a reading paint has already reported its own failure.
           serverClock.tickClock(serverClient.reportCarried);
-          if (readAtom(stateApplying.atom)) return;
+          if (stateApplying.now) return;
           registry.update(ticksAtom, (n) => n + 1);
         }
 
@@ -430,7 +430,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           // The reading's own completions below ask less, since a newer read still in flight
           // would otherwise hold a return open for as long as that read takes.
           const feedQuiet = () =>
-            slot.phase === "idle" && !applyingReads && !readAtom(stateApplying.atom);
+            slot.phase === "idle" && !applyingReads && !stateApplying.now;
           const runReadLoop = () => {
             if (disposed) return;
             runReadHandle(
@@ -455,7 +455,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
                         // An overtaken candidate may fulfill before the newer candidate
                         // finishes preparing or painting. Only the last applying read
                         // can restore protection; otherwise the news closes it.
-                        if (applyingReads === 1 && !readAtom(stateApplying.atom))
+                        if (applyingReads === 1 && !stateApplying.now)
                           completeReadingReturn(returned);
                       }, failed)
                       .finally(() => {
@@ -464,7 +464,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
                   } else {
                     void readNothing(outcome.answer.fault)
                       .then(() => {
-                        if (!applyingReads && !readAtom(stateApplying.atom))
+                        if (!applyingReads && !stateApplying.now)
                           completeReadingReturn(returned);
                       })
                       .catch(failed);

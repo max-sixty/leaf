@@ -30,6 +30,9 @@ is fixed in `jobs.json` before any counted run, so each side can be checked agai
   set's steps in order for each version of Leaf, and `ranges.py` prints its ratios with the
   lowest and highest run. `results-11-compare-options/` holds eight runs, on `main`'s
   `4847c25aa3` and on the Bun server at `842135a028`.
+- `first.py` plays a first review alone, on `plain` and on Leaf at three commits.
+  `first_read.py`, `first_mark.py`, `first_table.py` and `first_spent.py` time it, mark it and
+  count it, and `first/results-opening-2.md` says what 24 of them showed.
 - `routes.py` lists how each message of a kept run was sent: the page's form, a comment or
   the chat. `copies.py` times each answer beside the phone copy it came with.
 

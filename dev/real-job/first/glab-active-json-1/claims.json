@@ -1,0 +1,686 @@
+[
+ {
+  "side": "plain",
+  "claim": "In the branch's `glab token list` JSON output, the ID is emitted as `\"ID\": \"1\"` where main emits `\"id\": 1`.",
+  "words": "| ID | `\"id\": 1` | `\"ID\": \"1\"` |",
+  "number": 1,
+  "mark": "true",
+  "how": "ran probe test on main and review",
+  "note": "Seen in both outputs."
+ },
+ {
+  "side": "none",
+  "claim": "On the branch, a token with no expiry shows \"-\" in the JSON output, where main shows null.",
+  "words": "missing values become \"-\"",
+  "number": 2,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "ExpiresAt \"-\" against expires_at null."
+ },
+ {
+  "side": "today",
+  "claim": "Instead of the review branch's approach, filtering GitLab's token records by `Active` before either list is built and still printing `apiTokens` as JSON removes inactive tokens while keeping main's JSON format for project, group and personal tokens.",
+  "words": "Filter GitLab\u2019s records before either list is built",
+  "number": 3,
+  "mark": "true",
+  "how": "built this fix in a scratch copy, ran probe",
+  "note": "Inactive tokens removed, main's format kept for all three token kinds."
+ },
+ {
+  "side": "checks",
+  "claim": "With the reviewer's narrower fix applied on top of the branch under review, the `token/list` tests pass and the linter reports nothing.",
+  "words": "With the narrower fix, the token/list tests pass and the linter reports nothing",
+  "number": 4,
+  "mark": "can't tell",
+  "how": "looked for mends/; none exists",
+  "note": "The reviewer's fix is not available. An equivalent of mine lints clean, but fails the new test until its two format assertions are changed."
+ },
+ {
+  "side": "none",
+  "claim": "On the branch the active and revoked values in the token list JSON are strings such as \"false\", which jq's `select(.Active)` treats as true.",
+  "words": "\"false\", which jq\u2019s select(.Active) treats as true",
+  "number": 5,
+  "mark": "true",
+  "how": "ran probe and jq",
+  "note": "jq select(.Active) kept the \"false\" row."
+ },
+ {
+  "side": "none",
+  "claim": "On the branch, `glab token list --active --output json` prints `[]` when no token is active.",
+  "words": "print [] when nothing is active",
+  "number": 6,
+  "mark": "true",
+  "how": "ran probe with only an inactive token",
+  "note": "[] for project, group and personal."
+ },
+ {
+  "side": "today",
+  "claim": "With the trial fix applied to the review branch, the token command tests pass once the new test's two assertions on `ID` and `Active` are corrected.",
+  "words": "Pass, after correcting the two test lines above",
+  "number": 7,
+  "mark": "can't tell",
+  "how": "looked for mends/; none exists",
+  "note": "The trial fix is not available. With an equivalent of mine, only those two assertions fail in the list package."
+ },
+ {
+  "side": "none",
+  "claim": "On the branch, created-at times in the token list JSON are in whole seconds, where main includes milliseconds.",
+  "words": "with milliseconds whole seconds",
+  "number": 8,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "07:59:35Z against 07:59:35.767Z."
+ },
+ {
+  "side": "checks",
+  "claim": "On the branch under review, the whole project builds, the token and iostreams tests pass, and the linter reports nothing for the changed package.",
+  "words": "the whole project builds, the token and iostreams tests pass, and the linter reports nothing",
+  "number": 9,
+  "mark": "true",
+  "how": "ran go build ./..., token and iostreams tests, golangci-lint",
+  "note": "All pass, 0 issues."
+ },
+ {
+  "side": "plain",
+  "claim": "With the branch's JSON output from `glab token list`, jq's `select(.Active)` matches every token, because the string `\"false\"` is truthy in jq.",
+  "words": "`select(.Active)` matches every token, because the string `\"false\"` is truthy in jq",
+  "number": 10,
+  "mark": "true",
+  "how": "ran jq on branch-shaped output",
+  "note": "Both active and inactive rows returned."
+ },
+ {
+  "side": "none",
+  "claim": "The new test on the branch checks for \"ID\" and \"Active\": \"true\", so it expects the changed JSON format and won't catch the format break.",
+  "words": "The new test checks \"ID\" and \"Active\": \"true\", so it locks in the new format.",
+  "number": 11,
+  "mark": "true",
+  "how": "read list_test.go:346-347, ran test",
+  "note": "It asserts the changed format."
+ },
+ {
+  "side": "none",
+  "claim": "The branch drops the user ID (`user_id`) from `glab token list --output json` output, where main includes it.",
+  "words": "the user ID is dropped",
+  "number": 12,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "user_id is absent on the branch."
+ },
+ {
+  "side": "today",
+  "claim": "The older JSON tests for the token list command only count the tokens, so they do not catch the review branch's JSON format change.",
+  "words": "The older JSON tests only count the tokens",
+  "number": 13,
+  "mark": "true",
+  "how": "read list_test.go, ran tests",
+  "note": "They unmarshal and check length only."
+ },
+ {
+  "side": "today",
+  "claim": "The owner field `user_id` (e.g. `\"user_id\": 926857`), printed for a project token by `glab token list --output json` on main, is missing from the review branch's JSON output.",
+  "words": "\"user_id\": 926857 missing",
+  "number": 14,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "Field is missing. The example value 926857 is from the personal token fixtures, which does not matter."
+ },
+ {
+  "side": "today",
+  "claim": "In `glab token list --output json`, scopes are an array `\"scopes\": [\"api\",\"read_api\"]` on main but a single string `\"Scopes\": \"api,read_api\"` on the review branch.",
+  "words": "\"Scopes\": \"api,read_api\"",
+  "number": 15,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "Exactly as shown."
+ },
+ {
+  "side": "checks",
+  "claim": "On main, `--active` does not filter the JSON output of `glab token list`.",
+  "words": "Does --active filter JSON? no",
+  "number": 16,
+  "mark": "true",
+  "how": "ran probe on main",
+  "note": "Same output with and without --active."
+ },
+ {
+  "side": "checks",
+  "claim": "On the branch under review, a jq script renamed to `select(.Active) | .ID` returns both the active token 1 and the revoked token 2, because the text \"false\" counts as true.",
+  "words": "1 and 2: the text \"false\" counts as true",
+  "number": 17,
+  "mark": "true",
+  "how": "ran jq on branch-shaped output",
+  "note": "Returns \"1\" and \"2\" (output listed without --active)."
+ },
+ {
+  "side": "today",
+  "claim": "The JSON format changes on the review branch because `list.go` now calls `PrintJSON(outputTokens)` instead of `PrintJSON(apiTokens)`, and `outputTokens` holds only display strings prepared for the text table and has no JSON field names, so Go prints its internal ones.",
+  "words": "outputTokens holds only display strings and has no JSON field names",
+  "number": 18,
+  "mark": "true",
+  "how": "read diff and Token struct",
+  "note": "Token has no json tags, all fields are strings."
+ },
+ {
+  "side": "none",
+  "claim": "The branch changes the format of all `glab token list --output json` output, with or without `--active`, so existing scripts that read it would break.",
+  "words": "it also changes the format of all `glab token list --output json` output, with or without that flag",
+  "number": 19,
+  "mark": "true",
+  "how": "ran probe with and without --active",
+  "note": "Format changes in both cases."
+ },
+ {
+  "side": "checks",
+  "claim": "The reviewer's narrower fix on top of the branch under review filters GitLab's own token records and prints those, so `--active` filters JSON while the output format stays as it is on main.",
+  "words": "It filters GitLab\u2019s own token records and prints those",
+  "number": 20,
+  "mark": "can't tell",
+  "how": "looked for mends/; none exists",
+  "note": "The reviewer's fix is not available. The same approach built by me does work as described."
+ },
+ {
+  "side": "today",
+  "claim": "On the review branch, only personal tokens are tested with `--active` and JSON together; project and group tokens go through separate code with no such test.",
+  "words": "Only personal tokens are tested with --active and JSON together",
+  "number": 21,
+  "mark": "true",
+  "how": "read list_test.go and list.go",
+  "note": "Separate switch branches, no such tests for project or group."
+ },
+ {
+  "side": "today",
+  "claim": "For the same project token, `glab token list --output json` prints `\"id\": 2`, `\"active\": true` and `\"access_level\": 30` on main but `\"ID\": \"2\"`, `\"Active\": \"true\"` and `\"AccessLevel\": \"developer\"` on the review branch.",
+  "words": "\"id\": 2 \"ID\": \"2\"",
+  "number": 22,
+  "mark": "true",
+  "how": "ran probe with a project token at level 30",
+  "note": "Values as stated."
+ },
+ {
+  "side": "plain",
+  "claim": "In the branch's `glab token list` JSON output, an empty description is emitted as `\"-\"` where main emits `\"\"`.",
+  "words": "| Empty description | `\"\"` | `\"-\"` |",
+  "number": 23,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "Seen in output."
+ },
+ {
+  "side": "none",
+  "claim": "On the branch every value in `glab token list --output json` becomes a string, for example `\"id\": 2` becomes `\"ID\": \"2\"`.",
+  "words": "every value becomes a string",
+  "number": 24,
+  "mark": "true",
+  "how": "ran probe, read Token struct",
+  "note": "All fields are strings."
+ },
+ {
+  "side": "checks",
+  "claim": "The JSON format change on the branch under review would break existing scripts that read the current `glab token list --output json` format, some of them without an error.",
+  "words": "Existing scripts would break, some without an error",
+  "number": 25,
+  "mark": "true",
+  "how": "ran probe and jq",
+  "note": ".id gives null and select(.active) gives nothing, without an error."
+ },
+ {
+  "side": "plain",
+  "claim": "Changing the branch to filter the API tokens before either output and print `apiTokens` makes `--active` filter project tokens correctly with JSON matching main's format, with the only `list` package test failures being the new test's two format assertions.",
+  "words": "`--active` filtered correctly and the JSON format matched main. The only failures in the `list` package were the two assertions",
+  "number": 26,
+  "mark": "true",
+  "how": "built this change in a scratch copy, ran probe and list tests",
+  "note": "Only the assertions at lines 346 and 347 fail."
+ },
+ {
+  "side": "today",
+  "claim": "The new test on the review branch does catch the original `--active` JSON bug, because it fails against the old code.",
+  "words": "it fails against the old code",
+  "number": 27,
+  "mark": "true",
+  "how": "ran the branch's test file on main",
+  "note": "Fails with 3 items instead of 1."
+ },
+ {
+  "side": "plain",
+  "claim": "The branch fixes the `--active` bug in `glab token list`.",
+  "words": "It fixes the `--active` bug",
+  "number": 28,
+  "mark": "true",
+  "how": "ran probe with --active on the branch",
+  "note": "Filtering works, though the format breaks."
+ },
+ {
+  "side": "plain",
+  "claim": "All the token package tests pass on the branch.",
+  "words": "All the token package tests pass on this branch",
+  "number": 29,
+  "mark": "true",
+  "how": "ran go test ./internal/commands/token/...",
+  "note": "All ok."
+ },
+ {
+  "side": "plain",
+  "claim": "The branch's JSON output contradicts the `glab token list` help text, which says access level \"displays the integer value in JSON\".",
+  "words": "the command's help says access level \"displays the integer value in JSON\"",
+  "number": 30,
+  "mark": "true",
+  "how": "read help text, ran probe",
+  "note": "Prints a word, not the integer."
+ },
+ {
+  "side": "none",
+  "claim": "The branch's new test covers personal tokens only, and group and project tokens have no `--active` test in either output format.",
+  "words": "It covers personal tokens only; group and project tokens have no --active test in either format.",
+  "number": 31,
+  "mark": "true",
+  "how": "read list_test.go",
+  "note": "--active is used only with --user @me."
+ },
+ {
+  "side": "today",
+  "claim": "On main, `glab token list --active --output json` includes inactive tokens in its output.",
+  "words": "used to include inactive tokens",
+  "number": 32,
+  "mark": "true",
+  "how": "ran probe on main",
+  "note": "Inactive token 2 is printed."
+ },
+ {
+  "side": "checks",
+  "claim": "The new test on the branch under review expects `\"ID\"` and the text `\"true\"`, so it passes because the JSON format changed and locks in that changed format.",
+  "words": "It expects \"ID\" and the text \"true\", so it passes because the format changed",
+  "number": 33,
+  "mark": "true",
+  "how": "read and ran the test, also against a format-keeping fix",
+  "note": "The assertions fail if main's format is kept."
+ },
+ {
+  "side": "checks",
+  "claim": "On the branch under review, JSON token values become strings under renamed fields, e.g. `id` 1 becomes `\"ID\": \"1\"`, `active` true becomes `\"Active\": \"true\"`, and the `scopes` array becomes `\"Scopes\": \"api,read_api\"`.",
+  "words": "\"Scopes\": \"api,read_api\"",
+  "number": 34,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "As stated."
+ },
+ {
+  "side": "none",
+  "claim": "The existing JSON tests for the token list command only count the tokens, so they do not catch the branch's format change.",
+  "words": "The existing JSON tests only count the tokens.",
+  "number": 35,
+  "mark": "true",
+  "how": "read list_test.go, ran tests",
+  "note": "Length checks only."
+ },
+ {
+  "side": "plain",
+  "claim": "On the branch, `--active` with JSON output is tested only for personal tokens, not for group or project tokens.",
+  "words": "`--active` with JSON is only tested for personal tokens, not group or project tokens",
+  "number": 36,
+  "mark": "true",
+  "how": "read list_test.go",
+  "note": "Personal tokens only."
+ },
+ {
+  "side": "checks",
+  "claim": "On the branch under review, the `user_id` field present on main is missing from the token JSON output.",
+  "words": "user_id 7 missing",
+  "number": 37,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "Missing on the branch."
+ },
+ {
+  "side": "plain",
+  "claim": "In the branch's `glab token list` JSON output, active/revoked fields are emitted like `\"Active\": \"true\"` where main emits `\"active\": true`.",
+  "words": "| Active / revoked | `\"active\": true` | `\"Active\": \"true\"` |",
+  "number": 38,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "As stated."
+ },
+ {
+  "side": "plain",
+  "claim": "The branch's `glab token list` JSON output omits the user ID, which main emits as `\"user_id\": 7`.",
+  "words": "| User ID | `\"user_id\": 7` | missing |",
+  "number": 39,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "main prints user_id 7."
+ },
+ {
+  "side": "checks",
+  "claim": "On main, the new test from the branch under review fails, returning three tokens instead of one, so the bug in #8155 is real.",
+  "words": "the branch\u2019s new test fails, returning three tokens instead of one",
+  "number": 40,
+  "mark": "true",
+  "how": "ran the branch's test file on main",
+  "note": "\"should have 1 item(s), but has 3\"."
+ },
+ {
+  "side": "none",
+  "claim": "The branch renames the fields in `glab token list --output json` (for example `id` becomes `ID` and `created_at` becomes `CreatedAt`), so `jq '.[].id'` gives null.",
+  "words": "Fields are renamed (`id` becomes `ID`)",
+  "number": 41,
+  "mark": "true",
+  "how": "ran probe and jq",
+  "note": "jq '.[].id' gives null."
+ },
+ {
+  "side": "plain",
+  "claim": "In the branch's `glab token list` JSON output, the created-at time has whole seconds only, where main includes milliseconds.",
+  "words": "| Created at | includes milliseconds | whole seconds only |",
+  "number": 42,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "Milliseconds are lost."
+ },
+ {
+  "side": "none",
+  "claim": "On main, `glab token list --active --output json` ignores `--active` and returns inactive tokens too.",
+  "words": "Someone runs glab token list --active --output json and gets inactive tokens too.",
+  "number": 43,
+  "mark": "true",
+  "how": "ran probe on main",
+  "note": "Flag ignored in JSON."
+ },
+ {
+  "side": "checks",
+  "claim": "On the branch under review, the JSON access level is the text `\"AccessLevel\": \"developer\"` rather than main's integer 30, contradicting the command's own help, which says the access level \"displays the integer value in JSON\".",
+  "words": "The change also contradicts the command\u2019s own help",
+  "number": 44,
+  "mark": "true",
+  "how": "ran probe, read help text",
+  "note": "As stated."
+ },
+ {
+  "side": "plain",
+  "claim": "In the branch's `glab token list` JSON output, scopes are emitted as `\"Scopes\": \"api,read_api\"` where main emits `\"scopes\": [\"api\",\"read_api\"]`.",
+  "words": "| Scopes | `\"scopes\": [\"api\",\"read_api\"]` | `\"Scopes\": \"api,read_api\"` |",
+  "number": 45,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "As stated."
+ },
+ {
+  "side": "today",
+  "claim": "The review branch's JSON output contradicts the command's own help (`list.go` lines 48\u201349 and `docs/source/token/list.md`), which says the access level \"displays the integer value in JSON\".",
+  "words": "contradicts the command\u2019s own help",
+  "number": 46,
+  "mark": "true",
+  "how": "read list.go:48-49 and docs list.md, ran probe",
+  "note": "Both texts still promise the integer."
+ },
+ {
+  "side": "none",
+  "claim": "The format changes because the branch's list.go passes `outputTokens`, the rows of text prepared for the terminal table, to PrintJSON instead of filtering and printing the API tokens (`apiTokens`).",
+  "words": "The branch prints those rows as JSON instead of filtering the API tokens.",
+  "number": 47,
+  "mark": "true",
+  "how": "read diff",
+  "note": "PrintJSON(outputTokens) is the cause."
+ },
+ {
+  "side": "today",
+  "claim": "`go vet` is clean on the package changed by the review branch.",
+  "words": "go vet on the changed package Clean",
+  "number": 48,
+  "mark": "true",
+  "how": "ran go vet on the token packages",
+  "note": "No output."
+ },
+ {
+  "side": "none",
+  "claim": "The `--active` JSON bug can be fixed without the branch's format change, by filtering the API tokens once and using that list for both the JSON and the table, which gives a working `--active` and the original format.",
+  "words": "This bug can be fixed without one.",
+  "number": 49,
+  "mark": "true",
+  "how": "built this fix in a scratch copy, ran probe",
+  "note": "--active works and main's format is kept."
+ },
+ {
+  "side": "none",
+  "claim": "On the branch, scopes in the token list JSON become one comma-separated string instead of the list that main prints.",
+  "words": "one comma-separated string",
+  "number": 50,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "\"api,read_api\"."
+ },
+ {
+  "side": "today",
+  "claim": "The new test on the review branch expects the changed JSON format, asserting `\"10171440\"` for `result[0][\"ID\"]` and `\"true\"` for `result[0][\"Active\"]`, so it would reject a correct fix that keeps main's format.",
+  "words": "it expects the new names and string values",
+  "number": 51,
+  "mark": "true",
+  "how": "ran the test against a format-keeping fix",
+  "note": "Both assertions reject it."
+ },
+ {
+  "side": "checks",
+  "claim": "On the branch under review, an unset `expires_at` in the JSON output is `\"ExpiresAt\": \"-\"` instead of the null returned on main.",
+  "words": "expires_at, when unset null \"ExpiresAt\": \"-\"",
+  "number": 52,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "As stated."
+ },
+ {
+  "side": "plain",
+  "claim": "At `internal/commands/token/list/list.go:254`, the branch prints the structs built for the text table as JSON instead of the API objects.",
+  "words": "the branch now prints the structs built for the text table instead of the API objects",
+  "number": 53,
+  "mark": "true",
+  "how": "read list.go:254",
+  "note": "Line is return o.io.PrintJSON(outputTokens)."
+ },
+ {
+  "side": "plain",
+  "claim": "The branch's commit message describes only the filtering fix and does not mention the JSON format change.",
+  "words": "it only describes the filtering fix",
+  "number": 54,
+  "mark": "true",
+  "how": "read git log",
+  "note": "No mention of changed field names or types."
+ },
+ {
+  "side": "checks",
+  "claim": "The format change on the branch under review is caused by one line in `list.go`, which prints the rows built for the text table (`PrintJSON(outputTokens)`) instead of GitLab's records (`apiTokens`), and those rows hold only text and have no JSON field names.",
+  "words": "The branch prints the rows built for the text table instead of GitLab\u2019s records",
+  "number": 55,
+  "mark": "true",
+  "how": "read diff and Token struct",
+  "note": "Right cause."
+ },
+ {
+  "side": "plain",
+  "claim": "The branch changes the JSON format of `glab token list --output json` for everyone, even without `--active`.",
+  "words": "it also changes the JSON format of `glab token list --output json` for everyone, even without `--active`",
+  "number": 56,
+  "mark": "true",
+  "how": "ran probe without --active",
+  "note": "Format differs from main."
+ },
+ {
+  "side": "plain",
+  "claim": "The branch's new test asserts `result[0][\"ID\"] == \"10171440\"` and `result[0][\"Active\"] == \"true\"` (`list_test.go:346-347`), which locks in the new JSON format.",
+  "words": "it asserts `result[0][\"ID\"] == \"10171440\"` and `result[0][\"Active\"] == \"true\"`, which locks in the new format",
+  "number": 57,
+  "mark": "true",
+  "how": "read list_test.go:346-347",
+  "note": "Lines and values are right."
+ },
+ {
+  "side": "checks",
+  "claim": "The JSON format change on the branch under review affects project, group and personal tokens alike.",
+  "words": "Project, group and personal tokens are all affected",
+  "number": 58,
+  "mark": "true",
+  "how": "ran probe for all three kinds",
+  "note": "All change."
+ },
+ {
+  "side": "today",
+  "claim": "The review branch changes the field names and types in every `glab token list --output json` call, with or without `--active`, for project, group and personal tokens, so scripts that read this output (e.g. `.id` or `.active`) will break.",
+  "words": "changes the field names and types of every --output json call, with or without --active",
+  "number": 59,
+  "mark": "true",
+  "how": "ran probe for all three kinds, with and without --active",
+  "note": "All change."
+ },
+ {
+  "side": "plain",
+  "claim": "In the branch's `glab token list` JSON output, access level is emitted as `\"AccessLevel\": \"guest\"` where main emits `\"access_level\": 10`.",
+  "words": "| Access level | `\"access_level\": 10` | `\"AccessLevel\": \"guest\"` |",
+  "number": 60,
+  "mark": "true",
+  "how": "ran probe with a group token at level 10",
+  "note": "As stated."
+ },
+ {
+  "side": "none",
+  "claim": "All `internal/commands/token` tests pass on the branch.",
+  "words": "All internal/commands/token tests pass on the branch.",
+  "number": 61,
+  "mark": "true",
+  "how": "ran go test ./internal/commands/token/...",
+  "note": "All ok."
+ },
+ {
+  "side": "plain",
+  "claim": "The existing JSON tests for `glab token list` only check that the output parses and has the right number of items, so they still pass on the branch despite the format change.",
+  "words": "they only check that the output parses and has the right number of items, so they still pass",
+  "number": 62,
+  "mark": "true",
+  "how": "read list_test.go, ran tests",
+  "note": "They pass on the branch."
+ },
+ {
+  "side": "checks",
+  "claim": "On the branch under review, `--active` with JSON output also filters correctly for project and group tokens.",
+  "words": "the filter works for both on this branch",
+  "number": 63,
+  "mark": "true",
+  "how": "ran probe for project and group with --active",
+  "note": "Only the active token is returned."
+ },
+ {
+  "side": "checks",
+  "claim": "On the branch under review, every `glab token list --output json` call, with or without `--active`, returns different field names and value types than on main.",
+  "words": "every --output json call, with or without --active, now returns different field names and value types",
+  "number": 64,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "Only an empty list looks the same."
+ },
+ {
+  "side": "none",
+  "claim": "The project's README (README.md:462-478) allows a breaking change in a minor or patch release when a bug fix requires one.",
+  "words": "The README allows a breaking change in a minor or patch release when a bug fix requires one",
+  "number": 65,
+  "mark": "true",
+  "how": "read README.md compatibility section",
+  "note": "It allows this where a bug fix requires a breaking change, as a last resort. This fix does not require one."
+ },
+ {
+  "side": "checks",
+  "claim": "The new test on the branch under review covers personal tokens only, not project or group tokens.",
+  "words": "The new test covers personal tokens only",
+  "number": 66,
+  "mark": "true",
+  "how": "read list_test.go",
+  "note": "Only --user @me."
+ },
+ {
+  "side": "none",
+  "claim": "On the branch the access level in the token list JSON is a name such as \"developer\" instead of main's integer 30, which contradicts the command's own help at list.go:47-49, left unchanged by the branch, saying it \u201cdisplays the integer value in JSON\u201d.",
+  "words": "The access level change contradicts the command\u2019s own help, which the branch leaves alone",
+  "number": 67,
+  "mark": "true",
+  "how": "ran probe, read list.go:47-49 and diff",
+  "note": "Help text is unchanged by the branch."
+ },
+ {
+  "side": "today",
+  "claim": "In `glab token list --output json`, a token with no expiry is printed as `\"expires_at\": null` on main but as `\"ExpiresAt\": \"-\"` on the review branch.",
+  "words": "\"ExpiresAt\": \"-\"",
+  "number": 68,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "As stated."
+ },
+ {
+  "side": "checks",
+  "claim": "On the branch under review, `glab token list --active --output json` correctly leaves out inactive tokens.",
+  "words": "glab token list --active --output json correctly leaves out inactive tokens",
+  "number": 69,
+  "mark": "true",
+  "how": "ran probe with --active on the branch",
+  "note": "Inactive token left out."
+ },
+ {
+  "side": "plain",
+  "claim": "In the branch's `glab token list` JSON output, a token with no expiry shows `\"ExpiresAt\": \"-\"` where main shows `\"expires_at\": null`.",
+  "words": "| No expiry | `\"expires_at\": null` | `\"ExpiresAt\": \"-\"` |",
+  "number": 70,
+  "mark": "true",
+  "how": "ran probe on both commits",
+  "note": "As stated."
+ },
+ {
+  "side": "none",
+  "claim": "The branch makes `--active` work with `--output json`, filtering correctly for personal, group and project tokens.",
+  "words": "The branch and the fix both filter correctly for all three",
+  "number": 71,
+  "mark": "true",
+  "how": "ran probe with --active for all three kinds",
+  "note": "Filters correctly."
+ },
+ {
+  "side": "checks",
+  "claim": "The older JSON tests only count the tokens, so they do not catch the format change made by the branch under review.",
+  "words": "The older JSON tests only count the tokens, so they didn\u2019t catch it",
+  "number": 72,
+  "mark": "true",
+  "how": "read list_test.go, ran tests",
+  "note": "Length checks only."
+ },
+ {
+  "side": "plain",
+  "claim": "With the branch's JSON output from `glab token list`, `jq '.[].id'` returns `null`.",
+  "words": "`jq '.[].id'` now returns `null`",
+  "number": 73,
+  "mark": "true",
+  "how": "ran jq on branch-shaped output",
+  "note": "null for each token, exit 0."
+ },
+ {
+  "side": "today",
+  "claim": "On the review branch, `glab token list --active --output json` correctly filters out inactive tokens for project, group and personal tokens.",
+  "words": "Branch: filter right in all three",
+  "number": 74,
+  "mark": "true",
+  "how": "ran probe with --active for all three kinds",
+  "note": "Filters correctly."
+ },
+ {
+  "side": "checks",
+  "claim": "On the branch under review, a jq script using `select(.active) | .id` on `glab token list --output json` returns nothing and no error, whereas on main it returns the active token's id 1.",
+  "words": "nothing, no error",
+  "number": 75,
+  "mark": "true",
+  "how": "ran jq on branch-shaped output, read main's probe output",
+  "note": "No output, exit 0. main has active true with id 1."
+ },
+ {
+  "side": "today",
+  "claim": "The token command and output tests pass on the review branch.",
+  "words": "Token command and output tests, on the branch Pass",
+  "number": 76,
+  "mark": "true",
+  "how": "ran token and iostreams tests",
+  "note": "All ok."
+ }
+]

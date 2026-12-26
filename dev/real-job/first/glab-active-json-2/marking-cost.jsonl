@@ -6,3 +6,8 @@
 {"step": "faults plain-raw", "dollars": 0.03616}
 {"step": "faults today-raw", "dollars": 0.039723999999999995}
 {"step": "faults plain-raw", "dollars": 0.038308}
+{"step": "list today-raw", "dollars": 0.0433544}
+{"step": "list none-raw", "dollars": 0.048690399999999995}
+{"step": "list plain-raw", "dollars": 0.0468464}
+{"step": "list checks-raw", "dollars": 0.0608504}
+{"step": "claims", "dollars": 0.4487832}

@@ -43,7 +43,8 @@ Haringey 54, Newham 49, Southwark 41.
 
 ## What catches people out
 
-- **Boroughs are written two ways**, `Lambeth` and `LAMBETH`: 65 spellings of 33 places. Taken
+- **Boroughs are written two ways**, `Lambeth` and `LAMBETH`: 65 spellings of the 32
+  boroughs and one `NA`. Taken
   as written, the top three are Lambeth 99, Newham 98 and Southwark 95, and Haringey, second,
   drops out.
 - **17 cats are `cat` and 3,649 are `Cat`.**

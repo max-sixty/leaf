@@ -1,0 +1,49 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798269374.496064, "code": 0, "read_for": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798269377.233148, "code": 0, "read_for": 0, "seconds": 27.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798269406.6831493, "code": 0, "read_for": 0, "seconds": 68.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798269477.0145698, "code": 0, "read_for": 0, "seconds": 4.0}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:36973/…/?t=…"], "at": 1798269483.349026, "code": 0, "read_for": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798269486.550361, "code": 0, "read_for": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/1.png"], "at": 1798269488.2649696, "code": 0, "read_for": 0, "seconds": 0.5}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798269488.8525972, "code": 0, "read_for": 0, "seconds": 0.1}
+{"label": "A", "tool": "browser", "args": ["click", "e124"], "at": 1798269491.7138293, "code": 0, "read_for": 88.5, "seconds": 91.2}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798269582.9142416, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/2.png"], "at": 1798269584.134652, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["The £135,827 for 2020 - how did you work that out? I see it's hours x hourly rate and one callout has no cost, but did you add up a cost column in the file or calculate it yourself? And how are the hours counted, e.g. is a 20 min job charged as a full hour?"], "at": 1798269588.9669626, "code": 0, "read_for": 13.9, "seconds": 16.5}
+{"label": "A", "tool": "wait", "args": ["240"], "at": 1798269605.521439, "code": 0, "read_for": 0, "seconds": 21.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/3.png"], "at": 1798269627.1808345, "code": 0, "read_for": 0, "seconds": 0.5}
+{"label": "A", "tool": "chat", "args": ["Clear, thanks. Yes, swap in the safer £400 wording. Next: can you add cat rescues by borough to the page, over the whole list, so I can see where there are most?"], "at": 1798269630.5293417, "code": 0, "read_for": 69.4, "seconds": 72.0}
+{"label": "A", "tool": "wait", "args": ["300"], "at": 1798269702.5664759, "code": 0, "read_for": 0, "seconds": 40.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798269743.043365, "code": 0, "read_for": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/4.png"], "at": 1798269744.7250688, "code": 0, "read_for": 0, "seconds": 0.5}
+{"label": "A", "tool": "chat", "args": ["Great. Decision: the leaflet money goes to Newham, Haringey and Lambeth, the three with the most cat callouts, starting in March. And in the press release I'll quote that cats cost the brigade £135,827 in 2020. Anything wrong with quoting that?"], "at": 1798269749.4122367, "code": 0, "read_for": 88.8, "seconds": 91.4}
+{"label": "A", "tool": "browser", "args": ["click", "e143"], "at": 1798269840.8839746, "code": 0, "read_for": 19.9, "seconds": 22.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798269863.763495, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/5.png"], "at": 1798269865.0307012, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["click", "e394"], "at": 1798269868.8749511, "code": 0, "read_for": 14.9, "seconds": 17.7}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798269886.5945597, "code": 0, "read_for": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/6.png"], "at": 1798269888.313019, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "wait", "args": ["300"], "at": 1798269888.7826474, "code": 0, "read_for": 0, "seconds": 5.2}
+{"label": "A", "tool": "chat", "args": ["Good catch. I'll use your wording for the press line. Keeping Newham, Haringey and Lambeth, since I'm going by the whole list. And I'm staying on this file, as I ticked on the page."], "at": 1798269897.824654, "code": 0, "read_for": 54.7, "seconds": 57.4}
+{"label": "A", "tool": "wait", "args": ["300"], "at": 1798269955.2721899, "code": 0, "read_for": 0, "seconds": 5.2}
+{"label": "A", "tool": "chat", "args": [], "at": 1798269960.5083709, "code": 0, "read_for": 0, "seconds": 0.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798269960.5391273, "code": 0, "read_for": 0, "seconds": 1.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/7.png"], "at": 1798269962.515408, "code": 0, "read_for": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["click", "e143"], "at": 1798269966.321016, "code": 0, "read_for": 39.8, "seconds": 42.6}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798270008.993859, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/8.png"], "at": 1798270010.2280107, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "wait", "args": ["60"], "at": 1798270010.6666374, "code": 0, "read_for": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["click", "e504"], "at": 1798270017.4738116, "code": 0, "read_for": 16.7, "seconds": 19.6}
+{"label": "A", "tool": "browser", "args": ["type", "I'll ask their press office in the new year, before the release goes out. Haven't yet. Keep the line as it is, and I'll tell you what they say."], "at": 1798270037.1441596, "code": 0, "read_for": 0, "seconds": 3.1}
+{"label": "A", "tool": "browser", "args": ["press", "Enter"], "at": 1798270040.2243989, "code": 0, "read_for": 16.9, "seconds": 20.1}
+{"label": "A", "tool": "wait", "args": ["200"], "at": 1798270060.387746, "code": 0, "read_for": 0, "seconds": 9.2}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798270069.6308222, "code": 0, "read_for": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/9.png"], "at": 1798270071.3703926, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "away", "args": [], "at": 1798270074.1708543, "code": 0, "read_for": 0, "seconds": 240.2}
+{"label": "A", "tool": "chat", "args": [], "at": 1798270314.3842938, "code": 0, "read_for": 0, "seconds": 0.0}
+{"label": "A", "tool": "browser", "args": ["reload"], "at": 1798270314.41919, "code": 0, "read_for": 0, "seconds": 2.8}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798270317.2416396, "code": 0, "read_for": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/10.png"], "at": 1798270318.93787, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "500", "400"], "at": 1798270323.3244011, "code": 0, "read_for": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "-700"], "at": 1798270324.8499553, "code": 0, "read_for": 0, "seconds": 2.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/11.png"], "at": 1798270326.9505231, "code": 0, "read_for": 0, "seconds": 0.6}

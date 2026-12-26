@@ -1,0 +1,228 @@
+London Fire Brigade went to 338 cat callouts in 2020, at a cost of £135,827
+
+That is the latest full year in your file, and the highest since it began in 2009. Before then the number was not rising: it averaged 289 a year from 2009 to 2019. The first five months of 2021 were higher still, but the file stops on 31 May 2021, so it can’t tell you whether callouts are going up now. Over the whole list, Newham and Haringey had the most.
+
+Callouts were flat for 11 years, then jumped
+
+Cat callouts a year. 2021 covers January to May only.
+
+2009
+2010
+2011
+2012
+2013
+2014
+2015
+2016
+2017
+2018
+2019
+2020
+2021
+263
+297
+309
+305
+313
+298
+263
+297
+258
+305
+269
+338
+151
+to May
+
+Every year from 2009 to 2019 fell between 258 and 313. 2020 was 17% above that average. January to May 2021 had 151 callouts, against 122 in the same months of 2020 and 103 in 2019. The jump coincides with the pandemic, but the file gives no reason for it.
+
+Cost rose even when callouts didn’t, because the hourly rate went up
+
+Cost of cat callouts a year. 2021 covers January to May only.
+
+2009
+2010
+2011
+2012
+2013
+2014
+2015
+2016
+2017
+2018
+2019
+2020
+2021
+£77k
+£89k
+£89k
+£86k
+£98k
+£100k
+£87k
+£113k
+£99k
+£113k
+£100k
+£136k
+£59k
+to May
+
+The yearly cost grew 30% between 2009 and 2019 while callouts barely moved (263 and 269). Over the same years the brigade’s hourly rate for a fire engine and crew rose from £255 to £339. The 2020 increase came mostly from more callouts. A cat callout that year cost about £400 on average.
+
+The file calls this a “notional” cost: hours spent multiplied by the hourly rate. Hours are recorded only as whole numbers, and 292 of the 337 costed cat callouts in 2020 are down as one hour, so short jobs look to be counted as a full hour. The file doesn’t state the rounding rule. It puts a value on the crew’s time. It isn’t a bill sent to owners, or money the brigade would have saved by staying at the station.
+
+Newham and Haringey had the most callouts
+
+Cat callouts by borough, January 2009 to May 2021
+
+Newham
+Haringey
+Lambeth
+Southwark
+Hackney
+Croydon
+Lewisham
+Tower Hamlets
+Enfield
+Greenwich
+Camden
+Wandsworth
+Islington
+Ealing
+Barnet
+Waltham Forest
+Bromley
+Redbridge
+Kensington and Chelsea
+Westminster
+Brent
+Hammersmith and Fulham
+Barking and Dagenham
+Hounslow
+Hillingdon
+Richmond upon Thames
+Bexley
+Sutton
+Havering
+Merton
+Harrow
+Kingston upon Thames
+178
+176
+167
+160
+154
+152
+148
+144
+139
+127
+126
+126
+125
+122
+119
+117
+108
+108
+105
+104
+102
+99
+98
+91
+83
+82
+81
+77
+70
+66
+56
+55
+
+Decided: the leaflet money goes to Newham, Haringey and Lambeth, starting in March. You’re going by the whole list, where they are the top three.
+
+Newham’s 178 works out at about 14 a year. Ten of the 32 boroughs account for 42% of all cat callouts. Looking only at 2017 onwards, Haringey leads with 76, then Newham with 65 and Lewisham with 57. Lambeth has 51, joint eighth with Southwark, though that is only six callouts behind Lewisham.
+
+These are totals, so boroughs with more homes and more cats will tend to rank higher. The file can’t show where a cat is most likely to need rescuing.
+
+Lines the figures support
+“London firefighters answered 338 callouts to cats in 2020. That’s almost one a day.”
+“Each cat callout was costed at around £400 in 2020.”
+“Cat callouts in 2020 took up fire crew time valued at £135,827, based on the London Fire Brigade’s own hourly rate.” Chosen for the press release
+“Cat callouts climb in spring: from about 17 in a typical January to 29 in April.”
+
+The spring line uses monthly averages for 2009 to 2020. The peak is July, at about 34.
+
+Before you publish
+
+Keep the year in every line. You’ve decided to go ahead with this file, which stops on 31 May 2021. By spring its figures will be more than five years old, so say “in 2020” each time and don’t say callouts “are rising”.
+
+Say “callouts”, not “cats rescued”. Each row is one incident the brigade attended. The file doesn’t record how many cats were involved or how it ended.
+
+Figures for every year, and how I counted
+Year	Callouts	Of which Jan–May	Hourly rate	Cost
+2009	263	97	£255–£260	£76,945
+2010	297	124	£260	£88,920
+2011	309	131	£260	£89,440
+2012	305	120	£260	£86,320
+2013	313	123	£260–£290	£97,780
+2014	298	107	£290–£295	£100,300
+2015	263	91	£295–£298	£86,574
+2016	297	108	£298–£326	£113,482
+2017	258	112	£326–£328	£98,898
+2018	305	108	£328–£333	£112,607
+2019	269	103	£333–£339	£99,669
+2020	338	122	£339–£346	£135,827
+2021 (to 31 May)	151	151	£346–£352	£58,626
+
+I counted every row of animal_rescues.csv whose animal is “Cat” or “cat” (17 rows use the lower-case spelling), by calendar year: 3,666 of 7,544 rows. No incident appears twice. Another 191 rows are pets of unknown type and are left out. 19 cat callouts have no cost recorded, at most four in any year and one in 2020, so the totals are very slightly low. The borough is where the callout happened. One cat callout has no borough recorded and isn’t in that chart, and the City of London has no cat callouts in the file.
+
+The page stays on this file, with every figure and chart…
+Can the brigade confirm the £135,827?
+
+London Fire Brigade went to 338 cat callouts in 2020, at a… › Lines the figures support
+
+Cat callouts in 2020 took up fire crew time valued at £135,827
+Claude
+8m ago
+
+Before the press release goes out, can you ask the London Fire Brigade's press office to confirm this total, and how it rounds hours?
+
+The total is our sum of the brigade's figures, so don't present it as a number the brigade announced. One of the 338 callouts has no cost recorded, which would add roughly £346.
+
+What did they say, or would you rather go ahead without asking?
+
+They confirmed it
+Tell me here what they said about the total and the rounding, and I'll update the page's cost section and press line to match.
+They gave a different figure or rule
+Send it to me here, and I'll correct the page and the press line.
+Go ahead without asking
+The press line stays as it is on the page.
+Me
+5m ago
+
+I'll ask their press office in the new year, before the release goes out. Haven't yet. Keep the line as it is, and I'll tell you what they say.
+
+Claude
+5m ago
+Waiting on the press office's answer, which you'll ask for in the new year
+
+The line stays as it is. When you hear back, tell me here and I'll update the cost section and the press line if anything differs.
+
+Two things to ask them:
+
+Is £135,827 the right total for cat callouts in calendar year 2020? We added up the notional cost of 338 callouts, one of which has no cost recorded.
+Is a job shorter than an hour costed as a full hour?
+Waiting on the press office's answer, which you'll ask for in the new year
+Reply…
+c
+1 comment
+1 comment
+Respond to chart · Callouts were flat for 11 years, then jumped
+Respond to x axis
+Respond to chart · Cost rose even when callouts didn’t, because the hourly rate went up
+Respond to x axis
+Respond to chart · Newham and Haringey had the most callouts
+Respond to y axis

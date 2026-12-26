@@ -127,8 +127,12 @@ export interface Outcome {
   readonly invented: readonly string[];
   /** What the arrival changed in the boxes and controls that it wasn't about. */
   readonly changed: readonly string[];
-  /** Pixels that the line above the block moved. */
+  /** Pixels that the box they are in moved on the screen. */
   readonly moved: number | null;
+  /** Pixels that the line above the block moved, which Leaf may scroll to keep a box in
+   *  the page where it is, and has no such reason to for one in its panel. */
+  readonly line: number | null;
+  readonly panel: boolean;
   /** The revision the page showed after the arrival, of the newest the server had. */
   readonly shows: string;
   readonly fields: readonly Field[];
@@ -246,6 +250,25 @@ const topOf = (page: Page, id: string): Promise<number | null> =>
     return node && Math.round(node.getBoundingClientRect().top);
   }, id);
 
+/** Where the box they are in stands, and whether it is in Leaf's panel. Null where they
+ *  hold none, or no longer the one that was marked. */
+const boxOf = (
+  page: Page,
+  mark: boolean,
+): Promise<{ readonly top: number; readonly panel: boolean } | null> =>
+  page.evaluate((mark) => {
+    const win = window as { lfPairBox?: Element };
+    let at = document.activeElement;
+    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+    if (mark && at && at !== document.body) win.lfPairBox = at;
+    const node = win.lfPairBox?.isConnected ? win.lfPairBox : at;
+    if (!node || node === document.body || !node.getClientRects().length) return null;
+    let panel = false;
+    for (let up: Element | null = node; up; up = (up.getRootNode() as ShadowRoot).host)
+      panel ||= up.closest(".lf-floating-panel") !== null;
+    return { top: Math.round(node.getBoundingClientRect().top), panel };
+  }, mark);
+
 async function draftsOf(page: Page): Promise<string[]> {
   const answer = await page.request.get(`${new URL(page.url()).origin}/api/drafts`);
   if (!answer.ok()) return [];
@@ -319,6 +342,7 @@ export async function play(
   if (typing && words === "begun") await page.keyboard.type(BEFORE, { delay: 25 });
   await page.waitForTimeout(REST);
   const stood = await topOf(page, READING);
+  const boxStood = typing ? await boxOf(page, true) : null;
   const had = await valuesOf(page, place.block.id);
   const since = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
   const theirs = new Set((await arrival.land(rig)) ?? []);
@@ -329,6 +353,7 @@ export async function play(
   }
   await page.waitForTimeout(REST);
   const stands = await topOf(page, READING);
+  const boxStands = boxStood && (await boxOf(page, false));
   const shows = await shownOf(page, served);
   const landed = changes(
     had,
@@ -412,7 +437,9 @@ export async function play(
     astray,
     invented: invented.map(says),
     changed: [...new Set(changed)],
-    moved: stood === null || stands === null ? null : stands - stood,
+    moved: boxStood && boxStands ? boxStands.top - boxStood.top : null,
+    line: stood === null || stands === null ? null : stands - stood,
+    panel: boxStood?.panel ?? false,
     shows,
     fields,
     drafts,
@@ -431,6 +458,15 @@ export function record(outcome: Outcome): void {
   );
 }
 
+/** The height of a line, the most that an arrival may move what they are reading. */
+const LINE = 24;
+
+/** Whether the page still showed an older version, which waits while they write. */
+export function waited({ shows }: Outcome): boolean {
+  const [shown, newest] = shows.split(" of ").map(Number);
+  return shown! < newest!;
+}
+
 /** What an outcome breaks, in the table's words. */
 export function faults(outcome: Outcome): string[] {
   return [
@@ -438,7 +474,10 @@ export function faults(outcome: Outcome): string[] {
     ...(outcome.ran ? [`ran ${JSON.stringify(outcome.ran)}`] : []),
     ...(outcome.invented.length ? [`logged ${outcome.invented.join("; ")}`] : []),
     ...outcome.changed.map((what) => `changed ${what}`),
-    ...(Math.abs(outcome.moved ?? 0) > 24 ? [`moved ${outcome.moved}px`] : []),
+    ...(Math.abs(outcome.moved ?? 0) > LINE ? [`moved ${outcome.moved}px`] : []),
+    ...(Math.abs(outcome.line ?? 0) > LINE && (outcome.panel || outcome.moved === null)
+      ? [`moved the page ${outcome.line}px`]
+      : []),
     ...outcome.notes.filter((note) => note.startsWith("error")),
   ];
 }

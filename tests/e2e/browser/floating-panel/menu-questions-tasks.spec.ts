@@ -82,7 +82,7 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
     const row = menuRow(menu, "share");
     await expect(row).toHaveText("Copy link");
     expect((await previewParts(row)).at(-1)!.startsWith("Grants access")).toBe(true);
-    await expect(menuRow(menu, "inspection")).toHaveCount(1);
+    await expect(menuRow(menu, "about")).toHaveCount(1);
     await expect(menuRow(menu, "leaf")).toHaveCount(0);
     await row.click();
     await panelSettled(page, false);
@@ -127,7 +127,7 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
       name: "About this page",
       exact: true,
     });
-    await expect(about.getByLabel("Link", { exact: true })).toContainText(
+    await expect(about.locator("dt:text-is('Link') + dd > span")).toContainText(
       /^http:\/\/.*[?&]t=/,
     );
     await expect(

@@ -12,7 +12,7 @@ from interact_support import (
     record_claim,
     write_handover,
 )
-from leaf_support import run_leaf, set_data
+from leaf_support import set_data
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -131,52 +131,6 @@ def open_panel_thread(page, thread_id, *, touch=False):
     return view
 
 
-<<<<<<< HEAD
-||||||| 66038ebd82
-# Named from the command's own answer: a page open on this directory appends a
-# bookkeeping `read` of its own, so the log's tail is not reliably this summary.
-def summarize_thread(page_dir, first, last, text, *, label=None):
-    """Admit one agent summary through the public command door."""
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "summarize",
-            str(page_dir),
-            "--from",
-            first,
-            "--through",
-            last,
-            "--text",
-            text,
-            *(["--label", label] if label is not None else []),
-        ],
-    )
-    assert result.exit_code == 0, result.output
-    return json.loads(result.output)
-
-
-=======
-# Named from the command's own answer: a page open on this directory appends a
-# bookkeeping `read` of its own, so the log's tail is not reliably this summary.
-def summarize_thread(page_dir, first, last, text, *, label=None):
-    """Admit one agent summary through the public command door."""
-    result = run_leaf(
-        "thread",
-        "summarize",
-        page_dir,
-        "--from",
-        first,
-        "--through",
-        last,
-        "--text",
-        text,
-        *(["--label", label] if label is not None else []),
-    )
-    return json.loads(result.stdout)
-
-
->>>>>>> origin/main
 def append_agent_reply(page_dir, parent, text, markup=None, *, responds=None):
     """An agent's reply; `markup` is HTML written after its words, as `leaf thread reply`
     reads it. The agent still owes the thread an answer unless `responds` names the

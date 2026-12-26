@@ -1390,8 +1390,8 @@ test("a diff of a file and its committed text follows the typing", async ({
     ...[7, 8, 9].map((n) => `old line ${n} · new line ${n}`),
   ]);
   await expect(diff.locator(".lf-diff-separator-count")).toHaveText([
-    "2 unmodified lines",
-    "3 unmodified lines",
+    "2 more lines",
+    "3 more lines",
   ]);
   await diff.locator(".lf-diff-expand").first().click();
   await expect(diff.locator(".lf-diff-line")).toHaveCount(10);

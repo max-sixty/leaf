@@ -77,7 +77,7 @@ import {
 } from "../../../../server/storage/files.ts";
 import { StateHome, stateHomeRoot } from "../../../../server/storage/state-home.ts";
 import armsPins from "../../../arms.json";
-import { userError } from "../../lib/cli.ts";
+import { evidenceDirectory, userError } from "../../lib/cli.ts";
 import {
   pageTimings,
   type SampleRow,
@@ -85,7 +85,6 @@ import {
 } from "../../lib/page-timings.ts";
 import { instantUs, type PhaseRecord } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import { evidenceDirectory } from "../../lib/runs.ts";
 
 // ============================================================================
 // Constants & scenario definitions

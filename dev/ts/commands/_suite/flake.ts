@@ -16,9 +16,8 @@ import path from "node:path";
 import { Console, Effect, Option } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
 import { ChildProcess } from "effect/process";
-import { userError } from "../../lib/cli.ts";
+import { runDirectory, tryUser, userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import { runDirectory, tryUser } from "../../lib/runs.ts";
 import {
   checkout,
   collect,

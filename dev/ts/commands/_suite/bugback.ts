@@ -8,9 +8,8 @@
 import path from "node:path";
 import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
-import { userError } from "../../lib/cli.ts";
+import { runDirectory, tryUser, userError } from "../../lib/cli.ts";
 import { mergeBase, REPO_ROOT } from "../../lib/repo.ts";
-import { runDirectory, tryUser } from "../../lib/runs.ts";
 import {
   checkout,
   collect,

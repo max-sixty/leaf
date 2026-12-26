@@ -437,8 +437,8 @@ input[data-lf-voice="leaf"]::placeholder {
    The row runs left to right whatever the page's direction, since its carriers stand
    at the window's right and a pin's right padding and inset keep its count inside the
    window. A badge at an end of the row stands centred on a corner of the box it marks,
-   on the box's outline halfway round the corner's curve, as a badge on a symbol does, so
-   it never nearly meets the box's edge (browser/AGENTS.md, "A box inside a frame either
+   on the box's outline halfway round the corner's curve, as a badge on a phone's app icon
+   does, so it never nearly meets the box's edge (browser/AGENTS.md, "A box inside a frame either
    meets its edge or stands clear of it"). A carrier names the box's rounding
    (`--lf-badge-corner`) and stands the row out from the box's top corners by
    `--lf-badge-seat`, which centres a dot there, `--lf-badge-arc` in from each edge;

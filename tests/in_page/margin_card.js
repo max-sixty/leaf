@@ -1,4 +1,4 @@
-/* Compiled from margin_card.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/margin/test_card_reply.py does inside the page: reading the
+/* Compiled from margin_card.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/margin/card-reply.spec.ts does inside the page: reading the
    margin card's scroller and the room it may take, and failing its reply box. */
 import {
   effectiveScroller,

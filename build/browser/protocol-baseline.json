@@ -68,8 +68,8 @@
       "schema": {"type":"object","properties":{"store":{"type":"string","minLength":1},"version":{"type":"integer","minimum":0,"maximum":9007199254740991},"drafts":{"type":"object","additionalProperties":{"type":"object","properties":{"attempt":{"type":"string","minLength":1,"maxLength":128},"text":{"type":"string"},"payload":{"type":"object"},"held":{"type":"string"},"heldAttempt":{"type":"string","minLength":1,"maxLength":128},"version":{"type":"integer","minimum":0,"maximum":9007199254740991}},"required":["attempt","text","version"],"additionalProperties":false}},"cancelled":{"type":"object","additionalProperties":{"type":"boolean","enum":[true]}}},"required":["store","version","drafts","cancelled"],"additionalProperties":false}
     },
     "drawn-visuals": {
-      "since": 74,
-      "schema": {"type":"object","properties":{"page":{"type":"string"},"digest":{"type":"string"},"data":{"type":"string"},"visuals":{"type":"object","additionalProperties":{"type":"object","properties":{"parts":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"}},"required":["id","label"],"additionalProperties":false}},"whole":{"type":"boolean"}},"required":["parts","whole"],"additionalProperties":false}}},"required":["page","digest","data","visuals"],"additionalProperties":false}
+      "since": 75,
+      "schema": {"type":"object","properties":{"page":{"type":"string"},"digest":{"type":"string"},"data":{"type":"string"},"visuals":{"type":"object","additionalProperties":{"type":"object","properties":{"parts":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"}},"required":["id","label"],"additionalProperties":false}},"whole":{"type":"boolean"},"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"},"anchor":{"type":"object"}},"required":["id","label","anchor"],"additionalProperties":false}}},"required":["parts","whole"],"additionalProperties":false}}},"required":["page","digest","data","visuals"],"additionalProperties":false}
     },
     "file-bindings": {
       "since": 50,
@@ -92,8 +92,8 @@
       "schema": {"type":"object","properties":{"viewport":{"type":"object","properties":{"width":{"type":"number","exclusiveMinimum":0},"height":{"type":"number","exclusiveMinimum":0}},"required":["width","height"],"additionalProperties":false},"color_scheme":{"type":"string","enum":["light","dark"]},"user_agent":{"type":"string"},"viewed":{"type":"number"}},"required":["viewport","color_scheme","user_agent","viewed"],"additionalProperties":false}
     },
     "render-reading": {
-      "since": 57,
-      "schema": {"type":"object","properties":{"page":{"type":"string"},"digest":{"type":"string"},"data":{"anyOf":[{"type":"string"},{"type":"null"}]},"findings":{"type":"array","items":{"type":"object"}},"visuals":{"type":"object","additionalProperties":{"type":"object","properties":{"parts":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"}},"required":["id","label"],"additionalProperties":false}},"whole":{"type":"boolean"}},"required":["parts","whole"],"additionalProperties":false}}},"required":["page","digest","data","findings","visuals"],"additionalProperties":false}
+      "since": 58,
+      "schema": {"type":"object","properties":{"page":{"type":"string"},"digest":{"type":"string"},"data":{"anyOf":[{"type":"string"},{"type":"null"}]},"findings":{"type":"array","items":{"type":"object"}},"visuals":{"type":"object","additionalProperties":{"type":"object","properties":{"parts":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"}},"required":["id","label"],"additionalProperties":false}},"whole":{"type":"boolean"},"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"},"anchor":{"type":"object"}},"required":["id","label","anchor"],"additionalProperties":false}}},"required":["parts","whole"],"additionalProperties":false}}},"required":["page","digest","data","findings","visuals"],"additionalProperties":false}
     },
     "service": {
       "since": 15,

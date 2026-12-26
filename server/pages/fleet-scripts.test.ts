@@ -923,7 +923,7 @@ if (argv[0] === "rm") { console.error("kept: --discard-unpushed"); process.exit(
   );
 
   inTempDir(
-    "archives a Codex chat unless another process holds an active writer",
+    "archives a Codex chat or asks an open one to archive itself",
     function* ({ fs, path, dir }) {
       const binDir = path.join(dir, "bin");
       yield* fs.makeDirectory(binDir);
@@ -931,7 +931,9 @@ if (argv[0] === "rm") { console.error("kept: --discard-unpushed"); process.exit(
         binDir,
         `message.params?.threadId === "open-chat"
         ? { error: { code: -32600, message: "thread open-chat already has an active writer" } }
-        : { result: {} }`,
+        : message.params?.threadId === "gone"
+          ? { error: { code: -32600, message: "no rollout found" } }
+          : { result: {} }`,
       );
       const held = { harness: "codex", session_alive: true };
 
@@ -944,14 +946,22 @@ if (argv[0] === "rm") { console.error("kept: --discard-unpushed"); process.exit(
         [okCode, okRes["ended"]],
         [0, "Archived the chat; `codex unarchive chat-1` brings it back."],
       );
+      assert.deepStrictEqual(
+        (yield* readExeArgvs(binDir, "codex")).map((a) => a[0]),
+        ["app-server"],
+      );
 
-      const [errCode, errRes] = yield* runEndHeld(
+      // Codex lets one process write a chat, such as the Codex app once it loaded it.
+      const [openCode, openRes] = yield* runEndHeld(
         binDir,
         { ...held, claim_session: "open-chat" },
         { codex },
       );
-      assert.strictEqual(errCode, 1);
-      assert.include(String(errRes["error"]), "already has an active writer");
+      assert.strictEqual(openCode, 0);
+      assert.include(String(openRes["ended"]), "asked to archive itself");
+      const queued = (yield* readExeArgvs(binDir, "codex")).at(-1)!;
+      assert.deepStrictEqual(queued.slice(0, 3), ["queue", "--thread", "open-chat"]);
+      assert.include(queued[3]!, "set_thread_archived");
 
       const rpc = yield* readJsonl<{ method: string }>(`${binDir}/codex.rpc`);
       assert.deepStrictEqual(
@@ -965,6 +975,14 @@ if (argv[0] === "rm") { console.error("kept: --discard-unpushed"); process.exit(
           "thread/archive",
         ],
       );
+
+      const [goneCode, goneRes] = yield* runEndHeld(
+        binDir,
+        { ...held, claim_session: "gone" },
+        { codex },
+      );
+      assert.strictEqual(goneCode, 1);
+      assert.include(String(goneRes["error"]), "no rollout found");
     },
   );
 

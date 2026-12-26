@@ -2,7 +2,17 @@
  * mode's letters, which Escape then returns to. The floating panel's field takes the
  * words, `Tab` and `Shift+Tab` step through the matches, and Enter or a press on the
  * marked match selects it. An accepted search stays, so its place still shows and `n` and
- * `N` go on from it.
+ * `N` go on from it. Escape gives back the words the user had selected.
+ *
+ * The first match that opens another of the page's tabs adds an entry to the history,
+ * and later matches rename it, so one Back returns the user to where they opened the
+ * search, or pressed `n` (records/history.js). Back while the box is open closes it, and
+ * `n` goes on with its words.
+ *
+ * The search opens as soon as Leaf hears keys, while the page's scripts may still be
+ * loading, and finds again as they draw. Until they have run, a comment can't quote the
+ * page's words, so Enter and a press on the marked match do nothing: the box stays and
+ * takes what the user types next.
  *
  * `search` is the search's whole state, which `PageFinder` alone writes, and every match
  * comes from one reading of the page, in the task that asks. A change to the page's words
@@ -35,6 +45,7 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { sameFields } from "../../base/snapshot.js";
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { landAtReading } from "../../dom/focus-layers.js";
+
 
 
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
@@ -76,7 +87,8 @@ import {
 
 
 } from "../../readings/passages.js";
-import { leaveCommand } from "../../records/dialog-opening.js";
+import { leaveCommand, placeHere } from "../../records/dialog-opening.js";
+import { keepSelectionAcross, prepareNavigationStep } from "../../records/history.js";
 import { CLICKABLE_PIPS_AT_MOST,               } from "../../records/walk-pips.js";
 import { beginWalk, walkPositionLabel } from "../../records/walk-position.js";
 import {
@@ -85,6 +97,7 @@ import {
 
 } from "../../state/page-search.js";
 import { Notifications,                 } from "../../transport/notifications.js";
+import { CommentBox } from "./box.js";
 import { raiseSelection } from "./page-selection.js";
 import {
   pickerMeasureLayer,
@@ -261,7 +274,7 @@ const searchDoor = (get          )         => ({
   command: "page.search.open",
   title: "search page",
   keys: ["/"],
-  does: runsIf(anchoringIsReady(get) && !pageSearchOpen(get)),
+  does: runsIf(!pageSearchOpen(get)),
 });
 const stepRow = (get          , direction                     )         => ({
   command: `page.search.match.${direction}`,
@@ -288,7 +301,10 @@ const scopes = Atom.make((get)                      => {
     rows: [
       selectDoor(get),
       // A finger can select words it sees, but not find them on a long page.
-      { ...searchDoor(get), touch: { words: "Search page", group: "navigate" } },
+      {
+        ...searchDoor(get),
+        touch: { words: "Search page", group: "navigate", retains: true },
+      },
       repeatRow("next"),
       repeatRow("previous"),
     ],
@@ -309,7 +325,10 @@ const scopes = Atom.make((get)                      => {
             title: "select match",
             keys: ["Enter"],
             travels: true,
-            does: runsIf(searchStands(get)),
+            does:
+              !anchoringIsReady(get) && searchStands(get)
+                ? "pending"
+                : runsIf(searchStands(get)),
           },
           stepRow(get, "next"),
           stepRow(get, "previous"),
@@ -335,7 +354,7 @@ export class SearchPage extends Command.Service            ()("leaf/SearchPage",
 }) {}
 const HandBack = leaveCommand("PickerKeys.handBack", () => {
   const owed = takeHandBack();
-  return owed && { places: [owed.opener], from: null, intent: owed.intent };
+  return owed && { places: [owed.opener], from: null, ...owed };
 });
 const PickerKeysMessage = UiSchema.TaggedEnum({
   Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
@@ -399,9 +418,12 @@ export class PageFinder extends Context.Service                               ()
   static          layer = Layer.effect(
     PageFinder,
     Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const read           = (atom) => registry.get(atom);
       const walk = yield* PageWalk;
       const modes = yield* PageModes;
       const selectMode = yield* SelectMode;
+      const comment = yield* CommentBox;
       const travel = yield* AnchorTravel;
       const say = yield* Notifications;
       // The travel to a match, which running `Effect.void` there stops.
@@ -418,6 +440,14 @@ export class PageFinder extends Context.Service                               ()
       // stands over the page's words, so it closes as a later step goes elsewhere or the
       // search is canceled. The maintainer may reverse this call.
       let openedPopover                 = null;
+      // What selects the words the user had selected as the search opened, whose field
+      // takes the browser's one selection.
+      let reselect                      = null;
+      // Where the user stood as the open search began, and the history entry they were on.
+      let departure                                                               =
+        null;
+      // The history entry a match in another tab added, which later matches rename.
+      let added                = null;
 
       const closePopover = (keep              = null) => {
         const popover = openedPopover;
@@ -438,12 +468,24 @@ export class PageFinder extends Context.Service                               ()
             closePopover(start);
             if (matchShows(passageStart(segments))) return;
             const before = new Set(layersOver(start));
+            const from = placeHere();
+            const { hash } = location;
+            const leaving =
+              from === added
+                ? null
+                : departure?.at === from
+                  ? departure.step
+                  : prepareNavigationStep();
             // Read again once shown, since opening one box can make another a closed
             // popover, as a tab does the drawer in it.
             const record = () => {
               openedPopover =
                 layersOver(start).findLast((layer) => !before.has(layer)) ??
                 openedPopover;
+              if (!leaving || location.hash === hash || placeHere() !== from) return;
+              leaving.plan(null);
+              leaving.commit();
+              added = placeHere();
             };
             const shown = travel.showMatch(segments);
             record();
@@ -458,24 +500,33 @@ export class PageFinder extends Context.Service                               ()
         const ranges = Object.freeze(found.map(matchRange));
         return { query, reading, found, ranges, active: -1 };
       };
+      // Words land on the first match from the top of the window down, else the first.
+      const firstOf = (found                  ) =>
+        found.length
+          ? Math.max(
+              found.findIndex((match) => segmentsBox(match).bottom > 0),
+              0,
+            )
+          : -1;
       // Finds the matches again where the page's words have changed, with the user on the
       // match they stood on, or where that has gone, on the one at its place.
       const refreshed = ()         => {
         const stood = search.peek();
         const { query, reading, found, active } = stood;
-        if (!query || !pageSearchOpen(readAtom) || reading === wholePage())
-          return stood;
+        if (!query || !pageSearchOpen(read) || reading === wholePage()) return stood;
         const now = look(query);
         const was = found[active];
         const at = was ? now.found.findIndex((match) => sameMatch(match, was)) : -1;
-        const beside = Math.min(Math.max(active, 0), now.found.length - 1);
+        const beside = was
+          ? Math.min(active, now.found.length - 1)
+          : firstOf(now.found);
         return { ...now, active: at < 0 ? beside : at };
       };
       const refresh = () => search.set(refreshed());
       // Each change is heard in the task that made it, and answered in a later one, when
       // the first of them finds again and the rest find nothing stale.
       yield* Stream.runForEach(walk.changes, () =>
-        pageSearchOpen(readAtom)
+        pageSearchOpen(read)
           ? Effect.andThen(Effect.yieldNow, Effect.sync(refresh))
           : Effect.void,
       ).pipe(Effect.forkScoped({ startImmediately: true }));
@@ -525,7 +576,7 @@ export class PageFinder extends Context.Service                               ()
         // clears it.
         landAtReading(renderedParent(first.node));
         selectEnds([first.node, first.start], [last.node, last.end]);
-        raiseSelection();
+        raiseSelection(comment);
         return beginMatchWalk(NEXT_MATCH);
       };
       // Stands the search on the match at `index`, with the user on it where it `lands`.
@@ -555,13 +606,30 @@ export class PageFinder extends Context.Service                               ()
         nestsIn: ["design", "select-mode"],
         keepsView: true,
         ended: () => {
-          if (!keeps) clear();
+          departure = null;
+          reselect = null;
+          if (keeps) return;
+          added = null;
+          clear();
         },
       };
+      window.navigation?.addEventListener(
+        "currententrychange",
+        ({ navigationType }) => {
+          if (navigationType !== "traverse" || !pageSearchOpen(read)) return;
+          const { query, active } = read(search.atom);
+          if (query) accepted = { query, index: Math.max(active, 0) };
+          modes.leave("page-search");
+          modes.leave("select-mode");
+        },
+        { signal: yield* Effect.abortSignal },
+      );
 
       const accept = (now        ) => {
         const { query, active, reading, found } = now;
         const standing = found[active] ;
+        // A match the page drew since the words were typed hasn't been shown.
+        show(standing);
         accepted = { query, index: active };
         keeps = true;
         Atom.batch(() => {
@@ -577,26 +645,28 @@ export class PageFinder extends Context.Service                               ()
       return PageFinder.of({
         clear,
         open: () => {
-          if (!anchoringIsReady(readAtom)) return;
           clear();
+          reselect = keepSelectionAcross();
+          departure = { at: placeHere(), step: prepareNavigationStep() };
+          added = null;
           modes.enter(mode);
           say.announce("Search the page.");
         },
         back: () => {
-          const over = pageModeStands(readAtom, "select-mode");
-          modes.leave("page-search", { back: !over });
-          if (over) selectMode.resume();
-          else say.announce("Page search closed.");
+          const over = pageModeStands(read, "select-mode");
+          const after = reselect;
+          modes.leave("page-search", { back: !over, after });
+          if (over) {
+            selectMode.resume();
+            after?.();
+          } else say.announce("Page search closed.");
         },
-        // New words land on the first match from the top of the window down, else the first.
         find: (query) => {
           if (!query) return clear();
           const now = look(query);
-          const { found } = now;
-          const below = found.findIndex((match) => segmentsBox(match).bottom > 0);
-          const active = found.length ? Math.max(below, 0) : -1;
+          const active = firstOf(now.found);
           search.set({ ...now, active });
-          if (found[active]) show(found[active]);
+          if (now.found[active]) show(now.found[active]);
         },
         step: (direction) => {
           refresh();
@@ -607,6 +677,7 @@ export class PageFinder extends Context.Service                               ()
         // Where the page no longer has the match, it selects none in its place, and the
         // count says where the user stands instead.
         choose: () => {
+          if (!anchoringIsReady(read)) return;
           const was = search.peek();
           const now = refreshed();
           const stood = was.found[was.active];

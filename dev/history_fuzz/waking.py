@@ -255,6 +255,9 @@ class Claude:
             answered = self.replied_at.get(i)
             hold(not answered or time.monotonic() < answered + 1.5, "woken-for-what-was-answered", [text, self.sent[i]])
             self.really["a wake's words checked"] += 1
+        if any(earlier in self.raced for _, earlier, _ in self.queue):
+            # The wake too many of fault 1 opens a turn of its own, which takes this one's words.
+            self.raced.add(text)
         self.queue.append((source, text, time.monotonic()))
         if self.opening:
             # Fault: the watch of the last turn's end doesn't know that a prompt has come.

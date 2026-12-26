@@ -51,7 +51,6 @@ from leaf_support import (
     DEFAULT_PACKAGE,
     DRAFTS_FILE,
     EVENTS_FILE,
-    KERNEL_REGISTRY,
     LAYER_FILE,
     PREVIEW_FILE,
     READER_FILE,
@@ -653,16 +652,6 @@ def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
     foreign = LAYER.since + (1 if newer else -1)
     write_json(path, {"format": f"leaf-layer/{foreign}", **record})
     return foreign
-
-
-def hooks_ran_another_leaf(session: str, root: Path, *, older: bool = True) -> None:
-    """Record that a hook of `session` ran a second copy of Leaf at `root`, which speaks
-    the page protocol before this one's, or this one's own where not `older`."""
-    registry = root / KERNEL_REGISTRY.relative_to(PLUGIN_ROOT)
-    registry.parent.mkdir(parents=True)
-    protocol = kernel_protocol() - older
-    write_json(registry, {"$events": {"protocol": protocol}})
-    sessions_model.record_hook_seen(session, root)
 
 
 def declare_on_page(page_dir: Path, mutate) -> None:
@@ -1350,36 +1339,6 @@ def decide(page_dir, outcome, widget="sug-refill"):
     )
 
 
-def _decided(page_dir, words):
-    """v1 carrying a draft the user has since rewritten, and the log that
-    says so. Whatever v2 does about it, `page check` is what has to notice."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<h2>Plan</h2>",
-            f'<h2>Plan</h2><lf-draft id="d1"><pre>{words}</pre></lf-draft>',
-        )
-    )
-    stamp_version(page_dir)
-    append_command(
-        page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": latest_revision(page_dir),
-            "widget": "d1",
-            "verb": "edit",
-            "detail": {"value": "Cut the flag; backfill first."},
-            "answered": True,
-        },
-    )
-    return lambda words, attrs="": (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<h2>Plan</h2>",
-            f'<h2>Plan</h2><lf-draft id="d1"{attrs}><pre>{words}</pre></lf-draft>',
-        )
-    )
-
-
 def _tasks(status, extra=""):
     """A one-task tree whose task carries the given status and extra attributes."""
     return (
@@ -1414,8 +1373,6 @@ def _board(todo, done):
     )
 
 
-X = ("card-x", "", "Guard the delete")
-Y = ("card-y", "", "Wire the importer")
 OPTIONS = """<lf-group id="g1-decision" label="Which migration should lead?">
   <h3 id="g1-decision-h">Which migration should lead?</h3>
   <lf-options id="g1">
@@ -2757,15 +2714,6 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
             (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
         )
     return declaration
-
-
-def with_modules(registry: dict, *tags: str) -> dict:
-    """`registry` holding a module for each of `tags`, as composing a layer that holds
-    their `widgets/<tag>.js` writes it (`registry.contract.MODULES`)."""
-    registry.setdefault("$modules", {}).update(
-        {tag: f"widgets/{tag}.js" for tag in tags}
-    )
-    return registry
 
 
 def element_declaration(tag: str, *, upgrade: bool = False) -> dict:

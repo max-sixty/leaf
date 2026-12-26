@@ -100,6 +100,10 @@ export const formatQuoted = (value: string): string => {
   return `'${escaped}'`;
 };
 
+/** Format an element reference from its tag and optional authored id (`<tag id=…>` or `<tag>`). */
+export const elementAt = (tag: string, id = ""): string =>
+  id.length > 0 ? `<${tag} id=${id}>` : `<${tag}>`;
+
 /** Format an epoch-millisecond timestamp in the host's local timezone with offset. */
 export const formatLocalIsoFromMs = (epochMs: number): string => {
   const moment = DateTime.makeUnsafe(epochMs);

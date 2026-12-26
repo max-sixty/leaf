@@ -605,7 +605,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-<<<<<<< HEAD
   it("reports a terminal failure workflow's exact reply source and handed_back state", async () => {
     await Effect.runPromise(
       Effect.scoped(

@@ -1,17 +1,17 @@
 /* Undo: the ⌘Z walk and the one door every withdrawal goes through.
 
    The server's view of the shown revision lists, newest first, the user's gestures this
-   document can take back (`served_state/document.py`); nothing here judges an entry
-   of it again. ⌘Z (Ctrl+Z off a Mac) takes the user's newest gesture that still stands
-   (`nextAtom`): the newest this page is still sending, else the head of that list, which
-   the server marks `newest`, else, while an undo of that head is on its way, the newest
-   before it among the page's own events. A logged gesture the list doesn't hold, such as a move a later
-   revision's markup places, ends the walk, except a message in words, which the list
-   holds only while it is the newest. The page also takes back the edit it last
-   discarded (below). A widget's Undo, a reaction
-   chip, and a reaction strip each name an exact entry, and a notice's Undo is ⌘Z's own
-   press, offered while ⌘Z would take the gesture the notice reports (`offerUndo`).
-   Every withdrawal from the log goes through `withdraw`.
+   document can take back (`browserUndoCandidates` in server/serving/served-page.ts);
+   nothing here judges an entry of it again. ⌘Z (Ctrl+Z off a Mac) takes the user's
+   newest gesture that still stands (`nextAtom`): the newest this page is still sending,
+   else the head of that list, which the server marks `newest`, else, while an undo of
+   that head is on its way, the newest before it among the page's own events. A logged
+   gesture the list doesn't hold, such as a move a later revision's markup places, ends
+   the walk, except a message in words, which the list holds only while it is the newest.
+   The page also takes back the edit it last discarded (below). A widget's Undo, a
+   reaction chip, and a reaction strip each name an exact entry, and a notice's Undo is
+   ⌘Z's own press, offered while ⌘Z would take the gesture the notice reports
+   (`offerUndo`). Every withdrawal from the log goes through `withdraw`.
 
    ⌘Z says what it takes and how long ago that was made, in the command reference, the
    floating panel's menu row and the notice its undo leaves ("Undo: resolved “Rollout

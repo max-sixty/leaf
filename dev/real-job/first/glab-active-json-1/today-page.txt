@@ -1,7 +1,7 @@
 
 Don’t merge this yet: it changes the JSON for everyone
 glab token list --active --output json used to include inactive tokens. This branch fixes that. But it also changes the field names and types of every--output json call, with or without --active, so scripts that read this output will break.
-Commit d9ec79fd by Kai Armstrong, branch review against main, closes #8155. Two files, +23 −5.
+Commit d9ec79fd by the author, branch review against main, closes #8155. Two files, +23 −5.
 What should happen to this branch?
 The same project token, printed by glab token list --output json:
 Field

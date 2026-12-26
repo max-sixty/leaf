@@ -16,7 +16,9 @@ from pathlib import Path
 
 from first_read import Side
 
-GUIDE = re.compile(r"skills/leaf|references/|SOUL\.md|leaf page reference|package list|ref\.json")
+GUIDE = re.compile(
+    r"skills/leaf|references/|SOUL\.md|leaf page reference|package list|ref\.json"
+)
 PAGE = re.compile(
     r"index\.html|leaf (page|server|data|task|package run)|state/leaf|/pages/|"
     r"build\.py|\.png"

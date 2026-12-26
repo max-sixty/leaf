@@ -37,7 +37,7 @@ The bug is fixed today, and the JSON format changes for all users. The help text
 Apply the narrower fix, then merge
 The bug is fixed and existing scripts keep working. You have one more small diff to read before merging.
 Send it back to the author
-Kai Armstrong makes the change. I’ll draft the review comment for you to post. The bug stays on main until they do.
+the author makes the change. I’ll draft the review comment for you to post. The bug stays on main until they do.
 One line causes the format change
 The branch prints the rows built for the text table instead of GitLab’s records. Those rows hold only text and have no JSON field names.
 This runs for every JSON call, whether or not --active is set.
@@ -90,4 +90,4 @@ I wrote a narrower fix that keeps the current format, and it passes the `token/l
 
 ### 151 s, chat
 
-The review has the evidence and both patches, and asks whether to merge as is, apply the narrower fix, or send it back to Kai Armstrong: http://127.0.0.1:39609/…/?t=…
+The review has the evidence and both patches, and asks whether to merge as is, apply the narrower fix, or send it back to the author: http://127.0.0.1:39609/…/?t=…

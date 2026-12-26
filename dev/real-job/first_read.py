@@ -19,7 +19,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from keep import clean
+from keep import clean as scrubbed
+from run import HERE, SCRATCH, git
 from score import at, leaf_calls, lines, model_calls, spent
 from waits import seen_words
 
@@ -49,7 +50,9 @@ class Side:
         start = squeezed(words)[:45]
         if len(start) < 15:
             return None
-        return next((t for t, screen in self.screens if t > 0 and start in screen), None)
+        return next(
+            (t for t, screen in self.screens if t > 0 and start in screen), None
+        )
 
     def paragraphs(self):
         """The agent's words, each paragraph when the terminal drew it. A message is drawn
@@ -182,7 +185,17 @@ def timeline(side: Side, wide: int = 700) -> None:
 
 
 def keep(run: Path) -> None:
-    out = Path(__file__).resolve().parent / "first" / run.name
+    job = json.loads((HERE / "jobs.json").read_text())[run.name.rsplit("-", 1)[0]]
+    bare = SCRATCH / "projects" / run.name.rsplit("-", 1)[0]
+    names = git(bare, "log", "--format=%an", f"{job['base']}..{job['head']}")
+
+    def clean(text: str) -> str:
+        """Without paths, page keys or the names of the change's authors."""
+        for name in set(names.splitlines()):
+            text = text.replace(name, "the author")
+        return scrubbed(text)
+
+    out = HERE / "first" / run.name
     out.mkdir(parents=True, exist_ok=True)
     rows = []
     for path in sorted(run.glob("*-raw")):
@@ -194,7 +207,8 @@ def keep(run: Path) -> None:
         (out / f"{name}-said.md").write_text(
             clean(
                 "\n\n".join(
-                    f"### {t:.0f} s, {where}\n\n{text}" for t, where, text in sorted(said, key=lambda each: each[0])
+                    f"### {t:.0f} s, {where}\n\n{text}"
+                    for t, where, text in sorted(said, key=lambda each: each[0])
                 )
                 + "\n"
             )

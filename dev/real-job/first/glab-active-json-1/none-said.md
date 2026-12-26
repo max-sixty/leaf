@@ -37,7 +37,7 @@ I recommend fixing it first: the filter doesn’t need a format change, and the 
 Fix the format, then merge
 Scripts keep working and --active is honoured. You review one more small change before merging.
 Send it back to the author
-I draft a review comment for Kai Armstrong for you to post. The --active bug stays on main meanwhile.
+I draft a review comment for the author for you to post. The --active bug stays on main meanwhile.
 Merge it as it is
 --active is fixed now, and scripts reading this JSON break on upgrade. You run the merge; the help text and release notes would need updating.
 Why the format changes
@@ -79,7 +79,7 @@ I ran the command against a mocked API on main, the branch and the fix, for pers
 With the fix, output without --active is identical to main, and the package’s tests pass with the corrected test.
 I didn’t call a live GitLab server.
 The whole branch
-One commit, d9ec79fd by Kai Armstrong, closing issue 8155.
+One commit, d9ec79fd by the author, closing issue 8155.
 
 ### 146 s, chat
 
@@ -104,7 +104,7 @@ The review is ready: http://127.0.0.1:35215/…/?t=…
 
 ### 171 s, chat
 
-It asks you to choose between fixing the format first (my recommendation), sending it back to Kai Armstrong, or merging as is. I tried a small fix in a scratch copy, and it keeps the filter and the original format. If you pick it, I'll apply it to your checkout with tests, uncommitted; nothing in your repository has changed so far.
+It asks you to choose between fixing the format first (my recommendation), sending it back to the author, or merging as is. I tried a small fix in a scratch copy, and it keeps the filter and the original format. If you pick it, I'll apply it to your checkout with tests, uncommitted; nothing in your repository has changed so far.
 
 ### 171 s, chat
 

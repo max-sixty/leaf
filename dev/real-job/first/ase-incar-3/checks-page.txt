@@ -8,7 +8,7 @@ Users get the crashes and the misordered MAGMOM described below.
 Hold it while I fix the faults
 You review a further change before merging. The registry stays gone, except for a short list of keys whose type can’t be guessed.
 Hold it and send the findings to the author
-I draft the review comment for you to post. The merge waits on the author, yuzie007.
+I draft the review comment for you to post. The merge waits on the author, the author.
 What the change does
 master lists several hundred INCAR keys with their types. The branch deletes nearly all of those lists, a net 789 lines, and infers each type from the value: the Python type when you set a key, the text when ASE reads an INCAR. Two things follow, and they cause most of the faults: a key you didn’t set no longer exists in the parameter dictionaries, and 400 and 400.0 now go to different ones.
 Faults that should block the merge

@@ -571,6 +571,8 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   const { plan, errors } = yield* Effect.scoped(
     Effect.gen(function* () {
       const lock = yield* leases.acquireServing(canonicalDir);
+      // Another session may have claimed the page while this one waited.
+      yield* claims.refuseHeld(canonicalDir, harness);
       return yield* withRestartingServer(
         canonicalDir,
         lock,

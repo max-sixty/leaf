@@ -22,6 +22,7 @@ import {
 } from "../platform/file-lock";
 import {
   type NoFollowFileStat,
+  fileCtimeMs,
   readRegularFileNoFollow,
   systemErrorMessage,
 } from "../platform/fs-ops";
@@ -200,8 +201,8 @@ export const hostBindingsPath = Effect.fnUntraced(function* (
 
 /**
  * Each binding the page's `files@50.json` names, sorted by binding id, paired
- * with its resolved path and whether this page is granted access
- * (`file_bindings._named`).
+ * with its resolved path and whether this page is granted access: any file really in
+ * its own folder, links followed, and another only where this machine gave it that one.
  */
 export const namedBindings = Effect.fn("fileBindings.namedBindings")(function* (
   pageDir: string,
@@ -220,7 +221,12 @@ export const namedBindings = Effect.fn("fileBindings.namedBindings")(function* (
   for (const binding of keys) {
     const raw = own[binding]!;
     const resolved = pathService.resolve(root, raw);
-    const granted = isWithinDir(resolved, root) || given[binding] === resolved;
+    const granted =
+      given[binding] === resolved ||
+      (yield* canonicalPath(resolved).pipe(
+        Effect.map((real) => isWithinDir(real, root)),
+        Effect.orElseSucceed(() => false),
+      ));
     out.set(binding, { path: resolved, granted });
   }
   return out;
@@ -794,7 +800,8 @@ export const clearBindings = Effect.fn("fileBindings.clearBindings")(function* (
 
 /**
  * Stat-plus-symlink observation of a bound file without reading its bytes
- * (`file_bindings.observed`).
+ * (`file_bindings.observed`), including sub-millisecond `ctimeMs` so
+ * same-millisecond or mtime-restored rewrites move the page's reading.
  */
 export const observedFile = Effect.fnUntraced(function* (
   filePath: string,
@@ -805,5 +812,6 @@ export const observedFile = Effect.fnUntraced(function* (
     Effect.orElseSucceed(() => false),
   );
   const stamp = yield* fileStamp(filePath);
-  return `${stamp ?? "-"}:${direct ? "1" : "0"}`;
+  const ctime = yield* fileCtimeMs(filePath);
+  return `${stamp ?? "-"}:${ctime ?? "-"}:${direct ? "1" : "0"}`;
 });

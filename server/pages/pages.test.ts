@@ -7,11 +7,24 @@
  * parity, provenance checks, and managed server stop lifecycle.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Duration, Effect, FileSystem, Layer, Option, Path } from "effect";
+import {
+  Clock,
+  ConfigProvider,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Schedule,
+  type Scope,
+} from "effect";
 import { Base64 } from "effect/encoding";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { Claims } from "../agents/claims";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { serverCommand } from "../commands/server";
+import * as fsOps from "../platform/fs-ops";
 import { Leases } from "../platform/leases";
 import { activateSource } from "../records/activation";
 import { type EventRecord } from "../records/events";
@@ -22,6 +35,7 @@ import { HandoverRunner, WakeNotifier } from "../serving/services";
 import { parseSourceDocument } from "../source/html";
 import { isRunningLeaf, payloadProvenance, readLayerRecord } from "../source/layer";
 import { EVENTS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import {
   StaticExportBrowser,
   StaticExportBrowserError,
@@ -70,8 +84,17 @@ const UnavailableExportBrowserLayer = Layer.succeed(StaticExportBrowser, {
     ),
 });
 
-const makePagesLayer = (browserLayer = UnavailableExportBrowserLayer) => {
-  const base = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
+const makePagesLayer = (
+  browserLayer = UnavailableExportBrowserLayer,
+  env?: Readonly<Record<string, string>>,
+) => {
+  const agents = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
+  const base =
+    env === undefined
+      ? agents
+      : agents.pipe(
+          Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
+        );
   return Layer.mergeAll(
     ServingRuntime.layer,
     NoopWakeLayer,
@@ -534,4 +557,121 @@ describe("server/pages/hosting", () => {
       ).pipe(Effect.provide(layer)),
     );
   });
+
+  /** Run `use` with a state home of its own, in a folder of its own. */
+  const inOwnHome = <E>(
+    use: (
+      temp: string,
+    ) => Effect.Effect<
+      void,
+      E,
+      Layer.Success<ReturnType<typeof makePagesLayer>> | Scope.Scope
+    >,
+  ) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hosting-test-" });
+      const layer = makePagesLayer(undefined, {
+        XDG_STATE_HOME: `${temp}/state`,
+        XDG_CONFIG_HOME: `${temp}/config`,
+        CLAUDE_PID: String(process.pid),
+      });
+      yield* use(temp).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer), Effect.runPromise);
+
+  it("clears old traces from every page the state home knows as a server starts", () =>
+    inOwnHome((temp) =>
+      Effect.gen(function* () {
+        // The settings in the account's own home, whoever runs the test, say too.
+        const account = vi.spyOn(fsOps, "accountHomeDir").mockReturnValue(temp);
+        yield* Effect.addFinalizer(() => Effect.sync(() => account.mockRestore()));
+        const fs = yield* FileSystem.FileSystem;
+        const claims = yield* Claims;
+        const home = yield* StateHome;
+        const makePage = Effect.fnUntraced(function* (pageDir: string) {
+          yield* cmdInit(pageDir, { selected: [] });
+          yield* fs.writeFileString(`${pageDir}/index.html`, BASIC_HTML);
+          return yield* canonicalPath(pageDir);
+        });
+        const served = yield* makePage(`${temp}/served`);
+        const own = yield* makePage(`${home.pagesDir}/own`);
+        const claimed = yield* makePage(`${temp}/claimed`);
+        yield* claims.publish(
+          claimed,
+          yield* claims.prepare(
+            { name: "claude-code", session: "sess-a", agent: "Claude" },
+            claimed,
+            temp,
+          ),
+        );
+
+        const day = 24 * 60 * 60 * 1000;
+        const now = yield* Clock.currentTimeMillis;
+        const trace = Effect.fnUntraced(function* (page: string, days: number) {
+          const path = `${page}/observations/20260101T000000Z-000000${days}.jsonl.gz`;
+          yield* fs.makeDirectory(`${page}/observations`, { recursive: true });
+          yield* fs.writeFileString(path, "trace");
+          const at = (now - days * day) / 1000;
+          yield* fs.utimes(path, at, at);
+          return path;
+        });
+        const old = yield* Effect.forEach([own, claimed], (page) => trace(page, 15));
+        const newer = yield* Effect.forEach([own, claimed], (page) => trace(page, 13));
+        // The page being served is the last whose traces go.
+        const last = yield* trace(served, 15);
+        const standing = (paths: ReadonlyArray<string>) =>
+          Effect.filter(paths, (path) => fs.exists(path));
+        const start = Effect.scoped(
+          Effect.gen(function* () {
+            yield* startManagedPageServer(served, {
+              host: "127.0.0.1",
+              bind: "127.0.0.1",
+              lifetime: "persistent",
+            });
+            yield* fs.exists(last).pipe(
+              Effect.repeat({
+                while: (stands: boolean) => stands,
+                schedule: Schedule.spaced("20 millis"),
+              }),
+            );
+          }),
+        );
+
+        yield* start;
+        expect(yield* standing(old)).toEqual([]);
+        expect(yield* standing(newer)).toEqual(newer);
+      }),
+    ));
+
+  it("leaves a page alone that another session claims while page init waits for its server", () =>
+    inOwnHome((temp) =>
+      Effect.gen(function* () {
+        const claims = yield* Claims;
+        const leases = yield* Leases;
+        const pageDir = `${temp}/page`;
+        yield* cmdInit(pageDir, { selected: [] });
+        const canonDir = yield* canonicalPath(pageDir);
+
+        const refused = yield* cmdInit(pageDir, { selected: ["reading"] }).pipe(
+          Effect.provideService(Leases, {
+            ...leases,
+            acquireServing: (page, options) =>
+              claims
+                .prepare(
+                  { name: "claude-code", session: "sess-b", agent: "Claude" },
+                  canonDir,
+                  temp,
+                )
+                .pipe(
+                  Effect.flatMap((claim) => claims.publish(canonDir, claim)),
+                  Effect.orDie,
+                  Effect.andThen(leases.acquireServing(page, options)),
+                ),
+          }),
+          Effect.flip,
+        );
+        expect(refused.message).toContain("held by session sess-b");
+        expect((yield* readLayerRecord(canonDir))?.packages).toEqual([]);
+      }),
+    ));
 });

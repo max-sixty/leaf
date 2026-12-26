@@ -271,6 +271,11 @@ const ADMISSION_TEMPLATES = {
     say: (_at, v) =>
       `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and a revision since restated ${(v["restated"] as ReadonlyArray<string>).join(", ")}`,
   },
+  "unread-action": {
+    keeps: GUARANTEES.asSeen,
+    person: "Changed elsewhere",
+    say: (_at, v) => `${String(v["widget"])} has a newer action this one hadn't read`,
+  },
   "left-out-widget": {
     keeps: GUARANTEES.asSeen,
     person: "No longer on the page",

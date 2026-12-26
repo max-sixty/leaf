@@ -24,7 +24,7 @@ import {
   readDataPublication,
   sourceReading,
 } from "../source/data";
-import { FILE_CONTRACT, boundPaths } from "../source/file-bindings";
+import { boundPaths } from "../source/file-bindings";
 import { type LfElementRecord, type SourceDocument, quotedIn } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { enclosingIds, enclosingOf } from "../source/passages";
@@ -160,25 +160,20 @@ export interface PageView {
   reading(revision: number, registry: ComposedRegistry): SourceReading;
   registry(revision: number | null): ComposedRegistry | null;
   readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
-  readonly contracts: ReadonlyMap<string, string>;
+  /** The names of the sources the page has, readable now or not. */
+  readonly supplied: ReadonlySet<string>;
   source(source: string, registry: ComposedRegistry): DataSourceReading | null;
 }
 
 export interface MemoryPageViewOptions {
-  readonly revisions?: ReadonlyMap<
-    number,
-    {
-      readonly document: SourceDocument;
-      readonly registry: ComposedRegistry;
-    }
-  >;
+  readonly revisions?: ReadonlyMap<number, SourceReading>;
   /** Every live revision, where `revisions` holds only those the gates read. */
   readonly live?: ReadonlyArray<number>;
   /** Shorthand for a single revision `[1]`. */
   readonly document?: SourceDocument;
   readonly registry?: ComposedRegistry | null;
   readonly isCandidate?: boolean;
-  readonly contracts?: ReadonlyMap<string, string>;
+  readonly supplied?: ReadonlySet<string>;
   readonly sources?: ReadonlyMap<
     string,
     DataSourceReading | ((registry: ComposedRegistry) => DataSourceReading | null)
@@ -187,33 +182,27 @@ export interface MemoryPageViewOptions {
 }
 
 const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
-const EMPTY_CONTRACTS: ReadonlyMap<string, string> = new Map();
+const NO_SOURCES: ReadonlySet<string> = new Set();
 const EMPTY_SOURCES: ReadonlyMap<
   string,
   DataSourceReading | ((registry: ComposedRegistry) => DataSourceReading | null)
 > = new Map();
 
 export const createMemoryPageView = (options: MemoryPageViewOptions): PageView => {
-  const revMap = new Map<
-    number,
-    { readonly document: SourceDocument; readonly registry: ComposedRegistry }
-  >();
-  if (options.revisions !== undefined) {
-    for (const [rev, entry] of options.revisions) revMap.set(rev, entry);
-  } else if (options.document !== undefined) {
-    revMap.set(1, {
-      document: options.document,
-      registry: options.registry ?? EMPTY_COMPOSED_REGISTRY,
-    });
+  const revMap = new Map(options.revisions);
+  if (options.revisions === undefined && options.document !== undefined) {
+    revMap.set(
+      1,
+      createSourceReading(
+        options.document,
+        options.registry ?? EMPTY_COMPOSED_REGISTRY,
+      ),
+    );
   }
   const sortedRevs = [...revMap.keys()].sort((a, b) => a - b);
   const newestRev = sortedRevs.length > 0 ? sortedRevs[sortedRevs.length - 1]! : null;
   const fallbackRegistry = options.registry ?? null;
-  const readingCache = new Map<number, SourceReading>();
-  const within =
-    options.within ??
-    (newestRev !== null ? enclosingIds(revMap.get(newestRev)!.document) : EMPTY_WITHIN);
-  const contracts = options.contracts ?? EMPTY_CONTRACTS;
+  const supplied = options.supplied ?? NO_SOURCES;
   const sources = options.sources ?? EMPTY_SOURCES;
 
   return {
@@ -231,15 +220,9 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
       if (entry === undefined) {
         throw new Error(`PageView holds no revision r${revision}`);
       }
-      if (registry === entry.registry) {
-        let cached = readingCache.get(revision);
-        if (cached === undefined) {
-          cached = createSourceReading(entry.document, registry);
-          readingCache.set(revision, cached);
-        }
-        return cached;
-      }
-      return createSourceReading(entry.document, registry);
+      return registry === entry.registry
+        ? entry
+        : createSourceReading(entry.document, registry);
     },
     registry(revision) {
       if (revision !== null) {
@@ -249,8 +232,13 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
       if (newestRev !== null) return revMap.get(newestRev)!.registry;
       return fallbackRegistry;
     },
-    within,
-    contracts,
+    get within() {
+      if (options.within !== undefined) return options.within;
+      return newestRev !== null
+        ? enclosingIds(revMap.get(newestRev)!.document)
+        : EMPTY_WITHIN;
+    },
+    supplied,
     source(sourceName, registry) {
       const entry = sources.get(sourceName);
       if (entry === undefined) return null;
@@ -303,10 +291,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     const pathService = yield* Path.Path;
     const resolvedPageDir = yield* canonicalPath(pageDir);
     const revisions = listRevisions(events);
-    const revMap = new Map<
-      number,
-      { readonly document: SourceDocument; readonly registry: ComposedRegistry }
-    >();
+    const revMap = new Map<number, SourceReading>();
 
     const newest = revisions.at(-1);
     const named = batch.map((event) => event["revision"]);
@@ -323,18 +308,12 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     }
     for (const rev of revisions.filter((r) => r === newest || named.includes(r))) {
       const loaded = yield* loadRevision(resolvedPageDir, rev, events);
-      revMap.set(rev, {
-        document: loaded.reading.document,
-        registry: loaded.reading.registry,
-      });
+      revMap.set(rev, loaded.reading);
     }
 
     let fallbackRegistry: ComposedRegistry | null = null;
     if (options?.candidate !== undefined) {
-      revMap.set(options.candidate.revision, {
-        document: options.candidate.reading.document,
-        registry: options.candidate.reading.registry,
-      });
+      revMap.set(options.candidate.revision, options.candidate.reading);
     } else if (revisions.length === 0) {
       const candidate = yield* readPageCandidate(resolvedPageDir);
       fallbackRegistry = candidate !== null ? candidate.registry : null;
@@ -355,7 +334,6 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
     const dataDir = pathService.join(resolvedPageDir, "data");
     const publicationPaths = yield* DATA_SOURCE_RECORD.glob(dataDir);
-    const contracts = new Map<string, string>();
     const rawSources = new Map<string, DataSourceReading>();
 
     for (const logicalPath of publicationPaths) {
@@ -366,7 +344,6 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       );
       if (loaded === undefined) continue;
       const { publication: pub, revision } = loaded;
-      contracts.set(sourceName, pub.contract);
       rawSources.set(sourceName, {
         contract: pub.contract,
         revision,
@@ -377,7 +354,6 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
     const bound = yield* boundPaths(resolvedPageDir);
     for (const binding of bound.keys()) {
-      contracts.set(binding, FILE_CONTRACT);
       rawSources.delete(binding);
       if (read.has(binding)) {
         const entry = yield* sourceReading(resolvedPageDir, binding, registry);
@@ -405,7 +381,10 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
           : revisions,
       registry: fallbackRegistry,
       isCandidate: options?.candidate !== undefined,
-      contracts,
+      supplied: new Set([
+        ...publicationPaths.map((path) => pathService.parse(path).name),
+        ...bound.keys(),
+      ]),
       sources,
       ...(options?.candidate !== undefined
         ? { within: options.candidate.reading.within }
@@ -624,6 +603,7 @@ const attemptPayload = (
     "activation",
     "replaced",
     "moved",
+    "through_seq",
   ]);
   if (
     Predicate.isString(event["kind"]) &&
@@ -693,7 +673,7 @@ const commandRecordSchema = (contract: KernelEventKindSpec): JsonSchemaObject =>
     : [];
   return withLeafResources({
     ...schema,
-    properties: filteredProps,
+    properties: { ...Object(contract["browser"])["properties"], ...filteredProps },
     required,
   });
 };
@@ -1015,7 +995,7 @@ const datumAnchorError = (
   if (!bound) return makeFinding("datum-unbound-source", named);
   const reading = view.source(source, registry);
   if (reading === null) {
-    return view.contracts.has(source)
+    return view.supplied.has(source)
       ? null
       : makeFinding("datum-unsupplied-source", named);
   }
@@ -1156,9 +1136,20 @@ const staleDecisionError = (
   view: PageView,
   event: EventRecord,
   events: ReadonlyArray<EventRecord>,
+  through: unknown,
 ): AdmissionFinding | null => {
   if (event.kind !== "action") return null;
   const action = event;
+  const { widget, meaning, attempt = "" } = event;
+  // Another browser's, unread here. A form refused its settings would only resend them.
+  const unread = (logged: EventRecord) =>
+    logged.kind === "action" &&
+    logged.seq > Number(through) &&
+    logged.widget === widget &&
+    ![event, logged].some((each) => unsent(each) && each.meaning.unit === widget) &&
+    (meaning.unit === widget || meaning.unit === logged.meaning.unit) &&
+    logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
+  if (events.some(unread)) return makeFinding("unread-action", { widget });
   const newest =
     view.revisions.length > 0 ? view.revisions[view.revisions.length - 1]! : null;
   if (
@@ -1289,7 +1280,7 @@ const taskError = (
   return makeFinding("unknown-task", named);
 };
 
-export const admittingRegistry = (
+const admittingRegistry = (
   view: PageView,
   event: Readonly<Record<string, unknown>>,
 ): ComposedRegistry => {
@@ -1750,7 +1741,7 @@ export const admitEvent = (
   rawEvent: Readonly<Record<string, unknown>>,
   options: AdmitEventOptions,
 ): Result.Result<EventRecord, EventRefusedError> => {
-  const input = voiced(rawEvent, options.voice);
+  const { through_seq: through, ...input } = voiced(rawEvent, options.voice);
   const allocateId = options.allocateId ?? newEventId;
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 1;
   const envelope = {
@@ -1785,7 +1776,7 @@ export const admitEvent = (
   if (Object.keys(facts).length > 0) {
     event = Object.assign({}, event, { facts });
   }
-  const staleErr = staleDecisionError(view, event, events);
+  const staleErr = staleDecisionError(view, event, events, through);
   if (staleErr !== null) return Result.fail(eventRefused(staleErr, event));
 
   if (opensOnNewest(event) && view.revisions.length > 0) {

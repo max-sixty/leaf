@@ -87,7 +87,7 @@ for (const kind of ["scrollend", "focusin"]) {
 
 
 # Daily, by the user's choice: each case fits the browser tier's budget,
-# but together they take minutes of CPU, which each push to main would pay.
+# but together they take minutes of CPU, which each run of main's suite would pay.
 @pytest.mark.parametrize("move", MOVES)
 @pytest.mark.parametrize(("engine", "follow"), PRESSES)
 def test_a_key_after_a_move_acts_from_the_landing(engine, move, follow, request, serve):

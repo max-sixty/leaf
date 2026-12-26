@@ -1862,7 +1862,10 @@
           ],
           "additionalProperties": false
         },
-        "browser": { "required": ["kind", "widget", "verb", "detail", "revision"] }
+        "browser": {
+          "properties": { "through_seq": { "type": "integer" } },
+          "required": ["kind", "widget", "verb", "detail", "revision"]
+        }
       },
       "pickup": {
         "record": {

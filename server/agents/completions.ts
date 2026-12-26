@@ -3,7 +3,8 @@
  * module (`hooks/claude-code.ts`) or Pi extension (`hooks/pi.ts`).
  *
  * Uses `COMPLETION` (`@43`, mode `0o600`), `FileLock` on `completions.lock`,
- * and a watch on the completion's own file, looked at every second in case one is missed.
+ * and a watch on the completion's own file, re-checked on `WATCH_FALLBACK_INTERVAL`
+ * in case an event is missed.
  */
 import {
   Context,

@@ -373,7 +373,8 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
       if (written || isAdmitted) {
         for (const named of unanswered) {
           if (named === attempt || admitted.has(named)) continue;
-          for (const key of cancelledKeys({ attempt: named })) late.add(key);
+          for (const key of cancelledKeys({ attempt: named, heldAttempt }))
+            late.add(key);
         }
       }
       let addedCount = 0;

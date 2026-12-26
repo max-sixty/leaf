@@ -249,9 +249,15 @@ export const reactionTrigger =      (h             , palette        , open      
       action: "react",
       key: "react",
     },
-    (press) =>
-      PopoverTrigger(h, {
-        element: press.ref(TriggerRef.at(palette)).attr("id", triggerOf(palette)),
+    (press) => {
+      const trigger = press.ref(TriggerRef.at(palette)).attr("id", triggerOf(palette));
+      return PopoverTrigger(h, {
+        // Safari gives a pressed button no focus. The press would move it out of the open
+        // list to the card, which closes the list, and its click would open it again.
+        element: open
+          ? trigger.on("mousedown", () => undefined, { preventDefault: "always" })
+          : trigger,
         props: { open, popupId: palette },
-      }),
+      });
+    },
   );

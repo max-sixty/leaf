@@ -136,7 +136,7 @@ import {
   focused,
   currentLocationIn,
 } from "../../dom/focus.js";
-import { onPressAway } from "../../dom/press.js";
+import { onMenuPressAway, onPressAway } from "../../dom/press.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
@@ -153,7 +153,7 @@ import {
 } from "../../lib/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
-import type { FocusDestination } from "../../dom/focus-targets.js";
+import { blurFocused, type FocusDestination } from "../../dom/focus-targets.js";
 import {
   addressedFocus,
   standsIn,
@@ -2032,7 +2032,7 @@ export function createMarginProjection({
         // puts it away.
         yield* registered(() => onPressAway(pressedAway, () => closePreview()));
         yield* registered(() =>
-          onPressAway(
+          onMenuPressAway(
             (path) => {
               const element = unfolded();
               return (
@@ -2041,7 +2041,16 @@ export function createMarginProjection({
                 !path.some(inRetainedContext)
               );
             },
-            () => setOptionsOpen(null, false),
+            () => {
+              // A touch that only folds the row moves no focus, and a row holding the user
+              // keeps its unfolded seat (margin-layout.js, `letGo`).
+              if (unfolded()?.matches(":focus-within")) blurFocused();
+              setOptionsOpen(null, false);
+            },
+            () => {
+              const key = registry.get(optionsOpen.atom);
+              return key !== null && !previewOpen() && registry.get(foldedAt(key));
+            },
           ),
         );
       }),

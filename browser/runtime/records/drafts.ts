@@ -33,13 +33,14 @@
    they land asks first (`beforeunload`), as it does over a comment's drawing, and over a
    gesture the log has yet to answer for.
 
-   Once a write fails, or the page goes or is hidden, this browser keeps the words the
-   server may not hold, with those of a send still unanswered: an entry for each
-   generation, so two tabs never write over each other's (`keepUnsent`). An entry is only
-   what the page's next opening takes into `draftCache`, unsent (`takeLeft`), from where
-   it goes to the server as any draft does. The server's answer takes the entry away, and
-   says whether the log already holds the words. Where it doesn't and the user had sent
-   them, a notice says they weren't sent (`tellUnsent`).
+   Once a write fails, the user writes on in the box of a message still unanswered, or
+   the page goes or is hidden, this browser keeps the words the server may not hold, with
+   those of a send still unanswered: an entry for each generation, so two tabs never
+   write over each other's (`keepUnsent`). An entry is only what the page's next opening
+   takes into `draftCache`, unsent (`takeLeft`), from where it goes to the server as any
+   draft does. The server's answer takes the entry away, and says whether the log already
+   holds the words. Where it doesn't and the user had sent them, a notice says they
+   weren't sent (`tellUnsent`).
 
    The server's store names itself, and within one store nothing this document heard
    goes back (`drafts.py`). A store that replaced the one this document heard from, as a
@@ -60,7 +61,8 @@
    A draft generation has an attempt, its text and any payload. A reply the draft
    holds carries its own attempt (`heldAttempt`), which a settlement carries with
    the draft's attempt. An edit mints the draft's attempt, which every tab that
-   sends that generation reuses.
+   sends that generation reuses, except that an action takes one of the browser it is
+   sent from (`actionAttempt`).
    A refusal does not mint a new attempt. Pressing Send again re-evaluates the same
    attempt against current server state. A new edit, including replacing text with the
    same characters, creates a new attempt. A successful send settles only the exact
@@ -145,7 +147,7 @@ import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
-import { pageEntry, unsentStore } from "../state/storage.js";
+import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
@@ -679,6 +681,13 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // found there on opening and has yet to take in, by draft.
       const kept = new Map<string, Pick<UnsentEntry, "ctx" | "at">>();
       const left = new Map<string, UnsentEntry[]>();
+      // The messages sent from `ctx` and unanswered that its draft has moved on from.
+      const wroteOnFrom = (ctx: string) =>
+        [...sending.values()]
+          .filter((sent) => sent.ctx === ctx && sent.apart)
+          .map(({ words }) => words)
+          .filter(({ attempt }) => attempt !== rawDraftRecord(ctx)?.attempt);
+
       // Keeps an entry for each generation of `ctx` the server may not hold, oldest
       // first: messages sent and unanswered, then the draft's own. Removes this
       // document's other entries for `ctx`. A page `going` also keeps saved words, in
@@ -690,10 +699,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           const copy = draftCache.get(ctx);
           if (!copy) return;
           const { record, pending, store, version } = copy;
-          const records: DraftRecord[] = [...sending.values()]
-            .filter((sent) => sent.ctx === ctx && sent.apart)
-            .map(({ words }) => words)
-            .filter(({ attempt }) => attempt !== record.attempt);
+          const records: DraftRecord[] = wroteOnFrom(ctx);
           const apart = new Set(records.map(({ attempt }) => attempt));
           if (pending || ((going || store !== heard.store) && draftHoldsWork(ctx)))
             records.push(record);
@@ -760,9 +766,14 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         return true;
       };
 
-      // Brings what the browser keeps for `ctx` up to date, where it keeps anything.
+      // Brings what the browser keeps for `ctx` up to date, where it keeps anything or
+      // the user has written on from a message, which their next save replaces on the
+      // server.
       const keepUnsentInLayer = (ctx: string) => {
-        if ([...kept.values()].some((entry) => entry.ctx === ctx))
+        if (
+          wroteOnFrom(ctx).length > 0 ||
+          [...kept.values()].some((entry) => entry.ctx === ctx)
+        )
           runBeside(keepUnsent(ctx));
       };
 
@@ -941,10 +952,12 @@ function tellUnsent(ctx: string) {
   );
 }
 const tellAllUnsent = () => draftCache.forEach((_, ctx) => tellUnsent(ctx));
-// How many drafts hold words the server hasn't taken yet, for a check that reads what
-// another tab or device would find.
+// The words of each draft the server hasn't taken yet, null where the user is done with
+// them, for a check that reads what another tab or device would find.
 export const draftsWaiting = () =>
-  [...draftCache.values()].filter(({ pending }) => pending).length;
+  [...draftCache.values()]
+    .filter(({ pending }) => pending)
+    .map(({ record }) => record.text ?? null);
 // The server's answer to a write: the draft as it now holds it. A generation this
 // document's words go over (`replaces`) leaves them standing; any other is another
 // tab's or device's, which takes in the words this document has yet to send
@@ -1196,7 +1209,7 @@ const createDraftRecord = (
   const previous = rawDraftRecord(ctx);
   const heldAttempt = held === previous?.held ? previous?.heldAttempt : undefined;
   return {
-    attempt: randomId(),
+    attempt: newAttempt(),
     text,
     ...(payload === undefined ? {} : { payload }),
     ...(held ? { held, heldAttempt: heldAttempt ?? randomId() } : {}),
@@ -1217,6 +1230,14 @@ export const saveDraft = (
   const record = createDraftRecord(ctx, text, payload, held);
   keepDraft(ctx, record, ahead);
   advanceWritingAttempt(ctx, previous, record.attempt);
+};
+// The attempt an action sends `ctx`'s words under. The server tells whose change an action
+// is by its attempt, so words written on another device first become this browser's.
+export const actionAttempt = (ctx: string) => {
+  const record = activeDraftRecord(ctx);
+  if (record && !ownAttempt(record.attempt))
+    saveDraft(ctx, record.text, record.payload);
+  return activeDraftRecord(ctx)?.attempt;
 };
 // A reply a refusal handed back to the draft whose message opened its thread
 // (`keepRefusedWords`) is part of that draft: every edit of it keeps the reply, and
@@ -1393,7 +1414,8 @@ export const draftSends = (draft: ListedDraft) =>
 
 // ---------- writing place ----------
 // Resume writing is mechanical page state: only a content edit changes its destination;
-// focus, draft mirroring and automatic recovery do not. Each entry pairs its context
+// focus, draft mirroring and automatic recovery do not. Where there is none, a draft left
+// in another browser becomes it as the page names it (panel/left-drafts.ts). Each entry pairs its context
 // and caret with the active draft attempt so a stored selection applies only to that
 // generation, and settling a draft clears its matching entry. No editor node is stored
 // as identity. The stack holds the current place first followed by up to eight earlier

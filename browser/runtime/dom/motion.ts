@@ -38,7 +38,6 @@ import { elementBorderFrame } from "./element-axes.js";
 // CSS handles its own motion preference. Scripted animations check it here.
 const preference = matchMedia("(prefers-reduced-motion: reduce)");
 const active = new Set<Animation>();
-export const reducedMotion = () => preference.matches;
 preference.addEventListener("change", (event) => {
   // Preference changes apply to motion already under the user as well as the next
   // gesture. Finishing reaches each caller's ordinary cleanup path; cancelling here
@@ -56,7 +55,7 @@ preference.addEventListener("change", (event) => {
 // curve and a NaN duration. A caller that must choose before it animates, such as one
 // keeping an old view drawn only while it fades, asks this too.
 export const motionPlays = () =>
-  !reducedMotion() && pagePresented() && document.documentElement.checkVisibility();
+  !preference.matches && pagePresented() && document.documentElement.checkVisibility();
 
 // Web-Animations motion goes through here, so a user who asked for stillness is
 // answered in one place rather than by each widget remembering the check: null under

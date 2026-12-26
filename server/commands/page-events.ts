@@ -34,7 +34,6 @@ import { pageListCommand } from "./page-list";
 import { pageObservationsCommand } from "./page-observations";
 import { pageReferenceCommand } from "./page-reference";
 import { pageStateCommand } from "./page-state";
-import { pageRenderCheckCommand } from "./render-check";
 
 const logGoneRefusal = (logPath: string): RefusedError =>
   new RefusedError({
@@ -246,7 +245,6 @@ export const pageCommand = Command.make("page").pipe(
     pageReadCommand,
     pageReferenceCommand,
     pageReleaseCommand,
-    pageRenderCheckCommand,
     pageReportCommand,
     pageStampCommand,
     pageStateCommand,

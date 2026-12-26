@@ -172,12 +172,18 @@ function createDelivery({
       return yield* new DeliveryRetry({});
     });
 
+  const missed = Effect.sync(() => ledger.miss());
+
   const retryUntilSettled = (
     entry       ,
     retrying                                           ,
   )                                =>
-    attemptOnce(entry, retrying).pipe(
-      Effect.tapError(() => Effect.sync(() => ledger.miss())),
+    // A network that drops packets fails a try only after many seconds, so one still
+    // unanswered reads as missed meanwhile, and goes on.
+    Effect.forkScoped(missed.pipe(Effect.delay(RETRY_MS))).pipe(
+      Effect.andThen(attemptOnce(entry, retrying)),
+      Effect.scoped,
+      Effect.tapError(() => missed),
       Effect.retry(Schedule.spaced(RETRY_MS)),
       Effect.orDie,
     );

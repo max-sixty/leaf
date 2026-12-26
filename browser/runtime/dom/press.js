@@ -48,10 +48,10 @@ import { renderedParent } from "../lib/shadow-tree.js";
 // task or not at all: Firefox can omit the click if the release replaces its target.
 // A finger's tap delivers its click in a later task, once the browser recognises it.
 // So the press is over at the task after a mouse release, a cancellation or a tap's
-// click; at the task after any newer input, which no compatibility event of this press
-// follows; and as the next press begins, before it, since the browser may deliver that
-// press ahead of any task queued at the release. An owner keeps what it knows of one
-// press against the press itself (`pressRecords`), so what it knows can't outlast it: a
+// click, or after any newer input, which no compatibility event of this press follows.
+// A key or the next press ends it as it goes down, since the browser may deliver either
+// ahead of any task queued at the release. An owner keeps what it knows of one press
+// against the press itself (`pressRecords`), so what it knows can't outlast it: a
 // release a widget stops, or one let go off the window, still ends it here, where no
 // widget's listener runs first.
 //
@@ -283,7 +283,9 @@ export const pressLayer = Layer.effectDiscard(
       (event) => {
         const now = underWay();
         if (event.type === "blur") endPress(event, false);
-        else if (now?.released) overSoon(now);
+        else if (!now?.released) return;
+        else if (event.type === "keydown") overPress(now);
+        else overSoon(now);
       },
       signal,
       ["keydown", "input", "wheel", "touchstart", "blur"],

@@ -21,7 +21,7 @@ import {
 import { CHANGES_SUFFIX, SESSION_CHANGES } from "./schemas";
 import { cmdSessionList, cmdSessionSet } from "./session-changes";
 import { Sessions } from "./sessions";
-import { makeAgentTestLayer as makePresenceLayer } from "./test-helpers";
+import { makeAgentTestLayer } from "./test-helpers";
 
 describe("agents/presence, agent-queue, session-changes", () => {
   it("computes claimantTurn, nudgeDue, takesInput, turnEnding, and fingerprints", () => {
@@ -106,7 +106,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
           CLAUDE_PID: String(process.pid),
         };
 
-        const layer = makePresenceLayer(env);
+        const layer = makeAgentTestLayer(env);
         yield* Effect.gen(function* () {
           const presence = yield* Presence;
           const claims = yield* Claims;
@@ -304,7 +304,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
           CLAUDE_CODE_SESSION_ID: "sess-queue",
           CLAUDE_PID: String(process.pid),
         };
-        const layer = makePresenceLayer(env);
+        const layer = makeAgentTestLayer(env);
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
           yield* sessions.ensure("sess-queue", {

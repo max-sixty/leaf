@@ -11,6 +11,7 @@ import { FileLock } from "../platform/file-lock";
 import { sendUnixSocket } from "../platform/fs-ops";
 import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { Leases, WAITER_LOCK } from "../platform/leases";
+import { appendComment } from "../records/test-helpers";
 import { PageServices } from "../serving/service-record";
 import { launcher } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -45,7 +46,6 @@ import { PAGE_CLAIM } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
 import {
   claimSession,
-  comment,
   eventually,
   fakeServing,
   freeLoopbackPort,
@@ -70,7 +70,7 @@ describe("agents/wait-hooks-journeys", () => {
             const turnBefore = yield* Effect.gen(function* () {
               yield* claimSession(page);
               yield* (yield* Sessions).recordHookSeen("s1");
-              yield* comment(page, "hi");
+              yield* appendComment(page, "hi");
               return turnIdOf((yield* (yield* Claims).read(page))?.session);
             }).pipe(Effect.provide(ctx));
 
@@ -173,7 +173,7 @@ describe("agents/wait-hooks-journeys", () => {
           yield* leafOk(["page", "check", page], env);
           assert.deepStrictEqual(yield* (yield* Claims).held("s7"), []);
           assert.strictEqual(yield* hook("claude-code", "Stop", "s7"), "");
-          yield* comment(page, "hi");
+          yield* appendComment(page, "hi");
 
           assert.strictEqual((yield* runLeaf(["wait", page], { env })).exitCode, 2);
           assert.deepStrictEqual(yield* (yield* Claims).held("s7"), []);
@@ -233,7 +233,7 @@ describe("agents/wait-hooks-journeys", () => {
             assert.isNull(yield* codexStop({ stop_hook_active: true }));
 
             yield* (yield* Sessions).promptTurn("codex-thread");
-            const c = yield* comment(codexPage, "Check this.");
+            const c = yield* appendComment(codexPage, "Check this.");
             const withInput = (yield* codexStop())!;
             assert.deepStrictEqual(
               deliveredBatch(withInput.reason).events.map((e) => e["id"]),
@@ -508,7 +508,7 @@ describe("agents/wait-hooks-journeys", () => {
           yield* claimSession(p1);
           yield* (yield* Sessions).recordHookSeen("s1");
           const post1 = yield* eventually(svcs.runningServer(p1)).pipe(
-            Effect.andThen(comment(p1, "back up")),
+            Effect.andThen(appendComment(p1, "back up")),
             Effect.forkScoped,
           );
           const waited = yield* leafOk(["wait", p1], env);
@@ -535,7 +535,7 @@ describe("agents/wait-hooks-journeys", () => {
             lifetime: "persistent",
           });
           const post2 = yield* eventually(svcs.runningServer(p2)).pipe(
-            Effect.andThen(comment(p2, "persistent")),
+            Effect.andThen(appendComment(p2, "persistent")),
             Effect.forkScoped,
           );
           assert.strictEqual((yield* waitEmitted(p2)).exitCode, 0);
@@ -574,7 +574,7 @@ describe("agents/wait-hooks-journeys", () => {
               .pipe(Effect.forkScoped);
             assert.isNull(yield* Fiber.join(olderF));
             assert.isTrue(yield* lock.probeHeld(leasePath));
-            yield* comment(p3, "after");
+            yield* appendComment(p3, "after");
             assert.isTrue(
               (yield* Fiber.join(newerF))?.startsWith(`${p3} has new input`) ?? false,
             );
@@ -616,7 +616,7 @@ describe("agents/wait-hooks-journeys", () => {
                 : undefined;
             }).pipe(Effect.provide(ctx4)),
           );
-          yield* comment(p4, "hi", { id: "once" }).pipe(Effect.provide(ctx4));
+          yield* appendComment(p4, "hi", { id: "once" }).pipe(Effect.provide(ctx4));
           const bareDone = yield* bare.finish;
           const hDone = yield* hWait.finish;
           assert.strictEqual(bareDone.exitCode, 2, bareDone.stdout + bareDone.stderr);
@@ -706,7 +706,7 @@ describe("agents/wait-hooks-journeys", () => {
             assertLost(yield* first.finish);
             assert.isTrue(yield* second.isRunning);
 
-            const c = yield* comment(page, "hi");
+            const c = yield* appendComment(page, "hi");
             const done = yield* second.finish;
             assert.strictEqual(done.exitCode, 0, done.stdout + done.stderr);
             const { payload, batch } = printedDelivery(done.stdout);
@@ -721,7 +721,7 @@ describe("agents/wait-hooks-journeys", () => {
           {
             const { page, first } = yield* startRace("mid-poll");
             yield* claimAs("replacement-3", page);
-            yield* comment(page, "hi");
+            yield* appendComment(page, "hi");
             yield* first.sendStdin("continue\n");
             assertLost(yield* first.finish);
             assert.strictEqual((yield* claims.read(page))?.claim.id, "replacement-3");

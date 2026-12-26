@@ -10,10 +10,16 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
-import { parseSync } from "oxc-parser";
+import {
+  type Directive,
+  parseSync,
+  type Span,
+  type Statement,
+  Visitor,
+} from "oxc-parser";
 import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
 import { readShippedBrowserFacts } from "../../../server/pages/packages.ts";
-import { analyzeCss } from "../../../server/source/css.ts";
+import { analyzeCss, buildLineIndex } from "../../../server/source/css.ts";
 import { lintCss } from "../../../server/source/css-lint.ts";
 import { lintJs } from "../../../server/source/js-lint.ts";
 import { readPackageBytes } from "../../../server/source/layer-sheets.ts";
@@ -31,182 +37,54 @@ import { REPO_ROOT } from "../lib/repo.ts";
 
 const STYLE_TAG_RE = /<style[^>]*>([\s\S]*?)<\/style>/gi;
 const TS_TEST_FILE_RE = /^(?:server|worker\/server|tests\/e2e)\/.*\.(?:test|spec)\.ts$/;
-const SLEEP_CALL_NAMES = new Set(["sleep", "waitForTimeout"]);
-const SLEEP_WRAPPER_NAMES = new Set(["withLive", "runPromise", "runSync"]);
-
-interface AstNode {
-  readonly type: string;
-  readonly start?: number;
-  readonly end?: number;
-  readonly [key: string]: unknown;
-}
-
-const isAstNode = (value: unknown): value is AstNode =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof (value as { readonly type?: unknown }).type === "string";
-
-const unwrapExpr = (node: unknown): AstNode | null => {
-  let cur: unknown = node;
-  while (isAstNode(cur)) {
-    if (
-      cur.type === "AwaitExpression" ||
-      cur.type === "YieldExpression" ||
-      cur.type === "ParenthesizedExpression" ||
-      cur.type === "ChainExpression" ||
-      cur.type === "TSAsExpression" ||
-      cur.type === "TSNonNullExpression" ||
-      cur.type === "TSSatisfiesExpression"
-    ) {
-      cur = cur["argument"] ?? cur["expression"];
-      continue;
-    }
-    return cur;
-  }
-  return null;
-};
-
-const isSleepExpr = (node: unknown): boolean => {
-  const expr = unwrapExpr(node);
-  if (expr === null || expr.type !== "CallExpression") return false;
-  const callee = unwrapExpr(expr["callee"]);
-  if (callee === null) return false;
-  const args = Array.isArray(expr["arguments"]) ? expr["arguments"] : [];
-  if (callee.type === "Identifier") {
-    const name = String(callee["name"]);
-    if (SLEEP_CALL_NAMES.has(name)) return true;
-    if (name === "pipe" && args.length > 0) return isSleepExpr(args[0]);
-    return false;
-  }
-  if (
-    callee.type === "MemberExpression" &&
-    !callee["computed"] &&
-    isAstNode(callee["property"]) &&
-    callee["property"].type === "Identifier"
-  ) {
-    const prop = String(callee["property"]["name"]);
-    if (SLEEP_CALL_NAMES.has(prop)) return true;
-    if (prop === "pipe") {
-      return isSleepExpr(callee["object"]) || (args.length > 0 && isSleepExpr(args[0]));
-    }
-    if (SLEEP_WRAPPER_NAMES.has(prop) && args.length === 1) {
-      return isSleepExpr(args[0]);
-    }
-  }
-  return false;
-};
-
-const isSleepStmt = (stmt: AstNode): boolean =>
-  stmt.type === "ExpressionStatement" && isSleepExpr(stmt["expression"]);
-
-const isAssignmentStmt = (stmt: AstNode): boolean =>
-  stmt.type === "VariableDeclaration" ||
-  (stmt.type === "ExpressionStatement" &&
-    unwrapExpr(stmt["expression"])?.type === "AssignmentExpression");
-
-const rootCallIdent = (node: unknown): string | null => {
-  let cur = unwrapExpr(node);
-  while (cur !== null) {
-    if (cur.type === "CallExpression") {
-      cur = unwrapExpr(cur["callee"]);
-    } else if (cur.type === "MemberExpression") {
-      cur = unwrapExpr(cur["object"]);
-    } else if (cur.type === "Identifier") {
-      return String(cur["name"]);
-    } else {
-      return null;
-    }
-  }
-  return null;
-};
-
-const isAssertStmt = (stmt: AstNode): boolean => {
-  if (stmt.type === "ReturnStatement") return stmt["argument"] != null;
-  if (stmt.type !== "ExpressionStatement") return false;
-  const expr = unwrapExpr(stmt["expression"]);
-  if (expr === null || expr.type !== "CallExpression") return false;
-  const root = rootCallIdent(expr);
-  return root === "expect" || root === "assert";
-};
-
-const lineAt = (source: string, offset: number): number => {
-  let line = 1;
-  const limit = Math.min(offset, source.length);
-  for (let i = 0; i < limit; i++) {
-    if (source.charCodeAt(i) === 0x0a) line++;
-  }
-  return line;
-};
+const SLEEP_RE =
+  /^(?:await|yield\*)\s+(?:\w+\.withLive\(\s*)?(?:\w+\.)*(?:sleep|waitForTimeout)\(/;
+const ASSERTION_RE = /^(?:(?:await|yield\*)\s+)?(?:expect|assert)\b/;
 
 /**
- * Check that no assertion (`expect`, `assert`, or non-empty `return`) immediately
- * follows a sleep (`Effect.sleep`, `Bun.sleep`, `waitForTimeout`, etc.) past
- * assignments in the same block — matching `test_no_assertion_rests_on_a_sleep`
- * (`tests/AGENTS.md`, "Absences").
+ * No assertion or returned value follows a sleep, past assignments, in the same block,
+ * as `test_no_assertion_rests_on_a_sleep` holds the Python tests (`tests/AGENTS.md`,
+ * "Absences").
  */
 export const lintNoSleepAssertions = (
   source: string,
   rel: string,
 ): Array<SourceFinding> => {
-  const parsed = parseSync(rel, source, { sourceType: "module" });
   const findings: Array<SourceFinding> = [];
-
-  const checkBlock = (stmts: ReadonlyArray<unknown>): void => {
-    for (let i = 0; i < stmts.length; i++) {
-      const stmt = stmts[i];
-      if (!isAstNode(stmt) || !isSleepStmt(stmt)) continue;
-      let next: AstNode | undefined;
-      for (let j = i + 1; j < stmts.length; j++) {
-        const candidate = stmts[j];
-        if (isAstNode(candidate) && !isAssignmentStmt(candidate)) {
-          next = candidate;
-          break;
-        }
-      }
-      if (next !== undefined && isAssertStmt(next)) {
-        const line = lineAt(source, stmt.start ?? 0);
-        const sleepSnippet = source
-          .slice(stmt.start ?? 0, stmt.end ?? 0)
-          .split("\n", 1)[0]!
-          .trim()
-          .slice(0, 80);
-        const afterSnippet = source
-          .slice(next.start ?? 0, next.end ?? 0)
-          .split("\n", 1)[0]!
-          .trim()
-          .slice(0, 80);
-        findings.push({
-          code: "test-no-sleep-assertion",
-          severity: "error",
-          at: rel,
-          values: { line },
-          text: `${rel}:${line}: assertion rests on sleep (${sleepSnippet}, then ${afterSnippet}); synchronize on the operation's completion or a later ordered event`,
-        });
-      }
+  const locate = buildLineIndex(source);
+  const words = (node: Span): string => source.slice(node.start, node.end);
+  const check = (block: ReadonlyArray<Directive | Statement>): void => {
+    for (const [index, sleep] of block.entries()) {
+      if (!SLEEP_RE.test(words(sleep))) continue;
+      const next = block
+        .slice(index + 1)
+        .find(
+          (node) =>
+            node.type !== "VariableDeclaration" &&
+            !(
+              node.type === "ExpressionStatement" &&
+              node.expression.type === "AssignmentExpression"
+            ),
+        );
+      const rests =
+        next?.type === "ReturnStatement"
+          ? next.argument !== null
+          : next !== undefined && ASSERTION_RE.test(words(next));
+      if (!rests) continue;
+      const line = locate(sleep.start).row;
+      findings.push({
+        code: "test-no-sleep-assertion",
+        severity: "error",
+        at: rel,
+        values: { line },
+        text: `${rel}:${line}: an assertion rests on ${words(sleep)} Wait for the operation's completion or a later ordered event`,
+      });
     }
   };
-
-  const walk = (node: unknown): void => {
-    if (!isAstNode(node)) return;
-    if (
-      (node.type === "Program" || node.type === "BlockStatement") &&
-      Array.isArray(node["body"])
-    ) {
-      checkBlock(node["body"]);
-    } else if (node.type === "SwitchCase" && Array.isArray(node["consequent"])) {
-      checkBlock(node["consequent"]);
-    }
-    for (const [key, value] of Object.entries(node)) {
-      if (key === "type" || key === "start" || key === "end") continue;
-      if (Array.isArray(value)) {
-        for (const item of value) walk(item);
-      } else if (isAstNode(value)) {
-        walk(value);
-      }
-    }
-  };
-
-  walk(parsed.program);
+  new Visitor({
+    Program: ({ body }) => check(body),
+    BlockStatement: ({ body }) => check(body),
+  }).visit(parseSync(rel, source).program);
   findings.sort((a, b) => Number(a.values["line"]) - Number(b.values["line"]));
   return findings;
 };

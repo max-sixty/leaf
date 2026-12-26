@@ -36,7 +36,7 @@ import { startEvent } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
-import { append, claimPage, comment, eventually } from "../agents/test-helpers";
+import { claimPage, eventually } from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { runProcess } from "../commands/cli-test-helpers";
 import { threadCommand } from "../commands/thread";
@@ -52,6 +52,7 @@ import {
 } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
 import { runLeafCommand } from "../platform/cli-presenter";
+import { appendComment, appendEvent } from "../records/test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
@@ -874,13 +875,16 @@ describe("integration/live-lifecycle", () => {
             agent: "Claude",
             cwd: "/work/invisible",
           });
-          const task = yield* append(neighbor, {
+          const task = yield* appendEvent(neighbor, {
             kind: "task",
             author: "agent",
             title: "measuring",
             subject: { kind: "page" },
           });
-          yield* append(neighbor, startEvent(task.id, "measuring", undefined, null));
+          yield* appendEvent(
+            neighbor,
+            startEvent(task.id, "measuring", undefined, null),
+          );
 
           const serverScope = yield* Scope.make();
           const managed = yield* startManagedPageServer(neighbor, {
@@ -923,13 +927,13 @@ describe("integration/live-lifecycle", () => {
             pathService.join(neighbor, "index.html"),
             PAGE_HTML.replaceAll("Live Lifecycle Page", "Revised unseen"),
           );
-          yield* comment(neighbor, "why?");
+          yield* appendComment(neighbor, "why?");
           yield* awaitListing(
             (r) => r.title === "Revised unseen" && r.activity.counts.undelivered === 1,
           );
 
           // Ending work + closing turn moves presence to "away".
-          yield* append(neighbor, {
+          yield* appendEvent(neighbor, {
             kind: "task_status",
             author: "agent",
             item: task.id,
@@ -1360,13 +1364,13 @@ describe("integration/live-lifecycle", () => {
           // Repair claim + declare running work -> SAME server incarnation recovers listing publication.
           yield* fs.remove(claimFile);
           yield* claimPage(neighbor, "repaired-sess");
-          const t = yield* append(neighbor, {
+          const t = yield* appendEvent(neighbor, {
             kind: "task",
             author: "agent",
             title: "repaired",
             subject: { kind: "page" },
           });
-          yield* append(neighbor, startEvent(t.id, "repaired", undefined, null));
+          yield* appendEvent(neighbor, startEvent(t.id, "repaired", undefined, null));
           const [row] = yield* eventually(
             presence
               .otherPages(asking)

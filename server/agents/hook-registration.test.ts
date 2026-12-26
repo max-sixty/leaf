@@ -33,11 +33,7 @@ import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
 import { Hooks } from "./hooks";
-import {
-  claimFromEnv as claimPage,
-  createPage,
-  makeAgentTestLayer,
-} from "./test-helpers";
+import { claimFromEnv, createPage, makeAgentTestLayer } from "./test-helpers";
 import { Sessions } from "./sessions";
 import { Wake } from "./wake";
 
@@ -70,7 +66,7 @@ const heldPage = Effect.fn(function* (session: string, extra?: Record<string, st
     ...extra,
   };
   const services = yield* Layer.build(makeAgentTestLayer(env));
-  yield* claimPage(page).pipe(Effect.provide(services));
+  yield* claimFromEnv(page).pipe(Effect.provide(services));
   return { dir, page, env, services };
 });
 
@@ -748,7 +744,7 @@ describe("agents/hook-registration", () => {
         yield* sessions.updateState("claimed", (state) =>
           Effect.succeed([{ ...state, antigravityEndpoint }, undefined] as const),
         );
-        yield* claimPage(page);
+        yield* claimFromEnv(page);
         assert.isUndefined((yield* sessions.readState("claimed"))?.hooksRan);
         yield* says("PreInvocation", "claimed");
         assert.isTrue((yield* sessions.readState("claimed"))?.hooksRan);

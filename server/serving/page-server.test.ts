@@ -1208,6 +1208,8 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* fs.writeFileString(notes, "After, and longer\n");
           const second = yield* Effect.forkChild(state);
           yield* Deferred.await(secondArrived);
+          // Where readings took no turns, the second answers while the first is held.
+          yield* Fiber.await(second).pipe(Effect.timeoutOption("300 millis"));
           yield* Deferred.succeed(goOn, undefined);
           const older = yield* Fiber.join(first);
           const newer = yield* Fiber.join(second);
@@ -1347,7 +1349,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
     );
   });
 
-  it("runs mode: 'preview' (including r2 samples!) on the SAME PageServer", async () => {
+  it("serves frozen preview snapshots (including r2 samples) on the same PageServer", async () => {
     const layer = makeTestLayer();
 
     await Effect.runPromise(

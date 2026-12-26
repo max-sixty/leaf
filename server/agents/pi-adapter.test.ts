@@ -19,11 +19,7 @@ import { inDirectory } from "../serving/serving-test-helpers";
 import { launcher, pluginRoot, SERVER_LOCK } from "../storage/files";
 import { inlineDelivery, jsonBlock } from "./delivery";
 import { Harnesses } from "./harnesses/index";
-import {
-  claimFromEnv as claimPage,
-  createPage,
-  makeAgentTestLayer,
-} from "./test-helpers";
+import { claimFromEnv, createPage, makeAgentTestLayer } from "./test-helpers";
 import { TITLE_INSTRUCTIONS, TITLE_OUTPUT_SCHEMA } from "./thread-titles";
 
 type Words = Readonly<Record<string, any>>;
@@ -115,7 +111,7 @@ describe("agents/pi (extension, WatchOwner, ranking, titling)", () => {
           const pageDir = yield* createPage(dir);
           const pi = yield* drivenPi("pi-s1", "print", state);
           const comment = yield* Effect.gen(function* () {
-            yield* claimPage(pageDir);
+            yield* claimFromEnv(pageDir);
             // The extension carries input only for a page that is being served.
             const serverId = "pi-test-srv";
             yield* (yield* PageServices).writeService(pageDir, {

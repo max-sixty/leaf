@@ -28,7 +28,7 @@ import {
 import { Harnesses } from "./harnesses/index";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
-import { makeAgentTestLayer as makeDeliveryLayer } from "./test-helpers";
+import { makeAgentTestLayer } from "./test-helpers";
 
 describe("agents/delivery", () => {
   it("roundtrips jsonBlock, pointer/inline context, quotedInput, and reminded", () => {
@@ -127,7 +127,7 @@ describe("agents/delivery", () => {
           CLAUDE_CODE_SESSION_ID: "sess-deliv",
           CLAUDE_PID: String(process.pid),
         };
-        const layer = makeDeliveryLayer(env);
+        const layer = makeAgentTestLayer(env);
 
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
@@ -296,7 +296,7 @@ describe("agents/delivery", () => {
 </html>`,
         );
 
-        const layer = makeDeliveryLayer({
+        const layer = makeAgentTestLayer({
           XDG_STATE_HOME: stateHome,
           CLAUDE_CODE_SESSION_ID: "sess-full",
           CLAUDE_PID: String(process.pid),
@@ -339,7 +339,7 @@ describe("agents/delivery", () => {
               }),
           );
 
-          // Hold A: non-attention board move MUST be delivered alongside comment & pick!
+          // Non-attention board moves are delivered alongside comments and picks.
           const firstBatch = yield* withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               const items = yield* delivery.deliverable(txn);
@@ -352,7 +352,7 @@ describe("agents/delivery", () => {
             }),
           );
 
-          // Hold B: exact registry $events.handling & $events.answering clauses + thread anchor/actions!
+          // Registry $events.handling and $events.answering clauses include thread anchor/actions.
           const batch0 = firstBatch.batches[0]!;
           assert.isDefined(batch0.handling);
           const handlingTexts = Object.values(batch0.handling ?? {});
@@ -374,7 +374,7 @@ describe("agents/delivery", () => {
             { element: "p1", quote: "Review paragraph one." },
           );
 
-          // Hold C: user changes pick from JWT -> Cookie store; readDelivery marks JWT `replaced` and delivers Cookie store!
+          // When a user changes pick from JWT to Cookie store, readDelivery marks JWT replaced and delivers Cookie store.
           const secondPick = yield* withPageTransaction(pageDir, {}, (txn) =>
             txn
               .appendAdmitted({
@@ -395,7 +395,7 @@ describe("agents/delivery", () => {
           assert.notInclude(rereadIds, firstPick.id);
           assert.include(rereadIds, secondPick.id);
 
-          // Hold D: quotedInput uses canonical actionSummary ("The user chose “Cookie store”"), never raw JSON!
+          // quotedInput uses canonical actionSummary ("The user chose “Cookie store”") rather than raw JSON.
           const allEvents = yield* readEvents(pageDir);
           const wakeQuote = quotedInput(allEvents, [secondPick]);
           assert.strictEqual(wakeQuote, "The user chose “Cookie store”");
@@ -495,7 +495,7 @@ describe("agents/delivery", () => {
               }),
             );
           }).pipe(
-            Effect.provide(makeDeliveryLayer({ XDG_STATE_HOME: `${dir}/state` })),
+            Effect.provide(makeAgentTestLayer({ XDG_STATE_HOME: `${dir}/state` })),
           );
         }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     );
@@ -550,7 +550,7 @@ describe("agents/delivery", () => {
         yield* say({ ...reply, ...line });
         const second = yield* say({ ...reply, author: "user", text: "And tomorrow?" });
         assert.isDefined(yield* hinted(second));
-      }).pipe(Effect.provide(makeDeliveryLayer({ XDG_STATE_HOME: `${dir}/state` })));
+      }).pipe(Effect.provide(makeAgentTestLayer({ XDG_STATE_HOME: `${dir}/state` })));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });
@@ -708,7 +708,7 @@ describe("what the user changed beside an open question", () => {
       return yield* makeLedger(attends).pipe(
         Effect.flatMap(use),
         Effect.provide(
-          makeDeliveryLayer({
+          makeAgentTestLayer({
             XDG_STATE_HOME: state,
             CLAUDE_CODE_SESSION_ID: "sess-ledger",
             CLAUDE_PID: String(process.pid),

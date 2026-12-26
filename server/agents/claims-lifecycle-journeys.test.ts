@@ -43,6 +43,7 @@ import {
 } from "../serving/service-record";
 import { readLayerRecord } from "../source/layer";
 import { EVENTS_FILE, KERNEL_PROTOCOL, launcher } from "../storage/files";
+import { appendComment } from "../records/test-helpers";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
@@ -76,7 +77,6 @@ import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
 import {
   claimSession,
-  comment,
   eventually,
   fakeServing,
   freeLoopbackPort,
@@ -846,7 +846,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             if (!crash) yield* (yield* Sessions).endHarnessInstance("s1");
             const port = freeLoopbackPort();
             yield* writeServiceRecord(page, port);
-            const left = yield* comment(page, "Still there?");
+            const left = yield* appendComment(page, "Still there?");
             return { port, left };
           });
 
@@ -954,7 +954,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
               yield* sessions.endHarnessInstance("s1");
               assert.isFalse(yield* claims.isActive(yield* claims.read(page)));
               assert.deepStrictEqual(yield* svcs.runningServer(page), before);
-              const left = yield* comment(page, "Saved while away.");
+              const left = yield* appendComment(page, "Saved while away.");
 
               const out = yield* promptHook("s1", "resumed-persistent");
               const after = (yield* svcs.runningServer(page))!;

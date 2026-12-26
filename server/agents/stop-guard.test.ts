@@ -1128,7 +1128,7 @@ describe("agents/stop-guard", () => {
         }).pipe(
           Effect.provide(
             makeAgentTestLayer(envFor("claude-code", stateHome, "s-race"), {
-              fileLock: spy.layer,
+              wrapFileLock: spy.wrapFileLock,
             }),
           ),
         );

@@ -25,7 +25,7 @@ import {
   parseAndValidateAnswer,
   RateLimitedError,
 } from "./inference/index";
-import { makeAgentTestLayer as makeInferenceLayer } from "./test-helpers";
+import { makeAgentTestLayer } from "./test-helpers";
 import { fallbackTitle, ThreadTitles, titleText } from "./thread-titles";
 
 const titleOf = (pageDir: string, thread: string) =>
@@ -169,7 +169,7 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         );
 
         // Full Inference.inferOnAppServer over the same unix:// server!
-        const layer = makeInferenceLayer({ XDG_STATE_HOME: stateHome });
+        const layer = makeAgentTestLayer({ XDG_STATE_HOME: stateHome });
         const result = yield* Effect.gen(function* () {
           const inference = yield* Inference;
           return yield* inference.inferOnAppServer(endpoint, {
@@ -245,7 +245,7 @@ supports_websockets = false
         }),
       ).pipe(
         Effect.provide(
-          makeInferenceLayer({ XDG_STATE_HOME: pathService.join(dir, "s") }),
+          makeAgentTestLayer({ XDG_STATE_HOME: pathService.join(dir, "s") }),
         ),
       );
       assert.deepStrictEqual(answered.value, { title: "Cache" });
@@ -294,7 +294,7 @@ supports_websockets = false
           CLAUDE_CODE_SESSION_ID: "sess-inf",
           CLAUDE_PID: String(process.pid),
         };
-        const layer = makeInferenceLayer(env);
+        const layer = makeAgentTestLayer(env);
 
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
@@ -526,7 +526,7 @@ echo "the model is overloaded" >&2
 `,
         { mode: 0o755 },
       );
-      const layer = makeInferenceLayer({
+      const layer = makeAgentTestLayer({
         XDG_STATE_HOME: pathService.join(dir, "state"),
         PATH: dir,
       });

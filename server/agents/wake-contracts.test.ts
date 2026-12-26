@@ -969,7 +969,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           {
             prefix: "leaf-wake-race-",
             sid: "sib-race",
-            fileLock: spy.layer,
+            wrapFileLock: spy.wrapFileLock,
             harnessOverrides: {
               liveTurn: () =>
                 Effect.sync(() => ({ state: "idle" as const, since: idleSince })),

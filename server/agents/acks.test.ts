@@ -282,7 +282,7 @@ describe("agents/acks", () => {
         }).pipe(
           Effect.provide(
             makeAgentTestLayer(envFor("claude-code", stateHome, "s1"), {
-              fileLock: spy.layer,
+              wrapFileLock: spy.wrapFileLock,
             }),
           ),
         );
@@ -428,7 +428,7 @@ describe("agents/acks", () => {
         }).pipe(
           Effect.provide(
             makeAgentTestLayer(envFor("claude-code", path.join(dir, "state"), "s1"), {
-              fileLock: spy.layer,
+              wrapFileLock: spy.wrapFileLock,
             }),
           ),
         );

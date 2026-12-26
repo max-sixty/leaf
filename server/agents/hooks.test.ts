@@ -38,11 +38,12 @@ import { decodeHookPayloadJson } from "./harnesses/types";
 import { HookTransport, stopContinues } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { readEvents } from "../records/events";
+import { appendComment } from "../records/test-helpers";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import { LIFECYCLE_SUFFIX, SESSION_LIFECYCLE, type SessionLifecycle } from "./schemas";
 import { isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
-import { claimPage, comment, makeAgentTestLayer } from "./test-helpers";
+import { claimPage, makeAgentTestLayer } from "./test-helpers";
 import {
   checkServerState,
   laterTurnWakes,
@@ -667,8 +668,8 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           );
           assert.deepStrictEqual(leftHeld, [false]);
 
-          // Hold 2: `cmdPages` follower cache includes `events.jsonl` so a newly
-          // appended user comment (with index.html/layer.json untouched) triggers a line fork!
+          // `cmdPages` follower cache tracks `events.jsonl` so a newly
+          // appended user comment (with index.html/layer.json untouched) triggers a line fork.
           const cachePage = yield* canonicalPath(pathService.join(dir, "cache-page"));
           yield* fs.makeDirectory(cachePage, { recursive: true });
           yield* fs.writeFileString(pathService.join(cachePage, EVENTS_FILE), "");
@@ -1370,7 +1371,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           );
           yield* withActivatedPage(page, () => Effect.void);
           yield* claimPage(page, "codex-proto", "codex", "Codex");
-          yield* comment(page, "Why?");
+          yield* appendComment(page, "Why?");
 
           const payload = yield* waitingDelivery("codex-proto");
           assert.isNotNull(payload);
@@ -1420,7 +1421,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const claims = yield* Claims;
           yield* claimPage(page, "cx-retry", "codex", "Codex");
           yield* Sessions.use((s) => s.closeTurn("cx-retry"));
-          yield* comment(page, "Retry me");
+          yield* appendComment(page, "Retry me");
 
           const retrySleeps: Array<number> = [];
           let passCount = 0;

@@ -10,7 +10,7 @@ import { cmdClaim, handoffPage } from "../pages/hosting";
 import { FileLock } from "../platform/file-lock";
 import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { acknowledged, readEvents } from "../records/events";
-import { appendEvent } from "../records/test-helpers";
+import { appendComment, appendEvent } from "../records/test-helpers";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Delivery } from "./delivery";
@@ -37,7 +37,6 @@ import { LIFECYCLE_SUFFIX, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions } from "./sessions";
 import {
   claimSession,
-  comment,
   eventually,
   fakeServing,
   makeAgentTestLayer,
@@ -64,7 +63,7 @@ describe("agents/acks-delivery-journeys", () => {
         const deliveries: Array<string> = [];
         const seqs: Array<number> = [];
         for (const page of pages.slice(0, 2)) {
-          const c = yield* comment(page, "Please answer");
+          const c = yield* appendComment(page, "Please answer");
           seqs.push(c.seq);
           deliveries.push((yield* freezeEvents(page, [c])).id);
         }
@@ -131,7 +130,7 @@ describe("agents/acks-delivery-journeys", () => {
           yield* claimSession(pageB, { id: "codex-thread", harness: "codex" });
           yield* handoffPage(pageA);
           yield* handoffPage(pageB);
-          const first = yield* comment(pageA, "one", { id: "first" });
+          const first = yield* appendComment(pageA, "one", { id: "first" });
           const deliveryId = (yield* freezeEvents(pageA, [first])).id;
           yield* (yield* Delivery).cmdDeliveryAck(deliveryId);
 
@@ -148,7 +147,7 @@ describe("agents/acks-delivery-journeys", () => {
 
           const nextLayer = makeRealLiveLayer(claudeEnv(env, "successor"));
           yield* cmdClaim(pageA).pipe(Effect.provide(nextLayer, { local: true }));
-          yield* comment(pageB, "two", { id: "second" });
+          yield* appendComment(pageB, "two", { id: "second" });
 
           yield* waiting.sendStdin("continue\n");
           const done = yield* waiting.finish;
@@ -229,7 +228,7 @@ describe("agents/acks-delivery-journeys", () => {
       Effect.gen(function* () {
         const page = yield* createJourneyPage(p.join(root, "bound"), JOURNEY_PAGE_HTML);
         yield* fakeServing(page, { serverId: "fixture-server-1", port: 1 });
-        const rootC = yield* comment(page, "y".repeat(188));
+        const rootC = yield* appendComment(page, "y".repeat(188));
         const threadLen = () =>
           cmdPageState(page).pipe(
             Effect.map((s) => JSON.stringify((s as WholePageState).threads).length),

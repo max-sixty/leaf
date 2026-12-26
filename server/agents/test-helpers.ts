@@ -26,7 +26,7 @@ import { writeLeaseFd } from "../platform/fs-ops";
 import { Leases, type LeasesService, SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo, type ProcessAncestor } from "../platform/process-info";
 import { withActivatedPage } from "../records/activation";
-import { appendComment, appendEvent } from "../records/test-helpers";
+import { appendEvent } from "../records/test-helpers";
 import { PageServices, type ServiceRecord } from "../serving/service-record";
 import { WakeNotifier } from "../serving/services";
 import { RevisionCache } from "../source/revisions";
@@ -60,8 +60,6 @@ import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { ThreadTitles } from "./thread-titles";
 import { Wake, type WakeService } from "./wake";
-
-export { appendEvent as append, appendComment as comment };
 
 export type Obj = Record<string, unknown>;
 export type TestEnv = Readonly<Record<string, string | undefined>>;
@@ -122,7 +120,6 @@ export interface AgentTestLayerOptions {
   readonly wrapProc?:
     | ((real: ProcessInfo["Service"]) => ProcessInfo["Service"])
     | undefined;
-  readonly fileLock?: Layer.Layer<FileLock> | undefined;
   readonly wrapFileLock?:
     | ((real: FileLock["Service"]) => FileLock["Service"])
     | undefined;
@@ -186,9 +183,7 @@ export const makeAgentTestLayer = (env: TestEnv, opts: AgentTestLayerOptions = {
   const baseProc =
     opts.proc ?? Layer.orDie(ProcessInfo.layer.pipe(Layer.provide(plat)));
   const proc = wrapLayer(ProcessInfo, baseProc, opts.wrapProc);
-  const fileLock =
-    opts.fileLock ??
-    wrapLayer(FileLock, Layer.orDie(FileLock.layer), opts.wrapFileLock);
+  const fileLock = wrapLayer(FileLock, Layer.orDie(FileLock.layer), opts.wrapFileLock);
 
   const infra = Layer.mergeAll(
     StateHome.layer.pipe(Layer.provide(envLayer)),
@@ -318,8 +313,7 @@ export const withAgentEnv = <A, E>(
     ) => Record<string, string | undefined>;
     readonly clock?: string | number;
     readonly harnessOverrides?: HarnessOverrides;
-    readonly fileLock?: Layer.Layer<FileLock>;
-    readonly layer?: AgentTestLayerOptions;
+    readonly wrapFileLock?: AgentTestLayerOptions["wrapFileLock"];
   },
   body: (ws: TestWorkspace) => Effect.Effect<A, E, AgentTestServices | Scope.Scope>,
 ) =>
@@ -342,11 +336,9 @@ export const withAgentEnv = <A, E>(
       options.extraEnv?.(dir, path),
     );
     const layer = makeAgentTestLayer(env, {
-      ...options.layer,
-      ...(options.fileLock ? { fileLock: options.fileLock } : {}),
-      ...(options.harnessOverrides
-        ? { wrapHarnesses: harnessOverrides(options.harnessOverrides) }
-        : {}),
+      wrapFileLock: options.wrapFileLock,
+      wrapHarnesses:
+        options.harnessOverrides && harnessOverrides(options.harnessOverrides),
     });
     return yield* body({ dir, stateHome, env, fs, path }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
@@ -564,21 +556,17 @@ export const holdLock = (lockPath: string) =>
 export const makeSpyFileLock = Effect.gen(function* () {
   const entered = yield* Deferred.make<void>();
   let watched: string | null = null;
-  const layer = Layer.effect(
-    FileLock,
-    Effect.map(FileLock, (real) =>
-      FileLock.of({
-        ...real,
-        withLock: (lockPath, use, opts) =>
-          (lockPath === watched
-            ? Deferred.succeed(entered, undefined).pipe(Effect.asVoid)
-            : Effect.void
-          ).pipe(Effect.andThen(real.withLock(lockPath, use, opts))),
-      }),
-    ),
-  ).pipe(Layer.provide(Layer.orDie(FileLock.layer)));
+  const wrapFileLock = (real: FileLock["Service"]) =>
+    FileLock.of({
+      ...real,
+      withLock: (lockPath, use, opts) =>
+        (lockPath === watched
+          ? Deferred.succeed(entered, undefined).pipe(Effect.asVoid)
+          : Effect.void
+        ).pipe(Effect.andThen(real.withLock(lockPath, use, opts))),
+    });
   return {
-    layer,
+    wrapFileLock,
     entered,
     arm: (lockPath: string | null) => void (watched = lockPath),
   };

@@ -16,6 +16,7 @@ import { retryDelaySeconds } from "../platform/util";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
+import { appendComment, appendEvent } from "../records/test-helpers";
 import { keyCookieSpecs } from "../serving/security";
 import { PageServices } from "../serving/service-record";
 import { isRunningLeaf, payloadProvenance, provenanceLabel } from "../source/layer";
@@ -36,9 +37,7 @@ import { Presence } from "./presence";
 import { ANTIGRAVITY_APP } from "./schemas";
 import { isTurnClosed, Sessions } from "./sessions";
 import {
-  append,
   claimPage,
-  comment,
   DeadHttpLayer,
   eventually,
   makeAgentTestLayer,
@@ -117,7 +116,7 @@ const makeLayer = (o: {
   });
 
 const ownTask = (page: string, session: string, title: string) =>
-  append(page, {
+  appendEvent(page, {
     kind: "task",
     author: "agent",
     agent: "Antigravity",
@@ -239,13 +238,13 @@ describe("agents/antigravity contracts", () => {
             yield* sessions.closeTurn(sid);
 
             // Turn lifecycle: invocation 0 opens turn; 1 silent; 2 delivers mid-turn in same turn.
-            const c1 = yield* comment(page, "Check section 2.");
+            const c1 = yield* appendComment(page, "Check section 2.");
             assert.include(stepMsg(yield* pre(sid, 0)), c1.id);
             const t1 = ((yield* sessions.readLifecycle(sid))!.turn as { id?: string })
               .id;
             assert.isString(t1);
             assert.deepStrictEqual(yield* pre(sid, 1), {});
-            const c2 = yield* comment(page, "Update pricing.");
+            const c2 = yield* appendComment(page, "Update pricing.");
             assert.include(stepMsg(yield* pre(sid, 2)), c2.id);
             assert.strictEqual(
               ((yield* sessions.readLifecycle(sid))!.turn as { id?: string }).id,
@@ -260,7 +259,7 @@ describe("agents/antigravity contracts", () => {
             assert.isTrue(isTurnClosed(yield* sessions.readLifecycle(sid)));
 
             // Oversized (> 48 KiB) delivery falls back to readable pointer.
-            yield* comment(page, "x".repeat(52_000));
+            yield* appendComment(page, "x".repeat(52_000));
             const big = stepMsg(yield* pre(sid, 0));
             assert.isBelow(
               enc.encode(big).byteLength,
@@ -287,7 +286,7 @@ describe("agents/antigravity contracts", () => {
             const pTask = yield* setupPage(p.join(dir, "task"), "agy-task");
             yield* pre("agy-task", 0);
             const task = yield* ownTask(pTask, "agy-task", "Background check");
-            yield* append(
+            yield* appendEvent(
               pTask,
               startEvent(
                 task.id,

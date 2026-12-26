@@ -258,6 +258,7 @@ export const startListingPublisher = Effect.fn(
       yield* wakeNotifier.wakeInterrupted(canonicalDir, live);
       const folded = yield* options.readListing;
       const nextClaim = scanFiles ? claim : yield* claims.read(canonicalDir);
+      if (options.onMoved !== undefined) yield* options.onMoved;
 
       const nextIso = folded.listing.activity.next_transition_at;
       const parsed = nextIso === null ? Number.NaN : Date.parse(nextIso);
@@ -282,8 +283,6 @@ export const startListingPublisher = Effect.fn(
         ]);
         lastListing = folded.listing;
       }
-
-      if (options.onMoved !== undefined) yield* options.onMoved;
 
       // Advance cached state and transition deadline only after publication
       // succeeds so a transient write error over an existing listing retries

@@ -178,7 +178,7 @@ describe("agents/wake", () => {
           const line = leftLine(pageDir, events, left!);
           assert.include(line, "Did the migration succeed?");
           assert.include(line, "leaf thread reply");
-          // Hold D: clean punctuation (no `.,`), and all 5 task states offered!
+          // Punctuation stays clean (no `.,`) and all 5 task states are offered.
           assert.notInclude(line, ".,");
           assert.include(line, "running --text");
           assert.include(line, "on_hold --text");

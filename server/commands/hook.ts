@@ -2,7 +2,7 @@
 import { DateTime, Effect, Layer, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { runAdapter } from "../agents/codex-adapter";
-import { parseHarnessArg, updatesInPlace } from "../agents/harnesses/index";
+import { Harnesses, parseHarnessArg, updatesInPlace } from "../agents/harnesses/index";
 import { decodeHookPayloadJson } from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -118,8 +118,15 @@ export const sessionEndCommand = Command.make(
       const sid = payload.session_id ?? "";
       if (sid.length === 0) return;
       const sessions = yield* Sessions;
+      const harnesses = yield* Harnesses;
+      const harness = yield* harnesses.fromEnv;
+      const owner =
+        harness === null
+          ? undefined
+          : yield* harnesses.owner(harness).pipe(Effect.orElseSucceed(() => undefined));
       yield* sessions
         .endHarnessInstance(sid, {
+          owner,
           endedAt: Option.isSome(endedAt)
             ? DateTime.makeUnsafe((endedAt.value + 1) * 1000)
             : undefined,

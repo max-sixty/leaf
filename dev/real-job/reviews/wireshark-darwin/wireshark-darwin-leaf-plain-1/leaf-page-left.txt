@@ -477,7 +477,7 @@ packet-darwin.c
 2
  * Support for Apple Legacy and Custom pcapng blocks and options
 3
- * Copyright 2025, (author) <…@…>
+ * Copyright 2025, Omer Shapira <…@…>
 4
  *
 5
@@ -1904,7 +1904,7 @@ pcapng-darwin-custom.c
 2
  * Support for Apple Legacy and Custom pcapng blocks and options
 3
- * Copyright 2025, (author) <…@…>
+ * Copyright 2025, Omer Shapira <…@…>
 4
  *
 5

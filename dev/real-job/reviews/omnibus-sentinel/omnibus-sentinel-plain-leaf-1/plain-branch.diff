@@ -23,7 +23,7 @@ Co-Authored-By: Claude Opus 5.6 <…@…>
  .../gitlab-ee/libraries/sentinel_helper_spec.rb    | 58 ++++++++++++++++-----
  .../cookbooks/gitlab-ee/recipes/sentinel_spec.rb   | 50 ++++++++++++++++++
  4 files changed, 132 insertions(+), 38 deletions(-)
-93ea73742 (author) Add warning log when live master IP differs from gitlab.rb
+93ea73742 Grant Young Add warning log when live master IP differs from gitlab.rb
 Log a Chef warning when sentinel.conf reports a different master than
 redis['master_ip'] in gitlab.rb, so operators can see when Sentinel's
 post-failover state is being used.
@@ -32,19 +32,19 @@ post-failover state is being used.
  .../gitlab-ee/libraries/sentinel_helper.rb           |  9 +++++++++
  .../gitlab-ee/libraries/sentinel_helper_spec.rb      | 20 ++++++++++++++++++++
  2 files changed, 29 insertions(+)
-81182aeb9 (author) Guard against malformed sentinel monitor line in live_master_ip
+81182aeb9 Grant Young Guard against malformed sentinel monitor line in live_master_ip
 
 
  .../gitlab-ee/libraries/sentinel_helper.rb                 |  7 +++++--
  .../cookbooks/gitlab-ee/libraries/sentinel_helper_spec.rb  | 14 ++++++++++++++
  2 files changed, 19 insertions(+), 2 deletions(-)
-af30133e0 (author) Address Duo review: warn on rescue, escape regex in spec
+af30133e0 Grant Young Address Duo review: warn on rescue, escape regex in spec
 
 
  files/gitlab-cookbooks/gitlab-ee/libraries/sentinel_helper.rb | 3 ++-
  spec/chef/cookbooks/gitlab-ee/recipes/sentinel_spec.rb        | 2 +-
  2 files changed, 3 insertions(+), 2 deletions(-)
-3197c15f2 (author) Fix sentinel.conf master IP being reset on reconfigure after failover
+3197c15f2 Grant Young Fix sentinel.conf master IP being reset on reconfigure after failover
 Closes https://gitlab.com/gitlab-org/omnibus-gitlab/-/issues/9989
 Changelog: fixed
 

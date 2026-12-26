@@ -4044,9 +4044,10 @@ def test_an_error_copies_as_the_report_of_it_alone(browser, serve):
             "button", name=re.compile(r"^Copy with page details: Copy failed")
         )
     ).split("\n")
+    named = {"chromium": "Chrome", "firefox": "Firefox", "webkit": "Safari"}
     assert [line.split(" ")[0] for line in copied] == [
         "Leaf",
-        "Chrome",
+        named[browser.browser_type.name],
         "Page",
         "Error",
     ]

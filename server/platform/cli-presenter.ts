@@ -34,6 +34,7 @@ import {
   CliOutput,
   Command,
   CommandSpec,
+  Flag,
   GlobalFlag,
   type HelpDoc,
 } from "effect/cli";
@@ -140,7 +141,7 @@ export const printsItself = <const Name extends string, Input, E, R, ContextInpu
 
 /**
  * Passes every argument after the command's name through unparsed, except a
- * leading `--help` or `-h`, for a command that hands them to another program.
+ * leading `--help`, for a command that hands them to another program.
  */
 export const passthroughArgs = <const Name extends string, Input, E, R, ContextInput>(
   command: Command.Command<Name, Input, ContextInput, E, R>,
@@ -174,7 +175,27 @@ type AnsweredError =
   | FileLockError
   | PlatformError.PlatformError;
 
-const LEAF_BUILTINS = [GlobalFlag.Help, GlobalFlag.Version] as const;
+/**
+ * Effect's own `--help` and `--version` without their `-h` and `-v`. Effect reads an
+ * unknown `-abc` as three flags, so either letter in a mistyped flag or a path would
+ * print help or a version and exit 0, with nothing done.
+ */
+const LEAF_BUILTINS = [
+  GlobalFlag.Action({
+    ...GlobalFlag.Help,
+    flag: Flag.Boolean("help").pipe(
+      Flag.withDescription("Show help information"),
+      Flag.withDefault(false),
+    ),
+  }),
+  GlobalFlag.Action({
+    ...GlobalFlag.Version,
+    flag: Flag.Boolean("version").pipe(
+      Flag.withDescription("Show version information"),
+      Flag.withDefault(false),
+    ),
+  }),
+] as const;
 
 const flagToken = (name: string): string =>
   name.length === 1 ? `-${name}` : `--${name}`;
@@ -288,7 +309,7 @@ const preprocessCommandArgs = (
   const [first, ...rest] = args;
   if (first === undefined) return args;
   if (Context.get(command.annotations, PassthroughArgsAnnotation)) {
-    return ["--", "--help", "-h"].includes(first) ? args : ["--", ...args];
+    return ["--", "--help"].includes(first) ? args : ["--", ...args];
   }
   const sub = command.subcommands
     .flatMap((group) => group.commands)
@@ -488,7 +509,10 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
                 ? Context.get(captured.value.annotations, UsageExitCodeAnnotation)
                 : 2;
               const refusal: RefusalJson = {
-                error: error.errors.map((e) => e.message).join("; "),
+                error: [
+                  ...error.errors.map((e) => e.message),
+                  `see \`${error.commandPath.join(" ")} --help\``,
+                ].join("; "),
                 findings: [],
                 ...(usage !== undefined ? { usage } : {}),
               };

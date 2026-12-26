@@ -166,6 +166,16 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
       }),
   );
 
+  it.effect("refuses an unknown short flag that holds an h or a v, naming --help", () =>
+    Effect.gen(function* () {
+      for (const flag of ["-h", "-v", "-xh", "-has-v"]) {
+        const { result, stdout } = yield* runCli(["page", "state", flag, "/tmp/p"]);
+        assert.strictEqual(result.exitCode, 2, flag);
+        assert.include(JSON.parse(stdout[0]!).error, "`leaf page state --help`");
+      }
+    }),
+  );
+
   it.effect(
     "keeps explicit --help, --version, and bare group help as plain text on stdout",
     () =>

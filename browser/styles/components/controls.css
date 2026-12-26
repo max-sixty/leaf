@@ -2322,11 +2322,13 @@ input[data-lf-voice="leaf"]::placeholder {
   border: 0;
   background: none;
 }
-/* Clickable walk pip wrapper (`data-lf-pip`): transparent hit target around its `.lf-stop`
-   bar so all stop mark styles stay in one place without duplicating role faces. */
-.lf-inline-action[data-lf-pip] {
+/* A transparent target whose look is drawn by what it holds, as a walk pip's `.lf-stop`
+   bar is, or by the box it fills, as the notice at the folded Leaf icon is
+   (`data-lf-bare`). */
+.lf-inline-action[data-lf-bare] {
   padding: 0;
   border: 0;
+  border-radius: inherit;
   background: none;
   color: inherit;
   font: inherit;
@@ -2339,11 +2341,11 @@ input[data-lf-voice="leaf"]::placeholder {
 :where(button).lf-inline-action:hover,
 .lf-inline-action[data-lf-hint]:hover,
 .lf-inline-action[data-lf-control]:hover,
-.lf-inline-action[data-lf-pip]:hover {
+.lf-inline-action[data-lf-bare]:hover {
   box-shadow: none;
 }
 @media (hover: hover) {
-  :where(button).lf-inline-action:not([data-lf-control], [data-lf-pip]):hover {
+  :where(button).lf-inline-action:not([data-lf-control], [data-lf-bare]):hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }

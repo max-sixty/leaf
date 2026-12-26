@@ -1,0 +1,214 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The compression count is never listed or filterable."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Writes 2 bytes with no padding, but the size calculation rounds up to 4. Write 2 bytes of padding."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Returns only the padding (0–3). It should return the string length; the caller already rounds up."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The buffer reserves 16 bytes for a process UUID, but the copy uses the length stored in the file."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Every packet option reader ignores byte_swapped (lines 426 and 450)."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "Line 450 also copies 4 bytes for a 2-byte value."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The section number arrives here and is ignored (_U_)."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is also credited to the file's first process."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Both fields are registered but never added (packet-darwin.c:318)."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "The result of reading its options is ignored (line 405)."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Declared 8-bit, values reach 900 (packet-darwin.c:479)."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block saved leaks its buffer."
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "today it drops the process blocks and keeps the references, so every packet then shows pid: 4294967295."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "An unknown process shows as pid: 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no tests and no sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W9"
+  ],
+  "dollars": 0.4964214
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The compression count is never listed or filterable."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Writes 2 bytes with no padding, but the size calculation rounds up to 4."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "It should return the string length; the caller already rounds up."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The buffer reserves 16 bytes for a process UUID, but the copy uses the length stored in the file."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Every packet option reader ignores byte_swapped (lines 426 and 450)."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "Line 450 also copies 4 bytes for a 2-byte value."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The section number arrives here and is ignored (_U_)."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is also credited to the file's first process."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Filtering by effective process ID or name matches nothing, even when the packet line shows one."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "The result of reading its options is ignored (line 405)."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Declared 8-bit, values reach 900 (packet-darwin.c:479)."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block saved leaks its buffer."
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "today it drops the process blocks and keeps the references, so every packet then shows pid: 4294967295."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "An unknown process shows as pid: 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no tests and no sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W9"
+  ],
+  "dollars": 0.4976134
+ }
+]

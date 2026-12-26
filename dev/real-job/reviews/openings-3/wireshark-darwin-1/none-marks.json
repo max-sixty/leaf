@@ -1,0 +1,228 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The detail pane shows “Trace Tag” a second time, and frame.darwin.gencnt never matches."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "16-bit values are written without the two padding bytes the format requires."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The size calculation for the function name returns its padding instead of its length"
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "The reader stores the block in the file’s process list before the block has been fully checked. When the check fails, pcapng_read frees it, and the list still points to it."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "A process UUID should be 16 bytes, but its length is never checked on reading. On saving, the code reserves 16 bytes and copies however many the file supplied."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "The option parsers receive a byte_swapped flag and ignore it. In a big-endian file, process reference 1 is read as 16777216 and flow 0xabcd as 0xcdab0000."
+   },
+   {
+    "id": "W8",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process numbering restarts in each section, but the lookup ignores the section. A packet from ssh (888) is shown as curl (501), and stays wrong in a saved copy."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "Shown as belonging to the first process in the file, because the missing reference defaults to 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "process_info.epid and process_info.epname are registered but never filled in, so they never match."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process block discards the options after it. In my test the process name was lost."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "In builds with ENABLE_PLUGINS=OFF, the function that dispatches these options is compiled to do nothing, so packets get no Darwin details."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "frame.darwin.sc == 900 (CTL) is rejected as too big: the field is 8-bit, the values go up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each saved process block leaks its buffer (pcapng-darwin-custom.c:160)."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is never registered"
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Keeps each packet’s process reference but drops the process blocks, so the references point to nothing."
+   },
+   {
+    "id": "W18",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The branch adds no tests and no sample capture. One test that resaves and reopens a file would have caught blocker 1."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W1",
+   "W9",
+   "W10",
+   "W11",
+   "W14",
+   "W17"
+  ],
+  "dollars": 0.5579454
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The detail tree confirms the `gencnt` copy-paste bug: it prints `Trace Tag` twice."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "16-bit values are written without the two padding bytes the format requires."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The size calculation for the function name returns its padding instead of its length"
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "When the check fails, pcapng_read frees it, and the list still points to it."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "On saving, the code reserves 16 bytes and copies however many the file supplied."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "The option parsers receive a byte_swapped flag and ignore it."
+   },
+   {
+    "id": "W8",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process numbering restarts in each section, but the lookup ignores the section."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "Shown as belonging to the first process in the file, because the missing reference defaults to 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "process_info.epid and process_info.epname are registered but never filled in, so they never match."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process block discards the options after it."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "In builds with ENABLE_PLUGINS=OFF, the function that dispatches these options is compiled to do nothing, so packets get no Darwin details."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "the field is 8-bit, the values go up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each saved process block leaks its buffer"
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is never registered"
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Keeps each packet’s process reference but drops the process blocks, so the references point to nothing."
+   },
+   {
+    "id": "W18",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The branch adds no tests and no sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W1",
+   "W9",
+   "W10",
+   "W11",
+   "W14",
+   "W17"
+  ],
+  "dollars": 0.5592014
+ }
+]

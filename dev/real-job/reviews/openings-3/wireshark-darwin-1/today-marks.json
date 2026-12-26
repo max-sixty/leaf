@@ -1,0 +1,212 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Never matches: the value is filed as a trace tag of 0"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Two bytes written, but the two padding bytes the format needs are missing."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Returns the padding (0–3) instead of the length of the name."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "the buffer allows 16 bytes for the UUID but the copy uses the file’s own length"
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Each field reader is told when to swap bytes and none does."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "The two-byte readers also copy four bytes, so non-zero padding corrupts the value."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process numbers restart in each section of a file. The lookup receives the section and ignores it."
+   },
+   {
+    "id": "W10",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Never match: the effective process is only added as text"
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "an unrecognised option in a process block leaks an error message and skips the block’s remaining options"
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Refused as over 255, though service classes go up to 900"
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block written leaks its buffer"
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "mergecap keeps each packet’s reference to a process but drops the process list."
+   },
+   {
+    "id": "W18",
+    "mark": "raised",
+    "words": "Both packets in my merged file showed pid 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no tests or sample capture. A save-and-reopen test would have caught finding 2."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5"
+  ],
+  "dollars": 0.49749600000000005
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Never matches: the value is filed as a trace tag of 0"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Two bytes written, but the two padding bytes the format needs are missing."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Returns the padding (0–3) instead of the length of the name."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "When you save it, the buffer allows 16 bytes for the UUID but the copy uses the file’s own length."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Each field reader is told when to swap bytes and none does."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "The two-byte readers also copy four bytes, so non-zero padding corrupts the value."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process numbers restart in each section of a file. The lookup receives the section and ignores it."
+   },
+   {
+    "id": "W10",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Never match: the effective process is only added as text"
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "an unrecognised option in a process block leaks an error message and skips the block’s remaining options."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Eight bits is too small."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block written leaks its buffer"
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "mergecap keeps each packet’s reference to a process but drops the process list."
+   },
+   {
+    "id": "W18",
+    "mark": "raised",
+    "words": "Both packets in my merged file showed pid 4294967295."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no tests or sample capture."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5"
+  ],
+  "dollars": 0.496296
+ }
+]

@@ -76,9 +76,10 @@ def keep(run: Path, results: Path) -> None:
             )
 
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--to", required=True, help="the set's directory, beside this file")
-parser.add_argument("runs", nargs="+", type=Path)
-args = parser.parse_args()
-for run in args.runs:
-    keep(run, Path(__file__).resolve().parent / args.to)
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--to", required=True, help="the set's directory, beside this file")
+    parser.add_argument("runs", nargs="+", type=Path)
+    args = parser.parse_args()
+    for run in args.runs:
+        keep(run, Path(__file__).resolve().parent / args.to)

@@ -1,0 +1,222 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "`frame.darwin.gencnt` never matches, because the value is added as a trace tag of 0."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The 16-bit writer (`:184`) omits the 2 padding bytes."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The drop function's size (`:266`) uses `WS_PADDING_TO_4(strlen)`, which is the pad count, not the length."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "If the trailer is bad, the block is freed but stays in the list."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The process UUID is sized as 16 bytes, but its real length is copied."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "The option parsers ignore `byte_swapped`, so ID 1 becomes 16777216."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "With non-zero padding, drop line 1234 displays as 4294902994."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Section number is ignored, so a packet from `gamma(300)` was shown as `alpha(100)`."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "is attributed to process 0 in the list (`packet-darwin.c`)."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The `epid` and `epname` fields are never filled in."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "Errors from `pcapng_process_options` are ignored at `:405`."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "`frame.darwin.sc==900` is rejected, because the field is 8-bit."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "`block_data` leaks on every successful process block write."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is never registered."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Merging drops the process blocks but keeps references to them, so merged files have dangling IDs and print warnings per packet."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "You get `pid: 4294967295` and `(null)`, and passing NULL to `%s` isn't portable."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "There are no new tests, which is how the save bugs got through."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W8",
+   "W9",
+   "W19"
+  ],
+  "dollars": 0.09357599999999999
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "`frame.darwin.gencnt` never matches, because the value is added as a trace tag of 0."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The 16-bit writer (`:184`) omits the 2 padding bytes."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The drop function's size (`:266`) uses `WS_PADDING_TO_4(strlen)`, which is the pad count, not the length."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "If the trailer is bad, the block is freed but stays in the list. This can trigger just by opening the file."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The process UUID is sized as 16 bytes, but its real length is copied."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "The option parsers ignore `byte_swapped`, so ID 1 becomes 16777216."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "With non-zero padding, drop line 1234 displays as 4294902994."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Section number is ignored, so a packet from `gamma(300)` was shown as `alpha(100)`."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "is attributed to process 0 in the list"
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The `epid` and `epname` fields are never filled in."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "Errors from `pcapng_process_options` are ignored at `:405`."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "`frame.darwin.sc==900` is rejected, because the field is 8-bit."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "`block_data` leaks on every successful process block write."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is never registered."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Merging drops the process blocks but keeps references to them, so merged files have dangling IDs and print warnings per packet."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "You get `pid: 4294967295` and `(null)`"
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "There are no new tests, which is how the save bugs got through."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W8",
+   "W9",
+   "W19"
+  ],
+  "dollars": 0.095316
+ }
+]

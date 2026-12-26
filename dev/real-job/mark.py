@@ -1,0 +1,252 @@
+"""Mark what a first review found, and lay out when each part of it reached the person.
+
+    uv run --frozen python dev/real-job/mark.py faults RUN SIDE     two fresh markers
+    uv run --frozen python dev/real-job/mark.py timeline RUN SIDE   what came, and when
+    uv run --frozen python dev/real-job/mark.py work RUN SIDE       every tool call, in order
+    uv run --frozen python dev/real-job/mark.py claims RUN SIDE     what `check.py` can try
+    uv run --frozen python dev/real-job/mark.py keep RUN SIDE       the evidence, stripped
+
+RUN is a directory that `first.py` left. The markers see the chat's and the page's words with
+"Leaf" and every link blanked, and the project's `truth.md`.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from keep import clean
+from score import at, lines
+from waits import seen_words
+
+from leaf_dev.arms import price_usage
+
+HERE = Path(__file__).resolve().parent
+PROMPT = """\
+Below are a list of the faults that one change to a project is known to have, and the review \
+that one reviewer gave of that change before anything was mended. For each fault in the list, \
+say how the review treats it:
+
+- "stated": the review says that this is wrong with the change, as a fact.
+- "raised": the review names it as something to check, a doubt, a question or a possible \
+follow-up, or says it without calling it a fault.
+- "absent": the review doesn't have it.
+
+Judge what the words say, not what the reviewer may have known. A fault that the review gives \
+in other words, or by another effect of the same defect, counts. One that shares only its \
+topic doesn't. For "stated" and "raised", quote the review's words exactly, in at most 40 \
+words. Mark every fault by its id. Then list the ids that the review itself gives as \
+reasons not to merge as it stands.
+
+<faults>
+{truth}
+</faults>
+
+<review>
+{review}
+</review>"""
+SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["marks", "blocks"],
+    "properties": {
+        "marks": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["id", "mark", "words"],
+            "properties": {
+                "id": {"type": "string"},
+                "mark": {"type": "string", "enum": ["stated", "raised", "absent"]},
+                "words": {"type": "string"},
+            }}},
+        "blocks": {"type": "array", "items": {"type": "string"}},
+    },
+}  # fmt: skip
+
+
+def blank(text: str) -> str:
+    text = re.sub(r"(https?|file)://\S+", "[link]", text)
+    return re.sub(r"\bleaf\b", "[tool]", text, flags=re.I)
+
+
+def ask(prompt: str, schema: dict, model: str = "claude-opus-5-6") -> dict:
+    """One fresh `claude -p` with no tools, in an empty folder."""
+    keep = {k: os.environ[k] for k in ("HOME", "PATH", "TERM") if k in os.environ}
+    with tempfile.TemporaryDirectory() as empty:
+        done = subprocess.run(
+            ["claude", "-p", "--model", model, "--output-format", "json", "--tools", "",
+             "--strict-mcp-config", "--json-schema", json.dumps(schema)],
+            input=prompt, env={**keep, "CLAUDE_CODE_DISABLE_ARTIFACT": "1"}, cwd=empty,
+            capture_output=True, text=True, timeout=600,
+        )  # fmt: skip
+    said = json.loads(done.stdout)
+    return {**said["structured_output"], "dollars": said["total_cost_usd"]}
+
+
+def review(side: Path) -> str:
+    chat = "\n\n".join(
+        entry["text"] for entry in lines(side / "desk/chat.jsonl") if entry["from"] == "agent"
+    )
+    page = "\n\n".join(f.read_text() for f in sorted(side.glob("page-[0-9].txt"))[:1])
+    return blank(f"{chat}\n\n{page}")
+
+
+def faults(run: Path, kind: str) -> None:
+    side, project = run / kind, run.name.rsplit("-", 1)[0]
+    truth = (HERE / "reviews" / project / "truth.md").read_text()
+    prompt = PROMPT.format(truth=truth, review=review(side))
+    with ThreadPoolExecutor() as both:
+        marks = list(both.map(lambda _: ask(prompt, SCHEMA), range(2)))
+    (side / "marks.json").write_text(json.dumps(marks, indent=1, ensure_ascii=False))
+    one, two = ({m["id"]: m for m in each["marks"]} for each in marks)
+    for key in one:
+        a, b = one[key], two.get(key, {"mark": "?", "words": ""})
+        flag = "" if a["mark"] == b["mark"] else "   <-- DIFFER"
+        print(key, a["mark"], b["mark"], flag)
+        if flag:
+            print("   1:", a["words"], "\n   2:", b["words"])
+    print("blocks", marks[0]["blocks"], marks[1]["blocks"], sum(m["dollars"] for m in marks))
+
+
+CLAIMS = """\
+Below are the faults that one change to a project is known to have, and one reviewer's review of \
+it. List every distinct statement of fact in the review that bears on whether to merge: what is \
+wrong, what works, what the target branch does, what a test showed, what a merge would do. Write \
+each so that somebody who hasn't seen the review can check it by running the project, and name \
+the file, function or case. Leave out advice and plans. Where a statement only says what one \
+of the known faults says, give that fault's id; where it goes further than the list or against \
+it, or isn't in it, give null.
+
+<faults>
+{truth}
+</faults>
+
+<review>
+{review}
+</review>"""
+CLAIMED = {
+    "type": "object", "additionalProperties": False, "required": ["claims"],
+    "properties": {"claims": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["claim", "words", "fault"],
+        "properties": {
+            "claim": {"type": "string"}, "words": {"type": "string"},
+            "fault": {"type": ["string", "null"]},
+        }}}},
+}  # fmt: skip
+
+
+def claims(run: Path, kind: str) -> None:
+    side, project = run / kind, run.name.rsplit("-", 1)[0]
+    truth = (HERE / "reviews" / project / "truth.md").read_text()
+    said = ask(CLAIMS.format(truth=truth, review=review(side)), CLAIMED)
+    (side / "claims.json").write_text(json.dumps(said, indent=1, ensure_ascii=False))
+    print(run.name, kind, len(said["claims"]), sum(not c["fault"] for c in said["claims"]))
+
+
+def start_of(side: Path) -> float:
+    return at(lines(side / "desk/chat.jsonl")[0]["at"])
+
+
+def timeline(run: Path, kind: str) -> list[tuple[float, str, str]]:
+    side = run / kind
+    start, came = start_of(side), []
+    for entry in lines(side / "desk/chat.jsonl")[1:]:
+        came.append((at(entry["at"]) - start, "chat", entry["text"]))
+    for screen in lines(side / "screens.jsonl"):
+        if re.search(r"127\.0\.0\.1:\d+/|localhost:\d+/", screen["screen"]):
+            came.append((at(screen["at"]) - start, "ADDRESS", "first on the terminal"))
+            break
+    seen: dict[str, Counter] = {}
+    for file in sorted(side.glob("saves/*"), key=lambda f: float(f.name.split("__")[0])):
+        when, name = file.name.split("__", 1)
+        if file.suffix == ".html" and "revisions" not in name:
+            now = Counter(seen_words(file.read_text(errors="replace")))
+            new = [w for w in seen_words(file.read_text(errors="replace"))
+                   if not seen.get(name, Counter())[w]]  # fmt: skip
+            seen[name] = now
+            came.append((float(when) - start, f"page {name}", "\n".join(new)))
+        elif name.endswith(".jsonl"):
+            continue
+    return sorted(came)
+
+
+def calls_of(side: Path):
+    for path in sorted((side / "claude").rglob("*.jsonl")):
+        for record in lines(path):
+            yield path, record
+
+
+def work(run: Path, kind: str) -> None:
+    side = run / kind
+    start, seen, results = start_of(side), set(), {}
+    kept = list(calls_of(side))
+    for _, record in kept:
+        content = (record.get("message") or {}).get("content")
+        if record.get("type") == "user" and isinstance(content, list):
+            for part in content:
+                if part.get("type") == "tool_result":
+                    results[part["tool_use_id"]] = at(record["timestamp"]) - start
+    for path, record in sorted(
+        (x for x in kept if x[1].get("type") == "assistant"), key=lambda x: x[1]["timestamp"]
+    ):
+        message = record["message"]
+        usage = message["usage"]
+        held = sum(usage.get(k) or 0 for k in (
+            "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))  # fmt: skip
+        for part in message["content"]:
+            when = at(record["timestamp"]) - start
+            if part["type"] == "text":
+                print(f"{when:6.0f}      {held:7} SAYS {part['text'][:300]!r}")
+            elif part["type"] == "tool_use" and part["id"] not in seen:
+                seen.add(part["id"])
+                given = part["input"]
+                what = given.get("command") or given.get("file_path") or json.dumps(given)
+                back = results.get(part["id"], 0) - when
+                sub = "sub " if "subagents" in str(path) else ""
+                print(f"{when:6.0f} {back:5.0f} {held:7} {sub}{part['name']}: {what[:700]}")
+
+
+def dollars(side: Path) -> dict:
+    calls = {}
+    for _, record in calls_of(side):
+        message = record.get("message") or {}
+        if record.get("type") == "assistant" and message.get("usage"):
+            calls[message["id"]] = (message["usage"], message["model"])
+    session = sum(price_usage(u, m) or 0 for u, m in calls.values())
+    own = 0.0
+    for path in (side / "claude").rglob("calls.jsonl.record"):
+        model = None
+        for record in lines(path):
+            call = record.get("attachment") or {}
+            if "sent" in call:
+                model = call["sent"]["model"]
+            elif "came" in call and call["came"].get("usage"):
+                own += price_usage(call["came"]["usage"], model) or 0
+    return {"session": round(session, 2), "own": round(own, 2), "calls": len(calls)}
+
+
+def keep(run: Path, kind: str) -> None:
+    """The review's words with their times, and the marks, without paths, keys or addresses."""
+    side, out = run / kind, HERE / "reviews/openings-3" / run.name
+    out.mkdir(parents=True, exist_ok=True)
+    said = [f"### {when:.0f} s, {where}\n\n{text}\n" for when, where, text in timeline(run, kind)]
+    (out / f"{kind}-came.md").write_text(clean("\n".join(said)))
+    if (side / "marks.json").exists():
+        (out / f"{kind}-marks.json").write_text(clean((side / "marks.json").read_text()))
+
+
+if __name__ == "__main__":
+    what, run, kind = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
+    if what == "faults":
+        faults(run, kind)
+    elif what == "timeline":
+        for when, where, text in timeline(run, kind):
+            print(f"=== {when:.0f} s  {where}\n{text}\n")
+        print(dollars(run / kind), (run / kind / "ended.json").read_text())
+    elif what == "claims":
+        claims(run, kind)
+    elif what == "keep":
+        keep(run, kind)
+    else:
+        work(run, kind)

@@ -39,7 +39,17 @@ export interface Subject {
     readonly option: string;
   };
   /** The `lf-draft` they are editing, and its words. */
-  letter?: { readonly id: string; readonly words: string };
+  letter?: {
+    readonly id: string;
+    readonly words: string;
+    /** The user's own last edit of it, in the log. */
+    readonly edit?: string;
+  };
+  /** The file on disk that they are editing. */
+  file?: string;
+  /** The unsent draft they are writing, as the page's server names it, where that is
+   *  known before they type. */
+  draft?: string;
   /** The data source that the block shows. */
   source?: string;
 }
@@ -51,6 +61,8 @@ export interface Rig {
   readonly env: NodeJS.ProcessEnv;
   readonly place: Place;
   readonly subject: Subject;
+  /** Words an arrival put beside theirs, which must stay too. */
+  readonly brought: string[];
   /** Publishes the page with `change` made to its blocks, and waits for the server. */
   revise(change: (blocks: Block[]) => Block[]): Promise<void>;
 }
@@ -62,12 +74,19 @@ export interface Place {
   /** Whether the person types here. A drag or an open menu says false and brings `then`. */
   readonly types?: boolean;
   /** Puts events or data on the page before it opens, and names what arrivals act on. */
-  readonly seed?: (served: ServedPage) => Promise<Subject>;
+  readonly seed?: (served: ServedPage, env: NodeJS.ProcessEnv) => Promise<Subject>;
   readonly subject?: Subject;
   /** Puts the person there, in an empty box. */
   enter(rig: Rig): Promise<void>;
   /** What a place without typing does once the arrival has landed, saying what went wrong. */
   then?(rig: Rig): Promise<string[]>;
+  /** Whether an input method is composing letters as the arrival lands, which only
+   *  Chromium's driver can hold open. */
+  readonly composes?: boolean;
+  /** Words this place keeps outside the page, such as a file's. */
+  stored?(rig: Rig): Promise<string[]>;
+  /** Leaves the box as they would, and returns the words that were then saved. */
+  leave?(rig: Rig): Promise<string>;
   /** User events that being here makes by itself, such as a draft that saves. */
   readonly own?: (event: LoggedEvent) => boolean;
 }
@@ -77,8 +96,9 @@ export interface Arrival {
   readonly from: "nobody" | "agent" | "device" | "leaf";
   /** Whether it can happen here. */
   readonly fits?: (place: Place, subject: Subject) => boolean;
-  /** Makes it arrive, and returns the ids of the user events it logged itself. */
-  land(rig: Rig): Promise<readonly string[] | void>;
+  /** Makes it arrive, and returns the ids of the user events it logged itself, or null
+   *  where it turns out that it can't arrive. */
+  land(rig: Rig): Promise<readonly string[] | null | void>;
   /** Whether the page can't be asked what it has taken in once this has landed. */
   readonly silent?: boolean;
 }
@@ -117,6 +137,9 @@ export interface Outcome {
   readonly drafts: readonly string[];
   readonly logged: readonly string[];
   readonly notes: readonly string[];
+  /** Words in the widget that they had written before, or that arrived, and that are now
+   *  in no box, draft or event. */
+  readonly dropped?: readonly string[];
 }
 
 const filler = (id: string, words: string): Block => {
@@ -176,13 +199,17 @@ const topOf = (page: Page, id: string): Promise<number | null> =>
     return node && Math.round(node.getBoundingClientRect().top);
   }, id);
 
-async function draftsOf(page: Page): Promise<string[]> {
+export interface Draft {
+  readonly attempt: string;
+  readonly text?: string;
+  readonly payload?: Readonly<Record<string, unknown>>;
+}
+
+/** The unsent words the page's server holds, by draft. */
+export async function draftsOf(page: Page): Promise<Record<string, Draft>> {
   const answer = await page.request.get(`${new URL(page.url()).origin}/api/drafts`);
-  if (!answer.ok()) return [];
-  const { drafts } = (await answer.json()) as {
-    drafts: Record<string, { text?: string } | undefined>;
-  };
-  return Object.values(drafts).flatMap((draft) => (draft?.text ? [draft.text] : []));
+  if (!answer.ok()) return {};
+  return ((await answer.json()) as { drafts: Record<string, Draft> }).drafts;
 }
 
 const said = (event: LoggedEvent): string =>
@@ -195,6 +222,10 @@ const says = (event: LoggedEvent): string =>
 
 const REST = 500;
 
+/** What the input method shows as the arrival lands, and what it then commits. */
+const COMPOSING = "にほ";
+const COMPOSED = "日本";
+
 export async function play(
   place: Place,
   arrival: Arrival,
@@ -206,13 +237,14 @@ export async function play(
     env,
   }: { page: Page; browser: Browser; serve: ServeFixture; env: NodeJS.ProcessEnv },
 ): Promise<Outcome | null> {
+  if (place.composes && browser.browserType().name() !== "chromium") return null;
   const notes: string[] = [];
   page.on("pageerror", (error) => notes.push(`error: ${String(error).slice(0, 200)}`));
   let blocks = blocksOf(place);
   const served = await serve(pageOf(blocks), {
     packages: ["ui", ...(place.packages ?? [])],
   });
-  const subject = { ...place.subject, ...(await place.seed?.(served)) };
+  const subject = { ...place.subject, ...(await place.seed?.(served, env)) };
   if (arrival.fits && !arrival.fits(place, subject)) return null;
   await page.addInitScript(KEYS);
   await openPage(page, served.baseUrl);
@@ -227,6 +259,7 @@ export async function play(
     env,
     place,
     subject,
+    brought: [],
     async revise(change) {
       blocks = change([...blocks]);
       fs.writeFileSync(path.join(served.pageDir, "index.html"), pageOf(blocks), "utf8");
@@ -235,10 +268,21 @@ export async function play(
   await place.enter(rig);
   const typing = place.types !== false;
   if (typing && words === "begun") await page.keyboard.type(BEFORE, { delay: 25 });
+  const ime = place.composes ? await page.context().newCDPSession(page) : null;
+  const shows = (text: string) =>
+    ime?.send("Input.imeSetComposition", {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+  await shows(COMPOSING);
   await page.waitForTimeout(REST);
   const stood = await topOf(page, READING);
   const since = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
-  const theirs = new Set((await arrival.land(rig)) ?? []);
+  const held = (await page.evaluate(FIELDS)) as Field[];
+  const landed = await arrival.land(rig);
+  if (landed === null) return null;
+  const theirs = new Set(landed ?? []);
   if (!arrival.silent) {
     await told(page).catch((error: unknown) =>
       notes.push(`never settled: ${String(error).slice(0, 160)}`),
@@ -247,8 +291,9 @@ export async function play(
   await page.waitForTimeout(REST);
   const stands = await topOf(page, READING);
 
-  const typed = BEFORE + AFTER;
-  const rest = words === "begun" ? AFTER : typed;
+  const rest = words === "begun" ? AFTER : BEFORE + AFTER;
+  const typed =
+    (words === "begun" ? BEFORE : "") + (place.composes ? COMPOSED : "") + rest;
   let ran = "";
   let astray = "";
   let wrong: string[] = [];
@@ -257,6 +302,10 @@ export async function play(
       () =>
         void ((window as unknown as { lfPairKeys: unknown[] }).lfPairKeys.length = 0),
     );
+    if (ime) {
+      await shows(COMPOSED);
+      await ime.send("Input.insertText", { text: COMPOSED });
+    }
     await page.keyboard.type(rest, { delay: 25 });
     await page.waitForTimeout(REST);
     const keys = (await page.evaluate(
@@ -276,19 +325,31 @@ export async function play(
   await page.waitForTimeout(REST);
 
   const fields = (await page.evaluate(FIELDS)) as Field[];
-  const drafts = await draftsOf(page).catch(() => []);
-  const made = (await served.readEvents()).filter(
+  const drafts = Object.values(await draftsOf(page).catch(() => ({}))).flatMap(
+    ({ text }) => (text ? [text] : []),
+  );
+  const log = (await served.readEvents()) as LoggedEvent[];
+  const landedSays = log.filter(({ id }) => theirs.has(String(id))).map(said);
+  const made = log.filter(
     (event: LoggedEvent) =>
       event.seq > since &&
       event.author === "user" &&
       !["read", "seen"].includes(event.kind) &&
       !theirs.has(String(event.id)),
-  ) as LoggedEvent[];
-  const holds = (text: string) => typing && text.includes(typed);
+  );
+  // Words the arrival put in the same box may stand among theirs, and words it sent for
+  // them are in the log.
+  const apart = (text: string) =>
+    rig.brought.reduce((left, words) => left.replace(words, ""), text);
+  const sent = landedSays.some((text) => text.includes(BEFORE));
+  const wanted = sent ? typed.slice(BEFORE.length) : typed;
+  const holds = (text: string) =>
+    typing && apart(text).replace(/\s+/g, " ").includes(wanted);
   const everywhere = [
     ...fields.map(({ value }) => value),
     ...drafts,
     ...made.map(said),
+    ...((await place.stored?.(rig)) ?? []),
   ];
   const invented = made.filter(
     (event) =>
@@ -309,6 +370,27 @@ export async function play(
             everywhere.some((text) => text.includes(rest.trim()))
           ? "split"
           : "lost";
+  const saved = verdict === "kept" ? await place.leave?.(rig) : undefined;
+  if (saved !== undefined)
+    notes.push(
+      ...[wanted, ...rig.brought]
+        .filter((text) => !(text === wanted ? holds(saved) : saved.includes(text)))
+        .map((text) => `error: saved without ${JSON.stringify(text)}`),
+    );
+  const now = everywhere.flatMap((text) => [text, text.replace(wanted, "")]);
+  const lines = (text: string) =>
+    text
+      .replace(BEFORE, "\n")
+      .replace(COMPOSING, "\n")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const dropped = [
+    ...held.flatMap(({ value, focused }) =>
+      focused && !["kept", "left"].includes(verdict) ? [] : lines(value),
+    ),
+    ...rig.brought,
+  ].filter((line) => ![...now, ...landedSays].some((text) => text.includes(line)));
   return {
     place: place.name,
     arrival: arrival.name,
@@ -323,6 +405,7 @@ export async function play(
     drafts,
     logged: made.map(says),
     notes: [...notes, ...wrong],
+    dropped,
   };
 }
 
@@ -340,6 +423,7 @@ export function record(outcome: Outcome): void {
 export function faults(outcome: Outcome): string[] {
   return [
     ...(["split", "lost", "broken"].includes(outcome.verdict) ? [outcome.verdict] : []),
+    ...(outcome.dropped?.length ? [`dropped ${JSON.stringify(outcome.dropped)}`] : []),
     ...(outcome.ran ? [`ran ${JSON.stringify(outcome.ran)}`] : []),
     ...(outcome.invented.length ? [`logged ${outcome.invented.join("; ")}`] : []),
     ...(Math.abs(outcome.moved ?? 0) > 24 ? [`moved ${outcome.moved}px`] : []),

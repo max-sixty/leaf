@@ -176,24 +176,26 @@ integrate the returned files.
 
 Once you have written the whole page, serve it and send its URL in one short line ("Hand
 over the page"), so that the user reads while you check it. Then run `leaf page check
-<page>`, fix every failure, and open the picture it saves (`browser.screens`): the page as
-it opens in the user's window. Fix what they would notice there, such as an empty chart or a decision pushed out of view. A fix to
+<page>` and fix every failure. It saves the page's first screen in the user's window and
+on a phone (`browser.screens`): open the one they will read it on, and fix what they
+would notice there, such as an empty chart or a decision pushed out of view. A fix to
 wording or spacing needs no second check, and neither does a revision that answers a
 message, unless its `handling` asks for one: it would delay the user, and `leaf server
-start` and a reply check the saved source. For a message in chat, `leaf page state <page>`
-prints an error in it as `source.error`. Check again after a revision that adds what only
-a browser can fail to draw, such as a chart or a script.
+start` and a reply check the saved source. For a message in chat, `leaf page state
+<page>` prints an error in it as `source.error`. Check again after a revision that adds
+what only a browser can fail to draw, such as a chart or a script.
 
 Leaf records what your own browser presses on the page as the user's, and pressing it
-back doesn't take it out. So try its controls on a copy of the page's directory, at a port
-of its own: `leaf server start <copy> --port <port> --lifetime persistent`, then `leaf
-server stop <copy>`.
+back doesn't take it out. So try its controls on a copy of the page's directory, at a
+port of its own: `leaf server start <copy> --port <port> --lifetime persistent`, then
+`leaf server stop <copy>`.
 
-A page the user will rely on for long, that holds much or whose layout is mostly your own
-gets one review more (`references/page-checkpoints.md`, "The longer review"). It finds
-what markup checks can't, such as unreadable tables and broken phone layouts, and takes
-minutes, so a quick page that the user reacts to once gets none. A record, which is a page used beyond this conversation, always gets one, and a
-version note after it ("Stamp checkpoints" there).
+A page the user will rely on for long, that holds much or whose layout is mostly your
+own gets one review more (`references/page-checkpoints.md`, "The longer review"). It
+finds what a first screen can't show, such as a table that breaks further down, and
+takes longer, so a quick page that the user reacts to once gets none. A record, which is
+a page used beyond this conversation, always gets one, and a version note after it
+("Stamp checkpoints" there).
 
 ## Hand over the page
 

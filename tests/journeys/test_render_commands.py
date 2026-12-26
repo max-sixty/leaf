@@ -641,11 +641,11 @@ def test_plain_check_runs_a_page_whose_widget_reads_media(serve, headless_shell)
 def test_plain_check_shows_the_author_the_page_and_names_every_fault_at_once(
     serve, headless_shell
 ):
-    """The author looks at the page before serving it, so plain `page check` saves one
-    picture of the reader's window as the page opens, whatever else it finds. Here the
+    """The author looks at the page as its reader will, so plain `page check` saves its
+    first screen in the reader's window and on a phone, whatever else it finds. Here the
     markup asks a question with no words, which refuses the source, and a chart's body
-    throws: one check names both, and its picture shows the drawn page. The next check
-    replaces the picture. Markup that leaves nothing to draw is reported alone."""
+    throws: one check names both, and its pictures show the drawn page. The next check
+    replaces the pictures. Markup that leaves nothing to draw is reported alone."""
     asked = '<lf-options id="pick"><lf-option id="a">One</lf-option></lf-options>'
     broken = leaf_page(
         "Two faults",
@@ -672,17 +672,19 @@ def test_plain_check_shows_the_author_the_page_and_names_every_fault_at_once(
 
     browser, errors = check(broken, 1)
     assert errors == ["unnamed-question", "page-report"]
-    [view] = browser["screens"]["views"]
-    assert view["shows"].startswith("desktop, the first of the page's "), view
-    picture = Path(browser["screens"]["directory"]) / view["files"][0]
-    with Image.open(picture) as drawn:
-        assert drawn.size == (1280, 720)
-        darkest, lightest = drawn.convert("L").getextrema()
-        assert darkest != lightest, "the picture is one flat color"
+    views = browser["screens"]["views"]
+    sizes = {"desktop": (1280, 720), "phone": (390, 844)}
+    for view, (name, size) in zip(views, sizes.items(), strict=True):
+        assert view["shows"].startswith(f"{name}, the first of the page's "), view
+        picture = Path(browser["screens"]["directory"]) / view["files"][0]
+        with Image.open(picture) as drawn:
+            assert drawn.size == size
+            darkest, lightest = drawn.convert("L").getextrema()
+            assert darkest != lightest, "the picture is one flat color"
 
     browser, errors = check(leaf_page("Clean", '<p id="words">Words.</p>'), 0)
-    [view] = browser["screens"]["views"]
-    assert (errors, view["shows"]) == ([], "desktop")
+    shows = [view["shows"] for view in browser["screens"]["views"]]
+    assert (errors, shows) == ([], ["desktop", "phone"])
 
     browser, errors = check("<title>No head</title><p>Words.</p>", 1)
     assert ("head-count" in errors, browser) == (True, None)

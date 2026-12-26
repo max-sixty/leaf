@@ -329,7 +329,8 @@ const openScreenPage = (
     return page;
   });
 
-/** Save the single opening desktop screen for plain `page check`. */
+/** Save the page's first screen on a desktop and on a phone, for plain `page check`,
+ *  and leave the page at the phone's size. */
 export const saveOpening = (page: Playwright.Page, pageDir: string) =>
   Effect.gen(function* () {
     const pathService = yield* Path.Path;
@@ -337,7 +338,9 @@ export const saveOpening = (page: Playwright.Page, pageDir: string) =>
     const saved = yield* withFreshScreens(finalDir, (into) =>
       Effect.gen(function* () {
         yield* finishAtTop(page);
-        return yield* downThePage(page, into, "desktop", 1);
+        const desktop = yield* downThePage(page, into, "desktop", 1);
+        yield* settleAt(page, PHONE.width, PHONE.height);
+        return [...desktop, ...(yield* downThePage(page, into, "phone", 1))];
       }),
     );
     return {
@@ -349,12 +352,10 @@ export const saveOpening = (page: Playwright.Page, pageDir: string) =>
     } satisfies SavedScreens;
   });
 
-/** Narrow the loaded page to a phone width and return `outOfReach` findings. */
+/** What a phone's user can't reach on the page `saveOpening` left at that size. */
 export const outOfReachOnAPhone = (page: Playwright.Page) =>
   Effect.gen(function* () {
-    const width = PHONE.width;
-    const height = page.viewportSize()?.height ?? RENDER_VIEWPORT.height;
-    yield* settleAt(page, width, height);
+    const { width } = PHONE;
     const records = yield* evaluateProbe<
       ReadonlyArray<Readonly<Record<string, unknown>>>
     >(page, "outOfReach");

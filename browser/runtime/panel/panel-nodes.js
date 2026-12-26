@@ -7,7 +7,7 @@ import {                createStateAtom, readAtom } from "../base/state-atom.js"
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { currentLocationIn } from "../dom/focus.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { drawnPanelLeaf } from "./leaf-icon.js";
+import { drawnPanelIcon } from "./icon.js";
 
 
 
@@ -62,9 +62,9 @@ export const fieldEditor = (seat = "") =>
     `${seat} ${TEXT_FIELD}`,
   ) ?? null;
 
-// The panel's box, and its Leaf icon, which may stand in a page's `<lf-leaf-icon>`.
+// The panel's box, and its icon, which may stand in a page's `<lf-icon>`.
 const parts = (get           ) =>
-  [panelNodes(get)?.host, drawnPanelLeaf()].filter((part) => part != null);
+  [panelNodes(get)?.host, drawnPanelIcon()].filter((part) => part != null);
 /** Whether `node` stands in the panel. */
 export const underPanel = (node             ) =>
   node !== null && parts().some((part) => renderedUnder(node, part));

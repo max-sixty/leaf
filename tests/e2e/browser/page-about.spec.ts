@@ -142,7 +142,7 @@ test(
     }
     await page.keyboard.press("Escape");
     await expect(about).toHaveCount(0);
-    await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+    await expect(page.locator(".lf-fp-icon")).toBeFocused();
   },
 );
 

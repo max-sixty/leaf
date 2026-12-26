@@ -117,7 +117,7 @@ they are in and the secondary controls named below.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A symbol that is only related to the action, such as a speech
   bubble for answering a question, leaves the reader guessing, and a tooltip doesn't fix
-  that. `ACTIONS` (`runtime/lib/icon-paths.js`) gives each action its one symbol and
+  that. `ACTIONS` (`runtime/lib/symbols.js`) gives each action its one symbol and
   name. An action with two states is one control whose symbol changes with the state. A
   reaction shows its emoji alone, with no word or tooltip for its meaning: the
   maintainer chose to let the user and the agent work out what each one means.

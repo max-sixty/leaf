@@ -1,4 +1,4 @@
-/** Where the Leaf icon stands on an iPhone while a page's `<lf-leaf-icon>` seat is out of
+/** Where the icon stands on an iPhone while a page's `<lf-icon>` seat is out of
  *  sight: in its seat behind the on-screen keyboard, and in the window's corner once the
  *  page scrolls the seat away. */
 import { devices, type Page } from "playwright/test";
@@ -17,8 +17,8 @@ test.skip(
   "iPhone WebKit tests run once under browser project",
 );
 
-const SEATED = "lf-leaf-icon .lf-fp-leaf";
-const FLOATING = ".lf-floating-panel .lf-fp-leaf";
+const SEATED = "lf-icon .lf-fp-icon";
+const FLOATING = ".lf-floating-panel .lf-fp-icon";
 
 /** Safari with its keyboard up, before iOS 27.3: the window has slid up behind the keyboard,
  *  so every box reads higher by the slide, while the window that fixed boxes and observers
@@ -55,7 +55,7 @@ const HOSTS = {
   },
 };
 
-test("typing in a framed page leaves that page's Leaf icon uncovered", async ({
+test("typing in a framed page leaves that page's icon uncovered", async ({
   page,
   serve,
 }) => {
@@ -64,15 +64,11 @@ test("typing in a framed page leaves that page's Leaf icon uncovered", async ({
   for (const [host, open] of Object.entries(HOSTS))
     await test.step(host, async () => {
       const served = await serve(
-        leafPage(
-          host,
-          `<lf-${host} id="host"><lf-leaf-icon></lf-leaf-icon></lf-${host}>`,
-          {
-            layout: "workspace",
-            head: `<style>main { --lf-full-height: 1; display: flex;
+        leafPage(host, `<lf-${host} id="host"><lf-icon></lf-icon></lf-${host}>`, {
+          layout: "workspace",
+          head: `<style>main { --lf-full-height: 1; display: flex;
               flex-direction: column; block-size: 100dvh; padding: 0; }</style>`,
-          },
-        ),
+        }),
         { packages: ["ui", host], reading: false, lifetime: "persistent" },
       );
       await openPage(page, served.url);
@@ -84,7 +80,7 @@ test("typing in a framed page leaves that page's Leaf icon uncovered", async ({
 
       await slideUpForKeyboard(page);
 
-      await framed.locator(".lf-fp-leaf").tap();
+      await framed.locator(".lf-fp-icon").tap();
       await expect(framed.locator(".lf-floating-panel")).toHaveAttribute(
         "data-lf-open",
         "threads",
@@ -92,14 +88,14 @@ test("typing in a framed page leaves that page's Leaf icon uncovered", async ({
     });
 });
 
-test("a seat scrolled out of the window leaves the Leaf icon in the corner", async ({
+test("a seat scrolled out of the window leaves the icon in the corner", async ({
   page,
   serve,
 }) => {
   const served = await serve(
     leafPage(
       "Rota",
-      `<header><lf-leaf-icon></lf-leaf-icon></header>
+      `<header><lf-icon></lf-icon></header>
 <h1>Rota</h1>${"<p>One person goes on Wednesday.</p>".repeat(60)}`,
     ),
   );

@@ -3,7 +3,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Console, Effect } from "effect";
-import { Argument, CliError, Command } from "effect/cli";
+import { Argument, Command } from "effect/cli";
+import { userError } from "../lib/cli.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
 const REPO = "max-sixty/leaf";
@@ -73,10 +74,7 @@ export default Command.make(
   },
   Effect.fn(function* ({ ios }) {
     if (!Bun.which("cloudflared"))
-      return yield* new CliError.UserError({
-        cause: undefined,
-        userMessage: "needs cloudflared: brew install cloudflared",
-      });
+      return yield* userError("needs cloudflared: brew install cloudflared");
     rmSync(DOOR, { recursive: true, force: true });
     mkdirSync(DOOR, { recursive: true });
     run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", `${DOOR}/key`);
@@ -106,10 +104,7 @@ export default Command.make(
         "--jq=.status",
       );
       if (stdout.trim() === "completed")
-        return yield* new CliError.UserError({
-          cause: undefined,
-          userMessage: `the run ended first: ${url}`,
-        });
+        return yield* userError(`the run ended first: ${url}`);
       if (
         attempt("gh", "run", "download", ...about, "-n", "door", "-D", DOOR).status ===
         0

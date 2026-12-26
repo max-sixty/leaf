@@ -333,7 +333,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     (yield* payloadProvenance().pipe(Effect.orElseSucceed(() => ({}))));
 
   const heldRef = yield* Ref.make<HeldActivation | null>(null);
-  const tailStore = yield* makeTailStore();
+  const tailStore = makeTailStore();
   const pageChangeBus = yield* PubSub.sliding<void>(1);
   const draftsBus = yield* PubSub.sliding<void>(1);
   const dataTurn = yield* Semaphore.make(1);
@@ -756,7 +756,8 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     otherPages: provideAll(presence.otherPages(canonicalDir)),
     newsToken,
     stateFor,
-    formatStateDelivery: tailStore.formatDelivery,
+    formatStateDelivery: (state, opts) =>
+      Effect.sync(() => tailStore.formatDelivery(state, opts)),
     viewComparison,
     pageListing,
     sampleInputs,

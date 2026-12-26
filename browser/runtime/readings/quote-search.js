@@ -5,8 +5,8 @@
    quote's letters and parts them as the quote does: whitespace or an edge where the
    quote has a space, and nothing or an edge where it has none. An edge is where two
    inline elements meet, and only the page's CSS says whether a word ends there, so it
-   reads either way. tests/quote_cases.json holds the cases, which passages.py answers
-   alike.
+   reads either way. tests/quote_cases.json holds the cases, which
+   server/source/passages.ts answers alike.
 
    A search reads the whole reading. `keptQuotes` keeps the copies of the quotes anchor
    placement names for as long as the reading stands, and says which of those quotes a

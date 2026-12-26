@@ -1,6 +1,6 @@
 /* What another tab's change to the draft an open comment box shows costs the page's
    threads, heard as a look hears it, by reading `/api/drafts` (records/drafts.js,
-   `hearReading`; annotations/composing/box-acts.js, `follow`): the threads read the box's
+   `hearReading`): the threads read the box's
    draft (`boxDraftAtom`) and the drafts list, and paint once where the change moves either,
    such as the box's drawing, and not for its words alone. The anchored comment box asks
    them for no paint of its own. */
@@ -25,8 +25,8 @@ const { getService, provideDocumentLayer } =
 provideDocumentLayer(document, coreServicesLayer);
 const { Drafts, anchoredCommentBoxCtx, anchoredCommentBoxPayload, draftsAtom } =
   await import("/runtime/records/drafts.js");
-const { openBox, putAway } = await import("/runtime/annotations/composing/box-acts.js");
-const { boxDraftAtom } = await import("/runtime/annotations/composing/box.js");
+const { boxDraftAtom, CommentBox } =
+  await import("/runtime/annotations/composing/box.js");
 const { Atom } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { sameFields } = await import("/runtime/base/snapshot.js");
@@ -81,7 +81,8 @@ const elsewhere = async (drafts) => {
 
 test("words another tab types in an open comment paint no thread; a stroke or the box closing paints them once", async () => {
   const anchor = { element: "remote-words" };
-  openBox(anchor, { focus: false });
+  const comment = getService(CommentBox);
+  comment.open(anchor, { focus: false });
   const ctx = anchoredCommentBoxCtx(anchor);
   await elsewhere({ [ctx]: { words: "Words", anchor } });
   paints = [];
@@ -101,7 +102,7 @@ test("words another tab types in an open comment paint no thread; a stroke or th
   assert.deepEqual(paints, [stroke(2)]);
   // The box going down takes its mark off the page's threads, which paint once.
   paints = [];
-  putAway();
+  comment.standDown();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(paints, [null]);
 });

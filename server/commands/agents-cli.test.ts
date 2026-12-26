@@ -2537,9 +2537,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           ),
         ),
         () =>
-          runProcess(binLeaf, ["server", "stop", page], { env }).pipe(
-            Effect.ignore,
-          ),
+          runProcess(binLeaf, ["server", "stop", page], { env }).pipe(Effect.ignore),
       );
 
       const listed = (yield* runProcess("sh", ["-c", listing])).stdout.split("\n");

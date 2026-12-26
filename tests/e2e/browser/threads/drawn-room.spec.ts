@@ -5,6 +5,7 @@ import { openPanelThread, postUserEvent } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { openPage, rendered, resized } from "../../harness/waits.ts";
+import { THREAD_BARS_TAKE_ROOM } from "../margin/helpers.ts";
 
 // Classic scrollbars require Chromium without `--hide-scrollbars` and `::-webkit-scrollbar`.
 test.skip(
@@ -19,22 +20,6 @@ test.use({
     await use({ ...launchOptions, ignoreDefaultArgs: ["--hide-scrollbars"] });
   },
 });
-
-// Classic scrollbars take width on Linux/Windows and on macOS with a mouse; styling
-// `::-webkit-scrollbar` forces a classic bar on every host under Chromium without
-// `--hide-scrollbars`.
-const THREAD_BARS_TAKE_ROOM = `(() => {
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(\`
-    .lf-margin-thread .lf-thread-transcript:not(a),
-    .lf-fp-view:not(a) {
-      scrollbar-width: auto;
-      scrollbar-color: auto;
-    }
-    .lf-margin-thread .lf-thread-transcript::-webkit-scrollbar,
-    .lf-fp-view::-webkit-scrollbar { width: 11px; }\`);
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-})()`;
 
 const DRAWINGS = [
   {

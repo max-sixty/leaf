@@ -135,3 +135,11 @@ takes the two for changes to one paragraph, and merges their sentences.
 
 **In an ordinary week?** Yes, for someone who edits a letter as Claude does. It takes an
 added or removed paragraph next to a changed one.
+
+## Allowed by a contract, for the maintainer to weigh
+
+- **After a session is resumed, nothing watches its pages until the user's first prompt.**
+  If the page's server dies in that time, the page stays down until they type (3 of 3).
+  If Claude Code takes the one message the server sends and opens no turn for it, a comment
+  waits for the next prompt too. `server/agents/session-lifetime.md`, "Nudging a session
+  with no watcher" and "Lifetime".

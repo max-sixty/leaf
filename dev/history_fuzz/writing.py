@@ -189,11 +189,14 @@ class Writing:
 
     def step_right(self):
         was, self.bad = self.bad, None
-        if was in ("dangling", "outside", "css"):
-            self.css = self.fresh("c")
-            self.put(self.page / "page/look.css", self.sheet(), "rename")
-        else:
+        # One break may follow another, with the stylesheet broken by the first.
+        look = self.page / "page/look.css"
+        sheet = not look.exists() or look.read_text().strip() != self.sheet().strip()
+        if was not in ("dangling", "outside", "css"):
             self.save()
+        if sheet:
+            self.css = self.fresh("c")
+            self.put(look, self.sheet(), "rename")
 
     def step_there_and_back(self):
         """A break put right before anyone looks, or a good save broken at once."""

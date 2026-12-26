@@ -753,6 +753,11 @@ class Claude:
             self.really["server killed"] += 1
         self.comment(p.below(20) / 10)
         self.drain(p, 7)
+        if not self.server_of(page) and not any(e[0][1][0] == "_watch-rewake" for e in self.running):
+            # Nothing watches from a resume to the first prompt, whose hook serves the page
+            # again (`session-lifetime.md`, "Lifetime").
+            self.really["a page waited for a prompt to be served"] += 1
+            self.turn(p)
         if not self.server_of(page):
             self.say("NO SERVER YET")
             ok = self.pump(until=lambda: bool(self.server_of(page)) or self.queue, most=45)
@@ -884,7 +889,8 @@ class Claude:
             if self.wants(i):
                 self.delays.append(round(late, 2))
                 hold(late < SOON or self.slow, "a-comment-waits-long", [sent, late])
-        answered = {e.get("answers") or e.get("parent") for e in log.values() if e["kind"] == "reply"}
+        answered = {e.get("answers") or e.get("parent") for e in log.values()
+                    if e["kind"] == "reply" and not e.get("ephemeral")}
         for page in self.pages:
             state = self.w.leaf("page", "state", page)
             hold(state.code == 0, "command-exit", repr(state))

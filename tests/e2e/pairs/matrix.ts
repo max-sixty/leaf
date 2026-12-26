@@ -25,13 +25,6 @@ export interface Block {
   readonly reworded: string;
 }
 
-/** One act of the user's in the place's own widget, as another device sends it. */
-export interface Act {
-  readonly event: Readonly<Record<string, unknown>>;
-  /** The ids and field names whose values it changes. */
-  readonly sets: readonly string[];
-}
-
 /** What an arrival may act on. One a place leaves out has no such arrival. */
 export interface Subject {
   /** The root of the thread they are writing in, or whose message they edit. */
@@ -47,14 +40,17 @@ export interface Subject {
     readonly option: string;
   };
   /** The `lf-draft` they are editing, and its words. */
-  letter?: { readonly id: string; readonly words: string };
-  /** What another device may do in the widget they are in: answer it, where `question`
-   *  doesn't say how, give the answer they have given or are about to (`same`), press
-   *  Done, answer in words, or set another part of it, having read what they set here
-   *  (`part`) or not (`late`). */
-  acts?: Partial<Record<"answer" | "same" | "done" | "words" | "part" | "late", Act>>;
-  /** The suggestion whose words they are at. */
-  suggestion?: string;
+  letter?: {
+    readonly id: string;
+    readonly words: string;
+    /** The user's own last edit of it, in the log. */
+    readonly edit?: string;
+  };
+  /** The file on disk that they are editing. */
+  file?: string;
+  /** The unsent draft they are writing, as the page's server names it, where that is
+   *  known before they type. */
+  draft?: string;
   /** The data source that the block shows, and the value it changes to. */
   source?: string;
   next?: unknown;
@@ -67,6 +63,8 @@ export interface Rig {
   readonly env: NodeJS.ProcessEnv;
   readonly place: Place;
   readonly subject: Subject;
+  /** Words an arrival put beside theirs, which must stay too. */
+  readonly brought: string[];
   /** Publishes the page with `change` made to its blocks, and waits for the server. */
   revise(change: (blocks: Block[]) => Block[]): Promise<void>;
 }
@@ -77,17 +75,20 @@ export interface Place {
   readonly packages?: readonly string[];
   /** Whether the person types here. A drag or an open menu says false and brings `then`. */
   readonly types?: boolean;
-  /** Whether leaving the box takes what isn't an answer out of it, as a number's does. */
-  readonly settles?: boolean;
   /** Puts events or data on the page before it opens, and names what arrivals act on. */
   readonly seed?: (served: ServedPage, env: NodeJS.ProcessEnv) => Promise<Subject>;
   readonly subject?: Subject;
-  /** What the person set or wrote here before they went into the box. */
-  first?(rig: Rig): Promise<void>;
   /** Puts the person there, in an empty box. */
   enter(rig: Rig): Promise<void>;
   /** What a place without typing does once the arrival has landed, saying what went wrong. */
   then?(rig: Rig): Promise<string[]>;
+  /** Whether an input method is composing letters as the arrival lands, which only
+   *  Chromium's driver can hold open. */
+  readonly composes?: boolean;
+  /** Words this place keeps outside the page, such as a file's. */
+  stored?(rig: Rig): Promise<string[]>;
+  /** Leaves the box as they would, and returns the words that were then saved. */
+  leave?(rig: Rig): Promise<string>;
   /** User events that being here makes by itself, such as a draft that saves. */
   readonly own?: (event: LoggedEvent) => boolean;
 }
@@ -97,17 +98,9 @@ export interface Arrival {
   readonly from: "nobody" | "agent" | "device" | "leaf";
   /** Whether it can happen here. */
   readonly fits?: (place: Place, subject: Subject) => boolean;
-  /** Blocks it needs on the page, which stand above it, out of view. */
-  readonly brings?: readonly Block[];
-  /** What the person did elsewhere on the page before they went to the place. */
-  first?(rig: Rig): Promise<void>;
-  /** Makes it arrive, and returns the ids of the user events it logged itself. */
-  land(rig: Rig): Promise<readonly string[] | void>;
-  /** The ids and field names in the place's block whose values it changes. */
-  readonly sets?: (subject: Subject) => readonly string[];
-  /** What the person does here once it has landed, before they type on. It returns the ids
-   *  of the user events they meant to make. */
-  next?(rig: Rig): Promise<readonly string[] | void>;
+  /** Makes it arrive, and returns the ids of the user events it logged itself, or null
+   *  where it turns out that it can't arrive. */
+  land(rig: Rig): Promise<readonly string[] | null | void>;
   /** Whether the page can't be asked what it has taken in once this has landed. */
   readonly silent?: boolean;
 }
@@ -126,15 +119,6 @@ interface Field {
   readonly focused: boolean;
 }
 
-/** One control in the place's block: a field and its words, or a mark and whether it is on. */
-interface Value {
-  readonly at: string;
-  readonly within: readonly string[];
-  readonly value: string;
-  readonly words: boolean;
-  readonly held: boolean;
-}
-
 export interface Outcome {
   readonly place: string;
   readonly arrival: string;
@@ -149,19 +133,19 @@ export interface Outcome {
   readonly astray: string;
   /** User events in the log that neither they nor the arrival made. */
   readonly invented: readonly string[];
-  /** What they had set or written beside the box that changed though the arrival didn't
-   *  set it. */
-  readonly replaced: readonly string[];
-  /** Pixels that the line above the block moved. */
+  /** Pixels that what they were looking at moved (`watchedIn`). */
   readonly moved: number | null;
-  /** Pixels that their box moved, where it stands in the block. */
-  readonly boxMoved: number | null;
   /** The revision the page showed after the arrival, of the newest the server had. */
   readonly shows: string;
   readonly fields: readonly Field[];
   readonly drafts: readonly string[];
   readonly logged: readonly string[];
   readonly notes: readonly string[];
+  /** Words in the widget that they had written before, or that arrived, and that are now
+   *  in no box, draft or event. */
+  readonly dropped?: readonly string[];
+  /** Words that one box, draft or event now holds more often than their box did. */
+  readonly doubled?: readonly string[];
 }
 
 const filler = (id: string, words: string): Block => {
@@ -172,9 +156,8 @@ const filler = (id: string, words: string): Block => {
 /** The line above the block, which is what the person was reading. */
 const READING = "above-9";
 
-export const blocksOf = (place: Place, brought: readonly Block[] = []): Block[] => [
+export const blocksOf = (place: Place): Block[] => [
   { id: "title", html: '<h1 id="title">The week</h1>', reworded: "" },
-  ...brought,
   ...Array.from({ length: 10 }, (_, n) => filler(`above-${n}`, `Before it, ${n}.`)),
   place.block,
   ...Array.from({ length: 14 }, (_, n) => filler(`below-${n}`, `After it, ${n}.`)),
@@ -216,33 +199,13 @@ const FIELDS = `(() => {
   return found;
 })()`;
 
-const VALUES = `((id) => {
-  const deep = () => { let at = document.activeElement; while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement; return at; };
-  const held = deep();
-  const found = [];
-  const seen = new Map();
-  const walk = (root, within) => {
-    for (const node of root.querySelectorAll("*")) {
-      const ids = [];
-      for (let at = node; at; at = at.parentElement) if (at.id) ids.push(at.id);
-      const inside = [...ids, ...within];
-      if (node.shadowRoot) walk(node.shadowRoot, inside);
-      const input = node.matches("input:not([type=button], [type=submit], [type=hidden]), select, textarea, leaf-text, [contenteditable][role=textbox]");
-      if (!input && !node.matches("[aria-checked]")) continue;
-      const mark = !input || ["checkbox", "radio"].includes(node.type);
-      const name = [...inside].reverse().join("/") + " " + node.localName + " " + (node.getAttribute("name") ?? "") + (mark && input ? "=" + node.value : "");
-      const at = name + "#" + (seen.get(name) ?? 0);
-      seen.set(name, (seen.get(name) ?? 0) + 1);
-      found.push({ at, within: [...inside, node.getAttribute("name") ?? ""], value: mark ? String(input ? node.checked : node.getAttribute("aria-checked")) : String(node.value ?? node.innerText ?? ""), words: !mark && node.type !== "range" && node.localName !== "select", held: node === held });
-    }
-  };
-  const block = document.getElementById(id);
-  if (block) walk(block, [id]);
-  return found;
-})`;
-
-const valuesOf = (page: Page, id: string): Promise<Value[]> =>
-  page.evaluate(`${VALUES}(${JSON.stringify(id)})`);
+/** What the person looks at: the block they type in, or else the line above it. */
+const watchedIn = (page: Page, block: string): Promise<string> =>
+  page.evaluate(
+    ([own, line]) =>
+      document.getElementById(own!)?.contains(document.activeElement) ? own! : line!,
+    [block, READING],
+  );
 
 const topOf = (page: Page, id: string): Promise<number | null> =>
   page.evaluate((at) => {
@@ -250,23 +213,17 @@ const topOf = (page: Page, id: string): Promise<number | null> =>
     return node && Math.round(node.getBoundingClientRect().top);
   }, id);
 
-/** Where their box stands, if it is in the block with this id. */
-const boxOf = (page: Page, id: string): Promise<number | null> =>
-  page.evaluate((within) => {
-    let at = document.activeElement;
-    const block = document.getElementById(within);
-    if (!at || !block?.contains(at)) return null;
-    while (at.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-    return Math.round(at.getBoundingClientRect().top);
-  }, id);
+export interface Draft {
+  readonly attempt: string;
+  readonly text?: string;
+  readonly payload?: Readonly<Record<string, unknown>>;
+}
 
-async function draftsOf(page: Page): Promise<string[]> {
+/** The unsent words the page's server holds, by draft. */
+export async function draftsOf(page: Page): Promise<Record<string, Draft>> {
   const answer = await page.request.get(`${new URL(page.url()).origin}/api/drafts`);
-  if (!answer.ok()) return [];
-  const { drafts } = (await answer.json()) as {
-    drafts: Record<string, { text?: string } | undefined>;
-  };
-  return Object.values(drafts).flatMap((draft) => (draft?.text ? [draft.text] : []));
+  if (!answer.ok()) return {};
+  return ((await answer.json()) as { drafts: Record<string, Draft> }).drafts;
 }
 
 async function shownOf(page: Page, served: ServedPage): Promise<string> {
@@ -291,6 +248,10 @@ const says = (event: LoggedEvent): string =>
 
 const REST = 500;
 
+/** What the input method shows as the arrival lands, and what it then commits. */
+const COMPOSING = "にほ";
+const COMPOSED = "日本";
+
 export async function play(
   place: Place,
   arrival: Arrival,
@@ -302,9 +263,10 @@ export async function play(
     env,
   }: { page: Page; browser: Browser; serve: ServeFixture; env: NodeJS.ProcessEnv },
 ): Promise<Outcome | null> {
+  if (place.composes && browser.browserType().name() !== "chromium") return null;
   const notes: string[] = [];
   page.on("pageerror", (error) => notes.push(`error: ${String(error).slice(0, 200)}`));
-  let blocks = blocksOf(place, arrival.brings);
+  let blocks = blocksOf(place);
   const served = await serve(pageOf(blocks), {
     packages: ["ui", ...(place.packages ?? [])],
   });
@@ -323,36 +285,43 @@ export async function play(
     env,
     place,
     subject,
+    brought: [],
     async revise(change) {
       blocks = change([...blocks]);
       await reviseSource(served, pageOf(blocks));
     },
   };
-  await arrival.first?.(rig);
-  await place.first?.(rig);
   await place.enter(rig);
   const typing = place.types !== false;
   if (typing && words === "begun") await page.keyboard.type(BEFORE, { delay: 25 });
+  const ime = place.composes ? await page.context().newCDPSession(page) : null;
+  const compose = (text: string) =>
+    ime?.send("Input.imeSetComposition", {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+  await compose(COMPOSING);
   await page.waitForTimeout(REST);
-  const stood = await topOf(page, READING);
-  const boxStood = await boxOf(page, place.block.id);
-  const set = await valuesOf(page, place.block.id);
+  const watched = await watchedIn(page, place.block.id);
+  const stood = await topOf(page, watched);
   const since = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
-  const theirs = new Set((await arrival.land(rig)) ?? []);
+  const held = (await page.evaluate(FIELDS)) as Field[];
+  const landed = await arrival.land(rig);
+  if (landed === null) return null;
+  const theirs = new Set(landed ?? []);
   if (!arrival.silent) {
     await told(page).catch((error: unknown) =>
       notes.push(`never settled: ${String(error).slice(0, 160)}`),
     );
   }
   await page.waitForTimeout(REST);
-  const stands = await topOf(page, READING);
-  const boxStands = await boxOf(page, place.block.id);
-  let left = await valuesOf(page, place.block.id);
-  for (const id of (await arrival.next?.(rig)) ?? []) theirs.add(id);
+  const stands = await topOf(page, watched);
   const shows = await shownOf(page, served);
 
-  const typed = BEFORE + AFTER;
-  const rest = words === "begun" ? AFTER : typed;
+  const rest = words === "begun" ? AFTER : BEFORE + AFTER;
+  const typed =
+    (words === "begun" ? BEFORE : "") + (place.composes ? COMPOSED : "") + rest;
   let ran = "";
   let astray = "";
   let wrong: string[] = [];
@@ -361,6 +330,10 @@ export async function play(
       () =>
         void ((window as unknown as { lfPairKeys: unknown[] }).lfPairKeys.length = 0),
     );
+    if (ime) {
+      await compose(COMPOSED);
+      await ime.send("Input.insertText", { text: COMPOSED });
+    }
     await page.keyboard.type(rest, { delay: 25 });
     await page.waitForTimeout(REST);
     const keys = (await page.evaluate(
@@ -380,8 +353,11 @@ export async function play(
   await page.waitForTimeout(REST);
 
   const fields = (await page.evaluate(FIELDS)) as Field[];
-  const drafts = await draftsOf(page).catch(() => []);
+  const drafts = Object.values(await draftsOf(page).catch(() => ({}))).flatMap(
+    ({ text }) => (text ? [text] : []),
+  );
   const log = (await served.readEvents()) as LoggedEvent[];
+  const landedSays = log.filter(({ id }) => theirs.has(String(id))).map(said);
   const made = log.filter(
     (event: LoggedEvent) =>
       event.seq > since &&
@@ -389,33 +365,25 @@ export async function play(
       !["read", "seen"].includes(event.kind) &&
       !theirs.has(String(event.id)),
   );
-  const reads = (event: LoggedEvent): string => {
-    const undone = log.find(({ id }) => id !== undefined && id === event["undoes"]);
-    return undone ? `undo of: ${says(undone)}` : says(event);
-  };
-  const holds = (text: string) => typing && text.includes(typed);
+  // Words the arrival put in the same box may stand among theirs, and words it sent for
+  // them are in the log.
+  const apart = (text: string) =>
+    rig.brought.reduce((left, words) => left.replace(words, ""), text);
+  const sent = landedSays.some((text) => text.includes(BEFORE));
+  const wanted = sent ? typed.slice(BEFORE.length) : typed;
+  const holds = (text: string) =>
+    typing && apart(text).replace(/\s+/g, " ").includes(wanted);
   const everywhere = [
     ...fields.map(({ value }) => value),
     ...drafts,
     ...made.map(said),
+    ...((await place.stored?.(rig)) ?? []),
   ];
   const invented = made.filter(
     (event) =>
       !place.own?.(event) &&
       !said(event).includes(typing ? rest.trim().slice(0, 12) : "\0"),
   );
-  if (!arrival.next) left = await valuesOf(page, place.block.id);
-  const sets = arrival.sets?.(subject) ?? [];
-  const replaced = set.flatMap(({ at, within, value, words: written, held }) => {
-    if (!typing || held || !value || within.some((id) => id && sets.includes(id)))
-      return [];
-    const now = left.find((each) => each.at === at);
-    if (now?.value === value) return [];
-    if (written ? everywhere.some((text) => text.includes(value)) : !now) return [];
-    return [`${at}: ${JSON.stringify(value)} → ${JSON.stringify(now?.value ?? null)}`];
-  });
-  // An outage logs failed requests, which the harness would hold against the test.
-  takeBrowserErrors(page);
   const verdict = !typing
     ? wrong.length
       ? "broken"
@@ -428,6 +396,37 @@ export async function play(
             everywhere.some((text) => text.includes(rest.trim()))
           ? "split"
           : "lost";
+  const saved = verdict === "kept" ? await place.leave?.(rig) : undefined;
+  // An outage or a refused save logs failed requests, which the harness would hold
+  // against the test.
+  takeBrowserErrors(page);
+  if (saved !== undefined)
+    notes.push(
+      ...[wanted, ...rig.brought]
+        .filter((text) => !(text === wanted ? holds(saved) : saved.includes(text)))
+        .map((text) => `error: saved without ${JSON.stringify(text)}`),
+    );
+  const now = everywhere.flatMap((text) => [text, text.replace(wanted, "")]);
+  const lines = (text: string) =>
+    text
+      .replace(BEFORE, "\n")
+      .replace(COMPOSING, "\n")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const dropped = [
+    ...held.flatMap(({ value, focused }) =>
+      focused && !["kept", "left"].includes(verdict) ? [] : lines(value),
+    ),
+    ...rig.brought,
+  ].filter((line) => ![...now, ...landedSays].some((text) => text.includes(line)));
+  const times = (text: string, line: string) => text.split(line).length - 1;
+  const doubled = [
+    ...new Set([BEFORE, ...held.flatMap(({ value }) => lines(value))]),
+  ].filter((line) => {
+    const had = Math.max(1, ...held.map(({ value }) => times(value, line)));
+    return [...everywhere, saved ?? ""].some((text) => times(text, line) > had);
+  });
   return {
     place: place.name,
     arrival: arrival.name,
@@ -436,15 +435,15 @@ export async function play(
     verdict,
     ran,
     astray,
-    invented: invented.map(reads),
-    replaced,
+    invented: invented.map(says),
     moved: stood === null || stands === null ? null : stands - stood,
-    boxMoved: boxStood === null || boxStands === null ? null : boxStands - boxStood,
     shows,
     fields,
     drafts,
-    logged: made.map(reads),
+    logged: made.map(says),
     notes: [...notes, ...wrong],
+    dropped,
+    doubled,
   };
 }
 
@@ -462,14 +461,11 @@ export function record(outcome: Outcome): void {
 export function faults(outcome: Outcome): string[] {
   return [
     ...(["split", "lost", "broken"].includes(outcome.verdict) ? [outcome.verdict] : []),
+    ...(outcome.dropped?.length ? [`dropped ${JSON.stringify(outcome.dropped)}`] : []),
+    ...(outcome.doubled?.length ? [`doubled ${JSON.stringify(outcome.doubled)}`] : []),
     ...(outcome.ran ? [`ran ${JSON.stringify(outcome.ran)}`] : []),
     ...(outcome.invented.length ? [`logged ${outcome.invented.join("; ")}`] : []),
-    ...(outcome.replaced?.length ? [`replaced ${outcome.replaced.join("; ")}`] : []),
-    // What grows between the line and the box can leave only one of them where it was.
-    ...(Math.min(Math.abs(outcome.moved ?? 0), Math.abs(outcome.boxMoved ?? Infinity)) >
-    24
-      ? [`moved ${outcome.moved}px`]
-      : []),
+    ...(Math.abs(outcome.moved ?? 0) > 24 ? [`moved ${outcome.moved}px`] : []),
     ...outcome.notes.filter((note) => note.startsWith("error")),
   ];
 }

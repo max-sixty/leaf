@@ -28,7 +28,7 @@ async function thread(served: ServedPage): Promise<Subject> {
     },
   });
   const said = appendAgentReply(served, root, "Two days. Is that enough?").id;
-  return { thread: root, said };
+  return { thread: root, message: root, said, draft: `reply:${root}` };
 }
 
 export const TALK: readonly Place[] = [
@@ -40,6 +40,7 @@ export const TALK: readonly Place[] = [
   {
     name: "comment on the page",
     block: paragraph,
+    subject: { draft: "general" },
     enter: async ({ page }) => void (await pageComment(page)),
   },
   {

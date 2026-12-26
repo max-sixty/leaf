@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Browser, Page } from "playwright/test";
+import { reviseSource } from "../harness/actions.ts";
 import { openPage, rendered, told } from "../harness/waits.ts";
 import { takeBrowserErrors } from "../harness/watches.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../harness/serve.ts";
@@ -40,8 +41,9 @@ export interface Subject {
   };
   /** The `lf-draft` they are editing, and its words. */
   letter?: { readonly id: string; readonly words: string };
-  /** The data source that the block shows. */
+  /** The data source that the block shows, and the value it changes to. */
   source?: string;
+  next?: unknown;
 }
 
 export interface Rig {
@@ -113,6 +115,8 @@ export interface Outcome {
   readonly invented: readonly string[];
   /** Pixels that the line above the block moved. */
   readonly moved: number | null;
+  /** The revision the page showed after the arrival, of the newest the server had. */
+  readonly shows: string;
   readonly fields: readonly Field[];
   readonly drafts: readonly string[];
   readonly logged: readonly string[];
@@ -185,6 +189,18 @@ async function draftsOf(page: Page): Promise<string[]> {
   return Object.values(drafts).flatMap((draft) => (draft?.text ? [draft.text] : []));
 }
 
+async function shownOf(page: Page, served: ServedPage): Promise<string> {
+  const shown = await page.evaluate(
+    () =>
+      document.querySelector<HTMLMetaElement>("meta[name=lf-revision][data-lf-runtime]")
+        ?.content,
+  );
+  const revisions = (await served.readEvents()).map((event) =>
+    Number((event["activation"] && event["revision"]) || 1),
+  );
+  return `${shown} of ${Math.max(1, ...revisions)}`;
+}
+
 const said = (event: LoggedEvent): string =>
   JSON.stringify(event["detail"] ?? event["text"] ?? "");
 const says = (event: LoggedEvent): string =>
@@ -229,7 +245,7 @@ export async function play(
     subject,
     async revise(change) {
       blocks = change([...blocks]);
-      fs.writeFileSync(path.join(served.pageDir, "index.html"), pageOf(blocks), "utf8");
+      await reviseSource(served, pageOf(blocks));
     },
   };
   await place.enter(rig);
@@ -246,6 +262,7 @@ export async function play(
   }
   await page.waitForTimeout(REST);
   const stands = await topOf(page, READING);
+  const shows = await shownOf(page, served);
 
   const typed = BEFORE + AFTER;
   const rest = words === "begun" ? AFTER : typed;
@@ -319,6 +336,7 @@ export async function play(
     astray,
     invented: invented.map(says),
     moved: stood === null || stands === null ? null : stands - stood,
+    shows,
     fields,
     drafts,
     logged: made.map(says),

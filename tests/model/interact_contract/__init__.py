@@ -1,27 +1,7 @@
 """Event admission, registry and layer contracts, and page checks under a page's
 vocabulary, with the helpers their test modules share."""
 
-from copy import deepcopy
-
-from interact_support import declare_on_page, element_declaration
-
-from leaf.source.vocabulary import read_page_registry
-
-
-def vocabulary(page_dir) -> dict:
-    """A copy of the page's candidate vocabulary for a test to change, without the
-    `$layer` selection no declaration may name."""
-    return {
-        key: value
-        for key, value in deepcopy(read_page_registry(page_dir).registry).items()
-        if key != "$layer"
-    }
-
-
-def declare_vocabulary(page_dir, registry: dict) -> None:
-    """Declare on the page each entry and `$` member in which `registry`, a changed
-    `vocabulary`, differs from the page's layer (`declare_on_page`)."""
-    declare_on_page(page_dir, lambda current: current.update(registry))
+from interact_support import element_declaration
 
 
 def _stateful_page_declaration(page_dir, tag="lf-local"):
@@ -41,3 +21,11 @@ def _stateful_page_declaration(page_dir, tag="lf-local"):
 def _value_verb(attr):
     """A widget-unit verb that records one attribute's value."""
     return {"unit": "widget", "record": {"kind": "value", "attr": attr}}
+
+
+def __getattr__(name: str):
+    """What the tests still running Leaf's Python server import from here
+    (`old_server_support`)."""
+    import old_server_support
+
+    return getattr(old_server_support, name)

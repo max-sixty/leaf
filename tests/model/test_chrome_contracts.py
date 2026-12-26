@@ -4,6 +4,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from page_probes import Finding
 from render_harness import (
     _until,
     clean_browser,
@@ -11,8 +12,7 @@ from render_harness import (
     watched,
 )
 
-from leaf.base.findings import Finding
-from leaf.source.render_probes import SERVED_TIMEOUT_MS
+from leaf_dev.render_probes import SERVED_TIMEOUT_MS
 
 
 class _ProblemPage:

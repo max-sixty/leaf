@@ -11,6 +11,7 @@ from axe_playwright_python.sync_playwright import Axe
 from in_page import restore_cases
 from interact_support import WIDGET_FIXTURES
 from leaf_support import run_leaf
+from page_probes import collect_page_exceptions, console_finding, window_finding
 from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
@@ -28,7 +29,6 @@ from render_harness import (
     wait_until_ready,
 )
 
-from leaf.pages.render_check import scheme as render_check_model
 from leaf_dev.browser import open_questions
 
 CUSTOM_WIDGET_PAGE = leaf_page(
@@ -113,16 +113,16 @@ def arrival_findings(browser, url):
     notices = []
 
     def console_message(message):
-        found = render_check_model.console_finding(message, warnings=False)
+        found = console_finding(message, warnings=False)
         if found is not None:
             errors.append(found)
 
     def window_error(error):
-        found = render_check_model.window_finding(error)
+        found = window_finding(error)
         (notices if found.code == "resize-loop" else errors).append(found)
 
     page.on("console", console_message)
-    render_check_model.collect_page_exceptions(page, errors)
+    collect_page_exceptions(page, errors)
     install_window_errors(page, window_error)
     found = []
     # A first visit, from which to read the restore cases. Reported

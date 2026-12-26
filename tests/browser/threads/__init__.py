@@ -10,8 +10,6 @@ from in_page import thread_reading
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
-    record_claim,
-    write_handover,
 )
 from leaf_support import run_leaf, set_data
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -45,7 +43,6 @@ from render_harness import (
     write,
 )
 
-from leaf.base import leases as leases_model
 from leaf_dev.browser import (
     PANEL_THREAD,
     mouse_press,
@@ -167,17 +164,6 @@ def append_agent_reply(page_dir, parent, text, markup=None, *, responds=None):
     if responds is not None:
         event["responds"] = responds
     return append_carried_log_record(page_dir, event)
-
-
-def claim_for_codex(page_dir, request):
-    """Claim the page for a Codex task listening on it, as App Server's adapter does."""
-    claim = record_claim(page_dir, id="codex-thread", harness="codex", agent="Codex")
-    lease_path = leases_model.waiter_lease_path(page_dir, claim["id"])
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease
-    request.addfinalizer(lease.close)
-    write_handover(page_dir)
 
 
 def paste_image(field, pixels, *, count=1):
@@ -590,3 +576,11 @@ def open_capture_area(page, *, touch=False):
     expect(surface.locator(".lf-region-selection")).to_be_hidden()
     panel_settled(page, open=False)
     return surface
+
+
+def __getattr__(name: str):
+    """What the tests still running Leaf's Python server import from here
+    (`old_server_support`)."""
+    import old_server_support
+
+    return getattr(old_server_support, name)

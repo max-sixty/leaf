@@ -7,11 +7,6 @@ from render_harness import (
     leaf_page,
 )
 
-from leaf.source import anchor_capture as anchor_capture_model
-from leaf.source import passages as passages_model
-from leaf.source import vocabulary as vocabulary_model
-from leaf.source.structure import SourceDocument
-
 # A page-owned widget whose drawing, delivery and asynchronous preparation can be
 # controlled independently, for page and thread-message presentation journeys.
 PAGE_WIDGET = (WIDGET_FIXTURES / "local-widget.js").read_text()
@@ -44,30 +39,6 @@ PAGE_DECLARATION = {
 # two readings agree, and every way they can come apart — a widget's upgrade, an
 # attribute rendered as text, the space a block boundary stands for — only exists
 # once the page is loaded.
-
-
-def written_anchors(page_dir, html, limit=40):
-    """Anchors `leaf thread create` would write for windows over a page's own prose,
-    less those it notes the file's reading doesn't find once, as a window the page says
-    twice or one crossing a fence: what survives is what the command expects the page
-    to place."""
-    registry = vocabulary_model.load_registry(page_dir)
-    text = passages_model.page_passages(SourceDocument(html), registry).text
-    words = text.split(" ")
-    anchors = []
-    for start in range(0, len(words), 3):
-        quote = " ".join(words[start : start + 8])
-        if len(quote) < 20:
-            continue
-        anchor, noted = anchor_capture_model.capture_anchor(
-            SourceDocument(html), registry, quote, None
-        )
-        if noted is not None:
-            continue
-        anchors.append((quote, anchor))
-        if len(anchors) == limit:
-            break
-    return anchors
 
 
 PART_DIAGRAM_PAGE = leaf_page(
@@ -373,3 +344,11 @@ OWN_MARGIN_FURNITURE = WIDE_AND_NARROW_PAGE.replace(
     "<main class=\"layout-column\">\n<div id='own-rail' style='position: absolute; left: 100%;"
     " margin-left: 22px; top: 0; width: 160px; height: 600px'>Mine.</div>",
 )
+
+
+def __getattr__(name: str):
+    """What the tests still running Leaf's Python server import from here
+    (`old_server_support`)."""
+    import old_server_support
+
+    return getattr(old_server_support, name)

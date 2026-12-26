@@ -30,12 +30,7 @@ KERNEL_REGISTRY = ASSETS / "runtime" / "kernel-registry.json"
 
 EVENTS_FILE = "events.jsonl"
 LAYER_FILE = "layer.json"
-PREVIEW_FILE = "preview.json"
-SERVICE_FILE = "service.json"
-DRAFTS_FILE = "drafts.json"
-READER_FILE = "reader.json"
 OBSERVATIONS_FILE = "observations.jsonl"
-NO_KEY = "open the link your agent gave you; it carries the key"
 _REVISION_NAME = r"r(?P<revision>[1-9][0-9]*)-[a-f0-9]{16}"
 
 # Preserve the host's bun install directory across tests that monkeypatch HOME.

@@ -5,7 +5,6 @@ import contextlib
 import gc
 import inspect
 import itertools
-import json
 import os
 import re
 import reprlib
@@ -13,30 +12,17 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import traceback
-from functools import cache
 from pathlib import Path
 
 import greenlet
 import psutil
 import pytest
-from click.testing import CliRunner
+from leaf_support import state_home
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Frame, Page, sync_playwright
 
-from leaf.base import harness as harness_model
-from leaf.base import loaded_copy as loaded_copy_model
-from leaf.base import machine as machine_model
-from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
-from leaf.base.harnesses import claude_code as claude_code_model
-from leaf.pages.render_check import browser as browser_model
-from leaf.pages.render_check import command as render_command_model
-from leaf.serving import handover_pass as handover_pass_model
-from leaf.source import layer as layer_model
-from leaf.source.registry.schema import schema_error, with_leaf_resources
 from leaf_dev import LEAF_COMMAND as SOURCE_LEAF_COMMAND
 from leaf_dev import ensure_typescript
 from leaf_dev.browser import (
@@ -45,7 +31,7 @@ from leaf_dev.browser import (
     playwright_disabled_features,
     shell_executable,
 )
-from leaf_dev.page_fixtures import leaf_in_process, package_selection_args
+from leaf_dev.page_fixtures import package_selection_args
 
 __all__ = ["LEAF_COMMAND"]
 
@@ -96,7 +82,7 @@ def pytest_configure(config):
     if bun_bin.is_dir() and str(bun_bin) not in os.environ["PATH"].split(os.pathsep):
         path_entries.append(str(bun_bin))
     run.setenv("PATH", os.pathsep.join(path_entries))
-    run.setenv(browser_model.VARIABLE, shell_executable(installed=False))
+    run.setenv("LEAF_BROWSER_EXECUTABLE", shell_executable(installed=False))
     for name, value in linux_font_environment().items():
         run.setenv(name, value)
     signal.signal(signal.SIGINT, signal.default_int_handler)
@@ -193,7 +179,7 @@ def _page_templates(tmp_path_factory):
 
 
 @pytest.fixture
-def initialized_page(_page_templates, tmp_path):
+def initialized_page(_page_templates, tmp_path, _bun_leaf_host):
     """Give each test a private copy of a page prepared once per worker.
 
     A template includes the selected packages and any preparation after `page init`,
@@ -201,6 +187,8 @@ def initialized_page(_page_templates, tmp_path):
     identifies that work across calls. Packages under the test's own directory
     can change in place, so initialize those pages directly.
     """
+    from render_harness import leaf_hosted
+
     directory, templates = _page_templates
     own = tmp_path.resolve()
 
@@ -213,20 +201,25 @@ def initialized_page(_page_templates, tmp_path):
         key, step = prepared or (None, None)
 
         def initialize(target):
-            leaf_in_process(
-                "page", "init", *package_selection_args(packages), str(target)
-            )
+            leaf_hosted("page", "init", *package_selection_args(packages), str(target))
             if step:
                 step(target)
 
+        # A package is a path where it says so, and else a name, which the test's own
+        # state home may hold an installed package under.
         resolved = tuple(
-            root.resolve()
-            for root in layer_model.resolve_packages(packages, Path.cwd())
+            Path(package).expanduser().resolve()
+            if "/" in package
+            else (state_home() / "packages" / "names" / package).resolve()
+            for package in packages
         )
-        if any(root.is_relative_to(own) for root in resolved):
+        if any(
+            root.is_relative_to(own) or ("/" not in package and root.exists())
+            for package, root in zip(packages, resolved, strict=True)
+        ):
             initialize(destination)
             return destination
-        shape = (layer_model.ASSETS, packages, resolved, key)
+        shape = (packages, tuple(r for r in resolved if r.exists()), key)
         if shape not in templates:
             template = directory / str(len(templates))
             initialize(template)
@@ -521,14 +514,36 @@ def _touches(item, base):
 
 
 # A harness session states its identity in the environment, under names of its own
-# (`harness.IDENTITY_VARIABLES`). The suite is a Claude Code session, and
-# `session_harness` answers with it wherever no nearer harness's process runs above
-# the command, so a test about a Codex session takes this away, and a test about
-# no session at all takes the whole set (`sessionless`).
-CLAUDE_IDENTITY = claude_code_model.ClaudeCodeHarness.identity_variables
-# The Claude Code sessions `isolated_session` marks as hooked: the worker's own
-# and the id lifecycle fixtures claim under (`record_claim`).
-HOOKED_SESSIONS = (f"pytest-{os.getpid()}", "s1")
+# (`identityVariables` in server/agents/harnesses/). The suite is a Claude Code session,
+# which Leaf answers with wherever no nearer harness's process runs above the command, so
+# a test about a Codex session takes this away, and a test about no session at all takes
+# the whole set (`sessionless`).
+CLAUDE_IDENTITY = (
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_PID",
+    "CLAUDE_JOB_DIR",
+    "CLAUDE_CODE_HOST_SESSION_ID",
+)
+IDENTITY_VARIABLES = (
+    *CLAUDE_IDENTITY,
+    "LEAF_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "PI_SESSION_ID",
+    "LEAF_PI_PID",
+    "ANTIGRAVITY_CONVERSATION_ID",
+    "ANTIGRAVITY_AGENT",
+    "ANTIGRAVITY_LS_ADDRESS",
+    "ANTIGRAVITY_CSRF_TOKEN",
+    "ANTIGRAVITY_AGENTAPI_EXE",
+    "ANTIGRAVITY_APP_DATA_DIR",
+    "LEAF_AGENT",
+)
+# What says that a command runs in a harness's sandbox (server/platform/sandbox.ts).
+SANDBOX_VARIABLES = (
+    "SANDBOX_RUNTIME",
+    "CODEX_SANDBOX",
+    "CODEX_SANDBOX_NETWORK_DISABLED",
+)
 
 
 # The tests this worker has isolated so far (`isolated_session`).
@@ -573,7 +588,7 @@ def isolated_session(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "config"))
     monkeypatch.setenv("CODEX_HOME", str(home / "codex"))
     monkeypatch.delenv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", raising=False)
-    for name in (*harness_model.IDENTITY_VARIABLES, *machine_model.SANDBOX_REMEDIES):
+    for name in (*IDENTITY_VARIABLES, *SANDBOX_VARIABLES):
         monkeypatch.delenv(name, raising=False)
     # Claude Code's session registry, where a live turn is read
     # (`harnesses/claude_code.py`, `claude_code_session_records`): empty, so no session of the developer's
@@ -585,172 +600,24 @@ def isolated_session(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("LEAF_DELIVERS", str(os.getpid()))
     # A test's own browser reports its window to the pages it opens, so `page check
     # --render` reads the fixed window unless a test unsets this.
-    monkeypatch.setenv(render_command_model.PIN_VARIABLE, "fixed")
-    monkeypatch.setenv(handover_pass_model.VARIABLE, "off")
-    # A test stands for a process of its own, so a commit made in this checkout since the
-    # worker began is no update of the Leaf it runs (`loaded_copy.load_copy`).
-    monkeypatch.setattr(loaded_copy_model, "_AT_START", loaded_copy_model._standing())
-    # A Claude Code session whose harness runs Leaf's hooks and its module in this
-    # worker's process, as the plugin installs them, supplying capability evidence
-    # to hook transport and turn activity.
-    for session in HOOKED_SESSIONS:
-        sessions_model.record_hook_seen(session)
-    return cleanup_model.state_home()
+    monkeypatch.setenv("LEAF_RENDER_VIEWPORT", "fixed")
+    monkeypatch.setenv("LEAF_RENDER_PASS", "off")
+    return state_home()
 
 
 @pytest.fixture
 def full_trace():
     """The user set `full_trace`, so a page's trace keeps browser rows whole
     (`observation_log.kept`)."""
-    config = machine_model.settings_path()
+    config = Path(os.environ["XDG_CONFIG_HOME"]) / "leaf" / "config.toml"
     config.parent.mkdir(parents=True, exist_ok=True)
     config.write_text("full_trace = true\n")
-
-
-@pytest.fixture(autouse=True)
-def fast_checks_open_no_browser(request, monkeypatch):
-    """In `model/` and `process/`, an in-process check starts no browser, finds nothing
-    and saves no screens. `page check` draws every page, which costs more seconds than a
-    test there has, and those tests are about what the markup says. A test of the
-    browser's part puts the real `browser_check` back, or its own in place of this one,
-    or stands in a later tier. Both callers read the name as they call it, so nothing
-    keeps this one."""
-    if any(request.path.is_relative_to(TESTS / fast) for fast in ("model", "process")):
-        from leaf.pages.render_check import command
-
-        def drawn(page_dir, snapshot, run, *, render, screens=True):
-            window = command.Desktop(1280, 720, "none, in the fast tests")
-            return command.BrowserCheck(["page code"], window, "none")
-
-        monkeypatch.setattr(command, "browser_check", drawn)
-        monkeypatch.setattr(command, "starting_browser", contextlib.nullcontext)
-        monkeypatch.setattr(command, "starting_render_check", contextlib.nullcontext)
-
-
-@pytest.fixture(autouse=True)
-def commands_leave_the_workers_signals(monkeypatch):
-    """A command a test runs in process through `CliRunner` is its process's entry
-    point, and takes signals as one: `leaf wait` unwinds on SIGTERM and SIGHUP
-    (`leases.release_on_termination`). In process those would be the worker's
-    handlers for every later test, so each invocation's handlers last only while it
-    runs, as `CliRunner` already keeps its streams. A test of how a command ends on
-    a signal runs it as a process (`test_claims`)."""
-    isolation = CliRunner.isolation
-
-    @contextlib.contextmanager
-    def isolated(self, *args, **kwargs):
-        held = {number: signal.getsignal(number) for number in _SIGNALS}
-        try:
-            with isolation(self, *args, **kwargs) as streams:
-                yield streams
-        finally:
-            for number, handler in held.items():
-                if signal.getsignal(number) is not handler:
-                    signal.signal(number, handler)
-
-    monkeypatch.setattr(CliRunner, "isolation", isolated)
-
-
-@pytest.fixture(autouse=True)
-def declared_records(monkeypatch):
-    """Every record a test writes in process holds the schema its kind declares.
-
-    Nothing checks a record while Leaf runs (`state.Record`), so the suite checks
-    each one its writers produce, as `model_folds.served_reading` checks the served
-    state."""
-    encode = cleanup_model.Record.encode
-
-    def checked(record, value):
-        written = encode(record, value)
-        stored = json.loads(written)
-        del stored["format"]
-        if error := schema_error(with_leaf_resources(record.schema), stored):
-            raise AssertionError(
-                f"a {record.kind} record that fails its schema: {error}"
-            )
-        return written
-
-    monkeypatch.setattr(cleanup_model.Record, "encode", checked)
-
-
-@cache
-def _app_server_protocol() -> dict:
-    """Codex's App Server protocol, as the `@openai/codex` that `package.json` pins
-    generates it (`wt setup` installs it), as a validator per method of each kind of
-    message: what a client sends, a `ClientRequest` or `ClientNotification`, and what
-    a server sends, a `ServerRequest` or `ServerNotification`."""
-    from jsonschema import Draft7Validator
-
-    codex = TESTS.parent / "node_modules" / ".bin" / "codex"
-    kinds = (
-        "ClientRequest",
-        "ClientNotification",
-        "ServerRequest",
-        "ServerNotification",
-    )
-    with tempfile.TemporaryDirectory() as out:
-        subprocess.run(
-            [
-                codex,
-                "app-server",
-                "generate-json-schema",
-                "--experimental",
-                "--out",
-                out,
-            ],
-            check=True,
-            capture_output=True,
-        )
-        schemas = {
-            kind: json.loads(Path(out, f"{kind}.json").read_text()) for kind in kinds
-        }
-    return {
-        kind: {
-            method: Draft7Validator(
-                {**branch, "definitions": schema.get("definitions", {})}
-            )
-            for branch in schema["oneOf"]
-            for method in branch["properties"]["method"]["enum"]
-        }
-        for kind, schema in schemas.items()
-    }
-
-
-def app_server_message_error(message: dict, sender: str) -> str | None:
-    """Where one App Server message that `sender`, `Client` or `Server`, sends breaks
-    Codex's schema for its method, or None. A response names no method, and its
-    result's shape depends on the request it answers, so it isn't checked."""
-    from jsonschema.exceptions import best_match
-
-    if "method" not in message:
-        return None
-    kind = sender + ("Request" if "id" in message else "Notification")
-    method = message["method"]
-    validator = _app_server_protocol()[kind].get(method)
-    if validator is None:
-        return f"{kind} {method}: the protocol has no such method"
-    error = best_match(validator.iter_errors(message))
-    if error is None:
-        return None
-    return f"{kind} {method}: {error.json_path}: {error.message[:300]}"
-
-
-def collect_app_server_error(found: list, message: dict, sender: str) -> None:
-    """Add to `found` where `message` breaks Codex's schema, or that it could not be
-    checked: the `app_server` stand-in runs a check on its own thread, where a raise
-    would read as a connection failure rather than reach the test."""
-    try:
-        error = app_server_message_error(message, sender)
-    except Exception as failure:
-        error = f"{message.get('method')}: not checked: {failure!r}"
-    if error:
-        found.append(error)
 
 
 @pytest.fixture
 def sessionless(monkeypatch):
     """A command run from outside any harness session: a terminal, a login item."""
-    for name in harness_model.IDENTITY_VARIABLES:
+    for name in IDENTITY_VARIABLES:
         monkeypatch.delenv(name, raising=False)
 
 
@@ -1038,4 +905,4 @@ def scrollbar_browser(_playwright, request):
 def headless_shell():
     """The pinned headless shell the run names as the host's browser
     (`pytest_configure`)."""
-    return os.environ[browser_model.VARIABLE]
+    return os.environ["LEAF_BROWSER_EXECUTABLE"]

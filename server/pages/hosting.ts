@@ -873,6 +873,23 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
 });
 
 /**
+ * Start `pageDir`'s server again at the address and lifetime `service` records. One
+ * still starting at `deadline` goes on without its caller, and answers undefined.
+ */
+const restartServer = (
+  pageDir: string,
+  { host, bind, port, lifetime }: ServiceRecord,
+  servingLock: StartLock,
+  deadline?: Duration.Input | undefined,
+) =>
+  spawnDetachedServer(
+    pageDir,
+    { host, bind, port, lifetime },
+    servingLock,
+    deadline,
+  ).pipe(Effect.catchTag("StillStartingError", () => Effect.undefined));
+
+/**
  * Ensure `pageDir` is served at its requested or recorded address, reusing an
  * already-running server when its host, bind, port, lifetime, and Leaf runtime
  * all match. Pass `serve` to host the server in-process (`server run`) instead
@@ -1102,17 +1119,7 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
           reason: `${canonicalDir} was stopped, or no session holds it; not reviving`,
         });
       }
-      return yield* spawnDetachedServer(
-        canonicalDir,
-        {
-          host: service.host,
-          bind: service.bind,
-          port: service.port,
-          lifetime: service.lifetime,
-        },
-        lock,
-        options?.deadline,
-      ).pipe(Effect.catchTag("StillStartingError", () => Effect.undefined));
+      return yield* restartServer(canonicalDir, service, lock, options?.deadline);
     }),
   );
 
@@ -1150,17 +1157,7 @@ export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   const running = yield* pageServices.runningServer(canonicalDir);
   if (running === undefined) return;
   yield* judgePage(canonicalDir);
-  yield* spawnDetachedServer(
-    canonicalDir,
-    {
-      host: running.host,
-      bind: running.bind,
-      port: running.port,
-      lifetime: running.lifetime,
-    },
-    lock,
-    Duration.zero,
-  ).pipe(Effect.catchTag("StillStartingError", () => Effect.void));
+  yield* restartServer(canonicalDir, running, lock, Duration.zero);
 });
 
 /**
@@ -1214,19 +1211,12 @@ export const withRestartingServer = <A, E, R>(
             Effect.orElseSucceed(() => undefined),
           );
           if (service !== undefined) {
-            yield* spawnDetachedServer(
+            yield* restartServer(
               canonicalDir,
-              {
-                host: service.host,
-                bind: service.bind,
-                port: service.port,
-                lifetime: service.lifetime,
-              },
+              service,
               servingLock,
               options?.deadline,
             ).pipe(
-              Effect.asVoid,
-              Effect.catchTag("StillStartingError", () => Effect.void),
               Effect.catch((error) =>
                 noteFindings(
                   agentFindings.reviveRefused(canonicalDir, errorMessage(error)),

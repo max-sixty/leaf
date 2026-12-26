@@ -181,6 +181,11 @@ export const boxDraftAtom = Atom.make((get) => {
   const { on } = get(box.atom);
   return on && draftOn(on, activeDraft(get, on.draft));
 }).pipe(Atom.withEquality(alike));
+/** The draft the page itself shows, by its target's mark or in a widget's outlet, read
+ *  through `get`: the open box's, or null while a capture draws the page, whose picture
+ *  would show it (capture-area.js). */
+export const boxDraftOnPage = (get          ) =>
+  pageModeStands(get, "capture-area") ? null : get(boxDraftAtom);
 /** The open box's draft, its words included. */
 const draftNow = (get          ) => {
   const { on } = get(box.atom);
@@ -257,7 +262,7 @@ const admits = (element                , writing         ) => {
 // grows as it takes the box.
 const offeredSeat = Atom.make((get)          => {
   const at = get(box.atom);
-  const draft = get(boxDraftAtom);
+  const draft = boxDraftOnPage(get);
   const offer =
     draft?.anchor &&
     anchoredCommentBoxOutlet(get, { anchor: draft.anchor, about: draft.about });
@@ -648,17 +653,19 @@ const make = Effect.gen(function* () {
       rememberWriting(null, draft);
     }
   };
-  /** A capture arrives with its passage and pictures together. Opening and attaching in one
-   *  turn binds the upload to that draft. */
-  const openWithMedia = (anchor               , images                 ) => {
+  /** Opens the box on `anchor` with the user in its field, and adds the pictures `making`
+   *  gives once they are made. */
+  const openWithMedia = (
+    anchor               ,
+    making                                        ,
+  ) => {
     open(anchor);
     const ctx = anchoredCommentBoxCtx(anchor);
-    if (!images.length) return Promise.resolve(false);
     if (draftNow(get)?.suggest) {
       errors.raiseError("Images can’t go in replacement text", { subject: ctx });
       return Promise.resolve(false);
     }
-    return sessions.upload(ctx, images);
+    return sessions.upload(ctx, making);
   };
   /** Every explicit target gesture ends here: the box opens on the target's own draft with
    *  the user in its field. Any visible part of the subject is enough, since the box owns

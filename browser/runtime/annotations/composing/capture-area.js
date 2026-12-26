@@ -6,7 +6,14 @@
  * over an Attach step, which made one intent two gestures. Arrow keys draw an area in the
  * middle of the window, move it and, with Shift, resize it, and Enter attaches it. No area
  * stands until then, since one drawn at the start read as a selection waiting for a press.
- * A tap attaches nothing. A picture that fails to draw says so and ends the capture.
+ * A tap attaches nothing.
+ *
+ * The press that attaches the area opens the comment box with the user in its field. The
+ * capture stands on, taking no keys and dimming nothing, until the picture is drawn, so
+ * the page it draws shows nothing of the box: until then the box takes no widget's outlet
+ * and leaves its target unmarked (box.js, `boxDraftOnPage`). Putting the box away ends the
+ * capture, and the picture still joins the draft. One that fails to draw says so over the
+ * box.
  *
  * The overlay only paints. The page's pointer is the pointer claim's (pointer-claim.js),
  * and a comment's target is read from the page beneath: the one nearest the middle of the
@@ -41,11 +48,11 @@ import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { pageImage } from "../../host/page-image.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
 import { offlineInteractive } from "../../state/context.js";
-import { Errors } from "../../transport/errors.js";
 import { Notifications } from "../../transport/notifications.js";
 import { PointerClaim } from "./pointer-claim.js";
 
 import { CommentBox } from "./box.js";
+import { BoxStands } from "./box-view.js";
 import { nearestTarget } from "./select-mode.js";
 
 const MIN_SIZE = 8;
@@ -89,7 +96,8 @@ class Open extends Command.Service      ()("CaptureArea.open", { args: {} }) {}
 class Leave extends Command.Service       ()("CaptureArea.leave", {
   args: { back: Schema.Boolean },
 }) {}
-// Attaches a picture of `box` to a comment on what it stands over.
+// Opens a comment on what `box` stands over, adds a picture of `box` to it, and ends the
+// capture once the picture is drawn.
 class Attach extends Command.Service        ()("CaptureArea.attach", {
   args: { box: Region },
 }) {}
@@ -112,31 +120,32 @@ export const captureAreaCommands = Layer.mergeAll(
     Effect.gen(function* () {
       const modes = yield* PageModes;
       const comment = yield* CommentBox;
-      const errors = yield* Errors;
       const notifications = yield* Notifications;
       return ({ box }) =>
         Effect.gen(function* () {
           const target = captured(
             nearestTarget({ x: box.x + box.width / 2, y: box.y + box.height / 2 }),
           );
-          const { blob, warnings } = yield* Effect.tryPromise({
-            try: () => pageImage({ ...box, x: box.x + scrollX, y: box.y + scrollY }),
-            catch: (failure) => failure,
+          const drawing = pageImage({
+            ...box,
+            x: box.x + scrollX,
+            y: box.y + scrollY,
           });
-          const adding = comment.openWithMedia(target?.anchor ?? null, [blob]);
-          modes.leave("capture-area");
-          if (warnings.length)
-            void Promise.resolve(adding).then(() =>
-              notifications.notice(`Captured — ${warnings.join(" ")}`),
-            );
-        }).pipe(
-          Effect.catch((failure) =>
-            Effect.sync(() => {
-              errors.raiseError(`Not captured — ${describeFailure(failure)}`);
-              modes.leave("capture-area", { back: true });
+          const adding = comment.openWithMedia(
+            target?.anchor ?? null,
+            Effect.tryPromise({
+              try: async () => [(await drawing).blob],
+              catch: (failure) => `Not captured — ${describeFailure(failure)}`,
             }),
-          ),
-        );
+          );
+          void adding.then(async (added) => {
+            const warnings = added ? (await drawing).warnings : [];
+            if (warnings.length)
+              notifications.notice(`Captured — ${warnings.join(" ")}`);
+          });
+          yield* Effect.promise(() => Promise.allSettled([drawing]));
+          modes.leave("capture-area");
+        });
     }),
   ),
 );
@@ -203,6 +212,7 @@ const AreaMessage = UiSchema.TaggedEnum({
     y: Schema.Number,
   },
   WentElsewhere: {},
+  PutAway: {},
 });
 
 // Each event of the press the pointer claim holds for the capture.
@@ -230,18 +240,17 @@ const Elsewhere = UiAtom.share(
   { name: "CaptureArea.elsewhere" },
 );
 
-// The capture's keys, from what they read of it: whether the area takes a key, and
+// The capture's keys, from what they read of it: whether a drag is drawing the area, and
 // whether there is an area to attach. A press `?` asks for without its key is the row's
 // first key's (`firstKey`).
-function areaKeys({ busy, drag, box }           )           {
-  const steers = !busy && !drag;
-  const whileSteering = steers ? "runs" : "unavailable";
+function areaKeys({ drag, box }           )           {
+  const whileSteering = drag ? "unavailable" : "runs";
   const rows           = [
     {
       command: "capture.area.attach",
       keys: ["Enter"],
       title: "Attach capture",
-      does: steers && box ? "runs" : "unavailable",
+      does: box && !drag ? "runs" : "unavailable",
     },
     // A pointer drags the area it wants instead.
     {
@@ -287,6 +296,10 @@ const Area = Html.component({
       provider: Elsewhere,
       onChange: (went) => (went ? AreaMessage.WentElsewhere() : undefined),
     },
+    boxStands: {
+      provider: BoxStands,
+      onChange: (stands) => (stands ? undefined : AreaMessage.PutAway()),
+    },
   },
 }).make({
   init: ($) =>
@@ -321,7 +334,8 @@ const Area = Html.component({
         ? $.evolve({ drag: null, box, busy: true }).run(Attach.make({ box }))
         : $.evolve({ drag: null, box: null });
     },
-    WentElsewhere: ($) => $.run(Leave.make({ back: false })),
+    WentElsewhere: ($) => ($.model.busy ? $.model : $.run(Leave.make({ back: false }))),
+    PutAway: ($) => ($.model.busy ? $.run(Leave.make({ back: false })) : $.model),
   },
   subscriptions: () => [pointed],
   view: (h, model) => {
@@ -336,35 +350,39 @@ const Area = Html.component({
         "aria-busy": busy ? "true" : undefined,
       })
       .children(
-        h.div
-          .attrs({
-            class: "lf-region-selection",
-            "aria-hidden": "true",
-            hidden: box ? undefined : "",
-          })
-          .style(
-            box
-              ? {
-                  left: `${box.x}px`,
-                  top: `${box.y}px`,
-                  width: `${box.width}px`,
-                  height: `${box.height}px`,
-                }
-              : {},
-          ),
+        busy
+          ? null
+          : h.div
+              .attrs({
+                class: "lf-region-selection",
+                "aria-hidden": "true",
+                hidden: box ? undefined : "",
+              })
+              .style(
+                box
+                  ? {
+                      left: `${box.x}px`,
+                      top: `${box.y}px`,
+                      width: `${box.width}px`,
+                      height: `${box.height}px`,
+                    }
+                  : {},
+              ),
         h.p
           .attrs({ class: "lf-live lf-region-status", role: "status" })
           .children(
             busy ? "Capturing…" : box ? `${box.width} × ${box.height} pixels` : "",
           ),
-        KeyScopeRows(h, {
-          key: "keys",
-          props: { scope: areaKeys(model) },
-          onEmit: {
-            Pressed: ({ command, binding }) =>
-              AreaMessage.Pressed({ command, binding }),
-          },
-        }),
+        busy
+          ? null
+          : KeyScopeRows(h, {
+              key: "keys",
+              props: { scope: areaKeys(model) },
+              onEmit: {
+                Pressed: ({ command, binding }) =>
+                  AreaMessage.Pressed({ command, binding }),
+              },
+            }),
       );
   },
 });

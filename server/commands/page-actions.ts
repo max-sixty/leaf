@@ -15,7 +15,6 @@ import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
 import { cmdReport } from "../records/reports";
 import { cmdStamp } from "../records/stamping";
-import { refusingWrites } from "../records/transaction";
 import { resolvePageDir, statIfExists } from "../storage/files";
 import { writablePageDir } from "../pages/renewal";
 import { readBodyInput } from "./body-input";
@@ -85,12 +84,7 @@ export const pageStampCommand = resultCommand(
       const body = yield* readBodyInput(text, file);
       const harnesses = yield* Harnesses;
       const voice = yield* harnesses.messageIdentity;
-      return yield* refusingWrites(
-        cmdStamp(pageDir, body, {
-          replace: replacement,
-          voice,
-        }),
-      );
+      return yield* cmdStamp(pageDir, body, { replace: replacement, voice });
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   multiValueFlags({ "--replace": 2 }),
@@ -126,7 +120,7 @@ export const pageReportCommand = resultCommand(
       const pageDir = yield* writablePageDir(page);
       const harnesses = yield* Harnesses;
       const voice = yield* harnesses.messageIdentity;
-      return yield* refusingWrites(cmdReport(pageDir, widget, verb, fields, { voice }));
+      return yield* cmdReport(pageDir, widget, verb, fields, { voice });
     }).pipe(Effect.provide(LiveLayer)),
 ).pipe(
   Command.withShortDescription(

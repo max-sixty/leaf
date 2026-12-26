@@ -38,11 +38,9 @@ import {
 import { sha256Hex } from "../storage/state-home";
 import { type AgentVoice, admitEvents, loadPageSnapshotView } from "./admission";
 import { type EventRecord, readEvents } from "./events";
-import type { EventRefusedError } from "./findings";
 import { pageReading, replaced } from "./projection";
 import { type SourceCheck, checkSource, revisionMoves } from "./source-checks";
 import {
-  type DuplicateEventIdError,
   type PageTransactionHandle,
   type PageTransactionOptions,
   withPageTransaction,
@@ -245,10 +243,7 @@ const activateWithEvent = Effect.fn("activation.activateWithEvent")(function* (
   voice?: AgentVoice,
 ): Effect.fn.Return<
   { readonly activation: Activation; readonly event: EventRecord | null },
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError
-  | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const activation = plannedActivation(tx.events, checked);
@@ -272,27 +267,26 @@ const activateWithEvent = Effect.fn("activation.activateWithEvent")(function* (
 });
 
 /** Activate a checked saved source under `tx`. */
-const activateCheckedSource = Effect.fn("activation.activateCheckedSource")(function* (
-  tx: PageTransactionHandle,
-  checked: SourceCheck,
-  nowEffect?: Effect.Effect<string>,
-): Effect.fn.Return<
-  Activation,
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError
-  | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | RevisionCache
-> {
-  const { activation } = yield* activateWithEvent(
-    tx,
-    checked,
-    READ_ACTIVATION_EVENT,
-    [],
-    nowEffect,
-  );
-  return activation;
-});
+export const activateCheckedSource = Effect.fn("activation.activateCheckedSource")(
+  function* (
+    tx: PageTransactionHandle,
+    checked: SourceCheck,
+    nowEffect?: Effect.Effect<string>,
+  ): Effect.fn.Return<
+    Activation,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path | RevisionCache
+  > {
+    const { activation } = yield* activateWithEvent(
+      tx,
+      checked,
+      READ_ACTIVATION_EVENT,
+      [],
+      nowEffect,
+    );
+    return activation;
+  },
+);
 
 /**
  * Build the hypothetical activation event putting `checked` live would append,
@@ -305,7 +299,7 @@ export const prospectiveActivation = Effect.fn("activation.prospectiveActivation
     checked: SourceCheck,
   ): Effect.fn.Return<
     EventRecord | null,
-    EventRefusedError | RefusedError | PlatformError.PlatformError,
+    RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | RevisionCache
   > {
     if (checked.artifact === null || checked.errors.length > 0) return null;
@@ -340,10 +334,7 @@ export const activateCheckedEvent = Effect.fn("activation.activateCheckedEvent")
     voice?: AgentVoice,
   ): Effect.fn.Return<
     EventRecord,
-    | EventRefusedError
-    | DuplicateEventIdError
-    | RefusedError
-    | PlatformError.PlatformError,
+    RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | RevisionCache
   > {
     const { activation, event: accepted } = yield* activateWithEvent(
@@ -501,13 +492,7 @@ export const withActivatedPage = <A, E, R>(
   options: ActivatedPageOptions = {},
 ): Effect.Effect<
   A,
-  | E
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError
-  | LockTimeoutError
-  | FileLockError
-  | PlatformError.PlatformError,
+  E | RefusedError | LockTimeoutError | FileLockError | PlatformError.PlatformError,
   R | FileLock | FileSystem.FileSystem | Path.Path | RevisionCache
 > =>
   Effect.gen(function* () {
@@ -597,12 +582,7 @@ export const activateSource = Effect.fn("activation.activateSource")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   Activation,
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError
-  | LockTimeoutError
-  | FileLockError
-  | PlatformError.PlatformError,
+  RefusedError | LockTimeoutError | FileLockError | PlatformError.PlatformError,
   FileLock | FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   return yield* withActivatedPage(pageDir, (ctx) => Effect.succeed(ctx.activation));

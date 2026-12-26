@@ -561,9 +561,11 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
 
       const admitted = admitEvent(view, events, event, { now: constructedAt });
       if (Result.isFailure(admitted)) {
-        return yield* fixtureRefused("fixture-event", { reference, event: seq }, [
-          admitted.failure.finding,
-        ]);
+        return yield* fixtureRefused(
+          "fixture-event",
+          { reference, event: seq },
+          refusedErrorToFindings(admitted.failure, "fixture-event"),
+        );
       }
       events.push(admitted.success);
     }

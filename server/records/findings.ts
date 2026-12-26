@@ -8,6 +8,7 @@
  */
 import { Predicate, Schema } from "effect";
 import {
+  RefusedError,
   type StructuredFinding,
   StructuredFindingSchema,
   elementAt,
@@ -475,24 +476,14 @@ export const withFindingValues = (
   );
 };
 
-export class EventRefusedError extends Schema.TaggedError<
-  EventRefusedError,
-  { readonly brand: unique symbol }
->()("EventRefusedError", {
-  finding: StructuredFindingSchema,
-}) {
-  override get message(): string {
-    return this.finding.text;
-  }
-}
-
+/** The refusal of `event`, for the reason that `finding` gives. */
 export const eventRefused = (
   finding: StructuredFinding,
   event: Readonly<Record<string, unknown>>,
-): EventRefusedError =>
-  new EventRefusedError({
-    finding: withFindingValues(finding, { kind: event["kind"] }),
-  });
+): RefusedError => {
+  const found = withFindingValues(finding, { kind: event["kind"] });
+  return new RefusedError({ reason: found.text, findings: [found] });
+};
 
 // --- Static source & markup check findings (typed template inference) ---
 

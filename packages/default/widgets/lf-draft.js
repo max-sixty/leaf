@@ -531,10 +531,11 @@ const HostDraft = Mount.makeStream(
                   if (text === input.value || withdrawn(text)) return;
                   if (text === null) {
                     const focused = document.activeElement === input;
-                    // The user may be typing here yet, so their next words are an edit
-                    // of these.
-                    if (focused && document.hasFocus()) over = input.value;
-                    else send(DraftMessage.ClearedEdit({ focused }));
+                    if (!focused || !document.hasFocus())
+                      send(DraftMessage.ClearedEdit({ focused }));
+                    // The user may be typing here yet. Where these words were saved, not
+                    // discarded, their next ones are an edit of these.
+                    else if (args.saved !== over) over = input.value;
                     return;
                   }
                   input.value = text;

@@ -77,10 +77,19 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
     place === "text in a playground" &&
     arrival === "answers, then undo here in the box" &&
     words === "empty",
+  "a letter closes under the caret when its draft is saved on another device": ({
+    place,
+    arrival,
+    verdict,
+  }) =>
+    /^(long )?letter/.test(place) &&
+    arrival === "sends the same draft there" &&
+    verdict === "lost",
+  "both devices' texts kept in one draft, by design": ({ joined }) => joined,
 };
 const UNTRACED = "not traced";
 const failed = Map.groupBy(
-  outcomes.filter((each) => faults(each).length),
+  outcomes.filter((each) => faults(each).length || each.joined),
   (o) => Object.keys(CAUSES).find((cause) => CAUSES[cause]!(o)) ?? UNTRACED,
 );
 for (const [cause, pairs] of failed) {
@@ -90,6 +99,6 @@ for (const [cause, pairs] of failed) {
   );
   for (const o of pairs)
     console.log(
-      `- ${o.engine}: ${o.place} × ${o.arrival} × ${o.words}: ${faults(o).join(", ")}`,
+      `- ${o.engine}: ${o.place} × ${o.arrival} × ${o.words}: ${faults(o).join(", ") || "words both held stand twice"}`,
     );
 }

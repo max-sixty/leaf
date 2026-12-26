@@ -414,9 +414,9 @@ plugin({
 // (`runtime/prepaint.js`): the page's storage scope, "" for a page at the origin's root.
 document.documentElement.dataset.lfPageScope = "";
 await import("../../browser/runtime/prepaint.js");
-// And the runtime sheets every delivery carries (`delivery_sheets` in
-// revision_delivery.py), which `runtime/base/stylesheets.js` constructs as it evaluates.
-// Nothing here is laid out, so their rules are empty.
+// And the runtime sheets every delivery carries (`deliverySheets` in
+// `server/serving/delivery.ts`), which `runtime/base/stylesheets.js` constructs as it
+// evaluates. Nothing here is laid out, so their rules are empty.
 const sheets = document.createElement("script");
 sheets.type = "application/json";
 sheets.dataset.lfRuntime = "";

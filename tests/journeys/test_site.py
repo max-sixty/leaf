@@ -776,7 +776,7 @@ def said_news(route, reading, **headers):
     """Answer a request for the page's news with the head the page's server gives its
     answer to `api/drafts` beside it, `headers` over that, and one `news` event naming
     `reading` and the drafts that answer names. The stream ends there, and the page
-    asks again a tick after it has handled the event (`serving/news.py`)."""
+    asks again a tick after it has handled the event."""
     address = urlsplit(route.request.url)
     drafts_url = address._replace(
         path=address.path.removesuffix("news") + "drafts", query=""

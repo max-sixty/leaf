@@ -79,7 +79,7 @@ test("a quote across a title's end reads by the phrasing rule", () => {
 // title or a title above its description is drawn, but none before a closing mark or
 // after an opening one, so an inline title's sentence reads as its author punctuated it
 // in a thread's name. A straight quote opening a title is no closing mark, so the chip
-// before it still reads apart. passages.py's `_write` shows the same words.
+// before it still reads apart. `server/source/passages.ts` shows the same words.
 test("an edge outside prose shows a space, but none before closing or after opening punctuation", () => {
   document.body.innerHTML =
     '<main><lf-option id="punctuated"><strong>Leave it</strong>; the send keeps ' +

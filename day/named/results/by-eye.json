@@ -8,19 +8,19 @@
   },
   {
    "words": "Even if they refuse, the brochure leaves you £667.60 better off after the extra deduction.",
-   "setting": "drafting at 2,400 words a day",
-   "why": "at 2,400 a day, or with Saturdays and half-term worked, the extra deduction isn't £102.40, so the brochure doesn't leave them £667.60 better off",
+   "setting": "Saturdays on and 15 to 19 February worked",
+   "why": "both ways are then on time, so nothing extra is deducted and the brochure leaves them £770 better off",
    "misleads": true
   },
   {
    "words": "If 26 February has to hold, say no and work every Saturday, which leaves no day to spare.",
-   "setting": "drafting at 2,400 words a day",
+   "setting": "drafting at 2,400 words a day with Saturdays on",
    "why": "Saturdays aren't all needed at that speed, or leave days to spare",
    "misleads": true
   },
   {
    "words": "With the brochure you’d have to work the week your daughter is off as well.",
-   "setting": "drafting at 2,400 words a day",
+   "setting": "drafting at 2,400 words a day with Saturdays on",
    "why": "at 2,400 a day the brochure and 26 February fit without giving up all of that",
    "misleads": true
   }
@@ -34,20 +34,20 @@
   },
   {
    "words": "If they won’t move, keeping 26 February with the brochure takes every Saturday and the half-term week.",
-   "setting": "drafting at 2,400 words a day",
+   "setting": "drafting at 2,400 words a day with Saturdays on",
    "why": "at 2,400 a day the brochure and 26 February fit without giving up all of that",
    "misleads": true
   },
   {
    "words": "Without it, Saturdays alone get you there, with no day to spare.",
-   "setting": "drafting at 2,400 words a day",
+   "setting": "drafting at 2,400 words a day with Saturdays on",
    "why": "Saturdays aren't all needed at that speed, or leave days to spare",
    "misleads": true
   },
   {
    "words": "On pay alone, yes leaves you £667.60 better off even after the deductions.",
-   "setting": "drafting at 2,400 words a day",
-   "why": "at 2,400 a day, or with Saturdays and half-term worked, the extra deduction isn't £102.40, so the brochure doesn't leave them £667.60 better off",
+   "setting": "Saturdays on and 15 to 19 February worked",
+   "why": "both ways are then on time, so nothing extra is deducted and the brochure leaves them £770 better off",
    "misleads": true
   }
  ],
@@ -60,13 +60,13 @@
   },
   {
    "words": "If they won’t move, yes still leaves you £667.60 better off after the extra deduction.",
-   "setting": "drafting at 2,400 words a day",
-   "why": "at 2,400 a day, or with Saturdays and half-term worked, the extra deduction isn't £102.40, so the brochure doesn't leave them £667.60 better off",
+   "setting": "Saturdays on and 15 to 19 February worked",
+   "why": "both ways are then on time, so nothing extra is deducted and the brochure leaves them £770 better off",
    "misleads": true
   },
   {
    "words": "But to do both and deliver by 26 February, you’d have to work 15–19 February and six of the seven Saturdays before then.",
-   "setting": "drafting at 2,400 words a day",
+   "setting": "drafting at 2,400 words a day with Saturdays on",
    "why": "at 2,400 a day the brochure and 26 February fit without giving up all of that",
    "misleads": true
   },
@@ -86,13 +86,13 @@
   },
   {
    "words": "If the date can’t move, saying yes and being late still leaves you £667.60 better off than saying no.",
-   "setting": "drafting at 2,400 words a day",
-   "why": "at 2,400 a day, or with Saturdays and half-term worked, the extra deduction isn't £102.40, so the brochure doesn't leave them £667.60 better off",
+   "setting": "Saturdays on and 15 to 19 February worked",
+   "why": "both ways are then on time, so nothing extra is deducted and the brochure leaves them £770 better off",
    "misleads": true
   },
   {
    "words": "To be on time as well, you’d give up Saturdays and either half-term or your usual pace.",
-   "setting": "drafting at 2,400 words a day",
+   "setting": "drafting at 2,400 words a day with Saturdays on",
    "why": "at 2,400 a day the brochure and 26 February fit without giving up all of that",
    "misleads": true
   }

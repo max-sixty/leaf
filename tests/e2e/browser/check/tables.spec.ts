@@ -370,6 +370,39 @@ for (const { theme, packages, reading } of [
   );
 }
 
+// With one column beside it, a row's heading isn't pinned, so the cap that a pinned one
+// needs would only squeeze it to a strip.
+for (const { theme, packages, reading } of [
+  { theme: "ui", packages: ["ui"], reading: false },
+  { theme: "reading", packages: [], reading: true },
+]) {
+  test(
+    `a two-column table's row headings keep their room on a phone (${theme} theme)`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(
+        leafPage(
+          "Checks",
+          `<h1>Checks</h1>
+<table><thead><tr><th>Try</th><th>Expect</th></tr></thead><tbody>
+<tr><th scope="row">Delete an account, then sign in on day 13</th><td>Keep my account brings everything back. The subscription stays cancelled.</td></tr>
+<tr><th scope="row" id="stop-job">Stop the job halfway through 40,000 pages</th><td>The next run finishes the rest.</td></tr>
+</tbody></table>`,
+        ),
+        { packages, reading },
+      );
+      await openPage(page, served.url);
+      await resized(page, 402, 714);
+      const heading = page.locator("#stop-job");
+      await expect(heading).toHaveCSS("position", "static");
+      expect(
+        await heading.evaluate((th) => th.getBoundingClientRect().width),
+      ).toBeGreaterThanOrEqual(115);
+      expect((await pieces(heading)).lines).toBeLessThanOrEqual(4);
+    },
+  );
+}
+
 test("the ui theme's tables scroll inside themselves and never widen the page", async ({
   browser,
   page,

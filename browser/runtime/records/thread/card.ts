@@ -107,10 +107,10 @@ import {
   transcriptFoot,
   transcriptMessage,
   transcriptNewsMoves,
+  watchHeldParts,
   type ShownThread,
   type ThreadChange,
 } from "./held-news.js";
-import { watchHeldParts } from "./message-part.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
 import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit.js";

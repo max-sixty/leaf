@@ -294,6 +294,32 @@ describe("source/product-page contracts", () => {
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
+  it.live("every link to the repository names what this tree holds", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = yield* repoRoot;
+      const repoLink = /https:\/\/github\.com\/max-sixty\/leaf\/(blob|tree)\/main\/([^#]*)/g;
+      const linked: Array<readonly [string, string]> = [];
+      for (const name of ["how-it-works", "internals", "extending", "using"] as const) {
+        for (const [href] of linksIn(yield* readRepoText(`docs/${name}.html`))) {
+          for (const match of href.matchAll(repoLink)) {
+            linked.push([match[1]!, match[2]!]);
+          }
+        }
+      }
+      assert.isAbove(linked.length, 0);
+      for (const [kind, rel] of linked) {
+        const expected = kind === "blob" ? "File" : "Directory";
+        assert.strictEqual(
+          (yield* fs.stat(pathService.join(root, rel))).type,
+          expected,
+          rel,
+        );
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it.live("extending declarations match docs/verdict and pass leaf package check", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

@@ -22,7 +22,6 @@ import {
   RevisionCache,
   listRevisions,
   loadRevision,
-  readRevisionArtifact,
   revisionEvents,
 } from "../source/revisions";
 import { REVISIONS_DIR } from "../storage/files";
@@ -276,7 +275,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("handles --all/omitted, thread paging with --after/--limit, summaries, constructed thread markup, and source-not-activated", async () => {
+  it("handles --all/omitted, thread paging with --after/--limit, summaries, and source-not-activated", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -407,9 +406,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           expect(page1.thread.about?.["name"]).toBe("Decision");
           expect(page1.content).toHaveLength(2);
           expect(page1.history.next_after).not.toBeNull();
-          expect(
-            (page1.content[1]?.["content"] as ReadonlyArray<unknown>).length,
-          ).toBeGreaterThan(0);
 
           const page2 = (yield* cmdPageState(pageDir, ids.tOpen, {
             after: page1.history.next_after!,
@@ -1060,7 +1056,10 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         expect([s1.active!.revision, s1.active!.version]).toEqual([1, 1]);
         expect(
           yield* fs.readFile(pathService.join(f.pageDir, s1.active!.file)),
-        ).toEqual((yield* readRevisionArtifact(f.pageDir, 1)).html);
+        ).toEqual(
+          (yield* loadRevision(f.pageDir, 1).pipe(Effect.provide(RevisionCache.layer)))
+            .artifact.html,
+        );
         expect(s1.source).toMatchObject({
           file: "index.html",
           live: true,

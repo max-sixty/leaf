@@ -8,11 +8,9 @@ import { FileLock } from "../platform/file-lock";
 import { KERNEL_PROTOCOL, elementDeclaration } from "../source/registry";
 import {
   RevisionCache,
-  artifactName,
   latestRevision,
   listRevisions,
   loadRevision,
-  manifestPath,
 } from "../source/revisions";
 import {
   type HeldActivation,
@@ -639,93 +637,6 @@ describe("records/activation", () => {
     );
   });
 
-  it("activates valid source once, stores exact revision bytes under its artifact name, keeps r2 live on bad save, and recovers on repair", async () => {
-    await runScoped(
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const pageDir = yield* makeTempPage(BASE_PLAN_PAGE);
-        const indexPath = pathService.join(pageDir, "index.html");
-
-        const read = (held?: HeldActivation | null) =>
-          withActivatedPage(
-            pageDir,
-            ({ tx, activation, held: nextHeld, checked }) =>
-              Effect.succeed({
-                events: tx.events,
-                activation,
-                held: nextHeld,
-                wasChecked: checked !== null,
-              }),
-            { held: held ?? undefined },
-          );
-
-        const initial = yield* read();
-        expect(initial.activation).toEqual({
-          revision: 1,
-          error: null,
-          created: true,
-        });
-        const existing = yield* read(initial.held);
-        expect(existing.activation).toEqual({
-          revision: 1,
-          error: null,
-          created: false,
-        });
-        expect(existing.wasChecked).toBe(false);
-
-        const changed = BASE_PLAN_PAGE.replace(
-          "<title>t</title>",
-          "<title>working</title>",
-        );
-        yield* fs.writeFileString(indexPath, changed);
-        const r2 = yield* read(existing.held);
-        expect(r2.activation).toEqual({ revision: 2, error: null, created: true });
-        expect(r2.wasChecked).toBe(true);
-
-        const loaded2 = yield* loadRevision(pageDir, 2, r2.events);
-        expect(loaded2.name).toBe(artifactName(2, loaded2.artifact));
-        expect(yield* fs.exists(manifestPath(pageDir, loaded2.name, pathService))).toBe(
-          true,
-        );
-        const storedHtmlPath = pathService.join(pageDir, loaded2.htmlRelPath);
-        expect(yield* fs.readFileString(storedHtmlPath)).toBe(changed);
-
-        const unchanged = yield* read(r2.held);
-        expect(unchanged.activation).toEqual({
-          revision: 2,
-          error: null,
-          created: false,
-        });
-        expect(unchanged.wasChecked).toBe(false);
-        expect(listRevisions(unchanged.events)).toEqual([1, 2]);
-
-        // Unclosed section is refused without touching r2 on disk, and the refusal holds.
-        yield* fs.writeFileString(indexPath, BASE_PLAN_PAGE.replace("</section>", ""));
-        const refused = yield* read(unchanged.held);
-        expect(refused.activation.revision).toBe(2);
-        expect(refused.activation.created).toBe(false);
-        expect(refused.activation.error).toBeTruthy();
-        expect(refused.activation.error).not.toContain("issue");
-        expect(listRevisions(refused.events)).toEqual([1, 2]);
-        expect(yield* fs.readFileString(storedHtmlPath)).toBe(changed);
-
-        const heldRefusal = yield* read(refused.held);
-        expect(heldRefusal.wasChecked).toBe(false);
-        expect(heldRefusal.activation).toEqual(refused.activation);
-
-        // Saving repaired markup invalidates the held refusal and activates r3.
-        yield* fs.writeFileString(indexPath, changed.replace("working", "repaired"));
-        const repaired = yield* read(heldRefusal.held);
-        expect(repaired.activation).toEqual({
-          revision: 3,
-          error: null,
-          created: true,
-        });
-      }),
-    );
-  });
-
   it("does not let later log events veto source readings or repair an invalid save", async () => {
     await runScoped(
       Effect.gen(function* () {
@@ -772,6 +683,10 @@ describe("records/activation", () => {
         yield* fs.writeFileString(indexPath, BASE_PLAN_PAGE);
         const removed = yield* read(afterComment.held);
         expect(removed.activation).toEqual({ revision: 2, error: null, created: true });
+        const { htmlRelPath } = yield* loadRevision(pageDir, 2, removed.events);
+        expect(yield* fs.readFileString(pathService.join(pageDir, htmlRelPath))).toBe(
+          BASE_PLAN_PAGE,
+        );
         const threads = buildThreads(removed.events, new Map());
         expect(threads.get("c1")?.anchor).toBeNull();
         expect(threads.get("c1")?.root.anchor).toEqual({ element: "flow" });

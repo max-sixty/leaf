@@ -2,15 +2,10 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, it } from "vitest";
 import { parseSourceDocument } from "../source/html";
-import {
-  composePageFromSnapshots,
-  readLayerPackages,
-  readPageCandidate,
-} from "../source/layer";
+import { readPageCandidate } from "../source/layer";
 import { createSourceReading, questionSources } from "../source/reading";
 import { type ComposedRegistry, KERNEL_PROTOCOL } from "../source/registry";
 import { RevisionCache } from "../source/revisions";
-import { pluginRoot } from "../storage/files";
 import type { EventRecord } from "./events";
 import {
   markupFindings,
@@ -482,20 +477,10 @@ describe("records/markup-checks & records/source-checks", () => {
   it("allows standard global HTML attributes on widgets while refusing data-lf-, hidden, inert, and non-global attributes", async () => {
     await runScoped(
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const root = yield* pluginRoot();
-        const packageNames = JSON.parse(
-          yield* fs.readFileString(pathService.join(root, "examples", "layer.json")),
-        ) as ReadonlyArray<string>;
-        const snapshots = yield* readLayerPackages({ packages: packageNames }, root);
-        const { registry } = yield* composePageFromSnapshots({
-          packages: snapshots,
-          packageNames,
-          pageRegistryPath: pathService.join(root, "examples", "page", "registry.json"),
-          pageWidgets: [],
-          layerPath: pathService.join(root, "examples", "layer.json"),
-        });
+        const pageDir = yield* makeTempPage(
+          "<!doctype html><html><head><title>T</title></head><body><p>Hi</p></body></html>",
+        );
+        const registry = (yield* readPageCandidate(pageDir))!.registry;
 
         const refused = (attributes: string) =>
           markupFindings(
@@ -511,21 +496,17 @@ describe("records/markup-checks & records/source-checks", () => {
             .filter((e) => e.code === "attribute-schema")
             .map((e) => [e.code, e.values["keyword"], e.values["path"]] as const);
 
-        expect(refused('value="5xx-pages"')).toEqual([]);
-        expect(refused('class="route"')).toEqual([]);
-        expect(refused('style="grid-column: 2"')).toEqual([]);
-        expect(
-          refused(
-            'title="Route" lang="en" dir="ltr" aria-describedby="route-note"' +
-              ' data-group="routing" data-test_id="r.1"',
-          ),
-        ).toEqual([]);
-        expect(
-          refused(
-            'role="radio" tabindex="0" translate="no" spellcheck="false" accesskey="r"' +
-              ' itemprop="route" slot="pick" onclick="pick()"',
-          ),
-        ).toEqual([]);
+        for (const global of [
+          'value="5xx-pages"',
+          'class="route"',
+          'style="grid-column: 2"',
+          'title="Route" lang="en" dir="ltr" aria-describedby="route-note"',
+          'data-group="routing" data-test_id="r.1"',
+          'role="radio" tabindex="0" translate="no" spellcheck="false" accesskey="r"',
+          'itemprop="route" slot="pick" onclick="pick()"',
+        ]) {
+          expect(refused(global), global).toEqual([]);
+        }
         for (const bad of ['data-lf-said="x"', "hidden", "inert", 'colspan="2"']) {
           expect(refused(bad), bad).toEqual([
             ["attribute-schema", "additionalProperties", []],

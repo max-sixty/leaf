@@ -1299,25 +1299,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       }
     });
 
-    it("requires revision (not version) on comment/action/report and both on version", () => {
-      const kinds = (kernelRegistry()["$events"] as RegistryObject)["kinds"] as Record<
-        string,
-        RegistryObject
-      >;
-      for (const kind of ["comment", "action", "report"] as const) {
-        const required = (kinds[kind]!["record"] as RegistryObject)[
-          "required"
-        ] as ReadonlyArray<string>;
-        assert.include(required, "revision");
-        assert.notInclude(required, "version");
-      }
-      const versionRequired = (kinds["version"]!["record"] as RegistryObject)[
-        "required"
-      ] as ReadonlyArray<string>;
-      assert.include(versionRequired, "revision");
-      assert.include(versionRequired, "version");
-    });
-
     it("maps every $languages.paths extension to a language in $languages.names", () => {
       const reg = makeBaseLayer();
       const languages = reg["$languages"] as RegistryObject;

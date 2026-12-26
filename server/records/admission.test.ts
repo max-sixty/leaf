@@ -37,8 +37,9 @@ import {
   writeRefusal,
 } from "./admission";
 import { type EventRecord, toEventRecord } from "./events";
-import type { EventRefusedError } from "./findings";
+import { type EventRefusedError, personWords } from "./findings";
 import { attributeSlotErrors } from "./markup-checks";
+import { buildThreads, unansweredUpdates } from "./threads";
 
 const NOW = "2026-12-24T12:00:00.000Z";
 
@@ -1626,45 +1627,76 @@ describe("an undo of an action the agent wasn't told of", () => {
       ),
   );
 
-  test("thread_title requires an existing thread and single-line non-blank agent prose", () => {
+  test("a rewrite lands only on the words it was written over, back to an undone one", () => {
     const view = makeView();
-    const rootRes = admit(view, [], {
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "Where should we meet?",
-    });
-    expect(Result.isSuccess(rootRes)).toBe(true);
-    if (Result.isFailure(rootRes)) return;
-    const log: ReadonlyArray<EventRecord> = [rootRes.success];
-
-    const validCommand = {
-      kind: "thread_title",
-      author: "agent",
-      agent: "Codex",
-      session: "title-test",
-      thread: rootRes.success.id,
-      title: "Meeting venue",
+    const log: Array<EventRecord> = [];
+    const append = (event: Record<string, unknown>) => {
+      const { success } = admit(view, log, { author: "user", ...event }) as {
+        readonly success: EventRecord;
+      };
+      log.push(success);
+      return success;
     };
-    for (const invalid of [
-      { title: "" },
-      { title: "   " },
-      { title: "Two\nlines" },
-      { title: "Trailing newline\n" },
-      { title: "Two\rlines" },
-      { thread: "missing-thread" },
-      { author: "user" },
-    ]) {
-      expect(Result.isFailure(admit(view, log, { ...validCommand, ...invalid }))).toBe(
-        true,
-      );
-    }
+    const said = append({ kind: "comment", revision: 1, text: "North." });
+    const edit = (text: string, base: EventRecord) => ({
+      ...{ kind: "edit", author: "user", message: said.id },
+      ...{ text, base: base.id },
+    });
+    const messages = () => buildThreads(log, new Map()).get(said.id)!;
 
-    const ok = admit(view, log, validCommand);
-    expect(Result.isSuccess(ok)).toBe(true);
-    if (Result.isSuccess(ok)) {
-      expect(ok.success.kind).toBe("thread_title");
-      expect(ok.success.title).toBe("Meeting venue");
+    const south = append(edit("South.", said));
+    const west = append(edit("West.", south));
+    expect(messages().msgs[0]).toMatchObject({
+      text: "West.",
+      edited: { was: "South." },
+    });
+    append({ kind: "undo", undoes: west.id });
+    const { id, seq, ts } = south;
+    expect(messages().msgs[0]).toMatchObject({
+      text: "South.",
+      edited: { id, seq, ts, was: "North." },
+    });
+    const stale = admit(view, log, edit("East.", west));
+    expectRefused(stale, "stale-edit");
+    expect(Result.isFailure(stale) && personWords(stale.failure.finding)).toBe(
+      "The message changed while I edited it; edit it again",
+    );
+
+    // Answered or not, a rewrite taken back leaves nothing owed, and the agent hears.
+    const answer = (turn: EventRecord, text: string) =>
+      append({
+        ...{ kind: "reply", author: "agent", agent: "Codex", parent: said.id },
+        ...{ responds: turn.id, text },
+      });
+    answer(south, "Heading south.");
+    const east = append(edit("East.", south));
+    answer(east, "Heading east.");
+    expect(append({ kind: "undo", undoes: east.id }).attention).toBe(true);
+    expect(messages().msgs.map((m) => m.text)).toEqual([
+      "South.",
+      "Heading south.",
+      "Heading east.",
+    ]);
+    expect(unansweredUpdates(messages())).toEqual([]);
+  });
+
+  test("a thread's title is one line of the agent's words on a thread there is", () => {
+    const view = makeView();
+    const root = admit(view, [], {
+      ...{ kind: "comment", author: "user", revision: 1, text: "Where?" },
+    }) as { readonly success: EventRecord };
+    const titled = (changed: Record<string, unknown>) =>
+      Result.isSuccess(
+        admit(view, [root.success], {
+          ...{ kind: "thread_title", author: "agent", agent: "Codex", session: "s" },
+          ...{ thread: root.success.id, title: "Venue", ...changed },
+        }),
+      );
+    expect(titled({})).toBe(true);
+    for (const title of ["", "   ", "Two\nlines", "Trailing\n", "Two\rlines"]) {
+      expect(titled({ title }), JSON.stringify(title)).toBe(false);
     }
+    expect(titled({ thread: "missing-thread" })).toBe(false);
+    expect(titled({ author: "user" })).toBe(false);
   });
 });

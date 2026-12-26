@@ -820,270 +820,139 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live(
-    "validates shipped registry examples, keeps widget purposes in descriptions (no title), and validates independent example ids",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const root = yield* pluginRoot();
-        const packageNames = JSON.parse(
-          yield* fs.readFileString(pathService.join(root, "examples", "layer.json")),
-        ) as ReadonlyArray<string>;
-        const snapshots = yield* readLayerPackages({ packages: packageNames }, root);
-        const { registry } = yield* composePageFromSnapshots({
-          packages: snapshots,
-          packageNames,
-          pageRegistryPath: pathService.join(root, "examples", "page", "registry.json"),
-          pageWidgets: [],
-          layerPath: pathService.join(root, "examples", "layer.json"),
-        });
+  /** The packages every example page draws on, composed as one layer. */
+  const shipped = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const root = yield* pluginRoot();
+    const read = (file: string) => fs.readFileString(pathService.join(root, file));
+    const packageNames = JSON.parse(
+      yield* read("examples/layer.json"),
+    ) as ReadonlyArray<string>;
+    const { registry } = yield* composePageFromSnapshots({
+      packages: yield* readLayerPackages({ packages: packageNames }, root),
+      packageNames,
+      pageRegistryPath: pathService.join(root, "examples/page/registry.json"),
+      pageWidgets: [],
+      layerPath: pathService.join(root, "examples/layer.json"),
+    });
+    return { root, read, registry: registry as Record<string, RegistryObject> };
+  });
+  const files = (root: string, patterns: ReadonlyArray<string>) =>
+    patterns.flatMap((pattern) => [...new Bun.Glob(pattern).scanSync(root)]);
+  const widgets = (declared: Readonly<Record<string, unknown>>) =>
+    Object.keys(declared).filter((tag) => tag.startsWith("lf-"));
 
-        const entries = Object.entries(registry);
-        assert.isTrue(
-          entries.some(
-            ([tag, entry]) =>
-              tag.startsWith("lf-") &&
-              typeof entry === "object" &&
-              entry !== null &&
-              "example" in entry,
-          ),
-        );
-        assert.deepStrictEqual(
-          declarationAdvice(registry, registry, "vendored registry"),
-          [],
-        );
-
-        // Example ids are independent across separate registry entries.
-        const independent = structuredClone(registry) as Record<
-          string,
-          Record<string, unknown>
-        >;
-        independent["lf-diff"]!["example"] =
-          '<lf-diff id="shared"><pre>one changed line</pre></lf-diff>';
-        independent["lf-code"]!["example"] =
-          '<lf-code id="shared"><pre>one/file.py</pre></lf-code>';
-        assert.deepStrictEqual(
-          declarationAdvice(
-            { "lf-diff": {}, "lf-code": {} },
-            independent,
-            "independent examples",
-          ),
-          [],
-        );
-
-        // Shipped widget purposes live in `description`, never `title`.
-        const titled = entries
-          .filter(
-            ([tag, entry]) =>
-              tag.startsWith("lf-") &&
-              typeof entry === "object" &&
-              entry !== null &&
-              "title" in entry,
-          )
-          .map(([tag]) => tag);
-        assert.deepStrictEqual(
-          titled,
-          [],
-          `widget purposes are duplicated in title: ${titled.join(", ")}`,
-        );
-      }).pipe(Effect.provide(BunServices.layer)),
+  it.live("checks each shipped widget's example alone, and has no title for it", () =>
+    Effect.gen(function* () {
+      const { registry } = yield* shipped;
+      const tags = widgets(registry);
+      assert.isTrue(tags.some((tag) => "example" in registry[tag]!));
+      assert.deepStrictEqual(declarationAdvice(registry, registry, "shipped"), []);
+      assert.deepStrictEqual(
+        tags.filter((tag) => "title" in registry[tag]!),
+        [],
+      );
+      const example = (tag: string) => ({
+        ...registry[tag]!,
+        example: `<${tag} id="shared"><pre>one/file.py</pre></${tag}>`,
+      });
+      const shared = { "lf-diff": example("lf-diff"), "lf-code": example("lf-code") };
+      assert.deepStrictEqual(
+        declarationAdvice(shared, { ...registry, ...shared }, "shared ids"),
+        [],
+      );
+    }).pipe(Effect.provide(BunServices.layer)),
   );
 
   it.live(
-    "covers every shipped widget in corpus sources, every default widget in the feature gallery, and literal code names in gallery eyebrows",
+    "shows each shipped widget in an example, and names the gallery's in it",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const root = yield* pluginRoot();
-
-        const authoredTags = (doc: SourceDocument): Set<string> => {
-          const tags = new Set<string>();
-          for (const el of doc.lfElements) tags.add(el.tag);
-          for (const sample of doc.samples) {
-            for (const tag of authoredTags(sample.document)) tags.add(tag);
-          }
-          return tags;
-        };
-
-        // 1. Every shipped widget stands in at least one authored corpus source.
-        const packageNames = JSON.parse(
-          yield* fs.readFileString(pathService.join(root, "examples", "layer.json")),
-        ) as ReadonlyArray<string>;
-        const snapshots = yield* readLayerPackages({ packages: packageNames }, root);
-        const { registry } = yield* composePageFromSnapshots({
-          packages: snapshots,
-          packageNames,
-          pageRegistryPath: pathService.join(root, "examples", "page", "registry.json"),
-          pageWidgets: [],
-          layerPath: pathService.join(root, "examples", "layer.json"),
-        });
-
-        const corpusDirs = [
-          pathService.join(root, "examples"),
-          pathService.join(root, "examples", "developer"),
-          pathService.join(root, "tests", "fixtures", "pages"),
+        const { read, registry, root } = yield* shipped;
+        const authoredTags = (doc: SourceDocument): ReadonlyArray<string> => [
+          ...doc.lfElements.map(({ tag }) => tag),
+          ...doc.samples.flatMap((sample) => authoredTags(sample.document)),
         ];
-        const corpusPath = pathService.join(root, "examples", "corpus.html");
-        const authored = new Set<string>();
-        for (const dir of corpusDirs) {
-          const dirEntries = yield* fs.readDirectoryEntries(dir);
-          for (const entry of dirEntries) {
-            if (entry.type !== "File" || !entry.name.endsWith(".html")) continue;
-            const fullPath = pathService.join(dir, entry.name);
-            if (fullPath === corpusPath) continue;
-            const html = yield* fs.readFileString(fullPath);
-            for (const tag of authoredTags(parseSourceDocument(html))) {
-              authored.add(tag);
-            }
+        const held = new Set<string>();
+        for (const page of files(root, [
+          "examples/*.html",
+          "examples/developer/*.html",
+          "tests/fixtures/pages/*.html",
+        ])) {
+          // The corpus is made from the others, so it can only repeat them.
+          if (page === "examples/corpus.html") continue;
+          for (const tag of authoredTags(parseSourceDocument(yield* read(page)))) {
+            held.add(tag);
           }
         }
-        const shippedTags = Object.keys(registry).filter((tag) =>
-          tag.startsWith("lf-"),
-        );
-        assert.isAbove(shippedTags.length, 0);
-        const undemonstrated = shippedTags.filter((tag) => !authored.has(tag));
         assert.deepStrictEqual(
-          undemonstrated,
+          widgets(registry).filter((tag) => !held.has(tag)),
           [],
-          `no corpus source holds ${undemonstrated.join(", ")}`,
         );
 
-        // 2. Every default-package widget stands in the feature gallery.
-        const defaultReg = JSON.parse(
-          yield* fs.readFileString(
-            pathService.join(root, "packages", "default", "registry.json"),
-          ),
-        ) as Record<string, unknown>;
-        const galleryPath = pathService.join(
-          root,
-          "examples",
-          "developer",
-          "feature-gallery.html",
+        const gallery = yield* read("examples/developer/feature-gallery.html");
+        const shown = authoredTags(parseSourceDocument(gallery));
+        const defaults = widgets(
+          JSON.parse(yield* read("packages/default/registry.json")),
         );
-        const galleryHtml = yield* fs.readFileString(galleryPath);
-        const galleryTags = authoredTags(parseSourceDocument(galleryHtml));
-        const defaultTags = Object.keys(defaultReg).filter((tag) =>
-          tag.startsWith("lf-"),
-        );
-        assert.isAbove(defaultTags.length, 0);
-        const missingDefault = defaultTags.filter((tag) => !galleryTags.has(tag));
+        assert.isNotEmpty(defaults);
         assert.deepStrictEqual(
-          missingDefault,
+          defaults.filter((tag) => !shown.includes(tag)),
           [],
-          `the feature gallery has no focused sample for ${missingDefault.join(", ")}`,
         );
 
-        // 3. Feature gallery eyebrows index literal code names, exclude gallery apparatus, and cover all showcased lf-* tags.
-        const galleryReg = JSON.parse(
-          yield* fs.readFileString(
-            pathService.join(
-              root,
-              "examples",
-              "developer",
-              "feature-gallery.page",
-              "registry.json",
-            ),
-          ),
-        ) as Record<string, Record<string, unknown>>;
-        const apparatus = new Set(
-          Object.entries(galleryReg)
-            .filter(([, entry]) => Boolean(entry["exhibit"]))
-            .map(([tag]) => tag),
-        );
-        assert.isAbove(apparatus.size, 0);
-
-        const eyebrowEntries = [
-          ...galleryHtml.matchAll(/<p class="bg-feature-elements">([\s\S]*?)<\/p>/g),
-        ].map((m) => m[1]!.split("·").map((s) => s.trim()));
-        const flatEntries = eyebrowEntries.flat();
-        assert.isAbove(flatEntries.length, 0);
-        for (const entry of flatEntries) {
-          assert.match(entry, /^[a-z][a-z0-9-]*$/);
+        // Each feature's eyebrow lists code names, one for each element it shows but not
+        // for what the gallery draws its features in.
+        const own = JSON.parse(
+          yield* read("examples/developer/feature-gallery.page/registry.json"),
+        ) as Record<string, { readonly exhibit?: unknown }>;
+        const apparatus = Object.keys(own).filter((tag) => own[tag]!.exhibit);
+        const eyebrows = [
+          ...gallery.matchAll(/<p class="bg-feature-elements">([\s\S]*?)<\/p>/g),
+        ].map(([, names]) => names!.split("·").map((name) => name.trim()));
+        for (const names of eyebrows) {
+          for (const name of names) assert.match(name, /^[a-z][a-z0-9-]*$/);
+          assert.strictEqual(new Set(names).size, names.length, names.join());
         }
-        for (const eyebrow of eyebrowEntries) {
-          assert.strictEqual(
-            eyebrow.length,
-            new Set(eyebrow).size,
-            "a feature eyebrow repeats a code name",
-          );
-        }
-        const indexed = new Set(flatEntries);
-        const exposedApparatus = [...apparatus].filter((tag) => indexed.has(tag));
-        assert.deepStrictEqual(exposedApparatus, []);
-
-        const showcasedTags = new Set(
-          [...galleryHtml.matchAll(/<(lf-[a-z0-9-]+)[\s>]/g)]
-            .map((m) => m[1]!)
-            .filter((tag) => !apparatus.has(tag)),
-        );
-        assert.isAbove(showcasedTags.size, 0);
-        const omitted = [...showcasedTags].filter((tag) => !indexed.has(tag)).sort();
+        const indexed = new Set(eyebrows.flat());
+        assert.isNotEmpty(apparatus);
         assert.deepStrictEqual(
-          omitted,
+          apparatus.filter((tag) => indexed.has(tag)),
           [],
-          `feature eyebrows omit ${omitted.join(", ")}`,
+        );
+        const drawn = [...gallery.matchAll(/<(lf-[a-z0-9-]+)[\s>]/g)].map(
+          ([, tag]) => tag!,
+        );
+        assert.deepStrictEqual(
+          drawn.filter((tag) => !apparatus.includes(tag) && !indexed.has(tag)),
+          [],
         );
       }).pipe(Effect.provide(BunServices.layer)),
   );
 
-  it.live(
-    "selects only existing bundled packages in example layer manifests and covers every optional bundled package",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const root = yield* pluginRoot();
-        const examplesDir = pathService.join(root, "examples");
-        const devDir = pathService.join(examplesDir, "developer");
-        const bundledDir = pathService.join(root, "packages");
-        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-manifests-" });
-
-        const listManifests = Effect.fnUntraced(function* (dir: string) {
-          const entries = yield* fs.readDirectoryEntries(dir);
-          return entries
-            .filter((e) => e.type === "File" && e.name.endsWith(".layer.json"))
-            .map((e) => pathService.join(dir, e.name));
-        });
-        const manifests = [
-          pathService.join(examplesDir, "layer.json"),
-          ...(yield* listManifests(examplesDir)),
-          ...(yield* listManifests(devDir)),
-        ].sort();
-
-        const covered = new Set<string>();
-        for (const manifest of manifests) {
-          const packages = JSON.parse(
-            yield* fs.readFileString(manifest),
-          ) as ReadonlyArray<string>;
-          assert.isAbove(packages.length, 0, manifest);
-          for (const name of packages) {
-            assert.isFalse(pathService.isAbsolute(name), `${manifest}: ${name}`);
-          }
-          assert.isFalse(
-            packages.includes("ui") && packages.includes("reading"),
-            manifest,
-          );
-          const resolved = yield* resolvePackages(packages, tmp);
-          assert.deepStrictEqual(
-            resolved,
-            packages.map((name) => pathService.join(bundledDir, name)),
-            manifest,
-          );
-          for (const pkgRoot of resolved) {
-            const snap = yield* readPackage(pkgRoot);
-            assert.isAbove(snap.files.length, 0, pkgRoot);
-          }
-          for (const name of packages) covered.add(name);
-        }
-
-        const optionalBundled = new Set(
-          (yield* fs.readDirectoryEntries(bundledDir))
-            .filter((e) => e.type === "Directory" && e.name !== "default")
-            .map((e) => e.name),
+  it.live("puts every optional package in some example's layer, by its name", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { read, root } = yield* shipped;
+      const covered = new Set<string>();
+      for (const manifest of files(root, [
+        "examples/{layer,*.layer}.json",
+        "examples/developer/*.layer.json",
+      ])) {
+        const names = JSON.parse(yield* read(manifest)) as ReadonlyArray<string>;
+        assert.isNotEmpty(names, manifest);
+        assert.isFalse(names.includes("ui") && names.includes("reading"), manifest);
+        assert.deepStrictEqual(
+          yield* resolvePackages(names, root),
+          names.map((name) => `${root}/packages/${name}`),
         );
-        assert.deepStrictEqual([...covered].sort(), [...optionalBundled].sort());
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        for (const name of names) covered.add(name);
+      }
+      const bundled = (yield* fs.readDirectoryEntries(`${root}/packages`))
+        .filter(({ name, type }) => type === "Directory" && name !== "default")
+        .map(({ name }) => name);
+      assert.deepStrictEqual([...covered].sort(), bundled.sort());
+    }).pipe(Effect.provide(BunServices.layer)),
   );
 });

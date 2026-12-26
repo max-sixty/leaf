@@ -302,8 +302,7 @@ const answeredWidgetsAdvice = (
   }
   const out: Array<StructuredFinding> = [];
   for (const [widget, ids] of rests) {
-    const rec = drawn.byId.get(widget);
-    const at = rec !== undefined ? elementAt(rec.tag, widget) : `#${widget}`;
+    const at = elementAt(drawn.byId.get(widget)!.tag, widget);
     const allKept = [...ids].every((id) => rewritten.ids.has(id));
     out.push(agentFindings.editAnsweredWidget(at, message, allKept));
   }

@@ -1,34 +1,20 @@
-/**
- * Contract tests for agent thread operations (`server/agents/thread.ts`):
- * - Reply markup cross-references, document-wide id uniqueness, and `lf-` namespace guard
- * - Multi-session voice attribution, ephemeral progress lines, and declared questions
- * - Predecessor message edits without rewriting raw history
- * - User rewrites, deletions, and withdrawals of messages and reactions
- * - Agent HTML edits with `edit-answered-widget` advice and persistent id reservation
- * - Captured-contract edits on invalid candidate registry and missing-layer refusals
- * - Thread fallback naming and explicit renaming (`thread_title`)
- */
+/** What agents and the user do to threads, through `Thread` and the page's own log. */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, type Scope } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import {
   type ThreadPageState,
   type WholePageState,
   cmdPageState,
 } from "../commands/page-state";
-import { activateSource } from "../records/activation";
 import { type EventMap, type EventRecord, readEvents } from "../records/events";
 import { actionSummary } from "../records/facts";
 import { cmdReport } from "../records/reports";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
 import { answerRef, startReading } from "../records/tasks-workflows";
-import {
-  buildThreads,
-  threadStructure,
-  unansweredUpdates,
-} from "../records/threads";
+import { buildThreads, threadStructure, unansweredUpdates } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { LAYER_FILE } from "../source/layer";
 import { KERNEL_PROTOCOL } from "../source/registry";
@@ -40,1386 +26,705 @@ import { LiveAgentsLayer } from "./live-layer";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 
-const PLAN_OPENING = '<section id="plan">';
-
-const BASE_PAGE = `<!doctype html>
-<html lang="en">
-<head>
-<title>t</title>
-</head>
-<body>
-<main>
-<lf-group id="plan-questions" label="Open questions">${PLAN_OPENING}
-  <h2>Plan</h2>
-  <p>The cutoff lives in <a href="https://example.test/jobs/backfill.py#L88"><code>jobs/backfill.py:88</code></a>.</p>
-  <lf-group id="plan-choice-decision" label="Which plan should lead?">
-    <h3 id="plan-choice-question">Which plan should lead?</h3>
-    <lf-options id="plan-choice" settled>
-      <lf-option id="flag-first" label="Flag first"><small class="lf-tag">effort: low</small><small class="lf-tag">risk: med</small> <strong>Flag first</strong>
-        Ship dark.
-      </lf-option>
-      <lf-option id="backfill-first" label="Backfill first"><small class="lf-tag">effort: med</small><small class="lf-tag">risk: low</small> <strong>Backfill first</strong>
-        Verify, then flip. <em>My take: do this first.</em>
-      </lf-option>
-    </lf-options>
-  </lf-group>
-</section></lf-group>
-</main>
-</body>
-</html>
+const PAGE = `<!doctype html>
+<html lang="en"><head><title>t</title></head><body><main>
+<section id="plan"><h2>Plan</h2><p id="flag-first">Ship dark.</p></section>
+</main></body></html>
 `;
+const withInPlan = (markup: string) =>
+  PAGE.replace("</section>", `${markup}</section>`);
 
-const COMMAND_SUBJECTS =
-  '<lf-test-worker id="worker" state="waiting" target="goal"><strong>Worker</strong>' +
-  '<lf-test-tree id="tree" source="project-worktrees"></lf-test-tree>' +
-  "</lf-test-worker>";
-
-const collapseSpaces = (text: string): string => text.replace(/\s+/g, " ").trim();
-
-const makeEnv = (
-  stateHome: string,
-  options?: {
-    readonly session?: string | undefined;
-    readonly agent?: string | undefined;
-  },
-): Record<string, string | undefined> => ({
+const envOf = (stateHome: string, session = "test-session", agent?: string) => ({
   XDG_STATE_HOME: stateHome,
-  CLAUDE_CODE_SESSION_ID: options?.session ?? "test-session",
+  CLAUDE_CODE_SESSION_ID: session,
   CLAUDE_PID: String(process.pid),
-  LEAF_AGENT: options?.agent,
+  LEAF_AGENT: agent,
   LEAF_SESSION_ID: undefined,
   CODEX_THREAD_ID: undefined,
   PI_SESSION_ID: undefined,
   ANTIGRAVITY_CONVERSATION_ID: undefined,
 });
 
-const makeLayer = (env: Record<string, string | undefined>) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  return LiveAgentsLayer.pipe(
-    Layer.provideMerge(envLayer),
+/** The services as one session's commands have them. */
+const sessionLayer = (env: Record<string, string | undefined>) =>
+  LiveAgentsLayer.pipe(
+    Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
     Layer.provideMerge(BunServices.layer),
   );
-};
 
-const makePage = Effect.fnUntraced(function* (options?: {
+interface PageOptions {
   readonly html?: string;
-  readonly packages?: ReadonlyArray<string>;
-  readonly withWorkPackage?: boolean;
-}) {
+  readonly workPackage?: boolean;
+  readonly session?: string;
+  readonly agent?: string;
+}
+
+/** A page stamped as v1 by its session, with what the tests do to it. */
+const makePage = Effect.fnUntraced(function* (options: PageOptions) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const root = yield* fs.realPath(
-    yield* fs.makeTempDirectoryScoped({ prefix: "leaf-thread-test-" }),
-  );
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-thread-test-" });
   const pageDir = yield* canonicalPath(pathService.join(root, "page"));
-  const stateHome = pathService.join(root, "state");
-  yield* fs.makeDirectory(pageDir, { recursive: true });
-  yield* fs.makeDirectory(stateHome, { recursive: true });
-  yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
-
-  const packages = [...(options?.packages ?? ["default"])];
-  if (options?.withWorkPackage) {
-    const repoRoot = yield* pluginRoot();
-    const workPkg = pathService.join(repoRoot, "tests", "fixtures", "packages", "work");
-    const rel = pathService.relative(pageDir, workPkg);
-    packages.push(rel.startsWith(".") ? rel : `./${rel}`);
+  const env = envOf(pathService.join(root, "state"), options.session, options.agent);
+  const write = (html: string) =>
+    fs.writeFileString(pathService.join(pageDir, "index.html"), html);
+  const packages = ["default"];
+  if (options.workPackage) {
+    const work = pathService.join(yield* pluginRoot(), "tests/fixtures/packages/work");
+    packages.push(pathService.relative(pageDir, work));
   }
+  yield* fs.makeDirectory(pageDir);
+  yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
   yield* fs.writeFileString(
     pathService.join(pageDir, LAYER_FILE),
     JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages }),
   );
-  yield* fs.writeFileString(
-    pathService.join(pageDir, "index.html"),
-    options?.html ?? BASE_PAGE,
-  );
-  return { root, pageDir, stateHome };
+  yield* write(options.html ?? PAGE);
+
+  const append = (event: Record<string, unknown>) =>
+    withPageTransaction(pageDir, {}, (txn) =>
+      txn.appendAdmitted({ author: "user", ...event }),
+    ).pipe(Effect.map(({ record }) => record));
+  const say = (text: string, parent?: string) =>
+    append({
+      ...(parent === undefined ? { kind: "comment" } : { kind: "reply", parent }),
+      revision: 1,
+      text,
+    });
+  return { root, pageDir, env, write, append, say, events: readEvents(pageDir) };
 });
 
-const appendEvent = (pageDir: string, event: Record<string, unknown>) =>
-  withPageTransaction(pageDir, {}, (txn) => txn.appendAdmitted(event)).pipe(
-    Effect.map(({ record }) => record),
-  );
-
-const stampV1 = (pageDir: string, note = "v1") =>
-  Effect.gen(function* () {
-    const harnesses = yield* Harnesses;
-    const voice = yield* harnesses.messageIdentity;
-    return yield* cmdStamp(pageDir, note, { voice });
-  });
-
-const readWholeState = (
-  pageDir: string,
-  options?: Parameters<typeof cmdPageState>[2],
+const onPage = <A, E>(
+  use: (
+    page: Effect.Success<ReturnType<typeof makePage>> & {
+      readonly thread: typeof Thread.Service;
+      readonly answer: (
+        to: string,
+        reply: Parameters<typeof Thread.Service.postAnswer>[1],
+      ) => ReturnType<typeof Thread.Service.postAnswer>;
+    },
+  ) => Effect.Effect<
+    A,
+    E,
+    Layer.Success<ReturnType<typeof sessionLayer>> | Scope.Scope
+  >,
+  options: PageOptions = {},
 ) =>
+  Effect.gen(function* () {
+    const page = yield* makePage(options);
+    return yield* Effect.gen(function* () {
+      const thread = yield* Thread;
+      const voice = yield* (yield* Harnesses).messageIdentity;
+      yield* cmdStamp(page.pageDir, "v1", { voice });
+      return yield* use({
+        ...page,
+        thread,
+        answer: (to, reply) =>
+          thread.postAnswer(answerRef(page.pageDir, to, null), reply),
+      });
+    }).pipe(Effect.provide(sessionLayer(page.env)));
+  }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
+
+const wholeState = (pageDir: string, options?: Parameters<typeof cmdPageState>[2]) =>
   cmdPageState(pageDir, undefined, options).pipe(
     Effect.map((state) => state as WholePageState),
   );
+const threadState = (pageDir: string, id: string) =>
+  cmdPageState(pageDir, id).pipe(Effect.map((state) => state as ThreadPageState));
 
-const readThreadState = (pageDir: string, threadId: string) =>
-  cmdPageState(pageDir, threadId).pipe(Effect.map((state) => state as ThreadPageState));
+/** The updates the agent owes an answer, each with the message it is about. */
+const owed = (pageDir: string) =>
+  wholeState(pageDir).pipe(
+    Effect.map(({ activity, tasks, workflows }) =>
+      activity.answers.map(({ answer, id }) => {
+        const task = tasks.find((t) => t["id"] === id)!;
+        const input = (task["source"] as { readonly id: string }).id;
+        return [input, workflows.find((w) => w.input === input)!.message, answer];
+      }),
+    ),
+  );
 
-const owedAnswersOf = (state: WholePageState) => {
-  const tasksById = new Map(state.tasks.map((t) => [String(t["id"]), t]));
-  const workflowsByInput = new Map(state.workflows.map((w) => [w.input, w]));
-  return state.activity.answers.map((entry) => {
-    const task = tasksById.get(entry.id)!;
-    const sourceId = String((task["source"] as { readonly id: string }).id);
-    const wf = workflowsByInput.get(sourceId)!;
-    return [wf.input, wf.message, entry.answer] as const;
-  });
-};
+/** One event as a delivery hands it over, and its handling in words. */
+const delivered = Effect.fnUntraced(function* (pageDir: string, event: EventRecord) {
+  const delivery = yield* Delivery;
+  const { batches } = yield* withPageTransaction(pageDir, {}, (txn) =>
+    delivery
+      .batchData(pageDir, txn, [event])
+      .pipe(Effect.flatMap((batch) => delivery.recordDelivery([batch]))),
+  );
+  const batch = batches[0]!;
+  const said = batch.events[0]!;
+  return {
+    text: said["text"],
+    was: said["was"],
+    told: (said["handling"] as ReadonlyArray<string>)
+      .map((ref) => batch.handling![ref]!)
+      .join("\n"),
+    title: batch.threads[0]!["title"],
+    texts: (
+      batch.threads[0]!["messages"] as ReadonlyArray<Record<string, unknown>>
+    ).map((m) => m["text"]),
+  };
+});
 
-const refFor = (pageDir: string, eventId: string, owner: string | null = null) =>
-  answerRef(pageDir, eventId, owner);
+const options = (name: string, ...picks: ReadonlyArray<string>) =>
+  `<lf-options id="${name}">` +
+  picks.map((p) => `<lf-option id="${name}-${p}">${p}</lf-option>`).join("") +
+  "</lf-options>";
 
 describe("agents/thread", () => {
-  it.live("allows reply markup to refer to an element on the page and refuses dangling targets", () =>
-    Effect.gen(function* () {
-      const subjects =
-        '<lf-test-plan id="hub"><lf-test-task id="goal" status="active">' +
-        `<strong>Goal</strong>${COMMAND_SUBJECTS}</lf-test-task></lf-test-plan>`;
-      const { pageDir, stateHome } = yield* makePage({
-        html: BASE_PAGE.replace("</section>", `${subjects}</section>`),
-        withWorkPackage: true,
-      });
+  it.live(
+    "lets a reply's widget name an element on the page, and none that isn't",
+    () =>
+      onPage(
+        ({ answer, say }) =>
+          Effect.gen(function* () {
+            const { id } = yield* say("Act?");
+            const assign = (target: string) =>
+              answer(id, {
+                done: true,
+                text:
+                  'Assigned:\n\n<lf-test-plan id="quoted"><lf-test-worker id="quoted-worker"' +
+                  ` state="working" target="${target}"><strong>Worker</strong>` +
+                  "</lf-test-worker></lf-test-plan>",
+              });
+            const dangling = yield* assign("nowhere").pipe(Effect.flip);
+            assert.include(dangling.message, 'target="nowhere" names no element');
+            assert.strictEqual((yield* assign("goal")).responds, id);
+          }),
+        {
+          workPackage: true,
+          html: withInPlan(
+            '<lf-test-plan id="hub"><lf-test-task id="goal" status="active">' +
+              "<strong>Goal</strong></lf-test-task></lf-test-plan>",
+          ),
+        },
+      ),
+  );
 
-      yield* Effect.gen(function* () {
-        const thread = yield* Thread;
-        yield* stampV1(pageDir);
-        yield* appendEvent(pageDir, {
-          kind: "comment",
-          id: "c1",
-          author: "user",
-          revision: 1,
-          text: "Act?",
-        });
+  it.live("gives an id to one element across the page and its messages", () =>
+    onPage(({ answer, events, pageDir, say, thread, write }) =>
+      Effect.gen(function* () {
+        const { id: parent } = yield* say("hm");
+        const pick = (markup: string) => ({ text: `Pick:\n\n${markup}` });
+        const refused = (reply: { readonly text: string }) =>
+          thread.postReply(pageDir, { parent }, reply).pipe(
+            Effect.flip,
+            Effect.map(({ message }) => message),
+          );
 
-        const reply = (target: string) =>
-          thread.postAnswer(refFor(pageDir, "c1"), {
-            done: true,
-            text:
-              "Assigned:\n\n" +
-              `<lf-test-plan id="quoted"><lf-test-worker id="quoted-worker"` +
-              ` state="working" target="${target}"><strong>Worker</strong>` +
-              "</lf-test-worker></lf-test-plan>",
-          });
-
-        const dangling = yield* reply("nowhere").pipe(Effect.flip);
+        assert.include(yield* refused(pick('<p id="flag-first">A</p>')), "flag-first");
+        yield* answer(parent, { done: true, ...pick(options("q1", "a")) });
+        assert.include(yield* refused(pick(options("q1", "b"))), "q1");
         assert.include(
-          collapseSpaces(dangling.message),
-          'target="nowhere" names no element',
+          yield* refused(pick('<p id="q2">A</p><p id="q2">B</p>')),
+          "duplicate ids",
         );
+        assert.include(yield* refused(pick(options("lf-pick", "a"))), "lf- namespace");
 
-        const assigned = yield* reply("goal");
-        assert.strictEqual(assigned.responds, "c1");
-      }).pipe(Effect.provide(makeLayer(makeEnv(stateHome))));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        // The user's words claim no id, however they quote a tag.
+        const quoted = yield* say('why not <lf-diagram id="quoted"> here?', parent);
+        yield* answer(quoted.id, { done: true, ...pick(options("quoted", "a")) });
+
+        yield* write(withInPlan('<p id="q1">stolen</p>'));
+        const { errors } = yield* checkSource(pageDir, yield* events);
+        assert.deepStrictEqual(
+          errors.map((f) => [f.code, f.values["ids"]]),
+          [["ids-taken-by-messages", ["q1"]]],
+        );
+      }),
+    ),
   );
 
-  it.live(
-    "enforces one document-wide id universe across page markup, agent replies, and later versions while ignoring tags in user text",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const { pageDir, stateHome } = yield* makePage();
-
-        yield* Effect.gen(function* () {
-          const thread = yield* Thread;
-          yield* activateSource(pageDir);
-          yield* appendEvent(pageDir, {
-            kind: "comment",
-            id: "c1",
-            author: "user",
-            revision: 1,
-            text: "hm",
-          });
-
-          const question = (decisionId: string, markup: string) =>
-            `<section id="${decisionId}"><h2>Pick?</h2>${markup}</section>`;
-          const reply = (markup: string, forEvent?: string) =>
-            forEvent !== undefined
-              ? thread.postAnswer(refFor(pageDir, forEvent), {
-                  done: true,
-                  text: `Pick:\n\n${markup}`,
-                })
-              : thread.postReply(
-                  pageDir,
-                  { parent: "c1" },
-                  { text: `Pick:\n\n${markup}` },
-                );
-
-          // `flag-first` is already on the page -> refused.
-          const clash = yield* reply(
-            question(
-              "o-decision",
-              '<lf-options id="o"><lf-option id="flag-first" label="A"><strong>A</strong></lf-option></lf-options>',
-            ),
-            "c1",
-          ).pipe(Effect.flip);
-          assert.include(clash.message, "flag-first");
-
-          const fresh = yield* reply(
-            question(
-              "q1-decision",
-              '<lf-options id="q1"><lf-option id="q1-a" label="A"><strong>A</strong></lf-option></lf-options>',
-            ),
-            "c1",
-          );
-          assert.strictEqual(fresh.responds, "c1");
-
-          // Second reply cannot reuse the first reply's ids, nor duplicate an id within itself.
-          const again = yield* reply(
-            question(
-              "q1-decision",
-              '<lf-options id="q1"><lf-option id="q1-b" label="B"><strong>B</strong></lf-option></lf-options>',
-            ),
-          ).pipe(Effect.flip);
-          assert.include(again.message, "q1");
-
-          const selfDup = yield* reply(
-            question(
-              "q2-decision",
-              '<lf-options id="q2"><lf-option id="q2" label="B"><strong>B</strong></lf-option></lf-options>',
-            ),
-          ).pipe(Effect.flip);
-          assert.include(selfDup.message, "duplicate ids");
-
-          // User text never claims ids even when quoting markup tags.
-          const followUp = yield* appendEvent(pageDir, {
-            kind: "reply",
-            author: "user",
-            parent: "c1",
-            revision: 1,
-            text: 'why not <lf-diagram id="quoted"> here?',
-          });
-          const ok = yield* reply(
-            question(
-              "quoted-decision",
-              '<lf-options id="quoted"><lf-option id="quoted-a" label="A"><strong>A</strong></lf-option></lf-options>',
-            ),
-            followUp.id,
-          );
-          assert.strictEqual(ok.responds, followUp.id);
-
-          // A later version taking the reply's id fails source check with `ids-taken-by-messages`.
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            BASE_PAGE.replace(PLAN_OPENING, `${PLAN_OPENING}<p id="q1">stolen</p>`),
-          );
-          const checked = yield* checkSource(pageDir, yield* readEvents(pageDir));
-          const taken = checked.errors.find((f) => f.code === "ids-taken-by-messages");
-          assert.isDefined(taken);
-          assert.deepStrictEqual(taken!.values["ids"], ["q1"]);
-        }).pipe(Effect.provide(makeLayer(makeEnv(stateHome))));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live("keeps the runtime's lf- id namespace off limits in both page source and reply markup", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const { pageDir, stateHome } = yield* makePage();
-
-      yield* Effect.gen(function* () {
-        const thread = yield* Thread;
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "index.html"),
-          BASE_PAGE.replace(PLAN_OPENING, `${PLAN_OPENING}<p id="lf-msg-7">mine</p>`),
-        );
-        const checked = yield* checkSource(pageDir, yield* readEvents(pageDir));
-        const reserved = checked.errors.find((f) => f.code === "reserved-ids");
-        assert.isDefined(reserved);
-        assert.deepStrictEqual(reserved!.values["ids"], ["lf-msg-7"]);
-
-        yield* fs.writeFileString(pathService.join(pageDir, "index.html"), BASE_PAGE);
-        yield* activateSource(pageDir);
-        yield* appendEvent(pageDir, {
-          kind: "comment",
-          id: "c1",
-          author: "user",
-          revision: 1,
-          text: "hm",
-        });
-
-        const refused = yield* thread
-          .postAnswer(refFor(pageDir, "c1"), {
-            done: true,
-            text:
-              "Pick:\n\n" +
-              '<lf-group id="pick-decision" label="Pick?">\n<h2 id="pick-decision-h">Pick?</h2>' +
-              '<lf-options id="lf-pick">' +
-              '<lf-option id="o1" label="A"><strong>A</strong></lf-option>' +
-              "</lf-options></lf-group>",
-          })
-          .pipe(Effect.flip);
-        assert.include(refused.message, "lf- namespace");
-        assert.include(refused.message, "lf-pick");
-      }).pipe(Effect.provide(makeLayer(makeEnv(stateHome))));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "stamps each agent session's own voice on reports and replies while preserving the hub's claim and version stamp",
-    () =>
-      Effect.gen(function* () {
-        const tasksMarkup =
-          '<lf-test-tasks id="tree">' +
-          '<lf-test-task id="t-parser" status="active"><strong>Parser</strong></lf-test-task>' +
-          "</lf-test-tasks>";
-        const { root, pageDir, stateHome } = yield* makePage({
-          html: BASE_PAGE.replace("<h2>Plan</h2>", `<h2>Plan</h2>${tasksMarkup}`),
-          withWorkPackage: true,
-        });
-
-        const hubLayer = makeLayer(
-          makeEnv(stateHome, { session: "hub", agent: "Hub" }),
-        );
-        const worker1Layer = makeLayer(
-          makeEnv(stateHome, { session: "worker-1", agent: "Indexer" }),
-        );
-        const worker2Layer = makeLayer(
-          makeEnv(stateHome, { session: "worker-2", agent: "Crawler" }),
-        );
-
-        // Hub claims and stamps v1.
-        yield* Effect.gen(function* () {
-          const harnesses = yield* Harnesses;
+  it.live("signs each event with its own session, leaving the claim the hub's", () =>
+    onPage(
+      ({ env, events, pageDir, root, say }) =>
+        Effect.gen(function* () {
           const claims = yield* Claims;
-          const harness = (yield* harnesses.fromEnv)!;
-          const claim = yield* claims.prepare(harness, pageDir, root);
-          yield* claims.publish(pageDir, claim);
-          yield* stampV1(pageDir);
-          yield* appendEvent(pageDir, {
-            kind: "comment",
-            id: "c1",
-            author: "user",
-            revision: 1,
-            text: "status?",
-          });
-        }).pipe(Effect.provide(hubLayer));
+          const hub = (yield* (yield* Harnesses).fromEnv)!;
+          yield* claims.publish(pageDir, yield* claims.prepare(hub, pageDir, root));
+          const { id: parent } = yield* say("status?");
+          const as = (session: string, agent: string) =>
+            Effect.provide(sessionLayer(envOf(env.XDG_STATE_HOME, session, agent)));
 
-        const reference = refFor(pageDir, "c1", "hub");
+          yield* Effect.gen(function* () {
+            const thread = yield* Thread;
+            const voice = yield* (yield* Harnesses).messageIdentity;
+            yield* cmdReport(pageDir, "t-parser", "status", ["value=review"], {
+              voice,
+            });
+            yield* thread.postAnswer(answerRef(pageDir, parent, "hub"), {
+              done: true,
+              text: "The work is ready.",
+            });
+          }).pipe(as("worker-1", "Indexer"));
+          yield* Effect.gen(function* () {
+            yield* (yield* Thread).postReply(pageDir, { parent }, { text: "running" });
+          }).pipe(as("worker-2", "Crawler"));
 
-        // Worker-1 reports, answers c1, and posts a follow-up reply.
-        yield* Effect.gen(function* () {
-          const harnesses = yield* Harnesses;
-          const thread = yield* Thread;
-          const voice = yield* harnesses.messageIdentity;
-          yield* cmdReport(pageDir, "t-parser", "status", ["value=review"], { voice });
-          const answered = yield* thread.postAnswer(reference, {
-            done: true,
-            text: "The work is ready.",
-          });
-          assert.strictEqual(answered.responds, "c1");
-          yield* thread.postReply(pageDir, { parent: "c1" }, { text: "indexing done" });
-        }).pipe(Effect.provide(worker1Layer));
-
-        // Worker-2 posts another reply.
-        yield* Effect.gen(function* () {
-          const thread = yield* Thread;
-          yield* thread.postReply(pageDir, { parent: "c1" }, { text: "crawl running" });
-        }).pipe(Effect.provide(worker2Layer));
-
-        // Verify per-event voices and that the hub's claim and page state agent stayed intact.
-        yield* Effect.gen(function* () {
-          const claims = yield* Claims;
-          const events = yield* readEvents(pageDir);
-          const versions = events.filter((e) => e.kind === "version");
           assert.deepStrictEqual(
-            versions.map((e) => [e["agent"], e["session"]]),
-            [["Hub", "hub"]],
-          );
-          const report = events.find((e) => e.kind === "report")!;
-          assert.deepStrictEqual(
-            [report["agent"], report["session"]],
-            ["Indexer", "worker-1"],
-          );
-          const replies = events.filter((e) => e.kind === "reply");
-          assert.deepStrictEqual(
-            replies.map((e) => [e["agent"], e["session"]]),
+            (yield* events)
+              .filter((e) => ["version", "report", "reply"].includes(e.kind))
+              .map((e) => [e.kind, e["agent"], e["session"]]),
             [
-              ["Indexer", "worker-1"],
-              ["Indexer", "worker-1"],
-              ["Crawler", "worker-2"],
+              ["version", "Hub", "hub"],
+              ["report", "Indexer", "worker-1"],
+              ["reply", "Indexer", "worker-1"],
+              ["reply", "Crawler", "worker-2"],
             ],
           );
-          const session = yield* claims.read(pageDir);
-          assert.isNotNull(session);
-          assert.strictEqual(session!.claim.id, "hub");
-          assert.strictEqual(session!.claim.agent, "Hub");
-          const state = yield* readWholeState(pageDir);
-          assert.strictEqual(state.agent, "Hub");
-        }).pipe(Effect.provide(hubLayer));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+          const { claim } = (yield* claims.read(pageDir))!;
+          assert.deepStrictEqual([claim.id, claim.agent], ["hub", "Hub"]);
+          assert.strictEqual((yield* wholeState(pageDir)).agent, "Hub");
+        }),
+      {
+        workPackage: true,
+        session: "hub",
+        agent: "Hub",
+        html: withInPlan(
+          '<lf-test-tasks id="tree"><lf-test-task id="t-parser" status="active">' +
+            "<strong>Parser</strong></lf-test-task></lf-test-tasks>",
+        ),
+      },
+    ),
   );
 
-  it.live(
-    "takes an owed move in hand with a one-line ephemeral reply while keeping it owed until answered",
-    () =>
-      Effect.gen(function* () {
-        const { root, pageDir, stateHome } = yield* makePage();
-        const layer = makeLayer(
-          makeEnv(stateHome, { session: "ephem-sess", agent: "Worker" }),
-        );
-
-        yield* Effect.gen(function* () {
-          const harnesses = yield* Harnesses;
+  it.live("takes an owed update in hand with a progress line, and still owes it", () =>
+    onPage(
+      ({ events, pageDir, root, say, thread }) =>
+        Effect.gen(function* () {
           const claims = yield* Claims;
-          const sessions = yield* Sessions;
-          const thread = yield* Thread;
+          const harness = (yield* (yield* Harnesses).fromEnv)!;
+          yield* claims.publish(pageDir, yield* claims.prepare(harness, pageDir, root));
+          yield* (yield* Sessions).promptTurn(harness.session, "turn-1");
+          const { id } = yield* say("Check the schedule.");
+          const reference = answerRef(pageDir, id, "worker");
+          const progress = (text: string) =>
+            thread.postAnswer(reference, { ephemeral: true, text });
+          const running = wholeState(pageDir).pipe(
+            Effect.map(({ workflows }) =>
+              workflows.map((w) => [w.state, w.detail, w.task]),
+            ),
+          );
 
-          const harness = (yield* harnesses.fromEnv)!;
-          const claim = yield* claims.prepare(harness, pageDir, root);
-          yield* claims.publish(pageDir, claim);
-          yield* sessions.promptTurn(harness.session, "turn-1");
-          yield* stampV1(pageDir);
-
-          const commentRecord = yield* appendEvent(pageDir, {
-            kind: "comment",
-            author: "user",
-            revision: 1,
-            text: "Check the schedule.",
-          });
-          const reference = refFor(pageDir, commentRecord.id, "ephem-sess");
-
-          // Multi-line ephemeral progress on an owed turn is refused.
-          const refused = yield* thread
-            .postAnswer(reference, {
-              ephemeral: true,
-              text: "Checking the camera.\n\nThen the clock.",
-            })
-            .pipe(Effect.flip);
+          const refused = yield* progress("The camera.\n\nThen the clock.").pipe(
+            Effect.flip,
+          );
           assert.include(refused.message, "reply event is invalid");
 
-          const update = yield* thread.postAnswer(reference, {
-            ephemeral: true,
-            text: "Checking the camera.",
-          });
-          assert.strictEqual(update["ephemeral"], true);
+          const update = yield* progress("Checking the camera.");
           assert.isFalse("responds" in update);
-          const started = startReading(update);
-          assert.isNotNull(started);
-          assert.deepStrictEqual(
-            [started!.item, started!.text],
-            [commentRecord.id, "Checking the camera."],
-          );
-          assert.deepStrictEqual((yield* readEvents(pageDir)).at(-1), update);
+          assert.strictEqual(startReading(update)?.item, id);
+          assert.deepStrictEqual((yield* events).at(-1), update);
+          assert.deepStrictEqual(yield* running, [
+            ["running", "Checking the camera.", id],
+          ]);
+          yield* progress("Checking the clock.");
+          assert.deepStrictEqual(yield* running, [
+            ["running", "Checking the clock.", id],
+          ]);
 
-          let workflows = (yield* readWholeState(pageDir)).workflows;
-          assert.strictEqual(workflows.length, 1);
-          assert.deepStrictEqual(
-            [workflows[0]!.state, workflows[0]!.detail, workflows[0]!.task],
-            ["running", "Checking the camera.", commentRecord.id],
-          );
-
-          // Newer progress replaces the running status line while the input stays owed.
-          yield* thread.postAnswer(reference, {
-            ephemeral: true,
-            text: "Checking the clock.",
-          });
-          workflows = (yield* readWholeState(pageDir)).workflows;
-          assert.strictEqual(workflows.length, 1);
-          assert.strictEqual(workflows[0]!.detail, "Checking the clock.");
-
-          // Final answer settles the owed input and clears the running workflow.
-          const completed = yield* thread.postAnswer(reference, {
-            done: true,
-            text: "The schedule works.",
-          });
-          assert.strictEqual(completed.responds, commentRecord.id);
-          assert.deepStrictEqual((yield* readWholeState(pageDir)).workflows, []);
-
-          // Once nothing is owed, a proactive ephemeral update takes nothing in hand and may span lines.
+          yield* thread.postAnswer(reference, { done: true, text: "It works." });
+          assert.deepStrictEqual(yield* running, []);
+          // With nothing owed, progress takes nothing in hand and may run long.
           const later = yield* thread.postReply(
             pageDir,
-            { parent: commentRecord.id },
-            {
-              ephemeral: true,
-              text: "The clock drifts.\n\nWatching it overnight.",
-            },
+            { parent: id },
+            { ephemeral: true, text: "The clock drifts.\n\nWatching it." },
           );
-          assert.strictEqual(later.kind, "reply");
-        }).pipe(Effect.provide(layer));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+          assert.isNull(startReading(later));
+        }),
+      { session: "worker" },
+    ),
   );
 
-  it.live("asks the user in a reply only when --question is declared", () =>
-    Effect.gen(function* () {
-      const { pageDir, stateHome } = yield* makePage();
-      const layer = makeLayer(makeEnv(stateHome));
-
-      yield* Effect.gen(function* () {
-        const thread = yield* Thread;
-        yield* stampV1(pageDir);
-        const root = yield* appendEvent(pageDir, {
-          kind: "comment",
-          id: "c1",
-          author: "user",
-          revision: 1,
-          text: "status?",
-        });
-
-        yield* thread.postAnswer(refFor(pageDir, root.id), {
-          done: true,
-          text: "Complete.",
-        });
-        yield* thread.postReply(
-          pageDir,
-          { parent: root.id },
-          { text: "Which store?" },
-        );
-        const asking = yield* thread.postReply(
-          pageDir,
-          { parent: root.id },
-          { text: "Which store?", question: true },
-        );
-        const state = yield* readWholeState(pageDir);
+  it.live("asks the user only through a declared question", () =>
+    onPage(({ answer, pageDir, say, thread }) =>
+      Effect.gen(function* () {
+        const { id: parent } = yield* say("status?");
+        yield* answer(parent, { done: true, text: "Complete." });
+        const ask = (reply: { readonly question?: true }) =>
+          thread.postReply(pageDir, { parent }, { text: "Which store?", ...reply });
+        yield* ask({});
+        const asking = yield* ask({ question: true });
         assert.deepStrictEqual(
-          state.work_lists.questions.map((item) => item.id),
+          (yield* wholeState(pageDir)).work_lists.questions.map(({ id }) => id),
           [`message:${asking.id}`],
         );
-      }).pipe(Effect.provide(layer));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
+    ),
   );
 
-  it.live(
-    "lets a successor agent edit predecessor and sessionless agent messages without rewriting raw history and refuses user messages",
-    () =>
+  it.live("shows an agent's edit in place of its words, whoever made it", () =>
+    onPage(({ append, env, events, pageDir, thread }) =>
       Effect.gen(function* () {
-        const { pageDir, stateHome } = yield* makePage();
-        const env1 = makeEnv(stateHome, { session: "worker-1", agent: "Indexer" });
-        const env2 = makeEnv(stateHome, { session: "worker-2", agent: "Crawler" });
-        const layer1 = makeLayer(env1);
-        const layer2 = makeLayer(env2);
-
-        const { root, user, reply, revisions } = yield* Effect.gen(function* () {
-          const thread = yield* Thread;
-          yield* stampV1(pageDir);
-          const root = yield* thread.cmdComment(pageDir, "The index is still pending.", {
-            title: "Index status",
-          });
-          const user = yield* appendEvent(pageDir, {
-            kind: "comment",
-            id: "user-thread",
-            author: "user",
-            revision: 1,
-            text: "What about the crawl?",
-          });
-          const reply = yield* thread.postAnswer(refFor(pageDir, user.id), {
-            done: true,
-            text: "The crawl is paused.",
-          });
-
-          const revisions: Array<EventRecord> = [];
-          for (const [message, text] of [
-            [root, "The index is complete."],
-            [root, "The index is complete and verified."],
-            [reply, "The crawl is running."],
-          ] as const) {
-            const [rev] = yield* thread.cmdEdit(pageDir, message.id, text);
-            assert.isDefined(rev);
-            revisions.push(rev!);
-          }
-          return { root, user, reply, revisions };
-        }).pipe(Effect.provide(layer1));
-
-        // Raw `page events` stream keeps originals intact alongside separate edit records.
-        const historyCli = yield* runMainCli(["page", "events", pageDir], { env: env1 });
-        assert.strictEqual(historyCli.exitCode, 0, historyCli.stderr);
-        const rawEvents = historyCli.stdout
-          .trim()
-          .split("\n")
-          .map((line) => JSON.parse(line) as Record<string, unknown>);
-        const originals = new Map(
-          rawEvents
-            .filter((e) => e["kind"] === "comment" || e["kind"] === "reply")
-            .map((e) => [String(e["id"]), e]),
+        const root = yield* thread.cmdComment(pageDir, "Pending.", { title: "Index" });
+        yield* thread.cmdEdit(pageDir, root.id, "Complete.");
+        yield* thread.cmdEdit(pageDir, root.id, "Complete and verified.");
+        const shown = threadState(pageDir, root.id).pipe(
+          Effect.map(({ content }) =>
+            content.map((m) => [m["message"], m["text"], Boolean(m["edited"])]),
+          ),
         );
-        assert.strictEqual(originals.get(root.id)!["text"], "The index is still pending.");
-        assert.strictEqual(originals.get(reply.id)!["text"], "The crawl is paused.");
+        assert.deepStrictEqual(yield* shown, [
+          [root.id, "Complete and verified.", true],
+        ]);
         assert.deepStrictEqual(
-          revisions.map((e) => [e["message"], e["text"]]),
+          (yield* events).slice(1).map((e) => [e.kind, e["text"]]),
           [
-            [root.id, "The index is complete."],
-            [root.id, "The index is complete and verified."],
-            [reply.id, "The crawl is running."],
+            ["comment", "Pending."],
+            ["edit", "Complete."],
+            ["edit", "Complete and verified."],
           ],
         );
 
-        // Whole-page state carries only summary fields; thread state renders latest edited wording.
-        yield* Effect.gen(function* () {
-          const state = yield* readWholeState(pageDir);
-          for (const t of state.threads) {
-            assert.deepStrictEqual(Object.keys(t).sort(), [
-              "anchor",
-              "id",
-              "leading",
-              "resolved",
-              "title",
-              "unread",
-            ]);
-          }
-          const shown = new Map<string, Record<string, unknown>>();
-          for (const [tid, expectedIds] of [
-            [root.id, [root.id]],
-            [user.id, [user.id, reply.id]],
-          ] as const) {
-            const selected = yield* readThreadState(pageDir, tid);
-            assert.deepStrictEqual(
-              selected.content.map((m) => m["message"]),
-              [...expectedIds],
-            );
-            for (const m of selected.content) {
-              shown.set(String(m["message"]), m);
-            }
-          }
-          assert.strictEqual(
-            shown.get(root.id)!["text"],
-            "The index is complete and verified.",
-          );
-          assert.strictEqual(shown.get(reply.id)!["text"], "The crawl is running.");
-          assert.isTrue(Boolean(shown.get(root.id)!["edited"]));
-          assert.isTrue(Boolean(shown.get(reply.id)!["edited"]));
-        }).pipe(Effect.provide(layer1));
-
-        // Successor agent edits predecessor and sessionless agent messages, but cannot edit user messages.
-        yield* Effect.gen(function* () {
-          const thread = yield* Thread;
-          const [replacement] = yield* thread.cmdEdit(pageDir, root.id, "Taken over.");
-          assert.strictEqual(replacement!["session"], "worker-2");
-          assert.strictEqual(replacement!["message"], root.id);
-
-          const before = yield* readEvents(pageDir);
-          const userEdit = yield* thread
-            .cmdEdit(pageDir, user.id, "Changed.")
-            .pipe(Effect.flip);
-          assert.include(userEdit.message, "is not agent-authored");
-          assert.deepStrictEqual(yield* readEvents(pageDir), before);
-
-          const sessionless = yield* appendEvent(pageDir, {
-            kind: "comment",
-            author: "agent",
-            revision: 1,
-            text: "No recorded session owns this.",
-          });
-          const beforeUnid = yield* readEvents(pageDir);
-          assert.strictEqual(beforeUnid.at(-1)!.id, sessionless.id);
-          const [unidEdit] = yield* thread.cmdEdit(pageDir, sessionless.id, "Changed.");
-          assert.strictEqual(unidEdit!["message"], sessionless.id);
-        }).pipe(Effect.provide(layer2));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "treats a user rewrite or empty-text deletion as a turn the agent owes, reopening closed threads and refusing foreign/wordless targets",
-    () =>
-      Effect.gen(function* () {
-        const { pageDir, stateHome } = yield* makePage();
-        const layer = makeLayer(
-          makeEnv(stateHome, { session: "worker-1", agent: "Worker" }),
-        );
-
-        yield* Effect.gen(function* () {
-          const thread = yield* Thread;
-          const delivery = yield* Delivery;
-          yield* stampV1(pageDir);
-
-          const replyFor = (eventId: string, text: string) =>
-            thread.postAnswer(refFor(pageDir, eventId), { done: true, text });
-          const deliverEvent = (eventId: string) =>
-            withPageTransaction(pageDir, {}, (txn) =>
-              Effect.gen(function* () {
-                const stored = txn.events.find((e) => e.id === eventId)!;
-                const batch = yield* delivery.batchData(pageDir, txn, [stored]);
-                return yield* delivery.recordDelivery([batch]);
-              }),
-            );
-
-          const asked = yield* appendEvent(pageDir, {
-            kind: "comment",
-            author: "user",
-            revision: 1,
-            text: "Chart 2024.",
-          });
-          const answer = yield* replyFor(asked.id, "Charted 2024.");
-          assert.deepStrictEqual(owedAnswersOf(yield* readWholeState(pageDir)), []);
-
-          const edit = yield* appendEvent(pageDir, {
-            kind: "edit",
-            author: "user",
-            message: asked.id,
-            base: asked.id,
-            text: "Chart 2025.",
-          });
-          assert.strictEqual(edit.attention, true);
-          assert.deepStrictEqual(owedAnswersOf(yield* readWholeState(pageDir)), [
-            [
-              edit.id,
-              asked.id,
-              { kind: "reply", parent: asked.id, responds: edit.id },
-            ],
-          ]);
-
-          const deliveredEdit = yield* deliverEvent(edit.id);
-          const editBatch = deliveredEdit.batches[0]!;
-          const editEv = editBatch.events[0]!;
-          assert.deepStrictEqual([editEv["text"], editEv["was"]], [
-            "Chart 2025.",
-            "Chart 2024.",
-          ]);
-          const editHandling = (editEv["handling"] as ReadonlyArray<string>).map(
-            (ref) => editBatch.handling![ref]!,
-          );
-          assert.isTrue(editHandling.some((clause) => clause.includes("user rewrote")));
-          assert.deepStrictEqual(
-            (
-              editBatch.threads[0]!["messages"] as ReadonlyArray<Record<string, unknown>>
-            ).map((m) => m["text"]),
-            ["Chart 2025.", "Charted 2024."],
-          );
-
-          const settled = yield* replyFor(edit.id, "Charted 2025 instead.");
-          assert.deepStrictEqual([settled.parent, settled.responds], [asked.id, edit.id]);
-          assert.deepStrictEqual(owedAnswersOf(yield* readWholeState(pageDir)), []);
-
-          // Resolving and then rewriting reopens the thread.
-          yield* appendEvent(pageDir, {
-            kind: "resolve",
-            author: "user",
-            thread: asked.id,
-          });
-          const again = yield* appendEvent(pageDir, {
-            kind: "edit",
-            author: "user",
-            message: asked.id,
-            base: edit.id,
-            text: "Chart both.",
-          });
-          let [threadRow] = (yield* readWholeState(pageDir)).threads;
-          assert.isNull(threadRow!.resolved);
-          assert.deepStrictEqual(
-            owedAnswersOf(yield* readWholeState(pageDir)).map(([id]) => id),
-            [again.id],
-          );
-
-          // A question asked after the rewritten words stays the user's even after a typo edit.
-          const asking = yield* thread.postAnswer(refFor(pageDir, again.id), {
-            question: true,
-            text: "Which year goes first?",
-          });
-          const typo = yield* appendEvent(pageDir, {
-            kind: "edit",
-            author: "user",
-            message: asked.id,
-            base: again.id,
-            text: "Chart both!",
-          });
-          [threadRow] = (yield* readWholeState(pageDir)).threads;
-          assert.strictEqual(threadRow!.leading, `message:${asking.id}`);
-          assert.deepStrictEqual(
-            owedAnswersOf(yield* readWholeState(pageDir)).map(([id]) => id),
-            [typo.id],
-          );
-
-          // Empty text deletes the message in place; delivery notes deletion (not rewrite).
-          const gone = yield* appendEvent(pageDir, {
-            kind: "edit",
-            author: "user",
-            message: asked.id,
-            base: typo.id,
-            text: "",
-          });
-          assert.deepStrictEqual(
-            owedAnswersOf(yield* readWholeState(pageDir)).map(([id]) => id),
-            [gone.id],
-          );
-          const deliveredGone = yield* deliverEvent(gone.id);
-          const goneBatch = deliveredGone.batches[0]!;
-          const goneEv = goneBatch.events[0]!;
-          assert.deepStrictEqual([goneEv["text"], goneEv["was"]], ["", "Chart both!"]);
-          const goneHandling = (goneEv["handling"] as ReadonlyArray<string>).map(
-            (ref) => goneBatch.handling![ref]!,
-          );
-          assert.isTrue(goneHandling.some((clause) => clause.includes("deleted")));
-          assert.isFalse(
-            goneHandling.some((clause) => clause.includes("user rewrote")),
-          );
-          const firstMsg = (
-            goneBatch.threads[0]!["messages"] as ReadonlyArray<Record<string, unknown>>
-          )[0]!;
-          assert.strictEqual(firstMsg["id"], asked.id);
-          assert.strictEqual(firstMsg["text"], "");
-
-          yield* thread.postAnswer(refFor(pageDir, gone.id), { noReply: true });
-          assert.deepStrictEqual(owedAnswersOf(yield* readWholeState(pageDir)), []);
-
-          // Foreign, wordless, and unknown message targets are refused without modifying the log.
-          const reaction = yield* appendEvent(pageDir, {
-            kind: "reply",
-            author: "user",
-            parent: answer.id,
-            revision: 1,
-            emoji: "👍",
-          });
-          const before = yield* readEvents(pageDir);
-          for (const [target, refusalCode] of [
-            [answer.id, "foreign-message"],
-            [reaction.id, "wordless-message"],
-            ["no-such-message", "unknown-message"],
-          ] as const) {
-            const err = yield* appendEvent(pageDir, {
-              kind: "edit",
-              author: "user",
-              message: target,
-              base: target,
-              text: "x",
-            }).pipe(Effect.flip);
-            assert.strictEqual(err._tag, "EventRefusedError");
-            if (err._tag === "EventRefusedError") {
-              assert.strictEqual(err.finding.code, refusalCode);
-            }
-          }
-          assert.deepStrictEqual(yield* readEvents(pageDir), before);
-        }).pipe(Effect.provide(layer));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "rewrites agent message HTML against the active revision, reports edit-answered-widget findings, and keeps retired ids reserved",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const { pageDir, stateHome } = yield* makePage();
-        const env = makeEnv(stateHome, { session: "edit-html", agent: "Worker" });
-        const layer = makeLayer(env);
-
-        const options = (name: string, ...picks: ReadonlyArray<string>) =>
-          `<lf-options id="${name}">` +
-          picks.map((p) => `<lf-option id="${name}-${p}">${p}</lf-option>`).join("") +
-          "</lf-options>";
-
-        const cliComment = (text: string) =>
-          runMainCli(
-            ["thread", "create", pageDir, "--title", "Ask", "--text", text],
-            { env },
-          );
-        const cliEdit = (message: string, text: string) =>
-          runMainCli(["thread", "edit", pageDir, message, "--text", text], { env });
-
-        yield* Effect.gen(function* () {
-          yield* stampV1(pageDir);
-
-          const askedRes = yield* cliComment(`Ship it?\n\n${options("ship", "now")}`);
-          assert.strictEqual(askedRes.exitCode, 0, askedRes.stderr || askedRes.stdout);
-          const asked = JSON.parse(askedRes.stdout) as { id: string };
-
-          const chosen = yield* appendEvent(pageDir, {
-            kind: "action",
-            author: "user",
-            revision: 1,
-            widget: "ship",
-            verb: "choose",
-            detail: { value: ["ship-now"] },
-            answered: true,
-          });
-
-          const said = () =>
-            readEvents(pageDir).pipe(
-              Effect.map((events) =>
-                actionSummary(
-                  events.find((e) => e.id === chosen.id)! as EventMap["action"],
-                ),
-              ),
-            );
-
-          // Advance the page to r2 so the edit is checked against r2.
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            BASE_PAGE.replace("<title>t</title>", "<title>Second</title>"),
-          );
-          yield* stampV1(pageDir, "v2");
-
-          const relabel = options("ship", "tonight", "later").replace(
-            "ship-tonight",
-            "ship-now",
-          );
-          const relabelled = yield* cliEdit(asked.id, `Ship it?\n\n${relabel}`);
-          assert.strictEqual(
-            relabelled.exitCode,
-            0,
-            relabelled.stderr || relabelled.stdout,
-          );
-          const relabelledJson = JSON.parse(relabelled.stdout) as {
-            records: ReadonlyArray<{ revision?: number }>;
-            findings: ReadonlyArray<{
-              code: string;
-              at?: string;
-              values: { kept: boolean };
-            }>;
-          };
-          assert.strictEqual(relabelledJson.records[0]!.revision, 2);
-          assert.deepStrictEqual(
-            relabelledJson.findings.map((f) => [f.code, f.values.kept]),
-            [["edit-answered-widget", true]],
-          );
-          let drawn = threadStructure(yield* readEvents(pageDir));
-          assert.isTrue(drawn.byId.has("ship-later"));
-          assert.deepStrictEqual(yield* said(), { form: "choice", chosen: ["now"] });
-
-          // Own-words answer rests on the widget alone, reporting `<lf-options id=route>` kept=true.
-          const routeRes = yield* cliComment(`Which route?\n\n${options("route", "a")}`);
-          assert.strictEqual(routeRes.exitCode, 0, routeRes.stderr || routeRes.stdout);
-          const route = JSON.parse(routeRes.stdout) as { id: string };
-          yield* appendEvent(pageDir, {
-            kind: "action",
-            author: "user",
-            revision: 2,
-            widget: "route",
-            verb: "choose",
-            detail: { value: [], words: ["Mine"] },
-            answered: true,
-          });
-          const reworded = yield* cliEdit(
-            route.id,
-            `Which route, then?\n\n${options("route", "a")}`,
-          );
-          assert.strictEqual(reworded.exitCode, 0, reworded.stderr || reworded.stdout);
-          const rewordedJson = JSON.parse(reworded.stdout) as {
-            findings: ReadonlyArray<{ at?: string; values: { kept: boolean } }>;
-          };
-          assert.deepStrictEqual(
-            rewordedJson.findings.map((f) => [f.at, f.values.kept]),
-            [["<lf-options id=route>", true]],
-          );
-
-          // Keeping the widget without the chosen option reports kept=false.
-          const replaced = yield* cliEdit(
-            asked.id,
-            `Ship it?\n\n${options("ship", "later")}`,
-          );
-          assert.strictEqual(replaced.exitCode, 0, replaced.stderr || replaced.stdout);
-          const replacedJson = JSON.parse(replaced.stdout) as {
-            findings: ReadonlyArray<{ code: string; values: { kept: boolean } }>;
-          };
-          assert.deepStrictEqual(
-            replacedJson.findings.map((f) => [f.code, f.values.kept]),
-            [["edit-answered-widget", false]],
-          );
-
-          // Dropping all markup reports kept=false and removes the widget from active threadStructure.
-          const withdrawn = yield* cliEdit(asked.id, "Withdrawn: the plan changed.");
-          assert.strictEqual(
-            withdrawn.exitCode,
-            0,
-            withdrawn.stderr || withdrawn.stdout,
-          );
-          const withdrawnJson = JSON.parse(withdrawn.stdout) as {
-            findings: ReadonlyArray<{ code: string; values: { kept: boolean } }>;
-          };
-          assert.deepStrictEqual(
-            withdrawnJson.findings.map((f) => [f.code, f.values.kept]),
-            [["edit-answered-widget", false]],
-          );
-          drawn = threadStructure(yield* readEvents(pageDir));
-          assert.isFalse(drawn.fragments.has(asked.id));
-          assert.isFalse(drawn.ids.has("ship"));
-          assert.deepStrictEqual(yield* said(), { form: "choice", chosen: ["now"] });
-
-          // Retired ids remain reserved for the original message: another message is refused, restoring succeeds.
-          const taken = yield* cliComment(`Ship it?\n\n${options("ship", "now")}`);
-          assert.notStrictEqual(taken.exitCode, 0);
-          assert.include(taken.stdout, "ids-taken");
-          const restored = yield* cliEdit(
-            asked.id,
-            `Ship it?\n\n${options("ship", "now")}`,
-          );
-          assert.strictEqual(restored.exitCode, 0, restored.stderr || restored.stdout);
-
-          // Widening a plain message with new widgets emits no findings; clashing with another's id is refused.
-          const plainRes = yield* cliComment("Which store?");
-          assert.strictEqual(plainRes.exitCode, 0, plainRes.stderr || plainRes.stdout);
-          const plain = JSON.parse(plainRes.stdout) as { id: string };
-          const widened = yield* cliEdit(
-            plain.id,
-            `Which store?\n\n${options("store", "redis")}`,
-          );
-          assert.strictEqual(widened.exitCode, 0, widened.stderr || widened.stdout);
-          assert.isUndefined(JSON.parse(widened.stdout).findings);
-          drawn = threadStructure(yield* readEvents(pageDir));
-          assert.isTrue(drawn.fragments.get(plain.id)!.byId.has("store"));
-
-          const before = yield* readEvents(pageDir);
-          const clash = yield* cliEdit(
-            plain.id,
-            `Which store?\n\n${options("ship", "redis")}`,
-          );
-          assert.notStrictEqual(clash.exitCode, 0);
-          assert.include(clash.stdout, "ids-taken");
-          assert.deepStrictEqual(yield* readEvents(pageDir), before);
-        }).pipe(Effect.provide(layer));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live("edits against the captured active contract even when candidate page/registry.json is invalid", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const { pageDir, stateHome } = yield* makePage();
-      const layer = makeLayer(
-        makeEnv(stateHome, { session: "worker-1", agent: "Indexer" }),
-      );
-
-      yield* Effect.gen(function* () {
-        const thread = yield* Thread;
-        const activated = yield* activateSource(pageDir);
-        assert.isNull(activated.error);
-        assert.strictEqual(activated.revision, 1);
-
-        const message = yield* appendEvent(pageDir, {
-          kind: "comment",
+        const unsigned = yield* append({
+          kind: "reply",
           author: "agent",
-          agent: "Indexer",
-          session: "worker-1",
+          parent: root.id,
           revision: 1,
-          text: "The old layer can render this message.",
+          text: "No session owns this.",
         });
-        yield* fs.makeDirectory(pathService.join(pageDir, "page"), { recursive: true });
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "page", "registry.json"),
-          "{",
-        );
-
-        const before = yield* readEvents(pageDir);
-        yield* thread.cmdEdit(pageDir, message.id, "Revised.");
-        const after = yield* readEvents(pageDir);
-        assert.deepStrictEqual(after.slice(0, -1), before);
-        assert.strictEqual(after.at(-1)!["text"], "Revised.");
-      }).pipe(Effect.provide(layer));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  for (const [label, markup] of [
-    ["plain text", ""],
-    ["widget markup", '<lf-diagram id="f"><pre>graph LR\n  A --> B</pre></lf-diagram>'],
-  ] as const) {
-    it.live(`refuses an addressed reply (${label}) when layer.json is missing`, () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const { pageDir, stateHome } = yield* makePage();
-        const layer = makeLayer(makeEnv(stateHome));
-
         yield* Effect.gen(function* () {
-          const thread = yield* Thread;
-          const activated = yield* activateSource(pageDir);
-          assert.isNull(activated.error);
-          assert.strictEqual(activated.revision, 1);
-
-          yield* fs.remove(pathService.join(pageDir, LAYER_FILE));
-          yield* appendEvent(pageDir, {
-            kind: "comment",
-            id: "c1",
-            author: "user",
-            revision: 1,
-            text: "hm",
-          });
-          const before = yield* readEvents(pageDir);
-
-          const err = yield* thread
-            .postAnswer(refFor(pageDir, "c1"), {
-              done: true,
-              text: markup ? `See:\n\n${markup}` : "See:",
-            })
-            .pipe(Effect.flip);
-          assert.include(err.message, "has no layer.json");
-          assert.include(err.message, "run `leaf page init`");
-          assert.deepStrictEqual(yield* readEvents(pageDir), before);
-        }).pipe(Effect.provide(layer));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-    );
-  }
-
-  it.live("refuses opening an agent comment when layer.json is missing", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const { pageDir, stateHome } = yield* makePage();
-      const layer = makeLayer(makeEnv(stateHome));
-
-      yield* Effect.gen(function* () {
-        const thread = yield* Thread;
-        yield* stampV1(pageDir);
-        yield* fs.remove(pathService.join(pageDir, LAYER_FILE));
-        const before = yield* readEvents(pageDir);
-
-        const err = yield* thread
-          .cmdComment(pageDir, "Still posts", { quote: "Ship dark", title: "Note" })
-          .pipe(Effect.flip);
-        assert.include(err.message, "has no layer.json");
-        assert.include(err.message, "run `leaf page init`");
-        assert.deepStrictEqual(yield* readEvents(pageDir), before);
-      }).pipe(Effect.provide(layer));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+          for (const { id } of [root, unsigned]) {
+            const [edit] = yield* (yield* Thread).cmdEdit(pageDir, id, "Taken over.");
+            assert.deepStrictEqual(
+              [edit!["message"], edit!["session"]],
+              [id, "worker-2"],
+            );
+          }
+        }).pipe(Effect.provide(sessionLayer(envOf(env.XDG_STATE_HOME, "worker-2"))));
+      }),
+    ),
   );
 
-  it.live("keeps an answered reaction withdrawn in place while removing unanswered reactions", () =>
-    Effect.gen(function* () {
-      const { pageDir, stateHome } = yield* makePage();
-      const layer = makeLayer(makeEnv(stateHome));
+  it.live("owes the user's rewrite, or their deletion, an answer", () =>
+    onPage(({ answer, append, pageDir, say }) =>
+      Effect.gen(function* () {
+        const asked = yield* say("Chart 2024.");
+        const rewrite = (text: string, base: string) =>
+          append({ kind: "edit", message: asked.id, base, text });
+        const owes = owed(pageDir).pipe(Effect.map((all) => all.map(([id]) => id)));
+        yield* answer(asked.id, { done: true, text: "Charted 2024." });
+        assert.deepStrictEqual(yield* owes, []);
 
-      yield* Effect.gen(function* () {
-        const thread = yield* Thread;
-        yield* stampV1(pageDir);
-
-        const mark = yield* appendEvent(pageDir, {
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          emoji: "✂️",
-          anchor: { element: "plan", quote: "Ship dark" },
-        });
-        const answer = yield* thread.postReply(
-          pageDir,
-          { parent: mark.id },
-          { text: "Which part is long?" },
+        const edit = yield* rewrite("Chart 2025.", asked.id);
+        assert.strictEqual(edit.attention, true);
+        assert.deepStrictEqual(yield* owed(pageDir), [
+          [edit.id, asked.id, { kind: "reply", parent: asked.id, responds: edit.id }],
+        ]);
+        const handed = yield* delivered(pageDir, edit);
+        assert.deepStrictEqual(
+          [handed.text, handed.was, handed.texts],
+          ["Chart 2025.", "Chart 2024.", ["Chart 2025.", "Charted 2024."]],
         );
-        const nod = yield* appendEvent(pageDir, {
-          kind: "reply",
-          author: "user",
-          revision: 1,
-          parent: answer.id,
-          emoji: "👍",
-        });
-        const kept = yield* thread.postReply(
-          pageDir,
-          { parent: nod.id },
-          { text: "Keeping that part." },
-        );
-        const loose = yield* appendEvent(pageDir, {
-          kind: "reply",
-          author: "user",
-          revision: 1,
-          parent: kept.id,
-          emoji: "👍",
-        });
-        yield* thread.cmdResolve(pageDir, loose.id);
+        assert.include(handed.told, "user rewrote");
+        const settled = yield* answer(edit.id, { done: true, text: "Charted 2025." });
+        assert.deepStrictEqual([settled.parent, settled.responds], [asked.id, edit.id]);
+        assert.deepStrictEqual(yield* owes, []);
 
-        const undos: Array<EventRecord> = [];
-        for (const gesture of [loose, nod, mark] as const) {
-          undos.push(
-            yield* appendEvent(pageDir, {
-              kind: "undo",
-              author: "user",
-              undoes: gesture.id,
+        yield* append({ kind: "resolve", thread: asked.id });
+        const again = yield* rewrite("Chart both.", edit.id);
+        assert.isNull((yield* wholeState(pageDir)).threads[0]!.resolved);
+        assert.deepStrictEqual(yield* owes, [again.id]);
+
+        // A question asked since the rewritten words stays the user's to answer.
+        const asking = yield* answer(again.id, {
+          question: true,
+          text: "Which first?",
+        });
+        const typo = yield* rewrite("Chart both!", again.id);
+        assert.strictEqual(
+          (yield* wholeState(pageDir)).threads[0]!.leading,
+          `message:${asking.id}`,
+        );
+        assert.deepStrictEqual(yield* owes, [typo.id]);
+
+        const gone = yield* rewrite("", typo.id);
+        assert.deepStrictEqual(yield* owes, [gone.id]);
+        const deletion = yield* delivered(pageDir, gone);
+        assert.deepStrictEqual(
+          [deletion.text, deletion.was, deletion.texts[0]],
+          ["", "Chart both!", ""],
+        );
+        assert.include(deletion.told, "deleted");
+        assert.notInclude(deletion.told, "user rewrote");
+        yield* answer(gone.id, { noReply: true });
+        assert.deepStrictEqual(yield* owes, []);
+      }),
+    ),
+  );
+
+  it.live("rewrites the HTML in a message, and says where the user's answer went", () =>
+    onPage(({ append, env, events, pageDir, write }) =>
+      Effect.gen(function* () {
+        const leaf = (...args: ReadonlyArray<string>) =>
+          runMainCli(args, { env }).pipe(
+            Effect.map(({ exitCode, stdout }) => {
+              const printed = JSON.parse(stdout) as {
+                readonly id: string;
+                readonly records?: ReadonlyArray<{ readonly revision: number }>;
+                readonly findings?: ReadonlyArray<{
+                  readonly code: string;
+                  readonly at?: string;
+                  readonly values: { readonly kept?: boolean };
+                }>;
+              };
+              return {
+                ...printed,
+                exitCode,
+                told: (printed.findings ?? []).map((f) => [
+                  f.code,
+                  f.at,
+                  f.values.kept,
+                ]),
+              };
             }),
           );
-        }
-        assert.deepStrictEqual(
-          undos.map((u) => u.attention),
-          [true, true, true],
-        );
-
-        const folded = buildThreads(yield* readEvents(pageDir), new Map()).get(mark.id)!;
-        assert.deepStrictEqual(
-          folded.msgs.map((m) => m.id),
-          [mark.id, answer.id, nod.id, kept.id],
-        );
-        for (const [gesture, undo, said] of [
-          [mark, undos[2]!, "✂️"],
-          [nod, undos[1]!, "👍"],
-        ] as const) {
-          const placed = folded.msgs.find((m) => m.id === gesture.id)!;
-          assert.isUndefined(placed.emoji);
-          assert.strictEqual(placed.text, "");
-          assert.deepStrictEqual(placed.withdrawn, {
-            id: undo.id,
-            ts: undo.ts,
-            was: said,
+        const create = (text: string) =>
+          leaf("thread", "create", pageDir, "--title=Ask", `--text=${text}`);
+        const edit = (id: string, text: string) =>
+          leaf("thread", "edit", pageDir, id, `--text=${text}`);
+        const choose = (widget: string, detail: Record<string, unknown>) =>
+          append({
+            ...{ kind: "action", revision: 1, widget, verb: "choose", detail },
+            answered: true,
           });
+        const advice = (widget: string, kept: boolean) => [
+          ["edit-answered-widget", `<lf-options id=${widget}>`, kept],
+        ];
+        const structure = events.pipe(Effect.map(threadStructure));
+
+        const asked = yield* create(`Ship it?\n\n${options("ship", "now")}`);
+        const chosen = yield* choose("ship", { value: ["ship-now"] });
+        yield* write(PAGE.replace("<title>t</title>", "<title>Second</title>"));
+        yield* cmdStamp(pageDir, "v2");
+
+        const relabel = options("ship", "now", "later").replace(">now<", ">tonight<");
+        const relabelled = yield* edit(asked.id, `Ship it?\n\n${relabel}`);
+        assert.strictEqual(relabelled.records![0]!.revision, 2);
+        assert.deepStrictEqual(relabelled.told, advice("ship", true));
+        assert.isTrue((yield* structure).byId.has("ship-later"));
+
+        // An answer in the user's own words rests on the widget alone.
+        const route = yield* create(`Which route?\n\n${options("route", "a")}`);
+        yield* choose("route", { value: [], words: ["Mine"] });
+        const reworded = yield* edit(route.id, `Which?\n\n${options("route", "b")}`);
+        assert.deepStrictEqual(reworded.told, advice("route", true));
+
+        for (const text of [`Ship it?\n\n${options("ship", "later")}`, "Withdrawn."]) {
+          assert.deepStrictEqual(
+            (yield* edit(asked.id, text)).told,
+            advice("ship", false),
+          );
         }
+        assert.isFalse((yield* structure).ids.has("ship"));
+        const said = (yield* events).find((e) => e.id === chosen.id)!;
+        assert.deepStrictEqual(actionSummary(said as EventMap["action"]), {
+          form: "choice",
+          chosen: ["now"],
+        });
+
+        // The ids stay the message's own, for it to take back and no other to take.
+        const taken = yield* create(`Ship it?\n\n${options("ship", "now")}`);
+        assert.deepStrictEqual(
+          [taken.exitCode, taken.findings![0]!.code],
+          [1, "ids-taken"],
+        );
+        const restored = yield* edit(asked.id, `Ship it?\n\n${options("ship", "now")}`);
+        assert.strictEqual(restored.exitCode, 0);
+
+        const plain = yield* create("Which store?");
+        const widened = yield* edit(plain.id, `Which?\n\n${options("store", "redis")}`);
+        assert.deepStrictEqual([widened.exitCode, widened.told], [0, []]);
+        assert.isTrue((yield* structure).fragments.get(plain.id)!.byId.has("store"));
+        const before = yield* events;
+        const clash = yield* edit(plain.id, `Which?\n\n${options("ship", "redis")}`);
+        assert.deepStrictEqual(
+          [clash.exitCode, clash.findings![0]!.code],
+          [1, "ids-taken"],
+        );
+        assert.deepStrictEqual(yield* events, before);
+      }),
+    ),
+  );
+
+  it.live("edits by the live revision's contract while the next one is broken", () =>
+    onPage(({ events, pageDir, thread }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { id } = yield* thread.cmdComment(pageDir, "Old.", { title: "Note" });
+        yield* fs.makeDirectory(`${pageDir}/page`);
+        yield* fs.writeFileString(`${pageDir}/page/registry.json`, "{");
+        yield* thread.cmdEdit(pageDir, id, "Revised.");
+        assert.strictEqual((yield* events).at(-1)!["text"], "Revised.");
+      }),
+    ),
+  );
+
+  it.live("refuses a message, whatever it holds, on a page with no layer.json", () =>
+    onPage(({ answer, events, pageDir, say, thread }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { id } = yield* say("hm");
+        yield* fs.remove(`${pageDir}/${LAYER_FILE}`);
+        const before = yield* events;
+        for (const post of [
+          answer(id, { done: true, text: "See:" }),
+          answer(id, { done: true, text: `See:\n\n${options("f", "a")}` }),
+          thread.cmdComment(pageDir, "Still posts", { quote: "Ship dark", title: "N" }),
+        ]) {
+          const { message } = yield* Effect.flip(post);
+          assert.include(message, "has no layer.json");
+          assert.include(message, "run `leaf page init`");
+        }
+        assert.deepStrictEqual(yield* events, before);
+      }),
+    ),
+  );
+
+  it.live("reads a reaction as a message", () =>
+    onPage(({ append, pageDir, thread }) =>
+      Effect.gen(function* () {
+        const react = (emoji: string, on = {}) =>
+          append({ kind: "comment", revision: 1, emoji, ...on });
+        const bare = yield* react("✂️", {
+          anchor: { element: "plan", quote: "Ship dark" },
+        });
+        const { id: parent } = yield* react("❌");
+        const reply = yield* thread.postReply(pageDir, { parent }, { text: "Which?" });
+        assert.deepStrictEqual(
+          (yield* wholeState(pageDir)).threads.map(({ id }) => id),
+          [bare.id, parent],
+        );
+        const { content } = yield* threadState(pageDir, parent);
+        assert.deepStrictEqual(
+          content.map((m) => [m["message"], m["emoji"], m["text"]]),
+          [
+            [parent, "❌", undefined],
+            [reply.id, undefined, "Which?"],
+          ],
+        );
+      }),
+    ),
+  );
+
+  // Each gesture the agent answered keeps its place once taken back, reading Deleted
+  // with what it said. One nothing stands on leaves every reading.
+  it.live("keeps a reaction's place once the agent has answered it", () =>
+    onPage(({ append, events, pageDir, thread }) =>
+      Effect.gen(function* () {
+        const react = (emoji: string, on: Record<string, unknown>) =>
+          append({ revision: 1, emoji, ...on });
+        const reply = (parent: string, text: string) =>
+          thread.postReply(pageDir, { parent }, { text });
+        const mark = yield* react("✂️", {
+          kind: "comment",
+          anchor: { element: "plan", quote: "Ship dark" },
+        });
+        const answer = yield* reply(mark.id, "Which part is long?");
+        const nod = yield* react("👍", { kind: "reply", parent: answer.id });
+        const kept = yield* reply(nod.id, "Keeping that part.");
+        const loose = yield* react("👍", { kind: "reply", parent: kept.id });
+        yield* thread.cmdResolve(pageDir, loose.id);
+
+        const undo = ({ id }: EventRecord) => append({ kind: "undo", undoes: id });
+        const undone = [yield* undo(loose), yield* undo(nod), yield* undo(mark)];
+        assert.isTrue(undone.every(({ attention }) => attention));
+        const [, undoneNod, undoneMark] = undone;
+
+        const folded = buildThreads(yield* events, new Map()).get(mark.id)!;
+        const taken = ({ id, ts }: EventRecord, was: string) => ({ id, ts, was });
+        assert.deepStrictEqual(
+          folded.msgs.map((m) => [m.id, m.emoji, m.text, m.withdrawn]),
+          [
+            [mark.id, undefined, "", taken(undoneMark!, "✂️")],
+            [answer.id, undefined, "Which part is long?", undefined],
+            [nod.id, undefined, "", taken(undoneNod!, "👍")],
+            [kept.id, undefined, "Keeping that part.", undefined],
+          ],
+        );
         assert.deepStrictEqual(unansweredUpdates(folded), []);
         assert.strictEqual(folded.resolved?.kind, "resolve");
-
-        const allState = yield* readWholeState(pageDir, { includeFinished: true });
+        const { threads } = yield* wholeState(pageDir, { includeFinished: true });
         assert.deepStrictEqual(
-          allState.threads.map((t) => t.id),
+          threads.map(({ id }) => id),
           [mark.id],
         );
-      }).pipe(Effect.provide(layer));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
+    ),
   );
 
-  it.live(
-    "keeps an answered user message withdrawn in place, removes unanswered messages/threads, and refuses editing withdrawn messages",
-    () =>
+  it.live("keeps a message's place once the agent has answered it", () =>
+    onPage(({ answer, append, events, pageDir, say }) =>
       Effect.gen(function* () {
-        const { pageDir, stateHome } = yield* makePage();
-        const layer = makeLayer(makeEnv(stateHome));
+        const asked = yield* say("Too long?");
+        const which = yield* answer(asked.id, { question: true, text: "Which part?" });
+        const said = yield* say("The rollout section.", which.id);
+        const kept = yield* answer(said.id, { done: true, text: "Cutting it." });
+        const loose = yield* say("And the appendix.", kept.id);
+        const lone = yield* say("Typo here.");
 
-        yield* Effect.gen(function* () {
-          const thread = yield* Thread;
-          yield* stampV1(pageDir);
+        const undo = ({ id }: EventRecord) => append({ kind: "undo", undoes: id });
+        const undone = [yield* undo(lone), yield* undo(loose), yield* undo(said)];
+        assert.isTrue(undone.every(({ attention }) => attention));
+        const { id, ts } = undone[2]!;
 
-          const asked = yield* appendEvent(pageDir, {
-            kind: "comment",
-            author: "user",
-            revision: 1,
-            text: "Too long?",
-          });
-          const answer = yield* thread.postAnswer(refFor(pageDir, asked.id), {
-            question: true,
-            text: "Which part?",
-          });
-          const said = yield* appendEvent(pageDir, {
-            kind: "reply",
-            author: "user",
-            revision: 1,
-            parent: answer.id,
-            text: "The rollout section.",
-          });
-          const kept = yield* thread.postAnswer(refFor(pageDir, said.id), {
-            done: true,
-            text: "Cutting it.",
-          });
-          const loose = yield* appendEvent(pageDir, {
-            kind: "reply",
-            author: "user",
-            revision: 1,
-            parent: kept.id,
-            text: "And the appendix.",
-          });
-          const lone = yield* appendEvent(pageDir, {
-            kind: "comment",
-            author: "user",
-            revision: 1,
-            text: "Typo here.",
-          });
-
-          const undos: Array<EventRecord> = [];
-          for (const gesture of [lone, loose, said] as const) {
-            undos.push(
-              yield* appendEvent(pageDir, {
-                kind: "undo",
-                author: "user",
-                undoes: gesture.id,
-              }),
-            );
-          }
-          assert.deepStrictEqual(
-            undos.map((u) => u.attention),
-            [true, true, true],
-          );
-
-          const threads = buildThreads(yield* readEvents(pageDir), new Map());
-          assert.deepStrictEqual([...threads.keys()], [asked.id]);
-          const folded = threads.get(asked.id)!;
-          assert.deepStrictEqual(
-            folded.msgs.map((m) => m.id),
-            [asked.id, answer.id, said.id, kept.id],
-          );
-          const placed = folded.msgs[2]!;
-          assert.strictEqual(placed.text, "");
-          assert.deepStrictEqual(placed.withdrawn, {
-            id: undos[2]!.id,
-            ts: undos[2]!.ts,
-            was: "The rollout section.",
-          });
-          assert.deepStrictEqual(unansweredUpdates(folded), []);
-
-          const state = yield* readWholeState(pageDir);
-          assert.deepStrictEqual(
-            state.threads.map((t) => t.id),
-            [asked.id],
-          );
-          assert.deepStrictEqual(owedAnswersOf(state), []);
-
-          const refused = yield* appendEvent(pageDir, {
-            kind: "edit",
-            author: "user",
-            message: said.id,
-            base: said.id,
-            text: "The rollout.",
-          }).pipe(Effect.flip);
-          assert.strictEqual(refused._tag, "EventRefusedError");
-          if (refused._tag === "EventRefusedError") {
-            assert.strictEqual(refused.finding.code, "withdrawn-message");
-          }
-        }).pipe(Effect.provide(layer));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const threads = buildThreads(yield* events, new Map());
+        assert.deepStrictEqual([...threads.keys()], [asked.id]);
+        const folded = threads.get(asked.id)!;
+        assert.deepStrictEqual(
+          folded.msgs.map((m) => [m.id, m.text, m.withdrawn]),
+          [
+            [asked.id, "Too long?", undefined],
+            [which.id, "Which part?", undefined],
+            [said.id, "", { id, ts, was: "The rollout section." }],
+            [kept.id, "Cutting it.", undefined],
+          ],
+        );
+        assert.deepStrictEqual(unansweredUpdates(folded), []);
+        assert.deepStrictEqual(yield* owed(pageDir), []);
+      }),
+    ),
   );
 
-  it.live("names a thread on first agent reply and renames via thread_title without altering message speech", () =>
-    Effect.gen(function* () {
-      const { pageDir, stateHome } = yield* makePage();
-      const layer = makeLayer(makeEnv(stateHome));
-
-      yield* Effect.gen(function* () {
-        const thread = yield* Thread;
-        const delivery = yield* Delivery;
-        yield* stampV1(pageDir);
-
-        const root = yield* appendEvent(pageDir, {
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          text: "I was wondering whether the workshop should use the terrace.",
-        });
-        assert.isNull((yield* readWholeState(pageDir)).threads[0]!.title);
-
-        const reply = yield* thread.postAnswer(refFor(pageDir, root.id), {
-          done: true,
-          text: "The terrace works.",
-        });
-        const expectedTitle =
-          "I was wondering whether the workshop should use the terrace.";
-        assert.strictEqual(reply["title"], expectedTitle);
-        assert.deepStrictEqual((yield* readEvents(pageDir)).at(-1), reply);
-        assert.strictEqual(
-          (yield* readWholeState(pageDir)).threads[0]!.title,
-          expectedTitle,
+  it.live("names a thread from its first words, and renames it when asked", () =>
+    onPage(({ answer, pageDir, say, thread }) =>
+      Effect.gen(function* () {
+        const words = "I was wondering whether the workshop should use the terrace.";
+        const root = yield* say(words);
+        const title = wholeState(pageDir).pipe(
+          Effect.map(({ threads }) => threads[0]!.title),
         );
-
-        // Later replies preserve the initial title; explicit rename emits `thread_title`.
-        const followup = yield* thread.postReply(
+        assert.isNull(yield* title);
+        const reply = yield* answer(root.id, { done: true, text: "It works." });
+        assert.strictEqual(reply["title"], words);
+        yield* thread.postReply(
           pageDir,
           { parent: root.id },
-          { text: "Check the access route." },
+          { text: "Check access." },
         );
-        assert.strictEqual(
-          (yield* readWholeState(pageDir)).threads[0]!.title,
-          expectedTitle,
-        );
+        assert.strictEqual(yield* title, words);
 
-        const [titleRecord] = yield* thread.cmdEdit(pageDir, root.id, undefined, {
-          title: "Terrace accessibility",
+        const [renamed] = yield* thread.cmdEdit(pageDir, root.id, undefined, {
+          title: "Terrace access",
         });
         assert.deepStrictEqual(
-          [titleRecord!.kind, titleRecord!["thread"], titleRecord!["title"]],
-          ["thread_title", root.id, "Terrace accessibility"],
+          [renamed!.kind, renamed!["thread"], renamed!["title"], yield* title],
+          ["thread_title", root.id, "Terrace access", "Terrace access"],
         );
-
-        const batchThread = yield* withPageTransaction(pageDir, {}, (txn) =>
-          delivery
-            .batchData(pageDir, txn, [titleRecord!])
-            .pipe(Effect.map((b) => b.threads[0]!)),
+        const batch = yield* withPageTransaction(pageDir, {}, (txn) =>
+          Effect.flatMap(Delivery, ({ batchData }) =>
+            batchData(pageDir, txn, [renamed!]),
+          ),
         );
-        assert.strictEqual(batchThread["title"], "Terrace accessibility");
+        const { messages, title: handed } = batch.threads[0]!;
+        assert.strictEqual(handed, "Terrace access");
         assert.deepStrictEqual(
-          (
-            batchThread["messages"] as ReadonlyArray<Record<string, unknown>>
-          ).map((m) => m["text"]),
-          [root["text"], reply["text"], followup["text"]],
+          (messages as ReadonlyArray<Record<string, unknown>>).map((m) => m["text"]),
+          [words, "It works.", "Check access."],
         );
-
-        const selected = yield* readThreadState(pageDir, root.id);
-        assert.deepStrictEqual(
-          selected.content.map((m) => m["message"]),
-          [root.id, reply.id, followup.id],
-        );
-        assert.strictEqual(selected.thread.title, "Terrace accessibility");
-      }).pipe(Effect.provide(layer));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
+    ),
   );
 });

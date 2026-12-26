@@ -933,151 +933,53 @@ describe("what the user changed beside an open question", () => {
         ),
     );
 
-  it.live(
-    "delivers a rewrite with the exact words it replaced even after an earlier rewrite is undone",
-    () =>
+  it.live("delivers a rewrite with the words it replaced when the user made it", () =>
+    onLedger((p) =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-was-" });
-        const page = yield* canonicalPath(pathService.join(dir, "page"));
-        yield* fs.makeDirectory(page);
-        yield* fs.writeFileString(pathService.join(page, EVENTS_FILE), "");
-        yield* fs.writeFileString(
-          pathService.join(page, "layer.json"),
-          JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL}`,
-            packages: ["default"],
-          }),
-        );
-        yield* fs.writeFileString(
-          pathService.join(page, "index.html"),
-          "<!doctype html><html><head><title>Rewrite</title></head><body><p>Plan</p></body></html>",
-        );
-
-        yield* Effect.gen(function* () {
-          const delivery = yield* Delivery;
-          yield* withActivatedPage(page, () => Effect.void);
-          const append = (event: Record<string, unknown>) =>
-            withPageTransaction(page, {}, (txn) => txn.appendAdmitted(event)).pipe(
-              Effect.map(({ record }) => record),
-            );
-
-          const asked = yield* append({
-            kind: "comment",
-            author: "user",
-            revision: 1,
-            text: "A.",
-          });
-          const second = yield* append({
-            kind: "edit",
-            author: "user",
-            message: asked.id,
-            base: asked.id,
-            text: "B.",
-          });
-          const third = yield* append({
-            kind: "edit",
-            author: "user",
-            message: asked.id,
-            base: second.id,
-            text: "C.",
-          });
-          yield* append({ kind: "undo", author: "user", undoes: second.id });
-
-          const delivered = yield* withPageTransaction(page, {}, (txn) =>
-            Effect.gen(function* () {
-              const stored = txn.events.find((e) => e.id === third.id)!;
-              const batch = yield* delivery.batchData(page, txn, [stored]);
-              return yield* delivery.recordDelivery([batch]);
-            }),
-          );
-          const event = delivered.batches[0]!.events[0]!;
-          assert.deepStrictEqual([event["text"], event["was"]], ["C.", "B."]);
-        }).pipe(Effect.provide(makeDeliveryLayer({ XDG_STATE_HOME: `${dir}/state` })));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        const message = yield* p.comment;
+        const rewrite = (base: string, text: string) =>
+          p.post({ kind: "edit", message, base, text });
+        const second = yield* rewrite(message, "B.");
+        const third = yield* rewrite(second, "C.");
+        yield* p.undo(second);
+        const { batches } = yield* p.frozen;
+        const event = batches[0]!.events.find(({ id }) => id === third)!;
+        assert.deepStrictEqual([event["text"], event["was"]], ["C.", "B."]);
+      }),
+    ),
   );
 
-  it.live("keeps a rewritten newest user message out of the suggested summary", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-rewrite-" });
-      const page = yield* canonicalPath(pathService.join(dir, "page"));
-      yield* fs.makeDirectory(page);
-      yield* fs.writeFileString(pathService.join(page, EVENTS_FILE), "");
-      yield* fs.writeFileString(
-        pathService.join(page, "layer.json"),
-        JSON.stringify({
-          format: `leaf-layer/${KERNEL_PROTOCOL}`,
-          packages: ["default"],
-        }),
-      );
-      yield* fs.writeFileString(
-        pathService.join(page, "index.html"),
-        "<!doctype html><html><head><title>Summary</title></head><body><p>Plan</p></body></html>",
-      );
-
-      yield* Effect.gen(function* () {
+  it.live("keeps the newest exchange out of the suggested summary once rewritten", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
         const delivery = yield* Delivery;
-        yield* withActivatedPage(page, () => Effect.void);
-        const append = (event: Record<string, unknown>) =>
-          withPageTransaction(page, {}, (txn) => txn.appendAdmitted(event)).pipe(
-            Effect.map(({ record }) => record),
-          );
-
-        const opened = yield* append({
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          text: "U1",
-        });
-        let said = opened;
-        for (const n of [1, 2, 3] as const) {
-          yield* append({
-            kind: "reply",
-            author: "agent",
-            agent: "Worker",
-            session: "worker-1",
-            parent: opened.id,
-            responds: said.id,
-            revision: 1,
-            text: `A${n}`,
-          });
-          if (n < 3) {
-            said = yield* append({
-              kind: "reply",
-              author: "user",
-              parent: opened.id,
-              revision: 1,
-              text: `U${n + 1}`,
-            });
-          }
+        const opened = yield* p.comment;
+        const reply = { kind: "reply", parent: opened, revision: 1 };
+        const said = [opened];
+        const answers: Array<string> = [];
+        for (const n of [1, 2, 3]) {
+          const answer = { author: "agent", text: `A${n}`, responds: said.at(-1)! };
+          answers.push(yield* p.post({ ...reply, ...answer }));
+          if (n < 3) said.push(yield* p.post({ ...reply, text: `U${n}` }));
         }
-
-        const suggested = (target: EventRecord) =>
-          withPageTransaction(page, {}, (txn) =>
-            Effect.gen(function* () {
-              const batch = yield* delivery.batchData(page, txn, [target]);
-              const hint = batch.threads[0]!["summary_hint"] as {
-                readonly from: string;
-                readonly through: string;
-              };
-              const textById = new Map(txn.events.map((e) => [e.id, e["text"]]));
-              return [textById.get(hint.from), textById.get(hint.through)] as const;
-            }),
-          );
-
-        assert.deepStrictEqual(yield* suggested(said), ["U1", "A2"]);
-        const rewrite = yield* append({
-          kind: "edit",
-          author: "user",
-          message: said.id,
-          base: said.id,
-          text: "U3 again",
+        const newest = said.at(-1)!;
+        const suggested = Effect.fnUntraced(function* (id: string) {
+          const log = (yield* readPageLog(p.pageDir))!;
+          const event = log.events.find((e) => e.id === id)!;
+          const batch = yield* delivery.batchData(p.pageDir, log, [event]);
+          const { from, through } = batch.threads[0]!["summary_hint"] as {
+            readonly from: string;
+            readonly through: string;
+          };
+          return [from, through];
         });
-        assert.deepStrictEqual(yield* suggested(rewrite), ["U1", "A2"]);
-      }).pipe(Effect.provide(makeDeliveryLayer({ XDG_STATE_HOME: `${dir}/state` })));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        assert.deepStrictEqual(yield* suggested(newest), [opened, answers[1]]);
+        const edit = { kind: "edit", message: newest, base: newest, text: "Again" };
+        assert.deepStrictEqual(yield* suggested(yield* p.post(edit)), [
+          opened,
+          answers[1],
+        ]);
+      }),
+    ),
   );
 });

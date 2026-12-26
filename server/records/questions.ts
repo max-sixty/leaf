@@ -391,17 +391,21 @@ const reduceQuestions = (params: {
       isAnswered,
     );
 
-    const latestValueSeq = Math.max(
-      0,
-      ...(projection.actionsByOwner.get(unit) ?? [])
-        .filter((held) => held.coordinate[2] === valueVerb)
-        .map((held) => held.event.seq),
-    );
-    const provenance =
-      answering
-        .map((held) => held.event)
-        .filter((event) => event.seq >= latestValueSeq)
-        .sort((a, b) => b.seq - a.seq)[0] ?? null;
+    let latestValueSeq = 0;
+    for (const held of projection.actionsByOwner.get(unit) ?? []) {
+      if (held.coordinate[2] === valueVerb && held.event.seq > latestValueSeq) {
+        latestValueSeq = held.event.seq;
+      }
+    }
+    let provenance: EventRecord | null = null;
+    for (const held of answering) {
+      if (
+        held.event.seq >= latestValueSeq &&
+        (provenance === null || held.event.seq > provenance.seq)
+      ) {
+        provenance = held.event;
+      }
+    }
     const heldValue = projection.actions.get(coordinateKey([unit, unit, valueVerb]));
     const words = heldValue !== undefined ? ownWords(heldValue.event) : [];
     const prompt = sources.prompts.get(unit)!;
@@ -454,10 +458,23 @@ const pageQuestionReadings = (params: {
   return records.map(toQuestionRecord);
 };
 
+/** First index in ascending `sorted` whose value is strictly greater than `target`. */
+const upperBound = (sorted: ReadonlyArray<number>, target: number): number => {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sorted[mid]! <= target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+};
+
 class ThreadAnswers {
   readonly messages: ReadonlyArray<FoldedMessage>;
   readonly position: ReadonlyMap<string, number>;
   readonly said: ReadonlyArray<number>;
+  readonly closingSeqs: ReadonlyArray<number>;
   readonly owed: EventRecord | null;
 
   constructor(thread: FoldedThread) {
@@ -471,8 +488,19 @@ class ThreadAnswers {
         said.push(i);
       }
     }
+    const closingSeqs: Array<number> = [];
+    let sorted = true;
+    for (const closing of thread.closings) {
+      const place = Predicate.isNumber(closing.seq) ? closing.seq : Infinity;
+      if (closingSeqs.length > 0 && closingSeqs[closingSeqs.length - 1]! > place) {
+        sorted = false;
+      }
+      closingSeqs.push(place);
+    }
+    if (!sorted) closingSeqs.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     this.position = position;
     this.said = said;
+    this.closingSeqs = closingSeqs;
     this.owed = unansweredAgentTurn(thread);
   }
 
@@ -482,8 +510,13 @@ class ThreadAnswers {
 
   firstAnswer(messageId: string): FoldedMessage | null {
     const pos = this.position.get(messageId)!;
-    const at = this.said.find((index) => index > pos);
-    return at !== undefined ? this.messages[at]! : null;
+    const index = upperBound(this.said, pos);
+    return index < this.said.length ? this.messages[this.said[index]!]! : null;
+  }
+
+  firstClosingAfter(asked: number): number | null {
+    const index = upperBound(this.closingSeqs, asked);
+    return index < this.closingSeqs.length ? this.closingSeqs[index]! : null;
   }
 }
 
@@ -547,11 +580,7 @@ export const threadQuestionReadings = (
     const answers = getOrInsert(readings, tid, () => new ThreadAnswers(thread));
     const inWords = answeredInWords(record);
     const asked = answers.seq(record.message!);
-    let closed: number | null = null;
-    for (const closing of thread.closings) {
-      const place = Predicate.isNumber(closing.seq) ? closing.seq : Infinity;
-      if (place > asked && (closed === null || place < closed)) closed = place;
-    }
+    const closed = answers.firstClosingAfter(asked);
     if (isOpen(record) && inWords) {
       const answer = answers.firstAnswer(record.message!);
       if (closed === null || (answer !== null && answer.seq < closed)) {

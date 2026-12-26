@@ -743,8 +743,16 @@ const waitingInThread = (
     ]);
     asked.set(record.thread, list);
   }
-  return (thread, beforeSeq) =>
-    (asked.get(thread) ?? []).filter(([seq]) => seq < beforeSeq).map(([, q]) => q);
+  if (asked.size === 0) return () => [];
+  return (thread, beforeSeq) => {
+    const list = asked.get(thread);
+    if (list === undefined) return [];
+    const out: Array<{ readonly id: string; readonly text: string | null }> = [];
+    for (const [seq, question] of list) {
+      if (seq < beforeSeq) out.push(question);
+    }
+    return out;
+  };
 };
 
 const buildBatchThreads = (
@@ -759,7 +767,7 @@ const buildBatchThreads = (
 ): ReadonlyArray<Readonly<Record<string, unknown>>> => {
   const structure = markup.structure;
   const widgets = markup.threadByWidget;
-  const named = new Set<string>();
+  const capturedByThread = new Map<string, Array<Readonly<Record<string, unknown>>>>();
   const actedIn = new Map<string, Set<string>>();
   const deliveredSeqs = new Set<number>();
 
@@ -768,7 +776,14 @@ const buildBatchThreads = (
     const tids = Array.isArray(event["threads"])
       ? (event["threads"] as ReadonlyArray<string>)
       : [];
-    for (const tid of tids) named.add(tid);
+    for (const tid of tids) {
+      let list = capturedByThread.get(tid);
+      if (list === undefined) {
+        list = [];
+        capturedByThread.set(tid, list);
+      }
+      if (list[list.length - 1] !== event) list.push(event);
+    }
     if (event["kind"] === "action" && typeof event["widget"] === "string") {
       const tid = widgets.get(event["widget"]);
       if (tid !== undefined) {
@@ -805,14 +820,11 @@ const buildBatchThreads = (
   const besideLine = options.besideLine ?? false;
   const carried: Array<Readonly<Record<string, unknown>>> = [];
 
-  for (const tid of named) {
+  for (const [tid, inThread] of capturedByThread) {
     const thread = threads.get(tid);
     if (thread === undefined) continue;
     let summaries = summariesFor.get(tid) ?? [];
     const prior = thread.msgs.filter((m) => !deliveredSeqs.has(m.seq));
-    const inThread = captured.filter(
-      (ev) => Array.isArray(ev["threads"]) && ev["threads"].includes(tid),
-    );
     const resolveOnly =
       !whole && inThread.length > 0 && inThread.every((ev) => ev["kind"] === "resolve");
 
@@ -1235,7 +1247,10 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               };
             }
 
-            const asked = tids.flatMap((tid) => inThread(tid, event.seq));
+            const asked =
+              isUserThreadReply(event) || speaking.has(event.id)
+                ? tids.flatMap((tid) => inThread(tid, event.seq))
+                : [];
             const waiting =
               aboutWidget !== null && event.kind === "action"
                 ? aboutWidget(event.widget)

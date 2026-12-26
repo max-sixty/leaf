@@ -1002,4 +1002,76 @@ describe("what the user changed beside an open question", () => {
       }),
     ),
   );
+
+  it.live("builds per-thread digests cleanly across a multi-thread batch", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        const delivery = yield* Delivery;
+        const cA = yield* p.comment;
+        const aA = yield* p.post({
+          kind: "reply",
+          author: "agent",
+          parent: cA,
+          revision: 1,
+          text: "Answer A",
+          responds: cA,
+        });
+        const cB = yield* p.comment;
+        yield* p.post({
+          kind: "reply",
+          author: "agent",
+          parent: cB,
+          revision: 1,
+          text: "Answer B",
+          responds: cB,
+        });
+        const rA1 = yield* p.post({
+          kind: "reply",
+          parent: cA,
+          revision: 1,
+          text: "Follow-up A1",
+        });
+        const resB = yield* p.post({
+          kind: "resolve",
+          thread: cB,
+        });
+        const cC = yield* p.comment;
+        const rA2 = yield* p.post({
+          kind: "reply",
+          parent: cA,
+          revision: 1,
+          text: "Follow-up A2",
+        });
+
+        const log = (yield* readPageLog(p.pageDir))!;
+        const byId = new Map(log.events.map((e) => [e.id, e]));
+        const batch = yield* delivery.batchData(p.pageDir, log, [
+          byId.get(rA1)!,
+          byId.get(resB)!,
+          byId.get(cC)!,
+          byId.get(rA2)!,
+        ]);
+
+        assert.deepStrictEqual(
+          batch.threads.map((t) => t["id"]),
+          [cA, cB, cC],
+        );
+        const [digestA, digestB, digestC] = batch.threads;
+        assert.strictEqual(digestA!["resolved"], null);
+        assert.deepStrictEqual(
+          (digestA!["messages"] as ReadonlyArray<Record<string, unknown>>).map(
+            (m) => m["id"],
+          ),
+          [cA, aA],
+        );
+        // Thread B has only a resolve in the batch (`resolveOnly`), so settled prior messages are elided.
+        assert.strictEqual(digestB!["resolved"], "user");
+        assert.deepStrictEqual(digestB!["messages"], []);
+        assert.deepStrictEqual(digestB!["elided"], { messages: 2, actions: 0 });
+        assert.strictEqual(digestC!["resolved"], null);
+        assert.deepStrictEqual(digestC!["messages"], []);
+        assert.deepStrictEqual(digestC!["elided"], { messages: 0, actions: 0 });
+      }),
+    ),
+  );
 });

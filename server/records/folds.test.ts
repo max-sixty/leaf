@@ -93,7 +93,7 @@ import {
   threadMarkupReading,
   translatedRanks,
 } from "./projection";
-import { discussedBy, heldBy } from "./questions";
+import { discussedBy, heldBy, threadQuestionReadings } from "./questions";
 import {
   type WorkRecord,
   answered,
@@ -118,9 +118,11 @@ import {
   waitsOnStep,
 } from "./tasks-workflows";
 import {
+  InForce,
   UndoReading,
   activeSummaries,
   buildThreads,
+  coordinateKey,
   idSubject,
   progressCompletions,
   sampleEvents,
@@ -1538,5 +1540,422 @@ describe("questions a thread holds", () => {
   test("a thread on something around the question leaves it with the user", () => {
     expect(discussedBy([choice], within)({ element: "case" })).toEqual([choice]);
     expect(discussedBy([choice], within)({ element: "tabs" })).toEqual([]);
+  });
+});
+
+describe("InForce, ClosureHistory, and ThreadAnswers boundary behavior", () => {
+  const optionsState = stateDefinition(
+    "lf-options",
+    BOARD_AND_DRAFT_REG["lf-options"] as RegistryObject,
+    (
+      (BOARD_AND_DRAFT_REG["lf-options"] as RegistryObject)["verbs"] as Record<
+        string,
+        Record<string, unknown>
+      >
+    )["choose"]!,
+  );
+  const draftState = stateDefinition(
+    "lf-draft",
+    BOARD_AND_DRAFT_REG["lf-draft"] as RegistryObject,
+    (
+      (BOARD_AND_DRAFT_REG["lf-draft"] as RegistryObject)["verbs"] as Record<
+        string,
+        Record<string, unknown>
+      >
+    )["edit"]!,
+  );
+  const sendState = {
+    unit: "widget" as const,
+    detail: {
+      type: "object",
+      properties: {
+        values: {
+          type: "object",
+          propertyNames: { type: "string" },
+          additionalProperties: { type: "number" },
+        },
+      },
+      required: ["values"],
+      additionalProperties: false,
+    },
+  };
+
+  test("InForce handles repeated admit, middle/tail withdraw, in-place and removing restate, and winners/unsent order", () => {
+    const within = new Map<string, ReadonlyArray<string>>([
+      ["o1", ["o1"]],
+      ["o1-a", ["o1", "o1-a"]],
+      ["o1-b", ["o1", "o1-b"]],
+      ["d1", ["d1"]],
+      ["pg", ["pg"]],
+    ]);
+    const walk = new InForce(within);
+    const choose = (id: string, seq: number, value: ReadonlyArray<string>, rev = 1) =>
+      ev({
+        kind: "action",
+        id,
+        seq,
+        ts: NOW,
+        author: "user",
+        revision: rev,
+        widget: "o1",
+        verb: "choose",
+        detail: { value },
+        meaning: {
+          scope: "page",
+          unit: "o1",
+          depends: ["o1", ...value],
+          state: optionsState,
+        },
+      });
+    const draft = (id: string, seq: number, value: string, rev = 1) =>
+      ev({
+        kind: "action",
+        id,
+        seq,
+        ts: NOW,
+        author: "user",
+        revision: rev,
+        widget: "d1",
+        verb: "edit",
+        detail: { value },
+        meaning: { scope: "page", unit: "d1", depends: ["d1"], state: draftState },
+      });
+    const tune = (id: string, seq: number, values: Record<string, number>) =>
+      ev({
+        kind: "action",
+        id,
+        seq,
+        ts: NOW,
+        author: "user",
+        revision: 1,
+        widget: "pg",
+        verb: "tune",
+        detail: { values },
+        facts: { sent: false },
+        meaning: { scope: "page", unit: "pg", depends: ["pg"], state: sendState },
+      });
+    const send = (id: string, seq: number, values: Record<string, number>) =>
+      ev({
+        kind: "action",
+        id,
+        seq,
+        ts: NOW,
+        author: "user",
+        revision: 1,
+        widget: "pg",
+        verb: "send",
+        detail: { values },
+        meaning: { scope: "page", unit: "pg", depends: ["pg"], state: sendState },
+      });
+
+    walk.step(choose("a1", 1, ["o1-a", "o1-b"]));
+    walk.step(draft("d-act", 2, "hello"));
+    walk.step(choose("a2", 3, ["o1-a"]));
+    walk.step(choose("a3", 4, ["o1-a", "o1-b"]));
+    expect([...walk.winners().keys()]).toEqual([
+      coordinateKey(["o1", "o1", "choose"]),
+      coordinateKey(["d1", "d1", "edit"]),
+    ]);
+    expect(walk.winner(["o1", "o1", "choose"])?.id).toBe("a3");
+
+    // Middle withdrawal keeps tail winner unchanged.
+    expect(
+      walk.step(
+        ev({ kind: "undo", id: "u2", seq: 5, ts: NOW, author: "user", undoes: "a2" }),
+      ),
+    ).toEqual([]);
+    expect(walk.winner(["o1", "o1", "choose"])?.id).toBe("a3");
+
+    // Restating an option updates `a1` (non-tail) and `a3` (tail) in place.
+    const restateOption = walk.step(
+      ev({
+        kind: "activation",
+        id: "act2",
+        seq: 6,
+        ts: NOW,
+        author: "page",
+        revision: 2,
+        activation: "r2",
+        restated: ["o1-b"],
+      }),
+    );
+    expect(restateOption).toHaveLength(1);
+    expect(restateOption[0]!.after?.id).toBe("a3");
+    expect(restateOption[0]!.after?.detail["value"]).toEqual(["o1-a"]);
+
+    // Withdrawing tail `a3` skips already-withdrawn `a2` and lands on updated `a1`.
+    const withdrawTail = walk.step(
+      ev({ kind: "undo", id: "u3", seq: 7, ts: NOW, author: "user", undoes: "a3" }),
+    );
+    expect(withdrawTail).toHaveLength(1);
+    expect(withdrawTail[0]!.before?.id).toBe("a3");
+    expect(withdrawTail[0]!.after?.id).toBe("a1");
+    expect(withdrawTail[0]!.after?.detail["value"]).toEqual(["o1-a"]);
+
+    // Restating `d1` removes `d-act` (non-attribute record returns null reading).
+    const restateDraft = walk.step(
+      ev({
+        kind: "activation",
+        id: "act3",
+        seq: 8,
+        ts: NOW,
+        author: "page",
+        revision: 3,
+        activation: "r3",
+        restated: ["d1"],
+      }),
+    );
+    expect(restateDraft).toHaveLength(1);
+    expect(restateDraft[0]!.before?.id).toBe("d-act");
+    expect(restateDraft[0]!.after).toBeNull();
+    expect(walk.winner(["d1", "d1", "edit"])).toBeNull();
+
+    // Emptying `o1` and re-admitting starts cleanly.
+    walk.step(
+      ev({ kind: "undo", id: "u1", seq: 9, ts: NOW, author: "user", undoes: "a1" }),
+    );
+    expect(walk.winner(["o1", "o1", "choose"])).toBeNull();
+    walk.step(choose("a4", 10, ["o1-a"], 3));
+    expect(walk.winner(["o1", "o1", "choose"])?.id).toBe("a4");
+
+    // Sent stack tracks prior sent action after tail withdrawal so unsent diffs accurately.
+    walk.step(send("s1", 11, { a: 1, b: 2 }));
+    walk.step(send("s2", 12, { a: 1, b: 9 }));
+    walk.step(tune("t1", 13, { a: 1, b: 9, c: 3 }));
+    expect(walk.unsent().map((u) => [u.id, u.detail["values"]])).toEqual([
+      ["t1", { c: 3 }],
+    ]);
+    walk.step(
+      ev({ kind: "undo", id: "u-s2", seq: 14, ts: NOW, author: "user", undoes: "s2" }),
+    );
+    expect(walk.unsent().map((u) => [u.id, u.detail["values"]])).toEqual([
+      ["t1", { b: 9, c: 3 }],
+    ]);
+  });
+
+  test("ClosureHistory handles interleaved put/out, out-of-order revival, and duplicate withdrawal", () => {
+    const answerAction = (id: string, seq: number, value: ReadonlyArray<string>) =>
+      ev({
+        kind: "action",
+        id,
+        seq,
+        ts: NOW,
+        author: "user",
+        revision: 1,
+        widget: "o1",
+        verb: "choose",
+        detail: { value },
+        meaning: {
+          scope: "page",
+          unit: "o1",
+          depends: ["o1", ...value],
+          answer: "c1",
+          state: optionsState,
+        },
+      });
+    const base: Array<EventRecord> = [
+      ev({
+        kind: "comment",
+        id: "c1",
+        seq: 1,
+        ts: NOW,
+        author: "user",
+        revision: 1,
+        text: "Open",
+      }),
+      answerAction("a1", 2, ["o1-a"]),
+      ev({
+        kind: "reply",
+        id: "r1",
+        seq: 3,
+        ts: NOW,
+        author: "user",
+        parent: "c1",
+        revision: 1,
+        text: "More",
+      }),
+      // `a2` supersedes `a1` (`out: [a1]`, `put: [a2]`).
+      answerAction("a2", 4, ["o1-b"]),
+      // Undoing `a2` withdraws `a2` (listed twice in `out`) and revives `a1` at out-of-order `place = 2`.
+      ev({ kind: "undo", id: "u2", seq: 5, ts: NOW, author: "user", undoes: "a2" }),
+    ];
+    const openThread = buildThreads(base, new Map([["o1", ["o1"]]])).get("c1")!;
+    // `a1` sits at seq 2 before `r1` at seq 3, so `r1` leaves the thread open while `a1` remains in closings.
+    expect(openThread.resolved).toBeNull();
+    expect(openThread.closings.map((c) => c.id)).toEqual(["a1"]);
+
+    // Undoing `r1` removes the reopening reply, making revived `a1` the standing closing again.
+    const resolvedThread = buildThreads(
+      [
+        ...base,
+        ev({ kind: "undo", id: "ur1", seq: 6, ts: NOW, author: "user", undoes: "r1" }),
+      ],
+      new Map([["o1", ["o1"]]]),
+    ).get("c1")!;
+    expect(resolvedThread.resolved?.id).toBe("a1");
+    expect(resolvedThread.answered_by?.id).toBe("a1");
+    expect(resolvedThread.closings.map((c) => c.id)).toEqual(["a1"]);
+  });
+
+  test("threadQuestionReadings handles ThreadAnswers binary search boundaries for replies and closings", () => {
+    const events: Array<EventRecord> = [
+      ev({
+        kind: "comment",
+        id: "c1",
+        seq: 1,
+        ts: NOW,
+        author: "agent",
+        agent: "Codex",
+        revision: 1,
+        text: "Before first user reply?",
+        question: true,
+      }),
+      ev({
+        kind: "reply",
+        id: "ep1",
+        seq: 2,
+        ts: NOW,
+        author: "user",
+        parent: "c1",
+        revision: 1,
+        text: "Typing",
+        ephemeral: true,
+      }),
+      ev({
+        kind: "reply",
+        id: "u1",
+        seq: 3,
+        ts: NOW,
+        author: "user",
+        parent: "c1",
+        revision: 1,
+        text: "Answer 1",
+      }),
+      ev({
+        kind: "reply",
+        id: "q2",
+        seq: 4,
+        ts: NOW,
+        author: "agent",
+        agent: "Codex",
+        parent: "c1",
+        revision: 1,
+        text: "Between user replies?",
+        question: true,
+      }),
+      ev({
+        kind: "reply",
+        id: "u2",
+        seq: 5,
+        ts: NOW,
+        author: "user",
+        parent: "c1",
+        revision: 1,
+        text: "Answer 2",
+      }),
+      ev({
+        kind: "resolve",
+        id: "res1",
+        seq: 6,
+        ts: NOW,
+        author: "user",
+        thread: "c1",
+        revision: 1,
+      }),
+      ev({
+        kind: "reopen",
+        id: "reo1",
+        seq: 7,
+        ts: NOW,
+        author: "agent",
+        thread: "c1",
+        revision: 1,
+      }),
+      ev({
+        kind: "reply",
+        id: "q3",
+        seq: 8,
+        ts: NOW,
+        author: "agent",
+        agent: "Codex",
+        parent: "c1",
+        revision: 1,
+        text: "Closed before reply?",
+        question: true,
+      }),
+      ev({
+        kind: "resolve",
+        id: "res2",
+        seq: 9,
+        ts: NOW,
+        author: "user",
+        thread: "c1",
+        revision: 1,
+      }),
+      ev({
+        kind: "reopen",
+        id: "reo2",
+        seq: 10,
+        ts: NOW,
+        author: "agent",
+        thread: "c1",
+        revision: 1,
+      }),
+      ev({
+        kind: "reply",
+        id: "u3",
+        seq: 11,
+        ts: NOW,
+        author: "user",
+        parent: "c1",
+        revision: 1,
+        text: "After close",
+      }),
+      ev({
+        kind: "reply",
+        id: "q4",
+        seq: 12,
+        ts: NOW,
+        author: "agent",
+        agent: "Codex",
+        parent: "c1",
+        revision: 1,
+        text: "After last user reply?",
+        question: true,
+      }),
+    ];
+    const structure = threadStructure(events);
+    const threads = buildThreads(events, new Map(), structure);
+    const reading = threadMarkupReading(events, EMPTY_COMPOSED_REGISTRY, structure);
+    // Also exercise unsorted closings and an exact-boundary closing (`seq === asked`) on `q4`.
+    const thread = threads.get("c1")!;
+    thread.closings = [
+      ...thread.closings.slice().reverse(),
+      ev({
+        kind: "resolve",
+        id: "res-exact",
+        seq: 12,
+        ts: NOW,
+        author: "user",
+        thread: "c1",
+        revision: 1,
+      }),
+    ];
+
+    const byId = new Map(
+      threadQuestionReadings(events, EMPTY_COMPOSED_REGISTRY, threads, reading).map(
+        (q) => [q.id, q],
+      ),
+    );
+    expect(byId.get("message:c1")?.answer?.event?.id).toBe("u1");
+    expect(byId.get("message:c1")?.state).toBe("ended");
+    expect(byId.get("message:q2")?.answer?.event?.id).toBe("u2");
+    expect(byId.get("message:q2")?.state).toBe("ended");
+    // `res2` (seq 9) precedes `u3` (seq 11), so `q3` (seq 8) is not settled by `u3` and has no next_actor.
+    expect(byId.get("message:q3")?.answer).toBeNull();
+    expect(byId.get("message:q3")?.next_actor).toBeNull();
+    // `q4` (seq 12) has no later user reply and exact-seq closing (seq 12) does not close it.
+    expect(byId.get("message:q4")?.answer).toBeNull();
+    expect(byId.get("message:q4")?.next_actor).toBe("user");
   });
 });

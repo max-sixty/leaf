@@ -303,19 +303,6 @@ def run_leaf(
     return proc
 
 
-def arm_python(arm: Path, *, dev: Path | None = None) -> list[str]:
-    """The command that runs Python in `arm`'s own environment (`uv sync` in `build_arm`),
-    so the arm's Leaf is what it imports: its interpreter, isolated from this process's
-    paths, or with `dev`, that `leaf_dev` tree laid over the environment by `uv run`,
-    for code that imports `leaf_dev` too, which a harness never installs."""
-    if dev is None:
-        return [str(arm / ".venv/bin/python"), "-I"]
-    return [
-        "uv", "run", "-q", "--no-dev", "--project", str(arm),
-        "--with-editable", str(dev), "python",
-    ]  # fmt: skip
-
-
 def merge_base() -> str:
     """The merge base of `HEAD` and `origin/main`, which a command compares this working
     tree with unless it is handed another. The local `main` can be behind the commit the

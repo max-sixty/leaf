@@ -1,6 +1,5 @@
 /** What the pages the check reads draw: workspace rows, diagrams, a pane's changes,
  *  scrollers shown late, a project's own widget and the catalog's idioms. */
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type * as RenderCheck from "../../../in_page/render_check.ts";
@@ -8,7 +7,7 @@ import { reviseSource } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
-import { REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compareWith,
   openPage,
@@ -301,29 +300,18 @@ test("a project's own widget loads with the helper module and style it ships", a
 // parsed rather than loaded, so an idiom stands because an example writes it rather than
 // because a widget's rendering happens to match.
 test("every idiom in the catalog stands in an authored example", async ({ page }) => {
-  const { idioms, sources } = JSON.parse(
-    execFileSync(
-      VENV_PYTHON,
-      [
-        "-c",
-        `
-import json
-from leaf.base import schema
-from leaf.source.package import read_package
-from leaf.source.registry.contract import is_element_name
-from leaf.source.registry.validation import incoming_registry
-from leaf_dev.example_data import ROOT, authored_sources
-roots = (schema.ASSETS, schema.DEFAULT_PACKAGE, ROOT / "tests/fixtures/packages/work")
-registry = incoming_registry([read_package(root) for root in roots])
-print(json.dumps({
-    "idioms": [k for k in registry if not k.startswith("$") and not is_element_name(k)],
-    "sources": [path.read_text() for path in authored_sources()],
-}))
-`,
-      ],
-      { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-    ),
-  ) as { idioms: string[]; sources: string[] };
+  const read = (...parts: string[]) =>
+    fs.readFileSync(path.join(REPO_ROOT, ...parts), "utf8");
+  const idioms = ["browser", "packages/default", "tests/fixtures/packages/work"]
+    .flatMap((root) => Object.keys(JSON.parse(read(root, "registry.json")) as object))
+    .filter((key) => !key.startsWith("$") && !key.startsWith("lf-"));
+  const sources = ["examples", "examples/developer", "tests/fixtures/pages"].flatMap(
+    (directory) =>
+      fs
+        .readdirSync(path.join(REPO_ROOT, directory))
+        .filter((name) => name.endsWith(".html"))
+        .map((name) => read(directory, name)),
+  );
   expect(idioms).not.toHaveLength(0);
   // An idiom that is no selector fails the evaluation, naming itself.
   const missing = await page.evaluate(

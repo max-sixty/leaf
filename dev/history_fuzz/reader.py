@@ -982,7 +982,7 @@ class Reader:
         if drop:
             self.tab(do="drop", how=[drop])
             self.say("a request is lost", drop)
-        self.acts(["key", "Enter"], posts=0 if drop else 1, settle=not drop)
+        self.acts(["key", "Control+Enter" if self.setup.get("touch") else "Enter"], posts=0 if drop else 1, settle=not drop)
         value = [] if group == "opt" else self.picks[group]
         words = [text] if group == "opt" else [*self.own[group], text]
         event = self.sent({"kind": "action", "widget": group, "verb": "choose"})

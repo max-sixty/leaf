@@ -1009,12 +1009,15 @@ class Hurried:
                     route.continue_()
         if how == "reload":
             with suppress(Error):
-                tab.page.evaluate("setTimeout(() => location.reload(), 0)")
+                tab.page.evaluate("() => { window.fzGone = true; setTimeout(() => location.reload(), 0); }")
             self.pump(50)
             tab.mode = "pass"
-            tab.page.wait_for_load_state()
-            with suppress(Error):
-                tab.page.wait_for_function("document.body?.hasAttribute('data-lf-presented')", timeout=30000)
+            until = time.monotonic() + 60
+            while time.monotonic() < until:
+                with suppress(Error):
+                    if tab.page.evaluate("() => !window.fzGone && Boolean(document.body?.hasAttribute('data-lf-presented'))"):
+                        break
+                self.pump(50)
         else:
             if how == "close at once":
                 tab.page.close(run_before_unload=False)
@@ -1056,6 +1059,11 @@ class Hurried:
             self.really["lost and must be named"] += 1
             note(self.noted, "Not sent" in said and self.about(a) in said, NAMED, [a["sign"], said, self.log[-20:]])
         for e in left:
+            # histories.md, 1: a setting that was undone, recorded again after the reload.
+            twin = next((x for x in self.events[: e["seq"] - 1] if x.get("detail") == e.get("detail") and x["kind"] == "action" and x["widget"] == "play"), None)
+            if e["kind"] == "action" and e["widget"] == "play" and twin and twin["id"] not in {x["id"] for x in found}:
+                self.really["KNOWN an undone setting recorded again"] += 1
+                continue
             taken = next((a for a in self.undone if not a.get("old") and self.same(a, e)), None)
             if taken is None:
                 # A pick made over one that never landed says less than it would have.

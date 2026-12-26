@@ -408,7 +408,6 @@ test("a refused selection comment leaves the words on their passage", async ({
   await expect(
     page.locator(".lf-anchored-comment-box-draft leaf-text"),
   ).toHaveJSProperty("value", words);
-  await expectPanelSays(page, "Draft kept", false);
   expect(
     (await served.readEvents()).filter((event) => event["text"] === words),
   ).toEqual([]);

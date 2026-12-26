@@ -146,6 +146,7 @@ import { DocumentConfig } from "../state/context.js";
 import { ServerClient } from "../transport/server-client.js";
 import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
+import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
@@ -1213,6 +1214,7 @@ export const settleDraft = (ctx: string, attempt: string) => {
   };
   keepDraft(ctx, record);
   dropWritingPlace(ctx, attempt);
+  getService(Errors).passErrorsAt(ctx);
   return record;
 };
 const createDraftRecord = (

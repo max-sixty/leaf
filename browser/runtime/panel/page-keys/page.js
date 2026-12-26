@@ -103,7 +103,7 @@ const escapeAt = (get          )                => {
       does: "runs",
     };
   const question = heldQuestion(get);
-  if (question && typesText(on))
+  if (question && question !== on && typesText(on))
     return {
       command: BACK_TO_QUESTION,
       title: "back to the question",

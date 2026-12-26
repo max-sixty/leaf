@@ -161,13 +161,14 @@ export function createWritingResume({
   // shows. A place outlives its words where another tab sent or discarded them, or the
   // browser quit before the server had them; it goes once a press finds none.
   const refuse = (ctx        ) => {
-    const kept = draftHoldsWork(ctx);
-    if (!kept) dropWritingPlace(ctx);
-    getService(Errors).raiseError(
-      kept
-        ? `Draft kept; can't be edited ${runtime.showsActive ? "here" : "on this version"}`
-        : "No draft here",
-    );
+    if (draftHoldsWork(ctx)) {
+      getService(Errors).raiseError(
+        `Draft kept; can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
+      );
+      return;
+    }
+    dropWritingPlace(ctx);
+    getService(Errors).raiseError("No draft here");
   };
   const resume = () => {
     const place = currentWritingPlace();
@@ -227,7 +228,6 @@ export function createWritingResume({
     // A document behind the active one may lack a box the active one holds, so only
     // the active document moves the words to the page.
     if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
-      getService(Errors).passErrorsAt(target);
       getService(Notifications).notice("Draft moved to the page's comment box");
       return resume();
     }

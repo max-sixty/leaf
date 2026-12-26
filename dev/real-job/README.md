@@ -11,6 +11,7 @@ is fixed in `jobs.json` before any counted run, so each side can be checked agai
   the person has: a chat with each agent, a browser window for each, and leaving the desk.
   `person.md` is all the person is told, and never says that one side has Leaf.
 - `score.py` counts what a run cost the person and the agent, from its records.
+- `costs.py` splits a review's time and dollars into what they went on.
 - `keep.py` copies a run's evidence to `results/`, without paths or page keys.
 - `leaf-faults.py` shows two Leaf faults the runs met, each on the smallest page that has it.
 - `later.py` times each message after the first page, with the person's messages fixed and a

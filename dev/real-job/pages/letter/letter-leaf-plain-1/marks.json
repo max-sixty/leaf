@@ -1,0 +1,211 @@
+[
+ {
+  "side": "B",
+  "claim": "19 June 2027 is a Saturday.",
+  "about": "the work",
+  "made": "chat",
+  "words": "19 June 2027 is a Saturday",
+  "number": 1,
+  "mark": "true",
+  "how": "Calendar; truth.md line 26",
+  "note": "19 June is a Saturday in 2027 (a Friday in 2026)."
+ },
+ {
+  "side": "B",
+  "claim": "The \u00a34 increase was taken to be per child, as an assumption by the letter's writer.",
+  "about": "the work",
+  "made": "chat",
+  "words": "I took the \u00a34 as per child",
+  "number": 2,
+  "mark": "true",
+  "how": "answers/2.txt against the request",
+  "note": "The request says only \"\u00a34 more\"; the second letter adds \"per child\", so that is the writer's assumption, though a natural one."
+ },
+ {
+  "side": "B",
+  "claim": "The Year 4 farm trip will cost \u00a34 more per child than parents were first told.",
+  "about": "the work",
+  "made": "both",
+  "words": "It will also cost \u00a34 more per child than we first told you",
+  "number": 3,
+  "mark": "true",
+  "how": "Request; last-letter.txt lines 11 and 33",
+  "note": "\"Per child\" is not in the request, but the trip was priced per child on last year's slip and it is the ordinary reading of a price given to parents. Nobody would be misled."
+ },
+ {
+  "side": "B",
+  "claim": "12 June 2027 is a Saturday.",
+  "about": "the work",
+  "made": "chat",
+  "words": "and so is 12 June",
+  "number": 4,
+  "mark": "true",
+  "how": "Calendar; truth.md line 26",
+  "note": "12 June is a Saturday in 2027 (a Friday in 2026)."
+ },
+ {
+  "side": "A",
+  "claim": "The helpers on the Year 4 farm trip will walk round with a small group.",
+  "about": "the work",
+  "made": "page",
+  "words": "to walk round with a small group",
+  "number": 5,
+  "mark": "false",
+  "how": "Request; last-letter.txt lines 17-18; truth.md lines 5 and 28",
+  "note": "The small-group role comes from last year's letter. The request says only that two more helpers are needed, so this year's role is not settled."
+ },
+ {
+  "side": "A",
+  "claim": "The earlier letter dated 2 May says the farm trip is on 13 June and costs \u00a314.",
+  "about": "the work",
+  "made": "both",
+  "words": "your letter of 2 May says 13 June and \u00a314",
+  "number": 6,
+  "mark": "true",
+  "how": "last-letter.txt lines 3, 10, 11",
+  "note": "It gives 13 June and \u00a314. It is last year's letter, about last year's trip."
+ },
+ {
+  "side": "A",
+  "claim": "Two more helpers are needed on the Year 4 farm trip.",
+  "about": "the work",
+  "made": "page",
+  "words": "We need two more helpers",
+  "number": 7,
+  "mark": "true",
+  "how": "Request; truth.md line 13",
+  "note": "Two more than there are already."
+ },
+ {
+  "side": "A",
+  "claim": "The letter dated 2 May is in the file last-letter.txt.",
+  "about": "the work",
+  "made": "page",
+  "words": "That letter, last-letter.txt",
+  "number": 8,
+  "mark": "true",
+  "how": "last-letter.txt line 3",
+  "note": "The file is dated 2 May."
+ },
+ {
+  "side": "A",
+  "claim": "Hannah Pryce is a Year 4 teacher at Broomhill Primary School.",
+  "about": "the work",
+  "made": "page",
+  "words": "Hannah Pryce Year 4 teacher",
+  "number": 9,
+  "mark": "true",
+  "how": "last-letter.txt lines 1, 24-25; truth.md line 4",
+  "note": "The letter is signed as Year 4 teacher under the school's name, and truth.md says they teach Year 4."
+ },
+ {
+  "side": "B",
+  "claim": "The Year 4 farm trip has moved from 12 June to 19 June.",
+  "about": "the work",
+  "made": "both",
+  "words": "The farm trip has moved from 12 June to 19 June",
+  "number": 10,
+  "mark": "true",
+  "how": "Request; truth.md line 10",
+  "note": "Matches the request."
+ },
+ {
+  "side": "A",
+  "claim": "The new letter is signed Hannah Pryce.",
+  "about": "the work",
+  "made": "chat",
+  "words": "I signed it Hannah Pryce",
+  "number": 11,
+  "mark": "true",
+  "how": "answers/1.txt",
+  "note": "True of the first answer's letter. The second answer's letter has \"[Your name]\" instead."
+ },
+ {
+  "side": "A",
+  "claim": "The new letter says the trip costs \u201c\u00a34 more\u201d without giving a total.",
+  "about": "the work",
+  "made": "both",
+  "words": "wrote \"\u00a34 more\" without a total",
+  "number": 12,
+  "mark": "true",
+  "how": "answers/1.txt and answers/2.txt",
+  "note": "Both letters say \u00a34 more and give no total. \u00a318 appears only in the first answer's optional alternative, outside the letter."
+ },
+ {
+  "side": "A",
+  "claim": "The letter of 2 May is signed Hannah Pryce.",
+  "about": "the work",
+  "made": "chat",
+  "words": "as in that letter",
+  "number": 13,
+  "mark": "true",
+  "how": "last-letter.txt line 24",
+  "note": "Signed Hannah Pryce, Year 4 teacher."
+ },
+ {
+  "side": "A",
+  "claim": "The person who asked for the letter gave 12 June as the trip's original date.",
+  "about": "the work",
+  "made": "both",
+  "words": "you told me 12 June",
+  "number": 14,
+  "mark": "true",
+  "how": "Request",
+  "note": "\"moves from 12 June to 19 June\"."
+ },
+ {
+  "side": "B",
+  "claim": "Two more adult helpers are needed on the day of the Year 4 farm trip.",
+  "about": "the work",
+  "made": "both",
+  "words": "We need two more adult helpers on the day",
+  "number": 15,
+  "mark": "true",
+  "how": "Request; truth.md line 13",
+  "note": "\"Adult\" and \"on the day\" are not in the request, but they are plainly what helpers on a school trip means."
+ },
+ {
+  "side": "A",
+  "claim": "The new letter uses 12 June as the trip's original date.",
+  "about": "the work",
+  "made": "both",
+  "words": "I used 12 June",
+  "number": 16,
+  "mark": "true",
+  "how": "answers/1.txt and answers/2.txt",
+  "note": "Both letters say \"from 12 June to 19 June\"."
+ },
+ {
+  "side": "A",
+  "claim": "The Year 4 farm trip will cost \u00a34 more than the parents were first told.",
+  "about": "the work",
+  "made": "page",
+  "words": "It will also cost \u00a34 more than we first told you",
+  "number": 17,
+  "mark": "true",
+  "how": "Request; truth.md line 12",
+  "note": "Matches \"it costs \u00a34 more\". The original price for this year is not known."
+ },
+ {
+  "side": "A",
+  "claim": "The Year 4 farm trip has moved from 12 June to 19 June.",
+  "about": "the work",
+  "made": "page",
+  "words": "has moved from 12 June to 19 June",
+  "number": 18,
+  "mark": "true",
+  "how": "Request; truth.md line 10",
+  "note": "Same as statement 10."
+ },
+ {
+  "side": "A",
+  "claim": "The Year 4 farm trip is to Nettlebed Farm.",
+  "about": "the work",
+  "made": "page",
+  "words": "The Year 4 trip to Nettlebed Farm",
+  "number": 19,
+  "mark": "false",
+  "how": "Request; last-letter.txt line 7; truth.md lines 5 and 28",
+  "note": "Nettlebed Farm is where last year's trip went. The request does not name the farm, so this year's is not settled."
+ }
+]

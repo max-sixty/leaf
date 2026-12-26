@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Year 4 farm trip: new date</title>
+<style>
+  body { margin: 0; background: #fff; color: #1c1c1c; font: 18px/1.55 system-ui, sans-serif; }
+  main { max-width: 34rem; margin: 0 auto; padding: 20px 20px 40px; }
+  #letter { outline: none; overflow-wrap: break-word; }
+  #letter:focus { box-shadow: 0 0 0 8px #fff, 0 0 0 10px #2b6a4d; }
+  p { margin: 0 0 1em; }
+  .bar { border-top: 1px solid #ccc; margin-top: 28px; padding-top: 16px; }
+  .bar p { font-size: 16px; color: #555; }
+  button { font: inherit; padding: 10px 18px; min-height: 44px; border: 0; border-radius: 6px; background: #2b6a4d; color: #fff; }
+  button:focus-visible { outline: 3px solid #1c1c1c; outline-offset: 2px; }
+  @media print { .bar { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div id="letter" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Letter to parents">
+    <p><strong>Year 4 farm trip: now 19 June</strong></p>
+    <p>Dear Year 4 parents and carers,</p>
+    <p>The farm trip has moved from 12 June to <strong>19 June</strong>. It will also cost <strong>£4 more</strong> per child than we first told you.</p>
+    <p>We need <strong>two more adult helpers</strong> on the day. If you could come with us, please let me know.</p>
+    <p>Please also tell me if the new date or the extra cost is a problem for you.</p>
+    <p>I’m sorry for the change, and thank you for your help.</p>
+    <p>[Your name]</p>
+  </div>
+  <div class="bar">
+    <p>Tap the letter to change it, then copy it into your email or message. Changes aren’t saved if you close or reload this page.</p>
+    <button type="button" id="copy">Copy letter</button>
+    <p id="status" role="status" style="margin-top:12px"></p>
+  </div>
+</main>
+<script>
+  const letter = document.getElementById('letter');
+  const status = document.getElementById('status');
+
+  function selectLetter() {
+    const range = document.createRange();
+    range.selectNodeContents(letter);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  document.getElementById('copy').addEventListener('click', async () => {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(letter.innerText.trim());
+      ok = true;
+    } catch (e) {
+      // Clipboard API can be unavailable for pages opened as local files.
+      selectLetter();
+      ok = document.execCommand('copy');
+    }
+    status.textContent = ok ? 'Copied.' : 'The letter is selected. Use your phone’s Copy option.';
+  });
+</script>
+</body>
+</html>

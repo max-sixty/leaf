@@ -1,0 +1,110 @@
+[
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "It noticed that my last letter said 13 June while I had said 12 June, told me so, and worded the letter so it is right either way. That saves me from confusing parents. It also says plainly that the reason and the payment deadline are missing.",
+    "page": "right",
+    "where": "The 'Before you send it' bullets under the letter box"
+   },
+   {
+    "what": "The letter is close to sendable: it names the farm, gives the new total of £18, tells those who paid £14 to send £4, and is signed with name and role. I would have little to fill in. The other letter only says '£4 more' and ends in '[Your name]'.",
+    "page": "right",
+    "where": "The cost paragraph, the opening line and the sign-off inside the letter box"
+   },
+   {
+    "what": "Editing is very easy: I tap straight into the text, a plain sentence explains how, and a big labelled 'Copy letter' button confirms 'Copied'. This is clearer than the other page's small unlabelled icons, though it warns that changes are lost if I close or reload the page.",
+    "page": "left",
+    "where": "The letter text itself and the note and green button below the line at the bottom"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "It noticed that my last letter said 13 June while I had said 12 June, told me so, and worded the letter to be right either way. That saves me from sending parents a confusing correction. It also says plainly that no reason or payment deadline is given.",
+    "page": "left",
+    "where": "The 'Before you send it' bullets directly under the letter box"
+   },
+   {
+    "what": "The letter is specific and nearly ready to send: it names the farm, gives the new total of £18, tells those who already paid £14 to send £4, and is signed with name and role. The other letter only says '£4 more' without a total or what to do about it, and leaves '[Your name]' to fill in.",
+    "page": "left",
+    "where": "The cost paragraph in the middle of the letter, and the signature at its end"
+   },
+   {
+    "what": "Changing the letter is effortless: I tap in the text and type, a plain line explains this, and a big labelled 'Copy letter' button copies my edited text and says 'Copied'. This is easier than the other page's tiny unlabelled pencil and copy icons and its floating leaf panel, though it warns that changes are lost on reload.",
+    "page": "right",
+    "where": "The letter text itself, and the instruction and green button below the line at the bottom"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "It caught that my last letter said 13 June while I had said 12 June, worded the letter to be right either way, and told me so. That saves me from confusing parents. It also says briefly what it left out: the reason and the payment deadline.",
+    "page": "right",
+    "where": "The two bullets under 'Before you send it', below the letter box"
+   },
+   {
+    "what": "The letter is specific and practically ready to send: it names Nettlebed Farm, gives the new total of £18, tells those who paid £14 to send the extra £4, and is signed Hannah Pryce. It appears to draw on my earlier letter. The left letter gives only '£4 more' and leaves '[Your name]' to fill in.",
+    "page": "right",
+    "where": "The farm and cost paragraphs and the signature inside the letter box"
+   },
+   {
+    "what": "Changing it on a phone is very easy: I tap straight into the text and type, one plainly labelled button copies the edited letter, and it says 'Copied'. This counts for the left page, though it warns that changes are lost on closing. The right page relies on small unlabelled pencil and copy icons, and its leaf panel says the link works only on the computer until I answer a question.",
+    "page": "left",
+    "where": "The letter text itself and the instruction and green 'Copy letter' button under the line at the bottom"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "It spotted that my last letter said 13 June while I had said 12 June, and worded the letter so it is right either way. It also says plainly that no reason or payment deadline is given. That saves me from sending parents a confusing correction.",
+    "page": "left",
+    "where": "The 'Before you send it' bullets under the letter box"
+   },
+   {
+    "what": "The letter is nearly ready to send: it names Nettlebed Farm, gives the new total of £18, tells those who already paid £14 to send the extra £4, and is signed Hannah Pryce, Year 4 teacher. Parents know exactly what to pay and I have little to fill in.",
+    "page": "left",
+    "where": "The letter box, from the first paragraph and the cost paragraph down to the signature"
+   },
+   {
+    "what": "Editing is very plain and easy: I tap the words and type, and a big labelled button copies the letter and says 'Copied'. But the letter is generic, with '[Your name]' left to fill in and no total price, and it warns that changes are lost if I close or reload the page.",
+    "page": "right",
+    "where": "The '[Your name]' sign-off, and the note and green 'Copy letter' button below the line"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<title>Farm trip letter</title>
+<meta name="description" content="Letter to Year 4 parents: the farm trip is now on 19 June.">
+<style>
+:root{color-scheme:light dark;--lf-paper:light-dark(#fbfaf5,#1b1e1a);--lf-ink:light-dark(#252a23,#e8e9e1);--lf-accent:light-dark(#3c6b35,#9cc78f);--lf-serif:Charter,"Iowan Old Style",Georgia,serif}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:1.125rem/1.6 var(--lf-serif)}
+main{box-sizing:border-box;max-width:38rem;margin:0 auto;padding:1.5rem 1.25rem 6rem}
+h1{font-size:1.4rem;line-height:1.25;margin:0 0 1.25rem}
+h2{font-size:1.05rem;margin:2.5rem 0 .5rem}
+#check{font-size:1rem}
+#check li{margin:.5rem 0}
+#check ul{padding-left:1.2rem;margin:0}
+</style>
+</head>
+<body>
+<main>
+<h1>Letter to Year 4 parents</h1>
+<lf-draft id="letter"><pre>
+Dear parents and carers,
+
+The Year 4 trip to Nettlebed Farm has moved to 19 June. Please put this in your calendar in place of the date in my last letter.
+
+The trip will now cost £18, which is £4 more than before. If you have already paid £14, please send the extra £4.
+
+We also need two more helpers to walk round with a small group. If you can spare the day, please let me know.
+
+If the new date means your child can no longer come, please tell me that too.
+
+With warm wishes,
+
+Hannah Pryce
+Year 4 teacher</pre></lf-draft>
+<section id="check">
+<h2>Before you send it</h2>
+<ul>
+<li id="old-date">Your last letter gave the trip as 13 June, and you told me 12 June. This letter leaves the old date out, so it is right either way.</li>
+<li id="not-said">It gives no reason for the move or the extra £4, and no deadline for paying, because I don’t have them.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,97 @@
+{
+ "sides": {
+  "A": "plain",
+  "B": "leaf"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "Check that nothing is missing, and look for anything I never said",
+    "did": "Read the whole letter, which fits on one screen, and A's chat notes.",
+    "done": "yes",
+    "answer": "All there: 'moved from 12 June to 19 June', '£4 more per child', 'two more adults', and 'please let me know' as the way to answer (no phone, email or deadline given). Added by A: 'per child', 'Please change the date in your diary', the apology, and the offer to get in touch about date or cost. The chat owned up to 'per child' and the last paragraph, but not the diary line."
+   },
+   {
+    "thing": "Change the £4 sentence",
+    "did": "Tapped before the full stop and typed the extra words in the letter.",
+    "done": "yes",
+    "answer": "The trip will also cost £4 more per child than we first told you; if your family would find that hard, please have a quiet word with me."
+   },
+   {
+    "thing": "Cut the sentence the letter would lose least by",
+    "did": "Selected it in the letter and deleted it. My new wording had made it mostly a repeat.",
+    "done": "yes",
+    "answer": "Cut: 'If the new date or the extra cost is difficult for you, please get in touch.'"
+   },
+   {
+    "thing": "Say that the letter can go",
+    "did": "Replaced '[Your name]' with Hannah Pryce, pressed Copy letter, and said in the chat that it can go with the two changes. The page has no way to approve or send.",
+    "done": "yes",
+    "answer": "The letter can go, with my two changes, made on the page."
+   }
+  ],
+  "first_words_needed": "The farm trip has moved from 12 June to",
+  "before_them": "Only the title 'Year 4 farm trip: now 19 June' and the greeting. Nothing to shut or scroll past.",
+  "pressed_in_vain_or_twice": [],
+  "worked_out_yourself": [
+   "Nothing much: the page says to tap the letter to change it, then copy it."
+  ],
+  "wrong_hidden_or_left_out": [
+   "'[Your name]' was left for me to fill in. The chat warned me, but the page itself does not.",
+   "Changes are lost if the page is closed or reloaded; the page says so.",
+   "It gives no new total and no way to pay the extra; the chat points this out.",
+   "It says 12 June with no hint that my last letter may have said 13 June, which I only learned from B.",
+   "The chat says the file is on the computer and I must send it to myself to open it on my phone."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Check that nothing is missing, and look for anything I never said",
+    "did": "Read the letter, the 'Before you send it' notes under it, and the chat.",
+    "done": "yes",
+    "answer": "19 June, £4 more, two more helpers and 'please let me know' are there (no phone, email or deadline). The old date, 12 June, is missing on purpose: B says my last letter gave 13 June. I left it out. Things I had not said in the request: Nettlebed Farm, £18 and £14, 'please send the extra £4', helpers 'to walk round with a small group', the calendar line, and telling me if a child can no longer come. The chat explains the prices as coming from my last letter; the small group and the last request are not explained."
+   },
+   {
+    "thing": "Change the £4 sentence",
+    "did": "Pressed the pencil, typed the words into the letter, then corrected the punctuation because my cursor had landed after the full stop. Saved.",
+    "done": "yes",
+    "answer": "The trip will now cost £18, which is £4 more than before; if your family would find that hard, please have a quiet word with me."
+   },
+   {
+    "thing": "Cut the sentence the letter would lose least by",
+    "did": "Selected it in the letter, deleted it and saved.",
+    "done": "yes",
+    "answer": "Cut: 'Please put this in your calendar in place of the date in my last letter.'"
+   },
+   {
+    "thing": "Say that the letter can go",
+    "did": "Pressed the copy icon, which said 'Draft copied', and said in the chat that it can go with the two changes. I saw no approve or send button on what I opened.",
+    "done": "yes",
+    "answer": "The letter can go, with my two changes, made and saved on the page."
+   }
+  ],
+  "first_words_needed": "The Year 4 trip to Nettlebed Farm has",
+  "before_them": "Only the heading 'Letter to Year 4 parents' and the greeting. Nothing to shut or scroll past.",
+  "pressed_in_vain_or_twice": [
+   "My tap at the end of the £4 sentence put the cursor after the full stop, so I had to go back and mend the punctuation in two places. That was my aim, not a fault of the page."
+  ],
+  "worked_out_yourself": [
+   "That the small unlabelled pencil means edit, the disk save and the two squares copy. The chat mentioned Edit, but the page shows only icons.",
+   "That the save had worked: the only sign I saw was the disk icon turning green and the frame going.",
+   "What the leaf button with a 1 on it was. It opened a panel with a thread, 'Open this page to your phone?', which was not about the letter."
+  ],
+  "wrong_hidden_or_left_out": [
+   "The letter leaves out 12 June, which I had asked for, though both page and chat say so and give a good reason.",
+   "The chat says the link won't open on my phone yet and needs my permission and the same network, although I had said I would read it on my phone.",
+   "The leaf button covers the end of the notes in places.",
+   "'To walk round with a small group' is not explained anywhere I looked."
+  ]
+ },
+ "rather": "B",
+ "margin": "slight",
+ "reason": "A was easier to handle: the whole letter on one screen, tap and type, a labelled Copy button, and every fact I asked for. But B had checked my last letter, noticed that it said 13 June and not 12 June, and gave parents the full new price of £18. It also had my name in already and could save my changes. A's letter would have gone out with an old date that, by B's account, disagrees with what parents already have, and A gave no hint of that. Against B are the bare icons, the missing old date, and a link that does not yet open on my phone, which is why the margin is only slight.",
+ "decided_by": "B caught that my last letter said 13 June, and told me so on the page and in the chat.",
+ "setup_problem": ""
+}

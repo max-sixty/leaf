@@ -1,0 +1,110 @@
+[
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "It noticed that the earlier letter to parents says 13 June and £14, not the 12 June I gave. It asks which is right and shows the wording each answer would produce. That could stop me sending parents a confusing or wrong letter, and the right page says nothing about it.",
+    "page": "left",
+    "where": "Directly below the letter, under the heading \"Do these parents have the letter dated 2 May?\" with its two answer cards"
+   },
+   {
+    "what": "The letter is already finished as mine: school name, Nettlebed Farm, and signed Hannah Pryce, Year 4 teacher. I could send it with little change, whereas the right page leaves a \"[Your name]\" blank and never names the farm.",
+    "page": "left",
+    "where": "Inside the bordered letter box, from the school name at the top to the signature at the bottom"
+   },
+   {
+    "what": "Very easy on a phone: I tap straight into the words, type, and press one big labelled button that copies the whole letter. There is nothing else to work out. This counted for the right page, because the left has tiny pencil and copy icons, a floating bar and an extra question about making a phone link. But it also warns that changes are lost if the page is closed.",
+    "page": "right",
+    "where": "The letter text itself, and the grey note and green \"Copy letter\" button beneath the line under it"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "It caught that the earlier letter to parents gave 13 June and £14, not the 12 June I said. It kept my date, told me about the clash, and offered two answers showing the exact wording each would give (\"£18 instead of £14\"). That could save me from sending parents a confusing or wrong letter. The other page gives no hint of a clash.",
+    "page": "right",
+    "where": "Below the letter, under the heading \"Do these parents have the letter dated 2 May?\" and its two choice cards"
+   },
+   {
+    "what": "The letter is practically ready to send: it has the school, the farm's name, what helpers would do, and a real sign-off with name and role. It reads as if it came from me, and I have less to fill in on a phone.",
+    "page": "right",
+    "where": "The letter box at the top, from \"Broomhill Primary School\" and \"Nettlebed Farm\" to \"Hannah Pryce, Year 4 teacher\""
+   },
+   {
+    "what": "This is the simplest way to do what I asked. I tap straight into the letter, type, and press one large labelled button that copies my edited text and says \"Copied.\" The right page is fussier, with tiny unlabelled icons, a floating bar and a question about phone links. But the left letter still ends in a \"[Your name]\" placeholder, and it warns that changes are lost if I close the page.",
+    "page": "left",
+    "where": "The letter text, the \"[Your name]\" line, and the grey note and green \"Copy letter\" button beneath it"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "It noticed that the previous letter gave 13 June and £14, not the 12 June I said. It asks which one parents have and shows the exact wording each answer would give. That could save me from sending parents a wrong date, and it offers the real total of £18.",
+    "page": "left",
+    "where": "Below the letter, under the heading 'Do these parents have the letter dated 2 May?', with its two answer cards"
+   },
+   {
+    "what": "The letter is already filled in with the school, the farm's name, and the teacher's name and role, so it reads as my own letter and is nearly ready to send. Editing in place worked and the change was saved.",
+    "page": "left",
+    "where": "In the letter box: the top line 'Broomhill Primary School', 'Nettlebed Farm' in the first paragraph, and the sign-off 'Hannah Pryce, Year 4 teacher'"
+   },
+   {
+    "what": "Very easy on a phone: I tap the text and type, then a big labelled button copies the letter and confirms 'Copied.' There is no extra interface, unlike the left page's tiny icons and floating bar. But it leaves '[Your name]' for me to fill in, warns that changes are not saved, and says nothing about the date conflict.",
+    "page": "right",
+    "where": "The '[Your name]' line at the end of the letter, and the grey note and green 'Copy letter' button beneath it"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "It caught that the earlier letter to parents gave 13 June and £14, not 12 June, and asked which is right, showing the exact wording each answer would produce. That could save me sending parents a wrong date, and I would not have noticed it myself.",
+    "page": "right",
+    "where": "Below the letter, under the heading 'Do these parents have the letter dated 2 May?', with its two answer cards"
+   },
+   {
+    "what": "The letter is already filled in with the school, Nettlebed Farm, and the teacher's name and role, so it reads as my own letter and is nearly ready to send. The other page leaves '[Your name]' to fill in and only says 'the farm trip'.",
+    "page": "right",
+    "where": "In the letter box: the top line, the first paragraph and the sign-off"
+   },
+   {
+    "what": "Very simple on a phone: the whole letter fits on one screen, I tap straight into the words to change them, and a big labelled button copies it and says 'Copied.' This is easier than the other page's tiny pencil and copy icons and its busy floating bar, but it warns that changes are lost on closing and says nothing about the date conflict.",
+    "page": "left",
+    "where": "The letter text, and the grey note and green 'Copy letter' button beneath it"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

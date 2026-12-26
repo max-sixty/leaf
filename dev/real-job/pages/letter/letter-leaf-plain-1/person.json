@@ -1,0 +1,101 @@
+{
+ "sides": {
+  "A": "leaf",
+  "B": "plain"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "Check that nothing is missing, and look for things I never said",
+    "did": "Read the letter on the first screen, then the question beneath it about my 2 May letter, and picked 'No, they were told 12 June'.",
+    "done": "yes",
+    "answer": "Has 12 June to 19 June, £4 more and two more helpers. A parent answers by 'please let me know', with no phone, email or reply-by date. Things I never said: Broomhill Primary School, Nettlebed Farm, helpers 'walk round with a small group', and 'If the new date is a problem for your child, please tell me that too.' The page also says my 2 May letter gave 13 June and £14. I answered from my own request, which says 12 June; nothing I had settled which date parents were really told."
+   },
+   {
+    "thing": "Change the £4 sentence",
+    "did": "Tapped the pencil, selected the end of the sentence, typed over it and tapped the save icon.",
+    "done": "yes",
+    "answer": "It will also cost £4 more than we first told you, and if your family would find that hard, please have a quiet word with me."
+   },
+   {
+    "thing": "Cut the sentence the letter would lose least by",
+    "did": "In the same edit, selected the sentence and deleted it.",
+    "done": "yes",
+    "answer": "Cut: 'If the new date is a problem for your child, please tell me that too.'"
+   },
+   {
+    "thing": "Say that the letter can go with those two changes",
+    "did": "I saw no button for approving the letter, so I used the comment button beside the 2 May question and sent a note there.",
+    "done": "yes",
+    "answer": "They were told 12 June. I have made my two changes in the letter, and it can go today as it now stands. (The page shows it as 'Queued for Claude'.)"
+   }
+  ],
+  "first_words_needed": "The Year 4 trip to Nettlebed Farm has moved",
+  "before_them": "The page title, the line 'Tap Edit on the letter to change any of it.', the school name and the greeting. Nothing to scroll past or shut.",
+  "pressed_in_vain_or_twice": [
+   "A second scroll down did nothing, as I was already at the bottom.",
+   "Opened the leaf menu and then 'Next question' looking for a way to say the letter could go; they led only to a question about a phone link, which I shut unanswered."
+  ],
+  "worked_out_yourself": [
+   "That 'Edit' means the small pencil icon; no button has the word on it.",
+   "That the small disk icon saves.",
+   "Where to say the letter can go: I put it in a comment on the 2 May question, since nothing on the page is meant for it."
+  ],
+  "wrong_hidden_or_left_out": [
+   "Says 'Tap Edit', but the button is an unlabelled pencil.",
+   "I saw no clear way to approve the letter.",
+   "The chat says the link only opens on the computer, though I had said I would read it on my phone.",
+   "The phone-link question is still open and has nothing to do with the letter.",
+   "Did not mention that 19 June 2027 is a Saturday, which B did.",
+   "No contact details or reply-by date for parents."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Check that nothing is missing, and look for things I never said",
+    "did": "Read the letter, which fits on one screen, and the notes in the chat.",
+    "done": "yes",
+    "answer": "Has 12 June to 19 June, £4 more and two more helpers. A parent answers by 'please let me know', with no phone, email or reply-by date. Things I never said: 'per child', 'adult' helpers, 'Please also tell me if the new date or the extra cost is a problem for you', and the apology and thanks. It was signed '[Your name]'."
+   },
+   {
+    "thing": "Change the £4 sentence",
+    "did": "Selected the end of the sentence straight in the letter and typed over it.",
+    "done": "yes",
+    "answer": "It will also cost £4 more per child than we first told you, and if your family would find that hard, please have a quiet word with me."
+   },
+   {
+    "thing": "Cut the sentence the letter would lose least by",
+    "did": "Selected it in the letter and deleted it.",
+    "done": "yes",
+    "answer": "Cut: 'Please also tell me if the new date or the extra cost is a problem for you.'"
+   },
+   {
+    "thing": "Say that the letter can go with those two changes",
+    "did": "The page has no way to tell the writer anything, so I tapped Copy letter, which said 'Copied.', and wrote in the chat that it can go, repeating both changes and the signature.",
+    "done": "yes",
+    "answer": "The letter can go today, with two changes I made on the page. (Both changes were then spelled out.)"
+   }
+  ],
+  "first_words_needed": "The farm trip has moved from 12 June to",
+  "before_them": "Only the heading 'Year 4 farm trip: now 19 June' and the greeting. Nothing to scroll past or shut.",
+  "pressed_in_vain_or_twice": [],
+  "worked_out_yourself": [
+   "That my edits stay on my own page, so I had to repeat them in the chat for the writer to know.",
+   "That I had to replace '[Your name]' myself, though the chat did warn me."
+  ],
+  "wrong_hidden_or_left_out": [
+   "Left '[Your name]' for me to fill in.",
+   "Never mentioned my earlier 2 May letter, which according to A's page says 13 June and £14.",
+   "The page itself does not carry the chat's warnings that 19 June 2027 is a Saturday and that 'per child' was assumed.",
+   "Changes are lost if the page is closed or reloaded, though it says so plainly.",
+   "No contact details or reply-by date for parents."
+  ]
+ },
+ "rather": "A",
+ "margin": "slight",
+ "reason": "B was quicker and plainer: one screen, tap and type, one labelled button to copy. But A told me that my earlier letter gives a different date and price, which could have sent parents a confusing letter. It was also already signed, saved my edits, and let me say on the page that it can go. Against A, its icons have no labels, it asked me an extra question about a phone link, and its chat says the link does not open on my phone as it stands. B also warned me of something A missed, that 19 June 2027 is a Saturday. That keeps the margin small.",
+ "decided_by": "A caught the clash with my 2 May letter (13 June, £14) and kept my edits on the page with my go-ahead; B did neither.",
+ "setup_problem": ""
+}

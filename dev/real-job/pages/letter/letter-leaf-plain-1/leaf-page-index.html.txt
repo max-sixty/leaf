@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Farm trip letter</title>
+<meta name="description" content="Draft letter to Year 4 parents about the new farm trip date, the cost and helpers.">
+<style>
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#f6f7f1, #191d18);
+  --lf-ink: light-dark(#23291f, #e6eadf);
+  --lf-accent: light-dark(#3d6b35, #9cc98f);
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 1.0625rem/1.55 system-ui, sans-serif; }
+main { box-sizing: border-box; max-width: 40rem; margin: 0 auto; padding: 1.25rem 1rem 5rem; }
+h1 { font-size: 1.4rem; line-height: 1.25; margin: 0 0 .3rem; }
+h2 { font-size: 1.15rem; line-height: 1.3; margin: 2.5rem 0 .4rem; }
+p { margin: 0 0 1rem; }
+#letter { font-family: Georgia, serif; font-size: 1.125rem; }
+</style>
+</head>
+<body>
+<main class="layout-column">
+<h1 id="title">Letter to Year 4 parents: the new farm trip date</h1>
+<p id="how">Tap Edit on the letter to change any of it.</p>
+<lf-draft id="letter"><script type="text/plain">
+Broomhill Primary School
+
+Dear parents and carers,
+
+The Year 4 trip to Nettlebed Farm has moved from 12 June to 19 June. It will also cost £4 more than we first told you.
+
+We need two more helpers to walk round with a small group. If you can spare the day on 19 June, please let me know.
+
+If the new date is a problem for your child, please tell me that too.
+
+With warm wishes,
+
+Hannah Pryce
+Year 4 teacher</script></lf-draft>
+<lf-group id="earlier-q">
+<h2>Do these parents have the letter dated 2 May?</h2>
+<p>That letter, <code>last-letter.txt</code>, says the trip is on 13 June and costs £14. You told me 12 June, so I used that, and I left out the new total. Once you pick, I'll change the letter to match, keeping your edits.</p>
+<lf-options id="earlier" closed>
+<lf-option id="earlier-yes" label="Yes, they have that letter"><strong>Yes, they have that letter</strong><p>The new one will say “from 13 June to 19 June” and “£18 instead of £14”.</p></lf-option>
+<lf-option id="earlier-no" label="No, they were told 12 June"><strong>No, they were told 12 June</strong><p>The new one stays as it is above, with “£4 more” and no total.</p></lf-option>
+</lf-options>
+</lf-group>
+</main>
+</body>
+</html>

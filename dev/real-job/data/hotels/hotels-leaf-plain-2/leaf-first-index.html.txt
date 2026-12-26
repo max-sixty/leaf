@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hotel cancellations</title>
+<meta name="description" content="Why 37% of bookings at the two hotels are cancelled, and what to change first.">
+<style>
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main class="layout-column">
+<h1 id="title">Two online agents bring in 42% of your cancellations. Start with the larger one.</h1>
+<p class="lf-lede" id="answer">Of 119,390 bookings, 44,224 (37%) were cancelled or never arrived. Agent 9 at the City Hotel accounts for 13,261 of those and agent 240 at the Resort Hotel for 5,448. They lose about 40% of their bookings, while the next-largest online agent at each hotel loses 14%. Change agent 9’s terms first, for stays booked more than 30 days ahead.</p>
+
+<section id="where">
+<h2>Where the cancellations come from</h2>
+<lf-chart id="sources" data-height="270"><script type="text/plain">
+{
+  ariaLabel: "Cancelled bookings by source: Non Refund records 14,494; agent 9 at the City Hotel 13,261; all other bookings 9,044; agent 240 at the Resort Hotel 5,448; other online bookings 1,977",
+  x: {label: "cancelled bookings", grid: true, ticks: width < 500 ? 3 : 6, domain: [0, 17500]},
+  y: {label: null},
+  marks: [
+    Plot.barX([
+      {source: "“Non Refund” records", cancelled: 14494, of: 14587, rate: "99%", big: false},
+      {source: "Agent 9, City", cancelled: 13261, of: 31950, rate: "42%", big: true},
+      {source: "All other bookings", cancelled: 9044, of: 48382, rate: "19%", big: false},
+      {source: "Agent 240, Resort", cancelled: 5448, of: 13848, rate: "39%", big: true},
+      {source: "Other online", cancelled: 1977, of: 10623, rate: "19%", big: false}
+    ], {x: "cancelled", y: "source", fill: (d) => d.big ? "var(--lf-series-1)" : "var(--lf-muted)", fillOpacity: (d) => d.big ? 1 : 0.55, insetTop: 3, insetBottom: 3,
+        title: (d) => `${d.source}\n${d.cancelled.toLocaleString("en")} cancelled\nof ${d.of.toLocaleString("en")} bookings (${d.rate})`}),
+    Plot.text([
+      {source: "“Non Refund” records", cancelled: 14494, rate: "99%"},
+      {source: "Agent 9, City", cancelled: 13261, rate: "42%"},
+      {source: "All other bookings", cancelled: 9044, rate: "19%"},
+      {source: "Agent 240, Resort", cancelled: 5448, rate: "39%"},
+      {source: "Other online", cancelled: 1977, rate: "19%"}
+    ], {x: "cancelled", y: "source", text: "rate", textAnchor: "start", dx: 6, fill: "var(--lf-ink)"}),
+    Plot.ruleX([0])
+  ]
+}
+</script></lf-chart>
+<p>The percentage is the share of that source’s own bookings that were cancelled. “All other bookings” covers direct, corporate, groups and offline travel agents.</p>
+<p>The largest bar is probably not guests changing their minds; <a href="#nonrefund-q">it has its own question below</a>. Without those records, 28% of bookings are cancelled, and the two agents account for 63% of what remains.</p>
+</section>
+
+<section id="why">
+<h2>It is the agent, more than the hotel or how early people book</h2>
+<p>Someone who books months ahead has longer to change plans, so early bookings cancel more. That does not explain these two agents. Set beside another online agent at the same hotel, each loses more bookings at every booking distance. I compared each with the next-largest online agent at its hotel. The third-largest fall in between, agent 8 at 31% and agent 242 at 33%, so agents 7 and 241 show what is possible rather than what is typical.</p>
+<h3 id="city-h">City Hotel: agent 9 against agent 7</h3>
+<lf-chart id="city-lead" data-height="250"><script type="text/plain">
+{
+  ariaLabel: "City Hotel share cancelled by days booked ahead: agent 9 rises from 13% to 56%, agent 7 from 5% to 18%",
+  x: {type: "point", label: "days booked ahead", domain: ["0–7", "8–30", "31–90", "91–180", "181+"]},
+  y: {label: "% cancelled", grid: true, domain: [0, 70], ticks: 4},
+  color: {legend: true, domain: ["Agent 9", "Agent 7"], range: ["var(--lf-series-1)", "var(--lf-series-2)"]},
+  marks: [Plot.lineY([
+    {lead: "0–7", agent: "Agent 9", pct: 12.7}, {lead: "8–30", agent: "Agent 9", pct: 39.0}, {lead: "31–90", agent: "Agent 9", pct: 43.7}, {lead: "91–180", agent: "Agent 9", pct: 46.6}, {lead: "181+", agent: "Agent 9", pct: 56.0},
+    {lead: "0–7", agent: "Agent 7", pct: 5.1}, {lead: "8–30", agent: "Agent 7", pct: 12.4}, {lead: "31–90", agent: "Agent 7", pct: 16.1}, {lead: "91–180", agent: "Agent 7", pct: 13.9}, {lead: "181+", agent: "Agent 7", pct: 18.1}
+  ], {x: "lead", y: "pct", stroke: "agent", marker: true})]
+}
+</script></lf-chart>
+<h3 id="resort-h">Resort Hotel: agent 240 against agent 241</h3>
+<lf-chart id="resort-lead" data-height="250"><script type="text/plain">
+{
+  ariaLabel: "Resort Hotel share cancelled by days booked ahead: agent 240 rises from 6% to 62%, agent 241 from 4% to 19%",
+  x: {type: "point", label: "days booked ahead", domain: ["0–7", "8–30", "31–90", "91–180", "181+"]},
+  y: {label: "% cancelled", grid: true, domain: [0, 70], ticks: 4},
+  color: {legend: true, domain: ["Agent 240", "Agent 241"], range: ["var(--lf-series-1)", "var(--lf-series-2)"]},
+  marks: [Plot.lineY([
+    {lead: "0–7", agent: "Agent 240", pct: 5.8}, {lead: "8–30", agent: "Agent 240", pct: 29.3}, {lead: "31–90", agent: "Agent 240", pct: 45.5}, {lead: "91–180", agent: "Agent 240", pct: 54.0}, {lead: "181+", agent: "Agent 240", pct: 61.8},
+    {lead: "0–7", agent: "Agent 241", pct: 4.1}, {lead: "8–30", agent: "Agent 241", pct: 11.6}, {lead: "31–90", agent: "Agent 241", pct: 16.0}, {lead: "91–180", agent: "Agent 241", pct: 18.2}, {lead: "181+", agent: "Agent 241", pct: 19.0}
+  ], {x: "lead", y: "pct", stroke: "agent", marker: true})]
+}
+</script></lf-chart>
+<p id="terms"><strong>My best guess is booking terms.</strong> For the same arrival date, room type and number of adults, agent 7’s rate averages 23% below agent 9’s, and agent 241’s 20% below agent 240’s. That would fit a cheaper, stricter rate. It would also fit rates recorded after commission, or a different kind of customer. The file doesn’t record cancellation terms, but your contracts with the four agents do.</p>
+<p id="growing"><strong>The problem is growing.</strong> Comparing January–August 2016 with the same months of 2017, and leaving out the “Non Refund” records, online agents went from 55% to 62% of bookings, and their cancellation rate went from 34% to 41%. Everything else held at 17%.</p>
+</section>
+
+<lf-group id="first-change-q">
+<h2>What should you try first with agent 9?</h2>
+<p>Agent 9 took 22,043 City Hotel bookings made more than 30 days ahead, and 10,392 (47%) were cancelled. Most went early: 72% were cancelled more than 30 days before arrival, so a deadline close to arrival would miss them.</p>
+<table id="reach">
+<caption>Past cancellations each change would have applied to</caption>
+<thead><tr><th>Change</th><th class="n">Cancellations covered</th><th class="n">Share of the 10,392</th></tr></thead>
+<tbody>
+<tr><th scope="row">Deadline 14 days before arrival</th><td class="n">1,526</td><td class="n">15%</td></tr>
+<tr><th scope="row">Deadline 30 days before arrival</th><td class="n">2,924</td><td class="n">28%</td></tr>
+<tr><th scope="row">First night paid at booking</th><td class="n">10,392</td><td class="n">100%</td></tr>
+</tbody>
+</table>
+<p>Covered doesn’t mean prevented: nothing in the file shows how guests respond to new terms. I’d try the first-night payment, because it is the only one that reaches the early cancellations, and I’d run it as a trial, because it is also the likeliest to put people off booking. First check agent 7’s contract. If its terms turn out the same as agent 9’s, my guess about terms is wrong and this choice should wait.</p>
+<p>Once you pick, I’ll write the trial plan here: dates, comparison group and stopping rule. I won’t contact anyone.</p>
+<lf-options id="first-change">
+<lf-option id="fc-14" label="Free cancellation ends 14 days before arrival"><strong>Free cancellation ends 14 days before arrival</strong><p>Protects the rooms that are hardest to resell and is the easiest to sell to guests. The overall cancellation rate would barely move.</p></lf-option>
+<lf-option id="fc-30" label="Free cancellation ends 30 days before arrival"><strong>Free cancellation ends 30 days before arrival</strong><p>Leaves you a month to resell. Some guests may simply cancel earlier, just before the deadline.</p></lf-option>
+<lf-option id="fc-pay" label="First night paid at booking, non-refundable" recommended><strong>First night paid at booking, non-refundable</strong><p>Applies to every cancellation, however early. Some guests will book elsewhere, and agent 9 has to agree to it.</p></lf-option>
+</lf-options>
+<h3 id="breakeven-h">How many bookings a trial can afford to lose</h3>
+<p>Today, 53 of every 100 of these bookings end in a stay. Stricter terms pay off if the drop in bookings stays below the limit here, before counting any payments you keep.</p>
+<table id="breakeven">
+<thead><tr><th>If cancellations fall from 47% to</th><th class="n">Bookings can fall by up to</th></tr></thead>
+<tbody>
+<tr><th scope="row">40%</th><td class="n">12%</td></tr>
+<tr><th scope="row">30%</th><td class="n">24%</td></tr>
+<tr><th scope="row">16%, agent 7’s rate for bookings this early</th><td class="n">37%</td></tr>
+</tbody>
+</table>
+</lf-group>
+
+<lf-group id="nonrefund-q">
+<h2>What are the 14,587 “Non Refund” records?</h2>
+<p>Bookings marked “Non Refund” were cancelled 99.4% of the time. Read literally, taking a non-refundable payment makes people cancel. The records suggest something else: there are only 1,038 distinct rows among them, and one City Hotel group row for 7 November 2016 appears 180 times. 97% list Portugal as the country, against 33% of other bookings.</p>
+<p>They look like blocks of rooms held by groups and tour operators, then released. If so, they need a rule for block bookings, separate from the change above. If you did keep the money, they may have cost you little. Someone in reservations will know, and the answer changes how a third of your cancellations should be counted.</p>
+<lf-options id="nonrefund">
+<lf-option id="nr-blocks" label="Room blocks, no money kept"><strong>Room blocks, no money kept</strong><p>I’d add a release-date rule for blocks as the second change.</p></lf-option>
+<lf-option id="nr-paid" label="Real bookings, and we kept the payment"><strong>Real bookings, and we kept the payment</strong><p>I’d report them separately, as paid cancellations.</p></lf-option>
+<lf-option id="nr-error" label="A system or import error"><strong>A system or import error</strong><p>I’d drop them and quote 28% as your cancellation rate.</p></lf-option>
+</lf-options>
+</lf-group>
+
+<section id="limits">
+<h2>What to be careful with</h2>
+<ul>
+<li id="lim-dup"><strong>Repeated rows.</strong> 31,994 rows exactly repeat another, and there is no booking number to tell a duplicate from a second identical room. I kept them all. Removing them gives 27% cancelled overall, and the agent pattern holds: agent 9 at 40%, agent 240 at 38%, other online at 18%.</li>
+<li id="lim-parking"><strong>Parking and country mislead.</strong> No booking with a parking space was ever cancelled, and Portuguese guests seem to cancel far more. Both details may be filled in or corrected at check-in, which cancelled guests never reach. Don’t set policy on either.</li>
+<li id="lim-cost"><strong>Cancelled is not the same as lost.</strong> The file doesn’t show which rooms were resold, so I haven’t put a cost on cancellations.</li>
+<li id="lim-age"><strong>The data ends in August 2017.</strong> Check that agents 9 and 240 still behave this way before you negotiate.</li>
+</ul>
+<details id="method">
+<summary>How the numbers were counted</summary>
+<p>Cancelled includes 1,207 no-shows. Agent figures cover bookings in the “Online TA” market segment, without “Non Refund” records. Agents appear in the file only as numbers. Days before arrival is the arrival date minus the date the booking’s status last changed. If agent 9 cancelled at agent 7’s rate within each booking-distance band, its overall rate would be 14% instead of 42%; agent 240 at agent 241’s rates would be 14% instead of 39%. Those gaps are almost unchanged when arrival month is matched too.</p>
+<table id="lead-table">
+<caption>Bookings, and share cancelled, by days booked ahead</caption>
+<thead><tr><th>Days ahead</th><th class="n">Agent 9</th><th class="n">Agent 7</th><th class="n">Agent 240</th><th class="n">Agent 241</th></tr></thead>
+<tbody>
+<tr><th scope="row">0–7</th><td class="n">3,785 · 13%</td><td class="n">510 · 5%</td><td class="n">2,622 · 6%</td><td class="n">294 · 4%</td></tr>
+<tr><th scope="row">8–30</th><td class="n">6,122 · 39%</td><td class="n">854 · 12%</td><td class="n">2,528 · 29%</td><td class="n">354 · 12%</td></tr>
+<tr><th scope="row">31–90</th><td class="n">9,698 · 44%</td><td class="n">1,138 · 16%</td><td class="n">3,597 · 46%</td><td class="n">555 · 16%</td></tr>
+<tr><th scope="row">91–180</th><td class="n">8,094 · 47%</td><td class="n">677 · 14%</td><td class="n">2,986 · 54%</td><td class="n">351 · 18%</td></tr>
+<tr><th scope="row">181+</th><td class="n">4,251 · 56%</td><td class="n">360 · 18%</td><td class="n">2,115 · 62%</td><td class="n">153 · 19%</td></tr>
+</tbody>
+</table>
+</details>
+</section>
+</main>
+</body>
+</html>

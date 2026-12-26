@@ -1164,31 +1164,57 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   }
 });
 
-test("an implicit HeldReading treats null as a real accepted baseline", async () => {
-  const { HeldReading } = await import("/runtime/records/thread/held-news.js");
-  const region = document.body.appendChild(document.createElement("section"));
-  region.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
-  const held = new HeldReading(
-    region,
-    () => [region],
-    () => {},
-  );
-  try {
-    // Accepting null establishes null as the baseline (e.g. an empty worktree placeholder).
-    assert.deepEqual(held.decide(null), { shown: null, pending: false });
-    // First non-null snapshot is held while visible rather than expanding under the reader.
-    assert.deepEqual(held.decide({ branch: "main" }), {
-      shown: null,
-      pending: true,
+test("HoldReading holds what replaces an empty reading it drew, and draws at once over one the widget calls none", async () => {
+  const { Html, Mount, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { createStateAtom } = await import("/runtime/base/state-atom.js");
+  const { HoldReading } = await import("/runtime/effect-widget.js");
+  const { mountChrome } = await import("./chrome-root.mjs");
+  const Branch = Schema.NullOr(Schema.String);
+  // Leaf keeps what the first box drew, whose empty reading is a reading; the second
+  // says it has drawn none.
+  for (const [drawn, then] of [
+    [{}, { shown: null, pending: true }],
+    [{ shown: () => null }, { shown: "main", pending: false }],
+  ]) {
+    const Hold = HoldReading(
+      { branch: Branch },
+      { current: ({ branch }) => branch, ...drawn },
+    );
+    const heard = [];
+    const Message = UiSchema.TaggedEnum({
+      Held: { shown: Branch, pending: Schema.Boolean },
     });
-    // Explicit two-argument null baseline still admits immediately (e.g. lf-activity).
-    assert.deepEqual(held.decide({ branch: "main" }, { hasShown: true, shown: null }), {
-      shown: { branch: "main" },
-      pending: false,
+    const Box = Html.component({
+      name: "TestHeldBranch",
+      props: Schema.Struct({ branch: Branch }),
+      model: Schema.Null,
+      message: Message,
+    }).make({
+      init: () => null,
+      update: { Held: ($, { shown, pending }) => (heard.push({ shown, pending }), $) },
+      view: (h) =>
+        h.section.onMount(
+          Hold({ branch: h.props.branch }).pipe(
+            Mount.map((held) => Message.Held(held)),
+          ),
+        ),
     });
-  } finally {
-    held.dispose();
-    region.remove();
+    const container = document.body.appendChild(document.createElement("div"));
+    const props = createStateAtom({ branch: null });
+    const view = mountChrome(Box, container, props.atom);
+    try {
+      container.querySelector("section").getBoundingClientRect = () =>
+        new DOMRect(0, 10, 300, 100);
+      await afterTask();
+      assert.deepEqual(heard, [{ shown: null, pending: false }]);
+      props.set({ branch: "main" });
+      await afterTask();
+      assert.deepEqual(heard.at(-1), then);
+    } finally {
+      view.close();
+      props.dispose();
+      container.remove();
+    }
   }
 });
 

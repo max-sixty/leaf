@@ -855,6 +855,7 @@ def serious_axe_violations(page, skipped_rules=()):
                 continue
             violations.append({**violation, "document": frame.url})
             for node in violation["nodes"]:
+                node["boxes"] = _axe_boxes(frame, node)
                 for selector in node["target"]:
                     element = frame.evaluate_handle(AXE_TARGET, selector).as_element()
                     if element is not None:
@@ -866,15 +867,41 @@ def serious_axe_violations(page, skipped_rules=()):
     report = "\n\n".join(
         f"{violation['document']}: {violation['id']} ({violation['impact']}): {violation['help']}\n"
         + "\n".join(
-            "  {}: {}".format(
+            "  {}: {}\n{}".format(
                 ", ".join(axe_selector(sel) for sel in node["target"]),
                 node["failureSummary"],
+                node["boxes"],
             )
             for node in violation["nodes"]
         )
         for violation in violations
     )
     return violations, report
+
+
+def _axe_boxes(frame, node):
+    """Where a flagged node and each node axe relates to it (the neighbour or cover a
+    target-size finding measured, the background a contrast finding read) stand just
+    after axe runs. A finding that a passing state of the page caused, which the picture
+    taken later no longer shows, can then still be diagnosed from the report."""
+    related = {
+        axe_selector(sel): sel
+        for check in node["any"] + node["all"] + node["none"]
+        for related_node in check["relatedNodes"]
+        for sel in related_node["target"]
+    }
+    lines = []
+    for label, selectors in [("at", node["target"]), ("beside", related.values())]:
+        for sel in selectors:
+            box = frame.evaluate(
+                f"s => {{ const el = ({AXE_TARGET})(s); if (!el) return null;"
+                " const r = el.getBoundingClientRect();"
+                " return [r.left, r.top, r.width, r.height]; }",
+                sel,
+            )
+            where = "{:.1f},{:.1f} {:.1f}x{:.1f}px".format(*box) if box else "not found"
+            lines.append(f"    {label} {axe_selector(sel)}: {where}")
+    return "\n".join(lines)
 
 
 def axe_selector(selector):

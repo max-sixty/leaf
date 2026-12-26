@@ -39,7 +39,7 @@ import { reportFailure } from "./lib/failure.js";
 import { inlineText,             } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { growthMovesReading } from "./records/thread/held-news.js";
-import { growthIsSeen, whenNone } from "./dom/geometry.js";
+import { growthIsSeen, whenChanges } from "./dom/geometry.js";
 import { runtime } from "./state/context.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
@@ -706,8 +706,18 @@ export function HoldReading                                         (
             if (ready && was && !released && moves(was.value, value, next)) {
               const nodes = regions ? regions(node, next) : [node];
               pending = growthMovesReading(nodes);
+              // A widget off the page isn't out of the reader's view: put back, it goes on
+              // showing what they left.
               if (pending)
-                unwatch = whenNone(nodes, growthIsSeen, () => evaluate(latest, true));
+                unwatch = whenChanges(
+                  (clips) =>
+                    !owner.isConnected ||
+                    nodes.some((each) => growthIsSeen(each, clips)),
+                  (seen) => {
+                    if (!seen) evaluate(latest, true);
+                  },
+                  nodes,
+                );
             }
             const draws = pending && was ? was.value : value;
             last = ready ? { value: draws } : undefined;

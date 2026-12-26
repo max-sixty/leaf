@@ -994,7 +994,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const outShort = pathService.join(dir, "short.html");
 
         const longRes = yield* runMainCli(
-          ["page", "export", pageDir, "--draft", "--runtime", "--out", outLong],
+          ["page", "export", pageDir, "--runtime", "--out", outLong],
           { env },
         );
         assert.strictEqual(longRes.exitCode, 0, longRes.stderr || longRes.stdout);
@@ -1013,7 +1013,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.include(exportedHtml, '<script type="application/gzip" data-lf-export>');
 
         const shortRes = yield* runMainCli(
-          ["page", "export", pageDir, "--draft", "--runtime", "-o", outShort],
+          ["page", "export", pageDir, "--runtime", "-o", outShort],
           { env },
         );
         assert.strictEqual(shortRes.exitCode, 0, shortRes.stderr || shortRes.stdout);
@@ -1021,7 +1021,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.isTrue(yield* fs.exists(outShort));
 
         const positionalRes = yield* runMainCli(
-          ["page", "export", pageDir, outShort, "--draft", "--runtime"],
+          ["page", "export", pageDir, outShort, "--runtime"],
           { env },
         );
         assert.strictEqual(positionalRes.exitCode, 2);

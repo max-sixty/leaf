@@ -20,7 +20,6 @@ from urllib.parse import urldefrag
 
 import turbohtml
 
-from leaf.source.structure import source_index, splice
 from leaf_dev import pane_readings, plain_html
 from leaf_dev.arms import JUDGE_MODELS, environment, run_leaf
 from leaf_dev.browser import (
@@ -34,6 +33,7 @@ from leaf_dev.browser import (
 )
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, selected_viewports
 from leaf_dev.eval_user import CLIPBOARD_PERMISSIONS, COMMAND_LIMIT, cli
+from leaf_dev.html_source import source_index, splice
 from leaf_dev.page_io import CLAUDE_CODE, CODEX
 from leaf_dev.sandbox import child_home, child_state, scratch
 from leaf_dev.serving import live_copies, pages, read_page_state

@@ -10,7 +10,7 @@ from leaf_support import read_events, run_leaf
 from leaf.log.events import logged_fragment
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import (
-    leaf_in_process,
+    leaf_subprocess,
     prepare_page,
     read_event_lines,
     read_fixture,
@@ -57,7 +57,7 @@ def test_page_fixtures_pass_check(example, tmp_path, monkeypatch, initialized_pa
     prepare_page(
         d,
         fixture,
-        leaf_in_process,
+        leaf_subprocess,
         initialize=False,
         each_version=checked,
     )
@@ -102,7 +102,7 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
         # Published, because the door is only open on a page a user could be
         # holding — which is the state every one of these seeds is written for.
         # The seed itself stays out: its fragments go through the door below.
-        prepare_page(d, read_fixture(example), leaf_in_process, seed_log=False)
+        prepare_page(d, read_fixture(example), leaf_subprocess, seed_log=False)
         opened = comment(d, "--text", "what a user would ask")
         assert opened.exit_code == 0, opened.output
         root = json.loads(opened.output)["id"]
@@ -144,13 +144,13 @@ def test_a_seed_no_writer_could_send_stops_the_page_it_seeds(tmp_path, monkeypat
         json.dumps(stored, ensure_ascii=False) + "\n"
     )
     with pytest.raises(click.ClickException, match="attention"):
-        prepare_page(tmp_path / "page", read_fixture(source), leaf_in_process)
+        prepare_page(tmp_path / "page", read_fixture(source), leaf_subprocess)
     del stored["attention"]
     source.with_suffix(".jsonl").write_text(
         json.dumps(stored, ensure_ascii=False) + "\n"
     )
     page = tmp_path / "admitted"
-    prepare_page(page, read_fixture(source), leaf_in_process)
+    prepare_page(page, read_fixture(source), leaf_subprocess)
     [seeded] = [e for e in read_events(page) if e["kind"] == "comment"]
     assert seeded["attention"] is True
     assert seeded["text"] == stored["text"]

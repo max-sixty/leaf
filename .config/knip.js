@@ -59,6 +59,7 @@ export default {
     "dev/ts/main.ts",
     "dev/ts/**/*.test.ts",
     "dev/ts/bench-server.ts",
+    "dev/ts/server-bridge.ts",
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",

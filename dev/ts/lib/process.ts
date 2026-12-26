@@ -4,6 +4,7 @@
 import { Effect, Option, Stream } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { ExitStatusError } from "../../../server/platform/refusals.ts";
 import { SignalExit } from "../../../server/platform/run-main.ts";
 import { STDIN_PIPED_ENV } from "../../../server/platform/util.ts";
 import { asUserError, userError } from "./cli.ts";
@@ -143,12 +144,17 @@ export const mergeBase = (root: string = REPO_ROOT) =>
 /**
  * Spawn a command inheriting stdio in this process group (`detached: false`),
  * so Ctrl-C reaches the child and lets its cleanup finish before exiting.
+ * Fails quietly with `ExitStatusError` when the child exits non-zero.
  */
 export const runInherited = (
   command: string,
   args: ReadonlyArray<string>,
   options?: Omit<ProcessOptions, "stdin" | "inheritStderr">,
-): Effect.Effect<number, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<
+  void,
+  CliError.UserError | ExitStatusError,
+  ChildProcessSpawner.ChildProcessSpawner
+> =>
   Effect.scoped(
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -178,4 +184,9 @@ export const runInherited = (
       );
       return status._tag === "Exited" ? Number(status.code) : 128;
     }),
-  ).pipe(Effect.mapError(asUserError));
+  ).pipe(
+    Effect.mapError(asUserError),
+    Effect.flatMap((code) =>
+      code === 0 ? Effect.void : Effect.fail(new ExitStatusError({ exitCode: code })),
+    ),
+  );

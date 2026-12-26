@@ -267,14 +267,14 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     assert external == []
 
 
-def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_path):
+def test_an_export_holds_the_saved_source_or_the_version_asked_for(page_dir, tmp_path):
     source = page_dir / "index.html"
     source.write_text(
         PAGE.replace("</main>", '<h1 id="export-heading">First</h1></main>')
     )
     output = tmp_path / "offline.html"
     args = ["page", "export", str(page_dir), "--out", str(output), "--runtime"]
-    result = run_leaf(*args, "--draft")
+    result = run_leaf(*args)
     first = json.loads(result.stdout)
     assert first["version"] is None
     assert first["revision"] == 1
@@ -283,13 +283,13 @@ def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_pat
 
     stamp_version(page_dir)
     source.write_text(source.read_text().replace(">First</h1>", ">Second</h1>"))
-    result = run_leaf(*args)
+    result = run_leaf(*args, "--version", "1")
     stamped = json.loads(result.stdout)
     assert stamped["version"] == 1
     assert stamped["revision"] == first["revision"]
     assert '<h1 id="export-heading">First</h1>' in output.read_text()
 
-    result = run_leaf(*args, "--draft")
+    result = run_leaf(*args)
     draft = json.loads(result.stdout)
     assert draft["version"] is None
     assert draft["revision"] > first["revision"]

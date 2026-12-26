@@ -32,7 +32,8 @@ window.BroadcastChannel = class extends window.BroadcastChannel {
   }
 };
 // The previous release's assets are gone once the edge has moved on.
-globalThis.fetch = async () => new Response("gone", { status: 404 });
+globalThis.fetch = async (url) =>
+  new Response(null, { status: String(url) === location.href ? 200 : 404 });
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
@@ -72,12 +73,14 @@ test("a cached registry from the previous release doesn't reload the page", asyn
   assert.equal(reload.mock.callCount(), 0);
 });
 
-test("an answer from a new release with a new layer reloads the page", (t) => {
-  const reload = t.mock.method(location, "reload", () => {});
+test("an answer from a new release with a new layer reloads the page", async (t) => {
+  const reloaded = Promise.withResolvers();
+  const reload = t.mock.method(location, "reload", () => reloaded.resolve());
   const answer = new Response("{}", {
     headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
   });
   assert.equal(serverClient.admitResponse(answer), false);
+  await reloaded.promise;
   assert.equal(reload.mock.callCount(), 1);
 });
 

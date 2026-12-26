@@ -1396,7 +1396,10 @@ test("a pick made before the page read another device's leaves that standing, an
   await mark("felt").click();
   await roundTrip(page);
   await expect(mark("felt")).toHaveAttribute("aria-checked", "true");
-  await consumeBrowserErrors(page, httpErrorConsole(400), "ERR_INTERNET_DISCONNECTED");
+  await consumeBrowserErrors(page, httpErrorConsole(400), {
+    chromiumOnly: true,
+    text: "net::ERR_INTERNET_DISCONNECTED",
+  });
 });
 
 /** A question two devices show, with "A gutter" typed on the laptop as its answer in the
@@ -1463,7 +1466,10 @@ test("words sent late from another device leave a newer answer standing", async 
   await expect(field(phone)).toHaveJSProperty("value", "A gutter");
   await expect(page.locator("#tin")).toHaveAttribute("selected", "");
   expect(await recorded()).toEqual([["choose", { value: ["tin"] }]]);
-  await consumeBrowserErrors(phone, httpErrorConsole(400), "ERR_INTERNET_DISCONNECTED");
+  await consumeBrowserErrors(phone, httpErrorConsole(400), {
+    chromiumOnly: true,
+    text: "net::ERR_INTERNET_DISCONNECTED",
+  });
 });
 
 test("a browser that refuses its store isn't refused over its own other tab", async ({

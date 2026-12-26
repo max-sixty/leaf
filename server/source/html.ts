@@ -592,24 +592,9 @@ export interface SourceDocument {
   readonly resourceRefs: ReadonlySet<string>;
   readonly samples: ReadonlyArray<SampleDocumentRecord>;
   readonly deliveredSheets: () => ReadonlyArray<DeliveredSheet>;
+  /** Where `element` of `tree`, or its nearest authored ancestor, starts. */
+  readonly positionOf: (element: HtmlElement) => SourcePosition;
 }
-
-export const elementPosition = (element: HtmlElement): SourcePosition => {
-  let current: HtmlNode | null = element;
-  while (current !== null) {
-    if (isHtmlElement(current)) {
-      const loc = current.sourceCodeLocation;
-      if (loc?.startTag !== undefined) {
-        return { line: loc.startTag.startLine, column: loc.startTag.startCol };
-      }
-      if (loc !== undefined && loc !== null) {
-        return { line: loc.startLine, column: loc.startCol };
-      }
-    }
-    current = "parentNode" in current ? (current.parentNode ?? null) : null;
-  }
-  return { line: 1, column: 1 };
-};
 
 const isSourceElement = (element: HtmlElement): boolean =>
   element.sourceCodeLocation?.startTag !== undefined;
@@ -823,7 +808,7 @@ export const parseSourceDocument = (
   const digest = sha256Digest(data);
   // parse5's own line numbers count a line twice when it ends in a bare `&`.
   const position = buildLineIndex(source);
-  const posOf = (element: HtmlElement): SourcePosition => {
+  const positionOf = (element: HtmlElement): SourcePosition => {
     let current: HtmlNode | null = element;
     while (current !== null) {
       if (isHtmlElement(current)) {
@@ -950,7 +935,7 @@ export const parseSourceDocument = (
     const located = isSourceElement(element);
     const tag = element.tagName;
     const attrs = elementAttrs(element);
-    const { line, column } = posOf(element);
+    const { line, column } = positionOf(element);
     const isSvg = located && tag === "svg";
     let record: MutableLfElementRecord | null = null;
 
@@ -1153,7 +1138,7 @@ export const parseSourceDocument = (
             !seenUnclosedStarts.has(loc.startTag.startOffset)
           ) {
             seenUnclosedStarts.add(loc.startTag.startOffset);
-            unclosed.push({ tag: node.tagName, line: loc.startTag.startLine });
+            unclosed.push({ tag: node.tagName, line: positionOf(node).line });
           }
         }
         for (const child of node.childNodes) walkUnclosed(child);
@@ -1238,7 +1223,7 @@ export const parseSourceDocument = (
       const located = isSourceElement(element);
       const record = located ? recordByElement.get(element) : undefined;
       const attrs = record !== undefined ? record.attrs : elementAttrs(element);
-      const { line, column } = posOf(element);
+      const { line, column } = positionOf(element);
       const svg = located && element.tagName === "svg";
       let nextOutput = output;
 
@@ -1403,5 +1388,6 @@ export const parseSourceDocument = (
     resourceRefs,
     samples,
     deliveredSheets,
+    positionOf,
   };
 };

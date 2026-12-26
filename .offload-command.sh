@@ -1,0 +1,1 @@
+for i in $(seq 4); do uv run --frozen pytest -n 3 --run-nightly --tb=line -q --junitxml=$OFFLOAD_OUT/results$i.xml $(cat .tmp/shards/suspects.txt) | grep -E '^(FAILED|ERROR)|passed|failed'; done; true

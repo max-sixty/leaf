@@ -120,9 +120,15 @@ def sealed(root: Path) -> list[str]:
     """`root` alone under an empty `/tmp`, without this checkout or this machine's own
     Claude Code sessions, which hold what is known of the change."""
     hidden = [Path("/tmp"), ROOT.parent, *REAL_HOME.glob(".claude/projects")]
+    own = root / "var-tmp"
+    own.mkdir(exist_ok=True)
     return [
         "bwrap", "--die-with-parent", "--dev-bind", "/", "/",
+        # Two sides' sessions ran `pkill` by name at once, and each ended the other's lint.
+        "--unshare-pid", "--proc", "/proc",
         *(arg for path in hidden for arg in ("--tmpfs", str(path))),
+        # The machine's own `/var/tmp` outlives a session, and the next would find its work.
+        "--bind", str(own), "/var/tmp",
         "--bind", str(root), str(root), "--",
         # `run.py` keeps its evidence private, and a developer's files aren't.
         "bash", "-c", 'umask 022; exec "$@"', "--",

@@ -37,12 +37,10 @@ export const KeyBadge =      (h             ) =>
   h.span.attrs(offerAttributes("span", "lf-key-badge")).attr("part", "key");
 
 /** What an option shows of the group's state: its mark, as a press, an image of a
- *  pick, or nothing, with the mark's name, whether the agent has the pick, and its §
- *  reference. */
+ *  pick, or nothing, with the mark's name, and its § reference. */
 export const Face = Schema.Struct({
   mark: Schema.Literals(["press", "image", "none"]),
   checked: Schema.Boolean,
-  delivered: Schema.Boolean,
   name: Schema.String,
   available: Schema.Boolean,
   ref: Schema.NullOr(Schema.Struct({ target: Schema.String, text: InlineSchema })),
@@ -174,6 +172,8 @@ const OptionMark = Html.component({
     groupId: Schema.String,
     offered: Schema.Boolean,
     face: Face,
+    // Whether the agent has the pick.
+    delivered: Schema.Boolean,
     // The keys that pick its option where the user is now: its answer's digit, as the
     // group's keys have it (`withKeys`), which the mark says beside its own.
     picks: Schema.Array(Schema.String),
@@ -195,7 +195,7 @@ const OptionMark = Html.component({
     Toggled: ($) => $.emit(OptionEvents.Picked({ id: $.props.option })),
   },
   view: (h) => {
-    const { offered, face, picks } = h.props;
+    const { offered, face, delivered, picks } = h.props;
     const replies = !offered && h.reads.thread !== null;
     const drawn = markKeys(face, replies);
     return withKeys(h, drawn, (keys) => {
@@ -209,13 +209,13 @@ const OptionMark = Html.component({
         .onMount(PopMark({ checked: face.checked }))
         .attr("aria-keyshortcuts", said.join(" ") || undefined)
         .attr("class", "lf-pick lf-ui")
-        .attr("part", face.delivered ? "mark press delivered" : "mark press")
+        .attr("part", delivered ? "mark press delivered" : "mark press")
         .attr("data-lf-gen", "1")
         .attr("data-lf-offer", "checkbox")
         .attr("data-lf-focus-face", "control")
         .attr("role", "checkbox")
         .attr("aria-label", face.name)
-        .attr("title", face.delivered ? "Delivered" : undefined)
+        .attr("title", delivered ? "Delivered" : undefined)
         .attr("aria-checked", face.checked ? "true" : "false")
         .attr("aria-disabled", face.available ? "false" : "true")
         .attr("tabindex", face.available ? "0" : "-1");
@@ -276,6 +276,7 @@ export const OptionItem =      (
   const { id, node } = option;
   const pressable = face.mark === "press";
   const answer = `option.choose-${id}`;
+  const delivered = keys.delivered(answer);
   const attrs = {
     selected: face.checked ? "" : undefined,
     hidden: collapsed || filteredOut ? "until-found" : undefined,
@@ -285,12 +286,19 @@ export const OptionItem =      (
   const children = [
     // The digit covers the mark while the user is in the question, so it goes once the
     // mark has two ticks to show.
-    pressable && !face.delivered ? keys.badge(KeyBadge(h).key("key"), answer) : null,
+    pressable && !delivered ? keys.badge(KeyBadge(h).key("key"), answer) : null,
     pressable
       ? OptionMark(h, {
           // Each mark's own key, so each holds a scope of keys of its own.
           key: `mark:${id}`,
-          props: { option: id, groupId, offered, face, picks: keys.keys(answer) },
+          props: {
+            option: id,
+            groupId,
+            offered,
+            face,
+            delivered,
+            picks: keys.keys(answer),
+          },
           onEmit: {
             Picked: ({ id }) => pick(id),
             Walked: ({ binding }) => walk(binding),
@@ -310,10 +318,12 @@ export const OwnAnswer =      (
   {
     words,
     face,
+    delivered,
     press,
     walk,
     collapsed,
   }
+
 
 
 
@@ -332,7 +342,14 @@ export const OwnAnswer =      (
       face.mark === "press"
         ? OptionMark(h, {
             key: `mark:own:${words}`,
-            props: { option: words, groupId: "", offered: true, face, picks: [] },
+            props: {
+              option: words,
+              groupId: "",
+              offered: true,
+              face,
+              delivered,
+              picks: [],
+            },
             onEmit: {
               Picked: () => press,
               Walked: ({ binding }) => walk(binding),

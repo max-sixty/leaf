@@ -232,8 +232,7 @@
       "value": "choose",
       "when": {
         "settled": [false]
-      },
-      "receipt": true
+      }
     },
     "verbs": {
       "choose": {

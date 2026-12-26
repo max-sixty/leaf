@@ -396,7 +396,6 @@ export const ElementDeclarationSchema = Schema.Struct({
       submits: OptTrue,
       value: HtmlName,
       all: OptHtml,
-      receipt: OptTrue,
     }),
   ),
   "retired-when": OptHtml,

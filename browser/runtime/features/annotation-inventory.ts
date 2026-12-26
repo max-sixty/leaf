@@ -98,9 +98,9 @@ import {
   under,
 } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
-import { declarationFor } from "../state/registry.js";
 import { questionPlace, workAtom, readWork } from "../records/work/place.js";
-import { hasSource, isTask } from "../state/work/source.js";
+import { offered } from "../records/questions/offered.js";
+import { hasSource, isTask, questionScope } from "../state/work/source.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import {
   changeAccount,
@@ -814,13 +814,13 @@ export function createAnnotationInventory({
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
       if (widgetTarget) acknowledged.add(widgetTarget);
-      const answer = reading.work.byId.get(`widget:${entry.e.widget}`)?.answer;
-      // Shown on what the answer picked, so one that picks nothing keeps its marker.
+      // The control that holds the answer shows it (records/questions/delivered.ts).
       const drawn =
         ["sent", "pickup"].includes(face.kind) &&
         !receipt.unheld &&
-        [answer?.value ?? []].flat().length > 0 &&
-        declarationFor(byId(entry.e.widget))?.awaits?.receipt;
+        offered(get, questionScope(`widget:${entry.e.widget}`)).some(
+          ({ given }) => given,
+        );
       add(collecting, target, {
         kind: face.kind,
         id: `acknowledgment:${receipt.id}`,

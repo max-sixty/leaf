@@ -254,7 +254,12 @@ const rule = (props: TableProps, row: Row, answer: string | null) =>
       ]
     : [];
 
-const rowKeys = (answers: readonly string[]): DrawnKeys<TableMessage> => ({
+// The button that sends the answers, which Questions offers too.
+const DONE = "table.done";
+const tableKeys = (
+  answers: readonly string[],
+  done: { readonly chosen: boolean; readonly when: boolean },
+): DrawnKeys<TableMessage> => ({
   title: "In the table",
   rows: [
     {
@@ -285,6 +290,15 @@ const rowKeys = (answers: readonly string[]): DrawnKeys<TableMessage> => ({
       travels: true,
       message: TableMessage.Walked({ binding }),
     })),
+    {
+      id: DONE,
+      contextKeys: [],
+      decision: true,
+      commits: true,
+      title: "Done",
+      message: TableMessage.PressedDone(),
+      ...done,
+    },
   ],
 });
 
@@ -470,53 +484,53 @@ const Table = Html.component({
         .key(says)
         .children(first ? h.a.attr("href", `#${first.id}`).children(said) : said);
     };
+    const sends = takes && answered.length > 0;
     // Done opens it, clear of Leaf's own button at the window's bottom right.
-    const foot = h.tfoot
-      .key("lf-table-foot")
-      .class("lf-table-foot")
-      .attr("data-lf-gen", "1")
-      .children(
-        h.tr.children(
-          h.td.attr("colspan", String(facts + answers.length)).children(
-            h.div.class("lf-table-end").children(
-              actionPress(
-                h,
-                "commit",
-                "lf-table-done",
-                undefined,
-                { key: "lf-table-done" },
-                (press) =>
-                  press
-                    .attr("aria-pressed", done ? "true" : "false")
-                    .attr(
-                      "aria-disabled",
-                      takes && answered.length > 0 ? undefined : "true",
-                    )
-                    .on("click", TableMessage.PressedDone())
-                    .children("Done"),
-              ),
-              // What Done sends and leaves, or once pressed what it sent.
-              h.div
-                .class("lf-table-sum")
-                .attr("role", "status")
-                .children(
-                  answered.length > 0 &&
-                    h.span
-                      .key("answered")
-                      .children(
-                        `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
-                      ),
-                  counted(changed, "changed"),
-                  counted(left.filter(shows), "left"),
-                  counted(
-                    left.filter((row) => !shows(row)),
-                    "hidden",
-                  ),
+    const foot = (keys: WidgetKeys) =>
+      h.tfoot
+        .key("lf-table-foot")
+        .class("lf-table-foot")
+        .attr("data-lf-gen", "1")
+        .children(
+          h.tr.children(
+            h.td.attr("colspan", String(facts + answers.length)).children(
+              h.div.class("lf-table-end").children(
+                actionPress(
+                  h,
+                  "commit",
+                  "lf-table-done",
+                  undefined,
+                  { key: "lf-table-done" },
+                  (press) =>
+                    keys
+                      .control(press, DONE)
+                      .attr("aria-pressed", done ? "true" : "false")
+                      .attr("aria-disabled", sends ? undefined : "true")
+                      .on("click", TableMessage.PressedDone())
+                      .children("Done"),
                 ),
+                // What Done sends and leaves, or once pressed what it sent.
+                h.div
+                  .class("lf-table-sum")
+                  .attr("role", "status")
+                  .children(
+                    answered.length > 0 &&
+                      h.span
+                        .key("answered")
+                        .children(
+                          `${done ? "Done" : `${answered.length} answered`}: ${tally}`,
+                        ),
+                    counted(changed, "changed"),
+                    counted(left.filter(shows), "left"),
+                    counted(
+                      left.filter((row) => !shows(row)),
+                      "hidden",
+                    ),
+                  ),
+              ),
             ),
           ),
-        ),
-      );
+        );
 
     return drawRoot(h, (root) =>
       root
@@ -528,24 +542,28 @@ const Table = Html.component({
           "--lf-table-answers": String(answers.length),
         })
         .children(
-          withKeys(h, rowKeys(takes ? answers : []), (keys) => {
-            const draw = (
-              node: SourceNode,
-            ): ReturnType<typeof drawSource<TableMessage>> =>
-              typeof node === "string"
-                ? drawSource(h, node)
-                : node.tag === "tr"
-                  ? drawRow(keys, node)
-                  : node === table || /^t(head|body|foot)$/u.test(node.tag)
-                    ? drawSource(h, node, {
-                        children: [
-                          ...node.children.map(draw),
-                          node === table && !exhibit ? foot : null,
-                        ],
-                      })
-                    : drawSource(h, node);
-            return (children ?? []).map(draw);
-          }),
+          withKeys(
+            h,
+            tableKeys(takes ? answers : [], { chosen: done, when: sends }),
+            (keys) => {
+              const draw = (
+                node: SourceNode,
+              ): ReturnType<typeof drawSource<TableMessage>> =>
+                typeof node === "string"
+                  ? drawSource(h, node)
+                  : node.tag === "tr"
+                    ? drawRow(keys, node)
+                    : node === table || /^t(head|body|foot)$/u.test(node.tag)
+                      ? drawSource(h, node, {
+                          children: [
+                            ...node.children.map(draw),
+                            node === table && !exhibit ? foot(keys) : null,
+                          ],
+                        })
+                      : drawSource(h, node);
+              return (children ?? []).map(draw);
+            },
+          ),
         ),
     );
   },

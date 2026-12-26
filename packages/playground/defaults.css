@@ -43,8 +43,9 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
   background: var(--lf-ok-wash) !important;
   color: var(--lf-ink) !important;
 
-  /* In the button's own padding, so neither its words nor its neighbours move. */
-  &::before {
+  /* In the button's own padding, so neither its words nor its neighbours move. Two ticks
+   * take its corner once the agent has the answer (controls.css, `data-lf-delivered`). */
+  &:not([data-lf-delivered])::before {
     content: "✓" / "";
     display: inline-block;
     inline-size: 1em;

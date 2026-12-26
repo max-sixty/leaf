@@ -42,6 +42,7 @@ import {
 import {
   defineWidget,
 
+
   drawRoot,
   drawSource,
   Kept,
@@ -1393,6 +1394,10 @@ function wayBack(props       , model       , form        )                {
 const saidBeside = (button                   ) =>
   button.closest("[popover]") .querySelector("output") .innerText;
 
+/** The command a submit button's digit runs. */
+const chooses = (button        ) =>
+  button ? `playground.choose-${button + 1}` : "playground.choose";
+
 /** An author's button as drawn, which may still take events. */
 const asButton = (drawn                                    ) =>
   drawn                    ;
@@ -1701,12 +1706,15 @@ export const Playground = Html.component({
         },
       });
     };
-    const drawSubmit = (node               ) => {
+    const drawSubmit = (node               , keys            ) => {
       const state = node === sender ? (stands ? "chosen" : "edited") : "";
       return drawSource(h, node, {
         attrs: {
           [STANDING]: state,
           "aria-pressed": String(state === "chosen"),
+          "data-lf-delivered": keys.delivered(chooses(submits.indexOf(node)))
+            ? ""
+            : undefined,
           "aria-disabled": ready ? undefined : "true",
           title:
             state === "chosen"
@@ -1896,7 +1904,10 @@ export const Playground = Html.component({
           : previews.length === 1 && node === previews[0]
             ? "preview"
             : undefined;
-    const draw = (node            )                                     => {
+    const draw = (
+      node            ,
+      keys            ,
+    )                                     => {
       if (typeof node === "string") return drawSource(h, node);
       const attrs = {
         "data-lf-scroll": scrolls(node),
@@ -1904,7 +1915,7 @@ export const Playground = Html.component({
         ...(named.has(node) && { "aria-label": named.get(node) }),
       };
       if (!drawn.has(node)) return drawSource(h, node, { attrs });
-      if (submits.includes(node) && interactive) return drawSubmit(node);
+      if (submits.includes(node) && interactive) return drawSubmit(node, keys);
       const reset = resets.get(node);
       if (reset !== undefined && interactive) return drawReset(node, reset);
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
@@ -1916,7 +1927,7 @@ export const Playground = Html.component({
       return drawSource(h, node, {
         attrs,
         children: node.children.map((each) =>
-          typeof each === "string" ? each : draw(each),
+          typeof each === "string" ? each : draw(each, keys),
         ),
       });
     };
@@ -1938,7 +1949,7 @@ export const Playground = Html.component({
       const { says = sourceText(node).trim(), shut = false } =
         model.buttons[button] ?? {};
       return {
-        id: button ? `playground.choose-${button + 1}` : "playground.choose",
+        id: chooses(button),
         ...((answers ? empty : !own.length) && !shut
           ? { contextKeys: digit, decision: true, commits: !answers }
           : { keys: digit }),
@@ -1978,13 +1989,13 @@ export const Playground = Html.component({
         })
         .onMount(Form(args));
       return box.children(
-        withKeys(h, { title: "In a playground", rows, at: "host" }, () =>
+        withKeys(h, { title: "In a playground", rows, at: "host" }, (keys) =>
           SampleHost(h, {
             props: { appearance: { attributes, properties } },
             onEmit: (message) => message,
             view: () =>
               contents(h, [
-                ...children.map(draw),
+                ...children.map((each) => draw(each, keys)),
                 outcomes && drawPictures(),
                 props.id &&
                   small &&

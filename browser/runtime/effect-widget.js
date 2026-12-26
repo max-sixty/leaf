@@ -53,6 +53,7 @@ import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 
 import { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
+import { AnswerMarks } from "./records/questions/delivered.js";
 import { OfferAnswers } from "./records/questions/offered.js";
 import { questionScope } from "./state/work/source.js";
 import { ScopeKeys,                     } from "./dom/keyboard/shown-keys.js";
@@ -254,7 +255,9 @@ export function declare(node      , declarations              )             {
  *  no keys, naming the command (`data-lf-key-for`). `field` is the attributes of an
  *  element the keys work in that the view doesn't draw, such as an editor or a library's
  *  tree its mount creates: the scope's name, so the keys stand on it, and the keys that
- *  run there now. */
+ *  run there now. `delivered` is whether the agent has the answer a command gave
+ *  (`chosen`), which `control` marks for the two ticks. */
+
 
 
 
@@ -353,8 +356,11 @@ export function withKeys
 
 
    ;
+  const given = rows.flatMap(({ id, chosen }) => (chosen ? [id] : []));
   const question =
-    answers.length && asking && !exhibit ? questionScope(`widget:${asking}`) : null;
+    (answers.length || given.length) && asking && !exhibit
+      ? questionScope(`widget:${asking}`)
+      : null;
   const keyed = answers.filter(({ contextKeys }) => contextKeys?.length);
   return ScopeKeys(h, {
     key: `keys:${title ?? ""}`,
@@ -389,6 +395,7 @@ export function withKeys
               offer: {
                 question,
                 of: name,
+                given: given.length > 0,
                 // An answer with no message is one the browser gives itself.
                 answers: answers
                   .filter(({ message }) => message !== undefined)
@@ -407,16 +414,32 @@ export function withKeys
             onEmit: pressed(answers),
           }),
         question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),
-        // A view may give several nodes as an array, which stand in its place in order.
-        ...([
-          view({
-            ...keys,
-            field: fieldMarks(
-              name,
-              rows.flatMap(({ id }) => keys.keys(id)),
+        AnswerMarks(h, {
+          key: "marks",
+          props: { question: `widget:${asking}`, given },
+          // A view may give several nodes as an array, which stand in its place in order.
+          view: ({ delivered }) =>
+            contents(
+              h,
+              [
+                view({
+                  ...keys,
+                  delivered,
+                  control: (element, ...commands) =>
+                    keys
+                      .control(element, ...commands)
+                      .attr(
+                        "data-lf-delivered",
+                        commands.some(delivered) ? "" : undefined,
+                      ),
+                  field: fieldMarks(
+                    name,
+                    rows.flatMap(({ id }) => keys.keys(id)),
+                  ),
+                }),
+              ].flat(Infinity)                                            ,
             ),
-          }),
-        ].flat(Infinity)                                            ),
+        }),
       ]),
   });
 }

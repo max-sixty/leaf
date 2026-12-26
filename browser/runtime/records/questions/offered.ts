@@ -47,10 +47,12 @@ const OfferedAnswer = Schema.Struct({
   commits: Schema.Boolean,
 });
 
-/** The answers one drawing of a question (`of`) offers now, each one a press gives. */
+/** The answers one drawing of a question (`of`) offers now, each one a press gives, and
+ *  whether it shows one the user has given. */
 const Offer = Schema.Struct({
   question: Schema.String,
   of: Schema.String,
+  given: Schema.Boolean,
   answers: Schema.Array(OfferedAnswer),
 });
 type Offer = typeof Offer.Type;

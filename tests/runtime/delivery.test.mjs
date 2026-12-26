@@ -45,6 +45,12 @@ let seq = 0;
 let attempts = 0;
 applicationState.adopt(servedState({ taken: ++seq, reading: `init-${seq}` }));
 
+const unsent = () =>
+  applicationState
+    .peek()
+    .effective.workflows.filter(({ local }) => local)
+    .map((workflow) => workflow.unsent);
+
 const admittedEvent = (attempt) => ({
   id: `ev-${++seq}`,
   seq,
@@ -222,12 +228,6 @@ test("a send the server answers without taking reads as unsent until it gets thr
       ? accepts(JSON.parse(String(init?.body)).attempt)
       : Response.json({ ok: false, error: "No space left" }, { status: 500 });
   });
-  const unsent = () =>
-    applicationState
-      .peek()
-      .effective.workflows.filter(({ local }) => local)
-      .map((workflow) => workflow.unsent);
-
   const handles = ["one", "two"].map((text) =>
     ledger.enqueue({ kind: "comment", text }),
   );
@@ -244,6 +244,76 @@ test("a send the server answers without taking reads as unsent until it gets thr
   );
   assert.ok(await handles[1].answer);
   assert.ok(!unsent().includes(true));
+});
+
+test("a send the network never answers reads as unsent after two seconds, and goes on", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  applicationState.setReach({ reach: "reached" });
+  const answered = Promise.withResolvers();
+  let tries = 0;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (new URL(url).pathname === "/api/interaction")
+      return new Response(null, { status: 204 });
+    tries += 1;
+    await answered.promise;
+    return accepts(JSON.parse(String(init?.body)).attempt);
+  });
+  const handle = ledger.enqueue({ kind: "comment", text: "one" });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* TestClock.adjust(1999);
+      assert.deepEqual(unsent(), [false]);
+      yield* TestClock.adjust(1);
+      assert.deepEqual(unsent(), [true]);
+      answered.resolve();
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+  assert.ok(await handle.answer);
+  assert.equal(tries, 1);
+  assert.ok(!unsent().includes(true));
+});
+
+test("sends behind a slow one read as unsent until each gets through", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  applicationState.setReach({ reach: "reached" });
+  let answer;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (new URL(url).pathname === "/api/interaction")
+      return new Response(null, { status: 204 });
+    await new Promise((resolve) => (answer = resolve));
+    return accepts(JSON.parse(String(init?.body)).attempt);
+  });
+  const attempts = ["one", "two", "three"].map(
+    (text) => ledger.enqueue({ kind: "comment", text }).event.attempt,
+  );
+  const said = [];
+  const stop = documentRuntime.registry.subscribe(
+    applicationState.atom,
+    ({ effective }) => {
+      const last = effective.workflows.find(
+        ({ id }) => id === `pending:${attempts[2]}`,
+      );
+      if (last && last.unsent !== said.at(-1)) said.push(last.unsent);
+    },
+  );
+  t.after(stop);
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      for (let sent = 0; sent < attempts.length; sent++) {
+        yield* TestClock.adjust(3000);
+        answer();
+        yield* Effect.promise(() => setImmediate());
+      }
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+  // Unsent until its own answer, and never queued before it.
+  assert.deepEqual(said, [true, false]);
+  // Nothing waits now, so the next send starts afresh.
+  assert.equal(applicationState.peek().missed, false);
 });
 
 test("a send behind a refused one stays unsent until its own try gets through", async (t) => {

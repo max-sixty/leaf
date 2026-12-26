@@ -2426,7 +2426,7 @@ export const FloatingPanelView = (
             h,
             "mark",
             "lf-fp-minimize",
-            "Fold to the Leaf icon",
+            "Fold to the icon",
             {
               action: "minimize",
               key: "minimize",

@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { threadCounts } from "../../browser/runtime/state/thread/model.js";
 
-// `tests/model/test_thread_counts.py` reads the same cases against the served row's
-// `thread_counts`, so the panel's marks and Claude Code's band count alike.
+// `server/records/cross-runtime-folds.test.ts` reads the same cases against the
+// server's `threadCounts`, so the panel's marks and Claude Code's band count alike.
 const cases = JSON.parse(
   readFileSync(new URL("../thread_count_cases.json", import.meta.url)),
 );

@@ -772,8 +772,8 @@ class History(Races, Hands):
                 hold(got[key].get("says", {}) == named, rule, ["the option's words", named, got[key]])
         for w in ("opt", "optm"):
             found = [q for q in said["questions"] if q["id"] == f"widget:{w}"]
-            if not found and all(w in v.settled for v in self.live):
-                continue  # No version of the page ever asked it.
+            if not found and w in source.settled:
+                continue  # Settled before it was asked, or again since (`onceAsked`).
             [q] = found
             stands = page.standing.said.get(w, False)
             hold(q["answered"] == stands, rule, [q, stands])
@@ -1683,7 +1683,8 @@ class History(Races, Hands):
             ]
             stood = Page([x for x in there if x["kind"] != "undo" or x["undoes"] in {y["id"] for y in there}], self.live[:made]).standing.words(e["widget"])
             told = e.get("words", e["detail"].get("words", []))
-            hold(told == stood, rule, [e, stood])
+            # A Done that sends the words itself says what its tab showed.
+            hold(told == event["detail"].get("words", stood), rule, [e, stood])
         if e["verb"] != "edit" or event["revision"] != len(before.brought_by):
             return
         was, now = paragraphs(before.standing.draft()), paragraphs(e["detail"]["value"])
@@ -2931,8 +2932,8 @@ class History(Races, Hands):
             )
         questions = {q["id"]: q for q in view["questions"]}
         for widget in ("opt", "optm"):
-            if f"widget:{widget}" not in questions and all(widget in v.settled for v in self.live):
-                continue  # No version of the page ever asked it.
+            if f"widget:{widget}" not in questions and widget in page.source.settled:
+                continue  # Settled before it was asked, or again since (`onceAsked`).
             q = questions[f"widget:{widget}"]
             hold(
                 q["answered"] == page.standing.said.get(widget, False),
@@ -3483,6 +3484,14 @@ def generate(seed, marks=False, hands=None):
 REALLY: dict = {}
 
 
+def sources(h):
+    return [
+        f"{x.paras} {x.options} {x.restated} chosen {sorted(x.chosen)}"
+        f" settled {sorted(x.settled)} {x.bad}"
+        for x in h.live
+    ]
+
+
 def play(history, root=None):
     """None where every rule held, else the rule broken and what was read."""
     root = Path(tempfile.mkdtemp(prefix="lh", dir="/dev/shm" if root is None else root))
@@ -3532,7 +3541,7 @@ def play(history, root=None):
             "step": done,
             "steps": done,
             "log": h.events,
-            "sources": [f"{x.paras} {x.options} {x.restated} chosen {sorted(x.chosen)} settled {sorted(x.settled)} {x.bad}" for x in h.live],
+            "sources": sources(h),
         }
     except Exception:
         said = traceback.format_exc()
@@ -3542,6 +3551,8 @@ def play(history, root=None):
             "said": said,
             "step": done,
             "steps": done,
+            "log": h.events if h else [],
+            "sources": sources(h) if h else [],
         }
     finally:
         if h:

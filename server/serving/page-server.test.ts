@@ -193,7 +193,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           });
 
           const server = yield* startPageServer({
-            mode: "live",
             pageDir,
           });
 
@@ -758,7 +757,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
       Effect.scoped(
         Effect.gen(function* () {
           const { pageDir } = yield* setupLivePage;
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const cookieHeader = `${server.cookieName}=${server.token}`;
 
           const sse = yield* openSseReader(
@@ -844,7 +843,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
       Effect.scoped(
         Effect.gen(function* () {
           const { pageDir } = yield* setupLivePage;
-          const server = yield* makePageHttpApp({ mode: "live", pageDir });
+          const server = yield* makePageHttpApp({ pageDir });
           const origin = "http://127.0.0.1";
           const url = `${origin}${server.pageRoot}/?t=${server.token}`;
           const cookieHeader = `${server.cookieName}=${server.token}`;
@@ -953,7 +952,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const canonDir = yield* canonicalPath(pageDir);
 
           const server = yield* startPageServer({
-            mode: "live",
             pageDir: canonDir,
           });
           const cookieHeader = `${server.cookieName}=${server.token}`;
@@ -1177,7 +1175,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           ])
             yield* FILE_BINDINGS_RECORD.write(at, { bindings: { notes } });
           yield* fs.writeFileString(notes, "Before\n");
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const state = Effect.promise(async () => {
             const answer = await fetch(`${server.origin}${server.pageRoot}/api/state`, {
               headers: { Cookie: `${server.cookieName}=${server.token}` },
@@ -1222,7 +1220,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
       Effect.scoped(
         Effect.gen(function* () {
           const { pageDir } = yield* setupLivePage;
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const taken = Effect.promise(async () => {
             const answer = await fetch(`${server.origin}${server.pageRoot}/api/state`, {
               headers: { Cookie: `${server.cookieName}=${server.token}` },
@@ -1318,7 +1316,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* fs.remove(pathService.join(pageDir, "data"), { recursive: true });
 
           const preview = yield* startPageServer({
-            mode: "preview",
             snapshot: captured.source,
           });
           const opened = yield* Effect.promise(() =>
@@ -1363,7 +1360,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           });
 
           const preview = yield* startPageServer({
-            mode: "preview",
             snapshot: captured.source,
           });
           const cookieHeader = `${preview.cookieName}=${preview.token}`;
@@ -1506,7 +1502,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             bindings: { note: canonNotePath },
           });
 
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const cookieHeader = `${server.cookieName}=${server.token}`;
 
           // 1. Tab B connects after an edit and may read it before the broadcaster
@@ -1580,7 +1576,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const home = yield* StateHome;
           const sessions = yield* Sessions;
           const { pageDir, tempRoot } = yield* setupLivePage;
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const tab = yield* openSseReader(
             `${server.origin}${server.pageRoot}/api/news`,
             { Cookie: `${server.cookieName}=${server.token}` },
@@ -1637,7 +1633,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             feed: { contract: "text-document", run: "r", updated: "", value },
           });
           yield* writeData(pageDir, data("as set"));
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const tab = yield* openSseReader(
             `${server.origin}${server.pageRoot}/api/news`,
             { Cookie: `${server.cookieName}=${server.token}` },
@@ -1675,7 +1671,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* fs.makeDirectory(pathService.dirname(style), { recursive: true });
           yield* fs.writeFileString(style, "");
 
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const tab = yield* openSseReader(
             `${server.origin}${server.pageRoot}/api/news`,
             { Cookie: `${server.cookieName}=${server.token}` },
@@ -1757,7 +1753,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               pathService.join(pageDir, "index.html"),
               strayTextHtml,
             );
-            const server = yield* startPageServer({ mode: "live", pageDir });
+            const server = yield* startPageServer({ pageDir });
             const cookieHeader = `${server.cookieName}=${server.token}`;
 
             const strayTextRes = yield* Effect.promise(() =>
@@ -1827,7 +1823,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         Effect.scoped(
           Effect.gen(function* () {
             const brokenServer = yield* startPageServer({
-              mode: "live",
               pageDir: savedPageDir,
             });
             const brokenRes = yield* Effect.promise(() =>
@@ -1907,7 +1902,7 @@ const onLivePage = <E>(
         const { tempRoot, pageDir } = yield* setupLivePage;
         yield* prepare(pageDir, tempRoot);
         yield* activateSource(pageDir);
-        const server = yield* startPageServer({ mode: "live", pageDir });
+        const server = yield* startPageServer({ pageDir });
         const ask: LivePage["ask"] = (path, init) => askOf(server, path, init);
         yield* run({
           pageDir,
@@ -2436,7 +2431,7 @@ describe("what a live page's server answers", () => {
 </body>
 </html>`;
           yield* fs.writeFileString(pathService.join(pageDir, "index.html"), baseHtml);
-          const server = yield* startPageServer({ mode: "live", pageDir });
+          const server = yield* startPageServer({ pageDir });
           const ask: LivePage["ask"] = (path, init) => askOf(server, path, init);
           const postRaw = (raw: string) =>
             ask("/api/event", {
@@ -2775,10 +2770,9 @@ describe("what a live page's server answers", () => {
           expect(afterExec.resources.get("/theme.css")!.data).not.toEqual(frozenSheet);
 
           const preview = yield* startPageServer({
-            mode: "preview",
             snapshot: snapshot.source,
           });
-          const live = yield* startPageServer({ mode: "live", pageDir });
+          const live = yield* startPageServer({ pageDir });
           const frozenRoot = `${preview.pageRoot}/revisions/${beforeExec.identity}`;
 
           const previewDoc = yield* askOf(preview, "/").pipe(

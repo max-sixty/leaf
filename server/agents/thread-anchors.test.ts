@@ -14,19 +14,22 @@ import {
   Ref,
   type Scope,
 } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type ThreadPageState,
   type WholePageState,
   cmdPageState,
 } from "../commands/page-state";
+import { cmdPageCheck } from "../pages/page-check";
 import { AdviceCollector } from "../platform/command-result";
+import * as playwrightMod from "../platform/playwright";
+import { BrowserLaunchError } from "../platform/playwright";
 import {
   RefusedError,
   type SourceFinding,
   type StructuredFinding,
 } from "../platform/refusals";
-import { activateSource, prospectiveActivation } from "../records/activation";
+import { activateSource } from "../records/activation";
 import { type EventRecord, type ServedAnchor, readEvents } from "../records/events";
 import { type DrawnVisual, writeRenderReading } from "../records/render-reading";
 import { checkSource } from "../records/source-checks";
@@ -41,11 +44,12 @@ import {
 } from "../records/threads";
 import { answerRef } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
+import { ServingRuntime } from "../serving/runtime";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { readData } from "../source/data";
 import { KERNEL_PROTOCOL } from "../source/registry";
 import { latestRevision, loadRevision, versionRevisions } from "../source/revisions";
 import { canonicalPath, pluginRoot } from "../storage/files";
-import { revisionAdvice } from "./advice";
 import { LiveAgentsLayer } from "./live-layer";
 import { Presence } from "./presence";
 import { Thread } from "./thread";
@@ -304,20 +308,29 @@ const makeTestPage = (options: TestPageOptions = {}) =>
       }).pipe(provide);
 
     const checkRelocated = () =>
-      Effect.gen(function* () {
-        const events = yield* readEvents(pageDir);
-        const checked = yield* checkSource(pageDir, events);
-        expect(checked.errors).toEqual([]);
-        const activation = yield* prospectiveActivation(pageDir, events, checked).pipe(
-          Effect.orElseSucceed(() => null),
+      Effect.suspend(() => {
+        const spy = vi
+          .spyOn(playwrightMod, "launchBrowser")
+          .mockImplementation(() =>
+            Effect.fail(
+              new BrowserLaunchError({ message: "skipped in unit test", hint: "" }),
+            ),
+          );
+        return cmdPageCheck(pageDir).pipe(
+          Effect.map((report) =>
+            report.findings
+              .filter((f) => f.code === "relocated-anchor")
+              .map((f) => f.values),
+          ),
+          Effect.ensuring(Effect.sync(() => spy.mockRestore())),
         );
-        const advice = yield* revisionAdvice(pageDir, checked, {
-          events,
-          activation,
-          after: (latestRevision(events) ?? 0) - 1,
-        });
-        return advice.filter((f) => f.code === "relocated-anchor").map((f) => f.values);
-      }).pipe(provide);
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+            Layer.provideMerge(layer),
+          ),
+        ),
+      );
 
     if (options.stamped !== false) yield* stamp("first");
 

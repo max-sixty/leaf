@@ -546,16 +546,9 @@ describe("server/serving/listing-publisher & lifetime", () => {
   });
 
   it("ages a page listing at its canonical deadline without quiet refolds and regenerates after cache loss", async () => {
-    const noopWakeLayer = Layer.succeed(WakeNotifier, {
-      wakePage: () => Effect.void,
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
-    });
     const startEpoch = DateTime.makeUnsafe("2026-12-24T12:00:00Z").epochMilliseconds;
     const layer = TestClock.layer().pipe(
-      Layer.provideMerge(noopWakeLayer),
+      Layer.provideMerge(NoopWakeLayer),
       Layer.provideMerge(BaseDeps),
     );
 
@@ -796,11 +789,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
     );
   });
 
-  const quietWake = Layer.succeed(WakeNotifier, {
-    wakePage: () => Effect.void,
-    wakeInterrupted: () => Effect.void,
-    wakeRetryAt: () => Effect.succeed(null),
-    nameAdmittedThread: () => Effect.void,
+  const quietWake = noopWakeLayer({
     titleUntitledThreads: () => Effect.succeed(true),
   });
   const commentedPage = Effect.fnUntraced(function* (agoMs: number) {

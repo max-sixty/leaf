@@ -31,6 +31,7 @@ import {
   type EventRecord,
   type FoldedMessage,
   type PageLog,
+  getOrInsert,
   requiresAgentAttention,
   unacknowledged,
 } from "../records/events";
@@ -737,7 +738,7 @@ const buildBatchThreads = (
 ): ReadonlyArray<Readonly<Record<string, unknown>>> => {
   const structure = markup.structure;
   const widgets = markup.threadByWidget;
-  const named = new Set<string>();
+  const capturedByThread = new Map<string, Array<Readonly<Record<string, unknown>>>>();
   const actedIn = new Map<string, Set<string>>();
   const deliveredSeqs = new Set<number>();
 
@@ -746,7 +747,7 @@ const buildBatchThreads = (
     const tids = Array.isArray(event["threads"])
       ? (event["threads"] as ReadonlyArray<string>)
       : [];
-    for (const tid of tids) named.add(tid);
+    for (const tid of tids) getOrInsert(capturedByThread, tid, () => []).push(event);
     if (event["kind"] === "action" && typeof event["widget"] === "string") {
       const tid = widgets.get(event["widget"]);
       if (tid !== undefined) {
@@ -783,16 +784,12 @@ const buildBatchThreads = (
   const besideLine = options.besideLine ?? false;
   const carried: Array<Readonly<Record<string, unknown>>> = [];
 
-  for (const tid of named) {
+  for (const [tid, inThread] of capturedByThread) {
     const thread = threads.get(tid);
     if (thread === undefined) continue;
     let summaries = summariesFor.get(tid) ?? [];
     const prior = thread.msgs.filter((m) => !deliveredSeqs.has(m.seq));
-    const inThread = captured.filter(
-      (ev) => Array.isArray(ev["threads"]) && ev["threads"].includes(tid),
-    );
-    const resolveOnly =
-      !whole && inThread.length > 0 && inThread.every((ev) => ev["kind"] === "resolve");
+    const resolveOnly = !whole && inThread.every((ev) => ev["kind"] === "resolve");
 
     const allActions = actionsByThread.get(tid) ?? [];
     let acted = allActions;

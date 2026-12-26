@@ -985,7 +985,7 @@ export class Versions extends Context.Service                           ()(
         const loadRevision = Effect.fn(function* (url        ) {
           const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
           const source = pageDocument(doc);
-          warmWidgetModules(source);
+          const modules = warmWidgetModules(source);
           const nodes = buildPageSource(source);
           const held = [...shown().headNodes];
           const links = [...doc.head.querySelectorAll                 (PAGE_SHEET)];
@@ -994,6 +994,7 @@ export class Versions extends Context.Service                           ()(
             loadSheet,
             { concurrency: "unbounded" },
           );
+          yield* Effect.promise(() => modules);
           return { doc, nodes, sheets: new Map(sheets) };
         });
         const revisionSource = Effect.fn(function* (revision                ) {

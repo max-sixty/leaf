@@ -24,10 +24,6 @@ const TOO_DEEP = `request body nests deeper than ${MAX_POSTED_DEPTH} levels`;
 const NOT_JSON = "request body must be sent as application/json";
 const TOO_LARGE = `exceeds the ${MAX_POSTED_BYTES / (1024 * 1024)} MiB limit`;
 
-export const SAMPLE_POLICY =
-  "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox " +
-  "allow-modals allow-downloads allow-pointer-lock";
-
 /**
  * Drain the request body stream while keeping at most `limit` bytes.
  * Returns `null` when the peer exceeded `limit` (draining the remainder so
@@ -228,12 +224,11 @@ export interface EffectiveRequestOrigin {
  */
 export const resolveEffectiveOrigin = (
   request: HttpServerRequest.HttpServerRequest,
-  fallbackHost: string,
 ): EffectiveRequestOrigin => {
   const peerIp = Option.getOrElse(request.remoteAddress, () => "");
   const peerIsLoopback = peerIp.length > 0 && isLoopbackIp(peerIp);
   let scheme = request.originalUrl.startsWith("https:") ? "https" : "http";
-  let host = request.headers["host"] ?? fallbackHost;
+  let host = request.headers["host"] ?? "127.0.0.1";
   let forwardedPrefix = "";
 
   if (peerIsLoopback) {
@@ -264,17 +259,6 @@ export const shouldCarryDeliveryHeaders = (pathName: string): boolean =>
   pathName.startsWith("/api/") ||
   pathName.startsWith("/versions/") ||
   pathName.startsWith("/revisions/");
-
-export const sampleCorsHeaders = (
-  requestHeaders: Headers.Headers,
-): Readonly<Record<string, string>> => ({
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
-  "Access-Control-Allow-Headers":
-    requestHeaders["access-control-request-headers"] ?? "*",
-  "Access-Control-Expose-Headers": "*",
-  "Referrer-Policy": "no-referrer",
-});
 
 const COPY_STYLE =
   "pre{position:relative}" +

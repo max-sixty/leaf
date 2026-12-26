@@ -18,7 +18,7 @@ from interact_support import (
 from leaf_support import read_events, run_leaf
 from model_folds import leaf_page
 from playwright.sync_api import expect
-from render_harness import ROOT, wait_until_ready
+from render_harness import ROOT, rendered, wait_until_ready
 
 from leaf.pages.render_check.command import widget_quality
 
@@ -177,7 +177,12 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
 
     check_upgraded(lambda: page.goto(url, wait_until="load"), "Field note")
     title = "A longer title that wraps the actual instruction in a phone column"
-    page.get_by_role("textbox", name="Title").fill(title)
+    field = page.get_by_role("textbox", name="Title")
+    field.click()
+    # On an iPhone, which a touch page on a Mac reads as, a field taking focus stands
+    # midway down the window until the next frame (dom/on-screen-keyboard.js, `holdPage`).
+    rendered(page)
+    field.fill(title)
     page.get_by_role("radio", name="Bold", exact=True).check()
     # The blur records the title and the press then records Bold; the press's
     # record waits for the first's answer, so a reload before the log holds it

@@ -119,6 +119,30 @@ test("the sort film's step numbers hold their space and its narration renders ma
   await expect(note.locator("code")).toHaveText("buf");
 });
 
+test("coarse-pointer readers do not see the sort film's desktop Option/Alt-click hint @firefox @webkit", async ({
+  browser,
+  serve,
+}) => {
+  const { url } = await serveExample(serve, "rust-sort");
+  const desktopContext = await browser.newContext();
+  try {
+    const desktop = await openPage(await desktopContext.newPage(), url);
+    await expect(desktop.locator("#sort-film .sort-moment-hint")).toBeVisible();
+  } finally {
+    await desktopContext.close();
+  }
+  const touchContext = await browser.newContext({
+    viewport: { width: 402, height: 714 },
+    hasTouch: true,
+  });
+  try {
+    const touch = await openPage(await touchContext.newPage(), url);
+    await expect(touch.locator("#sort-film .sort-moment-hint")).toBeHidden();
+  } finally {
+    await touchContext.close();
+  }
+});
+
 test("the sort source lights the line each step runs and holds under the reader", async ({
   browser,
   serve,

@@ -5,11 +5,9 @@
  * invoked top-level subcommand module so hooks and lightweight CLI calls avoid loading
  * unrelated serving, browser, and command graphs.
  */
-import kernelRegistry from "../browser/runtime/kernel-registry.json";
 import { handleFastMainFlags } from "./platform/fast-entry";
 
 const rawArgs = process.argv.slice(2);
-const protocol = kernelRegistry.$events.protocol;
 
 // Bun compiles a bundle to bytecode only where no module awaits at its top level
 // (`server/platform/build.ts`).
@@ -20,7 +18,7 @@ const main = async () => {
 
   const first = rawArgs[0];
 
-  if (rawArgs.length === 1 && first === "--version") {
+  if (first === "--version") {
     const [
       { BunServices },
       { Effect },
@@ -96,12 +94,13 @@ const main = async () => {
   } else {
     const [
       { BunServices },
-      { Config, Effect, Layer, Option },
-      { Command, Flag, GlobalFlag },
+      { Config, Effect, FileSystem, Layer, Option },
+      { Command, Flag },
       { runLeafCliMain },
       { HARNESS_SESSION_ENV_VARS },
-      { stdoutIsTty, writeFdLine },
-      { pluginRoot },
+      { stdoutIsTty },
+      { subcommandLoaders },
+      { readEnv },
     ] = await Promise.all([
       import("@effect/platform-bun"),
       import("effect"),
@@ -109,27 +108,9 @@ const main = async () => {
       import("./platform/cli-presenter"),
       import("./platform/env"),
       import("./platform/fs-ops"),
-      import("./storage/files"),
+      import("./commands/loaders"),
+      import("./platform/util"),
     ]);
-
-    const subcommandLoaders = {
-      server: () => import("./commands/server").then((m) => m.serverCommand),
-      page: () => import("./commands/page-events").then((m) => m.pageCommand),
-      package: () => import("./commands/package").then((m) => m.packageCommand),
-      data: () => import("./commands/data").then((m) => m.dataCommand),
-      file: () => import("./commands/file").then((m) => m.fileCommand),
-      connection: () =>
-        import("./commands/page-export").then((m) => m.connectionCommand),
-      session: () => import("./commands/session").then((m) => m.sessionCommand),
-      delivery: () => import("./commands/delivery").then((m) => m.deliveryCommand),
-      thread: () => import("./commands/thread").then((m) => m.threadCommand),
-      task: () => import("./commands/task").then((m) => m.taskCommand),
-      wait: () => import("./commands/wait").then((m) => m.waitCommand),
-      hook: () => import("./commands/hook").then((m) => m.hookCommand),
-      "session-end": () => import("./commands/hook").then((m) => m.sessionEndCommand),
-      codex: () => import("./commands/hook").then((m) => m.codexCommand),
-      mcp: () => import("./agents/mcp").then((m) => m.mcpCommand),
-    };
 
     const singleLoader =
       first !== undefined && Object.hasOwn(subcommandLoaders, first)
@@ -140,30 +121,22 @@ const main = async () => {
         ? [await singleLoader()]
         : await Promise.all(Object.values(subcommandLoaders).map((load) => load()));
 
-    const rootFlag = GlobalFlag.Action({
-      flag: Flag.Boolean("root").pipe(
+    const leafCommand = Command.make("leaf", {
+      // Listed for `leaf --help`: both are answered above, before a command loads.
+      version: Flag.Boolean("version").pipe(
+        Flag.withDescription("Print the commit this leaf runs from."),
+        Flag.withDefault(false),
+      ),
+      root: Flag.Boolean("root").pipe(
         Flag.withDescription("Print the payload directory this leaf runs from."),
         Flag.withDefault(false),
       ),
-      run: () =>
-        pluginRoot().pipe(
-          Effect.flatMap((dir) =>
-            writeFdLine(1, dir).pipe(
-              Effect.catchTag("BrokenPipeError", () => Effect.void),
-            ),
-          ),
-          Effect.orDie,
-          Effect.provide(BunServices.layer),
-        ),
-    });
-
-    const leafCommand = Command.make("leaf").pipe(
+    }).pipe(
       Command.withDescription(
         "Build and run interactive pages a session shares with its user.\n\n" +
           "PAGE is a page's directory; `leaf page list` prints each one served or claimed. Most commands print one JSON object on stdout; one that is refused prints `error` there and exits non-zero.\n\n" +
           "The Leaf skill says when to use each command and what makes a good page. It is skills/leaf/SKILL.md in the directory `leaf --root` prints, with its references/ beside it.",
       ),
-      Command.withGlobalFlags([rootFlag]),
       Command.withSubcommands(subcommands),
     );
 
@@ -177,8 +150,19 @@ const main = async () => {
       return false;
     });
 
+    // Claude Code's module names this file (`hooks/claude-code.ts`, `noticeLeaf`) and
+    // reads from its growth that the session ran `leaf` on a page, which these that Leaf
+    // starts are not.
+    const OWN_RUNS = new Set(["hook", "session-end", "server _serve", "page _read"]);
+    const noteRan = (command: string) =>
+      Effect.gen(function* () {
+        const ran = yield* readEnv("LEAF_RAN");
+        if (ran === undefined || OWN_RUNS.has(command)) return;
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.writeFileString(ran, ".", { flag: "a" });
+      }).pipe(Effect.ignore, Effect.provide(BunServices.layer));
+
     runLeafCliMain(leafCommand, rawArgs, {
-      version: `effect-v4/protocol-${protocol}`,
       prettyJson: Effect.gen(function* () {
         return (yield* stdoutIsTty) && !(yield* inHarnessSession);
       }),
@@ -196,6 +180,7 @@ const main = async () => {
                 ),
               ),
               Effect.ignore,
+              Effect.andThen(noteRan(summary.command)),
             ),
     });
   }

@@ -1,42 +1,10 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { LAYER_FILE } from "../source/layer";
 import { KERNEL_PROTOCOL, type RegistryObject } from "../source/registry";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
-import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
-
-const runProcess = (
-  cmd: string,
-  args: ReadonlyArray<string>,
-  options?: {
-    readonly cwd?: string;
-    readonly env?: Record<string, string | undefined>;
-  },
-) =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const handle = yield* spawner.spawn(
-      ChildProcess.make(cmd, args, {
-        ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
-        ...(options?.env !== undefined ? { env: options.env, extendEnv: true } : {}),
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
-    const [stdout, stderr, status] = yield* Effect.all(
-      [
-        collectStreamText(handle.stdout),
-        collectStreamText(handle.stderr),
-        handle.exitStatus,
-      ],
-      { concurrency: "unbounded" },
-    );
-    const exitCode = status._tag === "Exited" ? Number(status.code) : -1;
-    return { exitCode, stdout, stderr };
-  });
+import { getMainTs, runMainCli, runProcess } from "./cli-test-helpers";
 
 describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)", () => {
   it.live(

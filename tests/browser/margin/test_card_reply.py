@@ -27,6 +27,7 @@ from render_harness import (
     margins_laid_out,
     open_page,
     pane_scroll_behavior,
+    rendered,
     resized,
     rgb_pixel,
     round_trip,
@@ -57,7 +58,6 @@ from browser.margin import (
 )
 from browser.threads import THREAD_BARS_TAKE_ROOM, append_agent_reply
 from leaf.serving import media as media_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools, text_field
 from leaf_dev.in_page import control_name, layout_passes
 from leaf_dev.rings import ring_faults, rings_drawn
@@ -2289,6 +2289,9 @@ def test_a_full_card_s_draft_keeps_its_first_line_as_lines_and_a_picture_come_an
             assert now[edge] == pytest.approx(full[edge], abs=0.5), (edge, full, now)
     # The suite's paste reaches Chromium's editor alone.
     if engine == "browser":
+        # A page route turns the browser's cache off, and Chromium 161 then fetches a
+        # picture again that it has already decoded, drawing it a frame late.
+        page.unroute_all()
         paste_image(editor, (example_media() / "051bee487bfb5d13.png").read_bytes())
         expect(preview.locator(".lf-compose-media img")).to_have_count(1)
         rendered(page)

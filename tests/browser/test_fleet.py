@@ -23,14 +23,12 @@ from datetime import datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
+from leaf_support import read_events, set_data
 from PIL import Image
 from playwright.sync_api import expect
-from render_harness import rgb_pixel, sending
+from render_harness import rendered, rgb_pixel, sending, wait_until_ready
 
 from leaf.agents.presence import pages_reading
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered, wait_until_ready
 
 FLEET = (
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fleet</title>'
@@ -350,11 +348,7 @@ def test_a_page_loading_in_a_dark_browser_shows_no_white_frame(webkit_browser, s
 
 def _requested(page_dir, verb):
     """The detail of each `verb` request the log holds, each asking for the agent."""
-    asked = [
-        event
-        for event in events_model.read_events(page_dir)
-        if event.get("verb") == verb
-    ]
+    asked = [event for event in read_events(page_dir) if event.get("verb") == verb]
     assert all(event["attention"] for event in asked)
     return [event["detail"] for event in asked]
 
@@ -516,7 +510,7 @@ def test_a_session_shows_what_it_has_changed(browser, serve):
             change("two", 0, 2, repository="site"),
         ],
     }
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "fleet-sessions",
         {
@@ -602,7 +596,7 @@ def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
             "changes": [],
         }
 
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "fleet-sessions",
         {
@@ -672,7 +666,7 @@ def test_a_request_about_a_row_leaves_the_list_where_the_user_pressed(browser, s
         reading=False,
     )
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "fleet-sessions",
         {

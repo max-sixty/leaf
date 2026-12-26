@@ -466,8 +466,9 @@ const reading = (
           const start = startOf(name, all);
           const users = name in args.mine;
           const want = users ? args.mine[name]! : start;
-          // Until the page's scripts have run, the rest is theirs to fill.
-          if (!users && !loaded) return [];
+          // Until the page's scripts have run, the rest is theirs to fill, except where
+          // it still holds what Leaf last filled in for the user.
+          if (!users && !loaded && !same(read(all), shown[name])) return [];
           if (cleared && (!users || words(read(all)))) return [];
           const moved = write(all, want);
           // A list holds the options it still has; an option gone from the rest leaves
@@ -774,7 +775,6 @@ const reading = (
               if (same(args.outcomes, aimed)) send(Message.Pictured({ shows: false }));
             });
           if (!redrawn && (next.seen !== count || same(next.mine, shown))) return;
-          shown = next.mine;
           const writing = document.activeElement;
           const caret =
             writing instanceof HTMLInputElement ||
@@ -782,6 +782,7 @@ const reading = (
               ? ([writing.selectionStart, writing.selectionEnd] as const)
               : null;
           const moved = fill();
+          shown = next.mine;
           if (redrawn) {
             // A script hears the values a new version starts its fields on.
             const fields = [...fieldsIn(host)];

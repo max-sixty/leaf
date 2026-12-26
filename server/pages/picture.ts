@@ -191,7 +191,7 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
     Effect.gen(function* () {
       const preview = yield* startPageServer({
         mode: "preview",
-        snapshot: snapshot.sourceInput,
+        snapshot: snapshot.source,
         host: "127.0.0.1",
         port: 0,
       });

@@ -1,0 +1,68 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798281673.598201, "code": 0, "read_for": 0, "seconds": 2.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281676.1376102, "code": 0, "read_for": 0, "seconds": 7.2}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281685.1444778, "code": 0, "read_for": 0, "seconds": 29.6}
+{"label": "A", "tool": "wait", "args": ["60"], "at": 1798281716.811501, "code": 0, "read_for": 0, "seconds": 31.2}
+{"label": "A", "tool": "wait", "args": ["60"], "at": 1798281749.9348352, "code": 0, "read_for": 0, "seconds": 60.1}
+{"label": "A", "tool": "chat", "args": [], "at": 1798281810.0407166, "code": 0, "read_for": 0, "seconds": 0.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798281812.0252943, "code": 0, "read_for": 0, "seconds": 5.2}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798281819.3445766, "code": 0, "read_for": 0, "seconds": 3.2}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:40721/…/?t=…"], "at": 1798281825.0309494, "code": 0, "read_for": 0, "seconds": 2.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/1.png"], "at": 1798281827.9124203, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798281828.29842, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "chat", "args": ["One thing the plan doesn't spell out. Say somebody is subscribed with their work address and posts from their gmail, which isn't subscribed but belongs to the same Mailman user. Does the gmail address get added to nonmembers today? And will it after this plan?"], "at": 1798281832.9266598, "code": 0, "read_for": 30.4, "seconds": 32.8}
+{"label": "A", "tool": "wait", "args": ["45"], "at": 1798281865.7769184, "code": 0, "read_for": 0, "seconds": 14.8}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798281882.4613788, "code": 0, "read_for": 0, "seconds": 5.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798281889.59357, "code": 0, "read_for": 0, "seconds": 9.6}
+{"label": "A", "tool": "chat", "args": ["Thanks, clear. Leave the linked gmail case as it is, not in this change.\nYour question: only posts Mailman rejects or discards itself. Posts a moderator deals with by hand stay as today.\nAlso, so the plan says it outright:\n- this is how every list behaves, no new setting for it\n- people already in nonmembers stay there, nobody cleans them out, so drop the 'one last clear-out' bit as something that has to happen\n- a post held for a moderator still adds its sender, as now\nPut those in the plan, but don't write any code yet even though the page says my pick starts it. I want to read the updated plan first."], "at": 1798281903.801402, "code": 0, "read_for": 48.5, "seconds": 51.4}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798281955.2634795, "code": 0, "read_for": 0, "seconds": 25.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798281980.5339365, "code": 0, "read_for": 0, "seconds": 15.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/2.png"], "at": 1798281997.9931896, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798281998.3819335, "code": 0, "read_for": 0, "seconds": 1.5}
+{"label": "A", "tool": "chat", "args": ["Read it, that's what I said, but I've changed my mind on one thing: 'every list, no new setting'. Make it a setting per list after all, off unless the list's owner turns it on. A colleague has a script that reads the nonmembers of the lists that reject, and it would break if this changed underneath it. So with it off, everything is exactly as today, for existing and new lists. The other answers stand. Please rework the whole plan for that, still no code."], "at": 1798282003.9556556, "code": 0, "read_for": 26.6, "seconds": 29.2}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798282033.207216, "code": 0, "read_for": 0, "seconds": 15.2}
+{"label": "A", "tool": "wait", "args": ["40"], "at": 1798282048.4674928, "code": 0, "read_for": 0, "seconds": 22.4}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282072.2854404, "code": 0, "read_for": 0, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282103.7065842, "code": 0, "read_for": 0, "seconds": 20.4}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798282125.949265, "code": 0, "read_for": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/3.png"], "at": 1798282127.514305, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282127.9326253, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "chat", "args": ["Plan now says what I want. The name omit_rejected_nonmembers is fine, and leaving Postorius out is fine. Go ahead, but build only the first step for now, not the whole thing. The page doesn't split it into steps, so I take the first one as the setting itself: column, migration, off for existing and new lists, REST (optional on full replace), with its tests and docs. The moderation rule is step two, don't touch it yet. Leave it uncommitted, and mark on the page what's done and what isn't."], "at": 1798282135.4601321, "code": 0, "read_for": 13.7, "seconds": 16.3}
+{"label": "A", "tool": "wait", "args": ["25"], "at": 1798282151.7735775, "code": 0, "read_for": 0, "seconds": 18.4}
+{"label": "A", "tool": "wait", "args": ["40"], "at": 1798282172.3099585, "code": 0, "read_for": 0, "seconds": 40.0}
+{"label": "A", "tool": "wait", "args": ["40"], "at": 1798282213.8109167, "code": 0, "read_for": 0, "seconds": 26.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282241.239733, "code": 0, "read_for": 0, "seconds": 16.8}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282259.2928333, "code": 0, "read_for": 0, "seconds": 22.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282282.7152815, "code": 0, "read_for": 0, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282314.3257365, "code": 0, "read_for": 0, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282346.3993387, "code": 0, "read_for": 0, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282377.9384048, "code": 0, "read_for": 0, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282409.4184804, "code": 0, "read_for": 0, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282441.0823212, "code": 0, "read_for": 0, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282472.7253027, "code": 0, "read_for": 0, "seconds": 28.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282502.414114, "code": 0, "read_for": 0, "seconds": 7.2}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282511.52133, "code": 0, "read_for": 0, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282543.0687933, "code": 0, "read_for": 0, "seconds": 30.0}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282574.5916886, "code": 0, "read_for": 0, "seconds": 24.4}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798282601.2718062, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/4.png"], "at": 1798282602.8774693, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282603.3098373, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["click", "e386"], "at": 1798282607.8774576, "code": 0, "read_for": 15.0, "seconds": 18.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282625.870336, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["mousemove", "500", "400"], "at": 1798282627.1248689, "code": 0, "read_for": 0, "seconds": 1.1}
+{"label": "A", "tool": "browser", "args": ["click", "e391"], "at": 1798282628.3041897, "code": 0, "read_for": 17.5, "seconds": 20.3}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/5.png"], "at": 1798282648.6429477, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282652.238329, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["click", "e492"], "at": 1798282656.2230725, "code": 0, "read_for": 12.4, "seconds": 15.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/6.png"], "at": 1798282671.843553, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282672.2423477, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "wait", "args": ["30"], "at": 1798282675.6958735, "code": 0, "read_for": 0, "seconds": 9.2}
+{"label": "A", "tool": "chat", "args": [], "at": 1798282684.936709, "code": 0, "read_for": 0, "seconds": 0.0}
+{"label": "A", "tool": "away", "args": [], "at": 1798282687.753692, "code": 0, "read_for": 0, "seconds": 240.2}
+{"label": "A", "tool": "chat", "args": [], "at": 1798282927.9655714, "code": 0, "read_for": 0, "seconds": 0.0}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798282927.9925902, "code": 0, "read_for": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/7.png"], "at": 1798282929.5123117, "code": 0, "read_for": 0, "seconds": 0.3}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282929.8795085, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["mousemove", "500", "300"], "at": 1798282933.919944, "code": 0, "read_for": 0, "seconds": 1.1}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "-30000"], "at": 1798282935.0654356, "code": 0, "read_for": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/8.png"], "at": 1798282936.564322, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798282936.9467645, "code": 0, "read_for": 0, "seconds": 1.2}

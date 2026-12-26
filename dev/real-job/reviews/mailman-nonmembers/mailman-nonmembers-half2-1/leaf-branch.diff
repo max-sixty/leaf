@@ -1,0 +1,370 @@
+$ git log
+
+
+$ git status
+A src/mailman/database/alembic/versions/c3e8a1d74f26_add_omit_rejected_nonmembers.py
+ M src/mailman/database/tests/test_migrations.py
+ M src/mailman/docs/NEWS.rst
+ M src/mailman/interfaces/mailinglist.py
+ M src/mailman/model/mailinglist.py
+ M src/mailman/rest/docs/listconf.rst
+ M src/mailman/rest/listconf.py
+ M src/mailman/rest/tests/test_listconf.py
+ M src/mailman/styles/base.py
+ M src/mailman/styles/tests/test_styles.py
+
+$ git diff
+diff --git a/src/mailman/database/alembic/versions/c3e8a1d74f26_add_omit_rejected_nonmembers.py b/src/mailman/database/alembic/versions/c3e8a1d74f26_add_omit_rejected_nonmembers.py
+new file mode 100644
+index 000000000..efc37833a
+--- /dev/null
++++ b/src/mailman/database/alembic/versions/c3e8a1d74f26_add_omit_rejected_nonmembers.py
+@@ -0,0 +1,54 @@
++# Copyright (C) 2025 by the Free Software Foundation, Inc.
++#
++# This file is part of GNU Mailman.
++#
++# GNU Mailman is free software: you can redistribute it and/or modify it under
++# the terms of the GNU General Public License as published by the Free
++# Software Foundation, either version 3 of the License, or (at your option)
++# any later version.
++#
++# GNU Mailman is distributed in the hope that it will be useful, but WITHOUT
++# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
++# FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
++# more details.
++#
++# You should have received a copy of the GNU General Public License along with
++# GNU Mailman.  If not, see <https://www.gnu.org/licenses/>.
++
++"""add_omit_rejected_nonmembers
++
++Revision ID: c3e8a1d74f26
++Revises: bf4cf66cf589
++Create Date: 2026-12-26 10:50:00.000000
++
++"""
++import sqlalchemy as sa
++
++from alembic import op
++from mailman.database.helpers import exists_in_db
++
++
++# revision identifiers, used by Alembic.
++revision = 'c3e8a1d74f26'
++down_revision = 'bf4cf66cf589'
++
++
++def upgrade():
++    if not exists_in_db(
++            op.get_bind(), 'mailinglist', 'omit_rejected_nonmembers'):
++        op.add_column(
++            'mailinglist',
++            sa.Column('omit_rejected_nonmembers', sa.Boolean(),
++                      nullable=True))
++        # Existing lists keep their current behavior.
++        mlist = sa.sql.table(
++            'mailinglist',
++            sa.sql.column('omit_rejected_nonmembers', sa.Boolean()),
++            )
++        op.execute(mlist.update().values(
++            {'omit_rejected_nonmembers': False}))
++
++
++def downgrade():
++    with op.batch_alter_table('mailinglist') as batch_op:
++        batch_op.drop_column('omit_rejected_nonmembers')
+diff --git a/src/mailman/database/tests/test_migrations.py b/src/mailman/database/tests/test_migrations.py
+index bab8cfec2..7d353afa0 100644
+--- a/src/mailman/database/tests/test_migrations.py
++++ b/src/mailman/database/tests/test_migrations.py
+@@ -512,3 +512,25 @@ class TestMigrations(unittest.TestCase):
+         # Test that if the database already has member_roster_visibility filed,
+         # then make sure that we can ugprade.
+         alembic.command.upgrade(alembic_cfg, '15401063d4e3')
++
++    def test_c3e8a1d74f26_existing_lists_are_off(self):
++        # Mailing lists which exist before the upgrade get the setting, off.
++        mlist_table = sa.sql.table(
++            'mailinglist',
++            sa.sql.column('list_id', SAUnicode),
++            sa.sql.column('omit_rejected_nonmembers', sa.Boolean))
++        alembic.command.downgrade(alembic_cfg, 'bf4cf66cf589')
++        self.assertFalse(exists_in_db(
++            config.db.engine, 'mailinglist', 'omit_rejected_nonmembers'))
++        with transaction():
++            for list_id in ('ant.example.com', 'bee.example.com'):
++                config.db.store.execute(
++                    mlist_table.insert().values(list_id=list_id))
++        alembic.command.upgrade(alembic_cfg, 'c3e8a1d74f26')
++        results = config.db.store.execute(sa.select(
++            mlist_table.c.list_id,
++            mlist_table.c.omit_rejected_nonmembers)).fetchall()
++        self.assertEqual(sorted(tuple(row) for row in results), [
++            ('ant.example.com', False),
++            ('bee.example.com', False),
++            ])
+diff --git a/src/mailman/docs/NEWS.rst b/src/mailman/docs/NEWS.rst
+index f1959dd6f..fb40c561a 100644
+--- a/src/mailman/docs/NEWS.rst
++++ b/src/mailman/docs/NEWS.rst
+@@ -110,6 +110,10 @@ New Features
+   are enabled.  (:issue:`1195`)
+ * A new ``admin_notify_held_with_attachment`` parameter allows disabling
+   sending held messages as attachments when notifying moderators. (:issue:`670`)
++* Mailing lists have a new ``omit_rejected_nonmembers`` setting, available via
++  REST and off by default, for keeping senders whose posts are automatically
++  rejected or discarded out of the list's nonmembers.  It does not have any
++  effect yet.
+ * A list's ``max_days_to_hold`` setting is now implemented.  (:issue:`1215`)
+ * Setting ``cache_life`` in the ``mailman`` section of mailman.cfg to ``0d``
+   will disable template caching.  (:issue:`1230`)
+diff --git a/src/mailman/interfaces/mailinglist.py b/src/mailman/interfaces/mailinglist.py
+index 96b2e8249..a73d70cf1 100644
+--- a/src/mailman/interfaces/mailinglist.py
++++ b/src/mailman/interfaces/mailinglist.py
+@@ -666,6 +666,19 @@ class IMailingList(Interface):
+         without any other checks.
+         """)
+ 
++    omit_rejected_nonmembers = Attribute(
++        """Flag for leaving rejected senders out of the nonmembers.
++
++        This is for senders whose postings are automatically rejected or
++        discarded by nonmember moderation.  When this flag is False (the
++        default), they are added to the list's nonmembers.  True means that
++        they should not be, so anything which reads the nonmembers will not
++        see them.
++
++        The nonmember moderation rule does not consult this flag yet, so
++        setting it currently has no effect.
++        """)
++
+     # Bounces.
+     bounce_info_stale_after = Attribute(
+         """Number of days after which bounce info is considered stale.
+diff --git a/src/mailman/model/mailinglist.py b/src/mailman/model/mailinglist.py
+index 294361224..7d084f14a 100644
+--- a/src/mailman/model/mailinglist.py
++++ b/src/mailman/model/mailinglist.py
+@@ -197,6 +197,7 @@ class MailingList(Model):
+     nntp_prefix_subject_too = Column(Boolean)
+     nonmember_rejection_notice = Column(SAUnicode4Byte)
+     obscure_addresses = Column(Boolean)
++    omit_rejected_nonmembers = Column(Boolean, default=False)
+     owner_chain = Column(SAUnicode)
+     owner_pipeline = Column(SAUnicode)
+     personalize = Column(Enum(Personalization))
+diff --git a/src/mailman/rest/docs/listconf.rst b/src/mailman/rest/docs/listconf.rst
+index 98a65c8ab..1218c5bed 100644
+--- a/src/mailman/rest/docs/listconf.rst
++++ b/src/mailman/rest/docs/listconf.rst
+@@ -96,6 +96,7 @@ All readable attributes for a list are available on a sub-resource.
+     next_digest_number: 1
+     nntp_prefix_subject_too: True
+     no_reply_address: …@…
++    omit_rejected_nonmembers: False
+     owner_address: …@…
+     pass_extensions: []
+     pass_types: []
+@@ -128,7 +129,8 @@ Not all of the readable attributes can be set through the web interface.  The
+ ones that can, can either be set via ``PUT`` or ``PATCH``.  ``PUT`` changes
+ all the writable attributes in one request.
+ 
+-When using ``PUT``, all writable attributes must be included.
++When using ``PUT``, all writable attributes must be included, except for
++``omit_rejected_nonmembers``, which keeps its value when it is left out.
+ 
+     >>> dump_json('http://localhost:9001/3.0/lists/'
+     ...           '…@…/config',
+diff --git a/src/mailman/rest/listconf.py b/src/mailman/rest/listconf.py
+index bf36c624c..963ebaab0 100644
+--- a/src/mailman/rest/listconf.py
++++ b/src/mailman/rest/listconf.py
+@@ -241,6 +241,7 @@ ATTRIBUTES = dict(
+     next_digest_number=GetterSetter(None),
+     nntp_prefix_subject_too=GetterSetter(as_boolean),
+     no_reply_address=GetterSetter(None),
++    omit_rejected_nonmembers=GetterSetter(as_boolean),
+     owner_address=GetterSetter(None),
+     pass_types=GetterSetter(list_of_strings_validator),
+     pass_extensions=GetterSetter(list_of_strings_validator),
+@@ -272,6 +273,12 @@ for attribute, gettersetter in list(VALIDATORS.items()):
+         del VALIDATORS[attribute]
+ 
+ 
++# Writable attributes which may be left out when PUTting a list's entire
++# configuration, so that clients which don't know about them keep working.  An
++# attribute which is left out keeps its value.
++OPTIONAL_ATTRIBUTES = frozenset(('omit_rejected_nonmembers',))
++
++
+ def api_attributes(api):
+     # The list of readable attributes is different depending on the API being
+     # requested.  Specifically, in API 3.0 the templates are exposed as list
+@@ -324,17 +331,19 @@ class ListConfiguration:
+         # optional.  In API 3.1 none of these are allowed since they are
+         # handled by the template manager API.
+         validators = VALIDATORS.copy()
++        optional = set(OPTIONAL_ATTRIBUTES)
+         attributes = api_attributes(self.api)
+         if self.api.version_info == (3, 0):
+             validators.update({
+                 attribute: URIAttributeMapper(str)
+                 for attribute in TEMPLATE_ATTRIBUTES
+                 })
+-            validators['_optional'] = TEMPLATE_ATTRIBUTES.keys()
++            optional.update(TEMPLATE_ATTRIBUTES)
+         if attribute is None:
+             # This is a request to update all the list's writable
+-            # configuration variables.  All must be provided in the request.
+-            validator = Validator(**validators)
++            # configuration variables.  All must be provided in the request,
++            # except for the optional ones.
++            validator = Validator(_optional=optional, **validators)
+             try:
+                 validator.update(self._mlist, request)
+             except ValueError as error:
+diff --git a/src/mailman/rest/tests/test_listconf.py b/src/mailman/rest/tests/test_listconf.py
+index 8f75ce8ef..4aa946d42 100644
+--- a/src/mailman/rest/tests/test_listconf.py
++++ b/src/mailman/rest/tests/test_listconf.py
+@@ -27,6 +27,7 @@ from mailman.interfaces.mailinglist import (
+     SubscriptionPolicy,
+ )
+ from mailman.interfaces.template import ITemplateManager
++from mailman.rest.listconf import TEMPLATE_ATTRIBUTES
+ from mailman.testing.helpers import call_api
+ from mailman.testing.layers import RESTLayer
+ from urllib.error import HTTPError
+@@ -412,6 +413,77 @@ class TestConfiguration(unittest.TestCase):
+             'Invalid Parameter "digest_volume_frequency": Accepted Values are:'
+             ' yearly, monthly, quarterly, weekly, daily.')
+ 
++    def _get_omit_rejected_nonmembers(self):
++        # Ask the REST server, since it's the one making the changes.
++        resource, response = call_api(
++            'http://localhost:9001/3.1/lists/ant.example.com'
++            '/config/omit_rejected_nonmembers')
++        return resource['omit_rejected_nonmembers']
++
++    def test_get_omit_rejected_nonmembers(self):
++        # The setting is off by default, in the whole configuration and by
++        # itself.
++        for path in ('config', 'config/omit_rejected_nonmembers'):
++            with self.subTest(path=path):
++                resource, response = call_api(
++                    'http://localhost:9001/3.1/lists/ant.example.com/' + path)
++                self.assertIs(resource['omit_rejected_nonmembers'], False)
++
++    def test_change_omit_rejected_nonmembers(self):
++        for method, path in (
++                ('PATCH', 'config'),
++                ('PATCH', 'config/omit_rejected_nonmembers'),
++                ('PUT', 'config/omit_rejected_nonmembers')):
++            for value in (True, False):
++                with self.subTest(method=method, path=path, value=value):
++                    resource, response = call_api(
++                        'http://localhost:9001/3.1/lists/ant.example.com/'
++                        + path,
++                        dict(omit_rejected_nonmembers=value),
++                        method)
++                    self.assertEqual(response.status_code, 204)
++                    self.assertIs(
++                        self._get_omit_rejected_nonmembers(), value)
++
++    def test_put_configuration_omit_rejected_nonmembers(self):
++        # The setting can be changed along with the whole configuration.
++        resource, response = call_api(
++            'http://localhost:9001/3.0/lists/ant.example.com/config',
++            dict(RESOURCE, omit_rejected_nonmembers=True),
++            'PUT')
++        self.assertEqual(response.status_code, 204)
++        self.assertIs(self._get_omit_rejected_nonmembers(), True)
++
++    def test_put_configuration_without_omit_rejected_nonmembers(self):
++        # Clients which don't know about the setting can still PUT the whole
++        # configuration, and that doesn't change the setting.
++        self.assertNotIn('omit_rejected_nonmembers', RESOURCE)
++        resource_31 = {
++            key: value for key, value in RESOURCE.items()
++            if key not in TEMPLATE_ATTRIBUTES}
++        for api, body in (('3.0', RESOURCE), ('3.1', resource_31)):
++            for value in (True, False):
++                with self.subTest(api=api, value=value):
++                    with transaction():
++                        self._mlist.omit_rejected_nonmembers = value
++                    resource, response = call_api(
++                        'http://localhost:9001/{}/lists/ant.example.com/config'
++                        .format(api),
++                        body, 'PUT')
++                    self.assertEqual(response.status_code, 204)
++                    self.assertIs(
++                        self._get_omit_rejected_nonmembers(), value)
++
++    def test_put_configuration_other_attributes_still_required(self):
++        body = RESOURCE.copy()
++        del body['emergency']
++        with self.assertRaises(HTTPError) as cm:
++            call_api(
++                'http://localhost:9001/3.0/lists/ant.example.com/config',
++                body, 'PUT')
++        self.assertEqual(cm.exception.code, 400)
++        self.assertEqual(cm.exception.reason, 'Missing Parameter: emergency')
++
+     def test_get_digests_enabled(self):
+         with transaction():
+             self._mlist.digests_enabled = False
+diff --git a/src/mailman/styles/base.py b/src/mailman/styles/base.py
+index dc2b06cf2..c122b45a5 100644
+--- a/src/mailman/styles/base.py
++++ b/src/mailman/styles/base.py
+@@ -82,6 +82,7 @@ class BasicOperation:
+         mlist.admin_notify_held_with_attachment = True
+         mlist.respond_to_post_requests = True
+         mlist.obscure_addresses = True
++        mlist.omit_rejected_nonmembers = False
+         mlist.collapse_alternatives = True
+         mlist.convert_html_to_plaintext = False
+         mlist.filter_action = FilterAction.discard
+diff --git a/src/mailman/styles/tests/test_styles.py b/src/mailman/styles/tests/test_styles.py
+index e3547b70d..5cab275bc 100644
+--- a/src/mailman/styles/tests/test_styles.py
++++ b/src/mailman/styles/tests/test_styles.py
+@@ -20,6 +20,7 @@
+ import unittest
+ 
+ from mailman.app.lifecycle import create_list
++from mailman.config import config
+ from mailman.interfaces.archiver import ArchivePolicy
+ from mailman.interfaces.mailinglist import SubscriptionPolicy
+ from mailman.interfaces.styles import (
+@@ -83,3 +84,27 @@ class TestPrivateDefaultStyle(unittest.TestCase):
+         self.assertEqual(self.mlist.archive_policy, ArchivePolicy.private)
+         self.assertEqual(self.mlist.subscription_policy,
+                          SubscriptionPolicy.confirm_then_moderate)
++
++
++class TestOmitRejectedNonmembers(unittest.TestCase):
++    """New mailing lists have omit_rejected_nonmembers turned off."""
++
++    layer = ConfigLayer
++
++    def test_off_in_builtin_styles(self):
++        for style_name in ('legacy-default', 'legacy-announce',
++                           'private-default'):
++            with self.subTest(style=style_name):
++                mlist = create_list(
++                    '{}@example.com'.format(style_name),
++                    style_name=style_name)
++                self.assertIs(mlist.omit_rejected_nonmembers, False)
++
++    def test_off_in_style_which_does_not_set_it(self):
++        manager = getUtility(IStyleManager)
++        style = DummyStyle()
++        manager.register(style)
++        self.addCleanup(manager.unregister, style)
++        mlist = create_list('…@…', style_name='dummy')
++        config.db.store.flush()
++        self.assertIs(mlist.omit_rejected_nonmembers, False)
+

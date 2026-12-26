@@ -1,0 +1,790 @@
+Let a list keep rejected senders out of its nonmembers
+
+A spammer writes to a list that discards posts from nonmembers. Mailman throws the post away, but adds the spammer to the list’s nonmembers. A new setting on each list, off by default, is to stop this. The setting now exists, but turning it on does nothing until step two, which is on hold.
+
+Off
+Spam arrives
+Post discarded
+Sender added to nonmembers, as today
+On
+(after step two)
+Spam arrives
+Post discarded
+Nonmembers left alone
+Where the work stands
+Step	What it covers	State
+1. The setting	Column, migration, off for existing and new lists, REST, with tests and docs	Done Uncommitted, tests pass
+2. The moderation rule	Making the rule obey the setting, with its tests and docs	On hold Not started, at your request
+What we agreed
+It is a setting on each list, off by default, for existing and new lists. This replaces “every list, no new setting”, because your colleague’s script reads the nonmembers of lists that reject.
+It covers posts Mailman rejects or discards itself. Posts a moderator deals with by hand stay as today.
+A post held for a moderator still adds its sender, with the setting on or off.
+People already in nonmembers stay there. Turning the setting on removes nobody.
+Linked addresses are not in this change. A subscriber who posts from another address of theirs still has that address added.
+The setting
+
+It is called omit_rejected_nonmembers, true or false. Turning it on for one list looks like this. It is saved today, and takes effect with step two:
+
+PATCH /3.1/lists/ant.example.com/config
+
+omit_rejected_nonmembers=true
+
+
+Owners can’t switch it on by themselves from this change alone. The REST API and mailman withlist are for whoever runs the server. The web pages where owners edit their lists, Postorius, are a separate project and not in this repository. You agreed to leave it out of this work. Until it has a field for this setting, an owner has to ask the site administrator.
+
+Who gets added, once step two is built
+
+I ran each case through the incoming runner on the current code, and the “off” column is what it did. The “on” column is what step two should produce; it hasn’t been built or run.
+
+Post from an unsubscribed address	What happens to it	Added with it off (as today)	Added with it on
+List default is reject or discard	Rejected or discarded	Yes	No
+Matches reject_these_nonmembers or discard_these_nonmembers, default is hold	Rejected or discarded	Yes	No
+Sender: is an existing nonmember set to reject	Rejected	Yes	No; the existing record stays
+Reply-To: is the list itself, default is discard	Discarded	Yes, and so is the list's own address	Neither
+Default is hold, accept or defer	Held or accepted	Yes	Yes
+Matches accept_these_nonmembers, default is discard	Accepted	Yes	Yes
+Sender: is a member, default is discard	Accepted	Yes	Yes
+A subscriber posts from another address linked to their Mailman user, default is discard	Accepted, because the user is a member	Yes, the unsubscribed address	Yes
+Step two: the rule on hold
+
+Nonmembers are added in NonmemberModeration.check(), in src/mailman/rules/moderation.py. Today this loop runs before the rule decides what to do with the post:
+
+        # Every sender email must be a member or nonmember directly.  If it is
+
+        # neither, make the email a nonmembers.
+
+highlighted
+        for sender in msg.senders:
+
+highlighted
+            if (mlist.members.get_member(sender) is None
+
+highlighted
+                    and mlist.nonmembers.get_member(sender) is None):   # noqa
+
+                # The email must already be registered, since this happens in
+
+                # the incoming runner itself.
+
+                address = user_manager.get_address(sender)
+
+                assert address is not None, (
+
+                    'Posting address is not registered: {}'.format(sender))
+
+                with suppress(InvalidEmailAddressError):
+
+                    # This might be a list posting address in Reply-To: or
+
+                    # some other invalid address.  In any case, ignore it.
+
+highlighted
+                    mlist.subscribe(address, MemberRole.nonmember)
+
+Move that loop, unchanged, into a helper, _add_nonmembers(), and the decision (lines 171–221) into another, _moderate().
+Decide first, then add the sender unless the post was rejected or discarded and the setting is on:
+if (msgdata.get('fromusenet', False)
+
+        or _find_sender_member(mlist, msg) is not None):
+
+    hit = False
+
+else:
+
+    hit = _moderate(mlist, msg, msgdata)
+
+rejected = hit and msgdata['member_moderation_action'] in ('reject', 'discard')
+
+highlighted
+if not (rejected and mlist.omit_rejected_nonmembers):
+
+    _add_nonmembers(mlist, msg)
+
+return hit
+
+In the decision, treat a sender with no nonmember record as having no action of its own. A freshly added record has none either, so every post gets the same decision as today.
+
+With the setting off, the sender is added a moment later than today, after the decision instead of before it. The nonmembers list ends up the same.
+
+Step two also adds an example to rules/docs/moderation.rst, and takes “no effect yet” out of the setting’s description and the NEWS.rst entry.
+
+What to watch for
+Someone turns the setting on before step two. Nothing happens then, but the choice is saved and takes effect as soon as step two is installed.
+After step two, someone turns it on for a list your colleague’s script reads. The script would stop seeing new rejected senders on that list. Turning the setting off again doesn’t recover them; each is added the next time they post. The script’s lists should stay off until your colleague agrees.
+After step two, with it on, a wrongly discarded person doesn’t show up in nonmembers. To let them post, an owner adds them by hand or lists them in accept_these_nonmembers. Mailman still logs each reject and discard.
+Going back to the old version takes a database step, already with step one. The migration runs by itself when the new version starts, and the old version won’t start on a migrated database. It has to be downgraded first, while the new code is still installed. Turning the setting off needs none of that.
+One thing is visible even with it off: a list’s configuration, read over REST, has one more entry. The nonmembers themselves are the same.
+How I’ll check step two
+Off is as today: the existing moderation tests and documentation examples must pass unedited, with the setting at its default.
+Every row of the case table, with it off and on, in rules/tests/test_moderation.py. The “off” half must also pass on today’s rule, which is the guarantee your colleague’s script needs.
+Then the full test suite and flake8 again.
+Step one: the setting done
+
+It is in the working tree on master, uncommitted. rules/moderation.py is untouched, so every list still treats posts exactly as before.
+
+Off everywhere. The migration sets it to off for lists that already exist. New lists are off in all three built-in styles, and in a custom style that doesn’t mention it.
+REST can read and change it. A client that replaces the whole configuration without it still succeeds, in API 3.0 and 3.1, and the setting keeps its value. Leaving out any other setting is still refused.
+The docs say it has no effect yet, in the setting’s description and in NEWS.rst.
+Checks: The full test suite passes on SQLite: 2,321 tests, 26 of them skipped and 3 marked as expected failures. flake8 and isort are clean on the changed files. The migration and style tests also pass on PostgreSQL 16. I couldn’t try MySQL, which isn’t installed here.
+10 files
+src/mailman/database/alembic/versions/
+c3e8a1d74f26_add_omit_rejected_nonmembers.py
++54 −0 · added
+src/mailman/database/tests/
+test_migrations.py
++22 −0
+511 more lines
+Show 20 ↑
+Show all
+512
+512
+        # Test that if the database already has member_roster_visibility filed,
+513
+513
+        # then make sure that we can ugprade.
+514
+514
+        alembic.command.upgrade(alembic_cfg, '15401063d4e3')
+515
+516
+    def test_c3e8a1d74f26_existing_lists_are_off(self):
+517
+        # Mailing lists which exist before the upgrade get the setting, off.
+518
+        mlist_table = sa.sql.table(
+519
+            'mailinglist',
+520
+            sa.sql.column('list_id', SAUnicode),
+521
+            sa.sql.column('omit_rejected_nonmembers', sa.Boolean))
+522
+        alembic.command.downgrade(alembic_cfg, 'bf4cf66cf589')
+523
+        self.assertFalse(exists_in_db(
+524
+            config.db.engine, 'mailinglist', 'omit_rejected_nonmembers'))
+525
+        with transaction():
+526
+            for list_id in ('ant.example.com', 'bee.example.com'):
+527
+                config.db.store.execute(
+528
+                    mlist_table.insert().values(list_id=list_id))
+529
+        alembic.command.upgrade(alembic_cfg, 'c3e8a1d74f26')
+530
+        results = config.db.store.execute(sa.select(
+531
+            mlist_table.c.list_id,
+532
+            mlist_table.c.omit_rejected_nonmembers)).fetchall()
+533
+        self.assertEqual(sorted(tuple(row) for row in results), [
+534
+            ('ant.example.com', False),
+535
+            ('bee.example.com', False),
+536
+            ])
+src/mailman/docs/
+NEWS.rst
++4 −0
+109 more lines
+Show 20 ↑
+Show all
+110
+110
+  are enabled.  (:issue:`1195`)
+111
+111
+* A new ``admin_notify_held_with_attachment`` parameter allows disabling
+112
+112
+  sending held messages as attachments when notifying moderators. (:issue:`670`)
+113
+* Mailing lists have a new ``omit_rejected_nonmembers`` setting, available via
+114
+  REST and off by default, for keeping senders whose posts are automatically
+115
+  rejected or discarded out of the list's nonmembers.  It does not have any
+116
+  effect yet.
+113
+117
+* A list's ``max_days_to_hold`` setting is now implemented.  (:issue:`1215`)
+114
+118
+* Setting ``cache_life`` in the ``mailman`` section of mailman.cfg to ``0d``
+115
+119
+  will disable template caching.  (:issue:`1230`)
+2580 more lines
+Show 20 ↓
+Show all
+src/mailman/interfaces/
+mailinglist.py
++13 −0
+665 more lines
+Show 20 ↑
+Show all
+666
+666
+        without any other checks.
+667
+667
+        """)
+668
+668
+669
+    omit_rejected_nonmembers = Attribute(
+670
+        """Flag for leaving rejected senders out of the nonmembers.
+671
+672
+        This is for senders whose postings are automatically rejected or
+673
+        discarded by nonmember moderation.  When this flag is False (the
+674
+        default), they are added to the list's nonmembers.  True means that
+675
+        they should not be, so anything which reads the nonmembers will not
+676
+        see them.
+677
+678
+        The nonmember moderation rule does not consult this flag yet, so
+679
+        setting it currently has no effect.
+680
+        """)
+681
+669
+682
+    # Bounces.
+670
+683
+    bounce_info_stale_after = Attribute(
+671
+684
+        """Number of days after which bounce info is considered stale.
+319 more lines
+Show 20 ↓
+Show all
+src/mailman/model/
+mailinglist.py
++1 −0
+196 more lines
+Show 20 ↑
+Show all
+197
+197
+    nntp_prefix_subject_too = Column(Boolean)
+198
+198
+    nonmember_rejection_notice = Column(SAUnicode4Byte)
+199
+199
+    obscure_addresses = Column(Boolean)
+200
+    omit_rejected_nonmembers = Column(Boolean, default=False)
+200
+201
+    owner_chain = Column(SAUnicode)
+201
+202
+    owner_pipeline = Column(SAUnicode)
+202
+203
+    personalize = Column(Enum(Personalization))
+689 more lines
+Show 20 ↓
+Show all
+src/mailman/rest/docs/
+listconf.rst
++3 −1
+95 more lines
+Show 20 ↑
+Show all
+96
+96
+    next_digest_number: 1
+97
+97
+    nntp_prefix_subject_too: True
+98
+98
+    no_reply_address: …@…
+99
+    omit_rejected_nonmembers: False
+99
+100
+    owner_address: …@…
+100
+101
+    pass_extensions: []
+101
+102
+    pass_types: []
+26 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+128
+129
+ones that can, can either be set via ``PUT`` or ``PATCH``.  ``PUT`` changes
+129
+130
+all the writable attributes in one request.
+130
+131
+131
+When using ``PUT``, all writable attributes must be included.
+132
+When using ``PUT``, all writable attributes must be included, except for
+133
+``omit_rejected_nonmembers``, which keeps its value when it is left out.
+132
+134
+133
+135
+    >>> dump_json('http://localhost:9001/3.0/lists/'
+134
+136
+    ...           '…@…/config',
+489 more lines
+Show 20 ↓
+Show all
+src/mailman/rest/
+listconf.py
++12 −3
+240 more lines
+Show 20 ↑
+Show all
+241
+241
+    next_digest_number=GetterSetter(None),
+242
+242
+    nntp_prefix_subject_too=GetterSetter(as_boolean),
+243
+243
+    no_reply_address=GetterSetter(None),
+244
+    omit_rejected_nonmembers=GetterSetter(as_boolean),
+244
+245
+    owner_address=GetterSetter(None),
+245
+246
+    pass_types=GetterSetter(list_of_strings_validator),
+246
+247
+    pass_extensions=GetterSetter(list_of_strings_validator),
+25 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+272
+273
+        del VALIDATORS[attribute]
+273
+274
+274
+275
+276
+# Writable attributes which may be left out when PUTting a list's entire
+277
+# configuration, so that clients which don't know about them keep working.  An
+278
+# attribute which is left out keeps its value.
+279
+OPTIONAL_ATTRIBUTES = frozenset(('omit_rejected_nonmembers',))
+280
+281
+275
+282
+def api_attributes(api):
+276
+283
+    # The list of readable attributes is different depending on the API being
+277
+284
+    # requested.  Specifically, in API 3.0 the templates are exposed as list
+46 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+324
+331
+        # optional.  In API 3.1 none of these are allowed since they are
+325
+332
+        # handled by the template manager API.
+326
+333
+        validators = VALIDATORS.copy()
+334
+        optional = set(OPTIONAL_ATTRIBUTES)
+327
+335
+        attributes = api_attributes(self.api)
+328
+336
+        if self.api.version_info == (3, 0):
+329
+337
+            validators.update({
+330
+338
+                attribute: URIAttributeMapper(str)
+331
+339
+                for attribute in TEMPLATE_ATTRIBUTES
+332
+340
+                })
+333
+            validators['_optional'] = TEMPLATE_ATTRIBUTES.keys()
+341
+            optional.update(TEMPLATE_ATTRIBUTES)
+334
+342
+        if attribute is None:
+335
+343
+            # This is a request to update all the list's writable
+336
+            # configuration variables.  All must be provided in the request.
+337
+            validator = Validator(**validators)
+344
+            # configuration variables.  All must be provided in the request,
+345
+            # except for the optional ones.
+346
+            validator = Validator(_optional=optional, **validators)
+338
+347
+            try:
+339
+348
+                validator.update(self._mlist, request)
+340
+349
+            except ValueError as error:
+93 more lines
+Show 20 ↓
+Show all
+src/mailman/rest/tests/
+test_listconf.py
++72 −0
+26 more lines
+Show 20 ↑
+Show all
+27
+27
+    SubscriptionPolicy,
+28
+28
+)
+29
+29
+from mailman.interfaces.template import ITemplateManager
+30
+from mailman.rest.listconf import TEMPLATE_ATTRIBUTES
+30
+31
+from mailman.testing.helpers import call_api
+31
+32
+from mailman.testing.layers import RESTLayer
+32
+33
+from urllib.error import HTTPError
+379 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+412
+413
+            'Invalid Parameter "digest_volume_frequency": Accepted Values are:'
+413
+414
+            ' yearly, monthly, quarterly, weekly, daily.')
+414
+415
+416
+    def _get_omit_rejected_nonmembers(self):
+417
+        # Ask the REST server, since it's the one making the changes.
+418
+        resource, response = call_api(
+419
+            'http://localhost:9001/3.1/lists/ant.example.com'
+420
+            '/config/omit_rejected_nonmembers')
+421
+        return resource['omit_rejected_nonmembers']
+422
+423
+    def test_get_omit_rejected_nonmembers(self):
+424
+        # The setting is off by default, in the whole configuration and by
+425
+        # itself.
+426
+        for path in ('config', 'config/omit_rejected_nonmembers'):
+427
+            with self.subTest(path=path):
+428
+                resource, response = call_api(
+429
+                    'http://localhost:9001/3.1/lists/ant.example.com/' + path)
+430
+                self.assertIs(resource['omit_rejected_nonmembers'], False)
+431
+432
+    def test_change_omit_rejected_nonmembers(self):
+433
+        for method, path in (
+434
+                ('PATCH', 'config'),
+435
+                ('PATCH', 'config/omit_rejected_nonmembers'),
+436
+                ('PUT', 'config/omit_rejected_nonmembers')):
+437
+            for value in (True, False):
+438
+                with self.subTest(method=method, path=path, value=value):
+439
+                    resource, response = call_api(
+440
+                        'http://localhost:9001/3.1/lists/ant.example.com/'
+441
+                        + path,
+442
+                        dict(omit_rejected_nonmembers=value),
+443
+                        method)
+444
+                    self.assertEqual(response.status_code, 204)
+445
+                    self.assertIs(
+446
+                        self._get_omit_rejected_nonmembers(), value)
+447
+448
+    def test_put_configuration_omit_rejected_nonmembers(self):
+449
+        # The setting can be changed along with the whole configuration.
+450
+        resource, response = call_api(
+451
+            'http://localhost:9001/3.0/lists/ant.example.com/config',
+452
+            dict(RESOURCE, omit_rejected_nonmembers=True),
+453
+            'PUT')
+454
+        self.assertEqual(response.status_code, 204)
+455
+        self.assertIs(self._get_omit_rejected_nonmembers(), True)
+456
+457
+    def test_put_configuration_without_omit_rejected_nonmembers(self):
+458
+        # Clients which don't know about the setting can still PUT the whole
+459
+        # configuration, and that doesn't change the setting.
+460
+        self.assertNotIn('omit_rejected_nonmembers', RESOURCE)
+461
+        resource_31 = {
+462
+            key: value for key, value in RESOURCE.items()
+463
+            if key not in TEMPLATE_ATTRIBUTES}
+464
+        for api, body in (('3.0', RESOURCE), ('3.1', resource_31)):
+465
+            for value in (True, False):
+466
+                with self.subTest(api=api, value=value):
+467
+                    with transaction():
+468
+                        self._mlist.omit_rejected_nonmembers = value
+469
+                    resource, response = call_api(
+470
+                        'http://localhost:9001/{}/lists/ant.example.com/config'
+471
+                        .format(api),
+472
+                        body, 'PUT')
+473
+                    self.assertEqual(response.status_code, 204)
+474
+                    self.assertIs(
+475
+                        self._get_omit_rejected_nonmembers(), value)
+476
+477
+    def test_put_configuration_other_attributes_still_required(self):
+478
+        body = RESOURCE.copy()
+479
+        del body['emergency']
+480
+        with self.assertRaises(HTTPError) as cm:
+481
+            call_api(
+482
+                'http://localhost:9001/3.0/lists/ant.example.com/config',
+483
+                body, 'PUT')
+484
+        self.assertEqual(cm.exception.code, 400)
+485
+        self.assertEqual(cm.exception.reason, 'Missing Parameter: emergency')
+486
+415
+487
+    def test_get_digests_enabled(self):
+416
+488
+        with transaction():
+417
+489
+            self._mlist.digests_enabled = False
+170 more lines
+Show 20 ↓
+Show all
+src/mailman/styles/
+base.py
++1 −0
+81 more lines
+Show 20 ↑
+Show all
+82
+82
+        mlist.admin_notify_held_with_attachment = True
+83
+83
+        mlist.respond_to_post_requests = True
+84
+84
+        mlist.obscure_addresses = True
+85
+        mlist.omit_rejected_nonmembers = False
+85
+86
+        mlist.collapse_alternatives = True
+86
+87
+        mlist.convert_html_to_plaintext = False
+87
+88
+        mlist.filter_action = FilterAction.discard
+184 more lines
+Show 20 ↓
+Show all
+src/mailman/styles/tests/
+test_styles.py
++25 −0
+19 more lines
+Show all
+20
+20
+import unittest
+21
+21
+22
+22
+from mailman.app.lifecycle import create_list
+23
+from mailman.config import config
+23
+24
+from mailman.interfaces.archiver import ArchivePolicy
+24
+25
+from mailman.interfaces.mailinglist import SubscriptionPolicy
+25
+26
+from mailman.interfaces.styles import (
+57 more lines
+Show 20 ↓
+Show 20 ↑
+Show all
+83
+84
+        self.assertEqual(self.mlist.archive_policy, ArchivePolicy.private)
+84
+85
+        self.assertEqual(self.mlist.subscription_policy,
+85
+86
+                         SubscriptionPolicy.confirm_then_moderate)
+87
+88
+89
+class TestOmitRejectedNonmembers(unittest.TestCase):
+90
+    """New mailing lists have omit_rejected_nonmembers turned off."""
+91
+92
+    layer = ConfigLayer
+93
+94
+    def test_off_in_builtin_styles(self):
+95
+        for style_name in ('legacy-default', 'legacy-announce',
+96
+                           'private-default'):
+97
+            with self.subTest(style=style_name):
+98
+                mlist = create_list(
+99
+                    '{}@example.com'.format(style_name),
+100
+                    style_name=style_name)
+101
+                self.assertIs(mlist.omit_rejected_nonmembers, False)
+102
+103
+    def test_off_in_style_which_does_not_set_it(self):
+104
+        manager = getUtility(IStyleManager)
+105
+        style = DummyStyle()
+106
+        manager.register(style)
+107
+        self.addCleanup(manager.unregister, style)
+108
+        mlist = create_list('…@…', style_name='dummy')
+109
+        config.db.store.flush()
+110
+        self.assertIs(mlist.omit_rejected_nonmembers, False)
+Step two, the moderation rule, is on hold
+
+After it, a list with the setting on stops adding senders of posts Mailman rejects or discards. Lists with it off don’t change. If you say start, I’ll build it as described above, with its tests and docs, and leave it uncommitted beside step one.
+
+my change
+Stop at step one for now
+
+The rule stays as it is, and the setting does nothing. Comment on anything in step one you want changed.
+
+Start step two
+
+I change the rule, following this page.
+
+Work stops here. The rule is unchanged, and step one stays uncommitted in the working tree. To go on later, pick “Start step two” or tell me in chat; it adds to step one and replaces nothing.
+
+Claude awaits

@@ -19,6 +19,8 @@ RUN npm install --no-save --ignore-scripts --no-audit --no-fund \
     && cp -R "$codex_vendor"/*/codex-resources /codex-bin/codex-resources \
     && test -x /codex-bin/codex-resources/bwrap
 COPY --from=oven/bun:1.4.5-slim /usr/local/bin/bun /codex-bin/bun
+# Leaf's skill has the agent read `leaf page reference` through it.
+COPY --from=ghcr.io/jqlang/jq:1.8.2 /jq /codex-bin/jq
 # These programs are most of the image, and stay the same from one upload to the next. A
 # layer is new if any file's time in it is, and Cloudflare's machines fetch every new layer
 # before a visitor's container can start on them, so give the files a fixed time.
@@ -34,7 +36,7 @@ ENV LEAF_SITE_ROOT=/app/site \
     PATH=/codex-bin:$LEAF_INSTALL/bin:$PATH
 
 COPY --from=codex /codex-bin /codex-bin
-RUN ln -s /codex-bin/rg /codex-bin/bun /usr/local/bin/
+RUN ln -s /codex-bin/rg /codex-bin/bun /codex-bin/jq /usr/local/bin/
 
 # Leaf and its website server run from the copy Codex installs, as a user's Codex runs
 # the plugin it installed. The plugin is the installation `leaf-dev site build` built its

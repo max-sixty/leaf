@@ -40,8 +40,8 @@ keeps a turn going.
 - **A new conversation on leaf.page**: what differs there from a page at home
   (`worker/hosted-agent.md`), the skill's files for answering on an existing page, and
   the page's source (`SKILL_FILES` in `worker/server/agent.ts`). The site's pages also
-  select a package that replaces the clauses for a press, since no project there can do
-  what it asks (`worker/hosted-agent/`).
+  select a package that replaces the clauses on how to answer to match
+  (`worker/hosted-agent/`).
 
 ### Background forks
 

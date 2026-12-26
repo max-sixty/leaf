@@ -326,8 +326,10 @@ describe("worker/server/agent", () => {
                 "skills/leaf/references/authoring-revisions.md",
               ]) {
                 const text = yield* fs.readFileString(pathService.join(install, name));
-                expect(told, name).toContain(text.trim());
+                const body = text.replace(/^---\n.*?\n---\n/s, "");
+                expect(told, name).toContain(body.trim());
               }
+              expect(told).not.toContain("allowed-tools:");
               expect(told).toContain(BASIC_PAGE_HTML);
               expect(seenTurnStart).toHaveLength(1);
               expect(seenTurnStart[0]!["turnTrigger"]).toBe("leaf");

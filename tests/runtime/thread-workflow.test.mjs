@@ -34,9 +34,9 @@ for (const { id, events, turns } of TURN_CASES)
     );
   });
 
-// Where a workflow stands (`standing.py`) at each step of its update's way: no turn has
-// taken it in, one has, the agent is at work on it, it is answered, or the harness gave
-// up on it and handed it back.
+// Where a workflow stands (`server/records/standing.ts`) at each step of its update's way:
+// no turn has taken it in, one has, the agent is at work on it, it is answered, or the
+// harness gave up on it and handed it back.
 const SENT = { state: "waiting", reason: null, taken_in: false };
 const DELIVERED = { state: "waiting", reason: null, taken_in: true };
 const WORKING = { state: "running", reason: null, taken_in: true };
@@ -227,8 +227,8 @@ test("an unpicked update on an unheld local page says what it waits for", () => 
 
 // A fork of the agent's conversation taking an update on is the agent's act, so the
 // server reads the update running before any turn of the session's has taken it in
-// (`activity.py`): it reads On it, with the working face, and a blocked one says why
-// with no face.
+// (`server/records/activity.ts`): it reads On it, with the working face, and a blocked
+// one says why with no face.
 test("an update the agent is at work on reads On it whether or not a turn took it in", () => {
   for (const taken_in of [false, true]) {
     const forked = workflow("forked", { ...WORKING, taken_in });
@@ -334,8 +334,9 @@ test("a started update's status line says the agent's last word with its time", 
   ]);
 });
 
-// An own task whose start stopped keeps the line it last said (`activity.py`), which its
-// thread shows under the word for why, as it does the line of an update a turn left.
+// An own task whose start stopped keeps the line it last said
+// (`server/records/activity.ts`), which its thread shows under the word for why, as it
+// does the line of an update a turn left.
 test("an own task whose start stopped keeps its last line on the thread, no longer live", () => {
   const root = {
     id: "root",

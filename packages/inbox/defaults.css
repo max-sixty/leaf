@@ -385,6 +385,11 @@ lf-inbox {
     visibility: visible;
     pointer-events: auto;
     z-index: 1;
+    /* The page comes up under the pointer that opened it, so the second press of a double
+     * click or tap on its row would answer a question the user has yet to read. It takes
+     * no press for about as long as a double click lasts, by a delay, which reduced motion
+     * leaves alone. */
+    animation: lf-inbox-arrive 0s calc(2 * var(--lf-motion-fold)) backwards;
   }
 
   .lf-inbox-empty {
@@ -458,5 +463,12 @@ lf-inbox {
     .lf-inbox-prov-meta {
       flex-basis: 6rem;
     }
+  }
+}
+
+@keyframes lf-inbox-arrive {
+  from,
+  to {
+    pointer-events: none;
   }
 }

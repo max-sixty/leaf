@@ -344,6 +344,12 @@ const roleButtonOfferPressed = (ev               ) => {
 };
 let spaceOnRoleButton                     = null;
 addEventListener("keydown", (ev) => {
+  // A held Enter would press a native button at each repeat, one it moved focus to too.
+  const on = ev.composedPath()[0];
+  if (ev.repeat && ev.key === "Enter" && on instanceof HTMLButtonElement) {
+    if (on.matches("[data-lf-offer]")) ev.preventDefault();
+    return;
+  }
   const offer = roleButtonOfferPressed(ev);
   if (!offer || ev.defaultPrevented || composingKey(ev)) return;
   if (ev.key === "Enter") {

@@ -2900,8 +2900,8 @@ export function watchShifts({
     if (source?.carried && !inputRenderings.has(source.event))
       begin(nativePerformance.now(), null, new Set(), source.event);
   });
-  // Each finding goes to the fixture as a record (`leaf/base/findings.py` words it),
-  // once per `key`, with every node in it named.
+  // Each finding goes to the fixture as a record, once per `key`, with every node in it
+  // named.
   const reported = new Set();
   const report = (key, finding) => {
     if (reported.has(key)) return;

@@ -61,7 +61,8 @@ const descriptor = {
   ancestors: [],
   quoted: false,
 };
-// Where a question stands (`standing.py`): open on the user, answered, or withdrawn.
+// Where a question stands (`server/records/standing.ts`): open on the user, answered, or
+// withdrawn.
 const OPEN = {
   next_actor: "user",
   state: "waiting",

@@ -125,7 +125,7 @@ def get_assert(output: str, context: dict) -> dict:
         if tag not in placed:
             problems.append(f"the page places no <{tag}>")
     for tag in config.get("drawing", []):
-        # A page's own module for a tag wins over its package's (registry/page.py).
+        # A page's own module for a tag wins over its package's.
         own = (
             [f"page/widgets/{tag}.js"]
             if (page / "page" / "widgets" / f"{tag}.js").is_file()

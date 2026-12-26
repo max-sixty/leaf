@@ -1,0 +1,438 @@
+Let a list keep rejected and discarded senders off its nonmembers
+
+A spammer, …@…, posts to a list that discards mail from nonmembers. The post is thrown away, but the address stays in the list’s nonmembers until an owner deletes it. The plan adds a setting to each list, off by default. With it on, a sender whose post the list rejects or discards is not added. With it off, the list does what it does today.
+
+Where it stands
+
+Step 1 is built and uncommitted: every list has the setting, and it is off. Turning it on does nothing yet, because the moderation rule doesn’t read it until step 3. The later steps wait for your go-ahead.
+
+What I checked, in throwaway copies of the repository
+Upgrade	I made a SQLite site with two lists using the old code, then opened it with the new code. Both lists had the setting off, and so did a new list. PostgreSQL and MySQL weren’t tried.
+REST API	The setting reads as off, can be turned on and off, refuses a value that isn’t yes or no, and changing it on one list left another alone.
+Full test suite	2,313 tests ran on the old code and on the new. The old code had no failures. The new code has two: test_put_configuration in rest/tests/test_listconf.py, and the examples in rest/docs/listconf.rst. Both list every setting and don’t have this one yet. With it added in a throwaway copy, both pass. I left them alone because tests and docs are steps 2 and 4.
+flake8	Not run: it isn’t installed here.
+The step 1 change
+5 files
+src/mailman/interfaces/
+mailinglist.py
++11 −0
+665 unmodified lines
+666
+666
+        without any other checks.
+667
+667
+        """)
+668
+668
+669
+    skip_refused_nonmembers = Attribute(
+670
+        """Flag controlling whether refused senders are made nonmembers.
+671
+672
+        When this is False (the default), every unknown address that posts to
+673
+        the mailing list is added to the list's nonmembers.  When this is
+674
+        True, an unknown address is not added if the list automatically
+675
+        rejects or discards the nonmember posting.  Postings held for a
+676
+        moderator still add their senders, whatever the moderator then
+677
+        decides, and existing nonmembers are never removed.
+678
+        """)
+679
+669
+680
+    # Bounces.
+670
+681
+    bounce_info_stale_after = Attribute(
+671
+682
+        """Number of days after which bounce info is considered stale.
+src/mailman/model/
+mailinglist.py
++1 −0
+213 unmodified lines
+214
+214
+    scrub_nondigest = Column(Boolean)
+215
+215
+    send_goodbye_message = Column(Boolean)
+216
+216
+    send_welcome_message = Column(Boolean)
+217
+    skip_refused_nonmembers = Column(Boolean)
+217
+218
+    subject_prefix = Column(SAUnicode4Byte)
+218
+219
+    subscription_policy = Column(Enum(SubscriptionPolicy))
+219
+220
+    topics = Column(PickleType)
+src/mailman/rest/
+listconf.py
++1 −0
+257 unmodified lines
+258
+258
+    respond_to_post_requests=GetterSetter(as_boolean),
+259
+259
+    send_goodbye_message=GetterSetter(as_boolean),
+260
+260
+    send_welcome_message=GetterSetter(as_boolean),
+261
+    skip_refused_nonmembers=GetterSetter(as_boolean),
+261
+262
+    subject_prefix=GetterSetter(str),
+262
+263
+    subscription_policy=GetterSetter(enum_validator(SubscriptionPolicy)),
+263
+264
+    unsubscription_policy=GetterSetter(enum_validator(SubscriptionPolicy)),
+src/mailman/styles/
+base.py
++1 −0
+72 unmodified lines
+73
+73
+        mlist.personalize = Personalization.none
+74
+74
+        mlist.default_member_action = Action.defer
+75
+75
+        mlist.default_nonmember_action = Action.hold
+76
+        mlist.skip_refused_nonmembers = False
+76
+77
+        mlist.subscription_policy = SubscriptionPolicy.confirm
+77
+78
+        mlist.unsubscription_policy = SubscriptionPolicy.confirm
+78
+79
+        mlist.member_roster_visibility = RosterVisibility.moderators
+src/mailman/database/alembic/versions/
+c5e2a7d1f043_add_skip_refused_nonmembers.py
++55 −0 · added
+1
+# Copyright (C) 2026 by the Free Software Foundation, Inc.
+2
+#
+3
+# This file is part of GNU Mailman.
+4
+#
+5
+# GNU Mailman is free software: you can redistribute it and/or modify it under
+6
+# the terms of the GNU General Public License as published by the Free
+7
+# Software Foundation, either version 3 of the License, or (at your option)
+8
+# any later version.
+9
+#
+10
+# GNU Mailman is distributed in the hope that it will be useful, but WITHOUT
+11
+# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+12
+# FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
+13
+# more details.
+14
+#
+15
+# You should have received a copy of the GNU General Public License along with
+16
+# GNU Mailman.  If not, see <https://www.gnu.org/licenses/>.
+17
+18
+"""add_skip_refused_nonmembers
+19
+20
+Revision ID: c5e2a7d1f043
+21
+Revises: bf4cf66cf589
+22
+Create Date: 2026-12-26 10:15:00.000000
+23
+24
+"""
+25
+import sqlalchemy as sa
+26
+27
+from alembic import op
+28
+from mailman.database.helpers import exists_in_db, is_sqlite
+29
+30
+31
+# revision identifiers, used by Alembic.
+32
+revision = 'c5e2a7d1f043'
+33
+down_revision = 'bf4cf66cf589'
+34
+35
+36
+def upgrade():
+37
+    if not exists_in_db(
+38
+            op.get_bind(), 'mailinglist', 'skip_refused_nonmembers'):
+39
+        op.add_column(                                        # pragma: nocover
+40
+            'mailinglist',
+41
+            sa.Column('skip_refused_nonmembers', sa.BOOLEAN(), nullable=True))
+42
+        # Set the default data.
+43
+        mlist = sa.sql.table(                                 # pragma: nocover
+44
+            'mailinglist',
+45
+            sa.sql.column('skip_refused_nonmembers', sa.BOOLEAN())
+46
+            )
+47
+        op.execute(mlist.update().values(                     # pragma: nocover
+48
+            {'skip_refused_nonmembers': False}))
+49
+50
+51
+def downgrade():
+52
+    if not is_sqlite(op.get_bind()):
+53
+        # SQLite does not support dropping columns.
+54
+        op.drop_column(                                       # pragma: nocover
+55
+            'mailinglist', 'skip_refused_nonmembers')
+What we agreed
+Each list has its own setting, off until its owner turns it on. This replaces the earlier decision to change every list. A colleague’s script reads the nonmembers of lists that reject, and would break if they changed under it.
+Off means exactly as today. That covers every existing list after the upgrade, and every new list.
+Automatic rejects and discards only. The setting applies when the list itself rejects or discards a nonmember’s post.
+Held posts work as now, on or off. A post held for a moderator adds its sender, and the sender stays if the owner then turns the post down.
+People already in nonmembers stay. Nothing cleans them out, including turning the setting on.
+Linked addresses are not part of this change. A subscriber who posts from a linked, unsubscribed address still gets that address added, as now.
+How an owner turns it on
+
+The setting is called skip_refused_nonmembers. It is set like Mailman’s other list settings, through the REST API:
+
+PATCH /3.1/lists/test.example.com/config
+skip_refused_nonmembers=true
+
+This repository has no web page for it. The REST API uses one site-wide login, so owners can’t reach it with their own accounts. Owners who manage lists in Postorius, Mailman’s separate web interface, need a matching switch added there. Until then, a site administrator has to turn the setting on for them. Postorius is outside this plan.
+
+What happens to a discarded post
+Setting off, as today
+Post arrives from an unknown address
+Rule picks the action: discard
+Address added to nonmembers
+Post thrown away, address left behind
+Setting on
+Post arrives from an unknown address
+Rule picks the action: discard
+Rejected or discarded, so nothing is added
+Post thrown away, nonmembers unchanged
+
+Today’s code adds the address just before picking the action. The plan picks first in both cases, because the setting needs to know the action. With the setting off, the same addresses are added and the post is handled the same way.
+
+What the setting changes for each kind of post
+An unknown sender’s first post. The “off” column is today’s behaviour, which I ran through the real incoming runner in a throwaway copy of the repository, except the owner’s step after a hold, which I read from the code.
+What the list does with it	Off, as today	On
+Discard	Added	Not added
+Reject	Added	Not added
+Matches reject_ or discard_these_nonmembers	Added	Not added
+Discard, with a second unknown address in Reply-To	Both added	Neither added
+Hold, accept or defer	Added	Added
+Hold, then the owner rejects or discards it	Added, and stays	Same
+Post from a member, unknown address in Reply-To	Reply-To address added	Same: the post goes through
+Post from a subscriber’s other address, linked to them in Mailman but not subscribed	Added, though the post is treated as a member’s	Same: the post isn’t rejected or discarded as a nonmember’s
+
+The linked-address row assumes the default member action, “defer”. If the subscriber’s action is accept, hold, reject or discard, the member rule handles the post first and the address isn’t added, with the setting on or off.
+
+What could go wrong
+The script is only safe on lists that leave the setting off. If an owner turns it on for a list the script reads, newly rejected senders stop appearing there. The documentation will say what turning it on does to the nonmembers, and your colleague should know the setting exists.
+A script that replaces a list’s whole configuration will need the new field. Mailman refuses a full PUT to /config that leaves out any writable setting, so this one would be required there too, as earlier additions were. Reading nonmembers, PATCH, and changing one setting are unaffected.
+With it on, a genuine person who is rejected is harder to let in. They no longer show up in nonmembers to be switched to “accept”. The owner has to add them as a nonmember, or list them in accept_these_nonmembers.
+Turning it on doesn’t clear the backlog. Addresses already there stay, and any action an owner set on them still applies.
+
+To undo it for one list, turn the setting off: senders are added again from their next post, but those turned away in between aren’t added retroactively. The upgrade adds one database column and changes no nonmember records.
+
+Steps
+Add the setting. done Built and uncommitted, with its checks above.
+Write failing tests for the behaviour, mainly in rules/tests/test_moderation.py:
+Off, which is the default: discard, reject, hold, accept and defer all add the sender, as today.
+On: discard and reject, both by list default and by the *_these_nonmembers lists, add nobody, even with two unknown senders.
+On: hold, accept and defer still add the sender, as do a member’s post with an unknown Reply-To and a post from a subscriber’s linked address.
+One list’s setting doesn’t affect another list.
+Nonmembers already there stay when the setting is turned on, and when a new post of theirs is rejected or discarded.
+On: a sender whose post was held stays after an owner rejects or discards it. This goes in app/tests/test_moderation.py.
+The API reports it as off on a new list and can change it. The migration leaves an existing list off.
+Change the rule, NonmemberModeration.check() in rules/moderation.py, as sketched below. It picks the action first, then skips adding the sender only if the setting is on and the action is reject or discard.
+Update the docs: an example with the setting on in rules/docs/moderation.rst, the new field in rest/docs/listconf.rst, and an entry under “New Features” in docs/NEWS.rst.
+Run the full test suite and flake8. The existing moderation tests should pass untouched, since the setting is off by default. rest/tests/test_listconf.py and rest/docs/listconf.rst list every setting, so both fail until steps 2 and 4 add the new one.
+The rule change, as a sketch
+
+This is step 3. It hasn’t been run or applied to your repository. It relies on the setting from step 1. The large method is split so that it picks the action before adding anyone. How it picks stays the same, apart from coping with a sender who isn’t in nonmembers yet.
+
+src/mailman/rules/
+moderation.py
++18 −6
+131 unmodified lines
+132
+132
+    def check(self, mlist, msg, msgdata):
+133
+133
+        """See `IRule`."""
+134
+134
+        ban_manager = IBanManager(mlist)
+135
+        user_manager = getUtility(IUserManager)
+136
+135
+        # The NonmemberModeration rule misses unconditionally if any of the
+137
+136
+        # senders are banned.
+138
+137
+        for sender in msg.senders:
+6 unmodified lines
+145
+144
+            _record_action(
+146
+145
+                msgdata, mlist.default_nonmember_action, 'No sender', reason)
+147
+146
+            return True
+147
+        hit = self._decide(mlist, msg, msgdata)
+148
+        # The list can choose not to make nonmembers of senders whose message
+149
+        # is being rejected or discarded.
+150
+        refused = hit and msgdata['member_moderation_action'] in (
+151
+            Action.reject.name, Action.discard.name)
+152
+        if refused and mlist.skip_refused_nonmembers:
+153
+            return True
+154
+        self._add_nonmembers(mlist, msg)
+155
+        return hit
+156
+157
+    def _add_nonmembers(self, mlist, msg):
+148
+158
+        # Every sender email must be a member or nonmember directly.  If it is
+149
+        # neither, make the email a nonmembers.
+159
+        # neither, make the email a nonmember.
+160
+        user_manager = getUtility(IUserManager)
+150
+161
+        for sender in msg.senders:
+151
+162
+            if (mlist.members.get_member(sender) is None
+152
+163
+                    and mlist.nonmembers.get_member(sender) is None):   # noqa
+6 unmodified lines
+159
+170
+                    # This might be a list posting address in Reply-To: or
+160
+171
+                    # some other invalid address.  In any case, ignore it.
+161
+172
+                    mlist.subscribe(address, MemberRole.nonmember)
+173
+174
+    def _decide(self, mlist, msg, msgdata):
+162
+175
+        # If this message is gated from usenet the rule misses.
+163
+176
+        if msgdata.get('fromusenet', False):
+164
+177
+            return False
+5 unmodified lines
+170
+183
+        # Do nonmember moderation check.
+171
+184
+        for sender in msg.senders:
+172
+185
+            nonmember = mlist.nonmembers.get_member(sender)
+173
+            assert nonmember is not None, (
+174
+                "sender {} didn't get subscribed as a nonmember".format(sender)
+175
+                )
+176
+            action = nonmember.moderation_action
+186
+            # An unknown sender has no moderation action of their own.
+187
+            action = (None if nonmember is None
+188
+                      else nonmember.moderation_action)
+177
+189
+            if action is not None:
+178
+190
+                # Do this first so a specific nonmember.moderation_action
+179
+191
+                # trumps the legacy settings.
+Why not add the sender and then remove them?
+
+Removing after the fact would need to tell a row made a moment ago from one an owner made, and would still log and announce a subscription for every spam post. Deciding first avoids both.
+
+When an owner discards a held post, should its sender go too?
+
+No. You chose to change automatic rejects and discards only.
+
+Settled: Change automatic rejects and discards only
+Claude awaits

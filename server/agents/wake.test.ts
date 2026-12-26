@@ -12,7 +12,7 @@ import {
 } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
+import { Leases, WAITER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { retryDelaySeconds } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
@@ -414,7 +414,12 @@ describe("agents/wake", () => {
         yield* sessions.closeTurn(harness.session, { turnId: "t-1" });
         const stop = { hook_event_name: "Stop", session_id: harness.session };
 
-        // The server's wake comes first, and the watch of the same Stop starts after it.
+        // The server's wake comes first, whoever waits on the page from a bare shell, and
+        // the watch of the same Stop starts after it.
+        const leases = yield* Leases;
+        const wait = pathService.join(pageDir, WAITER_LOCK);
+        yield* leases.takeLease(wait);
+        assert.isTrue(yield* leases.leaseSpeaksHere(wait));
         yield* wake.wakePendingPage(pageDir);
         assert.strictEqual(nudged.length, 1);
         assert.isNull(yield* watchBetweenTurns(harness, stop, { maxPasses: 1 }));

@@ -939,8 +939,10 @@ export async function axeFindings(
   }
   await rendered(page);
   const axeSource = loadAxeSource();
-  // Leaf's reach gives overflowing scroll surfaces keyboard stops dynamically instead
-  // of putting static tabindex=0 on every scroller.
+  // `scrollable-region-focusable` checks for static `tabindex` or focusable
+  // descendants (targeting Safari) rather than native keyboard-focusable scrollers
+  // under Leaf's Chrome 132 floor (`browser/browser-support.md`,
+  // `browser/runtime/dom/reach.ts`).
   const disabled = new Set(["scrollable-region-focusable", ...skippedRules]);
   const rules = Object.fromEntries(
     [...disabled].map((rule) => [rule, { enabled: false }]),

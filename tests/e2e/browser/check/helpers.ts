@@ -105,7 +105,6 @@ interface ServerProbes {
     target: Page | Frame,
     state?: { readonly reading: string; readonly taken: number } | null,
     options?: {
-      readonly through?: string;
       readonly timeoutMs?: number;
       readonly fixedServer?: boolean;
     },
@@ -180,7 +179,7 @@ export async function renderRevision(
 /** Run the shipped server readiness wait (`server/render/probes.ts:waitUntilReady`). */
 export async function waitUntilReadyProbe(
   target: Page | Frame,
-  options?: { readonly timeoutMs?: number; readonly through?: string },
+  options?: { readonly timeoutMs?: number },
 ): Promise<void> {
   const probes = (await import(SERVER_PROBES)) as ServerProbes;
   await Effect.runPromise(

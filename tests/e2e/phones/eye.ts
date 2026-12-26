@@ -164,7 +164,7 @@ export async function openEye(): Promise<Eye> {
         };
         const late = setTimeout(() => {
           waiting.delete(check);
-          reject(new Error(`the phone told nothing more of “${page}” for a minute`));
+          reject(new Error(`“${page}” told nothing the script waited for in a minute`));
         }, PATIENCE_MS);
         waiting.add(check);
         check();

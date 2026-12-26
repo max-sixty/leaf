@@ -328,7 +328,7 @@ describe("agents/claims", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("loses only the page whose claim can't be read", () =>
+  it.live("surfaces damaged claims and protects them in retireDead", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
@@ -353,27 +353,52 @@ describe("agents/claims", () => {
             PAGE_CLAIM.file(home.claimPath(page), pathService),
             '{"format": "leaf-cl',
           );
+        const clean = yield* claim("sess-clean", "clean");
         const readable = yield* claim("sess-mine", "readable");
-        yield* tear(yield* claim("sess-mine", "torn"));
+        const tornMine = yield* claim("sess-mine", "torn");
+        yield* tear(tornMine);
         yield* tear(yield* claim("sess-other", "other"));
 
-        assert.deepStrictEqual(
-          (yield* claims.held("sess-mine")).map((held) => held.claim.page),
-          [readable],
+        const heldErr = yield* claims.held("sess-mine").pipe(Effect.flip);
+        assert.strictEqual(heldErr._tag, "RecordCorruptError");
+        assert.include(
+          heldErr.message,
+          PAGE_CLAIM.file(home.claimPath(tornMine), pathService),
         );
+        const scopedListErr = yield* claims.list("sess-mine").pipe(Effect.flip);
+        assert.strictEqual(scopedListErr._tag, "RecordCorruptError");
         assert.deepStrictEqual(
-          (yield* claims.list()).map(({ claim }) => claim.page),
-          [readable],
+          (yield* claims.held("sess-clean")).map((held) => held.claim.page),
+          [clean],
+        );
+        // Machine-wide scans skip corrupt claims per file so one bad claim doesn't
+        // fail `leaf page list` or drop every claimed page from `knownPages`.
+        assert.deepStrictEqual(
+          (yield* claims.list()).map(({ claim }) => claim.page).sort(),
+          [clean, readable].sort(),
         );
 
         yield* sessions.ensure("sess-dead", { kind: "pid", pid: 999_999_999 });
+        const tornSessionPage = yield* claim("sess-torn-held", "torn-session");
         yield* sessions.ensure("sess-torn", { kind: "pid", pid: 999_999_999 });
-        yield* fs.writeFileString(
-          SESSION_LIFECYCLE.file(
-            home.sessionFile("sess-torn", LIFECYCLE_SUFFIX),
-            pathService,
-          ),
-          '{"format": "leaf-se',
+        for (const sid of ["sess-torn", "sess-torn-held"]) {
+          yield* fs.writeFileString(
+            SESSION_LIFECYCLE.file(
+              home.sessionFile(sid, LIFECYCLE_SUFFIX),
+              pathService,
+            ),
+            '{"format": "leaf-se',
+          );
+        }
+        const tornLifecycleErr = yield* claims.list("sess-torn-held").pipe(Effect.flip);
+        assert.strictEqual(tornLifecycleErr._tag, "RecordCorruptError");
+        const machineWide = yield* claims.list();
+        assert.deepStrictEqual(
+          machineWide.map(({ claim }) => claim.page).sort(),
+          [clean, readable, tornSessionPage].sort(),
+        );
+        assert.isNull(
+          machineWide.find(({ claim }) => claim.page === tornSessionPage)?.session,
         );
         assert.strictEqual(yield* sessions.retireDead(() => Effect.succeed(false)), 1);
         assert.isNull(yield* sessions.readLifecycle("sess-dead"));

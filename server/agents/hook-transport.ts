@@ -109,15 +109,18 @@ export const stopContinues = (
 };
 
 export interface HookTransportService {
-  readonly newInput: (sessionId: string) => Effect.Effect<boolean>;
-  readonly stepWaits: (sessionId: string) => Effect.Effect<boolean>;
+  readonly newInput: (sessionId: string) => Effect.Effect<boolean, LockedRecordError>;
+  readonly stepWaits: (sessionId: string) => Effect.Effect<boolean, LockedRecordError>;
   readonly readPlans: (
     sessionId: string,
     options?: {
       readonly lists?: boolean | undefined;
       readonly deadline?: Duration.Input | undefined;
     },
-  ) => Effect.Effect<readonly [ReadonlyArray<PagePlan>, ReadonlyArray<string>]>;
+  ) => Effect.Effect<
+    readonly [ReadonlyArray<PagePlan>, ReadonlyArray<string>],
+    LockedRecordError
+  >;
   readonly remedies: (
     plans: ReadonlyArray<PagePlan>,
     handing?: ReadonlyArray<DeliveryBatch>,
@@ -130,7 +133,7 @@ export interface HookTransportService {
       /** What is left of the hook's time, read again for each page. */
       readonly remaining?: Effect.Effect<Duration.Duration> | undefined;
     },
-  ) => Effect.Effect<void>;
+  ) => Effect.Effect<void, LockedRecordError>;
   readonly carryTurn: (
     harness: HarnessInstance,
     event: string,
@@ -204,7 +207,7 @@ export class HookTransport extends Context.Service<
       const newInput: HookTransportService["newInput"] = Effect.fn(
         "HookTransport.newInput",
       )(function* (sessionId) {
-        const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
+        const held = yield* claims.held(sessionId);
         for (const resolved of held) {
           const has = yield* provide(
             Effect.gen(function* () {
@@ -215,7 +218,11 @@ export class HookTransport extends Context.Service<
               const pending = yield* delivery.deliverable(log, { received: false });
               return pending.length > 0;
             }),
-          ).pipe(Effect.orElseSucceed(() => false));
+          ).pipe(
+            Effect.catchTag(["RefusedError", "PlatformError"], () =>
+              Effect.succeed(false),
+            ),
+          );
           if (has) return true;
         }
         return false;
@@ -224,9 +231,7 @@ export class HookTransport extends Context.Service<
       const stepWaits: HookTransportService["stepWaits"] = Effect.fn(
         "HookTransport.stepWaits",
       )(function* (sessionId) {
-        const lines = yield* provide(queuedAgentLines(sessionId)).pipe(
-          Effect.orElseSucceed((): ReadonlyArray<string> => []),
-        );
+        const lines = yield* provide(queuedAgentLines(sessionId));
         if (lines.length > 0) return true;
         return yield* newInput(sessionId);
       });
@@ -234,7 +239,7 @@ export class HookTransport extends Context.Service<
       const readPlans: HookTransportService["readPlans"] = Effect.fn(
         "HookTransport.readPlans",
       )(function* (sessionId, options) {
-        const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
+        const held = yield* claims.held(sessionId);
         const plans: Array<PagePlan> = [];
         const unreadable: Array<string> = [];
 
@@ -244,9 +249,7 @@ export class HookTransport extends Context.Service<
 
           const planOutcome = yield* provide(
             Effect.gen(function* () {
-              const preview = yield* pageServices
-                .isPreview(pageDir)
-                .pipe(Effect.orElseSucceed(() => false));
+              const preview = yield* pageServices.isPreview(pageDir);
               const renewed = preview
                 ? null
                 : yield* renewLayer(
@@ -346,7 +349,9 @@ export class HookTransport extends Context.Service<
             Effect.catch((err) =>
               Effect.gen(function* () {
                 const cause = yield* provide(writeRefusal(pageDir)).pipe(
-                  Effect.orElseSucceed(() => null),
+                  Effect.catchTag(["RefusedError", "PlatformError"], () =>
+                    Effect.succeed(null),
+                  ),
                 );
                 const detail =
                   cause !== null
@@ -490,7 +495,10 @@ export class HookTransport extends Context.Service<
                 { deadline },
               ),
             ),
-          ).pipe(Effect.ignore);
+          ).pipe(
+            Effect.catchIf(isAbsentError, () => Effect.void),
+            Effect.catchTag(["RefusedError", "LockTimeoutError"], () => Effect.void),
+          );
         }
       });
 
@@ -504,7 +512,7 @@ export class HookTransport extends Context.Service<
           }>;
         },
         deadline: Duration.Duration,
-      ): Effect.Effect<boolean> => {
+      ) => {
         if (expected.turn.kind !== "open") return Effect.succeed(false);
         const pages: Record<string, number> = {};
         for (const batch of payload.batches) {
@@ -513,9 +521,7 @@ export class HookTransport extends Context.Service<
             last !== undefined && typeof last["seq"] === "number" ? last["seq"] : 0;
           pages[batch.page] = seq;
         }
-        return sessions
-          .notePointed(sessionId, expected, pages, { deadline })
-          .pipe(Effect.orElseSucceed(() => false));
+        return sessions.notePointed(sessionId, expected, pages, { deadline });
       };
 
       const buildDeliveryMessage = Effect.fn("HookTransport.buildDeliveryMessage")(
@@ -527,7 +533,7 @@ export class HookTransport extends Context.Service<
           trailing: ReadonlyArray<string>,
           expected: SessionLifecycle,
           remaining: Effect.Effect<Duration.Duration>,
-        ): Effect.fn.Return<string | null> {
+        ): Effect.fn.Return<string | null, LockedRecordError> {
           const spec = harnesses.specFor(harness.name);
           const candidate = [
             inlineContext({
@@ -575,9 +581,7 @@ export class HookTransport extends Context.Service<
               yield* remaining,
             );
             if (!noted) {
-              const now = yield* sessions
-                .readLifecycle(sessionId)
-                .pipe(Effect.orElseSucceed(() => null));
+              const now = yield* sessions.readLifecycle(sessionId);
               const turnId = turnIdOf(expected);
               if (
                 !sameTurn(now, expected) &&
@@ -633,7 +637,6 @@ export class HookTransport extends Context.Service<
           boundary || event === "UserPromptSubmit"
             ? yield* queuedAgentLines(sessionId).pipe(
                 Effect.provideService(Sessions, sessions),
-                Effect.orElseSucceed((): ReadonlyArray<string> => []),
               )
             : [];
 
@@ -644,9 +647,7 @@ export class HookTransport extends Context.Service<
           deadline: yield* remaining,
         });
 
-        const observed = yield* sessions
-          .readLifecycle(sessionId)
-          .pipe(Effect.orElseSucceed(() => null));
+        const observed = yield* sessions.readLifecycle(sessionId);
         if (
           !sameTurn(observed, expected) ||
           plans.some((plan) => !sameTurn(plan.lifecycle, expected))
@@ -665,9 +666,7 @@ export class HookTransport extends Context.Service<
         const repeated = event === "Stop" && Boolean(payload.stop_hook_active);
         const prompted = event === "UserPromptSubmit";
         if (prompted && expected !== null && payload.prompt != null) {
-          const named = yield* delivery
-            .pointedDelivery(payload.prompt)
-            .pipe(Effect.orElseSucceed(() => null));
+          const named = yield* delivery.pointedDelivery(payload.prompt);
           if (named !== null) {
             yield* notePointedDelivery(sessionId, expected, named, yield* remaining);
           }
@@ -679,9 +678,7 @@ export class HookTransport extends Context.Service<
           const tId = turnIdOf(expected);
           const tOpen = turnOpenedOf(expected);
           if (tId !== null && tOpen !== null) {
-            const state = yield* sessions
-              .readState(sessionId)
-              .pipe(Effect.orElseSucceed(() => null));
+            const state = yield* sessions.readState(sessionId);
             through = pointedPages(state, tId, tOpen);
           }
         }
@@ -762,7 +759,7 @@ export class HookTransport extends Context.Service<
                 Effect.orDie,
               ));
           yield* emit(formatted);
-          yield* sessions.takeQueuedLines(sessionId, told).pipe(Effect.ignore);
+          yield* sessions.takeQueuedLines(sessionId, told);
         }
 
         return false;

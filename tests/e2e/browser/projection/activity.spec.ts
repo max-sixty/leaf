@@ -13,7 +13,7 @@ import {
 
 test.use({ watchShifts: false });
 
-// Matches the server's history window (`src/leaf/log/history.py:LIMIT`).
+// Matches the server's history window (`server/records/facts.ts:HISTORY_LIMIT`).
 const HISTORY_LIMIT = 50;
 
 interface DetachedFeedWindow extends Window {

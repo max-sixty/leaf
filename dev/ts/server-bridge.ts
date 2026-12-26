@@ -3,8 +3,8 @@
  * live TypeScript `server/` boundaries (transaction admission, delivery/thread
  * actions, fork prompts, record/lease readings, Antigravity summary readings,
  * declaration completion, anchor capture, sample event selection, missing
- * candidate media discovery, and working data readings) without importing
- * `src/leaf/` or duplicating server rules.
+ * candidate media discovery, and working data readings) without duplicating server
+ * rules.
  */
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";

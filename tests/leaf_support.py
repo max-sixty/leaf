@@ -1,8 +1,7 @@
 """On-disk storage readers and `bin/leaf` CLI helpers for Python tests.
 
-Decouples surviving Python browser, journey, and harness code from internal
-`src/leaf/` modules by speaking only Leaf's on-disk contracts (`events.jsonl`,
-JSON records, `flock(2)` leases) and the public `bin/leaf` launcher.
+Speaks Leaf's on-disk contracts (`events.jsonl`, JSON records, `flock(2)` leases)
+and the public `bin/leaf` launcher for Python browser, journey, and harness code.
 """
 
 from __future__ import annotations

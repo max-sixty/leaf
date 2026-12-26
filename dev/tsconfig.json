@@ -1,6 +1,8 @@
 {
-  "extends": "../server/tsconfig.json",
+  "extends": ["../server/tsconfig.json", "../browser/types/tsconfig.paths.json"],
   "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "noImplicitReturns": false,
     "plugins": [
       {
         "name": "@effect/language-service",
@@ -15,9 +17,33 @@
           "processEnv": "error",
           "processEnvInEffect": "error",
           "runEffectInsideEffect": "error"
-        }
+        },
+        "overrides": [
+          {
+            "include": [
+              "../browser/**/*.ts",
+              "leaf_dev/in_page/*.ts",
+              "../build/**/*.mjs"
+            ],
+            "options": {
+              "diagnosticSeverity": {
+                "globalDate": "off",
+                "globalDateInEffect": "off",
+                "globalTimers": "off",
+                "globalTimersInEffect": "off",
+                "processEnv": "off",
+                "processEnvInEffect": "off",
+                "runEffectInsideEffect": "off",
+                "schemaNumber": "off",
+                "abortControllerInEffect": "off",
+                "globalErrorInEffectCatch": "off",
+                "unknownInEffectCatch": "off"
+              }
+            }
+          }
+        ]
       }
     ]
   },
-  "include": ["ts/**/*.ts"]
+  "include": ["../browser/types/*.ts", "ts/**/*.ts", "ts/dom-compat.d.ts"]
 }

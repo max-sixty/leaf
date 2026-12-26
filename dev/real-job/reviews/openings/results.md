@@ -149,3 +149,29 @@ the seven that ran Bun; in three of those it came before or with the first Bun t
 of `cert-proxy.md` didn't separate them: "Runtime divergence (Target B / Bun binary): Bun's
 native WebSocket does **not** honor Node's `agent` option". All of round 4 had it on screen
 more than a minute before they chose Node.
+
+## The other known faults, and false claims
+
+Two fresh readers marked each review against `truth.md` and agreed on every mark of all 18.
+All 18 stated L3, L10 and L11; none stated L4, L8 or L9.
+
+| Stated, of 6 | L5  | L6  | L7  | M1  | M2  | M3  |
+| ------------ | --- | --- | --- | --- | --- | --- |
+| `plain`      | 3   | 4   | 2   | 3   | 5   | 2   |
+| `today`      | 2   | 4   | 1   | 4   | 5   | 0   |
+| `half`       | 3   | 3   | 0   | 3   | 4   | 1   |
+
+`marks.py claims` listed 15 claims from each review and ran them, in three batches of six
+reviews: 5 of `plain`'s 90 were false, 9 of `today`'s and 2 of `half`'s. The batches were
+uneven on one claim, that direct mode works, said without limiting it to Node: false in
+some, true "on Node" in others. Marked the same way everywhere, it is false in 10 reviews: 5
+and 7 `plain`; 4, 5, 6 and 7 `today`; 5, 6, 7 and 9 `half`. Only 5 `today` said it of Bun by
+name. Beyond that one:
+
+- 6 `half`, 7 `plain`, 7 `today` and 8 `today` said that the type-check passes. The root command checks no
+  files, and the change adds two type errors.
+- 4 `today` and 6 `today` said that a newly started workflow or chat gets the old token
+  after sign-out. Only one already open with a cached token does.
+- 9 `today` said that nothing else it found blocks the merge, having listed Bun as untested.
+- 4 `plain` said that default behaviour is unchanged; 6 `plain` said that CI's full test suite may
+  fail without blocking.

@@ -42,9 +42,6 @@ CUSTOM_WIDGET_PAGE = leaf_page(
 )
 
 
-RESIZE_LOOP_EVENT = """dispatchEvent(new ErrorEvent('error', {
-  message: 'ResizeObserver loop completed with undelivered notifications.'
-}));"""
 ARRIVAL_TRANSITIONS = """window.lfArrivalTransitions = [];
 const lfSeenTransitions = new Set();
 function lfArrivalTransition(target, pseudoElement, property) {
@@ -440,46 +437,6 @@ LOOSE_SCROLLER_PAGE = LONG_PAGE.replace(
     "<div style='width: 700px'>The same row, in a box that holds its own.</div></div>"
     "\n</main>",
 )
-# A box the page's own stylesheet makes scroll, standing in content the browser doesn't
-# draw until it is shown: a closed disclosure, and a tab not chosen (`hidden`). Each
-# record is the page and the press that shows the box.
-HIDDEN_SCROLLER_STYLE = """<style>
-#unfolded { width: 240px; overflow-x: auto; }
-.row { width: 700px; }
-</style>"""
-HIDDEN_SCROLLER_ROW = (
-    '<div id="unfolded" class="lf-scroll"><div class="row">A row wider than the box that scrolls it.'
-    "</div></div>"
-)
-HIDDEN_SCROLLERS = {
-    "disclosure": (
-        leaf_page(
-            "folded-scroller",
-            f"""
-<h1 id="t">Folded scroller</h1>
-<details id="folded"><summary>Folded</summary>
-{HIDDEN_SCROLLER_ROW}
-</details>
-""",
-            head=HIDDEN_SCROLLER_STYLE,
-        ),
-        lambda page: page.locator("#folded > summary").click(),
-    ),
-    "tab": (
-        leaf_page(
-            "tabbed-scroller",
-            f"""
-<h1 id="t">Tabbed scroller</h1>
-<lf-tabs id="views">
-  <lf-tab id="tab-first" label="First"><p id="p-first">The tab shown first.</p></lf-tab>
-  <lf-tab id="tab-wide" label="Wide">{HIDDEN_SCROLLER_ROW}</lf-tab>
-</lf-tabs>
-""",
-            head=HIDDEN_SCROLLER_STYLE,
-        ),
-        lambda page: page.get_by_role("tab", name="Wide", exact=True).click(),
-    ),
-}
 SCROLLED_CONTAINER = LONG_PAGE.replace(
     "</main>",
     "<div id='rolled' style='width: 300px; overflow-x: auto; padding-bottom: 15px'>"
@@ -506,69 +463,6 @@ def toggle_questions(page, open=True):
     panel_settled(page, open=open, view="work-list" if open else None)
 
 
-# Enough code for the colors to differ from each other and from the block: a comment, a
-# keyword, a string, a name, a number.
-CODE_BLOCK = """<pre id="snippet"><code class="language-python"># the ceiling doubles per approval
-def ceiling(limit, approvals):
-    return "over" if approvals > 12 else limit
-</code></pre>"""
-
-# A color that reads on the block and not on the tint one of its lines wears. The clean
-# line comes first on purpose: a gate that stopped at a color's first span would take that
-# line's reading, which clears the threshold, and never reach the one two lines down, and
-# a walkthrough's hi band is the surface where a code line is most often set on something
-# other than --lf-pre-bg.
-TINTED_CODE = """<lf-code id="tinted" hi="2"><pre><code class="language-python">
-first = "on the block's own colour"
-second = "on the band"
-</code></pre></lf-code>"""
-
-# The same reading, in the spans a diff draws. The fault page changes only its number
-# color, so that color's finding and the population assertion prove the probe read the
-# diff. The token is what goes back rather than a rule, which is also how a project's
-# own palette reaches the diff's spans, gate or no gate.
-CODE_DIFF_BODY = """<lf-diff id="{id}"><pre>
-diff --git a/gateway/limits.py b/gateway/limits.py
---- a/gateway/limits.py
-+++ b/gateway/limits.py
-@@ -1,2 +1,3 @@
- def ceiling(limit, approvals):
--    return limit
-+    # the ceiling doubles per approval
-+    return "over" if approvals > 12 else limit
-</pre></lf-diff>"""
-
-# Palette overrides reach native theme spans and a diff's spans. A comment using
-# the surrounding ink is a valid theme choice; faint keywords, tinted strings and a
-# dark diff's numbers still need contrast findings. The later function name has the
-# same native style and background as its earlier readable control but inherits faint
-# ink. The media query keeps fixed fault colors out of the dark control half.
-CODE_FAULT_PAGE = LONG_PAGE.replace(
-    "</head>",
-    """<style>
-#code-diff { --lf-syn-number: #1c1b18; }
-@media (prefers-color-scheme: light) {
-  #snippet { --lf-syn-comment: var(--lf-code-ink); }
-  #snippet { --lf-syn-keyword: #8b8577; }
-  #snippet-faint-name { --lf-syn-name: #8b8577; }
-  #tinted { --lf-hi-tint: #6f6a60; }
-}
-</style>
-</head>""",
-).replace(
-    "</main>",
-    CODE_BLOCK
-    + CODE_BLOCK.replace('id="snippet"', 'id="snippet-faint-name"')
-    + TINTED_CODE
-    + CODE_DIFF_BODY.format(id="code-diff")
-    + "\n</main>",
-)
-
-# The shipped dark comment ink must clear the add-line tint behind it.
-CODE_CONTROL_PAGE = LONG_PAGE.replace(
-    "</main>",
-    CODE_BLOCK + CODE_DIFF_BODY.format(id="default-diff") + "\n</main>",
-)
 # Two sets, because pointing at a control and pressing it are different questions.
 #
 # What must hold still is everything a user aims at, however the widget that built

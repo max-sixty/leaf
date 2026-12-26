@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import { ConfigProvider, Effect, Fiber, FileSystem, Layer, Path } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
@@ -18,6 +18,7 @@ import { Delivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { Presence } from "./presence";
 import type { NudgeBackoff } from "./schemas";
+import { ServerControl } from "./server-control";
 import { Sessions } from "./sessions";
 import {
   leftLine,
@@ -28,6 +29,7 @@ import {
   wakeDue,
   wakeRetryAtFromState,
 } from "./wake";
+import { watchBetweenTurns } from "./watch";
 
 const DeadHttpLayer = Layer.succeed(
   HttpClient.HttpClient,
@@ -46,6 +48,7 @@ const DeadHttpLayer = Layer.succeed(
 const makeWakeLayer = (
   env: Record<string, string | undefined>,
   nudged?: Array<string>,
+  fails: Array<Effect.Effect<void>> = [],
 ) => {
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
   const infra = Layer.mergeAll(
@@ -69,9 +72,10 @@ const makeWakeLayer = (
           Effect.map(Harnesses, (harnesses) =>
             Harnesses.of({
               ...harnesses,
-              nudge: (_harness, line) =>
+              nudge: (_harness, line, options) =>
                 Effect.sync(() => {
                   nudged.push(line());
+                  if (options.onFailure) fails.push(options.onFailure(1, "gone"));
                   return true;
                 }),
             }),
@@ -332,6 +336,105 @@ describe("agents/wake", () => {
         yield* wake.wakePendingPage(pageDir, { onlyInterrupted: true });
         assert.strictEqual(nudged.length, 1);
         assert.include(nudged[0], "Are they steel?");
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("wakes a turn's ending once, by the server's wake or the watch's", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wake-test-" });
+      const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+      yield* fs.makeDirectory(pageDir, { recursive: true });
+      yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "layer.json"),
+        JSON.stringify({
+          format: `leaf-layer/${KERNEL_PROTOCOL}`,
+          packages: ["default"],
+        }),
+      );
+      yield* fs.writeFileString(
+        pathService.join(pageDir, "index.html"),
+        "<!doctype html><html><head><title>Shelves</title></head><body><p>Hello</p></body></html>",
+      );
+      const nudged: Array<string> = [];
+      const fails: Array<Effect.Effect<void>> = [];
+      const layer = Layer.merge(
+        makeWakeLayer(
+          {
+            XDG_STATE_HOME: pathService.join(dir, "state"),
+            CLAUDE_CODE_SESSION_ID: "sess-twice",
+            CLAUDE_PID: String(process.pid),
+          },
+          nudged,
+          fails,
+        ),
+        Layer.succeed(ServerControl, {
+          revive: () => Effect.undefined,
+          moveServer: () => Effect.void,
+        }),
+      );
+
+      yield* Effect.gen(function* () {
+        const claims = yield* Claims;
+        const sessions = yield* Sessions;
+        const wake = yield* Wake;
+        const harness = (yield* (yield* Harnesses).fromEnv)!;
+        yield* claims.publish(pageDir, yield* claims.prepare(harness, pageDir, dir));
+        yield* sessions.promptTurn(harness.session, "t-1");
+        yield* withActivatedPage(pageDir, () => Effect.void);
+        yield* (yield* PageServices).writeService(pageDir, {
+          host: "127.0.0.1",
+          bind: "127.0.0.1",
+          port: 1,
+          enabled: false,
+          lifetime: "session",
+          runtime: { path: dir, dirty: false },
+          serverId: "",
+        });
+        yield* withPageTransaction(pageDir, {}, (txn) =>
+          txn.appendAdmitted({
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Are they steel?",
+          }),
+        );
+        yield* sessions.closeTurn(harness.session, { turnId: "t-1" });
+        const stop = { hook_event_name: "Stop", session_id: harness.session };
+
+        // The server's wake comes first, and the watch of the same Stop starts after it.
+        yield* wake.wakePendingPage(pageDir);
+        assert.strictEqual(nudged.length, 1);
+        assert.isNull(yield* watchBetweenTurns(harness, stop, { maxPasses: 1 }));
+
+        // Where that wake fails, the watch, which stayed up, wakes in its place.
+        const watching = yield* Effect.forkChild(watchBetweenTurns(harness, stop));
+        yield* Effect.sleep("300 millis");
+        assert.isUndefined(watching.pollUnsafe());
+        yield* fails[0]!;
+        assert.include(yield* Fiber.join(watching), "Are they steel?");
+
+        // An ending that nobody woke is the next one: the second try goes ahead.
+        yield* sessions.promptTurn(harness.session, "t-2");
+        yield* sessions.closeTurn(harness.session, { turnId: "t-2" });
+        yield* sessions.updateState(harness.session, (cur) =>
+          Effect.succeed([
+            {
+              ...cur,
+              wokenByPage: {
+                [pageDir]: { ...cur.wokenByPage![pageDir]!, wakes: 1 },
+              },
+            },
+            undefined,
+          ] as const),
+        );
+        assert.include(
+          yield* watchBetweenTurns(harness, stop, { maxPasses: 1 }),
+          "Are they steel?",
+        );
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

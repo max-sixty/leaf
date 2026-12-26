@@ -744,45 +744,57 @@ def test_a_thread_move_that_owes_nothing_stands_in_its_thread_without_holding_it
 
 
 def test_gesture_sequence_keeps_surviving_edits_and_durable_retractions():
-    from served_records import gesture_sequence
-
-    sequence = gesture_sequence()
-    assert sequence["states"][4]["revision_labels"] == {"1": "Draft"}
-    assert sequence["states"][5]["revision_labels"] == {"1": "Draft", "2": "v1"}
-    assert sequence["states"][6]["revision_labels"] == {
-        "1": "Draft",
-        "2": "v1",
-        "3": "v2",
+    documents = {
+        revision: model.leaf_page(
+            "Gesture sequence",
+            f'<lf-draft id="draft-ops"{(" restated" if revision == 2 else "")}>'
+            f"<pre>{value}</pre></lf-draft>",
+        )
+        for revision, value in (
+            (1, "Authored words."),
+            (2, "Rewritten words."),
+            (3, "Rewritten words."),
+        )
     }
+    edit = {"kind": "action", "widget": "draft-ops", "verb": "edit", "answered": True}
+    undo = {"kind": "undo", "undoes": "e3", "answered": True}
+    stamp = {"kind": "version", "author": "agent", "text": "Revised"}
+    commands = [
+        *(
+            {**edit, "detail": {"value": value}}
+            for value in ("First edit.", "Second edit.", "Authored words.")
+        ),
+        undo,
+        {**stamp, "version": 1, "revision": 2, "restated": ["draft-ops"]},
+        {**stamp, "version": 2, "revision": 3},
+    ]
+    states = [
+        model.served_reading(
+            {rev: source for rev, source in documents.items() if rev <= revision},
+            commands[:through],
+        )
+        for through, revision in enumerate((1, 1, 1, 1, 1, 2, 3))
+    ]
+    states.append(model.served_reading(documents, commands, view_revision=1))
+    with pytest.raises(EventRefused) as error:
+        model.served_reading({1: documents[1]}, [*commands[:4], undo])
+    assert error.value.findings[0].code == "withdrawn-event", str(error.value)
+
+    assert states[4]["revision_labels"] == {"1": "Draft"}
+    assert states[5]["revision_labels"] == {"1": "Draft", "2": "v1"}
+    assert states[6]["revision_labels"] == {"1": "Draft", "2": "v1", "3": "v2"}
     projections = [
         model.projected(
             state["browser"], 1 if index == 7 else state["active"]["revision"]
         )
-        for index, state in enumerate(sequence["states"])
+        for index, state in enumerate(states)
     ]
-    assert [projection["desired"] for projection in projections] == [
-        [],
-        ["e1"],
-        ["e2"],
-        ["e3"],
-        ["e2"],
-        [],
-        [],
-        ["e2"],
-    ]
+    expected = [[], ["e1"], ["e2"], ["e3"], ["e2"], [], [], ["e2"]]
+    assert [projection["desired"] for projection in projections] == expected
     assert {
         entry["event"]["id"]: entry["in_force"] for entry in projections[4]["entries"]
     } == {"e1": True, "e2": True, "e3": False}
-    assert [projection["actions"] for projection in projections] == [
-        [],
-        ["e1"],
-        ["e2"],
-        ["e3"],
-        ["e2"],
-        [],
-        [],
-        ["e2"],
-    ]
+    assert [projection["actions"] for projection in projections] == expected
 
 
 def test_questions_settle_one_by_one():

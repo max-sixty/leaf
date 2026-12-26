@@ -180,12 +180,7 @@ export { conversationsAbout, partOver } from "./records/thread/placement.js";
 export { placeAgain } from "./records/thread/anchor-placement.js";
 export { closeNativeLayer, nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
 export { elementFrame } from "./dom/element-frame.js";
-export {
-  carriedBox,
-  elementBorderFrame,
-  innerBox,
-  scrollAxes,
-} from "./dom/element-axes.js";
+export { elementBorderFrame, innerBox, scrollAxes } from "./dom/element-axes.js";
 export { fitsWhole, alreadyShown } from "./readings/landing-scroll.js";
 export { scrolling, setScroll, watchScrollEnds } from "./dom/arrivals.js";
 export {

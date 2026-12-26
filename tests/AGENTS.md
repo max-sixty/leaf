@@ -35,7 +35,7 @@ runtime tests with `pnpm run test:runtime [file]`, and TypeScript Playwright tes
 `pnpm run test:e2e --project=browser|journeys|browser-firefox|firefox-main|webkit-main [file]`.
 
 A test's directory is its tier, the boundary it crosses (`TIERS` in `conftest.py`), with
-a per-test budget on CI's runner (`BUDGETS` in `leaf_dev/commands/suite/profile.py`):
+a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.ts`):
 
 - `model/` and `process/`: one tier, under 3 s, every run, split by subject. `process/`
   tests what a server or subprocess itself does; `model/` holds the rest, and its tests

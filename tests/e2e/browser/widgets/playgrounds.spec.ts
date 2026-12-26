@@ -2483,10 +2483,18 @@ test(
   async ({ page, serve }) => {
     await openExample(serve, page, "alert-thresholds");
     const totals = page.locator(".alert-totals");
+    const budgetOut = page.locator("#alert-budget output");
+    await expect(budgetOut).toHaveText("10");
+    await page.locator("#alert-budget input").evaluate((el: HTMLInputElement) => {
+      el.value = "15";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await expect(budgetOut).toHaveText("15");
 
     for (const [width, height] of [
       [1440, 900],
       [690, 686],
+      [402, 714],
     ] as const) {
       await resized(page, width, height);
       await page.locator("#alert-webhooks").scrollIntoViewIfNeeded();

@@ -1,7 +1,6 @@
 """Initial presentation, polling, presence, and projected-data tests."""
 
 import json
-from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
 import pytest
@@ -23,9 +22,7 @@ from render_harness import (
     LONG_PAGE,
     SHOW_AS,
     _traffic,
-    allow_clipboard,
     consume_browser_errors,
-    copied_text,
     leaf_page,
     open_page,
     open_threads,
@@ -43,7 +40,6 @@ from leaf.serving import reader as reader_model
 from leaf.serving.served_state import service as served_state_service
 from leaf.source.layer import running_leaf
 from leaf.source.page_inputs import page_reading, source_readings
-from leaf.source.runtime_selection import serving_runtime
 from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -72,7 +68,7 @@ def test_the_gallery_embeds_an_ordinary_stamped_page(browser, serve):
     )
 
 
-def test_a_preview_names_its_checkout_and_copies_diagnostics(
+def test_about_names_the_leaf_that_serves_the_page_and_a_preview_s_checkout(
     browser, serve, monkeypatch
 ):
     preview = {
@@ -82,18 +78,12 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(
         "started": "2026-08-31T12:00:00+00:00",
         "input": {"source": "triage-board", "authored": "test"},
     }
-    context = allow_clipboard(
-        browser.new_context(
-            viewport={"width": 1200, "height": 900},
-        )
-    )
     producer = {
-        "commit": "26499ea1abcd",
+        "commit": "26499ea1abcd7788",
         "dirty": True,
-        "committed": (datetime.now().astimezone() - timedelta(days=3)).isoformat(
-            timespec="seconds"
-        ),
+        "committed": "2026-08-29T12:00:00+00:00",
     }
+    row = "dt:text-is('Preview') + dd"
 
     # Every state answer names the Leaf that composed it, the one the document carries
     # included; this one names a checkout's commit as a preview's Leaf would.
@@ -102,52 +92,20 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(
         page = open_page(
             browser,
             serve(leaf_page("Preview", "<h1>Preview</h1>"), preview=preview),
-            context=context,
         )
-        # About this page, a row of the Leaf menu, shows which preview serves the page,
-        # which page it is and which Leaf serves it, and copies each.
-        panel_control(page, "inspection").click()
+        panel_control(page, "about").click()
         about = page.get_by_role("dialog", name="About this page", exact=True)
-        details = about.get_by_role("region", name="Page details")
-        expect(details.locator("dt", has_text="Checkout").locator("+ dd")).to_have_text(
-            "fb77"
+        expect(about.locator(row)).to_have_text("triage-board, fb77, user")
+        expect(about.locator("pre")).to_contain_text(
+            f"Leaf 26499ea1abcd, 29 Aug 2026, protocol {kernel_protocol()}\n"
         )
-
-        def copied(about, block):
-            text = copied_text(
-                about.get_by_role("button", name=f"Copy {block}", exact=True)
-            )
-            assert text.startswith(f"{block}\n")
-            return text
-
-        shown = copied(about, "Preview")
-        assert "example: triage-board" in shown
-        assert "checkout: fb77" in shown
-        assert "interaction: user" in shown
-        shown = copied(about, "Leaf version")
-        assert "commit: 26499ea1abcd" in shown
-        assert "dirty: true" in shown
-        assert f"committed: {producer['committed']}" in shown
-        shown = copied(about, "Page version")
-        assert "revision: r1" in shown
-        assert f"protocol: {kernel_protocol()}" in shown
-        assert "?t=" not in shown
         page.close()
 
-    ordinary = open_page(
-        browser,
-        serve(leaf_page("Ordinary", "<h1>Ordinary</h1>")),
-        context=context,
-    )
-    panel_control(ordinary, "inspection").click()
+    ordinary = open_page(browser, serve(leaf_page("Ordinary", "<h1>Ordinary</h1>")))
+    panel_control(ordinary, "about").click()
     about = ordinary.get_by_role("dialog", name="About this page", exact=True)
-    expect(about.get_by_label("Leaf version", exact=True)).to_be_visible()
-    expect(about.get_by_label("Preview", exact=True)).to_have_count(0)
-    shown = copied(about, "Leaf version")
-    assert f"runtime: {serving_runtime().identity}" in shown
-    for fact in ("commit", "committed"):
-        if fact in running_leaf():
-            assert f"{fact}: {running_leaf()[fact]}" in shown
+    expect(about.locator("pre")).to_contain_text(running_leaf().get("commit", "Leaf"))
+    expect(about.locator(row)).to_have_count(0)
 
 
 def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, serve):

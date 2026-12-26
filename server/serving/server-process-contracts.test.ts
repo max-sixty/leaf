@@ -68,7 +68,7 @@ import {
 import { StateHome } from "../storage/state-home";
 import { startListingPublisher } from "./listing-publisher";
 import { cmdMedia } from "./media";
-import { type PageServerHandle, bindBunServer, startPageServer } from "./page-server";
+import { type PageServerHandle, startPageServer } from "./page-server";
 import { ServingRuntime } from "./runtime";
 import {
   KEY_COOKIE_MAX_AGE_SECONDS,
@@ -1987,6 +1987,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
             }))[0],
           ).toBe(200);
           expect((yield* dc.get("/api/state")).status).toBe(200);
+          expect((yield* dc.get("/registry.json")).status).toBe(200);
           expect((yield* readEvents(delDir)).at(-1)?.text).toBe("Still here");
         }
       }),
@@ -3603,11 +3604,17 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
             ),
             (listener) => Effect.sync(() => listener.stop(true)),
           );
-          const bindFail = yield* bindBunServer(bindHost, occupied.port).pipe(
-            Effect.flip,
-          );
+          const bindFail = yield* startPageServer({
+            mode: "live",
+            pageDir,
+            bindHost,
+            host: "127.0.0.1",
+            port: occupied.port,
+          }).pipe(Effect.flip);
           expect(bindFail._tag).toBe("ServeError");
-          expect(String(bindFail.cause)).toMatch(/in use|EADDRINUSE/i);
+          expect(String((bindFail as { cause?: unknown }).cause)).toMatch(
+            /in use|EADDRINUSE/i,
+          );
 
           for (const clientCloses of bindHost === "127.0.0.1"
             ? [true]

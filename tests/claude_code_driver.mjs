@@ -26,7 +26,8 @@
 // with the input it reached, and prints `{"event", "result"}` once they resolve. An
 // `e` that is a list runs the event for each side by side, as Claude Code runs the
 // calls of one response, and `result` lists theirs; one with `after`, a path, starts once
-// that file exists. With `behind`, a prompt's id, the session goes on to that prompt as
+// that file exists. A Bash call with `runs` runs its command in a shell before the
+// bottom answers, in the environment Claude Code gives a tool's. With `behind`, a prompt's id, the session goes on to that prompt as
 // soon as the event's hooks have begun, and `prompt.submit` runs beside them, as Claude
 // Code submits a prompt queued behind a turn that ends. A
 // line `{"flush": true}` prints `{"flushed": true}` once the module has done what
@@ -50,7 +51,9 @@
 // terminal's band last drawn; what a press copies prints as `{"copied": <text>}`,
 // and a toast as `{"toast": <text>}`.
 import { spawn } from "node:child_process";
+import { rmSync } from "node:fs";
 import * as fs from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
 import * as readline from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -63,7 +66,10 @@ let band = { terminal: null, desktop: null };
 // How many completions have answered as a provider's 429.
 let refused = 0;
 // Claude Code's environment as the module has set it.
-const environ = { ...options.env };
+// Its temporary directory is its own, since another run may drive a session of its name.
+const temporary = await fs.mkdtemp(path.join(os.tmpdir(), "leaf-driver-"));
+process.on("exit", () => rmSync(temporary, { recursive: true, force: true }));
+const environ = { TMPDIR: temporary, ...options.env };
 // What cancels the events running (`{"cancel": true}`).
 let cancelling = new AbortController();
 // How far the driver's clock is ahead of the wall's, and each `$.process.run` still
@@ -270,6 +276,7 @@ const $ = {
         ...(options?.resolve ? { realPath: await fs.realpath(target) } : {}),
       };
     },
+    remove: (file) => fs.unlink(file),
   },
   state: {
     get: async ({ plugin, key }) =>
@@ -398,7 +405,17 @@ for await (const line of lines) {
     (hooks.get(event) ?? []).reduceRight(
       (next, hook) => (input) =>
         hook($, input, Object.assign(next, { signal: cancelling.signal })),
-      async (input) => input,
+      async (input) => {
+        if (input.runs) {
+          const shell = ["/bin/sh", "-c", input.command];
+          await stream({
+            argv: shell,
+            cwd: ROOT,
+            env: { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PID: String(process.pid) },
+          }).result;
+        }
+        return input;
+      },
     );
   const chain = chainOf(emit);
   const started = async ({ after, ...input }) => {

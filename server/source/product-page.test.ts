@@ -10,7 +10,7 @@ import { Effect, FileSystem, Layer, Path, Predicate } from "effect";
 import { Window } from "happy-dom";
 import { ENVIRONMENT_SPECS } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { subcommandLoaders } from "../commands/subcommands";
+import { subcommandLoaders } from "../commands/loaders";
 import { cmdPackageCheck } from "../pages/packages";
 import { cmdInit } from "../pages/vendoring";
 import { readEvents } from "../records/events";

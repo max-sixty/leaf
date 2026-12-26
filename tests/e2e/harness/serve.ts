@@ -7,7 +7,8 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { clearTimeout, setTimeout } from "node:timers";
-import type { LeafHost } from "./leaf-host.ts";
+import type { HostReplyAddress, HostReplyOptions } from "../leaf-host/messages.ts";
+import type { LeafHost, PostedReply } from "./leaf-host.ts";
 import { type IsolatedSession, LEAF, REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
 const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
@@ -295,6 +296,25 @@ export interface ServedPage {
   readEvents(): Promise<LeafEvent[]>;
   /** Store a data source's value, raw where it is text, and return its revision. */
   setData(source: string, value: unknown): Promise<string>;
+  /** Post an agent reply directly through `Thread.postReply`. */
+  postReply(
+    address: HostReplyAddress,
+    text: string,
+    options?: HostReplyOptions,
+  ): Promise<PostedReply>;
+  /** Record a `turn_failed` receipt directly through `Thread.failAnswer`. */
+  failAnswer(responds: string): Promise<PostedReply>;
+  /** Freeze one logged event into a delivery batch JSON string. */
+  freezeEvent(eventId: string): Promise<string>;
+  /** Hold a live Codex claim and wait lease for this server's lifetime, returning a
+   *  `postReply` helper voiced as Codex. */
+  claimForCodex(): Promise<
+    (
+      address: HostReplyAddress,
+      text: string,
+      options?: Omit<HostReplyOptions, "identity">,
+    ) => Promise<PostedReply>
+  >;
   stop(): Promise<void>;
 }
 
@@ -555,6 +575,18 @@ export function createServeFixture(
           env,
         );
         return (JSON.parse(stdout) as { revision: string }).revision;
+      },
+      postReply: (address, text, replyOptions) =>
+        host.postReply(pageDir, address, text, env, replyOptions),
+      failAnswer: (responds) => host.failAnswer(pageDir, responds, env),
+      freezeEvent: (eventId) => host.freezeEvent(pageDir, eventId, env),
+      async claimForCodex() {
+        await host.claimCodex(running.baseUrl, pageDir, env);
+        return (address, text, replyOptions) =>
+          host.postReply(pageDir, address, text, env, {
+            ...replyOptions,
+            identity: { agent: "Codex", session: "codex-thread" },
+          });
       },
       stop: running.stop,
     };

@@ -98,7 +98,7 @@ def storage_contract() -> tuple[list[str], list[str]]:
     directory (`revisions/rN-H.html`) is that directory's entry. A virtual address
     (`/versions/…`) and state kept outside the page (`<state-home>/…`) are not in it.
     """
-    text = (ROOT / "src" / "leaf" / "page-storage.md").read_text()
+    text = (ROOT / "server" / "storage" / "page-storage.md").read_text()
     section = text.split("\n## Files\n", 1)[1].split("\n## ", 1)[0]
     files, directories = set(), set()
     for name in re.findall(r"^- `([^`]+)`", section, re.MULTILINE):
@@ -1298,9 +1298,8 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
     The names Leaf writes without its prefix are a library's or standard's, on an element
     Leaf draws for that library to read or style: Pierre's row attributes on lf-diff's own
     rows, the class markdown-it gives a task item's checkbox, which the comment field's editor
-    draws too, the Effect UI kit's `data-final-focus`, by which its popover finds where to
-    return focus, on the comment field, and WHATWG's `language-json`, which `codeLanguage`
-    (`syntax-tokens.js`) reads to highlight About this page's JSON blocks.
+    draws too, and the Effect UI kit's `data-final-focus`, by which its popover finds where to
+    return focus, on the comment field.
 
     Read from each module's source (`js_facts.mjs`, `marks`), with the classes of each
     control face (`ACTION_FACES`, control-faces.js), so a name built from a dynamic
@@ -1309,7 +1308,6 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
         "data-code",
         "data-final-focus",
         "data-line-type",
-        "language-json",
         "task-list-item-checkbox",
     }
     modules = [
@@ -1703,7 +1701,7 @@ def test_no_face_is_stated_for_one_selector_in_both_layer_sheets():
 
     One selector spelled the same on both sides is what this reads, which is the shape
     a copy takes. Two different selectors that tie on one element are the same defect
-    and cannot be seen in a file; `adopted_sheet_findings` (test_render_check.py) puts
+    and cannot be seen in a file; `adopted_sheet_findings` (render_check_readings.py) puts
     that question to a browser."""
     adopted = _stated_faces(
         schema_model.ASSETS / "runtime" / "chrome.css", only_top_level=True
@@ -3898,7 +3896,7 @@ def bundled_script_metadata(script: Path) -> dict:
 
 def test_the_suite_pins_every_bundled_script_dependency():
     """A bundled script's header declares its dependencies and ships no lock, so
-    they follow the tree's dependency policy, a floor and no cap (`src/AGENTS.md`,
+    they follow the tree's dependency policy, a floor and no cap (`server/AGENTS.md`,
     "Packaging"), and the dev group repeats each one: `uv.lock` then pins
     what the suite runs the script against, and the suite needs no network to run it.
     """

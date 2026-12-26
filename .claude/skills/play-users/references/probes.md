@@ -24,7 +24,7 @@ replies, edits, resolving, and an undo of each. Add the pairs that overlap, such
 second pick before the first was answered, or a comment written just after pressing Done
 on a question. Do each one and record in a sentence what the person did, what they meant,
 and what now waits on whom. Then read the text beside that sentence, in each form the
-agent can meet it (`src/leaf/agent-context.md`):
+agent can meet it (`server/agents/agent-context.md`):
 
 - the delivery, as the harness hands it over;
 - the line that wakes the session, by itself, since Claude Code's auto mode judges the

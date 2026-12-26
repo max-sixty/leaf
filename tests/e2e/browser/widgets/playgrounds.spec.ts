@@ -1,6 +1,5 @@
 /** Playgrounds: first paint from authored defaults, the working state and contributor
  *  drafts, sending a choice, quoted playgrounds, and their layout in a workspace. */
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
@@ -27,7 +26,7 @@ import {
   type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   allowClipboard,
   copiedText,
@@ -266,20 +265,6 @@ function readExample(name: string) {
     },
   };
 }
-
-const FREEZE_EVENT_PY = `
-import json, sys
-from pathlib import Path
-from leaf.agents import delivery
-from leaf.commands import session
-from leaf.records import transaction
-d, eid = Path(sys.argv[1]), sys.argv[2]
-with transaction.PageTransaction(d) as tx:
-    ev = next(e for e in tx.events if e["id"] == eid)
-    batch = delivery.batch_data(d, tx, [ev])
-payload = delivery.record_delivery([batch])
-print(json.dumps(delivery.presented(payload, session.wait_acknowledgement(None, d, payload["id"]))))
-`;
 
 test.use({ watchShifts: false });
 
@@ -582,11 +567,15 @@ test(
     };
 
     await test.step("typing in the preview leaves the settings behind the keyboard", async () => {
-      const settings = async () => [await box("> form"), await box("footer")];
-      const before = await settings();
+      const boxes = async () => [
+        await box("#try"),
+        await box("> form"),
+        await box("footer"),
+      ];
+      const before = await boxes();
       await page.locator("#try").tap();
       await cover(330);
-      expect(await settings()).toEqual(before);
+      expect(await boxes()).toEqual(before);
       await cover(0);
     });
 
@@ -967,11 +956,7 @@ test("a secret typed in a playground stays in its field", async ({
     text: "This one?",
     anchor: { element: "account" },
   });
-  const frozen = execFileSync(
-    VENV_PYTHON,
-    ["-P", "-c", FREEZE_EVENT_PY, served.pageDir, asked.id],
-    { cwd: REPO_ROOT, env: isolatedSession.env, encoding: "utf8" },
-  );
+  const frozen = await served.freezeEvent(asked.id);
   await onlyInTheirFields(frozen);
 
   for (const [name, values] of [
@@ -2502,10 +2487,18 @@ test(
   async ({ page, serve }) => {
     await openExample(serve, page, "alert-thresholds");
     const totals = page.locator(".alert-totals");
+    const budgetOut = page.locator("#alert-budget output");
+    await expect(budgetOut).toHaveText("10");
+    await page.locator("#alert-budget input").evaluate((el: HTMLInputElement) => {
+      el.value = "15";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await expect(budgetOut).toHaveText("15");
 
     for (const [width, height] of [
       [1440, 900],
       [690, 686],
+      [402, 714],
     ] as const) {
       await resized(page, width, height);
       await page.locator("#alert-webhooks").scrollIntoViewIfNeeded();

@@ -198,7 +198,7 @@ describe("records/markup-checks & records/source-checks", () => {
           registry,
           page: pageDoc,
           priorIds: new Set(),
-          contracts: new Map(),
+          supplied: new Set(),
           threadId: null,
         });
         const msgCodes = new Set(findings.map((f) => f.code));

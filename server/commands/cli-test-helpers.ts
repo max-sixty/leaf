@@ -11,20 +11,29 @@ export const getMainTs = Path.Path.useSync((pathService) =>
 export const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
   stream.pipe(Stream.decodeText(), Stream.mkString);
 
-const spawnMainCli = (
+/** Run a program to its end; given `env`, over this process's own environment. */
+export const runProcess = (
+  command: string,
   args: ReadonlyArray<string>,
-  options: {
-    readonly env?: Record<string, string | undefined> | undefined;
-    readonly stdin: "ignore" | { readonly stream: Stream.Stream<Uint8Array, never> };
+  options?: {
+    readonly cwd?: string;
+    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+    readonly stdin?: string | Uint8Array;
   },
 ) =>
   Effect.gen(function* () {
-    const mainTs = yield* getMainTs;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const stdin = options?.stdin;
     const handle = yield* spawner.spawn(
-      ChildProcess.make(process.execPath, ["--no-install", mainTs, ...args], {
-        ...(options.env !== undefined ? { env: options.env, extendEnv: true } : {}),
-        stdin: options.stdin,
+      ChildProcess.make(command, args, {
+        ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
+        ...(options?.env !== undefined ? { env: options.env, extendEnv: true } : {}),
+        stdin:
+          stdin === undefined
+            ? "ignore"
+            : Stream.make(
+                typeof stdin === "string" ? utf8Encoder.encode(stdin) : stdin,
+              ),
         stdout: "pipe",
         stderr: "pipe",
       }),
@@ -41,21 +50,23 @@ const spawnMainCli = (
     return { exitCode, stdout, stderr };
   });
 
+const runMain = (
+  args: ReadonlyArray<string>,
+  options?: Parameters<typeof runProcess>[2],
+) =>
+  getMainTs.pipe(
+    Effect.flatMap((mainTs) =>
+      runProcess(process.execPath, ["--no-install", mainTs, ...args], options),
+    ),
+  );
+
 export const runMainCli = (
   args: ReadonlyArray<string>,
   options?: { readonly env?: Record<string, string | undefined> },
-) => spawnMainCli(args, { env: options?.env, stdin: "ignore" });
+) => runMain(args, { env: options?.env });
 
 export const runMainCliWithStdin = (
   args: ReadonlyArray<string>,
   stdin: string | Uint8Array,
   options?: { readonly env?: Record<string, string | undefined> },
-) =>
-  spawnMainCli(args, {
-    env: { [STDIN_PIPED_ENV]: "1", ...options?.env },
-    stdin: {
-      stream: Stream.make(
-        typeof stdin === "string" ? utf8Encoder.encode(stdin) : stdin,
-      ),
-    },
-  });
+) => runMain(args, { env: { [STDIN_PIPED_ENV]: "1", ...options?.env }, stdin });

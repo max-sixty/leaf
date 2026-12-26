@@ -41,7 +41,7 @@ import { Delivery, presented, wakeInputs } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS, type HookPayload } from "./harnesses/types";
 import { agentFindings, recordWatch } from "./page-ops";
-import { Presence } from "./presence";
+import { Presence, turnEnding } from "./presence";
 import { type LiveTurn, type SessionLifecycle, parseAwareInstant } from "./schemas";
 import { ServerControl } from "./server-control";
 import { Sessions, inputWakes, isTurnClosed, turnIdOf } from "./sessions";
@@ -117,7 +117,7 @@ export const shouldWake = (
   );
 };
 
-const waitAcknowledgement = (
+export const waitAcknowledgement = (
   harness: HarnessInstance | null,
   pageDir: string,
   deliveryId: string,
@@ -643,7 +643,17 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                         .map((opt) => DateTime.toEpochMillis(opt.value) / 1000)
                     : [];
                 const live = yield* harnesses.liveTurn(harness);
+                // The page's server may just have woken the session for this ending, and
+                // that wake may not have opened its turn yet. It gets a few seconds to, and
+                // no longer: Claude Code can hold the message for the user to allow, and
+                // nothing says so.
+                const lastWake = state?.lastWake;
+                const woken =
+                  lastWake?.ending === turnEnding(holder.session) &&
+                  curMs - DateTime.toEpochMillis(lastWake.at) <
+                    SUCCESSOR_SECONDS * 1000;
                 if (
+                  !woken &&
                   shouldWake(gate, holder.session, timestamps, {
                     nowMs: curMs,
                     nowEpochSeconds: curMs / 1000,

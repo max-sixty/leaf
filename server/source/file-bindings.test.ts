@@ -12,6 +12,7 @@ import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
+import { fileCtimeMs } from "../platform/fs-ops";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { inputReadings } from "../records/facts";
@@ -21,7 +22,7 @@ import { unleasedPageReadingMeta } from "../serving/page-inputs";
 import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { HandoverRunner, WakeNotifier } from "../serving/services";
-import { FILE_BINDINGS_FILE, canonicalPath } from "../storage/files";
+import { FILE_BINDINGS_FILE, canonicalPath, fileStamp } from "../storage/files";
 import { sha256Hex, stateHomeRoot } from "../storage/state-home";
 import { readData, readSource, writeData } from "./data";
 import {
@@ -35,6 +36,7 @@ import {
   hostBindingsPath,
   labels,
   namedBindings,
+  observedFile,
   readBound,
   readFile,
   saveFile,
@@ -1265,5 +1267,111 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           target,
         );
       }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+  );
+
+  it.live(
+    "changes observedFile when a bound file is rewritten at the same length with its mtime restored",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const root = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-file-observed-ctime-" }),
+        );
+        const target = pathService.join(root, "note.txt");
+        const probe = pathService.join(root, "tick.txt");
+        const fixedMtime = 1_700_000_000;
+
+        yield* fs.writeFileString(target, "alpha\n");
+        yield* fs.utimes(target, fixedMtime, fixedMtime);
+        const before = yield* observedFile(target);
+        const beforeStamp = yield* fileStamp(target);
+        const beforeCtime = yield* fileCtimeMs(target);
+        assert.isDefined(beforeCtime);
+
+        // Wait for one filesystem timestamp tick so restoring mtime still moves ctimeMs
+        // on coarse-tick Linux filesystems.
+        let tickCtime = beforeCtime!;
+        while (tickCtime <= beforeCtime!) {
+          yield* fs.writeFileString(probe, "x");
+          tickCtime = (yield* fileCtimeMs(probe)) ?? tickCtime;
+          if (tickCtime <= beforeCtime!) {
+            yield* Effect.sleep("2 millis");
+          }
+        }
+
+        yield* fs.writeFileString(target, "omega\n");
+        yield* fs.utimes(target, fixedMtime, fixedMtime);
+        const after = yield* observedFile(target);
+        const afterStamp = yield* fileStamp(target);
+
+        assert.strictEqual(afterStamp, beforeStamp);
+        assert.notStrictEqual(after, before);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("changes observedFile across rapid same-millisecond rewrites", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-file-observed-subms-" }),
+      );
+      const target = pathService.join(root, "note.txt");
+
+      yield* fs.writeFileString(target, "v0000\n");
+      let prevStamp = yield* fileStamp(target);
+      let prevCtime = yield* fileCtimeMs(target);
+      let prevObserved = yield* observedFile(target);
+      let caughtSameMs = false;
+
+      for (let i = 1; i <= 100 && !caughtSameMs; i++) {
+        yield* fs.writeFileString(target, `v${String(i).padStart(4, "0")}\n`);
+        const stamp = yield* fileStamp(target);
+        const ctime = yield* fileCtimeMs(target);
+        const observed = yield* observedFile(target);
+        if (ctime !== prevCtime) {
+          assert.notStrictEqual(observed, prevObserved);
+          if (stamp === prevStamp) {
+            caughtSameMs = true;
+          }
+        }
+        prevStamp = stamp;
+        prevCtime = ctime;
+        prevObserved = observed;
+      }
+
+      assert.strictEqual(prevObserved, `${prevStamp}:${prevCtime}:1`);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "returns fallback stamps in observedFile for missing, symlink, directory, and empty paths",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const root = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-file-observed-fallback-" }),
+        );
+        const target = pathService.join(root, "real.txt");
+        const empty = pathService.join(root, "empty.txt");
+        const link = pathService.join(root, "link.txt");
+        const dir = pathService.join(root, "subdir");
+        const missing = pathService.join(root, "absent.txt");
+
+        yield* fs.writeFileString(target, "hello\n");
+        yield* fs.writeFileString(empty, "");
+        yield* fs.symlink(target, link);
+        yield* fs.makeDirectory(dir);
+
+        assert.strictEqual(yield* observedFile(missing), "-:-:0");
+        assert.strictEqual(
+          yield* observedFile(link),
+          `${yield* fileStamp(link)}:${yield* fileCtimeMs(link)}:0`,
+        );
+        assert.strictEqual(yield* observedFile(dir), `${yield* fileStamp(dir)}:-:1`);
+        assert.match(yield* observedFile(empty), /^F:0:\d+:\d+:\d+:\d+(?:\.\d+)?:1$/);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

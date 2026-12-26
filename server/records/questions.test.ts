@@ -572,6 +572,69 @@ describe("records/questions", () => {
     );
   });
 
+  test("a pick on a settled question the page never asked, or asked afresh as it settled, wakes the agent", () => {
+    const heard = (
+      docs: string | Readonly<Record<number, string>>,
+      revision: number,
+      ...commands: ReadonlyArray<Command>
+    ) => {
+      const { events } = foldEvents(docs, commands);
+      const browser = foldReading(docs, commands);
+      return {
+        attention: events.at(-1)!.attention,
+        questions: pageQuestions(browser, revision).all.map((item) => [
+          item.outcome,
+          item.next_actor,
+          item.answer?.value,
+        ]),
+        tasks: viewOf(browser, revision).work_lists.tasks.map((row) => row.id),
+      };
+    };
+    const picked = {
+      attention: true,
+      questions: [["done", null, ["b"]]],
+      tasks: ["pick"],
+    };
+
+    const pick = choose(["b"], true, { id: "pick" });
+    assert.deepStrictEqual(heard(optionsPage("settled"), 1, pick), picked);
+    const restating: Command = {
+      kind: "version",
+      author: "agent",
+      version: 1,
+      revision: 2,
+      text: "Settled it.",
+      restated: ["choice"],
+    };
+    assert.deepStrictEqual(
+      heard({ 1: optionsPage(), 2: optionsPage("settled restated") }, 2, restating, {
+        ...pick,
+        revision: 2,
+      }),
+      picked,
+    );
+
+    // A tick that isn't an answer yet, and a pick in an interactive sample.
+    const silent = { attention: false, questions: [], tasks: [] };
+    assert.deepStrictEqual(
+      heard(optionsPage("settled multiple"), 1, choose(["b"], false)),
+      silent,
+    );
+    const exhibit = `<lf-sample id="kit" label="Kit" interactive>${optionsMarkup("settled")}</lf-sample>`;
+    assert.deepStrictEqual(heard(leafPage("Kit", exhibit), 1, pick), silent);
+    // A widget that asks only where its author says so was offered, not asked.
+    assert.deepStrictEqual(
+      heard(leafPage("Note", '<lf-draft id="note"><pre>Hi.</pre></lf-draft>'), 1, {
+        kind: "action",
+        widget: "note",
+        verb: "edit",
+        detail: { value: "Hello." },
+        answered: true,
+      }),
+      silent,
+    );
+  });
+
   test("a view reads what earlier versions asked from the log", () => {
     const readings = new Map<number, SourceReading>(
       [1, 2, 3, 4].map((rev) => [

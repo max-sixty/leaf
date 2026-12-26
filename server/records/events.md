@@ -292,9 +292,10 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
   accepts the event's value, the event stays in the log but sets nothing
   (`../source/layer-registry.md`). A new description or `attention` leaves the event in
   force.
-- **`answer`** is present on the action that answers its widget's question. It holds the
+- **`answer`** is present on the action that answers its widget's question, even one the
+  page only ever showed settled (`awaits` in `../../browser/registry.json`). It holds the
   thread the widget's `resolves` names, which the action closes, or null. It is null too
-  when the action declines what the widget proposed.
+  when the action declines what the widget proposed, or the widget had stopped asking.
 
 Admission also records in `facts` what the page said as an event was made: the event's
 revision, or the message holding the widget, with the drafts the user rewrote and the

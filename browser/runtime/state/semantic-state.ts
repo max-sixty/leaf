@@ -8,7 +8,7 @@
    (host/widget-seat.js, `makeSeatLayer`) and a package's reader until its view has
    laid out the threads it tells it of (threads.js, `PrimaryReader`). */
 import { documentRuntime } from "../base/effect-runtime.js";
-import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+import { type AtomRead } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
 import { isUnheld } from "./unheld.js";
@@ -20,12 +20,10 @@ export const applicationState = createSemanticApplication({
 
 // The root, read once.
 export const readApplication = applicationState.peek;
-/** Whether a reading is being adopted and presented, from before its adoption publishes:
- *  Undo's key reads it through `get`, so the key follows it as the presentation ends, the
- *  state feed holds its reads back while it is, and the first presentation waits it out
- *  (page-startup.js). `StateApplication` alone sets it (host/state-application.js,
- *  `receiveState`); a test stands in for that. */
-export const stateApplying = createStateAtom(false);
+/** Whether a reading is being adopted and presented (`now`), from before its adoption
+ *  publishes: the state feed holds its reads back while it is. `StateApplication` alone
+ *  sets it (host/state-application.js, `receiveState`); a test stands in for that. */
+export const stateApplying = { now: false };
 // A selection of one part of the root, its `atom` in `documentRuntime.registry`, kept
 // mounted for the page's life so one-off reads (`readAtom`) reuse the cached node.
 export const selectPart = <T>(

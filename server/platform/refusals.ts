@@ -21,7 +21,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { stdoutStderrApart, systemErrorMessage } from "./fs-ops";
+import { errorCode, stdoutStderrApart, systemErrorMessage } from "./fs-ops";
 
 export const SourceFindingSchema = Schema.Struct({
   code: Schema.String,
@@ -125,8 +125,16 @@ export const errorMessage = (error: unknown): string => {
       : words;
   }
   if (!(error instanceof Error)) return String(error);
+  const base =
+    error.message.length > 0
+      ? error.message
+      : error instanceof AggregateError
+        ? error.errors.map(errorMessage).filter(Boolean).join("; ") ||
+          errorCode(error) ||
+          error.name
+        : errorCode(error) || error.name;
   const cause = error.cause === undefined ? "" : errorMessage(error.cause);
-  return error.message.includes(cause) ? error.message : `${error.message}: ${cause}`;
+  return base.includes(cause) ? base : `${base}: ${cause}`;
 };
 
 export interface RefusalJson {

@@ -71,5 +71,5 @@ and still holds retries; browser wall time stays in `observed_at` and order alon
 not prove cause. User decisions live in `leaf page events <page>`;
 `server/records/interaction-batch.schema.json` lists the fields a browser row keeps, none
 of them typed, pasted or selected text. For those too, put `full_trace = true` in the
-`config.toml` the page's server reads. `src/leaf/page-storage.md` names the file's other
+`config.toml` the page's server reads. `server/storage/page-storage.md` names the file's other
 owners.

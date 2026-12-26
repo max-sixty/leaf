@@ -1390,8 +1390,8 @@ test("a diff of a file and its committed text follows the typing", async ({
     ...[7, 8, 9].map((n) => `old line ${n} · new line ${n}`),
   ]);
   await expect(diff.locator(".lf-diff-separator-count")).toHaveText([
-    "2 unmodified lines",
-    "3 unmodified lines",
+    "2 more lines",
+    "3 more lines",
   ]);
   await diff.locator(".lf-diff-expand").first().click();
   await expect(diff.locator(".lf-diff-line")).toHaveCount(10);
@@ -2513,6 +2513,39 @@ test(
         ).toBe(false);
       });
     }
+  },
+);
+
+test(
+  "a finger's comment on a file opens clear of the keyboard",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_LINE_DIFF_PAGE);
+    await served.setData("review-patch", LONG_ADDED_FILE);
+    const page = await openPage(
+      await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      }),
+      served.url,
+    );
+    await rendered(page);
+    const last = page.locator("lf-diff [data-line]", { hasText: "value_300 " });
+    await last.evaluate((el) => {
+      el.scrollIntoView({ block: "end" });
+      scrollBy(0, 200);
+    });
+    await scrollSettled(page);
+    await rendered(page);
+
+    await page.locator("lf-diff .lf-diff-file-comment").tap();
+    const field = page.locator("lf-diff .lf-diff-file-thread-outlet leaf-text");
+    await expect(field).toBeFocused();
+    const name = (await page.locator("lf-diff summary.lf-diff-head").boundingBox())!;
+    const box = (await field.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(name.y + name.height);
+    expect(box.y).toBeLessThan(name.y + name.height + 24);
   },
 );
 

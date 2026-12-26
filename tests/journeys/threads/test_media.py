@@ -5,6 +5,7 @@ import re
 import pytest
 from browser.threads import capture_page, open_capture_area
 from in_page import widget_preparation
+from leaf_support import export_page, read_events
 from PIL import Image
 from playwright.sync_api import expect
 from render_harness import (
@@ -14,13 +15,11 @@ from render_harness import (
     open_page,
     page_path,
     press_visible,
+    rendered,
     resized,
 )
 
-from leaf.log import event_log as events_model
-from leaf.pages import exporting as exporting_model
 from leaf.serving import media as media_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -57,7 +56,7 @@ def test_linked_images_zoom_and_return_to_the_report(browser, serve, tmp_path, o
     )
     if offline:
         out = tmp_path / "image-report.html"
-        exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
+        export_page(serve.page_dir, out)
         url = out.as_uri()
     page = open_page(browser, url)
     viewer = page.get_by_role("dialog", name="Image viewer")
@@ -233,7 +232,7 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
                 "Input.dispatchTouchEvent", {"type": kind, "touchPoints": points}
             )
 
-    before = events_model.read_events(serve.page_dir)
+    before = read_events(serve.page_dir)
     before_media = sorted((serve.page_dir / "media").glob("*"))
     surface = open_capture_area(page, touch=True)
     selection = surface.locator(".lf-region-selection")
@@ -253,7 +252,7 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
     )
     assert page.evaluate("!captureTouchStarts.at(-1).defaultPrevented")
     expect(page.locator(".lf-compose-media-item")).to_have_count(0)
-    assert events_model.read_events(serve.page_dir) == before
+    assert read_events(serve.page_dir) == before
     assert sorted((serve.page_dir / "media").glob("*")) == before_media
     surface = open_capture_area(page, touch=True)
     page.keyboard.press("Escape")
@@ -314,6 +313,6 @@ def test_touch_capture_attaches_on_lift_and_a_tap_or_cancel_attaches_nothing(
     # finish before reading the result.
     page.clock.resume()
     expect(attachment).to_have_count(0)
-    assert events_model.read_events(serve.page_dir) == before
+    assert read_events(serve.page_dir) == before
     assert page.evaluate("!captureTouchStarts.at(-1).defaultPrevented")
     touch.detach()

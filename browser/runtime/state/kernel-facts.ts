@@ -1,7 +1,7 @@
 /* The kernel registry's facts, as the browser reads them.
 
-   The kernel registry beside this module holds the facts no layer changes. Python
-   reads it from the serving Leaf's runtime (`leaf.source.registry.kernel`), and so does the
+   The kernel registry beside this module holds the facts no layer changes. The server
+   imports it, and so does the
    browser: a page runs the serving Leaf's runtime (`runtime_selection`), and no layer
    can replace one of its files. A page's own `/registry.json` is its composed
    vocabulary (`registry.js`), and the runtime reads these facts here rather than
@@ -16,10 +16,10 @@
 import kernel from "../kernel-registry.json" with { type: "json" };
 
 const { collapse, blocks, context, phrasing, closing, opening } = kernel.$passages;
-// How a page turns into text (`leaf/source/passages.py`): a run of these characters is one
-// space, each of these tags is one block, and an anchor starts with this much context
-// on each side of its quote. Escaped, since a character class gives `]`, `\`, `^` and
-// `-` meanings of their own.
+// How a page turns into text (as in server/source/passages.ts): a run of these
+// characters is one space, each of these tags is one block, and an anchor starts with
+// this much context on each side of its quote. Escaped, since a character class gives
+// `]`, `\`, `^` and `-` meanings of their own.
 // `COLLAPSE_CHARS` is that class's body, for a pattern that adds to the set.
 export const COLLAPSE_CHARS = collapse
   .split("")
@@ -64,7 +64,7 @@ export const VERB_WRITERS = Object.fromEntries(
 );
 
 // The page protocol, which the serving Leaf and every page it serves share
-// (`src/leaf/layer-registry.md`, "Page protocol").
+// (`server/source/layer-registry.md`, "Page protocol").
 export const PAGE_PROTOCOL = kernel.$events.protocol;
 
 // The schema admission holds a comment's drawing to, which bounds a draft

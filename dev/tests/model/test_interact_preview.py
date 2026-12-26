@@ -362,7 +362,8 @@ def test_a_preview_reads_its_watched_inputs_from_the_files_that_exist_now(tmp_pa
 
     # Python loads schema data at import time too; changing it needs both the
     # server's refresh and a fresh watcher, just like changing a Python module.
-    schema = scripts / "state.schema.json"
+    schema = runtime / "server" / "serving" / "state.schema.json"
+    schema.parent.mkdir(parents=True)
     schema.write_text("{}")
     assert str(schema) in watched().paths
     assert schema in preview.worker_inputs(runtime)

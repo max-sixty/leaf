@@ -15,14 +15,15 @@ from render_harness import (
     open_page,
     panel_settled,
     regions_side_by_side,
+    rendered,
     resized,
     scroll_settled,
     told,
+    wait_for_probe,
     write,
 )
 
 from leaf.agents import thread as thread_model
-from leaf.source.render_probes import rendered, wait_for_probe
 from leaf_dev.browser import (
     text_field,
     ticked,

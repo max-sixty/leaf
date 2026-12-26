@@ -16,10 +16,10 @@ from render_harness import (
     painted_words,
     panel_field,
     press_visible,
+    rendered,
     resized,
 )
 
-from leaf.source.render_probes import rendered
 from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed

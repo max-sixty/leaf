@@ -48,16 +48,12 @@ document.getElementById("message").textContent = (await response.json()).message
 def test_an_export_runs_the_exporters_runtime(page_dir, monkeypatch):
     """An export pairs the state the exporting Leaf reads with that Leaf's runtime,
     whichever Leaf captured the version, since only that runtime reads that state."""
-    from click.testing import CliRunner
+    from leaf_support import run_leaf
 
-    from leaf.commands import cli as cli_model
     from leaf.pages.exporting import cmd_export
     from leaf.source import runtime_selection
 
-    stamped = CliRunner().invoke(
-        cli_model.cli, ["page", "stamp", str(page_dir), "--text", "Exported"]
-    )
-    assert stamped.exit_code == 0, stamped.output
+    run_leaf("page", "stamp", page_dir, "--text", "Exported")
     current = runtime_selection.read_runtime()
     marker = b"/* the exporting Leaf's runtime */"
     prepaint = current.source["/runtime/prepaint.js"]

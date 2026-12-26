@@ -2,7 +2,6 @@
 
 import json
 
-from click.testing import CliRunner
 from interact_support import (
     FLOW_PAGE,
     PAGE,
@@ -25,10 +24,8 @@ from interact_support import (
     state_json,
     suggested,
 )
+from leaf_support import latest_revision, read_events, run_leaf
 
-from leaf.base import files as files_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
 from leaf.log.events import build_threads
 from leaf.records import event_contracts as event_contracts_model
 from leaf.source import structure as structure_model
@@ -89,7 +86,7 @@ def test_a_visual_admits_the_parts_its_prefixes_begin(page_dir):
     assert status == 0
     assert found(findings, "relocated-anchor", thread=root["id"], element="flow")
     assert stamp(page_dir, "Changed the diagram's parts").exit_code == 0
-    thread = build_threads(events_model.read_events(page_dir), {})[root["id"]]
+    thread = build_threads(read_events(page_dir), {})[root["id"]]
     assert thread["anchor"] == {"element": "flow"}
 
 
@@ -116,45 +113,39 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
     v2 = v1.replace('<p id="old-wording">The retry starts here.</p>', "")
     (page_dir / "index.html").write_text(v2)
 
-    mistyped = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root["id"],
-            "--element",
-            "flowe",
-            "--text",
-            "This target must not partly land.",
-        ],
+    mistyped = run_leaf(
+        "thread",
+        "reply",
+        page_dir,
+        root["id"],
+        "--element",
+        "flowe",
+        "--text",
+        "This target must not partly land.",
+        check=False,
     )
-    assert mistyped.exit_code != 0
-    assert "no element id 'flowe'" in mistyped.output
-    assert files_model.latest_revision(page_dir) == 1
-    assert all(event["kind"] != "reply" for event in events_model.read_events(page_dir))
+    assert mistyped.returncode != 0
+    assert "no element id 'flowe'" in (mistyped.stdout + mistyped.stderr)
+    assert latest_revision(page_dir) == 1
+    assert all(event["kind"] != "reply" for event in read_events(page_dir))
 
-    moved = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root["id"],
-            "--element",
-            "flow",
-            "--part",
-            "node:A",
-            "--text",
-            "I moved the retry into this node and reattached the thread.",
-        ],
+    moved = run_leaf(
+        "thread",
+        "reply",
+        page_dir,
+        root["id"],
+        "--element",
+        "flow",
+        "--part",
+        "node:A",
+        "--text",
+        "I moved the retry into this node and reattached the thread.",
     )
-    assert moved.exit_code == 0, moved.output
-    reply = json.loads(moved.output)
+    reply = json.loads(moved.stdout)
     current = {"element": "flow", "part": "node:A"}
     assert (reply["revision"], reply["anchor"]) == (2, current)
 
-    events = events_model.read_events(page_dir)
+    events = read_events(page_dir)
     original = next(event for event in events if event["id"] == root["id"])
     assert original["anchor"]["element"] == "old-wording"
     assert original["anchor"]["quote"] == "The retry starts here."
@@ -170,8 +161,7 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
         }
     ]
 
-    checked = CliRunner().invoke(cli_model.cli, ["page", "check", str(page_dir)])
-    assert checked.exit_code == 0, checked.output
+    run_leaf("page", "check", page_dir)
 
 
 def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_dir):
@@ -219,11 +209,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     )
     before = state_json(page_dir)["activity"]["answers"]
     assert before
-    messages = [
-        e
-        for e in events_model.read_events(page_dir)
-        if e["kind"] in {"comment", "reply"}
-    ]
+    messages = [e for e in read_events(page_dir) if e["kind"] in {"comment", "reply"}]
     (page_dir / "index.html").write_text(
         original.replace("Alpha", "Beta").replace("Gamma", "Delta")
     )
@@ -235,7 +221,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
         roots["Gamma"]["id"],
         reaction["id"],
     }
-    assert not moved_threads(events_model.read_events(page_dir))
+    assert not moved_threads(read_events(page_dir))
     # `--all` keeps the resolved thread, which whole-page state leaves out by default.
     state = state_json(page_dir, "--all")
     threads = {t["id"]: t for t in state["threads"]}
@@ -244,7 +230,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     assert threads[roots["Unchanged"]["id"]]["anchor"] == roots["Unchanged"]["anchor"]
     assert threads[closed["id"]]["anchor"] == closed["anchor"]
     assert state["activity"]["answers"] == before
-    events = events_model.read_events(page_dir)
+    events = read_events(page_dir)
     moves = moved_threads(events)
     assert {e["thread"] for e in moves} == {
         roots["Alpha"]["id"],
@@ -261,7 +247,7 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
         if e["id"] == root["id"]
     )
     state_json(page_dir)
-    assert events_model.read_events(page_dir) == events
+    assert read_events(page_dir) == events
 
     from leaf.log.events import build_threads
     from leaf.log.thread_context import sample_events
@@ -280,21 +266,17 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     folded = build_threads(events, {})
     assert folded[roots["Unchanged"]["id"]]["anchor"] == roots["Unchanged"]["anchor"]
     assert folded[reaction["id"]]["anchor"] == {"element": "labels"}
-    placed = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            roots["Alpha"]["id"],
-            "--element",
-            "labels",
-            "--text",
-            "This section now.",
-        ],
+    run_leaf(
+        "thread",
+        "reply",
+        page_dir,
+        roots["Alpha"]["id"],
+        "--element",
+        "labels",
+        "--text",
+        "This section now.",
     )
-    assert placed.exit_code == 0, placed.output
-    replaced = build_threads(events_model.read_events(page_dir), {})
+    replaced = build_threads(read_events(page_dir), {})
     assert replaced[roots["Alpha"]["id"]]["anchor"] == {"element": "labels"}
 
 
@@ -312,22 +294,18 @@ def test_a_quote_without_a_section_detaches_when_its_words_disappear(page_dir):
     checked = check(page_dir)
     assert checked.exit_code == 0, checked.output
     assert stamp(page_dir, "Revised the unsectioned passage").exit_code == 0
-    thread = build_threads(events_model.read_events(page_dir), {})[root["id"]]
+    thread = build_threads(read_events(page_dir), {})[root["id"]]
     assert thread["anchor"] is None
-    moved = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root["id"],
-            "--quote",
-            "Beta",
-            "--text",
-            "Updated the same subject.",
-        ],
+    moved = run_leaf(
+        "thread",
+        "reply",
+        page_dir,
+        root["id"],
+        "--quote",
+        "Beta",
+        "--text",
+        "Updated the same subject.",
     )
-    assert moved.exit_code == 0, moved.output
     reply = json.loads(moved.stdout)
     assert reply["anchor"]["quote"] == "Beta"
 
@@ -355,43 +333,36 @@ def test_an_agent_reply_can_remove_a_subject_and_detach_its_open_thread(page_dir
         v1.replace('<p id="old-wording">The retry starts here.</p>', "")
     )
 
-    refused = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root["id"],
-            "--detach",
-            "--text",
-            'This must not partly land.\n\n<lf-diagram id="flow">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
-        ],
+    refused = run_leaf(
+        "thread",
+        "reply",
+        page_dir,
+        root["id"],
+        "--detach",
+        "--text",
+        'This must not partly land.\n\n<lf-diagram id="flow">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
+        check=False,
     )
-    assert refused.exit_code != 0
-    assert (
-        "ids already taken by the page or an earlier message" in refused.output
-        and "flow" in refused.output
-    )
-    assert files_model.latest_revision(page_dir) == 1
-    assert all(event["kind"] != "reply" for event in events_model.read_events(page_dir))
+    assert refused.returncode != 0
+    assert "ids already taken by the page or an earlier message" in (
+        refused.stdout + refused.stderr
+    ) and "flow" in (refused.stdout + refused.stderr)
+    assert latest_revision(page_dir) == 1
+    assert all(event["kind"] != "reply" for event in read_events(page_dir))
 
-    detached = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root["id"],
-            "--detach",
-            "--text",
-            "I removed the section; this thread no longer has a page target.",
-        ],
+    detached = run_leaf(
+        "thread",
+        "reply",
+        page_dir,
+        root["id"],
+        "--detach",
+        "--text",
+        "I removed the section; this thread no longer has a page target.",
     )
 
-    assert detached.exit_code == 0, detached.output
-    reply = json.loads(detached.output)
+    reply = json.loads(detached.stdout)
     assert (reply["revision"], reply["anchor"]) == (2, None)
-    events = events_model.read_events(page_dir)
+    events = read_events(page_dir)
     stored_reply = next(event for event in events if event["id"] == reply["id"])
     contract = vocabulary_model.require_registry(page_dir)["$events"]["kinds"]["reply"]
     assert event_contracts_model.event_record_error(contract, stored_reply) is None
@@ -407,23 +378,18 @@ def test_an_agent_reply_can_remove_a_subject_and_detach_its_open_thread(page_dir
     ]
     stored_root = next(event for event in events if event["id"] == root["id"])
     assert stored_root["anchor"] == root["anchor"]
-    checked = CliRunner().invoke(cli_model.cli, ["page", "check", str(page_dir)])
-    assert checked.exit_code == 0, checked.output
+    run_leaf("page", "check", page_dir)
 
-    reattached = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root["id"],
-            "--element",
-            "flow",
-            "--text",
-            "The remaining diagram is now the subject.",
-        ],
+    run_leaf(
+        "thread",
+        "reply",
+        page_dir,
+        root["id"],
+        "--element",
+        "flow",
+        "--text",
+        "The remaining diagram is now the subject.",
     )
-    assert reattached.exit_code == 0, reattached.output
     [thread] = state_json(page_dir)["threads"]
     assert thread["anchor"] == {"element": "flow"}
 
@@ -445,30 +411,26 @@ def test_a_moving_reply_validates_markup_against_the_prospective_revision(page_d
         )
     )
 
-    moved = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root["id"],
-            "--element",
-            "answer",
-            "--text",
-            "Moved this to the revised answer.\n\n"
-            '<lf-diagram id="answer">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
-        ],
+    moved = run_leaf(
+        "thread",
+        "reply",
+        page_dir,
+        root["id"],
+        "--element",
+        "answer",
+        "--text",
+        "Moved this to the revised answer.\n\n"
+        '<lf-diagram id="answer">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
+        check=False,
     )
 
-    assert moved.exit_code != 0
-    assert (
-        "ids already taken by the page or an earlier message" in moved.output
-        and "answer" in moved.output
-    )
-    assert all(event["kind"] != "reply" for event in events_model.read_events(page_dir))
-    assert files_model.latest_revision(page_dir) == 1
-    checked = CliRunner().invoke(cli_model.cli, ["page", "check", str(page_dir)])
-    assert checked.exit_code == 0, checked.output
+    assert moved.returncode != 0
+    assert "ids already taken by the page or an earlier message" in (
+        moved.stdout + moved.stderr
+    ) and "answer" in (moved.stdout + moved.stderr)
+    assert all(event["kind"] != "reply" for event in read_events(page_dir))
+    assert latest_revision(page_dir) == 1
+    run_leaf("page", "check", page_dir)
 
 
 def test_withdrawing_a_decision_does_not_veto_an_authored_replacement(page_dir):
@@ -485,9 +447,7 @@ def test_withdrawing_a_decision_does_not_veto_an_authored_replacement(page_dir):
     (page_dir / "index.html").write_text(honored)
     assert check(page_dir).exit_code == 0
 
-    accepted = next(
-        e for e in events_model.read_events(page_dir) if e["kind"] == "action"
-    )
+    accepted = next(e for e in read_events(page_dir) if e["kind"] == "action")
     append_carried_log_record(
         page_dir, {"kind": "undo", "author": "user", "undoes": accepted["id"]}
     )
@@ -503,11 +463,7 @@ def test_withdrawing_a_decision_does_not_veto_an_authored_replacement(page_dir):
     [note] = json.loads(gone.output)["findings"]
     assert (note["code"], note["values"]["found"]) == ("unplaced-quote", 0)
     assert (
-        next(
-            event
-            for event in events_model.read_events(page_dir)
-            if event["id"] == accepted["id"]
-        )
+        next(event for event in read_events(page_dir) if event["id"] == accepted["id"])
         == accepted
     )
 
@@ -539,31 +495,29 @@ def test_a_comments_widget_markup_shares_one_id_universe_with_replies(page_dir):
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "hm"}
     )
-    clash = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, "c1"),
-            "--text",
-            'See:\n\n<lf-diagram id="q1">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>',
-        ],
+    clash = run_leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, "c1"),
+        "--text",
+        'See:\n\n<lf-diagram id="q1">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>',
+        check=False,
     )
-    assert clash.exit_code != 0 and "q1" in clash.output
+    assert clash.returncode != 0 and "q1" in (clash.stdout + clash.stderr)
 
-    plain_clash = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, "c1"),
-            "--text",
-            'See:\n\n<lf-diagram id="thread-label">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
-        ],
+    plain_clash = run_leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, "c1"),
+        "--text",
+        'See:\n\n<lf-diagram id="thread-label">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
+        check=False,
     )
-    assert plain_clash.exit_code != 0 and "thread-label" in plain_clash.output
+    assert plain_clash.returncode != 0 and "thread-label" in (
+        plain_clash.stdout + plain_clash.stderr
+    )
 
 
 def test_a_blank_line_that_splits_a_messages_pre_is_refused(page_dir):

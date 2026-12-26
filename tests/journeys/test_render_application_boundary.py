@@ -18,6 +18,7 @@ from interact_support import (
     append_carried_log_record,
     append_command,
 )
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import (
     LIVE_V1,
@@ -38,6 +39,7 @@ from render_harness import (
     page_comment,
     panel_control,
     panel_settled,
+    rendered,
     reported_browser_errors,
     resized,
     round_trip,
@@ -50,8 +52,6 @@ from render_harness import (
     write,
 )
 
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, slow_cpu, text_field
 
 
@@ -292,7 +292,7 @@ def test_primary_package_reader_retains_native_widgets_drafts_and_creation(
     ).to_be_visible()
     assert any(
         event.get("text") == "New package conversation" and event["kind"] == "comment"
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
     )
 
 

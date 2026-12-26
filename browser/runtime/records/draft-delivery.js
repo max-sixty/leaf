@@ -98,10 +98,10 @@ function claimDraft(ctx        , owns               ) {
 // settles exactly that generation. A refusal withdraws the result and gives the words back
 // (`giveBackRefused`). The store keeps the generation until the log admits it or the
 // user writes on in its draft, which is what a tab that went down with the send recovers
-// from; once the user writes on, the words stand in this document alone until the send
-// is answered. `apart` says whether words written in the draft after the send are
-// composed apart from these, as in a message's box, which the send empties, or over
-// them, as an action's subject shows its outcome to the next edit.
+// from; once the user writes on, this document and the browser's store hold the words
+// (`keepUnsent`) until the send is answered. `apart` says whether words written in the
+// draft after the send are composed apart from these, as in a message's box, which the
+// send empties, or over them, as an action's subject shows its outcome to the next edit.
 const standGesture = (ctx        , current             , apart         ) => {
   startSending({ ctx, words: current, apart });
   return (sent         ) => {
@@ -272,10 +272,11 @@ export function sendMessage(
 // wrote after them. A draft holding something of its own keeps its own `payload`, such
 // as the passage and mode of a comment begun since, taking only a drawing it lacks; one
 // holding nothing takes the words'. A new generation, so the log's record of the send
-// settles nothing here (`drafts.py`). They are the user's newest unsent words, so
-// Resume writing goes to their end, wherever the box stands. A comment's words, alone in
-// their box, come back `selected`: that box is down until the user next comments there,
-// when they may type without a look at it, and new words then replace the old ones.
+// settles nothing here (server/serving/drafts.ts). They are the user's newest unsent
+// words, so Resume writing goes to their end, wherever the box stands. A comment's
+// words, alone in their box, come back `selected`: that box is down until the user next
+// comments there, when they may type without a look at it, and new words then replace
+// the old ones.
 export function giveBackWords(
   ctx        ,
   text        ,

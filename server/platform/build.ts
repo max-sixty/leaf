@@ -4,9 +4,8 @@
  * which is over half the time a short one takes.
  *
  * Bytecode serves only the Bun that made it (another reads the JavaScript instead), so
- * each copy builds its own. `bin/leaf` starts this in the background in a harness's cache,
- * where every version has a folder of its own, and leaf.page's image runs it as it is
- * made. Any other copy runs from source.
+ * each copy builds its own. `bin/leaf` starts this in the background from Claude Code's
+ * hooks, and leaf.page's image runs it as it is made. Any other copy runs from source.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";

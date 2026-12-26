@@ -21,6 +21,7 @@ await import("./boot.mjs");
 const { Atom, Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
 const { holdsDraft, publishInputHint, writesIn } =
   await import("/runtime/records/comment-field.js");
+const { coarsePointer } = await import("/runtime/base/pointer.js");
 const { clearDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { writeAttachedMedia } = await import("/runtime/records/media.js");
 const { Errors } = await import("/runtime/transport/errors.js");
@@ -669,6 +670,24 @@ test("external field-end presses draw as their owner offers them and hide key ca
   window.dispatchEvent(new window.Event("blur"));
   await drawn();
   assert.equal(press(), null);
+
+  // What entering the box says goes with its key, which here enters another box, whether
+  // or not the window is focused. A finger, which is shown no key, is told it alone.
+  const word = () =>
+    field.editor().querySelector(".lf-compose-placeholder-enters")?.textContent ?? "";
+  field.setProps({ enters: "Comment…" });
+  await drawn();
+  assert.equal(word(), "");
+  windowFocused = true;
+  window.dispatchEvent(new window.Event("focus"));
+  await drawn();
+  assert.equal(word(), "");
+  Object.defineProperty(coarsePointer, "matches", { configurable: true, value: true });
+  t.after(() => delete coarsePointer.matches);
+  coarsePointer.dispatchEvent(new window.Event("change"));
+  await drawn();
+  assert.equal(word(), "Comment…");
+  assert.equal(field.editor().getAttribute("placeholder"), "Status · Comment…");
 });
 
 test("a press of Send made while a picture uploads sends the draft once, the picture with it, as the picture lands, unless the draft changes, the box is put away or the upload fails", async (t) => {

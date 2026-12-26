@@ -7,9 +7,11 @@ import {
   cmdReference,
   composedInstructions,
   composePageFromSnapshots,
+  isRunningLeaf,
   LAYER_FILE,
   layerWidgets,
   packageStamp,
+  payloadProvenance,
   readLayerPackages,
   readLayerRecord,
   readPackage,
@@ -698,6 +700,117 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         stamps.push(yield* packageStamp(["./kit"], pageDir));
       }
       assert.strictEqual(new Set(stamps).size, stamps.length);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("restamps a selected name when a package is installed under it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-stamp-" });
+      const state = pathService.join(pageDir, "state");
+      const names = pathService.join(state, "leaf", "packages", "names");
+      const snapshot = pathService.join(pageDir, "snapshot");
+      yield* fs.makeDirectory(snapshot);
+      yield* fs.makeDirectory(names, { recursive: true });
+      const stamp = packageStamp(["diff", "table"], pageDir).pipe(
+        Effect.provide(
+          ConfigProvider.layer(ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: state })),
+        ),
+      );
+
+      const shipped = yield* stamp;
+      yield* fs.symlink(snapshot, pathService.join(names, "table"));
+      const installed = yield* stamp;
+      yield* fs.writeFileString(pathService.join(snapshot, "defaults.css"), "p {}");
+      const edited = yield* stamp;
+      yield* fs.remove(snapshot, { recursive: true });
+      const lost = yield* stamp;
+      assert.strictEqual(new Set([shipped, installed, edited, lost]).size, 4);
+
+      yield* fs.remove(pathService.join(names, "table"));
+      assert.strictEqual(yield* stamp, shipped);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  // An agent that keeps its pages in Leaf's checkout commits one while its server runs.
+  it.live("takes two commits for one Leaf until its code differs", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const checkout = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-commits-" }),
+      );
+      const git = (...args: ReadonlyArray<string>) => {
+        const user = ["-c", "user.name=a", "-c", "user.email=a@b"];
+        const ran = Bun.spawnSync(["git", "-C", checkout, ...user, ...args]);
+        assert.isTrue(ran.success, ran.stderr.toString());
+        return ran.stdout.toString().trim();
+      };
+      const committed = Effect.fnUntraced(function* (name: string) {
+        const file = pathService.join(checkout, name);
+        yield* fs.makeDirectory(pathService.dirname(file), { recursive: true });
+        yield* fs.writeFileString(file, name);
+        git("add", ".");
+        git("commit", "-qm", name);
+        return git("rev-parse", "--short=12", "HEAD");
+      });
+      git("init", "-q");
+      const running = yield* committed("server/main.ts").pipe(
+        Effect.map((commit) => ({ path: checkout, commit })),
+      );
+      const same: Array<boolean> = [];
+      for (const name of [
+        "useful/plan.html",
+        "server/source/layer.test.ts",
+        "browser/leaf.js",
+      ]) {
+        yield* committed(name);
+        same.push(yield* isRunningLeaf(running, checkout));
+      }
+      assert.deepStrictEqual(same, [true, true, false]);
+      const unknown = { ...running, commit: "0123456789ab" };
+      assert.isFalse(yield* isRunningLeaf(unknown, checkout));
+
+      // An install without `.git` in that checkout, whose commits aren't its own.
+      const install = pathService.join(checkout, "install");
+      yield* fs.makeDirectory(install);
+      yield* fs.writeFileString(
+        pathService.join(install, "leaf-distribution.json"),
+        JSON.stringify({ producer: { commit: git("rev-parse", "HEAD") } }),
+      );
+      const replaced = { path: install, commit: running.commit };
+      assert.isFalse(yield* isRunningLeaf(replaced, install));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("reads payload provenance from server/source/archived.txt without .git", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-archive-prov-" });
+      const sourceDir = pathService.join(root, "server", "source");
+      yield* fs.makeDirectory(sourceDir, { recursive: true });
+      yield* fs.writeFileString(pathService.join(sourceDir, "layer.ts"), "// stub\n");
+      yield* fs.writeFileString(
+        pathService.join(sourceDir, "archived.txt"),
+        "4cb17dc60870abcdef1234567890abcdef123456 2026-12-25T08:00:00-08:00\n",
+      );
+      assert.deepStrictEqual(yield* payloadProvenance({ root }), {
+        commit: "4cb17dc60870",
+        committed: "2026-12-25T08:00:00-08:00",
+        dirty: false,
+      });
+
+      // Unsubstituted export-subst template falls back to server/source/layer.ts ctime.
+      yield* fs.writeFileString(
+        pathService.join(sourceDir, "archived.txt"),
+        "$Format:%H %cI$\n",
+      );
+      const fallback = yield* payloadProvenance({ root });
+      assert.isUndefined(fallback.commit);
+      assert.strictEqual(fallback.dirty, false);
+      assert.isString(fallback.installed);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

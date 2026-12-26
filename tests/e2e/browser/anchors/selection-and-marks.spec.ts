@@ -863,6 +863,50 @@ test("the comment button stands on no control", async ({ page, serve }) => {
   expect(await page.evaluate(() => getSelection()!.isCollapsed)).toBe(true);
 });
 
+test("Escape closes the comment box while its other responses are still fading", async ({
+  page,
+  serve,
+}) => {
+  await page.addInitScript(() => {
+    const native = requestAnimationFrame.bind(window);
+    let held: FrameRequestCallback[] | null = null;
+    window.requestAnimationFrame = (step) => (held ? -held.push(step) : native(step));
+    addEventListener("test:hold-frames", () => (held = []));
+    addEventListener("test:release-frames", () => {
+      const steps = held ?? [];
+      held = null;
+      for (const step of steps) native(step);
+    });
+  });
+  const frames = (act: "hold" | "release") =>
+    page.evaluate((name) => dispatchEvent(new Event(name)), `test:${act}-frames`);
+  await openPage(page, (await serve(SUGGESTION_PAGE)).url);
+  const words = (await page.locator("#replace").boundingBox())!;
+  const box = page.locator(".lf-anchored-comment-box-draft");
+  const options = page.locator(".lf-response-options");
+  for (const close of ["Escape", "press"]) {
+    await select(
+      page,
+      [words.x + 4, words.y + 6],
+      [words.x + words.width - 8, words.y + words.height - 6],
+      16,
+    );
+    await expect(box).toBeVisible();
+    await page.keyboard.press("e");
+    await expect(options).toHaveAttribute("data-open", "");
+    await rendered(page);
+    await frames("hold");
+    if (close === "Escape") await page.keyboard.press("Escape");
+    else await page.locator(".lf-response-control").click();
+    await expect(options).toHaveAttribute("data-closed", "");
+    await page.keyboard.press("Escape");
+    await frames("release");
+    await rendered(page);
+    await expect(options).toHaveCount(0);
+    await expect(box).toHaveCount(0);
+  }
+});
+
 test("floating comment box keeps one compact face, retains passage on focus, and yields to go-to decision", async ({
   page,
   serve,
@@ -1503,8 +1547,14 @@ test("a finger held on a page's button takes its words, and a tap or a drag stil
   finger("mousePressed", at);
   for (const step of [20, 40, 60]) {
     const x = Math.round(at[0]) + step;
-    finger("mouseMoved", [x, at[1]]);
-    await expect(flat).toHaveAttribute("data-dragged-to", String(x));
+    // Sent again until it's heard, since Chromium drops a move that follows another
+    // within 5 ms.
+    await expect
+      .poll(() => {
+        finger("mouseMoved", [x, at[1]]);
+        return flat.getAttribute("data-dragged-to");
+      })
+      .toBe(String(x));
   }
   finger("mouseReleased", [at[0] + 60, at[1]]);
   await rendered(page);

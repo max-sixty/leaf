@@ -1,6 +1,5 @@
 /**
- * Unified standing vocabulary for questions, tasks, deliveries, and threads
- * (`src/leaf/base/standing.py`).
+ * Unified standing vocabulary for questions, tasks, deliveries, and threads.
  *
  * Pure TypeScript functions with zero I/O or mutable state.
  */
@@ -170,8 +169,7 @@ const leadingKey = (record: WorkRecord): ReadonlyArray<number> => {
 };
 
 /**
- * The open record that speaks for a place holding `records`, or `null`
- * (`standing.leading`).
+ * The open record that speaks for a place holding `records`, or `null`.
  */
 export const leading = <T extends WorkRecord>(records: ReadonlyArray<T>): T | null => {
   let best: T | null = null;

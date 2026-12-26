@@ -43,7 +43,6 @@ from leaf.base.schema import (
     LAYER_DIRS,
     RUNTIME_DIRS,
     RUNTIME_ENTRY,
-    kernel_registry,
 )
 from leaf.base.server import running_server
 from leaf.source.capture_refusals import artifact_error
@@ -665,6 +664,8 @@ def payload_python_inputs(root: Path) -> list[Path]:
     return [
         *sorted(path for path in (root / "src").rglob("*.py") if path.is_file()),
         *sorted(path for path in (root / "src").rglob("*.json") if path.is_file()),
+        root / "server/serving/state.schema.json",
+        root / "server/records/interaction-batch.schema.json",
         root / "browser/registry.json",
         root / "browser/runtime/kernel-registry.json",
         root / "pyproject.toml",
@@ -812,7 +813,7 @@ def is_running_leaf(provenance: dict) -> bool:
 def provenance_label(provenance: dict) -> str:
     """One line naming a payload's commit and date, as `payload_provenance` read it.
 
-    `+` marks uncommitted changes, as About this page does.
+    `+` marks uncommitted changes.
     """
     commit = provenance.get("commit")
     if not commit:
@@ -888,25 +889,11 @@ def _composition(
 def _check_modules(
     packages: Sequence[Package], vocabulary: LayerVocabulary, shipped: bool
 ) -> None:
-    """Refuse a package module that imports what no page would give it, and one named as
-    a widget's that nothing loads, which reads every import in the package. `shipped`
-    says whether to read the packages Leaf ships too: a page skips those, since Leaf's
-    own suite checks them."""
-    from leaf.source.resource_urls import (
-        PUBLIC_MODULES,
-        dependency_reference,
-        javascript_imports,
-    )
+    """Refuse a module named as a widget's that nothing loads, which reads every import
+    in the package. `shipped` says whether to read the packages Leaf ships too: a page
+    skips those, since Leaf's own suite checks them."""
+    from leaf.source.resource_urls import dependency_reference, javascript_imports
 
-    # One boundary holds whichever a page runs, the source modules or the compiled
-    # kernel.
-    source, compiled = runtime_packages()
-    private_modules = {
-        f"/{path}"
-        for path in (*source.files, *compiled.files)
-        if path.endswith(".js") and not path.startswith("vendor/")
-    } - set(PUBLIC_MODULES)
-    available = set(PUBLIC_MODULES) | {f"/{path}" for path in source.under("vendor")}
     imported = set()
     for package in packages[1:]:
         own = {
@@ -914,8 +901,6 @@ def _check_modules(
             for directory in LAYER_DIRS
             for path, data in package.under(directory).items()
         }
-        # Each package may import from itself, earlier packages and the public kernel.
-        available.update(own)
         if ships(package.root) and not shipped:
             # A page may replace a module that only Leaf's own package imports.
             imported.update(own)
@@ -930,25 +915,8 @@ def _check_modules(
                 raise artifact_error("script-not-utf8", module) from error
             for _, _, specifier in named:
                 dependency = dependency_reference(specifier, path, module=True)
-                if dependency is None:
-                    continue
-                target = dependency[0]
-                imported.add(target)
-                if target in private_modules:
-                    raise Refused(
-                        f"{module} imports private kernel module {specifier!r}; "
-                        "use /runtime/widget-api.js"
-                    )
-                if target not in available:
-                    public = kernel_registry()["$public-modules"]
-                    allowed = ", ".join(
-                        [*public["paths"], *(f"{p}*.js" for p in public["prefixes"])]
-                    )
-                    raise Refused(
-                        f"{module} imports {specifier!r}, which is not provided by "
-                        f"this package, any earlier composed package, or the kernel "
-                        f"(public modules: {allowed})"
-                    )
+                if dependency is not None:
+                    imported.add(dependency[0])
     # A module named as a widget's is loaded because its tag is declared or because
     # another module imports it, as `lf-options.js` imports `lf-options-settled.js`.
     # One that neither holds for is a widget's module under the wrong name, a typo or

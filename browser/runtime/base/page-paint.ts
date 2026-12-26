@@ -79,7 +79,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // name (annotations/comment-marks.js, `holds`; marks.css).
   markedWords: "data-lf-marked-words",
   // An element holding words a page search highlight paints, which the search highlight
-  // rules name (lib/keeps.js, `holdWords`; marks.css).
+  // rules name (lib/keeps.js, `keepsOnEach`; marks.css).
   searchWords: "data-lf-search-words",
   // On a disclosure whose fold Leaf restored, until the frame after the one that first
   // draws it, so no transition answers the restore (records/native-content.js,
@@ -87,10 +87,10 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   restoring: "data-lf-restoring",
   // A standalone `/media/…` image that opens the media viewer (records/media.js).
   mediaZoom: "data-lf-media-zoom",
-  // The keyboard stop a document code block's view draws (readings/block-anchors.js) or a
-  // zoomable image claims (`claimReachStop`, records/media.js), so the stop's owner takes back
-  // only what it claimed and a reader of authored working regions passes over it
-  // (dom/control-selectors.js).
+  // The keyboard stop a document code block's view draws (readings/block-anchors.js), or a
+  // zoomable image or an arrival claims (`claimReachStop`, dom/focus-targets.js), so the
+  // stop's owner takes back only what it claimed and a reader of authored working regions
+  // passes over it (dom/control-selectors.js).
   lentReachStop: "data-lf-lent-reach-stop",
   // The anchor name a scroller of words gives its `::before`, so a mark can stand at the
   // start of those words (dom/css-anchors.js, `contentStart`; marks.css).

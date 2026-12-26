@@ -24,10 +24,10 @@
    taken it in, here or in another tab, nor once this tab has seen it read. Words that
    reach a resolved thread wait unannounced, and are news if the thread reopens while
    they are still unread. An undo of the resolve or reply that marked a message read
-   makes it unread again (read_state.py), but nothing arrived. What the user has
-   not read is news on the first reading too, since it arrived while they were away.
-   Every other kind of news is a change between readings, so the first reading
-   establishes it without announcing it.
+   makes it unread again (`unreadContent` in server/records/tasks-workflows.ts), but
+   nothing arrived. What the user has not read is news on the first reading too, since
+   it arrived while they were away. Every other kind of news is a change between
+   readings, so the first reading establishes it without announcing it.
 
    Questions emptying is news, whoever emptied it: the user's last answer, one from another
    tab, or a revision that took the last question away. The list is the one the panel's

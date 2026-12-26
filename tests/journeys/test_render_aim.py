@@ -29,17 +29,17 @@ from render_harness import (
     judge_watches,
     leaf_page,
     open_page,
+    rendered,
     resized,
     round_trip,
     sending,
     stamp_page,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 from leaf_dev.in_page import control_name
 
@@ -55,6 +55,7 @@ TAB_AIM_PAGE = leaf_page(
 </lf-tabs>
 """,
 )
+from leaf_support import read_events
 
 AIM_PRESS_CASES = (
     (
@@ -238,11 +239,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
     # What the log already held. A shipped seed can carry a decision the user made
     # before this page was opened, and what an aim may not do is add one of its own —
     # so the reading below is against this rather than against nothing.
-    seeded = [
-        e["id"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "action"
-    ]
+    seeded = [e["id"] for e in read_events(serve.page_dir) if e["kind"] == "action"]
     # A suggestion's ✓/✗ stands in the margin layer, which is chrome and no aim target,
     # but a press there is one the page answers, so the sweep takes it as well.
     targets = (
@@ -383,9 +380,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
     # the log to be read rather than still in flight.
     round_trip(page)
     assert [
-        e["id"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "action"
+        e["id"] for e in read_events(serve.page_dir) if e["kind"] == "action"
     ] == seeded, (
         f"⌥-clicking through {case_name} left a decision in the log that the aim "
         "never promised"
@@ -424,7 +419,7 @@ def test_design_mode_comments_on_a_margin_action_without_performing_it(browser, 
     round_trip(page)
     assert not [
         event
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "action" and event["widget"] == "sug-refill"
     ], "the margin entry action reached the durable log despite Design mode"
 
@@ -540,9 +535,7 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
     expect_comment_notes(page, "#model", 1)
 
     posted = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     assert [event["anchor"] for event in posted] == [
         {"element": "life", "part": "node:Queued"},

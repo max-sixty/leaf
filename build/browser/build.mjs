@@ -61,8 +61,9 @@ export async function compilerPaths(directory = root) {
       ]),
     ),
     "/runtime/*": [path.posix.relative(typeRoot, "browser/runtime/*")],
-    // The name an export's import map gives each runtime module (exporting.py), which
-    // the script that draws the export imports by (static-export.js).
+    // The name an export's import map gives each runtime module
+    // (server/pages/exporting.ts), which the script that draws the export imports by
+    // (static-export.js).
     "leaf:/runtime/*": [path.posix.relative(typeRoot, "browser/runtime/*")],
     "/probes/*": ["../../server/render/render-probes/*"],
   };

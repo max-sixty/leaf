@@ -46,8 +46,9 @@
      an external field-end action with no adjacent control (`data-lf-control`, with
      `data-lf-tone="user"` for Questions or `"thread"` for Threads) wears a compact framed
      button face that stays strictly within one line height so swapping occupants never
-     resizes the row, and a clickable walk pip (`data-lf-pip`, records/walk-pips.js)
-     takes a transparent hit target around its inner `.lf-stop` mark. One that opens the
+     resizes the row. One whose look is drawn by what it stands in or holds
+     (`data-lf-bare`), as a clickable walk pip (records/walk-pips.js) and the notice at
+     the folded Leaf icon (panel/panel-view.js) are, is a transparent target. One that opens the
      item its words name elsewhere (`data-lf-link`), as an own task's word opens its row
      in Tasks (records/thread/messages.js), is underlined at rest as a link is.
    - `row`: one row of a list or menu, whose words are what the reader scans, so they

@@ -150,7 +150,7 @@ export function createQuestionArrival({
 }) {
   // Where an arrival lands: on the question, which is what the scroll has just brought to
   // the top of the window and what the ring is about to name. Its controls are then the
-  // next Tab stops, in the order they are written, because a tab stop at `tabindex: -1`
+  // next Tab stops, in the order they are written, because the stop focus lends it
   // keeps its place in document order and everything inside a question comes after it.
   // The question's digits still answer as Tab moves into its controls; nearer widget
   // scopes still own their local mechanics.

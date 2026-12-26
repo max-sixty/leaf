@@ -50,9 +50,10 @@ const WITHOUT_ROOTS = { held: null, arriving: null }         ;
 /** A Markdown reading's elements as Source, walked as the author's markup is
  * (`walkSource`), so a view draws them as the page draws what the author wrote,
  * dressing their code as it dresses the author's. The reading is an inert fragment: a
- * Markdown body's (lib/markdown.js, `markdownBodyFragment`), whose markup Python reads
- * for passages (`leaf.source.passages.markdown_markup`), or a file's with its HTML
- * (the default package's `/widgets/markdown-file.js`, `markdownFileFragment`).
+ * Markdown body's (lib/markdown.js, `markdownBodyFragment`), whose markup the server
+ * reads for passages (`renderMarkdownBody` in server/source/passages.ts), or a file's
+ * with its HTML (the default package's `/widgets/markdown-file.js`,
+ * `markdownFileFragment`).
  *
  * `from` is a first reading's key, after which each element is keyed by its place, or
  * the reading this one replaces. Then each element the new reading keeps takes the key

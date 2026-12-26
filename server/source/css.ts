@@ -563,6 +563,11 @@ const parseDeclarationList = (
   return items;
 };
 
+/**
+ * A sheet that can't be read whole refuses. What only a browser drops is advice, by the
+ * maintainer's decision: delivery reads such a sheet whole, so refusing it would
+ * protect nothing of Leaf's.
+ */
 const formatCssFinding = (
   code: "css-syntax" | "css-dropped",
   sheet: string,

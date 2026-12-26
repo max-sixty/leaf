@@ -1,10 +1,8 @@
 /**
  * Canonical typed render/browser finding and output-reading records.
  *
- * Finding wording and severity live once in Python (`src/leaf/base/findings.py`),
- * and widget output contracts live once in Python (`src/leaf/source/data_contracts.py`);
- * TypeScript emits structured records and raw outputs and deduplicates with
- * Effect's structural `Equal`.
+ * The browser pass emits structured records and raw outputs, deduplicated with Effect's
+ * structural `Equal`. Their wording and severity live in `format-finding.ts`.
  */
 import { Array as Arr, Equal, Schema } from "effect";
 

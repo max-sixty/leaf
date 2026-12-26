@@ -51,12 +51,13 @@ from leaf_dev.page_io import (
 
 DOCS = ROOT / PRODUCT_DOCS
 EXAMPLES = ROOT / WORKED_EXAMPLES
-SCRIPTS = ROOT / "src" / "leaf"
-SERVED_SCHEMA = SCRIPTS / "serving" / "served_state" / "state.schema.json"
+SERVED_SCHEMA = ROOT / "server" / "serving" / "state.schema.json"
 INTERACTION_SCHEMA = ROOT / "server" / "records" / "interaction-batch.schema.json"
 # Where each event kind's meaning is written: its entry under "Event kinds", at the
 # anchor `kind-<kind>`.
-EVENTS_REFERENCE = "https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"
+EVENTS_REFERENCE = (
+    "https://github.com/max-sixty/leaf/blob/main/server/records/events.md"
+)
 
 # The site's route bar, the brand first.
 SITE_NAV = (

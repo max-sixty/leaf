@@ -488,7 +488,7 @@ test(
 for (const sends of ["by key", "by press"] as const) {
   for (const head of ["in sight", "out of sight"] as const) {
     test(
-      `an answer moves only what follows it once the user has sent (${sends}, ${head})`,
+      `an answer to what the user sent moves the page only to show it (${sends}, ${head})`,
       { tag: ["@firefox", "@webkit"] },
       async ({ page, serve }) => {
         const { served, root } = await longDiffThread(serve);
@@ -528,7 +528,6 @@ for (const sends of ["by key", "by press"] as const) {
         const stood = await Promise.all(
           (await messages.all()).map(async (box) => (await box.boundingBox())!.y),
         );
-        const foot = (await reply.boundingBox())!.y;
 
         appendAgentReply(served, root, LONG_ANSWER);
         await told(page);
@@ -539,10 +538,15 @@ for (const sends of ["by key", "by press"] as const) {
             .slice(0, before + 1)
             .map(async (box) => (await box.boundingBox())!.y),
         );
+        const moved = stood[0]! - afterYs[0]!;
+        expect(moved).toBeGreaterThan(0);
         for (let i = 0; i < stood.length; i += 1) {
-          expectClose(afterYs[i]!, stood[i]!, 1);
+          expectClose(stood[i]! - afterYs[i]!, moved, 1);
         }
-        expect((await reply.boundingBox())!.y).toBeGreaterThan(foot + 200);
+        // The answer is taller than the window, so it shows from its beginning.
+        await expect(messages.last().getByText("Paragraph 1 of")).toBeInViewport({
+          ratio: 1,
+        });
 
         await page.keyboard.press("Enter");
         await expect(reply.locator("leaf-text")).toBeFocused();

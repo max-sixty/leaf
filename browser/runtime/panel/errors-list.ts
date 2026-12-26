@@ -9,39 +9,27 @@
    A stateless Effect UI view (`errorsListView`) rendered directly inside
    `FloatingPanelView` (`panel/panel-view.ts`). Its props are the rows the panel derives
    from the errors it opened with, each with whether it still stands and whether its
-   press can run now, and what a copy adds after the error, or null where the browser
-   can't copy. Its events tell the panel of a press and a dismissal. */
+   press can run now, and whether the browser can copy. A copy is About this page's
+   report with that error alone (`aboutReport`). Its events tell the panel of a press
+   and a dismissal. */
 import type { Html } from "/vendor/effect-ui.js";
+import { readAtom } from "../base/state-atom.js";
 import { actionPress } from "../lib/controls.js";
 import { timeOfDay } from "../state/clock.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { actionName } from "../lib/icon-paths.js";
 import type { createMenu } from "./menu.js";
 import { menuRow } from "./menu-row.js";
+import { aboutReport } from "./page-about.js";
 import { PanelEvents } from "./panel-events.js";
 
 type ErrorsListProps = ReturnType<ReturnType<typeof createMenu>["errors"]>;
 type ErrorRow = ErrorsListProps["rows"][number];
 
-// What a copied error says, for whoever the user hands it to, a person or an agent:
-// the error, when, on which revision and from which stack it was raised, then the
-// page's details. The page's link stays out, since it grants access to every page on
-// this machine.
-const report = (row: ErrorRow["error"], details: string) =>
-  [
-    [
-      `Leaf error: ${row.message}`,
-      `raised: ${new Date(row.at).toISOString()}`,
-      ...(row.revision === null ? [] : [`revision: r${row.revision}`]),
-      row.stack,
-    ].join("\n"),
-    details,
-  ].join("\n\n");
-
 const errorView = <Msg>(
   h: Html.H<Msg | PanelEvents>,
   { error: row, live, stands }: ErrorRow,
-  details: string | null,
+  copies: boolean,
 ) => {
   const at = timeOfDay(row.at);
   const press = row.press && actionName(row.press.action);
@@ -71,9 +59,8 @@ const errorView = <Msg>(
                 .children(press),
           )
         : null,
-      details === null
-        ? null
-        : actionPress(
+      copies
+        ? actionPress(
             h,
             "symbol",
             "lf-fp-error-copy",
@@ -82,12 +69,13 @@ const errorView = <Msg>(
             (press) =>
               press.onMount(
                 PresentCopy({
-                  value: report(row, details),
+                  beforeCopy: () => aboutReport(readAtom, [row]),
                   success: "Error copied",
                   error: "Error not copied",
                 }),
               ),
-          ),
+          )
+        : null,
       actionPress(
         h,
         "symbol",
@@ -102,12 +90,12 @@ const errorView = <Msg>(
 
 export const errorsListView = <Msg>(
   h: Html.H<Msg | PanelEvents>,
-  { rows, details }: ErrorsListProps,
+  { rows, copies }: ErrorsListProps,
 ) => {
   if (!rows.length)
     return h.div.children(h.p.class("lf-rows-empty").children("No errors."));
   return h.div.children(
-    rows.map((row) => errorView(h, row, details)),
+    rows.map((row) => errorView(h, row, copies)),
     rows.length > 1
       ? [
           h.hr.class("lf-fp-rule"),

@@ -17,6 +17,7 @@ from interact_support import (
     append_carried_log_record,
     append_command,
 )
+from leaf_support import OBSERVATIONS_FILE, read_events, read_observations
 from playwright.sync_api import expect
 from render_cases_interaction import (
     LIVE_READING,
@@ -43,6 +44,7 @@ from render_harness import (
     panel_settled,
     press_visible,
     primed,
+    rendered,
     reported_browser_errors,
     round_trip,
     sending,
@@ -54,9 +56,6 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
-from leaf.log import event_log as events_model
-from leaf.log import observation_log as observation_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.in_page import route_modules
 
@@ -127,7 +126,7 @@ def test_browser_trace_keeps_a_persons_words_only_where_they_ask(
     ):
         page.locator("#trace-end").click()
 
-    trace = (serve.page_dir / observation_model.OBSERVATIONS_FILE).read_text()
+    trace = (serve.page_dir / OBSERVATIONS_FILE).read_text()
     rows = [json.loads(line) for line in trace.splitlines()]
     pressed = [row for row in rows if row["type"] == "keydown"]
     letters = "".join(key for row in pressed if len(key := row.get("key", "")) == 1)
@@ -190,9 +189,7 @@ def test_browser_interactions_are_recorded_beside_server_requests(browser, serve
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
-        .read_text()
-        .splitlines()
+        for line in (serve.page_dir / OBSERVATIONS_FILE).read_text().splitlines()
     ]
     inputs = [row for row in rows if row.get("type") == "input"]
     clicks = [row for row in rows if row.get("type") == "click"]
@@ -283,7 +280,7 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
     panel_settled(page, open=False)
     question = next(
         event
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment" and event["author"] == "user"
     )
     answer = thread_model.post_reply(
@@ -307,7 +304,7 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
     # queued rows are persisted before this later user gesture's row is acknowledged.
     with page.expect_response(lambda response: trace_has(response, "click")):
         page.locator("h1").click()
-    trace = observation_model.read_observations(serve.page_dir)
+    trace = read_observations(serve.page_dir)
     assert not any(row.get("type") == "reply_visible" for row in trace)
 
     # Unrelated preparation prevents global presentation proof, while the reply's
@@ -321,7 +318,7 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
     assert widget_preparation.drawings_pending(page, "timing-local")
     widget_preparation.finish(page, "timing")
     rendered(page)
-    trace = observation_model.read_observations(serve.page_dir)
+    trace = read_observations(serve.page_dir)
     submitted = next(
         row
         for row in trace
@@ -384,9 +381,7 @@ def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
-        .read_text()
-        .splitlines()
+        for line in (serve.page_dir / OBSERVATIONS_FILE).read_text().splitlines()
     ]
     typed = [
         row
@@ -436,9 +431,7 @@ def test_browser_trace_records_where_touch_events_are_not_exposed(browser, serve
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
-        .read_text()
-        .splitlines()
+        for line in (serve.page_dir / OBSERVATIONS_FILE).read_text().splitlines()
     ]
     assert any(
         row.get("type") == "touchstart" and len(row["touches"]) == 1 for row in rows
@@ -477,9 +470,7 @@ def test_browser_trace_sheds_repeated_gestures_when_delivery_stalls(browser, ser
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
-        .read_text()
-        .splitlines()
+        for line in (serve.page_dir / OBSERVATIONS_FILE).read_text().splitlines()
     ]
     browser_rows = [row for row in rows if row.get("source") == "client"]
     assert any(row["type"] == "click" for row in browser_rows)
@@ -525,9 +516,7 @@ def test_browser_trace_keeps_actions_ahead_of_new_repeated_observations(browser,
 
     rows = [
         json.loads(line)
-        for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
-        .read_text()
-        .splitlines()
+        for line in (serve.page_dir / OBSERVATIONS_FILE).read_text().splitlines()
     ]
     browser_rows = [row for row in rows if row.get("source") == "client"]
     assert sum(row["type"] == "click" for row in browser_rows) == 512
@@ -1399,9 +1388,7 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     with sending(page, "a package reply"):
         actions.get_by_role("button", name="Reply").click()
     expect(actions).to_have_attribute("data-delivery", "admitted")
-    assert (
-        events_model.read_events(serve.page_dir)[-1]["parent"] == "thread-action-root"
-    )
+    assert read_events(serve.page_dir)[-1]["parent"] == "thread-action-root"
     # Words to send are owed to reply, and an open thread has nothing to reopen.
     assert leaf_commands.reply(page, "thread-action-root", "") == "unrecorded"
     assert (
@@ -1413,10 +1400,7 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
             page, "thread-action-root", "Drafted", "drafted-reply-attempt"
         )
     assert replied == "admitted"
-    assert (
-        events_model.read_events(serve.page_dir)[-1]["attempt"]
-        == "drafted-reply-attempt"
-    )
+    assert read_events(serve.page_dir)[-1]["attempt"] == "drafted-reply-attempt"
     view = open_panel_thread(page, "thread-action-root")
     expect(view).to_contain_text("Package answer")
 
@@ -1475,7 +1459,7 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     expect(pressed).to_have_count(0)
     assert [
         event["kind"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event.get("author") == "user" and event["kind"] != "comment"
     ] == ["reply", "reply", "resolve", "reopen", "resolve", "reply", "reply", "undo"]
 
@@ -1840,7 +1824,7 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
     ).to_contain_text(words)
     assert [
         event["parent"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "reply" and event.get("text") == words
     ] == ["opening"]
 

@@ -1,6 +1,6 @@
 /**
  * Taking a page an older Leaf left at an earlier page protocol to this Leaf's, before
- * its session writes to it (`src/leaf/layer-registry.md`, "Page protocol"). Commands
+ * its session writes to it (`server/source/layer-registry.md`, "Page protocol"). Commands
  * that write name their page through `writablePageDir`; the rest call `renewLayer`.
  */
 import { type Duration, Effect } from "effect";

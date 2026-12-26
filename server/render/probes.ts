@@ -4,7 +4,7 @@
  */
 import { Clock, Data, Effect, FileSystem, Path, Predicate, type Scope } from "effect";
 import type * as Playwright from "playwright-core";
-import { pluginRoot } from "../storage/files";
+import { pluginRoot } from "../storage/plugin-root";
 import type { OutputReading } from "./findings";
 
 export interface Viewport {

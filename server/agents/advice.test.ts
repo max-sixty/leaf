@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, type Scope } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { FileLock } from "../platform/file-lock";
+import { answerRef } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { sourceReading } from "../source/data";
@@ -12,6 +13,7 @@ import { canonicalPath } from "../storage/files";
 
 interface Told {
   readonly id: string;
+  readonly source_error?: string | null;
   readonly findings?: ReadonlyArray<{
     readonly code: string;
     readonly at?: string;
@@ -110,6 +112,26 @@ describe("agents/advice", () => {
           const placed = yield* reply(quoted, "--quote", "brass hinge");
           assert.deepStrictEqual(heard(placed), []);
           assert.deepStrictEqual(yield* check, []);
+
+          // An answer says nothing of the lines its page gained.
+          const asked = yield* user({
+            kind: "comment",
+            revision: 3,
+            text: "Then what?",
+          });
+          yield* write(
+            document(main("brass hinge", "Friday") + "<p>Then it ships.</p>"),
+          );
+          const answer = answerRef(page, asked, null);
+          const said = yield* run(
+            "thread",
+            "reply",
+            answer,
+            "--done",
+            "--text",
+            "Shipped.",
+          );
+          assert.deepStrictEqual(heard(said), []);
         }),
       ),
     300_000,
@@ -266,6 +288,67 @@ describe("agents/advice", () => {
             ["another-leaf-serving"],
           );
           assert.include(findings![0]!.text, `leaf server start ${page}`);
+        }),
+      ),
+    300_000,
+  );
+
+  it.live(
+    "says on a start that claims nothing why the saved page isn't live",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const { page, run, write } = yield* makePage("<p>Soon.</p>");
+          const start = run("server", "start", "--lifetime", "persistent", page);
+          const { source_error } = yield* Effect.acquireRelease(start, () =>
+            run("server", "stop", page).pipe(Effect.orDie),
+          );
+          assert.isNull(source_error);
+          yield* write(document('<p id="a">One</p><p id="a">Two</p>'));
+          const refused = yield* start;
+          assert.include(refused.source_error, '"a"');
+          // No session hears what a handoff tells one.
+          assert.notProperty(refused, "questions");
+          assert.notProperty(refused, "findings");
+        }),
+      ),
+    300_000,
+  );
+
+  it.live(
+    "says on a start what a check says of a page without its layer",
+    () =>
+      scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { page, run } = yield* makePage("<p>Soon.</p>");
+          const told = (...args: ReadonlyArray<string>) =>
+            runMainCli(args, {
+              env: { XDG_STATE_HOME: pathService.join(page, "..", "state") },
+            }).pipe(
+              Effect.map(({ stdout }) => JSON.parse(stdout)),
+              Effect.scoped,
+            );
+          const layer = pathService.join(page, "layer.json");
+          const saved = yield* fs.readFileString(layer);
+          const start = ["server", "start", "--lifetime", "persistent", page];
+          const refused = Effect.gen(function* () {
+            yield* fs.remove(layer);
+            const { findings } = yield* told("page", "check", page);
+            const { text, ...finding } = findings[0];
+            assert.strictEqual(finding.code, "no-layer");
+            assert.deepStrictEqual(yield* told(...start), {
+              error: text,
+              findings: [finding],
+            });
+            yield* fs.writeFileString(layer, saved);
+          });
+          yield* refused;
+          yield* Effect.acquireRelease(told(...start), () =>
+            run("server", "stop", page).pipe(Effect.orDie),
+          );
+          yield* refused;
         }),
       ),
     300_000,

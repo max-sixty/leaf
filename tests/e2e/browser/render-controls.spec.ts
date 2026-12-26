@@ -230,6 +230,12 @@ test("a control's dot keeps its corner whether a count shows", async ({
       places[place] = await readOffset(row, ".lf-unread-dot");
     }
     await resized(page, 1440, 900);
+    await panelSettled(page, false);
+    // The button in the row draws no box, so the dot stands on the leaf's own corner.
+    const leaf = (await page.locator(".lf-fp-leaf svg").boundingBox())!;
+    const news = (await page.locator(".lf-fp-leaf .lf-fp-news-dot").boundingBox())!;
+    expect(Math.abs(news.x + news.width / 2 - leaf.x)).toBeLessThan(news.width / 2);
+    expect(Math.abs(news.y + news.height / 2 - leaf.y)).toBeLessThan(news.height / 2);
     await page.keyboard.press(".");
     await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
       "data-lf-rest",

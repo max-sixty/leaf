@@ -532,11 +532,13 @@ lf-correspondence .points {
   display: grid;
   gap: 20px;
   align-content: start;
-  padding: 0 20px 4px 40px;
+  padding: 0 20px var(--lf-focus-ring-room) 40px;
   overflow: clip;
 }
+/* The room a focus ring takes past the points' edge, which the clip would cut. */
 lf-correspondence .cols-2 .points {
-  padding-inline-end: 0;
+  margin-inline-end: calc(-1 * var(--lf-focus-ring-room));
+  padding-inline-end: var(--lf-focus-ring-room);
 }
 lf-correspondence .point {
   display: grid;
@@ -1194,6 +1196,7 @@ lf-correspondence .bring.on {
   lf-correspondence .turn {
     width: 44px;
     height: 44px;
+    --lf-ring-at: var(--lf-focus-ring-inset);
   }
   lf-correspondence .letter .turn {
     margin-block: -8px;

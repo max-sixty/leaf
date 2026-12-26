@@ -3,9 +3,8 @@
  * sessions, claims, deliveries, completions, and the sandbox bridge.
  *
  * Shared state-home records (`SESSION_LIFECYCLE@69`, `PAGE_CLAIM@68`,
- * `SESSION_CHANGES@1`, `DELIVERY@83`, `COMPLETION@43`, `ANTIGRAVITY_APP@67`) keep their existing
- * wire formats and paths so mixed Python and Bun Leaf sessions interoperate
- * seamlessly. Per-session operational state (`SESSION_STATE`) lives at
+ * `SESSION_CHANGES@1`, `DELIVERY@83`, `COMPLETION@43`, `ANTIGRAVITY_APP@67`) are read by every
+ * Leaf on the machine at that shape. Per-session operational state (`SESSION_STATE`) lives at
  * `session-state@1`. Timestamps decode directly to `DateTime.Utc`.
  */
 import { DateTime, Option, Schema, SchemaGetter } from "effect";
@@ -157,7 +156,7 @@ const decodeWireTurn = (wire: typeof SessionLifecycleWireSchema.Type): TurnState
  * Canonical session lifecycle record (`sessions/<key>@69.lifecycle`).
  *
  * Bidirectional codec between the algebraic in-memory `SessionLifecycle`
- * domain type and the `@69` wire JSON shape (`src/leaf/base/sessions.py`).
+ * domain type and the `@69` wire JSON shape.
  * Compare-and-swap transitions check `(generation, revision)` via
  * `sameSessionStamp`, never whole-object equality.
  */

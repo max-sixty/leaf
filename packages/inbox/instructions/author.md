@@ -3,7 +3,7 @@ Select `inbox` for a page that triages open questions across this machine's live
 Start or reuse a persistent Decision Inbox page on any machine with Leaf installed:
 
 ```bash
-leaf package run inbox start.py
+leaf package run inbox start.ts
 ```
 
 Pass `--port PORT`, `--host NAME`, `--page DIR`, or `--layout queue|split` to match your setup. The script creates a page under `${XDG_STATE_HOME:-~/.local/state}/leaf/pages/inbox` when none exists and serves it with `leaf server start --lifetime persistent`.

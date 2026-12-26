@@ -6,7 +6,7 @@ import * as net from "node:net";
 import * as os from "node:os";
 import { runLeafCommand } from "./cli-presenter";
 import { FileLockError } from "./file-lock";
-import { RefusedError } from "./refusals";
+import { RefusedError, errorMessage } from "./refusals";
 import { sandboxRefusal, sandboxRemedy } from "./sandbox";
 
 const withEnv = (env: Record<string, string>) =>
@@ -143,6 +143,67 @@ describe("platform/sandbox", () => {
         assert.isDefined(unreachable);
         assert.include(unreachable!, `cannot reach Antigravity at 127.0.0.1:${port}`);
         assert.include(unreachable!, "`BypassSandbox: true` on `run_command`");
+
+        // Dual-stack `localhost` connect failure raises an AggregateError whose
+        // top-level `.message` is empty; the refusal still names the reason.
+        const localhostUnreachable = yield* sandboxRemedy.pipe(
+          Effect.provide(
+            withEnv({
+              ANTIGRAVITY_AGENT: "1",
+              ANTIGRAVITY_LS_ADDRESS: `localhost:${port}`,
+            }),
+          ),
+        );
+        assert.isDefined(localhostUnreachable);
+        assert.include(
+          localhostUnreachable!,
+          `cannot reach Antigravity at localhost:${port} (`,
+        );
+        assert.notInclude(localhostUnreachable!, "()");
+        assert.include(localhostUnreachable!, "ECONNREFUSED");
+        assert.strictEqual(
+          errorMessage(
+            new AggregateError(
+              [
+                new Error("connect EPERM ::1:1"),
+                new Error("connect EPERM 127.0.0.1:1"),
+              ],
+              "",
+            ),
+          ),
+          "connect EPERM ::1:1; connect EPERM 127.0.0.1:1",
+        );
+        assert.strictEqual(
+          errorMessage(Object.assign(new Error(""), { code: "EPERM" })),
+          "EPERM",
+        );
+
+        // Bracketed IPv6 literal (`[::1]:port`) connects cleanly when reachable.
+        const v6Server = net.createServer();
+        const v6Port = yield* Effect.callback<number>((resume) => {
+          v6Server.once("error", (err) => resume(Effect.die(err)));
+          v6Server.listen(0, "::1", () => {
+            const addr = v6Server.address();
+            resume(
+              Effect.succeed(typeof addr === "object" && addr !== null ? addr.port : 0),
+            );
+          });
+        });
+        try {
+          const v6Reachable = yield* sandboxRemedy.pipe(
+            Effect.provide(
+              withEnv({
+                ANTIGRAVITY_AGENT: "1",
+                ANTIGRAVITY_LS_ADDRESS: `[::1]:${v6Port}`,
+              }),
+            ),
+          );
+          assert.isUndefined(v6Reachable);
+        } finally {
+          yield* Effect.callback<void>((resume) => {
+            v6Server.close(() => resume(Effect.void));
+          });
+        }
       }).pipe(Effect.provide(BunServices.layer)),
   );
 

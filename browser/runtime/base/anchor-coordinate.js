@@ -34,7 +34,7 @@ export const sameAnchor = (
 // `#build-log:3-5` names lines 3 to 5 of a code block. Resolution reads the whole
 // fragment as an id first (readings/anchor-resolution.js, `fragmentAddress`), so an authored id
 // holding a colon keeps its link. A widget's id is split at the fragment's first colon,
-// and `fragmentUrl` percent-encodes any colon in the id; the key is the rest, decoded
+// and `fragmentOf` percent-encodes any colon in the id; the key is the rest, decoded
 // once, so a key may hold colons and slashes of its own.
 //
 // Rejected: a query parameter beside the fragment, as a thread's link is
@@ -59,11 +59,12 @@ export function fragmentKey(fragment        )                                   
   return { id: decoded(raw.slice(0, at)), key: decoded(raw.slice(at + 1)) };
 }
 
-/** This page's URL with a fragment naming `element`, or the part of it `key` names.
+/** The fragment naming the element `id` names, or the part of it `key` names.
  * The URL parser encodes what a fragment can't hold; escaping `%` first keeps a key
  * that holds one, such as a diagram's `node:Line%20Item`, from decoding to another. */
-export function fragmentUrl(element         , key                = null) {
-  const id = encodeURIComponent(element.id);
-  const part = key === null ? "" : `:${key.replaceAll("%", "%25")}`;
-  return new URL(`#${id}${part}`, location.href).href;
-}
+export const fragmentOf = (id        , key                = null) =>
+  `#${encodeURIComponent(id)}${key === null ? "" : `:${key.replaceAll("%", "%25")}`}`;
+
+/** This page's URL with the fragment naming `element`, or the part of it `key` names. */
+export const fragmentUrl = (element         , key                = null) =>
+  new URL(fragmentOf(element.id, key), location.href).href;

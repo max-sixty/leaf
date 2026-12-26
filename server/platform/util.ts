@@ -63,7 +63,7 @@ export const timingSafeEqualString = (left: string, right: string): boolean => {
   return diff === 0;
 };
 
-/** POSIX single-quote shell escaping matching Python's `shlex.quote`. */
+/** POSIX single-quote shell escaping. */
 export const shellQuote = (value: string): string => {
   if (value.length === 0) return "''";
   if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(value)) return value;
@@ -106,6 +106,21 @@ export const readStdin: Effect.Effect<
 > = Effect.map(readStdinBytes, (bytes) => new TextDecoder().decode(bytes));
 
 export const STDIN_PIPED_ENV = "LEAF_STDIN_PIPED";
+
+/** Recursively sort object keys so serialized JSON is byte-identical across runtimes. */
+export const sortJsonValue = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(sortJsonValue);
+  }
+  if (typeof value === "object" && value !== null) {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      out[key] = sortJsonValue((value as Record<string, unknown>)[key]);
+    }
+    return out;
+  }
+  return value;
+};
 
 /** Guidance appended when a command requires a text or JSON body that was omitted. */
 export const NO_BODY =

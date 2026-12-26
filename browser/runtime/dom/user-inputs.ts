@@ -132,17 +132,15 @@ export const userInputLayer = (read: (event: Event) => void, types = INPUTS) =>
     Effect.map(Effect.abortSignal, (signal) => hearInputs(read, signal, types)),
   );
 
-const counted = () => readAtom(userInputsAtom);
-
 /** How many inputs the user has made on the page. */
-export const inputCount = () => counted().count;
+export const inputCount = (get: AtomRead = readAtom) => get(userInputsAtom).count;
 
 /** The user's inputs within the entry they are on: all but those that take them away
  *  from it. A return to an entry's record (records/history.js) yields to these alone,
  *  counted from where it began, or for the document's arrival from the document's
  *  start. */
 export const entryInputCount = () => {
-  const { count, away } = counted();
+  const { count, away } = readAtom(userInputsAtom);
   return count - away;
 };
 

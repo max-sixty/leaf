@@ -3,12 +3,18 @@
 import pytest
 from in_page import widget_trips
 from interact_support import append_carried_log_record
+from leaf_support import set_data
 from playwright.sync_api import expect
 from render_cases_navigation import line_key
-from render_harness import leaf_page, open_page, sending, tab_onto, told, write
-
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import wait_until_ready
+from render_harness import (
+    leaf_page,
+    open_page,
+    sending,
+    tab_onto,
+    told,
+    wait_until_ready,
+    write,
+)
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -73,7 +79,7 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
             "</lf-diff>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    set_data(serve.page_dir, "review-patch", manifest)
     page = open_page(browser, url)
     diff = page.locator("#patch")
     app_file = diff.locator('.lf-diff-file[data-lf-path="app.py"]')
@@ -95,12 +101,10 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     # Leading 5-line gap offers Show all alone; middle 41-line gap offers chunked actions.
     seps = app_file.locator("[data-separator]")
     expect(seps).to_have_count(2)
-    expect(seps.nth(0).locator(".lf-diff-separator-count")).to_have_text(
-        "5 unmodified lines"
-    )
+    expect(seps.nth(0).locator(".lf-diff-separator-count")).to_have_text("5 more lines")
     expect(seps.nth(0).locator(".lf-diff-expand")).to_have_text(["Show all"])
     expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text(
-        "41 unmodified lines"
+        "41 more lines"
     )
     expect(seps.nth(1).locator(".lf-diff-expand")).to_have_text(
         ["Show 20 ↓", "Show 20 ↑", "Show all"]
@@ -118,14 +122,12 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
         app_file.locator("[data-lf-datum-label='app.py · old line 25 · new line 25']")
     ).to_be_visible()
     expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text(
-        "21 unmodified lines"
+        "21 more lines"
     )
     expand_up = seps.nth(1).locator('[data-lf-expand="down"]')
     tab_onto(expand_up)
     page.keyboard.press("Enter")
-    expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text(
-        "1 unmodified line"
-    )
+    expect(seps.nth(1).locator(".lf-diff-separator-count")).to_have_text("1 more line")
     expect(seps.nth(1).locator(".lf-diff-expand")).to_have_text(["Show all"])
     expect(seps.nth(1).locator('[data-lf-expand="both"]')).to_be_focused()
     page.keyboard.press("Enter")

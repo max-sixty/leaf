@@ -145,8 +145,13 @@ export const LEAVE = 300;
 
 /** What the pointer or the keyboard aims at, where the kit's trigger can't hear it: things
  *  that are no button or link. They are those under `node` that `things` selects, or
- *  `node` itself. `shown` says whether a tip of theirs stands. */
-type Aimed = { things?: string | undefined; shown?: (() => boolean) | undefined };
+ *  `node` itself. `shown` says whether a tip of theirs stands, and `rest` is how long the
+ *  pointer rests before one opens, the kit's own wait unless given. */
+type Aimed = {
+  things?: string | undefined;
+  shown?: (() => boolean) | undefined;
+  rest?: number | undefined;
+};
 // The thing under `node` that `target` stands in, if any.
 const thingAt = (
   node: Element,
@@ -168,6 +173,7 @@ function hearRest(
   {
     things,
     shown = () => false,
+    rest = REST,
     rests,
     left,
   }: Aimed & { rests: (thing: Element) => void; left: () => void },
@@ -189,7 +195,7 @@ function hearRest(
       if (pointerType === "touch" || !thing || thing === at(relatedTarget)) return;
       clearTimeout(wait);
       if (shown()) rests(thing);
-      else wait = setTimeout(() => rests(thing), REST);
+      else wait = setTimeout(() => rests(thing), rest);
     },
     options,
   );

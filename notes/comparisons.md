@@ -25,7 +25,7 @@ a claim again before publishing it.
 With Leaf, the user's own agent writes an HTML page for the work in hand, and the user
 comments and decides on it. A page directory on the user's machine keeps the page's
 immutable revisions and an append-only log of every comment and decision ([page
-storage](../src/leaf/page-storage.md)). Leaf runs beside a session the user already has
+storage](../server/storage/page-storage.md)). Leaf runs beside a session the user already has
 in Claude Code, Codex, Antigravity or Pi. The user's input goes back to that session,
 and wakes it when it is idle.
 
@@ -391,7 +391,7 @@ belongs to:
 
 - **Leaf** looks for the exact quote, using the words around it where it appears more
   than once. Where the quote is gone, the thread moves to the section that held it, and
-  Leaf tells the agent which threads moved ([events](../src/leaf/events.md), "Anchors").
+  Leaf tells the agent which threads moved ([events](../server/records/events.md), "Anchors").
 - **Crit** keeps the comment at a nearby line, marks it Drifted and can show the
   original lines.
 - **Nimbalyst** leaves the thread orphaned unless the quote and its context match.
@@ -540,7 +540,7 @@ browser, avoids the loopback and storage limits. Version 2.2.0 of the
 state for each view (`ui/set-view-state`). `ui/message` adds a message to the
 conversation and asks for a turn, but only while the view is open, so delivery after it
 closes still needs Leaf's watcher, the process that wakes the session ([session
-lifetime](../src/leaf/session-lifetime.md#watchers)).
+lifetime](../server/agents/session-lifetime.md#watchers)).
 
 MCP's Events extension
 ([SEP-3415](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/3415))

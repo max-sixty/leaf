@@ -102,7 +102,7 @@ function stripComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
-// Kernel idiom classes (`AUTHORED_CLASSES` in `src/leaf/source/structure.py`), derived
+// Kernel idiom classes (`AUTHORED_CLASSES` in `server/source/html.ts`), derived
 // from `browser/registry.json`.
 const browserRegistry = JSON.parse(
   fs.readFileSync(path.join(ASSETS_DIR, "registry.json"), "utf8"),

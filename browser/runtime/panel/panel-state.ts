@@ -34,7 +34,7 @@ import {
   offersToFinger,
   selectedBox,
 } from "../annotations/composing/page-selection.js";
-import { pageSearchOpen } from "../annotations/composing/select-mode.js";
+import { pageSearchOpen } from "../annotations/composing/page-search.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { pageModesStand } from "../dom/page-modes.js";
 import { holdsDraft } from "../records/comment-field.js";
@@ -558,14 +558,14 @@ export type SearchMode = "" | "menu" | "threads" | "page";
 const anchoredRest = createStateAtom<ChromeRest>("mark");
 // The words the user folded the panel over, which don't unfold it again until they are
 // let go and selected afresh.
-const foldedOver = createStateAtom<ReturnType<typeof offeredWords.peek>>(null);
+const foldedOver = createStateAtom<Atom.Type<typeof offeredWords>>(null);
 const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
   (get) =>
     get(panelAnchoredAtom) || get(anchoredRest.atom) === "row"
       ? get(anchoredRest.atom)
       : get(chromeRest),
   (ctx, next) => {
-    foldedOver.set(next === "mark" ? ctx.get(offeredWords.atom) : null);
+    foldedOver.set(next === "mark" ? ctx.get(offeredWords) : null);
     if (hasAuthoredLeafIcon()) anchoredRest.set(next);
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },
@@ -645,7 +645,7 @@ export const panelThread = (get: AtomRead = readAtom) =>
   threadOf(panelTop(get), get(threadStateAtom));
 // While the menu stands the field is its search, so the user narrows the menu by
 // typing; Threads' search opens on `/` or its press; and the page's is
-// select mode's, which takes the field from either. The user chose the menu's search,
+// page search's, which takes the field from either. The user chose the menu's search,
 // with the menu as the tabbed view's first tab.
 export const panelSearch = (get: AtomRead = readAtom): SearchMode =>
   pageSearchOpen(get)
@@ -664,8 +664,7 @@ const SEATED_REACH = HANDLE_REACH + 62;
 // offers those, in the field under Threads. Read as words are offered rather than as
 // they scroll, so the row doesn't come and go under a scroll.
 const unfoldsToOffer = Atom.make((get) => {
-  if (!offersToFinger(get) || get(offeredWords.atom) === get(foldedOver.atom))
-    return false;
+  if (!offersToFinger(get) || get(offeredWords) === get(foldedOver.atom)) return false;
   const leaf = drawnPanelLeaf()?.getBoundingClientRect();
   const words = selectedBox();
   if (!leaf || !words) return true;

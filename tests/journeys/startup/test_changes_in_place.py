@@ -4,6 +4,7 @@ import re
 
 from in_page import focus
 from interact_support import wait_for
+from leaf_support import activate_source, read_events
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -12,14 +13,13 @@ from render_harness import (
     expect_panel_says,
     open_page,
     panel_field,
+    rendered,
     show_changes,
     stamp_page,
     wait_for_revision,
+    wait_until_ready,
 )
 
-from leaf.log import event_log as events_model
-from leaf.records import revisioning as revisioning_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import panel_tab, scroll_settled
 
 PAGE = leaf_page(
@@ -79,7 +79,7 @@ def revised(html, *edits):
 def revise(page_dir, *edits):
     source = page_dir / "index.html"
     source.write_text(revised(source.read_text(), *edits))
-    activated = revisioning_model.activate_source(page_dir)
+    activated = activate_source(page_dir)
     assert activated.error is None
     return activated.revision
 
@@ -108,7 +108,7 @@ def wait_for_seen(page_dir, revisions, failure):
     wait_for(
         lambda: [
             event["revision"]
-            for event in events_model.read_events(page_dir)
+            for event in read_events(page_dir)
             if event["kind"] == "seen"
         ],
         lambda seen: seen == revisions,

@@ -4,7 +4,7 @@
    draft follows. What editing it keeps besides lives in its session: the field that
    presents it, whose words, caret and undo history (`LeafText.held`) the next field to
    present the session takes up where it shows the same words; whether the user is in
-   that field, or was as a draw took it away (`userIn`), which tells the next field's
+   that field, or was as a draw took it away (`userInAtom`), which tells the next field's
    owner to put them back in it; an image upload, whose pictures each field presenting
    the session shows from the paste, and which lands in whichever one presents it when
    the server has their bytes, with a press of Send made meanwhile, unless the draft
@@ -67,6 +67,7 @@ import { drawn } from "../dom/focus-targets.js";
 import { onPressAway } from "../dom/press.js";
 import { entryInputCount } from "../dom/user-inputs.js";
 import { describeFailure } from "../lib/exception.js";
+import { nextRender } from "../lib/frame-pass.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { applicationState } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
@@ -158,6 +159,10 @@ export const sessionAtom = Atom.family((_key: string) =>
   ),
 );
 
+const inside = Atom.family((_key: string) => Atom.make(false).pipe(Atom.keepAlive));
+/** Whether the user is in the field of the session `key`, or was as a draw took it away. */
+export const userInAtom: (key: SessionKey) => Atom.Atom<boolean> = inside;
+
 /** The attribute naming the session a box, or a control that settles it, belongs to. */
 export const SESSION = "data-lf-session";
 /** The session the node stands in, by the box or control naming it (`SESSION`). */
@@ -189,7 +194,6 @@ type Session = {
   readonly fields: SessionField[];
   // The field that presented it last, standing or gone, whose state the next takes up.
   last: SessionField | null;
-  in: boolean;
   // Its field let its thread go on elsewhere (`release`) rather than being put away.
   released: boolean;
   // The steps an owner recorded in the history of a draft no field showed yet
@@ -217,8 +221,6 @@ export type EditorSessionsService = Readonly<{
   /** The field presenting the session now, or the last that did, standing or gone,
    *  read through `get` where a reading follows it. */
   field: (key: SessionKey, get?: AtomRead) => InputField | null;
-  /** Whether the user is in the session's field, or was as a draw took it away. */
-  userIn: (key: SessionKey) => boolean;
   /** The user leaves the session's field, as a box put away is one they write in no
    *  more. */
   leave: (key: SessionKey) => void;
@@ -275,7 +277,6 @@ export class EditorSessions extends Context.Service<
                 key,
                 fields: [],
                 last: null,
-                in: false,
                 released: false,
                 steps: [],
                 keeps: 0,
@@ -298,6 +299,7 @@ export class EditorSessions extends Context.Service<
                 cancelDictation(session);
                 live.delete(session.key);
                 registry.set(sessionAtom(session.key), IDLE_SESSION);
+                registry.set(inside(session.key), false);
               }),
           ),
       });
@@ -383,7 +385,7 @@ export class EditorSessions extends Context.Service<
                   (event) => {
                     if (event.target !== field.field) return;
                     present(session, field);
-                    session.in = true;
+                    registry.set(inside(key), true);
                   },
                   { signal },
                 );
@@ -394,7 +396,7 @@ export class EditorSessions extends Context.Service<
                   () =>
                     queueMicrotask(() => {
                       if (presenting(session) === field && drawn(field.field))
-                        session.in = false;
+                        registry.set(inside(key), false);
                     }),
                   { signal },
                 );
@@ -507,20 +509,37 @@ export class EditorSessions extends Context.Service<
         Effect.sync(() => holdRendering()),
         (release) => Effect.sync(() => release()),
       );
+      // The browser keeps a decoded picture for the tile only while something holds it,
+      // so each is held until the render pass after its scope ends, which follows the
+      // tile's draw. A garbage collection in between would leave the tile empty until
+      // the picture loads again.
       const decoded = (urls: readonly string[]) =>
-        Effect.promise(() =>
-          Promise.all(
-            urls.map((url) => {
-              const picture = document.createElement("img");
-              picture.src = url;
-              return picture.decode().catch(() => {});
-            }),
+        Effect.acquireRelease(
+          Effect.promise(() =>
+            Promise.all(
+              urls.map((url) => {
+                const picture = document.createElement("img");
+                picture.src = url;
+                return picture
+                  .decode()
+                  .catch(() => {})
+                  .then(() => picture);
+              }),
+            ),
           ),
+          (pictures) => Effect.sync(() => void nextRender(() => pictures)),
         );
       const upload = (key: SessionKey, images: readonly Blob[]) =>
         runUpload(
           holding(key, (session) =>
             Effect.gen(function* () {
+              // The picture in the shelf is the act's result, so only a listener is told
+              // the upload began.
+              notifications.announce(
+                images.length === 1
+                  ? "Adding image…"
+                  : `Adding ${images.length} images…`,
+              );
               yield* rendering;
               const files = yield* Effect.acquireRelease(
                 Effect.sync(() => images.map((image) => URL.createObjectURL(image))),
@@ -796,11 +815,7 @@ export class EditorSessions extends Context.Service<
             ? ((presenting(session) ?? session.last)?.field ?? null)
             : null;
         },
-        userIn: (key) => Boolean(live.get(key)?.in),
-        leave: (key) => {
-          const session = live.get(key);
-          if (session) session.in = false;
-        },
+        leave: (key) => registry.set(inside(key), false),
         release: (key, field) => {
           const session = live.get(key);
           if (session && (presenting(session) ?? session.last)?.field === field)

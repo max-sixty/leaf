@@ -204,11 +204,12 @@ async function revise(
   mark: string,
 ): Promise<void> {
   const birth = await page.evaluate(() => performance.timeOrigin);
+  const reloaded = page.waitForFunction((was) => performance.timeOrigin !== was, birth);
   await served.publish(version, executableRevision(source, mark), `Revise: ${mark}`);
   await told(page);
-  if ((await page.evaluate(() => performance.timeOrigin)) === birth) {
-    await versionPicker.call("openLatest", page);
-  }
+  // The page may reload by itself as this asks it to, which ends the asking.
+  await Promise.any([reloaded, versionPicker.call("openLatest", page)]);
+  await reloaded;
 }
 
 test("a reload keeps a thread in the reader it showed", async ({ page, serve }) => {
@@ -1341,5 +1342,26 @@ test(
     await scrollSettled(page);
     expect(await page.evaluate(() => scrollY)).toBeLessThan(100);
     await expect(page.locator("#first")).not.toBeFocused();
+  },
+);
+
+test(
+  "a step Back and Forward gives back the words selected with focus on the page",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(LONG_PAGE)).url);
+    const chosen = () => page.evaluate(() => String(getSelection()));
+    await selectWords(page, "#p2");
+    const left = await chosen();
+    expect(left).not.toBe("");
+    await page.evaluate(() => history.pushState(null, "", "#p3"));
+    await selectWords(page, "#p3");
+    const next = await chosen();
+    expect(next).not.toBe(left);
+    expect(await page.evaluate(() => document.activeElement?.localName)).toBe("body");
+    await page.goBack();
+    await expect.poll(chosen).toBe(left);
+    await page.goForward();
+    await expect.poll(chosen).toBe(next);
   },
 );

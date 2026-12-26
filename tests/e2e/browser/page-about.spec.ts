@@ -1,0 +1,247 @@
+/** About this page says what a user pastes to report a fault, and nothing private. */
+import fs from "node:fs";
+import path from "node:path";
+import type { Locator, Page } from "playwright/test";
+import { overPlainHttp, pastePngFromClipboard } from "../harness/actions.ts";
+import { expect, test } from "../harness/fixtures.ts";
+import { leafPage, type ServedPage } from "../harness/serve.ts";
+import {
+  allowClipboard,
+  compose,
+  copiedText,
+  openPage,
+  panelControl,
+  panelMenu,
+  panelView,
+  putPreviewAway,
+  refuse,
+  tabOnto,
+} from "../harness/waits.ts";
+import { claimPage } from "./margin/helpers.ts";
+
+const ENGINES = { tag: ["@firefox", "@webkit"] };
+const PRICES = '<h1>Prices</h1><p id="rye">A rye loaf is £4.</p>';
+const WIDE = `${PRICES}<div style="width:1508px">The week’s bakes</div>`;
+
+const OPENING = [
+  /^Leaf( [0-9a-f]{12})?(, \d{1,2} \w+ \d{4})?, protocol \d+$/,
+  /^(Chrome|Firefox|Safari) \d+ on (Linux|macOS|Windows), 1200 × 900 window, light, mouse$/,
+  /^Page r1, packages: reading, diff$/,
+];
+
+const dialogOf = (page: Page) =>
+  page.getByRole("dialog", { name: "About this page", exact: true });
+
+async function openAbout(page: Page): Promise<Locator> {
+  await (await panelControl(page, "about")).click();
+  await expect(dialogOf(page)).toBeVisible();
+  return dialogOf(page);
+}
+
+// WebKit lets no script read the clipboard, so there the copy is pasted.
+async function expectCopied(control: Locator, text: string): Promise<void> {
+  const context = control.page().context();
+  if (context.browser()!.browserType().name() !== "webkit") {
+    expect(await copiedText(control)).toBe(text);
+    return;
+  }
+  await control.click();
+  const paper = await context.newPage();
+  await paper.setContent("<textarea></textarea>");
+  const words = paper.locator("textarea");
+  await expect(async () => {
+    await words.fill("");
+    await words.press("ControlOrMeta+v");
+    expect(await words.inputValue()).toBe(text);
+  }).toPass();
+  await paper.close();
+}
+
+// The report as each of its three places says it, which is one text.
+async function reportIn(about: Locator): Promise<string[]> {
+  const report = await about.locator("pre").innerText();
+  await allowClipboard(about.page().context());
+  await expectCopied(
+    about.getByRole("button", { name: "Copy report", exact: true }),
+    report,
+  );
+  const link = about.getByRole("link", { name: "Open an issue", exact: true });
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link).toHaveAttribute("rel", "noreferrer");
+  const issue = new URL((await link.getAttribute("href"))!);
+  expect(issue.origin + issue.pathname).toBe(
+    "https://github.com/max-sixty/leaf/issues/new",
+  );
+  expect(issue.searchParams.get("body")).toBe(
+    `What were you doing when this happened?\n\n\n\`\`\`\n${report}\n\`\`\``,
+  );
+  return report.split("\n");
+}
+
+async function refuseAnImage(page: Page): Promise<void> {
+  await page.route("**/api/media", refuse);
+  await compose(page, "#rye");
+  await pastePngFromClipboard(page, 8, 8);
+  await expect(
+    page.locator(".lf-anchored-comment-box .lf-compose-error"),
+  ).toContainText("Image not added");
+  await page.keyboard.press("Escape");
+}
+
+const raise = (page: Page, words: string) =>
+  page.evaluate(
+    (detail) => window.dispatchEvent(new CustomEvent("lf-error", { detail })),
+    words,
+  );
+
+test(
+  "a wide page that refused an image says both",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(leafPage("Bakery prices", WIDE), { packages: ["diff"] });
+    await openPage(page, served.url);
+    await refuseAnImage(page);
+    const past = await page.evaluate(() => {
+      scrollTo({ left: 1e6, behavior: "instant" });
+      const end = scrollX;
+      scrollTo({ left: 0, behavior: "instant" });
+      return end;
+    });
+    expect(past).toBeGreaterThan(0);
+
+    const about = await openAbout(page);
+    const lines = await reportIn(about);
+    expect(lines).toHaveLength(5);
+    for (const [at, line] of OPENING.entries()) expect(lines[at]).toMatch(line);
+    expect(lines[3]).toMatch(/^Error at \d\d:\d\d: Image not added — \S.*$/);
+    expect(lines[4]).toBe(`Too wide: ${past} px past the window`);
+  },
+);
+
+test(
+  "a page with nothing wrong says three lines, by keyboard",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(leafPage("Bakery prices", PRICES), {
+      packages: ["diff"],
+    });
+    await openPage(page, served.url);
+    await (await panelControl(page, "about")).press("Enter");
+    const about = dialogOf(page);
+    await expect(
+      about.getByRole("button", { name: "Close About this page", exact: true }),
+    ).toBeFocused();
+    const lines = await reportIn(about);
+    expect(lines).toHaveLength(3);
+    for (const [at, line] of OPENING.entries()) expect(lines[at]).toMatch(line);
+
+    if (page.context().browser()!.browserType().name() !== "webkit") {
+      await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
+      await tabOnto(about.getByRole("button", { name: "Copy Link", exact: true }));
+      await putPreviewAway(page);
+    }
+    await page.keyboard.press("Escape");
+    await expect(about).toHaveCount(0);
+    await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+  },
+);
+
+test(
+  "a small dark window's report is true and can be read to its end",
+  ENGINES,
+  async ({ page, serve }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    const inner =
+      '<div style="overflow-x:auto"><p style="width:3000px">Rolls</p></div>';
+    const served = await serve(leafPage("Bakery prices", PRICES + inner));
+    await openPage(page, served.url);
+    for (let at = 1; at <= 7; at++)
+      await raise(page, `Loaf ${at} not saved${" yet".repeat(30)}`);
+    await page.setViewportSize({ width: 700, height: 340 });
+
+    const about = await openAbout(page);
+    const report = about.locator("pre");
+    const lines = (await report.innerText()).split("\n");
+    expect(lines[1]).toMatch(/, 700 × 340 window, dark, mouse$/);
+    expect(lines.at(-1)).toBe("2 earlier errors not listed");
+    expect(
+      await report.evaluate((el) => [
+        el.scrollHeight - el.clientHeight,
+        el.scrollWidth - el.clientWidth,
+      ]),
+    ).toEqual([0, 0]);
+    await about.getByRole("button", { name: "Copy Link", exact: true }).click();
+  },
+);
+
+test(
+  "the report leaves out what is private",
+  ENGINES,
+  async ({ page, serve, isolatedSession: { env } }) => {
+    const sessions = path.join(env["CLAUDE_CONFIG_DIR"]!, "sessions");
+    fs.mkdirSync(sessions, { recursive: true });
+    fs.writeFileSync(
+      path.join(sessions, `${process.pid}.json`),
+      JSON.stringify({
+        pid: process.pid,
+        sessionId: env["CLAUDE_CODE_SESSION_ID"],
+        name: "Croissant costs",
+        statusUpdatedAt: Date.now(),
+        status: "idle",
+      }),
+    );
+    const served: ServedPage = await serve(leafPage("Bakery prices", PRICES), {
+      packages: ["diff"],
+    });
+    await claimPage(served.pageDir, env);
+    await openPage(page, served.url);
+    await raise(page, `Copy of ${served.url} failed`);
+    await raise(page, "Could not read /Users/ann lee/My Bakery/rye loaf.png: denied");
+    await raise(page, "“Bakery prices” wasn’t sent to Claude’s Croissant costs");
+
+    const about = await openAbout(page);
+    const rows = about.locator("dl");
+    await expect(rows).toContainText(served.url.split("?")[1]!);
+    await expect(rows).toContainText("“Croissant costs”");
+    const lines = await reportIn(about);
+    expect(lines.slice(3).map((line) => line.replace(/\d\d:\d\d/, "TIME"))).toEqual([
+      "Error at TIME: “(removed)” wasn’t sent to (removed)’s (removed)",
+      "Error at TIME: Could not read (removed): denied",
+      "Error at TIME: Copy of (removed) failed",
+    ]);
+
+    await page.keyboard.press("Escape");
+    await (await panelMenu(page)).locator('[data-lf-row="errors"]').click();
+    const listed = page.locator(panelView("errors")).locator(".lf-fp-error").last();
+    await expectCopied(
+      listed.getByRole("button", { name: /^Copy with page details/ }),
+      [...lines.slice(0, 3), lines[5]].join("\n"),
+    );
+  },
+);
+
+test("a report copies over plain HTTP on a machine's name", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(leafPage("Bakery prices", PRICES), { packages: ["diff"] });
+  const { context, url } = await overPlainHttp(browser, served.url);
+  await allowClipboard(context);
+  const page = await openPage(await context.newPage(), url);
+  expect(await page.evaluate(() => navigator.clipboard === undefined)).toBe(true);
+  const about = await openAbout(page);
+  const report = await about.locator("pre").innerText();
+  await about.getByRole("button", { name: "Copy report", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.goto(served.url);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(report);
+});
+
+test("a script's close ends the dialog, which opens again", async ({ page, serve }) => {
+  const served = await serve(leafPage("Bakery prices", PRICES), { packages: [] });
+  await openPage(page, served.url);
+  const about = await openAbout(page);
+  await about.evaluate((dialog: HTMLDialogElement) => dialog.close());
+  await expect(about).toHaveCount(0);
+  await openAbout(page);
+});

@@ -62,7 +62,7 @@ describe("commands/page-export (page init, media and export)", () => {
         yield* fs.makeDirectory(at("d.png"));
         for (const wrong of ["none.png", "d.png", "a.png/b.png"]) {
           const refused = yield* leaf("page", "media", at("p"), at("a.png"), at(wrong));
-          assert.strictEqual(refused.exitCode, 1);
+          assert.strictEqual(refused.exitCode, 2);
           assert.include(refused.answer.error, at(wrong));
           assert.isFalse(yield* fs.exists(at("p/media")));
         }
@@ -71,6 +71,41 @@ describe("commands/page-export (page init, media and export)", () => {
         assert.strictEqual(copied.answer.files[0].source, at("a.png"));
         assert.isTrue(yield* fs.exists(at(`p${copied.answer.files[0].path}`)));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("`page check` finds the missing picture that a page's data names", () =>
+    Effect.gen(function* () {
+      const { at, fs, leaf } = yield* workspace;
+      yield* leaf("page", "init", at("p"));
+      yield* fs.writeFileString(
+        at("p/index.html"),
+        '<!doctype html><html lang="en"><head><title>T</title></head>' +
+          '<body><main><h1 id="t">T</h1></main></body></html>',
+      );
+      const picture = {
+        description: "One picture.",
+        schema: { type: "string" },
+        resources: ["@"],
+      };
+      yield* fs.makeDirectory(at("p/page"));
+      yield* fs.writeFileString(
+        at("p/page/registry.json"),
+        JSON.stringify({ $data: { contracts: { picture } } }),
+      );
+      yield* fs.writeFileString(at("a.png"), "x");
+      const copied = yield* leaf("page", "media", at("p"), at("a.png"));
+      const ref = copied.answer.files[0].path;
+      const text = JSON.stringify(ref);
+      yield* leaf(
+        ...["data", "set", at("p"), "shot", "--contract", "picture", "--text", text],
+      );
+      yield* fs.remove(at(`p${ref}`));
+      const { answer, exitCode } = yield* leaf("page", "check", at("p"));
+      assert.strictEqual(exitCode, 1);
+      assert.deepStrictEqual(answer.findings, [
+        { code: "missing-media", severity: "error", values: { ref } },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("a command given a file where a folder belongs answers with that path", () =>

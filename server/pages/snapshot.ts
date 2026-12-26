@@ -22,7 +22,7 @@ import type {
   ServedViewResponse,
 } from "../../browser/types/contract";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
-import { RefusedError, localNowIso } from "../platform/refusals";
+import { RefusedError, localNowIso, asRefusal } from "../platform/refusals";
 import { workState } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
 import {
@@ -238,6 +238,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     if (Result.isFailure(capturedRes)) {
       return yield* new RefusedError({
         reason: capturedRes.failure.map((f) => f.text).join("; "),
+        findings: capturedRes.failure,
       });
     }
     dataResources.set(url, {
@@ -280,11 +281,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
       ? Effect.succeed(activeLoaded)
       : loadRevision(canonicalDir, rev, events).pipe(
           Effect.provideContext(ctx),
-          Effect.mapError((err) =>
-            err._tag === "RefusedError"
-              ? err
-              : new RefusedError({ reason: err.message }),
-          ),
+          Effect.mapError((err) => asRefusal(err)),
         );
 
   const artifactFor = (rev: number): Effect.Effect<ExecutingArtifact, RefusedError> =>
@@ -294,13 +291,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
           Effect.flatMap((loaded) =>
             runtime
               .executing(loaded.artifact, canonicalDir)
-              .pipe(
-                Effect.mapError((err) =>
-                  err._tag === "RefusedError"
-                    ? err
-                    : new RefusedError({ reason: err.message }),
-                ),
-              ),
+              .pipe(Effect.mapError((err) => asRefusal(err))),
           ),
         );
 

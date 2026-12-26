@@ -1,8 +1,8 @@
 /* Compiled from ids.ts by build/typescript.mjs; edit that file. */ /* The runtime's identifiers: one random identifier, this document's tab id, and the
    numbering that names an object in a key built of strings.
 
-   `randomId` is 128 random bits as 32 hex digits, for command attempts, draft
-   generations, the tab id and document-local names. `crypto.randomUUID()` is
+   `randomId` is 128 random bits as 32 hex digits, for the tab id, document-local names
+   and an attempt's own part (state/storage.js, `newAttempt`). `crypto.randomUUID()` is
    a secure-context API, absent on a page `leaf --host` serves over plain HTTP to a LAN
    address, where calling it throws. `getRandomValues` is available in every context.
    bootstrap.js, a classic script that cannot import, carries the one copy of it.

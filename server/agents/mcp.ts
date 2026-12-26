@@ -27,7 +27,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import manifest from "../../.codex-plugin/plugin.json";
 import { printsItself } from "../platform/cli-presenter";
 import { SANDBOX_ENV_VARS } from "../platform/env";
-import { STDERR_APART_ENV } from "../platform/refusals";
+import { STDERR_APART_ENV, errorMessage } from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
 import { STDIN_PIPED_ENV } from "../platform/util";
 import { launcher } from "../storage/files";
@@ -208,7 +208,7 @@ export const mcpRegistrationLayer: Layer.Layer<
         return textResult([stdout.read(), stderr.read() + notice], status);
       },
       Effect.scoped,
-      Effect.catch((error) => Effect.succeed(textResult([error.message], 1))),
+      Effect.catch((error) => Effect.succeed(textResult([errorMessage(error)], 1))),
     );
 
     yield* server.addTool({

@@ -410,6 +410,50 @@ test("leaving a passage's field for another target or its holding element drops 
   });
 });
 
+test(
+  "a passage's box stands when the browser tells of its field's focus after the user has left",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await page.addInitScript(() => {
+      let held: number | null = null;
+      addEventListener(
+        "selectionchange",
+        (event) => {
+          if (held === null || !event.isTrusted) return;
+          held += 1;
+          event.stopImmediatePropagation();
+        },
+        true,
+      );
+      addEventListener("test:hold-selection", () => (held = 0));
+      addEventListener("test:tell-selection", () => {
+        document.body.dataset["told"] = String(held);
+        held = null;
+        document.dispatchEvent(new Event("selectionchange"));
+      });
+    });
+    const html = TARGETS_PAGE.replace(
+      "</main>",
+      '<p><a id="later" href="#t">Later</a></p></main>',
+    );
+    await openPage(page, (await serve(html)).url);
+    const field = page.locator(".lf-response-control");
+    await selectProse(page);
+    await expect(field).toHaveAttribute("placeholder", "Comment… c");
+    await page.evaluate(() => dispatchEvent(new Event("test:hold-selection")));
+    await page.keyboard.press("c");
+    await expect(field).toBeFocused();
+    await rendered(page);
+    await page.keyboard.press("Shift+Tab");
+    await expect(field).not.toBeFocused();
+    await page.evaluate(() => dispatchEvent(new Event("test:tell-selection")));
+    await expect(page.locator("body")).not.toHaveAttribute("data-told", "0");
+    await rendered(page);
+    await expect(field).toHaveAttribute("aria-label", /A paragraph/);
+    await expect(field).toHaveAttribute("placeholder", "Comment…");
+  },
+);
+
 test("pointer presses and drags while selecting words take c from stale boxes", async ({
   page,
   serve,

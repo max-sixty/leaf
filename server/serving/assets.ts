@@ -170,7 +170,7 @@ export const besideFileResponse = Effect.fn("assets.besideFileResponse")(functio
 /**
  * Read a document's embedded initial state answer, catching both typed
  * failures and unexpected runtime defects into `[500, { error }]` while
- * logging the fault so the authored document still opens (`http.py:first_answer`).
+ * logging the fault so the authored document still opens.
  */
 export const firstAnswer = Effect.fn("assets.firstAnswer")(function* (
   ctx: PageRequestContext,

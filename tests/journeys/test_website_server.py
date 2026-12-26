@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 import pytest
 from browser.threads import open_panel_thread
 from interact_support import answer_refs, declare_work
+from leaf_support import activate_source, read_events, revision_name
+from leaf_support import resolve_thread as cmd_resolve
 from playwright.sync_api import expect
 from render_harness import (
     LONG_PAGE,
@@ -18,6 +20,7 @@ from render_harness import (
     page_comment,
     panel_field,
     panel_settled,
+    rendered,
     told,
     write,
 )
@@ -25,17 +28,13 @@ from render_harness import (
 from journeys.website_server._support import write_manifest
 from leaf.agents.codex import prepare_codex_delivery, record_taken
 from leaf.agents.presence import read_work
-from leaf.agents.thread import cmd_resolve, post_answer
-from leaf.base.event_reader import read_events
-from leaf.base.files import revision_name
+from leaf.agents.thread import post_answer
 from leaf.base.harnesses.base import EmbeddedHarness
 from leaf.base.sessions import (
     close_session_turn,
     session_record,
     start_session_turn,
 )
-from leaf.records import revisioning
-from leaf.source.render_probes import rendered
 from leaf.source.vocabulary import page_layer
 from leaf_dev import ROOT, website
 from leaf_dev.browser import PANEL_THREAD
@@ -238,7 +237,7 @@ def test_a_hosted_page_shows_a_file_its_agent_changed(page_dir, tmp_path, browse
     published = site / "examples" / "designs"
     published.parent.mkdir(parents=True)
     shutil.copytree(page_dir, published)
-    assert revisioning.activate_source(published).revision == 1
+    assert activate_source(published).revision == 1
     write_manifest(site, {"/examples/designs": ("examples/designs", "example")})
     path = site / website.SITE_MANIFEST
     manifest = json.loads(path.read_text())

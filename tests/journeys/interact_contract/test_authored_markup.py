@@ -110,12 +110,11 @@ def test_an_id_the_log_gives_an_event_is_refused_in_a_page_and_a_message(page_di
 def test_package_ergonomic_attribute_schemas(tmp_path):
     """Bundled package schemas admit omitted inferred fields and single-attribute
     shorthands while still refusing incomplete or legacy forms."""
+    from leaf_support import init_page
     from PIL import Image
 
-    from leaf.pages.vendoring import cmd_init
-
     page = tmp_path / "ergonomics"
-    cmd_init(page, ("default", "diff", "motion", "playwright"))
+    init_page(page, ("default", "diff", "motion", "playwright"))
     (page / "media").mkdir(exist_ok=True)
     Image.new("RGB", (200, 100), "white").save(
         page / "media" / "0000000000000001.png", "PNG"

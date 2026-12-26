@@ -9,10 +9,11 @@
 
 
 
-/** A question on the user, which a widget or an agent's message asks (`questions.py`). */
+/** A question on the user, which a widget or an agent's message asks
+ * (server/records/questions.ts). */
 
 /** A task on the agent, which an update opened or the agent opened itself
- * (`tasks.py`). */
+ * (server/records/tasks-workflows.ts). */
 
 
 /** Whether a record is a task, on the agent's side, rather than a question

@@ -19,6 +19,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import {
   compareWith,
+  compose,
   expectPanelSays,
   oneFrame,
   openPage,
@@ -644,6 +645,186 @@ test("returning after working elsewhere counts unseen changes once, even during 
   });
 });
 
+test(
+  "returning to drafts says the last one's first words once, and a press on them opens it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PAGE);
+    await openPage(page, served.baseUrl);
+    const live = page.locator(".lf-live");
+    const box = page.locator(".lf-anchored-comment-box .lf-response-control");
+    const peek = page.locator(".lf-fp-peek");
+    const putAway = async () => {
+      await page.keyboard.press("Escape");
+      await expect(box).toHaveCount(0);
+    };
+    const comeBack = async () => {
+      await page.reload();
+      await waitUntilReady(page);
+    };
+    const draft = async (passage: string, words: string) => {
+      await compose(page, passage);
+      await writeField(box, words);
+      await putAway();
+    };
+
+    await test.step("a reload that brings the open box back says nothing over it", async () => {
+      await compose(page, "#b");
+      await writeField(box, "Which way does Beta read");
+      await comeBack();
+      await expect(box).toBeFocused();
+      await told(page);
+      await expect(live).not.toContainText("Draft");
+    });
+
+    await test.step("on the comment field", async () => {
+      await putAway();
+      await comeBack();
+      await expectPanelSays(page, "Draft “Which way does Beta read”");
+      await expect(box).toHaveCount(0);
+      await panelField(page).click();
+      await expect(box).toBeFocused();
+      await expect(box).toHaveJSProperty("value", "Which way does Beta read");
+    });
+
+    await test.step("in Draw mode, which the press ends", async () => {
+      await page.keyboard.insertText(" now");
+      await putAway();
+      await comeBack();
+      await expectPanelSays(page, "Draft “Which way does Beta read now”");
+      const mode = page.locator(".lf-fp-mode", { hasText: "Draw" });
+      await page.keyboard.press("w");
+      await expect(mode).toBeVisible();
+      await panelField(page).click();
+      await expect(box).toBeFocused();
+      await expect(mode).toHaveCount(0);
+    });
+
+    await test.step("a second opening is silent", async () => {
+      await putAway();
+      await comeBack();
+      await told(page);
+      await expectPanelSays(page, "Draft", false);
+      await expect(live).not.toContainText("Draft");
+    });
+
+    await test.step("on the folded Leaf icon, with several and the last one's passage gone", async () => {
+      await draft("#a", "Alpha can stay");
+      await draft("#d", "Delta should say why");
+      await revise(served, ['<p id="d">Delta reads one way.</p>', ""]);
+      await waitForRevision(page, 2);
+      await page.evaluate(() => {
+        document.cookie = `lf-chrome-rest=${encodeURIComponent('"mark"')}; Path=/`;
+      });
+      await comeBack();
+      await expect(peek).toHaveText("2 drafts, last “Delta should say why”");
+      await peek.click();
+      await expect(box).toBeFocused();
+      await expect(box).toHaveJSProperty("value", "Delta should say why");
+    });
+  },
+);
+
+test(
+  "a left draft's note is heard as it shows, keyed by its place, and pressed by a key",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, page, serve }) => {
+    const served = await serve(PAGE);
+    await openPage(page, served.baseUrl);
+    const box = page.locator(".lf-anchored-comment-box .lf-response-control");
+    const live = page.locator(".lf-live");
+    const comeBack = async () => {
+      await page.keyboard.press("Escape");
+      await expect(box).toHaveCount(0);
+      await page.reload();
+      await waitUntilReady(page);
+    };
+    const draw = async (passage: string) => {
+      const at = (await page.locator(passage).boundingBox())!;
+      await page.keyboard.press("w");
+      await page.mouse.move(at.x + 20, at.y + 4);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 90, at.y + 12, { steps: 4 });
+      await page.mouse.up();
+      await expect(box).toBeFocused();
+    };
+
+    await test.step("heard after the changes, as it takes their place", async () => {
+      await compose(page, "#b");
+      await writeField(box, "Say why");
+      await attention(page, false);
+      await waitForSeen(served, [1]);
+      await revise(served, DELTA);
+      await waitForRevision(page, 2);
+      await comeBack();
+      await expectPanelSays(page, "1 change since v1");
+      await expect(live).toHaveText("1 change since v1");
+      await expectPanelSays(page, "Draft “Say why”");
+      await expect(live).toHaveText("Draft “Say why”");
+    });
+
+    await test.step("the same words in another place are another draft", async () => {
+      await compose(page, "#a");
+      await writeField(box, "Say why");
+      await comeBack();
+      await expectPanelSays(page, "Draft “Say why”");
+    });
+
+    await test.step("each drawing without words is said as one", async () => {
+      for (const passage of ["#c", "#d"]) {
+        await draw(passage);
+        await comeBack();
+        await expectPanelSays(page, "A drawing");
+        await expect(live).toHaveText("A drawing");
+      }
+    });
+
+    await test.step("in a second browser, which g i opens it from", async () => {
+      const other = await browser.newContext();
+      const second = await other.newPage();
+      await openPage(second, served.baseUrl);
+      await expectPanelSays(second, "4 drafts, last a drawing");
+      await pressKeys(second, "g", "i");
+      await expect(
+        second.locator(".lf-anchored-comment-box .lf-response-control"),
+      ).toBeFocused();
+      await other.close();
+    });
+
+    await test.step("on the folded Leaf icon, as a button within a finger's reach", async () => {
+      await compose(page, "#a");
+      await writeField(box, "Say why not");
+      await page.evaluate(() => {
+        document.cookie = `lf-chrome-rest=${encodeURIComponent('"mark"')}; Path=/`;
+      });
+      await comeBack();
+      const note = page.getByRole("button", { name: "Draft “Say why not”" });
+      await expect(note).toBeVisible();
+      const reach = await note.evaluate((button) => {
+        (button as HTMLElement).style.setProperty("--lf-aim-floor", "44px");
+        const { left, top, height } = button.getBoundingClientRect();
+        const middle = top + height / 2;
+        return [-21, 21].map((off) =>
+          button.contains(document.elementFromPoint(left + 20, middle + off)),
+        );
+      });
+      expect(reach).toEqual([true, true]);
+      await note.press("Enter");
+      await expect(box).toBeFocused();
+      await expect(box).toHaveJSProperty("value", "Say why not");
+    });
+
+    await test.step("which hands its focus to the Leaf icon as it leaves", async () => {
+      await writeField(box, "Say who");
+      await comeBack();
+      const note = page.getByRole("button", { name: "Draft “Say who”" });
+      await note.focus();
+      await expect(note).toHaveCount(0);
+      await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+    });
+  },
+);
+
 test("section rewritten whole is grouped as one change separated by untouched blocks", async ({
   page,
   serve,
@@ -1051,7 +1232,8 @@ test("change cards read redlines in order, scroll long diffs, and reset scroll o
     await expect(page.locator(".lf-change-bar")).not.toHaveCount(0);
     await entry.click();
     await expect(card).toBeVisible();
-    await page.locator("#t").click();
+    // The card stands whole in the window, as tall as it can be, so a press beside it.
+    await page.mouse.click(2, 2);
     await expect(card).toHaveCount(0);
     await expect(page.locator(".lf-change-bar")).not.toHaveCount(0);
     await page.keyboard.press("Escape");

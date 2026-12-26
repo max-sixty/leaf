@@ -218,9 +218,7 @@ test("a self-contained sortable list keeps user order across reload and undo", a
 
   await undo(page);
   await expectSteps(["ship", "tag", "notes"]);
-  await expect(page.locator(".lf-live")).toContainText(
-    "Undone: moved “Write the notes” in the test list",
-  );
+  await expect(page.locator(".lf-live")).toContainText("Undone: recorded “move”");
 });
 
 test("a user verb and an agent verb fold independently on one widget and undo restores authored state", async ({

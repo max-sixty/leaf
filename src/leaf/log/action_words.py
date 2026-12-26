@@ -5,7 +5,7 @@ revision it names, or the message holding the widget. Admission holds that docum
 it records in the event's `facts` what a later reader would otherwise reopen the
 document for (`event_contracts.recorded_facts`). A later revision or edit that rewords
 or removes an option therefore changes nothing the user chose, and no description of an
-event opens an earlier version. The served history, the undo offer, deliveries and `leaf page state`
+event opens an earlier version. The served history, deliveries and `leaf page state`
 all read these facts, whose schema (`$events.kinds.comment` in
 `browser/runtime/kernel-registry.json`) says what each one holds. For an action or
 report (`widget_facts`):
@@ -225,7 +225,7 @@ def own_words(event: dict) -> list[str]:
 
 def action(event: dict) -> dict:
     """What an action did, in its record form's terms and its own document's words: the
-    reading a history row and an undo offer both carry."""
+    reading a history row carries."""
     # Only the log knows which operation the same verb named when the user acted.
     meaning, detail, called = event["meaning"], event["detail"], names(event)
     spec = meaning["state"]

@@ -27,6 +27,7 @@ import { blurFocused } from "../../dom/focus-targets.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { THREAD, wholeThread } from "./selectors.js";
 import { beginReplyAt, dismissReplyAt } from "./replies.js";
+import { awaitAnswer } from "./reply-landing.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { threadNamed, threadStateAtom } from "./state.js";
@@ -97,7 +98,9 @@ function returnToThread(thread         ) {
 // (replies.js). Leaving the card belongs to navigation, not Send.
 export function landSent(node         ) {
   const back = backFrom(node);
-  if (back) goBack(back);
+  if (!back) return;
+  goBack(back);
+  awaitAnswer(back.target);
 }
 
 // A box a presentation declares as its thread's reply may stand outside the thread

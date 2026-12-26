@@ -2,9 +2,7 @@
 
 import pytest
 from playwright.sync_api import expect
-from render_harness import PANEL, leaf_page, open_page
-
-from leaf.source.render_probes import wait_until_ready
+from render_harness import PANEL, leaf_page, open_page, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

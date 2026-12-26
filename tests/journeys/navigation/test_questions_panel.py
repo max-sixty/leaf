@@ -13,12 +13,11 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_settled,
+    rendered,
     resized,
     round_trip,
     show_done,
 )
-
-from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

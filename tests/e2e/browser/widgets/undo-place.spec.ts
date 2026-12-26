@@ -1,8 +1,9 @@
-/** Where Undo puts the user for a widget that keeps an answer for each of many rows. */
+/** Where Undo puts the user for a widget that keeps an answer for each of many rows, and
+ *  whom it tells once the agent has written an answer into the data the rows draw. */
 import type { Page } from "playwright/test";
 import { undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, scrollSettled, sending } from "../../harness/waits.ts";
 import { widgetFixture } from "../startup/helpers.ts";
 
@@ -36,6 +37,20 @@ const REGISTRY = {
   },
 };
 
+const serveLessons = (serve: ServeFixture) =>
+  serve(
+    leafPage(
+      "Lessons",
+      '<h1 id="t">Lessons</h1><lf-lessons id="lessons" source="days"></lf-lessons>',
+    ),
+    {
+      files: {
+        "page/registry.json": JSON.stringify(REGISTRY),
+        "page/widgets/lf-lessons.js": widgetFixture("lesson-days.js"),
+      },
+    },
+  );
+
 // The rows and widgets an undo tints, by the tint's own start.
 const watchTints = (page: Page) =>
   page.evaluate(() => {
@@ -55,18 +70,7 @@ test(
   "undoing one row's answer goes to that row and marks it alone",
   { tag: "@firefox" },
   async ({ page, serve }) => {
-    const served = await serve(
-      leafPage(
-        "Lessons",
-        '<h1 id="t">Lessons</h1><lf-lessons id="lessons" source="days"></lf-lessons>',
-      ),
-      {
-        files: {
-          "page/registry.json": JSON.stringify(REGISTRY),
-          "page/widgets/lf-lessons.js": widgetFixture("lesson-days.js"),
-        },
-      },
-    );
+    const served = await serveLessons(serve);
     await served.setData(
       "days",
       Array.from({ length: 40 }, (_, at) => ({ key: String(at + 1), day: "Monday" })),
@@ -118,3 +122,37 @@ test(
     await expect.poll(() => tinted(page)).toEqual(["card-38"]);
   },
 );
+
+for (const written of [true, false])
+  test(
+    `undoing a move ${written ? "the agent wrote into the data tells the agent" : "nothing was written over stays quiet"}`,
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const served = await serveLessons(serve);
+      await served.setData("days", [{ key: "1", day: "Monday" }]);
+      await openPage(page, served.url);
+      const row = page.locator('[data-lf-datum="1"]');
+      await expect(row).toContainText("Lesson 1: Monday");
+      await sending(page, "the move", () => row.getByRole("button").click());
+      await expect(row).toContainText("Lesson 1: Tuesday");
+      if (written) {
+        // The second lesson shows when the page draws the write.
+        await served.setData("days", [
+          { key: "1", day: "Tuesday" },
+          { key: "2", day: "Friday" },
+        ]);
+        await expect(page.locator('[data-lf-datum="2"]')).toBeVisible();
+      }
+
+      await undo(page);
+      await expect(page.locator(".lf-live")).toContainText(
+        written ? "Undone, and told Claude: moved it to Tuesday" : "Undone: moved it",
+      );
+      await expect(row).toContainText(`Lesson 1: ${written ? "Tuesday" : "Monday"}`);
+      const events = await served.readEvents();
+      const move = events.find(({ kind }) => kind === "action");
+      const back = events.find(({ kind }) => kind === "undo");
+      expect(move?.["attention"]).toBe(false);
+      expect(back?.["attention"]).toBe(written);
+    },
+  );

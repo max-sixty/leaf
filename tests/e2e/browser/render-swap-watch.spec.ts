@@ -428,6 +428,20 @@ test("non-offending row changes pass swap watch", async ({ browser }) => {
     await page.keyboard.press("Enter");
   });
 
+  await test.step("occupant that held its words since it appeared", async () => {
+    const page = await browser.newPage();
+    await page.goto(
+      dataHtml(
+        '<!doctype html><div id="row" style="display:flex;width:300px"><div id="draft" style="height:52px"><textarea id="field" style="height:24px">Not sent</textarea></div>' +
+          '<button id="next" style="height:32px" hidden>Next</button></div><script>' +
+          "field.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; field.value = ''; draft.hidden = true; next.hidden = false; });</script>",
+      ),
+    );
+    await page.locator("#field").focus();
+    await oneFrame(page);
+    await page.keyboard.press("Enter");
+  });
+
   await test.step("swap undone before frame by same press", async () => {
     const page = await rowPage(browser, "none", false);
     await page.evaluate(() => {

@@ -104,8 +104,8 @@ answer-choice <the event's widget> '<the first>' '<the second>'
 ```
 
 The page then says “You chose <the first>. In your own project, the agent would <the
-second>. This is a demo, so nothing else changes here.” Give it two short phrases that
-finish those sentences, about eight words each:
+second>. This is a demo.” Give it two short phrases that finish those sentences, about
+eight words each:
 
 - What they chose, in a few words that name it and neither describe nor count what is in
   it. Where it is something to do, start with “to”, as in `'to raise it to 90%'`.

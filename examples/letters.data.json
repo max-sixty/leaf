@@ -15,7 +15,7 @@
           "since": "June",
           "houses": "62"
         },
-        "reply": [
+        "drafted_reply": [
           "Dear Owen,",
           "It’s very good to hear from you, and congratulations on {firm}. I do still have the gloves.",
           "@lodged",
@@ -355,7 +355,7 @@
           "low": "£186",
           "order": "Tuesday 5 January"
         },
-        "reply": ["Colin,", "@held", "@price", "@photos", "Ines"],
+        "drafted_reply": ["Colin,", "@held", "@price", "@photos", "Ines"],
         "nowFrom": {
           "message": "colin-9",
           "quote": "It is not going anywhere."
@@ -653,7 +653,7 @@
         "wasFacts": {
           "due": "Monday 21 December"
         },
-        "reply": [
+        "drafted_reply": [
           "Dear Farida,",
           "@chapter",
           "@intro",
@@ -1094,7 +1094,7 @@
           "firm": "Whitlock & Son",
           "real": "Saturday 26 December"
         },
-        "reply": [
+        "drafted_reply": [
           "Morning Dean,",
           "@soakaway",
           "@kerb",
@@ -1505,7 +1505,7 @@
           "site": "the Old Rectory, Little Sarnham",
           "partner": "Lionel"
         },
-        "reply": [
+        "drafted_reply": [
           "Dear Marguerite,",
           "March would be a good month to start, if the ground is kind.",
           "@wall",
@@ -1784,7 +1784,7 @@
           "address": "Flat 6, Maltings Court",
           "due": "Sunday 10 January"
         },
-        "reply": [
+        "drafted_reply": [
           "Dear Hugh,",
           "I loved your letter, and I’m glad about Maureen. I want to see the car park at half past three.",
           "@chapter",
@@ -2099,7 +2099,7 @@
           "since": "October",
           "due": "Friday 18 December"
         },
-        "reply": [
+        "drafted_reply": [
           "Dear Catrin,",
           "Your three things:",
           "@weights",
@@ -2381,7 +2381,7 @@
         "wasFacts": {
           "examples": "Tuesday 22 December"
         },
-        "reply": [
+        "drafted_reply": [
           "Dear Shanice,",
           "@portfolio",
           "Thank you for suggesting us. We’d be very glad to be considered, and you’ll have two finished examples from me by {examples}.",
@@ -2535,7 +2535,7 @@
           "role": "Parks manager",
           "firm": "Kelder Town Council"
         },
-        "reply": [
+        "drafted_reply": [
           "Dear Mr Venn,",
           "@approved",
           "@contract",
@@ -2877,7 +2877,7 @@
           "since": "October",
           "due": "Friday 18 December"
         },
-        "reply": [
+        "drafted_reply": [
           "Hi Ros,",
           "Hooray indeed.",
           "@invoice",

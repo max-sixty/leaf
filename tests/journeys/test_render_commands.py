@@ -26,6 +26,7 @@ from interact_support import (
     install_payload,
     state_json,
 )
+from leaf_support import read_events
 from model.test_reader import snapshot as reader_snapshot
 from model_folds import CELLS
 from PIL import Image, ImageStat
@@ -759,7 +760,6 @@ from render_harness import (
     consume_browser_errors,
 )
 
-from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.serving import http as http_model
 
@@ -905,12 +905,12 @@ def test_a_widget_that_fails_in_a_message_is_refused_where_a_browser_draws_it(
     refusal = json.loads(refused.stdout)["error"]
     assert refusal.startswith("the HTML in the comment doesn't draw:"), refusal
     assert '<lf-chart id="t-bad"> failed: ' in refusal
-    assert not [e for e in events_model.read_events(d) if e["kind"] == "comment"]
+    assert not [e for e in read_events(d) if e["kind"] == "comment"]
 
     posted = post(str(tmp_path / "none"))
     assert posted.returncode == 0, posted.stdout + posted.stderr
 
-    [root] = [e["id"] for e in events_model.read_events(d) if e["kind"] == "comment"]
+    [root] = [e["id"] for e in read_events(d) if e["kind"] == "comment"]
     page = open_page(browser, url)
     view = open_panel_thread(page, root)
     # The engine's own words for the body's syntax error, which differ by engine.
@@ -922,11 +922,7 @@ def test_a_widget_that_fails_in_a_message_is_refused_where_a_browser_draws_it(
     report = '<lf-chart id="t-bad"> failed: '
     consume_browser_errors(page, report)
     reported = wait_for(
-        lambda: [
-            event["text"]
-            for event in events_model.read_events(d)
-            if event["kind"] == "error"
-        ],
+        lambda: [event["text"] for event in read_events(d) if event["kind"] == "error"],
         bool,
         failure="the page never reported the chart",
     )

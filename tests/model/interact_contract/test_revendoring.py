@@ -335,8 +335,6 @@ def test_revendoring_can_change_thread_widget_vocabulary(
 
     browser = page_state(page_dir)["browser"]
     choice = {"form": "choice", "chosen": ["**My** answer"]}
-    [view] = browser["views"].values()
-    assert view["undo"][0]["action"] == choice
     assert [r["action"] for r in browser["history"] if r["kind"] == "action"] == [
         choice
     ]

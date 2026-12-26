@@ -1,42 +1,10 @@
 /** Meaningful news from successfully presented server readings, heard in the live
  *  region and shown by the Leaf icon. */
-import { execFile } from "node:child_process";
-import path from "node:path";
-import { promisify } from "node:util";
 import { panelField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { runLeaf } from "../harness/serve.ts";
-import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
 import { observeLiveRegion, openPage, told } from "../harness/waits.ts";
-
-const execFileAsync = promisify(execFile);
-
-async function failAgentAnswer(
-  pageDir: string,
-  responds: string,
-  failure: string,
-  text: string,
-  attempt: string,
-  env: NodeJS.ProcessEnv,
-): Promise<void> {
-  await execFileAsync(
-    path.join(REPO_ROOT, ".venv", "bin", "python"),
-    [
-      "-P",
-      "-c",
-      "import sys; from pathlib import Path; from leaf.agents import thread; " +
-        "thread.fail_answer(Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], " +
-        "attempt=sys.argv[5])",
-      pageDir,
-      responds,
-      failure,
-      text,
-      attempt,
-    ],
-    { cwd: REPO_ROOT, env, timeout: SERVED_TIMEOUT_MS },
-  );
-}
 
 test("a reply asking the user is heard whole and counted on the leaf", async ({
   isolatedSession,
@@ -111,11 +79,7 @@ test("a new agent comment is announced without moving focus", async ({
   await expect(toggle).toBeFocused();
 });
 
-test("a failed answer is heard and counted on the leaf", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("a failed answer is heard and counted on the leaf", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
   const root = await served.postEvent({
     kind: "comment",
@@ -125,14 +89,7 @@ test("a failed answer is heard and counted on the leaf", async ({
   await openPage(page, served.url);
   await expect(panelField(page)).not.toHaveAttribute("data-lf-says", "notice");
 
-  await failAgentAnswer(
-    served.pageDir,
-    root.id,
-    "turn_failed",
-    "The agent turn ended before completion.",
-    "response-failed-attempt",
-    isolatedSession.env,
-  );
+  await served.failAnswer(root.id);
   await told(page);
   await expect(page.locator(".lf-live")).toHaveText("Not answered");
   await expect(page.locator(".lf-fp-leaf .lf-fp-badge")).toHaveText("1");

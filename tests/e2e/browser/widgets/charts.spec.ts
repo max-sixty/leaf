@@ -378,6 +378,40 @@ async function expectStandsOnWeekThree(page: Page): Promise<void> {
   expect((await said(page))?.[0]).toBe("week 3");
 }
 
+// A widget draws many alike from its data, so words over words in one of them are named
+// with the item's key, by which the author finds it, and once for each item.
+test("a covered words finding names the item a widget drew", async ({
+  page,
+  serve,
+}) => {
+  const note = (key: string, x: number) =>
+    `<g class="note" data-key="${key}"><text x="${x}" y="20">5</text>` +
+    `<text x="${x}" y="26">1</text></g>`;
+  const served = await serve(
+    leafPage(
+      "Score",
+      '<h1 id="t">Score</h1><figure id="score">' +
+        '<svg width="200" height="60" role="img" aria-label="Notes">' +
+        `${note("note:12.r3", 10)}${note("note:30.r2", 90)}${note("", 150)}</svg></figure>`,
+    ),
+  );
+  await openPage(page, served.url);
+  // The mark a widget's `datumMarks` draws on each item.
+  await page.locator(".note").evaluateAll((notes) => {
+    for (const each of notes)
+      each.setAttribute("data-lf-datum", each.getAttribute("data-key")!);
+  });
+  const covered = await evaluateProbe<{ at: string; under: string }[]>(
+    page,
+    "coveredWords",
+  );
+  expect(covered.map(({ at, under }) => [at, under])).toEqual(
+    [' in "note:12.r3"', ' in "note:30.r2"', ""].map((item) =>
+      Array(2).fill(`<text>${item} in <figure id=score>`),
+    ),
+  );
+});
+
 test("the covered words gate reads a chart's labels and what is shown", async ({
   page,
   serve,
@@ -449,8 +483,14 @@ test("the covered words gate reads a chart's labels and what is shown", async ({
     });
     expect(moved).not.toBeNull();
     const expectedPair = new Set(moved!);
-    for (const scrolled of [false, true]) {
-      if (scrolled) await page.locator("#c-line").scrollIntoViewIfNeeded();
+    // Last, with the id on the chart's parent rather than on the chart.
+    for (const how of ["still", "scrolled", "wrapped"]) {
+      if (how === "scrolled") await page.locator("#c-line").scrollIntoViewIfNeeded();
+      if (how === "wrapped")
+        await page.locator("#c-line").evaluate((chart) => {
+          chart.removeAttribute("id");
+          chart.parentElement!.id = "wrap";
+        });
       const covered = await evaluateProbe<Record<string, unknown>[]>(
         page,
         "coveredWords",
@@ -461,7 +501,14 @@ test("the covered words gate reads a chart's labels and what is shown", async ({
           pair.size === expectedPair.size && [...expectedPair].every((w) => pair.has(w))
         );
       });
-      expect(matched.length, `scrolled=${scrolled}`).toBeGreaterThan(0);
+      expect(matched.length, how).toBeGreaterThan(0);
+      // By the part a comment on the label would name.
+      for (const { at, under } of matched)
+        expect([at, under]).toEqual(
+          Array(2).fill(
+            `<text> in "axis:y" in ${how === "wrapped" ? "<main id=wrap>" : "<lf-chart id=c-line>"}`,
+          ),
+        );
     }
   });
 });

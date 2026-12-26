@@ -64,6 +64,8 @@ export function midComposition(
   return Boolean(
     ((on || anchors.length > 0) && !keptPassages) ||
     pageModeStands(get, "select-mode") ||
+    pageModeStands(get, "page-search") ||
+    pageModeStands(get, "capture-area") ||
     dragHeld(get) ||
     replyDraftsHold(get, intact) ||
     (active !== null &&

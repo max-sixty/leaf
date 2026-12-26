@@ -4,7 +4,6 @@ import json
 
 import click
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     PAGE,
     ROOT,
@@ -19,11 +18,10 @@ from interact_support import (
     served_thread,
     stamp_version,
 )
+from leaf_support import read_events, run_leaf
 from model.test_interact_product import PAGE_FIXTURES
 
 import leaf.pages.validation.command as checking_command
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
 from leaf.log.events import logged_fragment
 from leaf.source import vocabulary as vocabulary_model
 from leaf_dev.example_data import authored_sources, named_source, seed_log
@@ -153,21 +151,14 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
         root = json.loads(opened.output)["id"]
         for event in fragments:
             read += 1
-            posted = CliRunner().invoke(
-                cli_model.cli,
-                [
-                    "thread",
-                    "reply",
-                    str(d),
-                    root,
-                    "--text",
-                    event["text"],
-                    *(["--question"] if event.get("question") else []),
-                ],
-            )
-            assert posted.exit_code == 0, (
-                f"{example.name} seeds a message the reply door would refuse:\n"
-                f"{posted.output}"
+            run_leaf(
+                "thread",
+                "reply",
+                d,
+                root,
+                "--text",
+                event["text"],
+                *(["--question"] if event.get("question") else []),
             )
     assert read, (
         "no seeded event carries HTML or a question, so this read nothing — see "
@@ -179,12 +170,12 @@ def test_reply_validates_widget_markup(page_dir):
     """The current layer checks replies; older layers do not constrain their markup."""
 
     def init(*packages):
-        result = CliRunner().invoke(
-            cli_model.cli,
-            ["page", "init", str(page_dir)]
-            + [arg for package in packages for arg in ("--package", package)],
+        run_leaf(
+            "page",
+            "init",
+            page_dir,
+            *(arg for package in packages for arg in ("--package", package)),
         )
-        assert result.exit_code == 0, result.output
 
     # An earlier version under a layer without `diagram`'s lf-diagram.
     init(*(package for package in page_packages() if package != "diagram"))
@@ -196,35 +187,33 @@ def test_reply_validates_widget_markup(page_dir):
     )
 
     def reply(markup):
-        return CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "reply",
-                "--done",
-                response_reference(page_dir, "c1"),
-                "--text",
-                f"See:\n\n{markup}",
-            ],
+        return run_leaf(
+            "thread",
+            "reply",
+            "--done",
+            response_reference(page_dir, "c1"),
+            "--text",
+            f"See:\n\n{markup}",
+            check=False,
         )
 
     bad = reply('<lf-diagram id="f">\n<pre>graph LR</pre><b>x</b></lf-diagram>')
-    assert bad.exit_code != 0
+    assert bad.returncode != 0
     assert (
         'its body is one <pre> (escape < and >) or <script type="text/plain"> holding the text'
-        in json.loads(bad.output)["error"]
+        in json.loads(bad.stdout)["error"]
     )
     script_in_reply = reply(
         '<lf-diagram id="f-raw">\n<script type="text/plain">\ngraph LR\n  A --> B\n</script></lf-diagram>'
     )
-    assert script_in_reply.exit_code != 0
+    assert script_in_reply.returncode != 0
     assert (
         'a thread message can\'t hold a <script type="text/plain"> body'
-        in json.loads(script_in_reply.output)["error"]
+        in json.loads(script_in_reply.stdout)["error"]
     )
     good = reply('<lf-diagram id="f">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>')
-    assert good.exit_code == 0, good.output
-    event = events_model.read_events(page_dir)[-1]
+    assert good.returncode == 0, good.stdout + good.stderr
+    event = read_events(page_dir)[-1]
     assert event["kind"] == "reply"
     assert event["author"] == "agent"
     assert event["text"].startswith("See:\n\n<lf-diagram")
@@ -258,7 +247,7 @@ def test_a_seed_no_writer_could_send_stops_the_page_it_seeds(tmp_path, monkeypat
     )
     page = tmp_path / "admitted"
     prepare_page(page, read_fixture(source), leaf_in_process)
-    [seeded] = [e for e in events_model.read_events(page) if e["kind"] == "comment"]
+    [seeded] = [e for e in read_events(page) if e["kind"] == "comment"]
     assert seeded["attention"] is True
     assert seeded["text"] == stored["text"]
 
@@ -277,18 +266,14 @@ def test_the_wire_ships_a_message_as_logged(page_dir):
             "text": "two things:\n\n- one\n- **two**",
         },
     )
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, "c1"),
-            "--text",
-            'Fixed in `poll()`.\n\n<lf-diagram id="fix">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>',
-        ],
+    run_leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, "c1"),
+        "--text",
+        'Fixed in `poll()`.\n\n<lf-diagram id="fix">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>',
     )
-    assert result.exit_code == 0, result.output
     state = page_state(page_dir)
     [thread] = served_thread(state["browser"])["threads"]
     comment, reply = thread["msgs"]

@@ -226,7 +226,7 @@ export function revealView(element: Element): void {
 }
 
 /** Give back the reach stop Leaf lent `element`, keeping a tabindex another owner has
- *  set since (records/media.ts, `releaseReachStop`). */
+ *  set since (dom/focus-targets.ts, `releaseReachStop`). */
 export { releaseReachStop } from "/runtime/check-api.js";
 
 const frame = () => new Promise((done) => requestAnimationFrame(done));

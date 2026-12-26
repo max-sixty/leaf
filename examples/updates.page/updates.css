@@ -92,7 +92,7 @@ body {
   font: inherit;
   color: inherit;
 }
-#updates :is(.name, .spot, .close, .word, .hand, .go) {
+#updates :is(.name, .spot, .close, .word, .hand, .go, .said-line, .via) {
   appearance: none;
   border: 0;
   box-shadow: none;
@@ -127,7 +127,7 @@ body {
 #updates .finding {
   display: inline-block;
 }
-#updates .lede :is(.bad, .touch) {
+#updates .lede :is(.bad, .touch, .drop) {
   font-weight: 600;
 }
 #updates .lede .bad {
@@ -135,6 +135,9 @@ body {
 }
 #updates .lede .touch {
   color: var(--touch);
+}
+#updates .lede .drop {
+  color: var(--lf-ink);
 }
 #updates .last {
   position: relative;
@@ -225,6 +228,9 @@ body {
 #updates .breaks h2 {
   color: var(--bad);
 }
+#updates .drop h2 {
+  color: var(--lf-ink);
+}
 #updates .touches h2 {
   color: var(--touch);
 }
@@ -238,6 +244,7 @@ body {
 }
 /* Three places and what stands in one of them: it is pressed, or dragged down. */
 #updates .slots {
+  position: relative;
   flex: none;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -246,6 +253,23 @@ body {
   margin-right: 12px;
   touch-action: none;
   cursor: pointer;
+}
+#updates .slots.is-drop .slot::after {
+  border-style: dashed;
+  border-left-width: 0;
+}
+#updates .slots.is-drop .slot:first-child::after {
+  border-left-width: 1px;
+}
+#updates .drop-tag {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lf-ink);
+  pointer-events: none;
 }
 #updates .slot {
   position: relative;
@@ -319,6 +343,10 @@ body {
   color: var(--soft);
   font-size: 11px;
 }
+#updates .ver del {
+  text-decoration: line-through;
+  color: var(--soft);
+}
 #updates .why {
   order: 2;
   overflow: hidden;
@@ -338,6 +366,71 @@ body {
 #updates :is(.clear, .unread) .rows,
 #updates .why.was {
   color: var(--soft);
+}
+#updates .why.quiet-note {
+  color: var(--lf-ink);
+}
+#updates .row.is-wait .why.quiet-note {
+  color: var(--soft);
+}
+#updates .name.has-via {
+  padding-right: 10px;
+}
+#updates .via {
+  flex: none;
+  padding: 0 4px 0 0;
+  font-size: 11px;
+  color: var(--touch);
+  white-space: nowrap;
+}
+#updates .via:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#updates .said-line {
+  pointer-events: auto;
+  display: block;
+  margin: 0 0 5px 132px;
+  max-width: calc(100% - 144px);
+  text-align: left;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow:
+    0 0 2px var(--lf-ground),
+    0 0 3px var(--lf-ground);
+}
+#updates .said-q {
+  font: 400 13px/1.4 var(--said);
+  color: var(--lf-ink);
+}
+#updates .said-r {
+  font: 400 11.5px/1.4 var(--lf-mono);
+  font-stretch: 75%;
+  color: var(--soft);
+}
+#updates .said-r b {
+  font-weight: 600;
+  color: var(--lf-ink);
+}
+#updates .said-line.needs-you .said-r,
+#updates .said-line.needs-you .said-r b {
+  color: var(--touch);
+  font-weight: 600;
+}
+#updates .said-line:hover .said-q {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#updates .pane-threads {
+  margin: -6px 0 14px;
+}
+#updates .pane-threads .said-line {
+  margin: 0;
+  max-width: 100%;
+  white-space: normal;
+  text-shadow: none;
 }
 
 /* The new version has a column of its own, where there is room for one. */
@@ -411,6 +504,12 @@ body {
 #updates .spot.off {
   opacity: 0.2;
 }
+#updates .spot.waiting:not(.on) {
+  opacity: 0.32;
+}
+#updates .tag.waiting:not(.on) {
+  opacity: 0.45;
+}
 #updates .tag {
   position: absolute;
   z-index: 5;
@@ -466,6 +565,10 @@ body {
   stroke: var(--bad);
   stroke-width: 1.6;
 }
+#updates .t.waiting:not(.on) {
+  stroke-dasharray: 3 3;
+  opacity: 0.26;
+}
 #updates .t.on {
   opacity: 1;
   stroke-width: 2;
@@ -483,7 +586,11 @@ body {
 #updates .opened .field {
   grid-template-columns: 476px minmax(0, 1fr);
 }
-#updates .opened .why {
+#updates .opened .why,
+#updates .opened .via {
+  display: none;
+}
+#updates .opened .rows .said-line {
   display: none;
 }
 #updates .opened .clear .rows {
@@ -585,6 +692,22 @@ body {
 }
 #updates .slot-mark.wait {
   opacity: 0.35;
+}
+#updates .slot-mark.drop {
+  background: none;
+  border: 1px dashed currentColor;
+  box-sizing: border-box;
+  position: relative;
+}
+#updates .slot-mark.drop::after {
+  content: "×";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  line-height: 1;
+  font-style: normal;
 }
 #updates .until {
   display: flex;
@@ -930,6 +1053,9 @@ body {
   align-content: start;
   justify-items: start;
 }
+#updates .order-close {
+  justify-self: end;
+}
 #updates .doing .go {
   margin: 0;
 }
@@ -1046,6 +1172,7 @@ body {
     inset: 0;
     padding: 0;
     visibility: hidden;
+    overflow: clip;
   }
   #updates .lands {
     display: block;
@@ -1070,7 +1197,21 @@ body {
   }
   #updates .name {
     flex: 1;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
     padding-right: 0;
+  }
+  #updates .row.has-thread .name {
+    padding-right: 34px;
+  }
+  #updates .via {
+    display: none;
+  }
+  #updates .said-line {
+    margin: 2px 0 8px 120px;
+    max-width: calc(100% - 120px);
+    white-space: normal;
   }
   /* A finger on them can still scroll the page. */
   #updates .slots {
@@ -1108,11 +1249,12 @@ body {
     margin: 0 -14px;
   }
   #updates .bar {
-    display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr);
-    /* The first row clears Leaf’s own button. */
-    padding: 8px 74px 24px 14px;
-    gap: 6px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    /* Clears Leaf’s own floating button on the right. */
+    padding: 8px 74px 20px 14px;
+    gap: 6px 14px;
     font-size: 12px;
   }
   #updates .sum {
@@ -1120,7 +1262,7 @@ body {
     font-size: 12px;
   }
   #updates .sum li:first-child {
-    grid-column: 1 / -1;
+    flex: 1 0 100%;
     align-items: flex-start;
     margin-right: -60px;
     padding-bottom: 2px;
@@ -1129,7 +1271,7 @@ body {
     margin-top: 4px;
   }
   #updates .hand {
-    grid-column: 3;
+    margin-left: auto;
     padding: 7px 10px;
     white-space: nowrap;
   }

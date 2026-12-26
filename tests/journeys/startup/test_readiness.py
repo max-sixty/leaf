@@ -19,10 +19,9 @@ from render_harness import (
     page_path,
     panel_field,
     take_browser_errors,
+    wait_until_ready,
     write,
 )
-
-from leaf.source.render_probes import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

@@ -6,6 +6,7 @@ import re
 import pytest
 from in_page import focus, render_reactions, walk_words
 from interact_support import WIDGET_FIXTURES, append_carried_log_record
+from leaf_support import activate_source, read_events, resolve_thread, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -49,6 +50,7 @@ from render_harness import (
     page_comment,
     panel_settled,
     preview_parts,
+    rendered,
     resized,
     round_trip,
     scroll_settled,
@@ -59,6 +61,7 @@ from render_harness import (
     tab_onto,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
@@ -66,11 +69,7 @@ from browser.margin import FOLDING_PAGE
 from browser.test_render_outbox import undo_offered
 from browser.threads import open_panel_thread
 from leaf.agents import thread as thread_model
-from leaf.log import event_log as events_model
 from leaf.log import events as event_folds_model
-from leaf.records import page_data as page_data_model
-from leaf.records import revisioning as revisioning_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.in_page import layout_passes
 
@@ -247,7 +246,7 @@ def test_a_reaction_press_opens_a_thread_and_a_second_press_takes_it_back(
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment" and sent["emoji"] == "✂️" and "text" not in sent
     assert sent["anchor"]["element"] == "how-store"
     assert "holds every edit" in sent["anchor"]["quote"]
@@ -308,7 +307,7 @@ def test_a_reaction_press_opens_a_thread_and_a_second_press_takes_it_back(
     )
     with sending(page, "the take-back the second press makes"):
         surface.locator('.lf-react[data-lf-emoji="✂️"]').click()
-    withdrawn = events_model.read_events(serve.page_dir)[-1]
+    withdrawn = read_events(serve.page_dir)[-1]
     assert withdrawn["kind"] == "undo" and withdrawn["undoes"] == sent["id"]
     round_trip(page)
     assert painted(page, []) == {"washed": "", "threads": [], "projected": 0}
@@ -331,12 +330,12 @@ def test_a_reaction_stays_pressed_on_its_words_after_an_edit_beside_them(
     page.keyboard.press("e")
     with sending(page, "the reaction"):
         thumb.click()
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment" and "works" in sent["anchor"]["prefix"], sent
 
     source = serve.page_dir / "index.html"
     source.write_text(source.read_text().replace("How it works", "How it runs"))
-    assert revisioning_model.activate_source(serve.page_dir).error is None
+    assert activate_source(serve.page_dir).error is None
     wait_for_revision(page, 2)
     painted(page, ["how-store"])
     select_paragraph(page, "#how-store")
@@ -346,7 +345,7 @@ def test_a_reaction_stays_pressed_on_its_words_after_an_edit_beside_them(
     expect(thumb).to_have_attribute("aria-pressed", "true")
     with sending(page, "the take-back"):
         thumb.click()
-    withdrawn = events_model.read_events(serve.page_dir)[-1]
+    withdrawn = read_events(serve.page_dir)[-1]
     assert withdrawn["kind"] == "undo" and withdrawn["undoes"] == sent["id"], withdrawn
 
 
@@ -373,7 +372,7 @@ def test_e_immediately_opens_the_selection_s_reactions_and_digit_chooses(
 
     with sending(page, "the reaction 2 chose"):
         page.keyboard.press("2")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment" and sent["emoji"] == "❌"
     assert sent["anchor"]["element"] == "how-cap"
 
@@ -412,7 +411,7 @@ def test_e_with_a_picture_alone_selected_reacts_on_the_focused_item(browser, ser
     expect(page.locator(f"{MARGIN_RESPONSES}:visible").first).to_be_visible()
     with sending(page, "the reaction 2 chose"):
         page.keyboard.press("2")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["emoji"], sent["anchor"]["element"]) == ("❌", "after")
 
 
@@ -434,7 +433,7 @@ def test_comment_reaction_digits_stop_at_nine_for_a_larger_vocabulary(browser, s
     expect(bar.locator(".lf-response-options :focus")).to_have_count(1)
     with sending(page, "the ninth reaction shortcut"):
         page.keyboard.press("9")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment" and sent["emoji"] == "🍊"
 
 
@@ -587,7 +586,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     expect(surface.locator(".lf-key-badge")).to_have_count(0)
     with sending(page, "the ✂️ reaction"):
         page.keyboard.press("4")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["emoji"], sent["anchor"]["element"]) == (
         "comment",
         "✂️",
@@ -660,7 +659,7 @@ def test_e_with_the_other_responses_open_moves_to_their_reactions(browser, serve
     expect(first).to_be_focused()
     with sending(page, "the 👍 Enter pressed"):
         page.keyboard.press("Enter")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["emoji"], sent["anchor"]["element"]) == (
         "comment",
         "👍",
@@ -699,7 +698,7 @@ def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_t
     page.keyboard.type("Why cap it?")
     with sending(page, "the comment"):
         page.keyboard.press("Enter")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["text"], sent["anchor"]["element"]) == (
         "comment",
         "Why cap it?",
@@ -772,7 +771,7 @@ def test_reactions_keep_all_six_buttons_on_an_occupied_target(
         expect(reaction).to_be_focused()
         with sending(page, "the direct reaction"):
             page.keyboard.press("Enter")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["emoji"], sent["anchor"]) == (
         "comment",
         "❌",
@@ -908,7 +907,7 @@ def test_deciding_a_reaction_target_releases_its_temporary_choices(browser, serv
     expect(decision).to_be_focused()
     with sending(page, "the map decision"):
         page.keyboard.press("Enter")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["widget"], sent["detail"]["outcome"]) == (
         "action",
         target,
@@ -995,7 +994,7 @@ def test_the_fold_a_put_down_takes_back_does_not_take_the_users_focus(browser, s
     thistle_accept.focus()
     with sending(page, "the accept"):
         page.keyboard.press("Enter")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["widget"], sent["detail"]["outcome"]) == (
         "action",
         "sug-thistle",
@@ -1215,7 +1214,7 @@ def test_a_reaction_on_a_visual_part_names_that_part(browser, serve):
         page.keyboard.press("Space")
     expect(page.locator(".lf-live")).to_contain_text("🎯 on Start request")
 
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert sent["emoji"] == "🎯" and sent["anchor"] == {
         "element": "flow",
         "part": "node:S",
@@ -1502,7 +1501,7 @@ def test_a_visual_fallback_yields_to_stable_targets_inside_the_picture(browser, 
     with sending(page, "the comment on the projected document"):
         write(field, "Keep the captured source coordinate.")
         page.keyboard.press("ControlOrMeta+Enter")
-    assert events_model.read_events(serve.page_dir)[-1]["anchor"] == {
+    assert read_events(serve.page_dir)[-1]["anchor"] == {
         "element": "source",
         "datum": "document",
     }
@@ -1566,9 +1565,7 @@ def test_a_picture_in_a_control_stays_the_controls_and_any_other_takes_a_comment
         with sending(page, "the comment on a historical illustration"):
             write(field, "Keep this historical illustration.")
             page.keyboard.press("ControlOrMeta+Enter")
-        assert events_model.read_events(serve.page_dir)[-1]["anchor"] == {
-            "element": "unlinked"
-        }
+        assert read_events(serve.page_dir)[-1]["anchor"] == {"element": "unlinked"}
 
 
 def test_a_focus_stop_leaves_the_pictures_it_holds_commentable(browser, serve):
@@ -2396,14 +2393,14 @@ def test_a_thread_at_rest_shows_only_the_marks_that_stand_in_it(browser, serve):
     mark = strip(first).locator('.lf-react[data-lf-emoji="🤔"]')
     with sending(page, "the withdrawal"):
         mark.press("Enter")
-    withdrawn = events_model.read_events(serve.page_dir)[-1]
+    withdrawn = read_events(serve.page_dir)[-1]
     assert withdrawn["kind"] == "undo", withdrawn
     expect(mark).to_have_count(0)
     expect(message(first).locator(".lf-react-trigger")).to_be_focused()
     message(first).locator(".lf-react-trigger").click()
     with sending(page, "the reaction again"):
         mark.press("Enter")
-    again = events_model.read_events(serve.page_dir)[-1]
+    again = read_events(serve.page_dir)[-1]
     assert (again["kind"], again["emoji"], again["parent"]) == (
         "reply",
         "🤔",
@@ -2548,7 +2545,7 @@ def test_a_margin_card_offers_a_reply_s_reactions(browser, serve):
     expect(palette).to_have_count(1)
     with sending(page, "the reaction"):
         strip.locator(".lf-react").first.click()
-    reacted = events_model.read_events(serve.page_dir)[-1]
+    reacted = read_events(serve.page_dir)[-1]
     assert (reacted["kind"], reacted["parent"]) == ("reply", reply), reacted
     expect(strip.locator('.lf-react[aria-pressed="true"]')).to_have_count(1)
     rendered(page)
@@ -2609,11 +2606,7 @@ def test_a_held_reaction_reads_nothing_its_emoji_does_not_and_a_tap_reacts(
     # expects no reaction is not merely early.
     def reacted():
         round_trip(page)
-        return [
-            e.get("emoji")
-            for e in events_model.read_events(serve.page_dir)
-            if e.get("emoji")
-        ]
+        return [e.get("emoji") for e in read_events(serve.page_dir) if e.get("emoji")]
 
     touch("touchStart", centre("👍"))
     long_press(page, centre("👍"))
@@ -2688,7 +2681,7 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
             '<h1>Review</h1><lf-diff id="patch" source="patch"></lf-diff>',
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "patch",
         """diff --git a/app.py b/app.py
@@ -2816,7 +2809,7 @@ def test_a_reaction_on_the_agents_question_answers_it(browser, serve):
     expect(strip.locator(".lf-react:visible")).to_have_count(6)
     with sending(page, "the reply the ❌ carries"):
         strip.locator('.lf-react[data-lf-emoji="❌"]').click()
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["parent"], sent["emoji"]) == ("reply", reply, "❌")
     expect(strip.locator('.lf-react[data-lf-emoji="❌"]')).to_have_attribute(
         "aria-pressed", "true"
@@ -2825,7 +2818,7 @@ def test_a_reaction_on_the_agents_question_answers_it(browser, serve):
     # The mark, pressed again, is the eraser — and the wait comes back with the undo.
     with sending(page, "the take-back of the ❌"):
         strip.locator('.lf-react[data-lf-emoji="❌"]').click()
-    withdrawn = events_model.read_events(serve.page_dir)[-1]
+    withdrawn = read_events(serve.page_dir)[-1]
     assert withdrawn["kind"] == "undo" and withdrawn["undoes"] == sent["id"]
     expect_questions(page, 1)
     expect(strip.locator('.lf-react[data-lf-emoji="❌"]')).to_have_count(0)
@@ -2851,7 +2844,7 @@ def test_space_and_enter_on_a_reply_s_reaction_press_it(browser, serve):
     expect(choices.nth(1)).to_be_focused()
     with sending(page, "the reaction Space pressed"):
         page.keyboard.press(" ")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["parent"], sent["emoji"]) == ("reply", reply, "❌")
     expect(strip.locator(".lf-react-palette")).to_have_count(0)
 
@@ -2861,18 +2854,18 @@ def test_space_and_enter_on_a_reply_s_reaction_press_it(browser, serve):
     expect(choices.nth(0)).to_be_focused()
     with sending(page, "the reaction Enter pressed"):
         page.keyboard.press("Enter")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["parent"], sent["emoji"]) == ("reply", reply, "👍")
     expect(strip.locator(".lf-react-palette")).to_have_count(0)
 
-    logged = len(events_model.read_events(serve.page_dir))
+    logged = len(read_events(serve.page_dir))
     for key in ("q", " ", "Enter"):
         trigger.click()
         expect(palette).to_be_focused()
         page.keyboard.press(key)
         expect(palette).to_have_count(0)
     round_trip(page)
-    assert len(events_model.read_events(serve.page_dir)) == logged
+    assert len(read_events(serve.page_dir)) == logged
 
 
 def test_a_reaction_in_a_remotely_resolved_thread_lands_and_shows_the_resolve(
@@ -2890,15 +2883,13 @@ def test_a_reaction_in_a_remotely_resolved_thread_lands_and_shows_the_resolve(
     trigger.click()
     expect(strip.locator(".lf-react-palette")).to_have_count(1)
 
-    thread_model.cmd_resolve(serve.page_dir, root)
+    resolve_thread(serve.page_dir, root)
     told(page)
     news = page.locator(".lf-fp-head .lf-thread-news")
     expect(news).to_have_text("1 new")
     expect_preview_words(news, "Resolved")
     expect(strip.locator(".lf-react-palette")).to_have_count(1)
-    count = len(
-        [e for e in events_model.read_events(serve.page_dir) if e["kind"] != "read"]
-    )
+    count = len([e for e in read_events(serve.page_dir) if e["kind"] != "read"])
     with sending(page, "the reaction on the remotely resolved thread"):
         page.keyboard.press("1")
     expect(page.locator(".lf-react-strip .lf-react-palette")).to_have_count(0)
@@ -2908,7 +2899,7 @@ def test_a_reaction_in_a_remotely_resolved_thread_lands_and_shows_the_resolve(
     page.keyboard.press("1")
     rendered(page)
     round_trip(page)
-    events = events_model.read_events(serve.page_dir)
+    events = read_events(serve.page_dir)
     non_read = [e for e in events if e["kind"] != "read"]
     assert len(non_read) == count + 1
     assert (non_read[-1]["kind"], non_read[-1]["parent"]) == ("reply", reply)
@@ -2931,7 +2922,7 @@ def test_reacting_on_a_resolved_thread_keeps_it_resolved(browser, serve):
             "emoji": "👍",
         },
     )
-    thread_model.cmd_resolve(serve.page_dir, root)
+    resolve_thread(serve.page_dir, root)
     page = open_page(browser, url)
     expect_open_threads(page, 0)
     view = open_panel_thread(page, root)
@@ -2947,9 +2938,7 @@ def test_reacting_on_a_resolved_thread_keeps_it_resolved(browser, serve):
     expect(thumb).to_have_attribute("aria-pressed", "true")
     with sending(page, "taking back the pre-resolve reaction"):
         thumb.click()
-    non_read = [
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] != "read"
-    ]
+    non_read = [e for e in read_events(serve.page_dir) if e["kind"] != "read"]
     assert (non_read[-1]["kind"], non_read[-1]["undoes"]) == ("undo", liked["id"])
     expect(thumb).to_have_count(0)
     expect(thread).to_have_attribute("data-lf-resolved", "")
@@ -2959,7 +2948,7 @@ def test_reacting_on_a_resolved_thread_keeps_it_resolved(browser, serve):
     expect(strip.locator(".lf-react-palette")).to_have_count(1)
     with sending(page, "adding a reaction on the resolved thread"):
         strip.locator('.lf-react[data-lf-emoji="👍"]').click()
-    events = events_model.read_events(serve.page_dir)
+    events = read_events(serve.page_dir)
     added = [e for e in events if e["kind"] != "read"][-1]
     assert (added["kind"], added["parent"], added["emoji"]) == ("reply", reply, "👍")
     expect(thumb).to_have_attribute("aria-pressed", "true")
@@ -2973,9 +2962,7 @@ def test_reacting_on_a_resolved_thread_keeps_it_resolved(browser, serve):
     expect(strip.locator(".lf-react-palette")).to_have_count(1)
     with sending(page, "taking back the reaction by keyboard"):
         page.keyboard.press("1")
-    undone = [
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] != "read"
-    ][-1]
+    undone = [e for e in read_events(serve.page_dir) if e["kind"] != "read"][-1]
     assert (undone["kind"], undone["undoes"]) == ("undo", added["id"])
     expect(thumb).to_have_count(0)
     expect(thread).to_have_attribute("data-lf-resolved", "")
@@ -3016,7 +3003,7 @@ def test_a_reaction_is_a_thread_before_any_reply_and_resolve_is_its_floor(
     expect(thread.locator(".lf-react-said")).to_have_text("❌")
     expect(thread).to_contain_text("Which part — the case, or the answer?")
 
-    thread_model.cmd_resolve(serve.page_dir, reaction["id"])
+    resolve_thread(serve.page_dir, reaction["id"])
     told(page)
     expect_open_threads(page, 0)
     assert page.evaluate("() => CSS.highlights.get('lf-mark').size") == 0
@@ -3060,7 +3047,7 @@ def test_undo_takes_back_a_reaction_the_agent_answered_into_its_place(browser, s
     for route in held:
         route.continue_()
     round_trip(page)
-    taken = events_model.read_events(serve.page_dir)[-1]
+    taken = read_events(serve.page_dir)[-1]
     assert (taken["kind"], taken["undoes"]) == ("undo", reaction["id"])
     expect(root.locator(".lf-msg-deleted")).to_have_text("Deleted")
     expect(root).not_to_have_attribute("data-lf-withdrawing", "")

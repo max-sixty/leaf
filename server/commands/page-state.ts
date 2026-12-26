@@ -23,6 +23,7 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import { loggedHere } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
 import { drawVisuals } from "../pages/drawing";
+import { refuseAsInit } from "../pages/vendoring";
 import { noteFindings, resultCommand } from "../platform/command-result";
 import {
   FileLock,
@@ -73,6 +74,7 @@ import {
   threadNames,
   threadWidgets,
 } from "../records/threads";
+import { requireLayerRecord } from "../records/source-checks";
 import type { DuplicateEventIdError } from "../records/transaction";
 import {
   type StoredData,
@@ -87,7 +89,7 @@ import {
   grantedFiles,
 } from "../source/file-bindings";
 import type { LfElementRecord } from "../source/html";
-import { type LayerRecord, readLayerRecord, readPageCandidate } from "../source/layer";
+import { type LayerRecord, readPageCandidate } from "../source/layer";
 import { pagePassages } from "../source/passages";
 import {
   type ComposedRegistry,
@@ -545,7 +547,8 @@ const compactWholePage = (
   tasks: ReadonlyArray<RenderedWorkRecord>,
   threads: ReadonlyArray<ThreadSummaryEntry>,
 ) => {
-  const openQuestions = questions.filter((item) => isOpen(item));
+  // A question its thread's closing ended is unanswered but waits on nobody.
+  const openQuestions = questions.filter((item) => item.next_actor !== null);
   const openTasks = tasks.filter((item) => isOpen(item));
   const endedQuestions = questions.length - openQuestions.length;
   const endedTasks = tasks.length - openTasks.length;
@@ -648,18 +651,6 @@ interface LoadedPageContext {
   readonly workflows: ReadonlyArray<ServedWorkflow>;
 }
 
-const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
-  const layer = yield* readLayerRecord(pageDir);
-  if (layer === null) {
-    const finding = makeCheckFinding("no-layer", "", { page: pageDir });
-    return yield* new RefusedError({
-      reason: finding.text,
-      findings: [finding],
-    });
-  }
-  return layer;
-});
-
 const loadActiveRevision = Effect.fnUntraced(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
@@ -690,7 +681,9 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   const presenceService = yield* Presence;
   const pageServices = yield* PageServices;
   const resolvedPageDir = yield* canonicalPath(pageDir);
-  const layer = yield* requireLayerRecord(resolvedPageDir);
+  const layer = yield* requireLayerRecord(resolvedPageDir).pipe(
+    refuseAsInit(resolvedPageDir),
+  );
   const activeLoaded = yield* loadActiveRevision(resolvedPageDir, events, preloaded);
 
   const registry: ComposedRegistry | null =
@@ -876,10 +869,22 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
         Order.String(a.verb, b.verb),
     );
 
-    allQuestions = durable.questions.all.map((record) => ({
-      ...record,
-      answered: answered(record),
-    }));
+    const said = new Map<string, string | undefined>();
+    for (const { msgs } of durable.threads.values()) {
+      for (const message of msgs) said.set(message.id, message.text);
+    }
+    allQuestions = durable.questions.all.map((record) => {
+      // Options with no name of their own are asked in the words of their message.
+      const words = record.message !== null ? said.get(record.message) : undefined;
+      return {
+        ...record,
+        prompt: {
+          ...record.prompt,
+          text: record.prompt.text || (words ?? record.prompt.text),
+        },
+        answered: answered(record),
+      };
+    });
     const allRecords: ReadonlyArray<WorkRecord> = [...allQuestions, ...allTasks];
     lists = workLists(work.workflows, allRecords, durable.threads, docReading.within);
 

@@ -29,6 +29,20 @@
         min-width: 0;
       }
 
+      .by-touch {
+        display: none;
+      }
+
+      @media (hover: none) {
+        .by-mouse {
+          display: none;
+        }
+
+        .by-touch {
+          display: revert;
+        }
+      }
+
       #code-comparison-playground > details {
         margin-block-start: var(--lf-sp-4);
       }
@@ -318,9 +332,15 @@ export function releaseLabels(releases) {
             <section id="code-reader-feedback">
               <h2>Point at what you want changed</h2>
               <p id="code-reader-feedback-guide">
-                Press <kbd>l</kbd>, then click the heading or the code below and say
-                what to change. Without a mouse, press <kbd>s</kbd> instead, move with
-                <kbd>Tab</kbd> and choose with <kbd>Enter</kbd>.
+                <span class="by-mouse"
+                  >Press <kbd>l</kbd>, then click the heading or the code below and say
+                  what to change. Without a mouse, press <kbd>s</kbd> instead, move with
+                  <kbd>Tab</kbd> and choose with <kbd>Enter</kbd>.</span
+                ><span class="by-touch"
+                  >Open the Leaf icon, choose <strong>Menu</strong>,
+                  <strong>Annotations</strong> and <strong>Design mode</strong>, then
+                  press the heading or the code below and say what to change.</span
+                >
               </p>
               <section
                 id="target-reader-artifact"

@@ -198,7 +198,9 @@ export const renderPage = <T = void>(
       }
 
       const startOutcome = yield* Effect.gen(function* () {
-        const response = yield* tryPlaywright(() => page.goto(askedAgain(url)));
+        const response = yield* tryPlaywright(() =>
+          page.goto(askedAgain(url), { timeout: servedTimeoutMs }),
+        );
         const refused = unserved(response);
         if (refused !== undefined) return { _tag: "refused" as const, refused };
         yield* waitProbe(page, "runtimeStarted", [], { fixedServer: true });

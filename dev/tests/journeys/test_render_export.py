@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -61,14 +62,10 @@ def end_preview(process) -> None:
 def expect_preview_named(page, interaction, checkout):
     """About this page says who drives a preview (`author` or `user`) and which
     checkout serves it; read both and close the dialog."""
-    panel_control(page, "inspection").click()
+    panel_control(page, "about").click()
     about = page.get_by_role("dialog", name="About this page", exact=True)
-    details = about.get_by_role("region", name="Page details")
-    expect(details.locator("dt", has_text="Interaction").locator("+ dd")).to_have_text(
-        interaction
-    )
-    expect(details.locator("dt", has_text="Checkout").locator("+ dd")).to_have_text(
-        checkout
+    expect(about.locator("dt:text-is('Preview') + dd")).to_have_text(
+        re.compile(rf"(^|, ){re.escape(checkout)}, {interaction}$")
     )
     about.get_by_role("button", name="Close About this page", exact=True).click()
     expect(about).to_be_hidden()

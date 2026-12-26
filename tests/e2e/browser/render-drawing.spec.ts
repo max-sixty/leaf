@@ -1,6 +1,8 @@
 /** Drawing-comment browser journeys: native visual frames, transforms, clipping,
  *  word capture, multi-touch, chrome isolation, drafts, and replay. */
-import type { Browser, Locator, Page } from "playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import type * as RenderDrawing from "../../in_page/render_drawing.ts";
 import {
   centre,
@@ -30,6 +32,7 @@ import {
   resized,
   sending,
   told,
+  waitForRevision,
   waitUntilReady,
   wordBox,
 } from "../harness/waits.ts";
@@ -83,6 +86,13 @@ const NATIVE_FRAME_PAGE = leafPage(
     head: "<style>#visuals {width:80vw;margin:0} #visuals svg {display:block;width:100%;height:auto}</style>",
   },
 );
+const cutList = (part: string, other = "Side panel", lead = "") =>
+  leafPage(
+    "cut list",
+    `<h1 id="title">Cut list</h1>${lead}<table id="cuts">` +
+      `<tr id="side"><td>${other}</td><td>720 mm</td></tr>` +
+      `<tr id="plinth"><td>${part}</td><td>560 mm</td></tr></table><p id="end">End.</p>`,
+  );
 const FILLER = Array.from(
   { length: 12 },
   (_, i) => `<p id='filler-${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`,
@@ -937,6 +947,77 @@ test("Draw mode stands a comment box down and keeps its words", async ({
   await expect(page.locator(FIELD)).toHaveJSProperty("value", "held through ink");
 });
 
+test("words selected before a stroke leave the first letters to its comment", async ({
+  page,
+  serve,
+}) => {
+  await openServed(page, serve, TARGETS_PAGE);
+  await page.locator("#prose").click({ clickCount: 3 });
+  await expect(page.locator(FIELD)).toHaveCount(1);
+  await drawOver(page, page.locator("#fig"));
+  await expect(page.locator(PENDING)).toHaveCount(1);
+  await expect(page.locator(FIELD)).toBeFocused();
+  await page.keyboard.type("wide");
+  await expect(page.locator(FIELD)).toHaveJSProperty("value", "wide");
+});
+
+test(
+  "words selected while a stroke's comment waits to stand stay selected",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openServed(page, serve, TARGETS_PAGE);
+    await page.locator("#prose").click({ clickCount: 3 });
+    const hides = await page.addStyleTag({
+      content: ".lf-anchored-comment-box { display: none !important }",
+    });
+    await drawOver(page, page.locator("#fig"));
+    await expect(page.locator(FIELD)).toHaveCount(1);
+    await page.evaluate(() =>
+      getSelection()!.selectAllChildren(document.querySelector("#t")!),
+    );
+    await hides.evaluate((style) => (style as HTMLElement).remove());
+    await expect(page.locator(FIELD)).toBeVisible();
+    await rendered(page);
+    await expect(page.locator(FIELD)).not.toBeFocused();
+    expect(await page.evaluate(() => getSelection()!.toString())).toBe("Targets");
+  },
+);
+
+test("words a long press selects while a comment waits to stand stay selected", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName !== "chromium", "only Chromium takes a held touch from a test");
+  const context = await browser.newContext(devices["Pixel 7"]);
+  const page = await context.newPage();
+  await openServed(page, serve, TARGETS_PAGE);
+  const hides = await page.addStyleTag({
+    content: ".lf-anchored-comment-box { display: none !important }",
+  });
+  await page.locator("#fig").click({ modifiers: ["Alt"] });
+  await expect(page.locator(FIELD)).toHaveCount(1);
+  const [x, y] = await centre(page.locator("#t"));
+  const touch = await context.newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y }],
+  });
+  // The browser selects the words under the finger and takes the touch from the page.
+  await page.evaluate(() =>
+    getSelection()!.selectAllChildren(document.querySelector("#t")!),
+  );
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchCancel",
+    touchPoints: [],
+  });
+  await hides.evaluate((style) => (style as HTMLElement).remove());
+  await expect(page.locator(FIELD)).toBeVisible();
+  await rendered(page);
+  await expect(page.locator(FIELD)).not.toBeFocused();
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe("Targets");
+});
+
 test("Draw mode leaves inline thread controls usable", async ({ page, serve }) => {
   const served = await serve(THREAD_DIFF_PAGE);
   served.appendEvent({
@@ -1214,6 +1295,175 @@ test("a posted drawing stands down without a false page reference", async ({
   );
   await expect(refs.first()).toHaveText("Drawing comment");
   expect([...new Set(await refs.allTextContents())]).toEqual(["Drawing comment"]);
+});
+
+test("a drawing leaves with the version that changes its row, and its thread opens the one it was on", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(cutList("Plinth rail"));
+  await openPage(page, served.baseUrl);
+  await drawOver(page, page.locator("#plinth"));
+  await sendDrawing(page, "the struck row");
+  const id = String((await lastEvent(served))["id"]);
+  await modeExit(page).click();
+  const link = (await openPanelThread(page, id)).locator(".lf-drawing-reference a");
+  await expect(link).toHaveText("Drawing comment");
+  await link.click();
+  await expect(page).toHaveURL(/#plinth$/);
+  await rendered(page);
+  const before = await markRelation(page, POSTED, "#plinth");
+
+  await served.publish(2, cutList("Plinth rail", "Side panel, oak"), "another row");
+  await waitForRevision(page, 2);
+  await expect(page.locator(POSTED)).toHaveCount(1);
+  const lead = '<p id="lead">Cut these first.</p>';
+  await served.publish(3, cutList("Plinth rail", "Side panel, oak", lead), "move it");
+  await waitForRevision(page, 3);
+  await rendered(page);
+  expectNearArray(await markRelation(page, POSTED, "#plinth"), before, 1);
+
+  await served.publish(4, cutList("Leg", "Side panel, oak", lead), "swap the row");
+  await waitForRevision(page, 4);
+  await expect(page.locator(POSTED)).toHaveCount(0);
+  await expect(page.locator(".lf-margin-cluster")).toBeVisible();
+  const thread = await openPanelThread(page, id);
+  const old = thread.getByRole("link", { name: "See it on version 1" });
+  await expect(old).toBeVisible();
+  for (let i = 0; i < 20 && !(await old.evaluate((el) => el.matches(":focus"))); i++)
+    await page.keyboard.press("Tab");
+  await expect(old).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/revisions\/r1-.*pin/);
+  await waitUntilReady(page);
+  await rendered(page);
+  await expect(page.locator("#plinth")).toContainText("Plinth rail");
+  expectNearArray(await markRelation(page, POSTED, "#plinth"), before, 1);
+});
+
+test("a resolved thread's link opens the version with its drawing on it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(cutList("Plinth rail"));
+  await openPage(page, served.baseUrl);
+  await drawOver(page, page.locator("#plinth"));
+  await sendDrawing(page, "swap this for a leg");
+  await modeExit(page).click();
+  const drawn = await markRelation(page, POSTED, "#plinth");
+  const thread = String((await lastEvent(served))["id"]);
+  served.appendEvent({ kind: "resolve", author: "agent", thread, revision: 1 });
+  await told(page);
+  await expect(page.locator(POSTED)).toHaveCount(0);
+
+  await served.publish(2, cutList("Leg"), "swap the row");
+  await waitForRevision(page, 2);
+  const card = await openPanelThread(page, thread);
+  await card.getByRole("link", { name: "See it on version 1" }).click();
+  await page.waitForURL(/\/revisions\/r1-.*pin#plinth$/);
+  await waitUntilReady(page);
+  await rendered(page);
+  expectNearArray(await markRelation(page, POSTED, "#plinth"), drawn, 1);
+});
+
+test("a margin marker marks what a drawing that came off was drawn on", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(cutList("Plinth rail"));
+  await openPage(page, served.baseUrl);
+  await drawOver(page, page.locator("#plinth"));
+  await sendDrawing(page, "the struck row");
+  await modeExit(page).click();
+  const marker = page.locator(".lf-margin-marker");
+  const marked = page.locator("#plinth[data-lf-mark]");
+  await marker.hover();
+  await rendered(page);
+  await expect(marked).toHaveCount(0);
+  await page.mouse.move(2, 2);
+
+  await served.publish(2, cutList("Leg"), "swap the row");
+  await waitForRevision(page, 2);
+  await expect(marked).toHaveCount(0);
+  await marker.hover();
+  await expect(marked).toHaveCount(1);
+  await page.mouse.move(2, 2);
+  await expect(marked).toHaveCount(0);
+  await marker.focus();
+  await expect(marked).toHaveCount(1);
+});
+
+test("a drawing leaves with the version that draws its picture's file again", async ({
+  page,
+  serve,
+}) => {
+  const chart = (height: number) =>
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">' +
+    `<rect width="80" height="${height}"/></svg>`;
+  const html = leafPage(
+    "sales",
+    '<h1 id="title">Sales</h1><img id="own" alt="By month" src="page/chart.svg">' +
+      '<figure id="held"><img alt="By month" src="page/chart.svg"></figure>' +
+      '<p id="end">End.</p>',
+  );
+  const served = await serve(html, { files: { "page/chart.svg": chart(60) } });
+  await openPage(page, served.baseUrl);
+  await drawOver(page, page.locator("#own"));
+  await sendDrawing(page, "why so low?");
+  await modeExit(page).click();
+  await drawOver(page, page.locator("#held img"));
+  await sendDrawing(page, "and here?");
+  await modeExit(page).click();
+  await expect(page.locator(POSTED)).toHaveCount(2);
+
+  await served.publish(2, html, "the same picture");
+  await waitForRevision(page, 2);
+  await expect(page.locator(POSTED)).toHaveCount(2);
+
+  fs.writeFileSync(path.join(served.pageDir, "page", "chart.svg"), chart(180));
+  await told(page);
+  await expect(page.locator(POSTED)).toHaveCount(0);
+});
+
+test("an older version leaves out a drawing made on a later one", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(cutList("Plinth rail"));
+  await served.publish(2, cutList("Leg"), "swap the row");
+  await openPage(page, served.baseUrl);
+  await drawOver(page, page.locator("#plinth"));
+  await sendDrawing(page, "the struck leg");
+  await expect(page.locator(POSTED)).toHaveCount(1);
+  const id = String((await lastEvent(served))["id"]);
+  await openPage(page, served.versionUrl(1));
+  const link = (await openPanelThread(page, id)).locator(".lf-drawing-reference a");
+  await expect(link).toHaveText("See it on version 2");
+  await expect(page.locator(POSTED)).toHaveCount(0);
+});
+
+test("a drawing stays on its element when a reply moves its thread to another", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(cutList("Plinth rail"));
+  await openPage(page, served.baseUrl);
+  await drawOver(page, page.locator("#plinth"));
+  await sendDrawing(page, "the struck row");
+  await modeExit(page).click();
+  const before = await markBox(page, POSTED);
+  const id = String((await lastEvent(served))["id"]);
+  served.appendEvent({
+    kind: "reply",
+    author: "agent",
+    parent: id,
+    revision: 1,
+    text: "Here instead.",
+    anchor: { element: "end" },
+  });
+  await told(page);
+  await rendered(page);
+  expect(await markBox(page, POSTED)).toEqual(before);
 });
 
 test("page mode keeps visible native ink and exact drawing comment", async ({
@@ -1535,6 +1785,46 @@ test("a stroke from another tab leaves a picture uploading", async ({
     await expect(shelf).toHaveCount(0);
     await expect(ink).toHaveAttribute("d", both);
   }
+});
+
+test("undo passes over a stroke another tab drew on since", async ({
+  context,
+  page,
+  serve,
+}) => {
+  const served = await openServed(page, serve, TARGETS_PAGE);
+  const prose = page.locator("#prose");
+  const box = page.locator(FIELD);
+  const ink = page.locator(`${PENDING} path`);
+  await drawOver(page, prose);
+  await expect(box).toBeFocused();
+  await page.keyboard.type("note");
+  await strokeOver(page, prose, [
+    [0.2, 0.3],
+    [0.4, 0.7],
+    [0.6, 0.3],
+  ]);
+  await expect(box).toBeFocused();
+  await expect(box).toHaveJSProperty("value", "note");
+  const drawn = await ink.getAttribute("d");
+
+  const other = await openPage(await context.newPage(), served.url);
+  await drawOver(other, other.locator("#prose"), [
+    [0.3, 0.3],
+    [0.5, 0.7],
+    [0.7, 0.3],
+  ]);
+  await expect(ink).not.toHaveAttribute("d", drawn!);
+  const all = await ink.getAttribute("d");
+  await page.bringToFront();
+  await expect(box).toBeFocused();
+  // This tab's second stroke is no longer the drawing's last change, so ⌘Z leaves the
+  // drawing alone, and the next press goes on to the words.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(box).toHaveJSProperty("value", "note");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(box).toHaveJSProperty("value", "");
+  await expect(ink).toHaveAttribute("d", all!);
 });
 
 test("drawing strokes keep their pixels across resize, addition, send, and replay", async ({

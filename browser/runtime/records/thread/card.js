@@ -105,6 +105,7 @@ import {
   threadChange,
   ThreadPlaces,
   transcriptFoot,
+  transcriptMessage,
   transcriptNewsMoves,
 
 
@@ -116,6 +117,7 @@ import { openWalkedRewrite, rewritingAtom, threadRewrites } from "./message-edit
 import { changeResolution, landResolution,              } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
+  landAnswer,
   landSend,
   pinnedReply,
   scrollThreadIntoView,
@@ -617,6 +619,13 @@ const CardWork = Mount.makeStream(
                 if (sent && sent.n !== landed) {
                   landed = sent.n;
                   if (currentLocationIn(readAtom, node)) landSend(node, sent.foot);
+                }
+                if (!boxed(next)) {
+                  const said = model.messages.filter(({ progress }) => !progress);
+                  const last = said.findLastIndex(({ author }) => author === "user");
+                  const answer = said[last + 1];
+                  if (answer)
+                    landAnswer(node, transcriptMessage(transcript() , answer.key));
                 }
                 if (panel) {
                   panel.drawn(key);

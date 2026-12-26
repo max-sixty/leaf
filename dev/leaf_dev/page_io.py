@@ -18,7 +18,7 @@ import os
 import re
 import stat
 import tempfile
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 
@@ -237,37 +237,6 @@ def initialized(page_dir: Path) -> bool:
     return (page_dir / EVENTS_FILE).is_file()
 
 
-def is_preview(page_dir: Path) -> bool:
-    """Whether `page_dir` holds a developer preview marker record."""
-    return any(page_dir.glob("preview@*.json"))
-
-
-def known_pages() -> list[Path]:
-    """Existing page directories known to `leaf_state_home()` (`pages/` and `claims/`)."""
-    root = leaf_state_home().resolve()
-    pages_dir = root / "pages"
-    found = (
-        {p.resolve() for p in pages_dir.iterdir() if p.is_dir()}
-        if pages_dir.is_dir()
-        else set()
-    )
-    claims_dir = root / "claims"
-    if claims_dir.is_dir():
-        for path in claims_dir.glob("*@*.json"):
-            try:
-                stored = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if (
-                isinstance(stored, dict)
-                and str(stored.get("format", "")).startswith("leaf-claim/")
-                and isinstance(stored.get("page"), str)
-                and (page := Path(stored["page"])).is_dir()
-            ):
-                found.add(page.resolve())
-    return sorted(found)
-
-
 def _parse_stored_events(data: bytes) -> list[dict]:
     events: list[dict] = []
     lines = data.split(b"\n")
@@ -473,17 +442,6 @@ def read_observations(
         for index, (stamp, row) in enumerate(records)
     )
     return [row for stamp, _, _, row in dated if since is None or stamp >= since]
-
-
-def distinct_observations(rows: Iterable[dict]) -> Iterator[dict]:
-    """Collapse copies of the same observation across pages by `observation` id."""
-    seen: set[object] = set()
-    for row in rows:
-        if (identity := row.get("observation")) is not None:
-            if identity in seen:
-                continue
-            seen.add(identity)
-        yield row
 
 
 def append_observations(page_dir: Path, records: list[dict]) -> list[dict]:

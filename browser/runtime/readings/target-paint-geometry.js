@@ -545,7 +545,7 @@ export const standMount = (
 export const drawStands =                 (
   h             ,
   homes                      ,
-  box                                            ,
+  box                                              ,
   Stand                                        ,
 ) =>
   homes.map((home) => {

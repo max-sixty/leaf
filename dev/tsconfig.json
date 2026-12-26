@@ -1,0 +1,12 @@
+{
+  "extends": "../server/tsconfig.json",
+  "compilerOptions": {
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": { "nodeBuiltinImport": "off" }
+      }
+    ]
+  },
+  "include": ["ts/**/*.ts"]
+}

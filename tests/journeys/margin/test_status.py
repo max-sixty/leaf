@@ -10,6 +10,7 @@ from browser.margin import COMMENT_ON_QUESTION
 from click.testing import CliRunner
 from in_page import margin_status
 from interact_support import append_carried_log_record, record_claim, write_handover
+from leaf_support import DEFAULT_PACKAGE, read_events
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url
 from render_cases_layout import MARK, token_colour
@@ -17,6 +18,7 @@ from render_cases_navigation import go_to_address
 from render_harness import (
     open_page,
     preview_parts,
+    rendered,
     resized,
     sending,
     stamp_page,
@@ -26,12 +28,9 @@ from render_harness import (
 
 from leaf.agents import delivery as delivery_model
 from leaf.base import service as service_model
-from leaf.base.schema import DEFAULT_PACKAGE
 from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
 from leaf.serving.served_state import context as served_context
-from leaf.source.render_probes import rendered
 from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -173,9 +172,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
     expect(dialog).to_be_hidden()
 
     roots = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     record_claim(serve.page_dir)
     with transaction_model.PageTransaction(serve.page_dir) as transaction:
@@ -291,7 +288,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
         page.locator("#job-mounts").click()
     logged_action = next(
         event
-        for event in reversed(events_model.read_events(page_dir))
+        for event in reversed(read_events(page_dir))
         if event.get("widget") == "jobs" and event.get("verb") == "choose"
     )
     marker.evaluate("node => { node.dataset.identityProbe = 'kept' }")

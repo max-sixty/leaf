@@ -94,7 +94,7 @@ export { onPress, onPressAway } from "./dom/press.js";
 // holds by the rule every count and walk of them reads, with whether the region's
 // markup asks the user something.
 export { readWork } from "./records/work/place.js";
-export { comparisonChanges } from "./features/version.js";
+export { authoredPage, comparisonChanges } from "./features/version.js";
 export { answerWordsWith as answerWords } from "./records/questions/answer.js";
 // The comment box's field, on the draft Leaf keeps for a widget's verb (`draft`): it
 // tells the widget the words as they change and asks it to send them, and Leaf keeps

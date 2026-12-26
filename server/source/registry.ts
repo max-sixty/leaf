@@ -70,7 +70,6 @@ export interface StateDefinition {
   readonly origin: string;
   readonly unit: string;
   readonly record: RecordSpec | null;
-  readonly creates: null;
   readonly decides: boolean;
   readonly detail: JsonSchema;
 }
@@ -302,7 +301,7 @@ const VerbDetailSpecSchema = Schema.Struct({
 });
 type VerbDetailSpec = typeof VerbDetailSpecSchema.Type;
 
-const VerbSpecSchema = Schema.Struct({
+export const VerbSpecSchema = Schema.Struct({
   unit: Schema.NonEmptyString,
   detail: Schema.optionalKey(VerbDetailSpecSchema),
   record: Schema.optionalKey(RecordSpecSchema),
@@ -384,7 +383,7 @@ const AttributesSchemaDef = Schema.StructWithRest(
 );
 type AttributesSchema = typeof AttributesSchemaDef.Type;
 
-const ElementDeclarationSchema = Schema.Struct({
+export const ElementDeclarationSchema = Schema.Struct({
   description: NonBlank,
   attributes: AttributesSchemaDef,
   content: Schema.optionalKey(
@@ -1355,7 +1354,6 @@ export const stateDefinition = (
     origin,
     unit: spec.unit ?? "widget",
     record: spec.record ?? null,
-    creates: null,
     decides: spec.decides === true,
     detail: semanticSchema(detailSchema(entry, spec, options)) as JsonSchema,
   });

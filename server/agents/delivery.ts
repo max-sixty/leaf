@@ -28,7 +28,7 @@ import {
 } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import { Leases } from "../platform/leases";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import {
@@ -50,6 +50,8 @@ import type { ThreadMarkupReading } from "../records/projection";
 import {
   type QuestionRecord,
   answeredInWords,
+  discussedBy,
+  heldBy,
   threadTopics,
 } from "../records/questions";
 import { answered, isOpen } from "../records/standing";
@@ -105,10 +107,19 @@ import { Sessions, isTurnClosed, turnIdOf } from "./sessions";
 const BLOCK_OPEN = "```json\n";
 const BLOCK_CLOSE = "\n```";
 
-/** Inline JSON serialization without escaping non-ASCII (`json_block.json_value`). */
+/** Inline JSON serialization without escaping non-ASCII. */
 export const jsonValue = (value: unknown): string => JSON.stringify(value);
 
-/** Fenced JSON block indented 1 space (`json_block.json_block`). */
+/**
+ * JSON data in text a model reads, fenced and indented one space. The maintainer chose
+ * this form: the fence sets the value apart from the instructions around it, and the
+ * indent shows its nesting. Compact JSON would fit more deliveries within a hook's
+ * context limit, but it reads as one more line of prose, and a wider indent costs bytes
+ * on every line against that limit and shows no more of the structure.
+ *
+ * The maintainer also asked for a blank line before every code block in Leaf's prompts.
+ * The text that holds the block writes that line.
+ */
 export const jsonBlock = (value: unknown): string =>
   `${BLOCK_OPEN}${JSON.stringify(value, null, 1)}${BLOCK_CLOSE}`;
 
@@ -143,7 +154,7 @@ export const readJsonBlock = (text: string): readonly [unknown, string] | undefi
 const DELIVERY_ID_RE = /^[0-9a-f]{16}$/;
 const DELIVERY_POINTER_RE = /<leaf-delivery id="([0-9a-f]{16})"/;
 
-const INLINE_OPENING =
+export const INLINE_OPENING =
   "Leaf has new input for your turn. Read this complete delivery before answering.";
 
 export const CUT_SHORT =
@@ -195,7 +206,7 @@ export interface PresentedDelivery {
   readonly batches: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }
 
-/** Fenced `<leaf-delivery>` pointer block (`delivery.delivery_pointer_xml`). */
+/** Fenced `<leaf-delivery>` pointer block. */
 export const deliveryPointerXml = (deliveryId: string): string =>
   `\`\`\`xml\n<leaf-delivery id="${deliveryId}" operation="delivery read" />\n\`\`\``;
 
@@ -205,7 +216,7 @@ export const pointedDeliveryId = (text: string): string | undefined => {
   return match !== null ? match[1] : undefined;
 };
 
-/** Build pointer-mode hook context (`delivery.pointer_context`). */
+/** Build pointer-mode hook context. */
 export const pointerContext = (delivery: {
   readonly id: string;
   readonly batches: ReadonlyArray<{
@@ -222,7 +233,7 @@ export const pointerContext = (delivery: {
   return `${opening}\n\n${deliveryPointerXml(delivery.id)}`;
 };
 
-/** Wrap a delivery payload as an agent-facing object (`delivery.presented`). */
+/** Wrap a delivery payload as an agent-facing object. */
 export const presented = (
   delivery: {
     readonly id: string;
@@ -238,13 +249,13 @@ export const presented = (
   batches: delivery.batches,
 });
 
-/** Build inline hook context (`delivery.inline_context`). */
+/** Build inline hook context. */
 export const inlineContext = (delivery: {
   readonly id: string;
   readonly batches: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }): string => `${INLINE_OPENING}\n\n${jsonBlock(presented(delivery))}`;
 
-/** Parse an inline delivery back out of model context (`delivery.inline_delivery`). */
+/** Parse an inline delivery back out of model context. */
 export const inlineDelivery = (
   context: string,
 ): readonly [Readonly<Record<string, unknown>>, string] | undefined => {
@@ -314,7 +325,7 @@ const startItemOf = (event: EventRecord): string | undefined => {
 
 /**
  * Whether `session` has been reminded of an item in `items` since the item last
- * moved (`delivery.reminded`).
+ * moved.
  */
 export const reminded = (
   events: ReadonlyArray<EventRecord>,
@@ -360,7 +371,7 @@ const formatQuotedWords = (words: ReadonlyArray<string>): string =>
 
 /**
  * Quote what the user wrote, chose, sent, or took back in standing `inputs`
- * for wake/nudge messages (`delivery.quoted_input`), using canonical
+ * for wake/nudge messages, using canonical
  * `actionSummary`, `rewrite`, and `ownWords` from `server/records/facts.ts`.
  */
 export const quotedInput = (
@@ -462,9 +473,8 @@ export const wakeInputs = (
 };
 
 /**
- * Read what stands in place of `named` events in `events` right now
- * (`delivery.as_they_stand`), keyed by `eventCoordinate` / `InForce` for
- * actions and `turnMessage` for thread messages.
+ * Read what stands in place of `named` events in `events` right now, keyed by
+ * `eventCoordinate` / `InForce` for actions and `turnMessage` for thread messages.
  */
 const asTheyStand = (
   events: ReadonlyArray<EventRecord>,
@@ -489,10 +499,14 @@ const asTheyStand = (
     return set;
   };
 
-  const { actions, unsent } = actionsInForce(events, work.durable.within);
+  const { actions, unsent } = actionsInForce(
+    events,
+    work.durable.within,
+    work.durable.registry,
+  );
   const standing = new Map<string, EventRecord>();
   for (const [coord, action] of actions) {
-    if (!unsent.has(action.widget) || ids.has(action.id)) {
+    if (!unsent.has(action.id) || ids.has(action.id)) {
       standing.set(`action:${coord}`, action);
     }
   }
@@ -550,7 +564,7 @@ const goesAlong = (
 };
 
 // ============================================================================
-// Thread digests (`thread_context.batch_threads`) & question cross-references
+// Thread digests & question cross-references
 // ============================================================================
 
 const SHOWN_MESSAGES = 8;
@@ -669,7 +683,7 @@ const waitingAboutWidget = (
     const t = threads.get(r.thread!);
     if (t !== undefined) threadSubset.set(r.thread!, t);
   }
-  const topics = threadTopics(threadSubset, pageQuestions, within);
+  const topics = threadTopics(threadSubset, discussedBy(pageQuestions, within));
   const byWidget = new Map<
     string,
     Array<{ readonly id: string; readonly text: string | null }>
@@ -1183,7 +1197,10 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             }
           }
           const pageQuestions = questions.filter((q) => q.thread === null);
-          const topics = threadTopics(speakingThreads, pageQuestions, durable.within);
+          const topics = threadTopics(
+            speakingThreads,
+            heldBy(pageQuestions, durable.within),
+          );
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];
           const commandIds = new Set<string>();
@@ -1193,9 +1210,13 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             const tids = Array.isArray(known["threads"])
               ? (known["threads"] as ReadonlyArray<string>)
               : [];
-            const entry: Record<string, unknown> = { ...event, ...known };
+            // An action's `says` names it for Undo; the agent's is the words of each
+            // element the action names (`eventFacts`).
+            const entry: Record<string, unknown> = { ...event };
             delete entry["attempt"];
             delete entry["facts"];
+            delete entry["says"];
+            Object.assign(entry, known);
 
             if (asksAgent(registry, event)) commandIds.add(event.id);
             if (Predicate.isObject(event["meaning"])) {
@@ -1421,7 +1442,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             ),
             Effect.catchIf(isAbsentError, (err) =>
               noteFindings(
-                agentFindings.deliveryPageUnread(batch.page, err.message),
+                agentFindings.deliveryPageUnread(batch.page, errorMessage(err)),
               ).pipe(Effect.as(undefined)),
             ),
           );
@@ -1516,10 +1537,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         "Delivery.receivePassed",
       )(function* (txn, passed) {
         let through = txn.cursor;
+        const pending = new Set(unacknowledged(txn.events, through).map((e) => e.id));
         for (const event of txn.events) {
           if (passed.has(event.id)) {
             through = Math.max(through, event.seq);
-          } else if (event.seq > txn.cursor && requiresAgentAttention(event)) {
+          } else if (pending.has(event.id)) {
             break;
           }
         }
@@ -1928,7 +1950,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   Effect.succeed({ ok: false as const, error: e.message }),
               }),
               Effect.catchIf(isAbsentError, (e) =>
-                Effect.succeed({ ok: false as const, error: e.message }),
+                Effect.succeed({ ok: false as const, error: errorMessage(e) }),
               ),
             );
             if (outcome.ok) {

@@ -1,7 +1,6 @@
 /**
  * Declaration-driven state projection, position ranking, retirement outcomes,
- * and replaced-revision records (`src/leaf/log/projection.py`,
- * `src/leaf/log/replaced_revisions.py`).
+ * and replaced-revision records.
  *
  * Imports `authoredRank` and `byRank` directly from `browser/runtime/lib/rank.ts`.
  * Pure TypeScript functions with zero I/O, zero Effect, and zero global caches.
@@ -834,7 +833,7 @@ export const pageReading = (
   };
 };
 
-// --- Replaced revisions (`src/leaf/log/replaced_revisions.py`) ---
+// --- Replaced revisions ---
 
 export interface ReplacedRecord {
   readonly asked: ReadonlyArray<string>;

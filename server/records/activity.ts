@@ -21,7 +21,7 @@ import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import { type EventRecord, type FoldedMessage, getOrInsert } from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
-import { answeredInWords, threadTopics } from "./questions";
+import { answeredInWords, discussedBy, threadTopics } from "./questions";
 import {
   STRANDED,
   type StandingState,
@@ -109,7 +109,7 @@ const isQuiet = (
 };
 
 // ============================================================================
-// Session phase helpers (`src/leaf/base/sessions.py`)
+// Session phase helpers
 // ============================================================================
 
 export type SessionPhase = "unstarted" | "open" | "closed" | "ended";
@@ -158,7 +158,7 @@ export const turnOpen = (
   (turnId === null || record["turn"] === turnId);
 
 // ============================================================================
-// Activity (`src/leaf/records/activity.py`)
+// Activity
 // ============================================================================
 
 export interface Turn {
@@ -901,7 +901,7 @@ export const canonicalActivity = (
 };
 
 // ============================================================================
-// WorkState (`src/leaf/records/work_state.py`)
+// WorkState
 // ============================================================================
 
 export const lined = (
@@ -1056,7 +1056,7 @@ export const workState = (
 };
 
 // ============================================================================
-// Work lists (`src/leaf/serving/served_state/work_lists.py`)
+// Work lists
 // ============================================================================
 
 export interface WorkLists {
@@ -1175,7 +1175,7 @@ const questionRows = (
     const t = threads.get(key);
     if (t !== undefined) subsetThreads.set(key, t);
   }
-  const topics = threadTopics(subsetThreads, pageQuestions, within);
+  const topics = threadTopics(subsetThreads, discussedBy(pageQuestions, within));
 
   const removed = new Set<MutableWorkListRow>();
   for (const [identity, row] of inThread) {
@@ -1253,7 +1253,7 @@ export const workLists = (
 };
 
 // ============================================================================
-// Thread browser helpers (`served_state/thread.py`, `served_state/browser.py`)
+// Thread browser helpers
 // ============================================================================
 
 export const unreadOpenThreads = <

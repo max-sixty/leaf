@@ -1407,6 +1407,22 @@ test("a pending drop draws other choices and the next reading", async ({
   await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
+test("another tab names a move it takes back in the board's words", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(ANSWERS_BOARD_PAGE);
+  await openPage(page, served.baseUrl);
+  await sending(page, "the drop", () =>
+    keyMove(page, "#card-rail", "Enter", "ArrowLeft", "Enter"),
+  );
+  const other = await openPage(await page.context().newPage(), served.baseUrl);
+  await undo(other);
+  await expect(other.locator(".lf-live")).toHaveText(
+    "Undone: Moved “Keep the rail” to Next just now",
+  );
+});
+
 test("a section and a board answer one decision", async ({ page, serve }) => {
   const served = await serve(ANSWERS_BOARD_PAGE);
   await openPage(page, served.baseUrl);

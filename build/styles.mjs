@@ -2,12 +2,12 @@
  * bundled themes' face sheets, and the playground's, from the kernel's.
  *
  * Leaf's sheets need no build: layer composition and the serving runtime place each
- * `@import` of a file beside them inline (`leaf.source.package.Package.sheet`). The faces of
- * a page's own controls are a projection of Leaf's, generated here from the rules that
- * draw Leaf's own (`regions`, below), so an edit to one of those regions of
- * controls.css takes `pnpm run build:browser` to reach a page's controls, and
- * `pnpm run check:browser` fails until it has. `build/browser/build.mjs` writes and
- * checks these outputs with its own.
+ * `@import` of a file beside them inline (`expandCssSheet` in
+ * `server/source/layer-sheets.ts`). The faces of a page's own controls are a projection
+ * of Leaf's, generated here from the rules that draw Leaf's own (`regions`, below), so
+ * an edit to one of those regions of controls.css takes `pnpm run build:browser` to
+ * reach a page's controls, and `pnpm run check:browser` fails until it has.
+ * `build/browser/build.mjs` writes and checks these outputs with its own.
  */
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -126,10 +126,11 @@ function partitionRegions(text, name, from) {
 }
 
 /** Package-scoped theme face sheets built from the canonical kernel component sheets so
- * each bundled theme package stays self-contained (`leaf.source.package.Package.sheet`
- * forbids cross-package `@import`) while sharing one maintained source per rule.
- * Theme scopes stop at `.lf-markdown-body` as well, whose face is Leaf's whatever the
- * theme (`DRAWN_TEXT`, `layer.py`), matching what a draft's editor draws. */
+ * each bundled theme package stays self-contained (`expandCssSheet` in
+ * `server/source/layer-sheets.ts` refuses an `@import` of another package's file) while
+ * sharing one maintained source per rule. Theme scopes stop at `.lf-markdown-body` as
+ * well, whose face is Leaf's whatever the theme (`DRAWN_TEXT`,
+ * `server/source/layer-sheets.ts`), matching what a draft's editor draws. */
 const PAGE_SCOPE = ":root, [data-lf-authored]:not(.lf-markdown-body)";
 const PROSE_SCOPE =
   ".reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)";

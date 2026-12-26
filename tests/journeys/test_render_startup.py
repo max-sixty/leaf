@@ -1,16 +1,15 @@
 """Initial presentation, polling, presence, and projected-data tests."""
 
 import json
-from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
 import pytest
-from click.testing import CliRunner
 from in_page import render_startup
 from interact_support import (
     WIDGET_FIXTURES,
     wait_for,
 )
+from leaf_support import kernel_protocol, read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import (
     live_url,
@@ -23,9 +22,7 @@ from render_harness import (
     LONG_PAGE,
     SHOW_AS,
     _traffic,
-    allow_clipboard,
     consume_browser_errors,
-    copied_text,
     leaf_page,
     open_page,
     open_threads,
@@ -35,18 +32,14 @@ from render_harness import (
     select_words,
     sending,
     told,
+    wait_until_ready,
     write,
 )
 
-from leaf.base.state import kernel_protocol
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
 from leaf.serving import reader as reader_model
 from leaf.serving.served_state import service as served_state_service
 from leaf.source.layer import running_leaf
 from leaf.source.page_inputs import page_reading, source_readings
-from leaf.source.render_probes import wait_until_ready
-from leaf.source.runtime_selection import serving_runtime
 from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -75,7 +68,7 @@ def test_the_gallery_embeds_an_ordinary_stamped_page(browser, serve):
     )
 
 
-def test_a_preview_names_its_checkout_and_copies_diagnostics(
+def test_about_names_the_leaf_that_serves_the_page_and_a_preview_s_checkout(
     browser, serve, monkeypatch
 ):
     preview = {
@@ -85,18 +78,12 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(
         "started": "2026-08-31T12:00:00+00:00",
         "input": {"source": "triage-board", "authored": "test"},
     }
-    context = allow_clipboard(
-        browser.new_context(
-            viewport={"width": 1200, "height": 900},
-        )
-    )
     producer = {
-        "commit": "26499ea1abcd",
+        "commit": "26499ea1abcd7788",
         "dirty": True,
-        "committed": (datetime.now().astimezone() - timedelta(days=3)).isoformat(
-            timespec="seconds"
-        ),
+        "committed": "2026-08-29T12:00:00+00:00",
     }
+    row = "dt:text-is('Preview') + dd"
 
     # Every state answer names the Leaf that composed it, the one the document carries
     # included; this one names a checkout's commit as a preview's Leaf would.
@@ -105,52 +92,20 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(
         page = open_page(
             browser,
             serve(leaf_page("Preview", "<h1>Preview</h1>"), preview=preview),
-            context=context,
         )
-        # About this page, a row of the Leaf menu, shows which preview serves the page,
-        # which page it is and which Leaf serves it, and copies each.
-        panel_control(page, "inspection").click()
+        panel_control(page, "about").click()
         about = page.get_by_role("dialog", name="About this page", exact=True)
-        details = about.get_by_role("region", name="Page details")
-        expect(details.locator("dt", has_text="Checkout").locator("+ dd")).to_have_text(
-            "fb77"
+        expect(about.locator(row)).to_have_text("triage-board, fb77, user")
+        expect(about.locator("pre")).to_contain_text(
+            f"Leaf 26499ea1abcd, 29 Aug 2026, protocol {kernel_protocol()}\n"
         )
-
-        def copied(about, block):
-            text = copied_text(
-                about.get_by_role("button", name=f"Copy {block}", exact=True)
-            )
-            assert text.startswith(f"{block}\n")
-            return text
-
-        shown = copied(about, "Preview")
-        assert "example: triage-board" in shown
-        assert "checkout: fb77" in shown
-        assert "interaction: user" in shown
-        shown = copied(about, "Leaf version")
-        assert "commit: 26499ea1abcd" in shown
-        assert "dirty: true" in shown
-        assert f"committed: {producer['committed']}" in shown
-        shown = copied(about, "Page version")
-        assert "revision: r1" in shown
-        assert f"protocol: {kernel_protocol()}" in shown
-        assert "?t=" not in shown
         page.close()
 
-    ordinary = open_page(
-        browser,
-        serve(leaf_page("Ordinary", "<h1>Ordinary</h1>")),
-        context=context,
-    )
-    panel_control(ordinary, "inspection").click()
+    ordinary = open_page(browser, serve(leaf_page("Ordinary", "<h1>Ordinary</h1>")))
+    panel_control(ordinary, "about").click()
     about = ordinary.get_by_role("dialog", name="About this page", exact=True)
-    expect(about.get_by_label("Leaf version", exact=True)).to_be_visible()
-    expect(about.get_by_label("Preview", exact=True)).to_have_count(0)
-    shown = copied(about, "Leaf version")
-    assert f"runtime: {serving_runtime().identity}" in shown
-    for fact in ("commit", "committed"):
-        if fact in running_leaf():
-            assert f"{fact}: {running_leaf()[fact]}" in shown
+    expect(about.locator("pre")).to_contain_text(running_leaf().get("commit", "Leaf"))
+    expect(about.locator(row)).to_have_count(0)
 
 
 def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, serve):
@@ -173,7 +128,7 @@ def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, 
             last.locator(".lf-fp-field .lf-compose-submit").click()
         assert any(
             event.get("text") == "All eight views are live."
-            for event in events_model.read_events(serve.page_dir)
+            for event in read_events(serve.page_dir)
         )
         (serve.page_dir / "index.html").write_text(
             LONG_PAGE.replace(">Long<", ">Updated across tabs<")
@@ -237,11 +192,7 @@ def test_failed_clock_paints_do_not_starve_other_widgets_or_restart_polling(
     assert render_startup.healthy_drew(page) == 2
     assert _traffic(page).asked == asked
     consume_browser_errors(page, "read broke", "paint broke", "async broke")
-    errors = [
-        e["text"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "error"
-    ]
+    errors = [e["text"] for e in read_events(serve.page_dir) if e["kind"] == "error"]
     # Each failure is reported, through whichever route met it: the clock's tick, the
     # element's render boundary, or the page's error handler.
     assert {error.splitlines()[0].rsplit(": ", 1)[-1] for error in errors} == {
@@ -294,9 +245,8 @@ def test_reader_snapshot_follows_human_tabs_without_changing_the_page(browser, s
     assert source_readings(directory) == source_reading
     assert _traffic(first).asked == asked
 
-    state = CliRunner().invoke(cli_model.cli, ["page", "state", str(directory)])
-    assert state.exit_code == 0, state.output
-    assert json.loads(state.output)["viewed"] == changed["viewed"]
+    state = run_leaf("page", "state", directory)
+    assert json.loads(state.stdout)["viewed"] == changed["viewed"]
 
 
 def test_bad_shadow_words_after_upgrade_keep_the_page_usable(browser, serve):

@@ -22,11 +22,11 @@ from render_harness import (
     resized,
     scroll_settled,
     told,
+    wait_until_ready,
     word_point,
 )
 
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_probes import wait_until_ready
 
 
 def test_file_editor_saves_quietly_and_preserves_inflight_edits(

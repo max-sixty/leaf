@@ -351,13 +351,8 @@ const pendingOf = ({ notes }) =>
   Object.entries(notes).flatMap(([key, text]) =>
     key.startsWith("letter ") ? [[key.slice(7), text]] : [],
   );
-const planInForce = (data, state) => {
-  const detail = state?.plan?.detail;
-  if (!detail?.items) return null;
-  return (detail.rev ?? 0) >= (data.rehearsal?.planRev ?? 0) ? detail.items : null;
-};
 const itemsOf = (data, state, model) =>
-  model.trial ?? planInForce(data, state) ?? data.plan;
+  model.trial ?? state?.plan?.detail?.items ?? data.plan;
 const sentOf = (state) =>
   state?.handover?.detail?.letters ? state.handover.detail : null;
 const homeOf = (state) => state?.home?.detail?.items ?? [];
@@ -416,11 +411,10 @@ const bare = ({ start: _, end: __, why: ___, ...item }) => item;
 function planned($, items) {
   const { data, book } = readingOf($.props, $.model);
   const plain = items.map(bare);
-  const rev = data.rehearsal?.planRev ?? 0;
   return $.evolve({ trial: null, minutes: null }).run(
     record(
       "plan",
-      { says: planWords(data, book, plain), ...(rev && { rev }), items: plain },
+      { says: planWords(data, book, plain), items: plain },
       "a change to the order",
     ),
   );

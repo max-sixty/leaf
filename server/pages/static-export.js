@@ -1,5 +1,5 @@
 /* The page an export's document draws, as one HTML file that runs no script
-   (`exporting.py`, `static_document`). Playwright adds this before the page's own
+   (`exporting.ts`). Playwright adds this before the page's own
    scripts, so it hears each shadow root the page attaches, closed ones included. Each
    step below runs once the page says it is ready, and the page is ready again before
    the next: `unfold`, until it finds no fold left, then `refold`, then `document`,
@@ -139,7 +139,7 @@
     await nextRendering();
   }
 
-  // `DRAWING_EMBEDDED` (exporting.py), or an object URL.
+  // `DRAWING_EMBEDDED` (exporting.ts), or an object URL.
   const EMBEDDED_URL = /(?:blob:|https:\/\/leaf\.invalid\/embedded\/)[^\s"'()<>,#]+/g;
   const STATE = /:state\(\s*([\w-]+)\s*\)/g;
   /** @param {string} css */

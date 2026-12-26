@@ -22,13 +22,12 @@ import { pageReading } from "../records/projection";
 import { type SourceCheck, revisionMoves } from "../records/source-checks";
 import { buildThreads, threadNames } from "../records/threads";
 import { PageServices } from "../serving/service-record";
-import { analyzeCss } from "../source/css";
 import { drawnReadings, readData } from "../source/data";
 import type { SourceDocument } from "../source/html";
 import { isRunningLeaf } from "../source/layer";
 import { collapse, valueCopies } from "../source/passages";
 import { declarationAdvice } from "../source/registry";
-import { type RevisionCache, loadRevision } from "../source/revisions";
+import { type RevisionCache, loadRevision, sheetDrops } from "../source/revisions";
 import { walkDirectoryFiles } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 
@@ -202,13 +201,13 @@ const droppedCss = Effect.fnUntraced(function* (
     regularFilesOnly: true,
   })) {
     if (!file.relPath.endsWith(".css")) continue;
-    const css = yield* fs.readFileString(file.fullPath);
-    sheets.push({ css, sheet: `/page/${file.relPath}`, declarations: false });
+    sheets.push({
+      css: yield* fs.readFileString(file.fullPath),
+      sheet: `/page/${file.relPath}`,
+      declarations: false,
+    });
   }
-  return sheets.flatMap(({ css, sheet, declarations }) => {
-    const { syntaxErrors, drops } = analyzeCss(css, sheet, declarations);
-    return syntaxErrors.length > 0 ? [] : drops.map(toStructuredFinding);
-  });
+  return sheetDrops(sheets);
 });
 
 const otherServingLeaf = Effect.fnUntraced(function* (pageDir: string) {

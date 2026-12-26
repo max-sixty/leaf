@@ -29,7 +29,7 @@
    collection to the next for as long as what it is made from holds still
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
 import { Atom, Equal, Option } from "/vendor/effect-ui.js";
-import { leavePageModes } from "../dom/page-modes.js";
+
 import { standsOnPage } from "../records/thread/replies.js";
 import { engagedAtom } from "../records/editor-sessions.js";
 import { KINDS } from "../base/contribution-model.js";
@@ -914,7 +914,7 @@ export function createAnnotationInventory({
         // (`changeCard`) — to the margin entry's relation, to the hint's word for the
         // press, and to the reference. Hovering or focusing the entry outlines the
         // whole change (margin-projection.js, `trace`).
-        act: { kind: "change", index, account },
+        act: { kind: "change", index, account: did },
       });
     });
 
@@ -1129,10 +1129,12 @@ export const annotationInventory = createAnnotationInventory();
  *  its card first. A draft resumes by `route`: the margin resumes it where the user
  *  stands (`travel: false`), so its press adds no Back step. */
 export function createItemActs({
+  modes,
   openThread,
   goToQuestion,
   resumeDraft,
 }
+
 
 
 
@@ -1159,7 +1161,7 @@ export function createItemActs({
       case "draft": {
         const context = item.kind === "draft" ? item.draft : undefined;
         if (!context) return undefined;
-        leavePageModes();
+        modes.leaveAll();
         return resumeDraft(context, route);
       }
       case "question": {
@@ -1174,7 +1176,9 @@ export function createItemActs({
       case "change": {
         const change = annotationInventory.changeFor(item);
         const said = change && toggleChangeCard(change);
-        return reveal(entry, said ? `${act.account} · ${said}` : act.account);
+        // Short enough for a phone's bar to say whole: the card's head says the rest, and
+        // without a card, the comparison's own words say since when.
+        return reveal(entry, said ?? act.account);
       }
       case "reveal":
         return reveal(entry, act.account);

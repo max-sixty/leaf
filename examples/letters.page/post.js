@@ -241,7 +241,7 @@ export const PARAGRAPH = "\n\n";
  * the answer it now has, so changing the answer and back keeps what was typed. */
 export function replyOf(letter, state, edits) {
   const written = edits ?? detailOf(state, "write", letter.id)?.parts ?? {};
-  const reply = letter.reply.map((source, at) => {
+  const reply = letter.drafted_reply.map((source, at) => {
     let key = String(at);
     let text = source;
     let wanted = true;

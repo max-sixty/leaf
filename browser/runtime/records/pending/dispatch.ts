@@ -10,7 +10,7 @@ import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
 import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 import type { Atom } from "/vendor/effect-ui.js";
-import { randomId } from "../../base/ids.js";
+import { newAttempt } from "../../state/storage.js";
 import { unitOf } from "../../state/registry-contract.js";
 import { getService } from "../../base/document-context.js";
 import { ServerClock } from "../../state/clock.js";
@@ -89,7 +89,7 @@ const wordsIn = (act: { detail?: unknown } | undefined) =>
 export function createCommandLedger() {
   const submitted = new Set();
   return createPendingLedger({
-    newAttempt: randomId,
+    newAttempt,
     enqueue: (event) => {
       // Capture local Send before publication or a prior transport can delay it.
       // Retrying the same attempt does not begin another response-time interval.
@@ -136,11 +136,11 @@ export function createSender({
 
 export function createCommandDispatch({
   send,
-  named,
+  sent,
   withdraw,
 }: {
   send: ReturnType<typeof createSender>["send"];
-  named: (entry: DeliveryHandle, facts: { says?: string; wrote?: Wrote }) => void;
+  sent: (entry: DeliveryHandle, wrote: Wrote | undefined) => void;
   withdraw: (event: UndoCandidate) => Promise<Event | null> | null;
 }) {
   const dispatchWidget = (descriptor: WidgetDescriptor, command: WidgetCommand) => {
@@ -190,8 +190,7 @@ export function createCommandDispatch({
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    const { says, wrote } = command;
-    if (says || wrote) named(entry, { ...(says && { says }), ...(wrote && { wrote }) });
+    sent(entry, command.wrote);
     return entry.answer;
   };
   const resolveActionDescriptor = (

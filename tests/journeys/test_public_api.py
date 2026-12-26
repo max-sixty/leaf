@@ -7,7 +7,11 @@ from in_page import public_api
 from interact_support import WIDGET_FIXTURES, add_test_widget, checked_package
 from model_folds import leaf_page
 from playwright.sync_api import expect
-from render_harness import open_page, resized, scroll_settled
+from render_harness import (
+    open_page,
+    resized,
+    scroll_settled,
+)
 
 from leaf.pages.render_check.command import widget_quality
 

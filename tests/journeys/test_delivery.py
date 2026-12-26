@@ -19,10 +19,9 @@ from interact_support import (
     stamp_version,
     state_json,
 )
+from leaf_support import read_events, resolve_thread
 
-from leaf.agents import thread as thread_model
 from leaf.commands import session as session_model
-from leaf.log import event_log as events_model
 from leaf.log import thread_context as thread_context_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import event_meaning as event_meaning_model
@@ -41,7 +40,7 @@ def test_a_page_question_that_settles_a_thread_carries_its_thread(page_dir, caps
     capsys.readouterr()  # envelope's to carry from here
     append_command(page_dir, dict(SETTLING_ACCEPT))
     # The action door accepts this event, so the shape is the product's own.
-    events = events_model.read_events(page_dir)
+    events = read_events(page_dir)
     assert (
         event_contracts_model.action_contract_error(
             page_view_model.PageView(page_dir),
@@ -133,7 +132,7 @@ def test_the_envelope_stops_growing_with_the_thread(page_dir, capsys):
         # the delivery tells it to; a pick left open would be listed in every
         # later delivery's `waiting`, which grows with the open questions, not
         # the thread. The user's next reply reopens it.
-        thread_model.cmd_resolve(page_dir, parent)
+        resolve_thread(page_dir, parent)
         capsys.readouterr()
 
     # Flat, not merely slower: twenty further exchanges add only the few

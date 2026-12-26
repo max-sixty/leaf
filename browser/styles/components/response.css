@@ -118,6 +118,7 @@ leaf-composition-field,
 .lf-compose-placeholder > .lf-compose-placeholder-enters {
   flex: none;
   margin-inline-start: auto;
+  padding-inline-start: 0.75em;
 }
 .lf-compose-placeholder > .lf-compose-placeholder-enters:empty {
   display: none;

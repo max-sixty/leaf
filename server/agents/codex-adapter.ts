@@ -29,6 +29,7 @@ import { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { withPageTransaction } from "../records/transaction";
 import { launcher } from "../storage/files";
+import { openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
 import { isRunningLeaf, payloadProvenance } from "../source/layer";
 import type { RecordCorruptError } from "../storage/records";
@@ -48,10 +49,11 @@ import { Presence } from "./presence";
 import { sameSessionStamp } from "./schemas";
 import { ServerControl } from "./server-control";
 import { Sessions, isTurnOpen, turnIdOf } from "./sessions";
-import { checkServerState, type ServerStatus } from "./watch";
+import { checkServerState, REVIVAL_CHECK_INTERVAL, type ServerStatus } from "./watch";
 
 const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
 const POINTER_WINDOW_MS = 60_000;
+const TURN_CHECK_INTERVAL: Duration.Duration = Duration.seconds(1);
 
 /** Say on stderr, which is the task's `codex.log`, what went wrong. */
 const note = (line: string) => writeFdLine(2, line).pipe(Effect.ignore);
@@ -163,7 +165,7 @@ export interface OffersHandle {
 }
 
 /**
- * Stateful offer controller for one Codex task (`codex_adapter.Offers`).
+ * Stateful offer controller for one Codex task.
  *
  * Offers at most one delivery pointer per idle turn, retrying unwritten queue
  * pickup records before queueing anything new.
@@ -233,7 +235,7 @@ const makeOffers = (codexPath: string, harness: HarnessInstance): OffersHandle =
   return { sessionId, step, settle };
 };
 
-/** Spawn detached `leaf codex run` inheriting `lock` (`codex_adapter.start_adapter`). */
+/** Spawn detached `leaf codex run` inheriting `lock`. */
 const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
   harness: HarnessInstance,
   codexPath: string,
@@ -276,7 +278,7 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
 
 /**
  * Acquire the session start lock and ensure a live Codex delivery adapter is
- * running while the caller commits page ownership (`codex_adapter.preparing_adapter`).
+ * running while the caller commits page ownership.
  */
 export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(function* (
   harness: HarnessInstance,
@@ -306,22 +308,6 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
   const harnesses = yield* Harnesses;
   const claims = yield* Claims;
 
-  const waitLive = yield* leases.leaseSpeaksHere(
-    home.sessionLeasePath(harness.session, "wait"),
-  );
-  const adapterLeasePath = home.sessionLeasePath(harness.session, "adapter");
-  const adapterLive = yield* fileLock
-    .probeHeld(adapterLeasePath)
-    .pipe(Effect.orElseSucceed(() => false));
-  if (waitLive && !adapterLive) return;
-
-  const executable = yield* findExecutable("codex");
-  if (executable === undefined) {
-    return yield* new RefusedError({
-      reason: "cannot find the `codex` executable on PATH",
-    });
-  }
-
   const startLock = yield* fileLock
     .acquireForStart(home.sessionStartLockPath(harness.session), { deadline })
     .pipe(
@@ -334,8 +320,21 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
       ),
     );
 
-  const runningLeaf = yield* leases.readAdapterLeaf(adapterLeasePath);
-  if (runningLeaf !== undefined && (yield* isRunningLeaf(runningLeaf))) return;
+  const runningLeaf = yield* leases.readAdapterLeaf(
+    home.sessionLeasePath(harness.session, "adapter"),
+  );
+  const delivering =
+    runningLeaf === undefined
+      ? yield* leases.leaseSpeaksHere(home.sessionLeasePath(harness.session, "wait"))
+      : yield* isRunningLeaf(runningLeaf);
+  if (delivering) return;
+
+  const executable = yield* findExecutable("codex");
+  if (executable === undefined) {
+    return yield* new RefusedError({
+      reason: "cannot find the `codex` executable on PATH",
+    });
+  }
 
   const held = yield* claims.held(harness.session);
   if (held.length === 0) {
@@ -352,7 +351,7 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
 });
 
 /**
- * Run the long-lived Codex delivery adapter loop (`codex_run.run_adapter`),
+ * Run the long-lived Codex delivery adapter loop,
  * superseding any earlier wait lease, taking the adapter lease, tracking
  * terminal dialogs, and offering waiting deliveries between turns.
  */
@@ -429,6 +428,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
       const heldAdapter = adapterLease.value;
 
       const offers = makeOffers(codexPath, harness);
+      const feed = yield* openWatchFeed({ extraDirs: [home.claimsHome] });
       const servers = new Map<string, ServerStatus>();
       let failures = 0;
 
@@ -442,6 +442,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         if (!waitStillNamed || !adapterStillNamed) {
           return 0;
         }
+        yield* feed.reset;
         const pass = yield* Effect.gen(function* () {
           const held = yield* fileLock.withLock(startLockPath, () =>
             claims.held(harness.session).pipe(
@@ -461,6 +462,19 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
             ),
           );
           if (held.length === 0) return "retired" as const;
+          const known = yield* sessions.readLifecycle(harness.session);
+          yield* feed.sync({
+            pageDirs: held.map(({ claim }) => claim.page),
+            extraDirs: [home.claimsHome],
+            files: [
+              waitPath,
+              adapterPath,
+              sessions.lifecycleFile(harness.session),
+              ...(known?.transcriptPath !== undefined && !isTurnOpen(known)
+                ? [known.transcriptPath]
+                : []),
+            ],
+          });
           let waits = false;
           for (const { claim } of held) {
             const { revive } = yield* checkServerState(
@@ -503,15 +517,19 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         if (pass.value === "retired") return 0;
         failures = 0;
 
-        const lifecycle = yield* sessions.readLifecycle(harness.session);
-        if (isTurnOpen(lifecycle)) {
+        const turnOpen = isTurnOpen(yield* sessions.readLifecycle(harness.session));
+        if (turnOpen) {
           yield* sessions.noteDialog(harness.session, yield* dialog.shown);
         } else {
           yield* dialog.close;
           yield* sessions.noteDialog(harness.session, false);
         }
 
-        if (pass.value === "quiet") yield* Effect.sleep(Duration.seconds(1));
+        if (pass.value === "quiet") {
+          yield* feed.awaitChange(
+            turnOpen ? TURN_CHECK_INTERVAL : REVIVAL_CHECK_INTERVAL,
+          );
+        }
       }
     }),
   );

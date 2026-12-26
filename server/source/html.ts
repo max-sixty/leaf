@@ -1,5 +1,5 @@
 /**
- * Pure-JS HTML source reader built on `parse5` (`src/leaf/source/structure.py`).
+ * Pure-JS HTML source reader built on `parse5`.
  *
  * Extracts the document digest, title, `lf-*` element index, holder chains,
  * form-submission ownership (`sendsForm`), exhibit checks (`shownIn`, `quotedIn`),
@@ -11,6 +11,7 @@ import { Result } from "effect";
 import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { sortJsonValue } from "../platform/util";
 import { sha256Hex } from "../storage/state-home";
 import { buildLineIndex } from "./css";
 import {
@@ -180,18 +181,39 @@ const textEncoder = new TextEncoder();
 
 export const sha256Digest = (data: Uint8Array): string => `sha256:${sha256Hex(data)}`;
 
-export const sortJsonValue = (value: unknown): unknown => {
-  if (Array.isArray(value)) {
-    return value.map(sortJsonValue);
-  }
-  if (typeof value === "object" && value !== null) {
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      out[key] = sortJsonValue((value as Record<string, unknown>)[key]);
-    }
-    return out;
-  }
-  return value;
+/** The files that the attributes of `element`, and of the elements in it, name. */
+const namedFiles = (element: HtmlElement): ReadonlyArray<string> => [
+  ...Object.entries(elementAttrs(element)).flatMap(([name, value]) =>
+    attributeReferences(element.tagName, name, value).flatMap(
+      (reference) => localResource(reference) ?? [],
+    ),
+  ),
+  ...(isHtmlTemplate(element) ? element.content : element).childNodes
+    .filter(isHtmlElement)
+    .flatMap(namedFiles),
+];
+
+/**
+ * A digest of how the element under `identity` is written, wherever it stands, and of
+ * the files it names, from the revision's `resources`; null where `document` writes
+ * none. White space beside a tag, and how much stands anywhere, count for nothing but in
+ * preformatted text, so an agent can lay its HTML out again.
+ */
+export const elementMarkup = (
+  document: SourceDocument,
+  resources: ReadonlyMap<string, { readonly digest: string }>,
+  identity: string | null | undefined,
+): string | null => {
+  const element = document.elements.get(identity ?? "");
+  if (element === undefined) return null;
+  const written = parse5
+    .serializeOuter(element)
+    .replace(
+      /(<(pre|textarea|script)(?=[\s>])[^]*?<\/\2>)|(?<=>)\s+|\s+(?=<)|(\s+)/g,
+      (_, whole?: string, _tag?: string, inner?: string) => whole ?? (inner ? " " : ""),
+    );
+  const files = namedFiles(element).map((path) => resources.get(path)?.digest);
+  return sha256Hex([written, ...files].join("\n")).slice(0, 16);
 };
 
 /**
@@ -559,6 +581,8 @@ export interface SourceDocument {
   readonly lfElements: ReadonlyArray<LfElementRecord>;
   readonly byId: ReadonlyMap<string, LfElementRecord>;
   readonly holders: ReadonlyMap<string, LfElementRecord | null>;
+  /** The first element written under each id. */
+  readonly elements: ReadonlyMap<string, HtmlElement>;
   readonly authoring: DocumentAuthoring;
   readonly inlineScripts: ReadonlyArray<InlineScriptRecord>;
   readonly externalScripts: ReadonlyArray<ScriptRecord>;
@@ -612,14 +636,14 @@ const holderChain = (start: LfElementRecord | null): Array<LfElementRecord> => {
   return chain;
 };
 
-/** The `lf-*` elements standing around `rec`, innermost first (`structure.enclosing_widgets`). */
+/** The `lf-*` elements standing around `rec`, innermost first. */
 export const enclosingWidgets = (
   rec: LfElementRecord,
 ): ReadonlyArray<LfElementRecord> => holderChain(rec.holder);
 
 /**
  * Inside an element whose tag declares `exhibit`, a widget is shown rather than
- * asked, whether or not the condition holds (`structure.shown_in`).
+ * asked, whether or not the condition holds.
  */
 export const shownIn = (
   rec: LfElementRecord,
@@ -766,7 +790,7 @@ const scanWrapperStarts = (
 };
 
 /**
- * The document's selected annotation presentation (`structure.annotation_mode`),
+ * The document's selected annotation presentation,
  * defaulting to `"overlay"`.
  */
 export const annotationMode = (document: SourceDocument): string => {
@@ -851,6 +875,7 @@ export const parseSourceDocument = (
   const lfElements: Array<MutableLfElementRecord> = [];
   const byId = new Map<string, LfElementRecord>();
   const holders = new Map<string, LfElementRecord | null>();
+  const elements = new Map<string, HtmlElement>();
   const recordByElement = new Map<HtmlElement, MutableLfElementRecord>();
   const controls: Array<HtmlElement> = [];
   const forms = new Map<string, HtmlElement>();
@@ -935,6 +960,7 @@ export const parseSourceDocument = (
         if (identity !== undefined && identity.length > 0) {
           allIds.push(identity);
           holders.set(identity, holder);
+          if (!elements.has(identity)) elements.set(identity, element);
           if ("restated" in attrs) {
             restated.add(identity);
           }
@@ -1365,6 +1391,7 @@ export const parseSourceDocument = (
     lfElements,
     byId,
     holders,
+    elements,
     get authoring(): DocumentAuthoring {
       return buildAuthoring();
     },

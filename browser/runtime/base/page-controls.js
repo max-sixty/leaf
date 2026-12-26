@@ -9,13 +9,10 @@
  * keys the row shows instead where those keys run (`keysOf`), as Comment on the page
  * shows `c`, which comments on the page when nothing nearer takes it, the `group` of
  * controls it belongs with, what a row that copies grants that its text doesn't say,
- * which a pointer resting on the row reads and About shows under it (`title`), the text
- * it copies where it copies one (`copies`), the label/value pairs it copies instead where
- * About lays them out (`facts`, with an optional `kind` selecting display format), which
- * offer the row while there are any and copy as a line each under its label, the words
- * the menu's search finds it by where its label quotes the user's (`foundBy`), whether
- * it is `offered` now, whether its news is `urgent` (the words that say so, or null),
- * whether it is `disabled`, and the `press` that runs it, given the place the
+ * which a pointer resting on the row reads (`title`), the text it copies where it copies
+ * one (`copies`), the words the menu's search finds it by where its label quotes the
+ * user's (`foundBy`), whether it is `offered` now, whether its news is `urgent` (the
+ * words that say so, or null), whether it is `disabled`, and the `press` that runs it, given the place the
  * presentation held when the user opened it (records/history.js, `readPlace`) and the key
  * that pressed the row, as Enter in the menu's search does, or null. A row that is a
  * view of the panel's own, such as Threads, has no press: the panel opens the view. A
@@ -33,18 +30,12 @@
  * together does so in one `Atom.batch`. */
 import { Schema } from "/vendor/effect-ui.js";
 import {                invalidate, invalidation, readAtom } from "./state-atom.js";
-import { capitalized } from "../lib/words.js";
 
 
 // Where each contributor's rows stand, among the others'.
 export const PAGE_CONTROL_RANK = Object.freeze({
-  session: 10,
-  claimant: 15,
-  preview: 20,
   comment: 25,
-  page: 28,
-  leaf: 30,
-  inspection: 32,
+  about: 32,
   share: 35,
   latest: 50,
   map: 70,
@@ -58,37 +49,16 @@ export const PAGE_CONTROL_RANK = Object.freeze({
   exit: 120,
 });
 
-export const PageControlGroup = Schema.Literals([
-  "page",
-  "navigate",
-  "annotate",
-  "about",
-]);
+export const PageControlGroup = Schema.Literals(["page", "navigate", "annotate"]);
 
 
 // What a row is about, which decides where a menu built from rows puts it: on the menu
 // itself (`page`), behind its Navigate or Annotations entry (including navigation
 // conveniences such as Page Map, Resume writing, Restore selection, and Align current
-// item at top so mouse and touch users alike can reach them from the menu), or in About
-// this page alone (`about`), which lists every row that copies (panel/page-inspection.js);
-// the user chose that over each such copy also standing in the menu.
+// item at top so mouse and touch users alike can reach them from the menu).
 const rows                                                  = new Map();
 let sequence = 0;
 const revision = invalidation();
-
-export const PageControlFactKind = Schema.Literals([
-  "code",
-  "time",
-  "boolean",
-  "number",
-]);
-
-
-
-
-
-
-
 
 
 
@@ -96,7 +66,6 @@ const read =                                                (
   value                     ,
   get          ,
 )    => (typeof value === "function" ? value(get) : value);
-
 
 
 
@@ -150,35 +119,25 @@ export function readPageControls(
     .filter((row) => !exitOnly || Boolean(row.exit))
     .sort((a, b) => a.rank - b.rank || a.sequence - b.sequence)
     .filter((row) => read(row.offered, get) ?? true)
-    .flatMap((row) => {
-      const label = read(row.label, get);
-      const facts = row.facts?.(get) ?? null;
-      if (facts && !facts.length) return [];
-      return Object.freeze({
+    .map((row) =>
+      Object.freeze({
         key: row.key,
-        label,
+        label: read(row.label, get),
         foundBy: row.foundBy ?? null,
         value: read(row.value, get) ?? "",
         title: read(row.title, get) ?? "",
         command: row.command ?? null,
         keysOf: row.keysOf ?? null,
         group: includeGroup ? read(row.group, get) : null,
-        copies: facts ? copiedFacts(label, facts) : (read(row.copies, get) ?? ""),
-        facts,
+        copies: read(row.copies, get) ?? "",
         urgent: read(row.urgent, get) ?? null,
         exit: Boolean(row.exit),
         action: read(row.action, get) ?? null,
         disabled: Boolean(read(row.disabled, get)),
         press: row.press ?? null,
-      });
-    });
+      }),
+    );
 }
-
-const copiedFacts = (label        , facts                            ) =>
-  [
-    capitalized(label),
-    ...facts.map((fact) => `${fact.label.toLowerCase()}: ${fact.value}`),
-  ].join("\n");
 
 /** One-shot read of the offered page controls outside an Effect derivation. */
 export const pageControls = (options

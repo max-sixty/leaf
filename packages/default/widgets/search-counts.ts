@@ -5,13 +5,12 @@
  * `Atom.family` member keyed by the scope's value:
  * - `matchesAtom` projects `search.matches` while open (unchanged by `Object.is` when
  *   `Tab` / `Shift+Tab` moves `active` alone).
- * - `indexedAtom` builds the scope's index once per search run, counts newly streamed
- *   slices incrementally via `countFrom`, and returns `null` when search closes so DOM
- *   and `StaticRange` references drop immediately.
+ * - `indexedAtom` builds the scope's index and counts the matches in it, and returns
+ *   `null` when search closes so DOM and `StaticRange` references drop immediately.
  * - The family's output atom returns `EMPTY_SEARCH_COUNTS` whenever the scope holds zero
  *   matches (avoiding re-renders on unrelated widgets) and reuses its prior reference via
- *   `get.self()` when stepping stays within the same slot. */
-import { Atom, Option, Schema, UiAtom } from "/vendor/effect-ui.js";
+ *   `get.self()` while the counts and the active slot are the same. */
+import { Atom, Equal, Option, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { PageSearch } from "/runtime/effect-widget.js";
 
 export const SearchCountsSchema = Schema.Struct({
@@ -36,11 +35,6 @@ const EMPTY_SEARCH_RANGES: readonly StaticRange[] = Object.freeze([]);
 export type SearchIndex = {
   readonly indexOf: (match: StaticRange) => number;
   readonly count: (matches: readonly StaticRange[]) => readonly number[];
-  readonly countFrom: (
-    matches: readonly StaticRange[],
-    previous: readonly number[],
-    from: number,
-  ) => readonly number[];
 };
 
 /** The DOM node at the start of a search `StaticRange`: for an element-offset range
@@ -58,33 +52,16 @@ export function makeSearchIndex(
   size: number,
   indexOf: (match: StaticRange) => number,
 ): SearchIndex {
-  if (!size) {
-    return {
-      indexOf: () => -1,
-      count: () => [],
-      countFrom: () => [],
-    };
-  }
-  const countFrom = (
-    matches: readonly StaticRange[],
-    previous: readonly number[],
-    from: number,
-  ): readonly number[] => {
-    let counts: number[] | null = null;
-    for (let i = from; i < matches.length; i++) {
-      const idx = indexOf(matches[i]!);
-      if (idx < 0) continue;
-      counts ??= previous.slice();
-      counts[idx] = (counts[idx] ?? 0) + 1;
-    }
-    return counts ?? previous;
-  };
   return {
     indexOf,
-    count(matches: readonly StaticRange[]): readonly number[] {
-      return countFrom(matches, new Array<number>(size).fill(0), 0);
+    count(matches) {
+      const counts = new Array<number>(size).fill(0);
+      for (const match of matches) {
+        const at = indexOf(match);
+        if (at >= 0) counts[at]!++;
+      }
+      return counts;
     },
-    countFrom,
   };
 }
 
@@ -92,9 +69,6 @@ type IndexedSearch = {
   readonly index: SearchIndex;
   readonly counts: readonly number[];
   readonly hasAny: boolean;
-  readonly counted: number;
-  readonly first: StaticRange;
-  readonly rev: unknown;
 };
 
 /** Derive a `UiAtom.family` mapping each widget's scope to its per-slot page search
@@ -116,41 +90,12 @@ export function createSearchCountsFamily<Name extends string, Scope extends obje
       return search.open ? search.matches : EMPTY_SEARCH_RANGES;
     });
     const indexedAtom = Atom.make((get): IndexedSearch | null => {
-      const rev = revision?.(get);
+      revision?.(get);
       const matches = get(matchesAtom);
       if (!matches.length) return null;
-      const previous = Option.getOrUndefined(get.self<IndexedSearch | null>());
-      if (
-        previous &&
-        Object.is(previous.rev, rev) &&
-        matches.length >= previous.counted &&
-        matches[0] === previous.first
-      ) {
-        if (matches.length === previous.counted) return previous;
-        const counts = previous.index.countFrom(
-          matches,
-          previous.counts,
-          previous.counted,
-        );
-        return {
-          index: previous.index,
-          counts,
-          hasAny: previous.hasAny || counts !== previous.counts,
-          counted: matches.length,
-          first: previous.first,
-          rev,
-        };
-      }
       const index = build(scope, get);
       const counts = index.count(matches);
-      return {
-        index,
-        counts,
-        hasAny: counts.some((n) => n > 0),
-        counted: matches.length,
-        first: matches[0]!,
-        rev,
-      };
+      return { index, counts, hasAny: counts.some((n) => n > 0) };
     });
     return Atom.make((get): SearchCountsState => {
       const indexed = get(indexedAtom);
@@ -164,7 +109,7 @@ export function createSearchCountsFamily<Name extends string, Scope extends obje
       if (
         previous &&
         previous.open &&
-        previous.counts === indexed.counts &&
+        Equal.equals(previous.counts, indexed.counts) &&
         previous.active === active
       )
         return previous;

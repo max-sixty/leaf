@@ -12,9 +12,9 @@ from interact_support import (
     state_json,
     thread_records,
 )
+from leaf_support import read_events
 
 from leaf.commands import session as session_model
-from leaf.log import event_log as events_model
 
 
 def test_exact_thread_history_and_wait_share_indirect_resolution_events(
@@ -45,9 +45,7 @@ def test_exact_thread_history_and_wait_share_indirect_resolution_events(
     assert [thread["id"] for thread in header["threads"]] == ["c1"]
 
     rejected_seq = next(
-        event["seq"]
-        for event in events_model.read_events(page_dir)
-        if event["id"] == rejected["id"]
+        event["seq"] for event in read_events(page_dir) if event["id"] == rejected["id"]
     )
     receive_through(page_dir, rejected_seq)
     capsys.readouterr()

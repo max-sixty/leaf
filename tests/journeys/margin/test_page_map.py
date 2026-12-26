@@ -8,9 +8,7 @@ from in_page import margin_page_map
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE
 from render_cases_navigation import NOTED_PAGE
-from render_harness import open_page, preview_parts, resized
-
-from leaf.source.render_probes import rendered
+from render_harness import open_page, preview_parts, rendered, resized
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

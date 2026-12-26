@@ -140,7 +140,7 @@ export const StopPips = <Msg>(
             h.button
               .attrs(selectableAttributes("button", "lf-stop-press", "inline"))
               .attr("type", "button")
-              .attr("data-lf-pip", "")
+              .attr("data-lf-bare", "")
               .attr("tabindex", "-1")
               .attr("aria-label", inlineText(title))
               .attr("aria-current", index === at ? "true" : undefined)

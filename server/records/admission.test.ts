@@ -701,8 +701,6 @@ describe("Event admission refusal classes & enrichment", () => {
       admit(view, log, edit("Phone", { ...by("b", "1"), through_seq: 0 })),
       "unread-action",
     );
-    // The same change made on both is no change to either.
-    logged(admit(view, log, edit("Laptop", { ...by("b", "1"), through_seq: 0 })));
     // Read, sent by any tab of this browser, by one that keeps no id, or from a writer
     // that says nothing of its reading.
     for (const more of [
@@ -733,12 +731,12 @@ describe("Event admission refusal classes & enrichment", () => {
     expect(Result.getOrThrow(again)?.id).toBe(laptop.id);
 
     // Each card is a thing of its own.
-    const move = (unit: string, more: object = {}, rank = "zi") =>
-      act("board1", "move", { unit, value: "col-b", rank }, more);
+    const move = (unit: string, more: object = {}) =>
+      act("board1", "move", { unit, value: "col-b", rank: "zi" }, more);
     const moved = [logged(admit(view, [], move("card-1", by("a", "1"))))];
     const phone = { ...by("b", "1"), through_seq: 0 };
     logged(admit(view, moved, move("card-2", phone)));
-    expectRefused(admit(view, moved, move("card-1", phone, "zt")), "unread-action");
+    expectRefused(admit(view, moved, move("card-1", phone)), "unread-action");
 
     // A form's unsent settings go in as they always have.
     const tune = (value: number, more: object) =>

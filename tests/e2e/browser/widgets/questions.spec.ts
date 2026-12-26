@@ -1459,30 +1459,6 @@ test("words sent late from another device leave a newer answer standing", async 
   await consumeBrowserErrors(phone, httpErrorConsole(400), "ERR_INTERNET_DISCONNECTED");
 });
 
-test("words sent from both devices are one answer, and neither says they weren't saved", async ({
-  browser,
-  page,
-  serve,
-}) => {
-  const { phone, field, recorded } = await wordsTypedOnTheLaptop(browser, page, serve);
-  await phone.context().setOffline(true);
-  await field(phone).press("Enter");
-  await expect(field(phone)).toHaveJSProperty("value", "");
-  await field(page).press("Enter");
-  await roundTrip(page);
-  const gutter = ["choose", { value: [], words: ["A gutter"] }];
-  expect(await recorded()).toEqual([gutter]);
-  await phone.context().setOffline(false);
-  await expect.poll(recorded).toEqual([gutter, gutter]);
-  for (const device of [phone, page]) {
-    await roundTrip(device);
-    await expect(field(device)).toHaveJSProperty("value", "");
-    await expect(device.locator("#roof .lf-compose-error")).toHaveText("");
-    await expect(panelField(device)).not.toHaveAttribute("placeholder", /Not saved/);
-  }
-  await consumeBrowserErrors(phone, "ERR_INTERNET_DISCONNECTED");
-});
-
 test("a browser that refuses its store isn't refused over its own other tab", async ({
   context,
   page,

@@ -1140,14 +1140,12 @@ const staleDecisionError = (
 ): AdmissionFinding | null => {
   if (event.kind !== "action") return null;
   const action = event;
-  const { widget, verb, detail, meaning, attempt = "" } = event;
-  // Another browser's, unread here, that says otherwise. A form refused its settings would
-  // only resend them.
+  const { widget, meaning, attempt = "" } = event;
+  // Another browser's, unread here. A form refused its settings would only resend them.
   const unread = (logged: EventRecord) =>
     logged.kind === "action" &&
     logged.seq > Number(through) &&
     logged.widget === widget &&
-    !(logged.verb === verb && Equal.equals(logged.detail, detail)) &&
     ![event, logged].some((each) => unsent(each) && each.meaning.unit === widget) &&
     (meaning.unit === widget || meaning.unit === logged.meaning.unit) &&
     logged.attempt?.startsWith(attempt.slice(0, -32)) === false;

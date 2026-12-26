@@ -729,19 +729,20 @@ export const agentInputs = (work: WorkReading): Set<string> => {
 /**
  * For page actions: the latest seq that changed each coordinate, an action or the undo of
  * one; the latest seq at which an undo there withdrew an action the agent knew of, and so
- * may have acted on; and the latest `done` that settled an action on each widget.
+ * may have acted on; and the latest `done` that settled each task (`taskOf`).
  */
 const pageActionClocks = (
   events: ReadonlyArray<EventRecord>,
   byId: ReadonlyMap<string, EventRecord>,
+  taskOf: (action: EventMap["action"]) => string,
 ): {
   readonly coordSeq: ReadonlyMap<string, number>;
   readonly reopenedSeq: ReadonlyMap<string, number>;
-  readonly settledWidgetSeq: ReadonlyMap<string, number>;
+  readonly settledSeq: ReadonlyMap<string, number>;
 } => {
   const coordSeq = new Map<string, number>();
   const reopenedSeq = new Map<string, number>();
-  const settledWidgetSeq = new Map<string, number>();
+  const settledSeq = new Map<string, number>();
   // A delivery queued before an undo may be read after it, so the whole log says which.
   const known = new Set(
     events.flatMap((event) =>
@@ -757,7 +758,7 @@ const pageActionClocks = (
     if (event.kind === "task_status" && event.state === "done") {
       const action = byId.get(event.item);
       if (action?.kind === "action" && action.meaning.scope === "page") {
-        settledWidgetSeq.set(action.widget, event.seq);
+        settledSeq.set(taskOf(action), event.seq);
       }
       continue;
     }
@@ -774,20 +775,20 @@ const pageActionClocks = (
       }
     }
   }
-  return { coordSeq, reopenedSeq, settledWidgetSeq };
+  return { coordSeq, reopenedSeq, settledSeq };
 };
 
 /**
- * Whether a press the agent owes on a page widget was made since its widget's latest
- * `done`, or brought back since from one the agent knew of.
+ * Whether a press the agent owes on a page widget was made since the latest `done` of its
+ * task, or brought back since from one the agent knew of.
  */
 const pageActionUnsettled = (
   source: EventMap["action"],
   reopenedSeq: ReadonlyMap<string, number>,
-  settledWidgetSeq: ReadonlyMap<string, number>,
+  settled: number,
 ): boolean =>
   Math.max(source.seq, reopenedSeq.get(coordinateKey(eventCoordinate(source))) ?? 0) >
-  (settledWidgetSeq.get(source.widget) ?? 0);
+  settled;
 
 export const pageActionBatches = (work: WorkReading): Map<string, string> => {
   const pageRecords = new Map<string, string>();
@@ -969,7 +970,14 @@ const handedOver = (params: {
     if (item.source.kind === "widget") widgetQuestions.set(item.source.id, item);
   }
 
-  const actions = new Map<string, readonly [EventMap["action"], VerbSpec, boolean]>();
+  // A press opens a task where its widget's question stands answered, one for the widget,
+  // or where its verb asks for the agent (`attention`), one for the press.
+  const requests = new Set<string>();
+  const taskOf = (action: EventMap["action"]): string => {
+    const coordinate = coordinateKey(eventCoordinate(action));
+    return requests.has(coordinate) ? coordinate : action.widget;
+  };
+  const actions = new Map<string, readonly [EventMap["action"], boolean]>();
   for (const doc of [page, threadReading]) {
     if (doc === null) continue;
     const isPage = doc === page;
@@ -978,27 +986,30 @@ const handedOver = (params: {
         continue;
       }
       const parts = coordKey.split("\0");
-      const key = `${parts[0]}\0${parts[1]}`;
+      const item = widgetQuestions.get(source.widget);
+      if (spec.attention === true) requests.add(coordKey);
+      else if (item === undefined || !answered(item)) continue;
+      const key = requests.has(coordKey) ? coordKey : `${parts[0]}\0${parts[1]}`;
       const prev = actions.get(key);
       if (prev === undefined || source.seq > prev[0].seq) {
-        actions.set(key, [source, spec, isPage]);
+        actions.set(key, [source, isPage]);
       }
     }
   }
 
-  const { coordSeq, reopenedSeq, settledWidgetSeq } = pageActionClocks(events, byId);
+  const { coordSeq, reopenedSeq, settledSeq } = pageActionClocks(events, byId, taskOf);
   const owedPage = new Map<string, Array<EventMap["action"]>>();
   const inThread = new Map<string | undefined, Array<EventMap["action"]>>();
 
-  // A press opens a task where it answers a question or its verb asks for the agent.
-  for (const [source, spec, onPage] of actions.values()) {
-    const item = widgetQuestions.get(source.widget);
-    if (item !== undefined ? !answered(item) : spec.attention !== true) continue;
+  for (const [source, onPage] of actions.values()) {
     if (!onPage) {
       const threadId = threadReading?.threadByWidget.get(source.widget);
       getOrInsert(inThread, threadId, () => []).push(source);
-    } else if (pageActionUnsettled(source, reopenedSeq, settledWidgetSeq)) {
-      getOrInsert(owedPage, source.widget, () => []).push(source);
+      continue;
+    }
+    const task = taskOf(source);
+    if (pageActionUnsettled(source, reopenedSeq, settledSeq.get(task) ?? 0)) {
+      getOrInsert(owedPage, task, () => []).push(source);
     }
   }
 

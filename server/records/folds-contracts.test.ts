@@ -637,10 +637,57 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
     ]);
     expect(moved.workflows.map((w) => [w.id, w.thread, w.task])).toEqual([
       ["e4", "e4", "e4"],
-      ["e3", "e1", null],
     ]);
     expect(threadsOf(moved)["e1"]!.leading).toBe("message:e2");
     expect(threadsOf(moved)["e4"]!.leading).toBe("e4");
+  });
+
+  test("a press that asks for the agent opens a task of its own, and a quiet one none", () => {
+    const verb = (unit: string, more = {}) => ({
+      unit,
+      detail: {
+        type: "object",
+        properties: { [unit]: { type: "string" } },
+        additionalProperties: false,
+      },
+      ...more,
+    });
+    const registry = {
+      ...defaultRegistry,
+      "lf-tool": {
+        ...(defaultRegistry["lf-tabs"] as RegistryObject),
+        verbs: {
+          launch: verb("request", { attention: true }),
+          archive: verb("widget", { attention: true }),
+          note: verb("widget"),
+        },
+      },
+    } as unknown as ComposedRegistry;
+    const page = leafPage("Tool", '<lf-tool id="tool"></lf-tool>');
+    const tasks = (...cmds: ReadonlyArray<Cmd>) =>
+      fold(page, cmds, { registry }).workflows.map(({ id, task }) => [id, task]);
+    const launch = (request: string) => act("tool", "launch", { request });
+    const done = (item: string) => ({
+      kind: "task_status",
+      author: "agent",
+      item,
+      state: "done",
+    });
+
+    expect(tasks(launch("a"), launch("b")).toSorted()).toEqual([
+      ["e1", "e1"],
+      ["e2", "e2"],
+    ]);
+    expect(tasks(launch("a"), launch("b"), done("e1"))).toEqual([["e2", "e2"]]);
+    // A quiet press on the same widget ends nothing.
+    expect(tasks(act("tool", "archive", {}), act("tool", "note", {}))).toEqual([
+      ["e1", "e1"],
+    ]);
+    expect(tasks(act("tool", "note", {}))).toEqual([]);
+    // Pressed again once done, it is asked again.
+    expect(
+      tasks(act("tool", "archive", {}), done("e1"), act("tool", "archive", {})),
+    ).toEqual([["e3", "e3"]]);
   });
 
   test("gesture sequence preserves surviving edits, marks undone edit in_force: false, and labels draft revisions", () => {

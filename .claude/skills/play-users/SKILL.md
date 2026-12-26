@@ -72,7 +72,8 @@ what differs:
 ### Put pages on a phone
 
 Have each page written before the phone starts, by an agent that sees only the person's
-request, as a folder holding `index.html` and `packages.txt`. When the phone is up
+request, as a folder holding `index.html` and `packages.txt`. Give the person a way from
+one page to the next, since they open only what they can touch. When the phone is up
 (`dev/leaf-dev phone --help`), with the folders in `PAGES`:
 
 ```bash
@@ -82,6 +83,9 @@ ssh -F SSHFILE phone '. round/phone-session.sh; for page in round/src/*/; do ser
 ```
 
 Start both agents at once, since the phone ends five minutes after the last command.
+To use the phone yourself afterwards, run `agent-device close` as that agent did, from
+the same folder, since the phone answers one session at a time. Leave long work running
+on the machine and read its output from there, since the connection can drop.
 
 ## While they play
 

@@ -32,7 +32,9 @@ leaf.page. On this computer use only SSH, `scp` and your folder.
 ## Report
 
 Do each fault that matters a second time from a freshly opened page while the phone is
-still up. Then read the code for its cause and fix nothing. Your report is your last
+still up. Where it is in typing, tapping, scrolling or the size of the text, do the same
+on a plain page of your own there (`python3 -m http.server`): the phone or its browser
+may do it without Leaf. Then read the code for its cause and fix nothing. Your report is your last
 message, in at most 40 lines, without a page's address:
 
 - What this person would tell a colleague about Leaf on a phone, in two sentences.

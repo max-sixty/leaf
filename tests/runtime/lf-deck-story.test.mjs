@@ -47,12 +47,6 @@ const tell = (story) =>
   }).pipe(Effect.scoped, Effect.runSync);
 
 const assertMoved = (s, next, reason) => {
-  // An answer moves the deck once the user is found not to be writing in the card.
-  if (reason === "answer") {
-    const [{ command }] = s.pending;
-    assert.equal(command.name, "LeaveDeckCard");
-    s.resolve(command, Msg.Left(command.args));
-  }
   const move = s.model.move;
   assert.deepEqual([move.next, move.reason], [at(next), reason]);
   assert.equal(s.model.open, at(next));

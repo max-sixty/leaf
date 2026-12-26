@@ -34,9 +34,9 @@ import type { ActionSpec, AuthoredWidget, StateRecord } from "../../../types/dom
    Ownership of record members stops at the nearest ancestor recording the same
    physical slot: an attribute set's attribute, or a position. A position's
    container belongs to the nearest element at or above it recording positions, so a
-   container and its members have one owner (Python's `projection.container_owner`).
-   Other attributes and record kinds coexist, including scalar state on a member or
-   container. */
+   container and its members have one owner (`containerOwner` in
+   server/records/projection.ts). Other attributes and record kinds coexist, including
+   scalar state on a member or container. */
 export const projectionOriginsAtom = selectPart((root) =>
   projectionOrigins(root.document.authored, root.effective.projection),
 ).atom;
@@ -76,8 +76,8 @@ const recordedOwner = (member: Element, record: StateRecord) => {
 const ownedRecordMembers = (widget: Element, selector: string, record: StateRecord) =>
   [...widget.querySelectorAll(selector)].filter(
     // Only a Leaf element holds recorded state, as the server's index reads it
-    // (structure.py): a native `<option selected>` inside an option's card is the
-    // author's own control, not a pick.
+    // (server/source/html.ts): a native `<option selected>` inside an option's card is
+    // the author's own control, not a pick.
     (member) =>
       member.localName.startsWith("lf-") && recordedOwner(member, record) === widget,
   );
@@ -123,7 +123,7 @@ function initialState(
       .sort();
   else if (record?.kind === "value") value = widget.getAttribute(record.attr);
   // Markup admitted before a layer change gave its tag a body can lack the <pre>.
-  // Its body then reads as empty, as the server reads it (structure.py).
+  // Its body then reads as empty, as the server reads it (server/source/html.ts).
   else if (record?.kind === "body")
     value = widget.querySelector(":scope > pre") ? dataBody(widget) : "";
   return { action: null, value, detail: record ? { value } : {} };

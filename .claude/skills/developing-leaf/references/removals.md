@@ -38,7 +38,7 @@ harder to develop than it is worth:
 - **What the package interface could lose.** Inspect the canonical contract files
   (`browser/runtime/widget-api.ts`, `browser/runtime/effect-widget.ts`,
   `browser/runtime/threads.ts`, `browser/runtime/kernel-registry.json`,
-  `browser/styles/tokens.css`, `browser/registry.json`, `src/leaf/base/schema.py`) and
+  `browser/styles/tokens.css`, `browser/registry.json`, `server/source/registry.ts`) and
   their callers. Look for a function called by only one bundled widget, a key set by only
   one declaration, a styling name read by only one sheet, a name that duplicates HTML or
   another name, or a rule that every widget with some need has to repeat. When moving the

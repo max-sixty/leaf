@@ -16,6 +16,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
 import { runProcess } from "../commands/cli-test-helpers";
 import { HARNESS_IDENTITY_ENV_VARS } from "../platform/env";
+import { writeStub } from "../platform/launcher-test-helpers";
 import { shellQuote } from "../platform/util";
 import { canonicalPath } from "../storage/files";
 import {
@@ -31,7 +32,6 @@ import {
   writeBunExe,
   writeFakeCodexAppServer,
   writeFakeExe,
-  writeShellExe,
 } from "./fleet-test-helpers";
 
 const PROMPT = "--fix the flaky bench test; don't `rm -rf` anything";
@@ -402,9 +402,9 @@ const makeWorkFixture = Effect.fnUntraced(function* (dir: string) {
     ...BUN_SCRIPT_FLAGS.map(shellQuote),
     shellQuote(gitLogScript),
   ].join(" ");
-  yield* writeShellExe(
+  yield* writeStub(
     path.join(listed.binDir, "git"),
-    `${bunLogCmd} "$@"\nexec ${shellQuote(REAL_GIT)} "$@"\n`,
+    `${bunLogCmd} "$@"\nexec ${shellQuote(REAL_GIT)} "$@"`,
   );
 
   const commit = (where: string, name: string, text: string) =>

@@ -3823,7 +3823,8 @@ def playground_option_tip(page: Page) -> None:
 
 
 def playground_sent(page: Page) -> None:
-    """A playground's form sent, its button and instruction in the look of a choice.
+    """A playground's form sent, its button and instruction in the look of a choice,
+    and the server's count of questions on Leaf's icon.
 
     The mouse presses the button where it stands: Playwright's own click first scrolls
     the form, by a distance that differs between two WebKit builds."""
@@ -3833,6 +3834,7 @@ def playground_sent(page: Page) -> None:
     expect(page.locator("lf-playground")).to_have_attribute(
         "data-lf-playground-chosen", re.compile(".")
     )
+    expect(page.locator(".lf-fp-badge[data-lf-shown]")).to_be_visible()
 
 
 def playground_tall_stage(page: Page) -> None:

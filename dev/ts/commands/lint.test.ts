@@ -2,6 +2,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { BunServices } from "@effect/platform-bun";
+import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { lintRepoFiles } from "./lint.ts";
 
@@ -29,7 +31,11 @@ describe("lint", () => {
     const okJs = path.join(root, "examples/ok.js");
     writeFileSync(okJs, "export const ok = (h, items) => h.div.children(items);\n");
 
-    const findings = await lintRepoFiles(root, [htmlPath, badJs, okJs]);
+    const findings = await Effect.runPromise(
+      lintRepoFiles(root, [htmlPath, badJs, okJs]).pipe(
+        Effect.provide(BunServices.layer),
+      ),
+    );
     expect(findings.map((f) => f.code)).toEqual([
       "css-no-defined-pseudo",
       "js-children-spread",

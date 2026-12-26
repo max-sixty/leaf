@@ -13,7 +13,12 @@ export const asUserError = (cause: unknown): CliError.UserError =>
   cause instanceof CliError.UserError ? cause : userError(errorMessage(cause), cause);
 
 export const tryUser = <A>(fn: () => A): Effect.Effect<A, CliError.UserError> =>
-  Effect.try({ try: fn, catch: (cause) => userError(String(cause), cause) });
+  Effect.try({ try: fn, catch: asUserError });
+
+export const tryAsync = <A>(
+  fn: () => Promise<A>,
+): Effect.Effect<A, CliError.UserError> =>
+  Effect.tryPromise({ try: fn, catch: asUserError });
 
 /** Allocate one evidence directory named `run-YYYYMMDD-HHMMSS-…` under `parent`. */
 export const evidenceDirectory = Effect.fn("dev.evidenceDirectory")(function* (
@@ -41,6 +46,6 @@ export const runDirectory = Effect.fn("dev.runDirectory")(function* (
   const files = yield* FileSystem.FileSystem;
   const scratch = yield* files
     .makeTempDirectoryScoped({ directory: outDir, prefix: "work-" })
-    .pipe(Effect.mapError((cause) => userError(String(cause), cause)));
+    .pipe(Effect.mapError(asUserError));
   return { outDir, scratch };
 });

@@ -142,6 +142,43 @@ test(
 );
 
 test(
+  "undo takes a reply back as its comment's answer arrives, and keeps its words",
+  EVERY_ENGINE,
+  async ({ page, serve }) => {
+    const served = await serve(PAGE);
+    await openPage(page, served.baseUrl);
+    await writeField(await pageComment(page), ASKED);
+    const held = await holdSends(page);
+    await press(page, "Enter");
+    const comment = await held.next();
+    const reply = page.locator(PANEL_REPLY);
+    await writeField(reply, "Make it five.");
+    // The page takes in the comment's answer in a later frame, which stands off here
+    // until the press has come.
+    const frames = await page.evaluateHandle(() => {
+      const asked: FrameRequestCallback[] = [];
+      const real = window.requestAnimationFrame;
+      window.requestAnimationFrame = (callback) => asked.push(callback);
+      return () => {
+        window.requestAnimationFrame = real;
+        for (const callback of asked) real(callback);
+      };
+    });
+    await press(page, "Enter");
+    await comment.continue();
+    const sent = await held.next();
+    await undo(page);
+    await frames.evaluate((go) => go());
+    await expect(reply).toHaveJSProperty("value", "Make it five.");
+    await sent.continue();
+    await held.release();
+    await answered(page, served, ["reply"]);
+    await expect(reply).toHaveJSProperty("value", "Make it five.");
+    expect(await draftTexts(page)).toEqual(["Make it five."]);
+  },
+);
+
+test(
   "undo takes a comment back before the log answers, with its thread",
   EVERY_ENGINE,
   async ({ page, serve }) => {

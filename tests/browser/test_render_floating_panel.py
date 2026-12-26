@@ -500,11 +500,11 @@ def test_resolving_a_thread_from_threads_moves_on_to_the_next(browser, serve):
 
 def test_a_resolve_s_notice_stands_for_that_resolve_alone(browser, serve):
     """The row's notice of a Resolve and its press name one gesture. A Resolve that
-    leaves no thread open says so and, once the log has it, offers the Undo that takes
-    it back. The log refusing that Resolve takes the notice away with it. The agent
-    picking that Resolve up leaves the Undo standing, and once another gesture of the
-    user's is the newest, the one ⌘Z would take, the notice keeps its words and offers
-    no Undo: a press showing ⌘Z does what ⌘Z does."""
+    leaves no thread open says so and offers the Undo that takes it back, whether or
+    not the log has it yet. The log refusing that Resolve takes the notice and its Undo
+    away. The agent picking that Resolve up leaves the Undo standing, and once another
+    gesture of the user's is the newest, the one ⌘Z would take, the notice keeps its
+    words and offers no Undo: a press showing ⌘Z does what ⌘Z does."""
     url = serve(LONG_PAGE)
     roots = {
         text: panel_comment(serve.page_dir, text)
@@ -544,10 +544,8 @@ def test_a_resolve_s_notice_stands_for_that_resolve_alone(browser, serve):
     thread.focus()
     page.keyboard.press("r")
     holding(page, held, 1, "the resolve")
-    # ⌘Z takes back no gesture still on its way to the log, so the field's end offers
-    # Undo only once the log has the Resolve.
-    expect(field(page)).to_have_attribute("placeholder", "All threads resolved")
-    expect(undo).to_have_count(0)
+    expect(said).to_have_text("All threads resolved")
+    expect(undo).to_contain_text("Undo")
     # The refusal arrives as news once the Resolve's motion has ended, which can be
     # well after its rendering settles. Threads goes as the thread comes back, so
     # nothing in it moves as the thread rejoins Open.

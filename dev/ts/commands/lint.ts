@@ -6,10 +6,8 @@
  * Repository-only runtime allowlists, authored HTML `<style>` block checks, and the git
  * file walk live here so installed `leaf` carries no dev-only machinery.
  */
-import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { BunServices } from "@effect/platform-bun";
 import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
@@ -26,7 +24,8 @@ import {
   packageLintContext,
 } from "../../../server/source/package-lint.ts";
 import type { SourceFinding } from "../../../server/source/urls.ts";
-import { userError } from "../lib/cli.ts";
+import { asUserError, tryAsync } from "../lib/cli.ts";
+import { runChecked } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
 const STYLE_TAG_RE = /<style[^>]*>([\s\S]*?)<\/style>/gi;
@@ -79,24 +78,20 @@ const isFile = (p: string): boolean => {
 };
 
 /** Every tracked or unignored file in the repo (skips generated gitignored outputs). */
-const authoredFiles = (root: string): Array<string> => {
-  const out = execFileSync(
-    "git",
-    ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-    { cwd: root, maxBuffer: 64 * 1024 * 1024 },
+const authoredFiles = (root: string) =>
+  runChecked("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
+    cwd: root,
+  }).pipe(
+    Effect.map((out) => {
+      const files: Array<string> = [];
+      for (const raw of out.split("\0")) {
+        if (!raw) continue;
+        const full = path.join(root, raw);
+        if (isFile(full)) files.push(full);
+      }
+      return files.sort();
+    }),
   );
-  const files: Array<string> = [];
-  for (const raw of out.toString("utf8").split("\0")) {
-    if (!raw) continue;
-    const full = path.join(root, raw);
-    if (isFile(full)) files.push(full);
-  }
-  return files.sort();
-};
-
-const runEffect = <A, E>(
-  effect: Effect.Effect<A, E, BunServices.BunServices>,
-): Promise<A> => Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)));
 
 /** Leaf's own sheets that style the page, by repository path. */
 const readBrowserPageSide = (root: string): ReadonlySet<string> => {
@@ -113,26 +108,31 @@ const readBrowserPageSide = (root: string): ReadonlySet<string> => {
   return new Set([...found].map((rel) => `browser/${rel}`));
 };
 
-export const lintRepoFiles = async (
+export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
   root: string,
   rawPaths: ReadonlyArray<string>,
-): Promise<Array<SourceFinding>> => {
+) {
   const browserPageSide = readBrowserPageSide(root);
-  const defaults = await runEffect(readShippedBrowserFacts());
+  const defaults = yield* readShippedBrowserFacts().pipe(Effect.mapError(asUserError));
   const pkgContexts = new Map<string, PackageLintContext>();
-  const pkgCtx = async (name: string): Promise<PackageLintContext> => {
-    let ctx = pkgContexts.get(name);
-    if (ctx === undefined) {
-      const pkg = await runEffect(readPackageBytes(path.join(root, "packages", name)));
-      ctx = packageLintContext(pkg, defaults);
-      pkgContexts.set(name, ctx);
-    }
-    return ctx;
-  };
+  const pkgCtx = (name: string) =>
+    Effect.gen(function* () {
+      let ctx = pkgContexts.get(name);
+      if (ctx === undefined) {
+        const pkg = yield* readPackageBytes(path.join(root, "packages", name)).pipe(
+          Effect.mapError(asUserError),
+        );
+        ctx = packageLintContext(pkg, defaults);
+        pkgContexts.set(name, ctx);
+      }
+      return ctx;
+    });
 
   let targets: Array<string>;
   if (rawPaths.length === 0) {
-    targets = authoredFiles(root).filter((p) => /\.(css|js|mjs|html)$/.test(p));
+    targets = (yield* authoredFiles(root)).filter((p) =>
+      /\.(css|js|mjs|html)$/.test(p),
+    );
   } else {
     const seen = new Set<string>();
     targets = [];
@@ -194,7 +194,7 @@ export const lintRepoFiles = async (
         const pkgName = parts[1]!;
         const pkgRel = parts.slice(2).join("/");
         findings.push(
-          ...lintCss(css, rel, packageCssOptions(pkgRel, await pkgCtx(pkgName))),
+          ...lintCss(css, rel, packageCssOptions(pkgRel, yield* pkgCtx(pkgName))),
         );
       } else if (rel.startsWith("docs/") || rel.startsWith("examples/")) {
         findings.push(
@@ -255,7 +255,7 @@ export const lintRepoFiles = async (
         const pkgName = parts[1]!;
         const pkgRel = parts.slice(2).join("/");
         findings.push(
-          ...lintJs(js, rel, packageJsOptions(pkgRel, await pkgCtx(pkgName))),
+          ...lintJs(js, rel, packageJsOptions(pkgRel, yield* pkgCtx(pkgName))),
         );
       } else if (rel.includes(".page/widgets/") && rel.startsWith("examples/")) {
         findings.push(
@@ -275,21 +275,16 @@ export const lintRepoFiles = async (
     }
   }
   return findings;
-};
+});
 
 export default Command.make(
   "lint",
   { paths: Argument.Path("paths").pipe(Argument.variadic()) },
   Effect.fn(function* ({ paths }) {
-    yield* Effect.tryPromise({
-      try: () => ensureTypescriptOutputs(REPO_ROOT),
-      catch: (cause) => userError(String(cause), cause),
-    });
-    const findings = yield* Effect.promise(() =>
-      lintRepoFiles(
-        REPO_ROOT,
-        paths.map((raw) => path.resolve(raw)),
-      ),
+    yield* tryAsync(() => ensureTypescriptOutputs(REPO_ROOT));
+    const findings = yield* lintRepoFiles(
+      REPO_ROOT,
+      paths.map((raw) => path.resolve(raw)),
     );
     for (const { code, text } of findings) yield* Console.error(`[${code}] ${text}`);
     if (findings.length > 0) process.exitCode = 1;

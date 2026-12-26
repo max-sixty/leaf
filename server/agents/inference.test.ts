@@ -26,6 +26,7 @@ import {
   appServerRequest,
   connectAppServer,
   followTurn,
+  privateAppServer,
 } from "./app-server";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
@@ -280,6 +281,81 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         assert.strictEqual(result.usage.inputTokens, 120);
         assert.strictEqual(result.usage.outputTokens, 12);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  // A turn of the user's own follows the request: its note shows that the program runs,
+  // and comes after any note of the request.
+  it.live("keeps the user's `notify` program out of a request to Codex", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-notify-" });
+      const notified = pathService.join(dir, "notified");
+      const content = [{ type: "output_text", text: '{"title":"Cache"}' }];
+      const answer = [
+        {
+          type: "response.output_item.done",
+          item: { type: "message", role: "assistant", content },
+        },
+        { type: "response.completed", response: { id: "r1" } },
+      ];
+      const model = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          Bun.serve({
+            hostname: "127.0.0.1",
+            port: 0,
+            fetch: () =>
+              new Response(
+                answer.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+                { headers: { "content-type": "text/event-stream" } },
+              ),
+          }),
+        ),
+        (server) => Effect.promise(() => server.stop(true)),
+      );
+      yield* fs.writeFileString(
+        pathService.join(dir, "config.toml"),
+        `model_provider = "stub"
+notify = ["sh", "-c", 'printf "%s\\n" "$1" >> "$0"', "${notified}"]
+[model_providers.stub]
+name = "stub"
+base_url = "http://127.0.0.1:${model.port}/v1"
+wire_api = "responses"
+supports_websockets = false
+`,
+      );
+      const { endpoint } = yield* privateAppServer(
+        pathService.resolve("node_modules/.bin/codex"),
+        { env: { CODEX_HOME: dir, NO_PROXY: "127.0.0.1", no_proxy: "127.0.0.1" } },
+      );
+      const answered = yield* Inference.use((inference) =>
+        inference.inferOnAppServer(endpoint, {
+          input: "the request",
+          pageDir: dir,
+          instructions: "",
+          schema: { type: "object" },
+        }),
+      ).pipe(
+        Effect.provide(
+          makeInferenceLayer({ XDG_STATE_HOME: pathService.join(dir, "s") }),
+        ),
+      );
+      assert.deepStrictEqual(answered.value, { title: "Cache" });
+
+      const conn = yield* connectAppServer(endpoint);
+      yield* appServerHandshake(conn, 0, "leaf-test", "Leaf Test");
+      const { thread } = yield* appServerRequest(conn, "thread/start", 1, { cwd: dir });
+      yield* appServerRequest(conn, "turn/start", 2, {
+        threadId: (thread as { readonly id: string }).id,
+        input: [{ type: "text", text: "the user's own turn" }],
+      });
+      let runs = "";
+      while (!runs.includes("the user's own turn")) {
+        yield* Effect.sleep(Duration.millis(25));
+        runs = yield* fs.readFileString(notified).pipe(Effect.orElseSucceed(() => ""));
+      }
+      assert.notInclude(runs, "the request");
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(

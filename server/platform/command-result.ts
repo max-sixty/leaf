@@ -39,7 +39,7 @@ const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = {
  * Serialize one JSON object as one physical JSONL line, escaping raw U+2028,
  * U+2029, and U+0085 so line-splitting readers never split a field across lines.
  */
-export const jsonlLine = (value: Readonly<Record<string, unknown>>): string =>
+export const jsonlLine = (value: object): string =>
   JSON.stringify(value).replaceAll(
     LINE_BREAK_ESCAPE_RE,
     (ch) => LINE_BREAK_ESCAPES[ch] ?? ch,
@@ -57,7 +57,7 @@ const Result = Context.Reference<Declared | undefined>(
   { defaultValue: () => undefined },
 );
 
-/** Output sink for `resultCommand`; `runLeafCommand` binds it to `writeStdout`. */
+/** Prints a command's JSON object; `runLeafCommand` binds it to `writeStdout`. */
 export const ResultWriter = Context.Reference<
   (value: Readonly<Record<string, unknown>>) => Effect.Effect<void>
 >("leaf/server/platform/ResultWriter", {
@@ -160,12 +160,11 @@ interface AdviceCollectorState {
 }
 
 /** Advice findings collected during a `resultCommand` execution. */
-const AdviceCollector = Context.Reference<Option.Option<Ref.Ref<AdviceCollectorState>>>(
-  "leaf/server/platform/AdviceCollector",
-  {
-    defaultValue: () => Option.none(),
-  },
-);
+export const AdviceCollector = Context.Reference<
+  Option.Option<Ref.Ref<AdviceCollectorState>>
+>("leaf/server/platform/AdviceCollector", {
+  defaultValue: () => Option.none(),
+});
 
 /**
  * Register an agent step-queue deliverer (`tellAgent`) for the enclosing

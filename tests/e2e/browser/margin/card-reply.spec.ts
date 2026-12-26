@@ -3127,6 +3127,10 @@ test("a card offers Next unread for a reply its opening left unread", async ({
   page,
   serve,
 }) => {
+  const longReply = {
+    ...LONG_THREAD[1],
+    text: `${LONG_THREAD[1].text}\n\n`.repeat(3),
+  };
   const shortReply = {
     ...LONG_THREAD[1],
     text: "Landed: the first two now close to the page.",
@@ -3134,21 +3138,27 @@ test("a card offers Next unread for a reply its opening left unread", async ({
     ts: "2026-09-18T19:34:26-07:00",
   };
   const served = await serve(LONG_THREAD_PAGE, {
-    events: [LONG_THREAD_ROOT, LONG_THREAD[1], shortReply],
+    events: [LONG_THREAD_ROOT, longReply, shortReply],
   });
   const { preview, transcript } = await openCardOnOpen(page, served, { height: 700 });
   const press = preview.locator(".lf-margin-thread-controls .lf-next-unread");
   await expect(press).toHaveText("Next unread");
   const reply = transcript.locator(".lf-msg").nth(1);
 
+  const opened = await transcript.evaluate((list) => list.scrollTop);
   await press.click();
   await expect(reply).toBeFocused();
   await expect(reply).toBeInViewport();
+  await rendered(page);
+  const pressed = await transcript.evaluate((list) => list.scrollTop);
+  expect(pressed).toBeGreaterThan(opened);
 
   await preview.locator(".lf-thread-reply leaf-text").click();
   await press.focus();
   await page.keyboard.press("Enter");
   await expect(reply).toBeFocused();
+  await rendered(page);
+  expect(await transcript.evaluate((list) => list.scrollTop)).toBeGreaterThan(pressed);
 
   await transcript.hover();
   for (let i = 0; i < 40; i += 1) {

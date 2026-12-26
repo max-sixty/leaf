@@ -658,7 +658,7 @@ const testRetractAndFollowerManyPages = Effect.fnUntraced(function* ({
   const frames: Array<ReadonlyArray<Record<string, unknown>>> = [];
   let laneUpDuring = false;
   const done = yield* Deferred.make<void>();
-  const newIds: Array<string> = [];
+  const written = yield* Deferred.make<readonly [string, string]>();
   let triggered = false;
   const fiber = yield* Effect.forkChild(
     hooks.cmdPages({ session_id: "s-many" }, "claude-code", {
@@ -675,10 +675,9 @@ const testRetractAndFollowerManyPages = Effect.fnUntraced(function* ({
             );
             yield* Effect.forkChild(
               Effect.gen(function* () {
-                newIds.push(
-                  (yield* say(firstPage, "user", "Forking first?")).id,
-                  (yield* say(lastPage, "user", "Forking last?")).id,
-                );
+                const firstId = (yield* say(firstPage, "user", "Forking first?")).id;
+                const lastId = (yield* say(lastPage, "user", "Forking last?")).id;
+                yield* Deferred.succeed(written, [firstId, lastId] as const);
               }).pipe(Effect.provideContext(ctx), Effect.ignore),
             );
           } else if (parsed.do.length >= 2) {
@@ -687,7 +686,10 @@ const testRetractAndFollowerManyPages = Effect.fnUntraced(function* ({
         }),
     }),
   );
-  yield* Deferred.await(done).pipe(Effect.ensuring(Fiber.interrupt(fiber)));
+  const [, [firstId, lastId]] = yield* Effect.all([
+    Deferred.await(done),
+    Deferred.await(written),
+  ]).pipe(Effect.ensuring(Fiber.interrupt(fiber)));
   assert.isTrue(laneUpDuring);
   assert.isFalse(
     yield* leases.leaseSpeaksHere(home.sessionLeasePath("s-many", "fork-lane")),
@@ -699,8 +701,8 @@ const testRetractAndFollowerManyPages = Effect.fnUntraced(function* ({
   assert.deepStrictEqual(
     new Set(frames.at(-1)!.map((d) => d["id"])),
     new Set([
-      `line:${pageKeyOfCanonical(firstPage)}:${newIds[0]}`,
-      `line:${pageKeyOfCanonical(lastPage)}:${newIds[1]}`,
+      `line:${pageKeyOfCanonical(firstPage)}:${firstId}`,
+      `line:${pageKeyOfCanonical(lastPage)}:${lastId}`,
     ]),
   );
 });

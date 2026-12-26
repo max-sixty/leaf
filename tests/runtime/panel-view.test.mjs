@@ -457,7 +457,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       assert.deepEqual(settlePresses(s), [["FloatingPanel.expand", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads · Idle" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.leaf", {}]]);
-      s.click(HtmlLocator.role("button", { name: "Fold to the Leaf icon" }));
+      s.click(HtmlLocator.role("button", { name: "Fold to the icon" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.minimize", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads 3" }));
       assert.deepEqual(settlePresses(s), [

@@ -18,6 +18,7 @@ export const runProcess = (
   options?: {
     readonly cwd?: string;
     readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+    readonly extendEnv?: boolean;
     readonly stdin?: string | Uint8Array;
   },
 ) =>
@@ -27,7 +28,9 @@ export const runProcess = (
     const handle = yield* spawner.spawn(
       ChildProcess.make(command, args, {
         ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
-        ...(options?.env !== undefined ? { env: options.env, extendEnv: true } : {}),
+        ...(options?.env !== undefined
+          ? { env: options.env, extendEnv: options.extendEnv ?? true }
+          : {}),
         stdin:
           stdin === undefined
             ? "ignore"

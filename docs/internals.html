@@ -2963,7 +2963,7 @@ flowchart TD
                page and printing its log with `leaf page events PAGE`. The suite replays
                these commands through the append door and fails, printing the records
                to paste here, when the door would store anything different:
-               tests/model/test_product_page.py::test_the_event_log_page_shows_the_records_the_door_writes -->
+               server/source/product-page.test.ts -->
                 <lf-code id="captured-log">
                   <pre><code class="language-json">{"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": [], "words": ["After the canary is healthy"]},
@@ -3404,7 +3404,7 @@ flowchart TD
                   <strong>Delivered</strong> The hook puts the comment into the agent’s
                   turn, and Claude Code's transcript then confirms it reached the agent.
                   Until the agent names its work, the panel says <em>Working</em> beside
-                  the Leaf icon.
+                  the icon.
                 </li>
                 <li id="progress-status-line">
                   <time>5s</time> <small>intervention</small> <strong>On it</strong> The
@@ -6164,9 +6164,9 @@ sequenceDiagram
                 the agent’s plan. The walk reveals closed tabs or disclosures. A
                 single-choice question ends when answered; a multi-select choice waits
                 for Done. Later presses walk the remaining work. The answer that leaves
-                none confirms with a brief green check on the Leaf icon (and announces
-                “No questions” to screen readers); each press after it makes the panel
-                say “No questions”.
+                none confirms with a brief green check on the icon (and announces “No
+                questions” to screen readers); each press after it makes the panel say
+                “No questions”.
               </p>
               <p id="navigation-tab-rule">
                 Page walks through open threads and unsent comments (<kbd>t</kbd>),

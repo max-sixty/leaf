@@ -17,7 +17,7 @@ import {
   ServingRuntime,
 } from "../../server/serving/runtime";
 import { loadRevision } from "../../server/source/revisions";
-import { writeLiveShell } from "./live-shell";
+import { noscriptFallback, writeLiveShell } from "./live-shell";
 import {
   BASIC_PAGE_HTML,
   initPageFixture,
@@ -258,4 +258,98 @@ describe("worker/server/live-shell revision binding", () => {
       );
     },
   );
+
+  it("appends a script-free <noscript> fallback after </template> without moving rawSourceTemplate", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-live-shell-noscript-",
+          });
+          const pageDir = pathService.join(root, "page");
+          const destination = pathService.join(root, "published");
+          const layer = makeIsolatedWebsiteLayer({
+            stateRoot: pathService.join(root, "state"),
+          });
+
+          yield* Effect.gen(function* () {
+            const authored =
+              '<!doctype html><html lang="en"><head><title>Readable</title>' +
+              '<script type="module" src="./page/app.js"></script></head><body>' +
+              '<main class="layout-column">' +
+              '<style>.note::after { content: "</noscript></template>"; }</style>' +
+              "<h1>Published Heading</h1>" +
+              '<p title="</noscript></template>">Body prose with literal &lt;/noscript&gt;.</p>' +
+              "<!-- </noscript></template> -->" +
+              '<img src="./page/figure.svg" alt="Figure">' +
+              "<noscript><p>Authored noscript</p></noscript>" +
+              '<template id="sample"><p>Template child</p></template>' +
+              "<script>window.ran = true;</script>" +
+              "</main></body></html>";
+
+            yield* fs.makeDirectory(pathService.join(pageDir, "page"), {
+              recursive: true,
+            });
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "page/app.js"),
+              "export const ok = true;",
+            );
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "page/figure.svg"),
+              '<svg xmlns="http://www.w3.org/2000/svg"/>',
+            );
+            yield* initPageFixture(pageDir, authored);
+            const activation = yield* activateSource(pageDir);
+            expect(activation.error).toBeNull();
+            const rev = activation.revision!;
+
+            yield* writeLiveShell({
+              pageDir,
+              destination,
+              readings: new Map([[rev, { ok: true }]]),
+              pageRoot: "/docs/example",
+              assetRoot: "/_assets",
+            });
+
+            const doc = yield* fs.readFileString(
+              pathService.join(destination, "index.html"),
+            );
+            const marker = "<noscript data-lf-runtime>";
+            const noscriptAt = doc.indexOf(marker);
+            expect(noscriptAt).toBeGreaterThan(0);
+
+            // `rawSourceTemplate` slices up to `html.lastIndexOf("</template>")`, so
+            // nothing inside `<noscript>` may contain `</template>`.
+            const lastTemplateClose = doc.lastIndexOf("</template>");
+            expect(lastTemplateClose).toBe(noscriptAt - "</template>".length);
+
+            const fallback = doc.slice(
+              noscriptAt + marker.length,
+              doc.lastIndexOf("</noscript>"),
+            );
+            expect(fallback).toContain("<h1>Published Heading</h1>");
+            expect(fallback).toContain("Body prose with literal &lt;/noscript&gt;.");
+            expect(fallback).toMatch(
+              /src="\/_assets\/revisions\/r[^"]+\/page\/figure\.svg(?:\?[^"]+)?"/,
+            );
+            expect(fallback).not.toContain("<script");
+            expect(fallback).not.toContain("<template");
+            expect(fallback).not.toContain("Authored noscript");
+            expect(fallback).not.toMatch(/<\/noscript/i);
+            expect(fallback).not.toMatch(/<\/template/i);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("omits <noscript> when the template body has no visible fallback nodes", () => {
+    expect(
+      noscriptFallback(
+        '<!doctype html><html><head></head><body><template id="lf-source"><script>1</script></template>',
+      ),
+    ).toBe("");
+  });
 });

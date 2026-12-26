@@ -38,7 +38,6 @@ interface GateOptions {
 const SERVER_FINDINGS: string = "../../../../server/render/findings.ts";
 const SERVER_FORMAT_FINDING: string = "../../../../server/render/format-finding.ts";
 const SERVER_VERSION: string = "../../../../server/render/version.ts";
-const SERVER_PAGE_CODE: string = "../../../../server/render/page-code.ts";
 
 interface ServerFindings {
   dedupeFindings(findings: readonly RawFinding[]): RawFinding[];
@@ -60,13 +59,18 @@ interface ServerVersion {
     never,
     NodeServices.NodeServices
   >;
-}
-
-interface ServerPageCode {
-  runPageCode(
+  renderPage(
     browser: Browser,
     url: string,
-  ): Effect.Effect<readonly RawFinding[], never, NodeServices.NodeServices>;
+    options: {
+      readonly pageCode: RawFinding[];
+      readonly codeOnly: () => Effect.Effect<void>;
+    },
+  ): Effect.Effect<
+    { readonly findings: readonly RawFinding[] },
+    unknown,
+    NodeServices.NodeServices
+  >;
 }
 
 /** Findings as `leaf page check` (`server/render/format-finding.ts`) words them, each
@@ -107,10 +111,14 @@ export async function runPageCode(
   browser: Browser,
   url: string,
 ): Promise<readonly RawFinding[]> {
-  const server = (await import(SERVER_PAGE_CODE)) as ServerPageCode;
-  return Effect.runPromise(
-    server.runPageCode(browser, url).pipe(Effect.provide(NodeServices.layer)),
+  const server = (await import(SERVER_VERSION)) as ServerVersion;
+  const pageCode: RawFinding[] = [];
+  await Effect.runPromise(
+    server
+      .renderPage(browser, url, { pageCode, codeOnly: () => Effect.void })
+      .pipe(Effect.provide(NodeServices.layer)),
   );
+  return pageCode;
 }
 
 export const REPLAY_THROWS_PAGE = leafPage(

@@ -648,7 +648,7 @@ export interface ManagedServerHandle extends PageServerHandle {
  * Every page the state home knows: those in its own `pages/`, those a session claimed,
  * and those with a listing, whether or not a server runs for them.
  */
-const knownPages = Effect.fn("hosting.knownPages")(function* () {
+export const knownPages = Effect.fn("hosting.knownPages")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const home = yield* StateHome;
@@ -874,6 +874,23 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
 });
 
 /**
+ * Start `pageDir`'s server again at the address and lifetime `service` records. One
+ * still starting at `deadline` goes on without its caller, and answers undefined.
+ */
+const restartServer = (
+  pageDir: string,
+  { host, bind, port, lifetime }: ServiceRecord,
+  servingLock: StartLock,
+  deadline?: Duration.Input | undefined,
+) =>
+  spawnDetachedServer(
+    pageDir,
+    { host, bind, port, lifetime },
+    servingLock,
+    deadline,
+  ).pipe(Effect.catchTag("StillStartingError", () => Effect.undefined));
+
+/**
  * Ensure `pageDir` is served at its requested or recorded address, reusing an
  * already-running server when its host, bind, port, lifetime, and Leaf runtime
  * all match. Pass `serve` to host the server in-process (`server run`) instead
@@ -987,15 +1004,13 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
         (access.port === undefined || running.port === access.port) &&
         (!options?.persistent || running.lifetime === "persistent");
 
+      if (!matches && claim === null) yield* claims.refuseHeld(canonicalDir, harness);
       // A server started for the page would refuse it too, but could pass back only words.
       yield* requireLayerRecord(canonicalDir);
       let servedUrl: string;
       if (matches && running !== undefined) {
         servedUrl = pageUrl(canonicalDir, running.host, running.port, token);
       } else {
-        if (claim === null) {
-          yield* claims.refuseHeld(canonicalDir, harness);
-        }
         const serviceOpts: ManagedServerOptions = {
           host: access.host,
           bind: access.bind,
@@ -1103,17 +1118,7 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
           reason: `${canonicalDir} was stopped, or no session holds it; not reviving`,
         });
       }
-      return yield* spawnDetachedServer(
-        canonicalDir,
-        {
-          host: service.host,
-          bind: service.bind,
-          port: service.port,
-          lifetime: service.lifetime,
-        },
-        lock,
-        options?.deadline,
-      ).pipe(Effect.catchTag("StillStartingError", () => Effect.undefined));
+      return yield* restartServer(canonicalDir, service, lock, options?.deadline);
     }),
   );
 
@@ -1151,17 +1156,7 @@ export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   const running = yield* pageServices.runningServer(canonicalDir);
   if (running === undefined) return;
   yield* judgePage(canonicalDir);
-  yield* spawnDetachedServer(
-    canonicalDir,
-    {
-      host: running.host,
-      bind: running.bind,
-      port: running.port,
-      lifetime: running.lifetime,
-    },
-    lock,
-    Duration.zero,
-  ).pipe(Effect.catchTag("StillStartingError", () => Effect.void));
+  yield* restartServer(canonicalDir, running, lock, Duration.zero);
 });
 
 /**
@@ -1215,19 +1210,12 @@ export const withRestartingServer = <A, E, R>(
             Effect.orElseSucceed(() => undefined),
           );
           if (service !== undefined) {
-            yield* spawnDetachedServer(
+            yield* restartServer(
               canonicalDir,
-              {
-                host: service.host,
-                bind: service.bind,
-                port: service.port,
-                lifetime: service.lifetime,
-              },
+              service,
               servingLock,
               options?.deadline,
             ).pipe(
-              Effect.asVoid,
-              Effect.catchTag("StillStartingError", () => Effect.void),
               Effect.catch((error) =>
                 noteFindings(
                   agentFindings.reviveRefused(canonicalDir, errorMessage(error)),

@@ -1,6 +1,6 @@
-/** Durable page records and their Python-produced, dormant delivery publication.
+/** Durable page records and their server-produced, dormant delivery publication.
  *
- * Python stages one successor per page under its append lease, uploads missing
+ * The server stages one successor per page under its append lease, uploads missing
  * content-addressed chunks, then commits the returned content identity to atomically
  * publish the stored files and captured HTTP 200 responses. The identity describes
  * content, not a prepare attempt: preparing identical content keeps the same identity.
@@ -8,7 +8,7 @@
  * complete set of chunk owners. Replacing or committing a stage reclaims unused
  * bytes; an interrupted upload retains at most one successor until that page retries.
  * This owner never interprets the log, computes widget state or infers activity.
- * A page's drafts store is a record of its own, the store of record, which Python
+ * A page's drafts store is a record of its own, the store of record, which the server
  * replaces whole with each write before it answers the write (`saveDrafts`,
  * `saveDrafts` in `worker/server/storage.ts`). A save names the store and
  * version it replaces, and is taken only over that, so a save that arrives late, as
@@ -49,8 +49,8 @@
  * since the session's key names it (`SiteManifest`), rather than leaving a later
  * release to misread an earlier one's rows. Nothing migrates a store.
  * Delivery identity is the pathname and sorted decoded query pairs, independent
- * of the HTTP serializer used by Python or the browser. A saved response keeps the
- * headers Python captured, so it is cached as the live answer would be.
+ * of the HTTP serializer used by the server or the browser. A saved response keeps the
+ * headers the server captured, so it is cached as the live answer would be.
  */
 
 import * as Sse from "effect/encoding/Sse";
@@ -135,7 +135,7 @@ function responseEntries(publication: PagePublication) {
 }
 
 /** Delivery dates calibrate the clock and order answers; folded content stays as
- * Python captured it. As on the live Python route, a tab naming the data version it
+ * the server captured it. As on the live route, a tab naming the data version it
  * holds needs only that version back; its request owns completion of those sources.
  */
 export function prepareStateDelivery(
@@ -150,21 +150,21 @@ export function prepareStateDelivery(
 }
 
 /** The `Cache-Control` of a document and of the state answer beside it, as a local Leaf
- * gives it (`src/leaf/serving/http_security.py`). */
+ * gives it (`server/serving/delivery.ts`). */
 export const CACHE_CONTROL = "private, no-cache";
 
-// How Python opens the element that carries a document's first state answer, and the one
-// after it that holds the author's body (`src/leaf/serving/revision_delivery.py`).
+// How the server opens the element that carries a document's first state answer, and
+// the one after it that holds the author's body (`server/serving/delivery.ts`).
 const FIRST_ANSWER =
   '<script type="application/json" data-lf-first-answer data-lf-runtime>';
 const AUTHORED_BODY = '<template id="lf-source">';
 
-/** `document` carrying its first state answer as this delivery gives it. Python writes
- * the answer into the head as it serves or publishes the document: the reading of the
- * document's revision and the headers its state answer carries, or the fault that
- * reading met, which goes as it came. `deliver` does to them what this delivery does to
- * that revision's `api/state` answer, so the tab reads its first answer as that route
- * would give it (`documentRead` in `runtime/host/state-feed.js`).
+/** `document` carrying its first state answer as this delivery gives it. The server
+ * writes the answer into the head as it serves or publishes the document: the reading
+ * of the document's revision and the headers its state answer carries, or the fault
+ * that reading met, which goes as it came. `deliver` does to them what this delivery
+ * does to that revision's `api/state` answer, so the tab reads its first answer as that
+ * route would give it (`documentRead` in `runtime/host/state-feed.js`).
  */
 export async function deliverDocumentAnswer(
   document: Response,
@@ -191,7 +191,7 @@ export async function deliverDocumentAnswer(
   const headers = new Headers(answer.headers);
   deliver(headers, answer.body);
   answer.headers = Object.fromEntries(headers);
-  // As Python's `json_script`: no `<` survives to end the element early.
+  // As the server's `jsonScript`: no `<` survives to end the element early.
   const json = JSON.stringify(answer).replaceAll("<", "\\u003c");
   return delivered(html.slice(0, start) + json + html.slice(end));
 }
@@ -533,8 +533,8 @@ export class PageStore {
     }
     const body = this.body(JSON.parse(response.chunks));
     if (drafts !== null) {
-      // A captured page's news stream says its one reading and ends (`news.py`), so the
-      // tab hears it and asks again a tick later.
+      // A captured page's news stream says its one reading and ends
+      // (`server/serving/sse.ts`), so the tab hears it and asks again a tick later.
       const said: Sse.Event[] = [];
       Sse.makeParser((each) => {
         if (each._tag === "Event") said.push(each);

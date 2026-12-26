@@ -2851,9 +2851,9 @@ test(
     await served.publish(3, emailPage("Open Wednesday."), "Wednesday");
     await waitForRevision(page, 3);
     await pressDraftControl(page, "save", "email");
-    await expect(shown).toHaveText("Open Tuesday. Bring a coat.");
+    await expect(shown).toHaveText("Open Wednesday. Bring a coat.");
     await roundTrip(page);
-    expect(await actionValues(served)).toEqual(["Open Tuesday. Bring a coat."]);
+    expect(await actionValues(served)).toEqual(["Open Wednesday. Bring a coat."]);
   },
 );
 

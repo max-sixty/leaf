@@ -2,11 +2,12 @@
  *
  * Inline `code`, `samp`, and `kbd` rules live beside this file in `inline-face.css`.
  * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
- * packages, and composed directly by `layer.py` into `DRAWN_TEXT` (thread transcripts,
- * rendered Markdown, and `lf-text-document` Markdown previews) in `lf-base` and
- * `lf-shadow`. Each consumer wraps these rules in `@layer lf-reading-face` and
- * its own `@scope` boundary; `ui` projects bare `pre` onto `pre:has(> code)` so plain
- * ASCII `<pre>` blocks keep their columns outside `reading-prose`.
+ * packages, and composed directly by `server/source/layer-sheets.ts` into `DRAWN_TEXT`
+ * (thread transcripts, rendered Markdown, and `lf-text-document` Markdown previews) in
+ * `lf-base` and `lf-shadow`. Each consumer wraps these rules in `@layer
+ * lf-reading-face` and its own `@scope` boundary; `ui` projects bare `pre` onto
+ * `pre:has(> code)` so plain ASCII `<pre>` blocks keep their columns outside
+ * `reading-prose`.
  *
  * Eligible `<pre>` blocks set the private, non-inheriting `--lf-code-block: 1` marker
  * (`tokens.css`), which both Shiki tokenization (`readings/syntax.ts`) and wrapped-line

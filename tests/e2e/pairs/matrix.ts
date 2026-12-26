@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Browser, Page } from "playwright/test";
+import { reviseSource } from "../harness/actions.ts";
 import { openPage, rendered, told } from "../harness/waits.ts";
 import { takeBrowserErrors } from "../harness/watches.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../harness/serve.ts";
@@ -50,8 +51,9 @@ export interface Subject {
   /** The unsent draft they are writing, as the page's server names it, where that is
    *  known before they type. */
   draft?: string;
-  /** The data source that the block shows. */
+  /** The data source that the block shows, and the value it changes to. */
   source?: string;
+  next?: unknown;
 }
 
 export interface Rig {
@@ -133,6 +135,8 @@ export interface Outcome {
   readonly invented: readonly string[];
   /** Pixels that the line above the block moved. */
   readonly moved: number | null;
+  /** The revision the page showed after the arrival, of the newest the server had. */
+  readonly shows: string;
   readonly fields: readonly Field[];
   readonly drafts: readonly string[];
   readonly logged: readonly string[];
@@ -212,6 +216,18 @@ export async function draftsOf(page: Page): Promise<Record<string, Draft>> {
   return ((await answer.json()) as { drafts: Record<string, Draft> }).drafts;
 }
 
+async function shownOf(page: Page, served: ServedPage): Promise<string> {
+  const shown = await page.evaluate(
+    () =>
+      document.querySelector<HTMLMetaElement>("meta[name=lf-revision][data-lf-runtime]")
+        ?.content,
+  );
+  const revisions = (await served.readEvents()).map((event) =>
+    Number((event["activation"] && event["revision"]) || 1),
+  );
+  return `${shown} of ${Math.max(1, ...revisions)}`;
+}
+
 const said = (event: LoggedEvent): string =>
   JSON.stringify(event["detail"] ?? event["text"] ?? "");
 const says = (event: LoggedEvent): string =>
@@ -262,20 +278,20 @@ export async function play(
     brought: [],
     async revise(change) {
       blocks = change([...blocks]);
-      fs.writeFileSync(path.join(served.pageDir, "index.html"), pageOf(blocks), "utf8");
+      await reviseSource(served, pageOf(blocks));
     },
   };
   await place.enter(rig);
   const typing = place.types !== false;
   if (typing && words === "begun") await page.keyboard.type(BEFORE, { delay: 25 });
   const ime = place.composes ? await page.context().newCDPSession(page) : null;
-  const shows = (text: string) =>
+  const compose = (text: string) =>
     ime?.send("Input.imeSetComposition", {
       text,
       selectionStart: text.length,
       selectionEnd: text.length,
     });
-  await shows(COMPOSING);
+  await compose(COMPOSING);
   await page.waitForTimeout(REST);
   const stood = await topOf(page, READING);
   const since = Math.max(0, ...(await served.readEvents()).map(({ seq }) => seq));
@@ -290,6 +306,7 @@ export async function play(
   }
   await page.waitForTimeout(REST);
   const stands = await topOf(page, READING);
+  const shows = await shownOf(page, served);
 
   const rest = words === "begun" ? AFTER : BEFORE + AFTER;
   const typed =
@@ -303,7 +320,7 @@ export async function play(
         void ((window as unknown as { lfPairKeys: unknown[] }).lfPairKeys.length = 0),
     );
     if (ime) {
-      await shows(COMPOSED);
+      await compose(COMPOSED);
       await ime.send("Input.insertText", { text: COMPOSED });
     }
     await page.keyboard.type(rest, { delay: 25 });
@@ -401,6 +418,7 @@ export async function play(
     astray,
     invented: invented.map(says),
     moved: stood === null || stands === null ? null : stands - stood,
+    shows,
     fields,
     drafts,
     logged: made.map(says),

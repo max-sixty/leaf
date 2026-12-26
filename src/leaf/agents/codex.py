@@ -19,7 +19,6 @@ from pathlib import Path
 from leaf.agents.delivery import (
     batch_data,
     deliverable,
-    inline_context,
     receive_batch,
     record_delivery,
     record_pickup,
@@ -37,20 +36,6 @@ from leaf.records.transaction import (
     restore_page_claim,
 )
 from leaf.records.work_state import WorkState
-
-
-def app_server_turn_start_params(thread_id: str, payload: dict) -> dict:
-    """Build the one App Server request shape for a Leaf delivery turn."""
-    return {
-        "threadId": thread_id,
-        "clientUserMessageId": payload["id"],
-        "input": [],
-        "toolOutput": {
-            "name": "leaf_delivery",
-            "output": inline_context(payload),
-        },
-        "turnTrigger": "leaf",
-    }
 
 
 @dataclass(frozen=True)

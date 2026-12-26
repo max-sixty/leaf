@@ -299,7 +299,8 @@ describe("source/product-page contracts", () => {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const root = yield* repoRoot;
-      const repoLink = /https:\/\/github\.com\/max-sixty\/leaf\/(blob|tree)\/main\/([^#]*)/g;
+      const repoLink =
+        /https:\/\/github\.com\/max-sixty\/leaf\/(blob|tree)\/main\/([^#]*)/g;
       const linked: Array<readonly [string, string]> = [];
       for (const name of ["how-it-works", "internals", "extending", "using"] as const) {
         for (const [href] of linksIn(yield* readRepoText(`docs/${name}.html`))) {

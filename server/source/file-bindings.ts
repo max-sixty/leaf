@@ -807,11 +807,11 @@ export const observedFile = Effect.fnUntraced(function* (
   filePath: string,
 ): Effect.fn.Return<string, never, FileSystem.FileSystem> {
   const fs = yield* FileSystem.FileSystem;
-  const stamp = yield* fileStamp(filePath);
-  const ctime = yield* fileCtimeMs(filePath);
   const direct = yield* fs.realPath(filePath).pipe(
     Effect.map((resolved) => resolved === filePath),
     Effect.orElseSucceed(() => false),
   );
+  const stamp = yield* fileStamp(filePath);
+  const ctime = yield* fileCtimeMs(filePath);
   return `${stamp ?? "-"}:${ctime ?? "-"}:${direct ? "1" : "0"}`;
 });

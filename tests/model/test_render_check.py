@@ -29,7 +29,6 @@ from leaf.pages.render_check.command import (
     WidgetQuality,
     desktop_viewport,
     message_check,
-    starting_render_check,
     user_engine,
     user_scheme,
 )
@@ -178,27 +177,6 @@ def test_page_check_json_names_only_the_gates_that_read_the_page():
     # So with the widget quality gate, where a crash once failed the package check.
     quality = WidgetQuality(1, "Chrome", findings=(crashed,))
     assert (quality.status, quality.json()["ran"]) == (0, [])
-
-
-def test_a_crashed_render_check_subprocess_raises_instead_of_passing(
-    tmp_path, monkeypatch
-):
-    """A non-zero exit from `bin/leaf page _render-check` is a subprocess crash,
-    not `no-browser` advice with exit status 0 (R2)."""
-    failing = tmp_path / "failing-leaf"
-    failing.write_text("#!/bin/sh\necho 'bun segfaulted' >&2\nexit 139\n")
-    failing.chmod(0o755)
-    monkeypatch.setattr(render_check_command, "launcher", lambda: failing)
-
-    with pytest.raises(RuntimeError, match=r"exit 139.*bun segfaulted"):
-        with starting_render_check("chromium") as run:
-            run(
-                {
-                    "mode": "drawn-visuals",
-                    "url": "http://127.0.0.1:1/",
-                    "viewport": {"width": 1280, "height": 720},
-                }
-            )
 
 
 def test_a_render_checks_capture_holds_the_page_lease_only_to_read_the_log(

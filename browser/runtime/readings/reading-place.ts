@@ -37,7 +37,8 @@
  *   beside the reader, so where the page holds the line's words more than once, the first
  *   line below it that names one copy stands for it. Words in navigation, in a stuck box or
  *   in a box scrolling on its own name no place.
- * - The next block down the column, by its top, where a revision took the line's words.
+ * - The line's block, by its top, where a revision rewrote its words, or the element after
+ *   it where the revision took the block out and put nothing in its place.
  * - The section around the first block read, and failing that the raw offset, which only the
  *   same scroller can take back, at the same width and, where it shows the document, in the
  *   same revision. Leaf's own interface draws the log rather than the revision, so the box
@@ -152,7 +153,7 @@ export type ReadingPlace = Partial<Anchor> & {
     top: number;
   };
   [DRAWN_PLACE]?: LiveCut;
-  [NEXT_BLOCK]?: LiveCut;
+  [LINE_BLOCKS]?: (LiveCut | null)[];
   [REGION_BAND]?: number;
 };
 // Where the landing edge stands in a box: `through` its height, and `below` its top.
@@ -192,12 +193,12 @@ const READ_BOX = Symbol("box that read the offset");
 // that keeps the node keeps the place; one that replaces it leaves its section to stand
 // for it.
 const DRAWN_PLACE = Symbol("live drawn place");
-// The block after the one whose line names the place, as live and local as a drawn place.
-const NEXT_BLOCK = Symbol("live next block");
+// The element before the block whose line names the place, that block, and the one after.
+const LINE_BLOCKS = Symbol("live blocks of the line");
 // Where a region's landing band stood in the window, so the words or the control that the
 // box around the region takes over from it keep their place there.
 const REGION_BAND = Symbol("band of the region in the window");
-const drawnPlace = (place: LiveCut | undefined) => {
+const drawnPlace = (place: LiveCut | null | undefined) => {
   const node = place?.node.deref();
   if (!place || !node?.isConnected || !drawsText(node)) return null;
   const top = () => {
@@ -715,7 +716,6 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     let section: Element | null = null;
     let landmark: ReturnType<typeof lineAnchor> = null;
     let foot = Infinity;
-    let settled = false;
     const reads = (block: Element) =>
       !scrollsAlone(block, box) && !closestAcross(block, NAVIGATION);
     for (const { block, segments, box: line } of linesDown(
@@ -724,13 +724,6 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       false,
       reads,
     )) {
-      if (settled) {
-        // A block around the line can grow above it.
-        if (under(named, block)) continue;
-        const below = boxTop - shownBox(block).top;
-        view[NEXT_BLOCK] = { node: new WeakRef(block), through: 0, below };
-        break;
-      }
       foot = Math.min(foot, line.top);
       named ??= block;
       section ??= closestAcross(block, ADDRESSABLE);
@@ -744,7 +737,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
       // and on the line at the edge, with its context, only where none on screen does.
       if (!namesOneCopy(quoted.anchor)) continue;
       landmark = quoted;
-      settled = true;
+      break;
     }
     // The section the first block stands in, kept only until a line supplies its own: a
     // page with nothing quotable on screen still has somewhere to land.
@@ -770,6 +763,19 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
         elementTop: holder && shownBox(holder).top - boxTop,
       };
     }
+    if (named)
+      view[LINE_BLOCKS] = [
+        named.previousElementSibling,
+        named,
+        named.nextElementSibling,
+      ].map(
+        (at) =>
+          at && {
+            node: new WeakRef(at),
+            through: 0,
+            below: boxTop - shownBox(at).top,
+          },
+      );
     // What the edge cuts in the reader's column is what they see there, ahead of the line
     // below it, which stands for it where the node is gone.
     const x = column.xs[0] as number;
@@ -794,9 +800,9 @@ const drawnQuote = (view: ReadingPlace) => {
   return segments.every(({ node }) => drawsText(renderedParent(node))) ? segments : [];
 };
 // Where a place's content stands now, `was` below the landing edge when it was read: the
-// drawing the edge cut, the passage's drawn words, or the next block.
+// drawing the edge cut, the passage's drawn words, or what stands for the line's block.
 function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
-  const live = (place: LiveCut | undefined) => {
+  const live = (place: LiveCut | null | undefined) => {
     const drawn = drawnPlace(place);
     return drawn && under(drawn.node, body)
       ? { ...drawn, was: 0, quoted: false }
@@ -805,6 +811,9 @@ function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
   const drawn = live(view[DRAWN_PLACE]);
   if (drawn) return drawn;
   const segments = drawnQuote(view);
+  const [before, own, next] = view[LINE_BLOCKS] ?? [];
+  const closedUp =
+    next?.node.deref()?.previousElementSibling === (before?.node.deref() ?? null);
   return segments[0]
     ? {
         node: segments[0].node,
@@ -812,7 +821,7 @@ function passageOf(view: ReadingPlace, body: Element = pageDocument()) {
         was: Number(view.quoteTop),
         quoted: true,
       }
-    : live(view[NEXT_BLOCK]);
+    : live(closedUp ? next : own);
 }
 function sectionOf(view: ReadingPlace) {
   const section =

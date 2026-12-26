@@ -127,7 +127,7 @@ import {
   BoxStands,
   LeaveBox,
 } from "./annotations/composing/box-view.js";
-import { CommentSeat } from "./annotations/composing/box.js";
+import { CommentBox, CommentSeat } from "./annotations/composing/box.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -595,7 +595,8 @@ const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLay
  *  application's widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
  *  document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
-  Layer.mergeAll(Drafts.layer, EditorSessions.layer, PageWalk.layer).pipe(
+  Layer.mergeAll(Drafts.layer, CommentBox.layer, PageWalk.layer).pipe(
+    Layer.provideMerge(EditorSessions.layer),
     Layer.provideMerge(coreClientLayer),
   ),
   pageDressingLayer,

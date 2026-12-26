@@ -103,8 +103,9 @@ export const messageKey = (message                                         ) =>
 // Every name that reaches a thread: its key (`threadKey`), its own id, the id of each
 // message in it, which a reply or resolution names as its `parent`, and the pending id
 // a message this tab sent went by before the log named it. A key that is an attempt
-// can't be another thread's name: an attempt is 32 hex digits (base/ids.js) or one of the
-// server's prefixed ones, and the log's ids are 8 (`event_log.new_event_id`).
+// can't be another thread's name: an attempt is 32 hex digits or more (state/storage.js,
+// `newAttempt`) or one of the server's prefixed ones, and the log's ids are 8
+// (`event_log.new_event_id`).
 export function threadNames
 
 

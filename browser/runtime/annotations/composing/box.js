@@ -144,6 +144,8 @@ import { Notifications } from "../../transport/notifications.js";
 
 
 
+
+
 /** Open on a passage, with the intent the user is taken into its field on (`arriving`,
  *  below); or shut, with the target it rests beside and where the close that
  *  shut it hands on a user it held, which the chrome does once that close has drawn
@@ -182,10 +184,12 @@ export const boxDraftAtom = Atom.make((get) => {
   return on && draftOn(on, activeDraft(get, on.draft));
 }).pipe(Atom.withEquality(alike));
 /** The draft the page itself shows, by its target's mark or in a widget's outlet, read
- *  through `get`: the open box's, or null while a capture draws the page, whose picture
- *  would show it (capture-area.js). */
+ *  through `get`: the open box's, or null while the user picks an area to capture and in
+ *  the box that capture opens, since its picture would show it (capture-area.js). */
 export const boxDraftOnPage = (get          ) =>
-  pageModeStands(get, "capture-area") ? null : get(boxDraftAtom);
+  get(box.atom).on?.captured || pageModeStands(get, "capture-area")
+    ? null
+    : get(boxDraftAtom);
 /** The open box's draft, its words included. */
 const draftNow = (get          ) => {
   const { on } = get(box.atom);
@@ -618,11 +622,13 @@ const make = Effect.gen(function* () {
   const open = (
     anchor               ,
     {
+      captured = false,
       drawing,
       focus: takes = true,
       point,
       revision = get(applicationState.atom).document.revision,
     }
+
 
 
 
@@ -644,6 +650,7 @@ const make = Effect.gen(function* () {
       over: loadDraft(draft)?.attempt ?? null,
       blank: anchoredCommentBoxPayload({ ...subject, suggest: false, drawing: null }),
       point: point === undefined ? (same?.on.point ?? null) : point,
+      captured: captured || (same?.on.captured ?? false),
     };
     if (takes) arrive(on);
     else standing.set({ on, arriving: same?.arriving ?? null });
@@ -659,7 +666,7 @@ const make = Effect.gen(function* () {
     anchor               ,
     making                                        ,
   ) => {
-    open(anchor);
+    open(anchor, { captured: true });
     const ctx = anchoredCommentBoxCtx(anchor);
     if (draftNow(get)?.suggest) {
       errors.raiseError("Images can’t go in replacement text", { subject: ctx });

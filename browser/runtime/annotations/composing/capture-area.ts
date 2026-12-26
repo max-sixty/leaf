@@ -8,12 +8,11 @@
  * stands until then, since one drawn at the start read as a selection waiting for a press.
  * A tap attaches nothing.
  *
- * The press that attaches the area opens the comment box with the user in its field. The
- * capture stands on, taking no keys and dimming nothing, until the picture is drawn, so
- * the page it draws shows nothing of the box: until then the box takes no widget's outlet
- * and leaves its target unmarked (box.js, `boxDraftOnPage`). Putting the box away ends the
- * capture, and the picture still joins the draft. One that fails to draw says so over the
- * box.
+ * The press that attaches the area ends the capture and opens the comment box with the
+ * user in its field. The picture is drawn behind it and joins the box's draft, whether or
+ * not the box still stands, so the page shows nothing of that box: it takes no widget's
+ * outlet and leaves its target unmarked (box.js, `boxDraftOnPage`). A picture that fails
+ * to draw says so over the box.
  *
  * The overlay only paints. The page's pointer is the pointer claim's (pointer-claim.js),
  * and a comment's target is read from the page beneath: the one nearest the middle of the
@@ -52,7 +51,6 @@ import { Notifications } from "../../transport/notifications.js";
 import { PointerClaim } from "./pointer-claim.js";
 import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import { CommentBox } from "./box.js";
-import { BoxStands } from "./box-view.js";
 import { nearestTarget } from "./select-mode.js";
 
 const MIN_SIZE = 8;
@@ -96,8 +94,8 @@ class Open extends Command.Service<Open>()("CaptureArea.open", { args: {} }) {}
 class Leave extends Command.Service<Leave>()("CaptureArea.leave", {
   args: { back: Schema.Boolean },
 }) {}
-// Opens a comment on what `box` stands over, adds a picture of `box` to it, and ends the
-// capture once the picture is drawn.
+// Ends the capture with a comment open on what `box` stands over, which a picture of `box`
+// joins once it is drawn.
 class Attach extends Command.Service<Attach>()("CaptureArea.attach", {
   args: { box: Region },
 }) {}
@@ -122,29 +120,26 @@ export const captureAreaCommands = Layer.mergeAll(
       const comment = yield* CommentBox;
       const notifications = yield* Notifications;
       return ({ box }) =>
-        Effect.gen(function* () {
+        Effect.sync(() => {
           const target = captured(
             nearestTarget({ x: box.x + box.width / 2, y: box.y + box.height / 2 }),
           );
-          const drawing = pageImage({
-            ...box,
-            x: box.x + scrollX,
-            y: box.y + scrollY,
-          });
-          const adding = comment.openWithMedia(
+          const clip = { ...box, x: box.x + scrollX, y: box.y + scrollY };
+          void comment.openWithMedia(
             target?.anchor ?? null,
             Effect.tryPromise({
-              try: async () => [(await drawing).blob],
+              try: () => pageImage(clip),
               catch: (failure) => `Not captured — ${describeFailure(failure)}`,
-            }),
+            }).pipe(
+              Effect.map(({ blob, warnings }) => {
+                if (warnings.length)
+                  notifications.notice(`Captured — ${warnings.join(" ")}`);
+                return [blob];
+              }),
+            ),
           );
-          void adding.then(async (added) => {
-            const warnings = added ? (await drawing).warnings : [];
-            if (warnings.length)
-              notifications.notice(`Captured — ${warnings.join(" ")}`);
-          });
-          yield* Effect.promise(() => Promise.allSettled([drawing]));
           modes.leave("capture-area");
+          notifications.announce("Capturing…");
         });
     }),
   ),
@@ -199,8 +194,6 @@ const AreaModel = Schema.Struct({
   box: Schema.NullOr(Region),
   // Where the press drawing the area began.
   drag: Schema.NullOr(Schema.Struct({ x: Schema.Number, y: Schema.Number })),
-  // Whether its picture is being drawn.
-  busy: Schema.Boolean,
 });
 type AreaModel = typeof AreaModel.Type;
 
@@ -212,7 +205,6 @@ const AreaMessage = UiSchema.TaggedEnum({
     y: Schema.Number,
   },
   WentElsewhere: {},
-  PutAway: {},
 });
 
 // Each event of the press the pointer claim holds for the capture.
@@ -296,32 +288,25 @@ const Area = Html.component({
       provider: Elsewhere,
       onChange: (went) => (went ? AreaMessage.WentElsewhere() : undefined),
     },
-    boxStands: {
-      provider: BoxStands,
-      onChange: (stands) => (stands ? undefined : AreaMessage.PutAway()),
-    },
   },
 }).make({
   init: ($) =>
-    $.set({ box: null, drag: null, busy: false }).run(
-      HtmlCommand.focus(OverlayRef, noop),
-    ),
+    $.set({ box: null, drag: null }).run(HtmlCommand.focus(OverlayRef, noop)),
   update: {
     Pressed: ($, { command, binding }) => {
-      const { box, busy, drag } = $.model;
+      const { box, drag } = $.model;
       if (command === "capture.area.cancel") return $.run(Leave.make({ back: true }));
-      if (busy || drag) return $.model;
+      if (drag) return $.model;
       if (command !== "capture.area.attach") {
         const { window } = $.reads;
         return $.evolve({
           box: fit(stepped(box, binding ?? firstKey(command), window), window),
         });
       }
-      return box ? $.evolve({ busy: true }).run(Attach.make({ box })) : $.model;
+      return box ? $.run(Attach.make({ box })) : $.model;
     },
     Pointed: ($, { type, x, y }) => {
-      const { busy, drag } = $.model;
-      if (busy) return $.model;
+      const { drag } = $.model;
       const from = type === "pointerdown" ? { x, y } : drag;
       if (!from) return $.model;
       const box = dragged(from, { x, y }, $.reads.window);
@@ -331,15 +316,14 @@ const Area = Html.component({
         type === "pointerup" &&
         Math.max(Math.abs(x - from.x), Math.abs(y - from.y)) >= MIN_SIZE;
       return drew
-        ? $.evolve({ drag: null, box, busy: true }).run(Attach.make({ box }))
+        ? $.evolve({ drag: null, box }).run(Attach.make({ box }))
         : $.evolve({ drag: null, box: null });
     },
-    WentElsewhere: ($) => ($.model.busy ? $.model : $.run(Leave.make({ back: false }))),
-    PutAway: ($) => ($.model.busy ? $.run(Leave.make({ back: false })) : $.model),
+    WentElsewhere: ($) => $.run(Leave.make({ back: false })),
   },
   subscriptions: () => [pointed],
   view: (h, model) => {
-    const { box, busy } = model;
+    const { box } = model;
     return h.div
       .ref(OverlayRef)
       .attrs({
@@ -347,42 +331,35 @@ const Area = Html.component({
         role: "region",
         "aria-label": "Capture area",
         tabindex: "-1",
-        "aria-busy": busy ? "true" : undefined,
       })
       .children(
-        busy
-          ? null
-          : h.div
-              .attrs({
-                class: "lf-region-selection",
-                "aria-hidden": "true",
-                hidden: box ? undefined : "",
-              })
-              .style(
-                box
-                  ? {
-                      left: `${box.x}px`,
-                      top: `${box.y}px`,
-                      width: `${box.width}px`,
-                      height: `${box.height}px`,
-                    }
-                  : {},
-              ),
+        h.div
+          .attrs({
+            class: "lf-region-selection",
+            "aria-hidden": "true",
+            hidden: box ? undefined : "",
+          })
+          .style(
+            box
+              ? {
+                  left: `${box.x}px`,
+                  top: `${box.y}px`,
+                  width: `${box.width}px`,
+                  height: `${box.height}px`,
+                }
+              : {},
+          ),
         h.p
           .attrs({ class: "lf-live lf-region-status", role: "status" })
-          .children(
-            busy ? "Capturing…" : box ? `${box.width} × ${box.height} pixels` : "",
-          ),
-        busy
-          ? null
-          : KeyScopeRows(h, {
-              key: "keys",
-              props: { scope: areaKeys(model) },
-              onEmit: {
-                Pressed: ({ command, binding }) =>
-                  AreaMessage.Pressed({ command, binding }),
-              },
-            }),
+          .children(box ? `${box.width} × ${box.height} pixels` : ""),
+        KeyScopeRows(h, {
+          key: "keys",
+          props: { scope: areaKeys(model) },
+          onEmit: {
+            Pressed: ({ command, binding }) =>
+              AreaMessage.Pressed({ command, binding }),
+          },
+        }),
       );
   },
 });

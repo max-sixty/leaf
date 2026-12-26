@@ -5,7 +5,7 @@ import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { LONG_PAGE } from "../../harness/serve.ts";
-import { holdRoutes, openPage } from "../../harness/waits.ts";
+import { holdRoutes, openPage, sending } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { openCaptureArea } from "../threads/support.ts";
 import { BOX } from "./helpers.ts";
@@ -61,55 +61,45 @@ test(
   },
 );
 
-test.describe("in a diff", () => {
-  // The diff makes room for the box as the picture lands, as it does for any comment.
-  test.use({ watchShifts: false });
-  test(
-    "a capture of a diff's line is drawn before the comment shows in the diff",
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const served = await serve(PANEL_PAGE);
-      await openPage(page, served.url);
-      const diff = page.locator("#how-patch");
-      const field = page.locator(BOX);
-      const height = (await diff.boundingBox())!.height;
-      await holdRoutes(page, RENDERER, async (held) => {
-        await capture(page, diff);
-        await held;
-        await page.keyboard.type("before ");
-        await expect(field).toHaveJSProperty("value", "before ");
-        expect((await diff.boundingBox())!.height).toBe(height);
-        await expect(diff.locator(BOX)).toHaveCount(0);
-        await expect(page.locator('[data-lf-mark~="pending"]')).toHaveCount(0);
-      });
-      await expect(page.locator(PICTURE)).toHaveAttribute("src", /\/media\//);
-      await expect(diff.locator(BOX)).toBeFocused();
-      await expect(page.locator('[data-lf-mark~="pending"]')).toHaveCount(1);
-      await page.keyboard.type("after");
-      await expect(field).toHaveJSProperty("value", "before after");
-    },
-  );
-});
+test(
+  "a capture of a diff's line keeps its box out of the diff, and the user in it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(PANEL_PAGE);
+    await openPage(page, served.url);
+    const diff = page.locator("#how-patch");
+    const field = page.locator(BOX);
+    const height = (await diff.boundingBox())!.height;
+    await holdRoutes(page, RENDERER, async (held) => {
+      await capture(page, diff);
+      await held;
+      await page.keyboard.type("before ");
+    });
+    await page.keyboard.type("while ");
+    await expect(page.locator(PICTURE)).toHaveAttribute("src", /\/media\//);
+    await page.keyboard.type("after");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveJSProperty("value", "before while after");
+    expect((await diff.boundingBox())!.height).toBe(height);
+    await expect(diff.locator(BOX)).toHaveCount(0);
+    await expect(page.locator('[data-lf-mark~="pending"]')).toHaveCount(0);
+    await sending(page, "the capture", () => page.keyboard.press("Enter"));
+    await expect(diff).toContainText("before while after");
+  },
+);
 
-test("putting a capture's box away while its picture is drawn gives the page back", async ({
-  page,
-  serve,
-}) => {
+test("the page takes presses while a capture is drawn", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
   const field = page.locator(BOX);
   await holdRoutes(page, RENDERER, async (held) => {
     await capture(page, page.locator("#p3"));
     await held;
-    await expect(field).toBeFocused();
-    await page.keyboard.press("Escape");
+    await page.keyboard.type(WORDS);
+    await page.locator("#p1").click({ position: { x: 4, y: 4 } });
     await expect(field).toHaveCount(0);
-    await expect(page.locator("html")).not.toHaveAttribute("data-lf-capture-area", "");
   });
-  await expect(page.locator(".lf-anchored-comment-box-rest")).toContainText(
-    "Attached image",
-  );
-  await page.keyboard.press("c");
-  await expect(field).toBeFocused();
-  await expect(page.locator(PICTURE)).toBeVisible();
+  const rest = page.locator(".lf-anchored-comment-box-rest");
+  await expect(rest).toContainText("Attached image");
+  await expect(rest).toContainText(WORDS);
 });

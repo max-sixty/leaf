@@ -2457,7 +2457,10 @@ test(
     }
     for (const now of readings) {
       expectNear(now.cardTop, full.cardTop, 0.5, { full, now });
-      expectNear(now.editorTop, full.editorTop, 0.5, { full, now });
+      expectNear(now.editorTop - now.scrolled, full.editorTop - full.scrolled, 0.5, {
+        full,
+        now,
+      });
     }
   },
 );

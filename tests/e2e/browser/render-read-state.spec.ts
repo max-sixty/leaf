@@ -356,7 +356,10 @@ test("offline automatic read waits for reconnect without looping", async ({
   await expect(
     page.locator(`${PANEL_THREAD}[data-lf-thread="${root}"] .lf-new`),
   ).toHaveCount(0);
-  expect(await latestReadMessages(served)).toEqual([{ message: root, version: root }]);
+  // The thread draws as read before the server has the reading.
+  await expect
+    .poll(async () => (await readEvents(served)).at(-1)?.["messages"])
+    .toEqual([{ message: root, version: root }]);
   takeBrowserErrors(page);
 });
 

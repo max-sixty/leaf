@@ -8,9 +8,9 @@
  * after it (lib/held-member.js). The page's questions decide
  * what still waits. A gesture that answers the open card moves the deck in the same
  * task, including when a draft saves as the gesture leaves it. An answer from another
- * tab moves it too, but not from under words the user is writing in it. A comment that
- * leaves the question with the agent, or a question ended without an answer, leaves the
- * card open. Back and Forward step through the
+ * window shows on the card and leaves it open, since the user may be about to press
+ * something on it. A comment that leaves the question with the agent, or a question
+ * ended without an answer, leaves the card open too. Back and Forward step through the
  * cards in authored order (and Forward from the last card opens the recap); the index
  * pips jump directly to any card or the recap, while answering a card or walking Questions
  * (`q`) moves to the next waiting card. At the end, the recap links to each question's
@@ -303,6 +303,18 @@ function cardSettled(
   return waitedIds.every((id) => isAnswered(id, card, reading));
 }
 
+// Whether the log brought the answer to one of a card's own questions. One given in this
+// window moves the deck as it's pressed, before the log holds it, but a question asked in
+// a thread ends only once the log has the reply.
+const answeredElsewhere = (
+  waitedIds: readonly string[],
+  { byId }: NonNullable<DeckReadingValue>,
+) =>
+  waitedIds.some((id) => {
+    const record = byId?.get(id);
+    return record?.thread === null && Boolean(record.answer?.event);
+  });
+
 function nextWaiting(open: number, reading: NonNullable<DeckReadingValue>) {
   const next = reading.cards.findIndex((card, index) => index > open && card.waiting);
   return next < 0 ? null : next;
@@ -352,7 +364,6 @@ export const DeckMessage = UiSchema.TaggedEnum({
   Cooled: { id: Schema.Number },
   EndedMoving: { id: Schema.Number },
   FocusReady: { id: Schema.Number },
-  Left: { next: Index },
 });
 const Msg = DeckMessage;
 const Again = Html.ref("Deck.again", "button");
@@ -406,20 +417,6 @@ const ShowCards = Command.make(
         return Msg.HeldFloor({ floor });
       }
     }),
-);
-
-// Leaves an answered card for the one at `next`, unless the user is in one of its text
-// boxes with words they haven't sent. A `leaf-text` empties or closes as it sends, so
-// one that holds words has some unsent, which a page's own field doesn't say.
-const LeaveCard = Command.make("LeaveDeckCard", { args: { next: Index } }, ({ next }) =>
-  Effect.map(findDeck, (deck) => {
-    const at = focused();
-    const writing =
-      at?.matches("leaf-text") &&
-      (at as HTMLElementTagNameMap["leaf-text"]).value.trim() &&
-      under(at, deck?.host);
-    return writing ? Component.noop : Msg.Left({ next });
-  }),
 );
 
 const FocusCard = Command.make(
@@ -969,7 +966,9 @@ function followReading(
   }
   const nextIds = nextWaited(waitedIds, current, reading);
   if (cardSettled(waitedIds, current, reading))
-    return $.run(LeaveCard.make({ next: nextWaiting(open, reading) }));
+    return answeredElsewhere(waitedIds, reading)
+      ? $
+      : requestMove($, cards, nextWaiting(open, reading), reading, "answer");
   const latest = answersOf(current.held);
   const waitingChanged = nextIds !== waitedIds;
   if (!defaulted && !waitingChanged && latest === answers) return $;
@@ -1056,8 +1055,6 @@ export const Deck = Html.component({
         cardNodesOf($.props.children).map(({ key }) => key),
         before,
       ),
-    Left: ($, { next }) =>
-      requestMove($, cardNodesOf($.props.children), next, $.reads.reading, "answer"),
     MeasuredHost: ($, { rtl, openDisplay }) =>
       $.model.rtl === rtl && $.model.openDisplay === openDisplay
         ? $

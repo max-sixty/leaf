@@ -1,0 +1,14 @@
+   2.7 ● Skill(leaf:leaf)
+   7.6 ● Listing Leaf packages and references
+   8.8 ● Profiling the orders data for quality problems
+  11.2 ● The 806 rows with no sales data need explaining before I trust any totals.
+  28.2 ● Creating the Leaf page and read its widget reference
+  34.2 ● The extra 806 rows look like a list of returned orders stuck onto the bottom of the file. The losses line up closely with discounting, so I'm testing that against other explanations.
+  34.2 ● Running 1 shell command…
+  59.7 ● Each state applies exactly one discount per product type across all 656 combinations, so it's a fixed price list rather than rep-by-rep haggling. I need a few final figures before I build the page. · summary
+  59.7 ● Skill(dataviz)
+  89.9 ● Computing remaining checks and read styling reference
+ 109.4 ● Validating colours, building the page and render-check it
+ 131.2 ● Fixing the narrow table and collecting screenshots
+ 149.4 ● On a phone, the net labels collide with the bars and the example table hides its key column. I'll fix both and then serve the page.
+ 172.9 ● You lost money in ten states over 2015–2018, $98,247 in total: Texas, Ohio, Pennsylvania, Illinois, North Carolina, Colorado, Tennessee, Arizona, Florida and Oregon, worst first. The cause is discounts of 30–80%, which mostly sell below cost and are set by state and product type. The page shows the evidence, what a 20% cap would have done, and what else I checked:

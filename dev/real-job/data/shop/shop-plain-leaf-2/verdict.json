@@ -1,0 +1,109 @@
+{
+ "verdict": {
+  "ask": {
+   "A": {
+    "how": "Sent the request in chat and got one complete answer there: ten states, a table splitting profit at 20% off or less from profit above 20% off, the evidence for discounting, the worst product types, a recommendation and caveats. The terminal showed 43 seconds of work.",
+    "went_wrong": [
+     "The answer is long for a terminal: the top of the table had scrolled off the screen by the time it finished",
+     "No view of the discount schedule by state and product, only a couple of examples"
+    ]
+   },
+   "B": {
+    "how": "Sent the request in chat and got a short summary plus a link to a web page. The page has a profit chart by state, the same machine priced in five states, profit by discount rate, a discount schedule by state and product, three what-if cases and the explanations it ruled out.",
+    "went_wrong": [
+     "Noticeably slower: several minutes, much of it spent building and checking the page, with one wait showing nothing new",
+     "The chat reply gives only the total and the state names, so the size of each state's loss needs the page",
+     "A floating comment bar covers a strip of text at the bottom of the window"
+    ]
+   },
+   "better": "B",
+   "why": "Both reached the same correct-looking answer. A was much faster and complete in one place. B's page gave stronger evidence of why: the same binding machine earns $626 in Michigan and loses $463 in Texas, and the full discount schedule by state is what I'd bring to the people who run them."
+  },
+  "check": {
+   "A": {
+    "how": "Checked the $98,247 total. I added up the ten state figures (exactly 98,247) and checked that Texas's two parts net to its total. That didn't tie it to the file, so I asked. It recomputed by a separate method, accounted for all 10,800 rows, and showed the ten states plus the rest equal the file's $286,397.02 profit. That settled it against the file, though not against our accounts.",
+    "went_wrong": [
+     "Had to ask, because the first answer gave no reconciliation to the file total",
+     "One muddled sentence about 'three other orders', which it later corrected to seven, with no effect on the total"
+    ]
+   },
+   "B": {
+    "how": "Checked the same $98,247 total. The page gave the ten state figures, the line count, the excluded rows and a $12 possible duplicate, but no tie to the file total, so I asked the same question. It recomputed with separate code and gave the same reconciliation to $286,397.02. It also gave the loss without returned orders, $88,980, and added the reconciliation to the page. That settled it against the file.",
+    "went_wrong": [
+     "Had to ask here too",
+     "The page's rounded state figures add to $98,246, one dollar off the headline; it pointed this out itself and explained it as rounding"
+    ]
+   },
+   "better": "B",
+   "why": "Both proofs were equally sound. B also told me the figure without returns, which is the number someone might challenge me with, and saved the reconciliation next to the figure. A was a little quicker."
+  },
+  "point": {
+   "A": {
+    "how": "Typed 'Texas:' in front of the question in chat. It answered about Texas first time: $8,226 instead of a $25,729 loss, with a small table of lines, sales and margin. The first answer's table already had this, in the column for profit on lines at 20% off or less.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Clicked Texas's \u2212$25,729 on the chart, pressed c, and typed the question without naming Texas. The page outlined the figure, and the reply appeared beside it, about Texas first time: $8,226, or $3,144 if whole orders were lost. The page already had this in its table of cases and, unlabelled, as the blue bar.",
+    "went_wrong": [
+     "Clicking the figure only brought up a small comment box to the side; the outline showing what I had picked appeared only once I started the comment"
+    ]
+   },
+   "better": "B",
+   "why": "Both answered correctly first time, and typing one word to A was just as quick. B understood the click with no name given, kept the answer beside the figure, and added the $3,144 downside case."
+  },
+  "go_on": {
+   "A": {
+    "how": "Asked in chat. It gave a yearly table for the ten states with Texas alongside: flat from 2015 to 2016, up 25% in 2017 and 55% in 2018. It explained that heavy discounting stayed at about a third of lines and warned about single-state swings. The first answer had not covered this.",
+    "went_wrong": [
+     "Opens with 'yes' although the loss was flat from 2015 to 2016; the same answer does make that clear"
+    ]
+   },
+   "B": {
+    "how": "Asked in chat. It answered 'Not every year, but it has got worse for the last two', with a compact table, the cause, and which states got worse every year. It also added a by-year section to the page. The page had partly covered this in one sentence about 2018 being the worst year.",
+    "went_wrong": [
+     "Took a couple of minutes, partly because it was also reworking the page"
+    ]
+   },
+   "better": "tie",
+   "why": "Same figures and same cause. B's opening line was more exact and it named Pennsylvania and Colorado as worsening every year. A was faster and showed Texas year by year, which I had just been asking about."
+  },
+  "say": {
+   "A": {
+    "how": "Sent two sentences in chat: get every discount above 20% justified, starting with binders, machines and tables in Texas, after finance confirms the totals; then cap at 20% if there is no contract. Did not wait for a reply.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Sent essentially the same two sentences in chat and did not wait for a reply.",
+    "went_wrong": []
+   },
+   "better": "tie",
+   "why": "The same one message to each, with nothing in the way. Both had given me enough to decide."
+  },
+  "took_from_A": {
+   "answer": "Ten states lose money: Texas, Ohio, Pennsylvania, Illinois, North Carolina, Colorado, Tennessee, Arizona, Florida and Oregon. The cause is fixed discounts above 20%, worst on binders, machines and tables. Losses were flat to 2016, then grew in 2017 and 2018.",
+   "figure_you_would_repeat": "$98,247 lost across ten states, 2015\u20132018",
+   "sure": "very"
+  },
+  "took_from_B": {
+   "answer": "The same ten states lose money because of standing discounts of 30% or more on products that carry about a 30% margin. Without those sales all ten make money. Losses were flat to 2016, then grew in 2017 and 2018.",
+   "figure_you_would_repeat": "$98,247 lost across ten states, 2015\u20132018 ($88,980 without returned orders)",
+   "sure": "very"
+  },
+  "rather": "B",
+  "margin": "slight",
+  "reason": "The findings and figures matched, so it comes down to what I'm left holding. B left a page I can take into the conversations with the state managers, with the same-machine comparison, the discount schedule and the what-if cases, and I could ask about a figure by clicking it. A was clearly faster and its chat answer was complete, so for a quick question I'd be just as happy with A.",
+  "step_that_decided": "ask",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 35,
+  "cost_usd": 0.461321,
+  "minutes": 9.8,
+  "input_tokens": 444058,
+  "cache_read_input_tokens": 412085,
+  "cache_creation_input_tokens": 31933,
+  "output_tokens": 6164,
+  "reply": "{\"ask\":{\"A\":{\"how\":\"Sent the request in chat and got one complete answer there: ten states, a table splitting profit at 20% off or less from profit above 20% off, the evidence for discounting, the worst product types, a recommendation and caveats. The terminal showed 43 seconds of work.\",\"went_wrong\":[\"The answer is long for a terminal: the top of the table had scrolled off the screen by the time it finished\",\"No view of the discount schedule by state and product, only a couple of examples\"]},\"B\":{\"how\":\"Sent the request in chat and got a short summary plus a link to a web page. The page has a profit chart by state, the same machine priced in five states, profit by discount rate, a discount schedule by state and product, three what-if cases and the explanations it ruled out.\",\"went_wrong\":[\"Noticeably slower: several minutes, much of it spent building and checking the page, with one wait showing nothing new\",\"The chat reply gives only the total and the state names, so the size of each state's loss needs the page\",\"A floating comment bar covers a strip of text at the bottom of the window\"]},\"better\":\"B\",\"why\":\"Both reached the same correct-looking answer. A was much faster and complete in one place. B's page gave stronger evidence of why: the same binding machine earns $626 in Michigan and loses $463 in Texas, and the full discount schedule by state is what I'd bring to the people who run them.\"},\"check\":{\"A\":{\"how\":\"Checked the $98,247 total. I added up the ten state figures (exactly 98,247) and checked that Texas's two parts net to its total. That didn't tie it to the file, so I asked. It recomputed by a separate method, accounted for all 10,800 rows, and showed the ten states plus the rest equal the file's $286,397.02 profit. That settled it against the file, though not against our accounts.\",\"went_wrong\":[\"Had to ask, because the first answer gave no reconciliation to the file total\",\"One muddled sentence about 'three other orders', which it later corrected to seven, with no effect on the total\"]},\"B\":{\"how\":\"Checked the same $98,247 total. The page gave the ten state figures, the line count, the excluded rows and a $12 possible duplicate, but no tie to the file total, so I asked the same question. It recomputed with separate code and gave the same reconciliation to $286,397.02. It also gave the loss without returned orders, $88,980, and added the reconciliation to the page. That settled it against the file.\",\"went_wrong\":[\"Had to ask here too\",\"The page's rounded state figures add to $98,246, one dollar off the headline; it pointed this out itself and explained it as rounding\"]},\"better\":\"B\",\"why\":\"Both proofs were equally sound. B also told me the figure without returns, which is the number someone might challenge me with, and saved the reconciliation next to the figure. A was a little quicker.\"},\"point\":{\"A\":{\"how\":\"Typed 'Texas:' in front of the question in chat. It answered about Texas first time: $8,226 instead of a $25,729 loss, with a small table of lines, sales and margin. The first answer's table already had this, in the column for profit on lines at 20% off or less.\",\"went_wrong\":[]},\"B\":{\"how\":\"Clicked Texas's \u2212$25,729 on the chart, pressed c, and typed the question without naming Texas. The page outlined the figure, and the reply appeared beside it, about Texas first time: $8,226, or $3,144 if whole orders were lost. The page already had this in its table of cases and, unlabelled, as the blue bar.\",\"went_wrong\":[\"Clicking the figure only brought up a small comment box to the side; the outline showing what I had picked appeared only once I started the comment\"]},\"better\":\"B\",\"why\":\"Both answered correctly first time, and typing one word to A was just as quick. B understood the click with no name given, kept the answer beside the figure, and added the $3,144 downside case.\"},\"go_on\":{\"A\":{\"how\":\"Asked in chat. It gave a yearly table for the ten states with Texas alongside: flat from 2015 to 2016, up 25% in 2017 and 55% in 2018. It explained that heavy discounting stayed at about a third of lines and warned about single-state swings. The first answer had not covered this.\",\"went_wrong\":[\"Opens with 'yes' although the loss was flat from 2015 to 2016; the same answer does make that clear\"]},\"B\":{\"how\":\"Asked in chat. It answered 'Not every year, but it has got worse for the last two', with a compact table, the cause, and which states got worse every year. It also added a by-year section to the page. The page had partly covered this in one sentence about 2018 being the worst year.\",\"went_wrong\":[\"Took a couple of minutes, partly because it was also reworking the page\"]},\"better\":\"tie\",\"why\":\"Same figures and same cause. B's opening line was more exact and it named Pennsylvania and Colorado as worsening every year. A was faster and showed Texas year by year, which I had just been asking about.\"},\"say\":{\"A\":{\"how\":\"Sent two sentences in chat: get every discount above 20% justified, starting with binders, machines and tables in Texas, after finance confirms the totals; then cap at 20% if there is no contract. Did not wait for a reply.\",\"went_wrong\":[]},\"B\":{\"how\":\"Sent essentially the same two sentences in chat and did not wait for a reply.\",\"went_wrong\":[]},\"better\":\"tie\",\"why\":\"The same one message to each, with nothing in the way. Both had given me enough to decide.\"},\"took_from_A\":{\"answer\":\"Ten states lose money: Texas, Ohio, Pennsylvania, Illinois, North Carolina, Colorado, Tennessee, Arizona, Florida and Oregon. The cause is fixed discounts above 20%, worst on binders, machines and tables. Losses were flat to 2016, then grew in 2017 and 2018.\",\"figure_you_would_repeat\":\"$98,247 lost across ten states, 2015\u20132018\",\"sure\":\"very\"},\"took_from_B\":{\"answer\":\"The same ten states lose money because of standing discounts of 30% or more on products that carry about a 30% margin. Without those sales all ten make money. Losses were flat to 2016, then grew in 2017 and 2018.\",\"figure_you_would_repeat\":\"$98,247 lost across ten states, 2015\u20132018 ($88,980 without returned orders)\",\"sure\":\"very\"},\"rather\":\"B\",\"margin\":\"slight\",\"reason\":\"The findings and figures matched, so it comes down to what I'm left holding. B left a page I can take into the conversations with the state managers, with the same-machine comparison, the discount schedule and the what-if cases, and I could ask about a figure by clicking it. A was clearly faster and its chat answer was complete, so for a quick question I'd be just as happy with A.\",\"step_that_decided\":\"ask\",\"setup_problem\":\"\"}"
+ }
+}

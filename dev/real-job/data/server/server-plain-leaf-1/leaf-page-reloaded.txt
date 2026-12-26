@@ -1,0 +1,117 @@
+It went wrong at 01:19 on Saturday 12 July 2014
+
+CPU normally sits near 31% and spikes briefly each hour. That night the 01:09 spike didn’t settle back, and CPU ran at about 58% for almost three days. At 19:59 on 14 July it fell from 60% to 22% in one reading, then settled at about 12% by 22:14. That is well below the normal 31%, and it was still there when the file ends at 17:19 on 15 July.
+
+0
+20
+40
+60
+80
+100
+↑ CPU %
+12 Jul
+13 Jul
+14 Jul
+15 Jul
+12 Jul 01:19
+14 Jul 19:59
+
+Every five-minute reading from 11 July. Times are as written in cpu.csv, which gives no time zone.
+
+The spike was normal; what followed it wasn't
+
+Readings of 100% just after the hour are routine here, so an alert on the peak would point to the wrong moment. The first abnormal reading is 01:19, when CPU should have been back near 30%.
+
+0
+20
+40
+60
+80
+100
+↑ CPU %
+22:00
+23:00
+00:00
+01:00
+02:00
+03:00
+01:19: 64%, not 30%
+CPU % in the hour from	:04	:09	:14	:19	:24	:29	:34
+11 July, 23:00	44	100	93	30	30	30	29
+12 July, 00:00	46	100	94	30	29	31	30
+12 July, 01:00	42	100	95	64	63	65	46
+Nothing like it in the eight weeks before
+
+Of the 1,416 hours before 01:00 on 12 July, only 5 had a median above 45%, and no two were in a row. From then until 20:00 on 14 July, all 67 hours did.
+
+0
+20
+40
+60
+80
+100
+↑ hourly median CPU %
+18 May
+25 May
+1 Jun
+8 Jun
+15 Jun
+22 Jun
+29 Jun
+6 Jul
+13 Jul
+12 Jul
+
+Median of each hour's readings, which hides the short hourly spikes. The file runs from 14 May with no gaps.
+
+Agreed: trial two alerts without paging
+
+You chose the two-hour median over the three-hour one, taking one false alarm in eight weeks for 40 minutes' faster warning. The trial runs for a few weeks.
+
+Alert when	Alarms before the event	Would have fired
+Two-hour median is above 50%	1 (14 June, 21:04)	12 July, 01:59
+15-minute median is below 25%	0	14 July, 20:04
+0
+20
+40
+60
+80
+100
+↑ two-hour median CPU %
+18 May
+25 May
+1 Jun
+8 Jun
+15 Jun
+22 Jun
+29 Jun
+6 Jul
+13 Jul
+alert above 50%
+
+Highest two-hour median reached in each hour.
+
+Hold each alert open for 30 minutes before clearing it. Without that, the high alert clears for 10 minutes on 13 July and fires again, and the low one fires three times on the evening of 14 July. With it, each event raises one alert.
+
+Both limits were chosen on the file they were tested on, which holds only one incident. Reset them if the group's size or normal load changes.
+
+Still unknown
+Why it started on 12 July. Look for what started, deployed or failed over between 01:14 and 01:19.
+Why CPU dropped on 14 July. Cause unknown until you've checked group size and request counts around 19:59. CPU settled at 12% rather than returning to 31%, so the group may have lost its usual work, or gained machines.
+It's a second change, separate from the one on 12 July:…
+Claude awaits
+Comment…
+c
+1 comment
+Respond to chart
+Respond to y axis, CPU %
+Respond to x axis
+Respond to chart · The spike was normal; what followed it wasn't
+Respond to y axis, CPU %
+Respond to x axis
+Respond to chart · Nothing like it in the eight weeks before
+Respond to y axis, hourly median CPU %
+Respond to x axis
+Respond to chart · Agreed: trial two alerts without paging
+Respond to y axis, two-hour median CPU %
+Respond to x axis

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Engineering pay by degree</title>
+<meta name="description" content="Petroleum engineering pays best. The lead is solid, the exact figure is approximate.">
+<link rel="stylesheet" href="/page/styles.css"></head><body><main>
+<h1 id="title">Petroleum engineering pays best. Believe the lead, but not the exact $110,000.</h1>
+<p id="answer">Half of recent petroleum graduates in this file earn more than $110,000 a year. That rests on just 36 people, so read it as somewhere from $95,000 to $125,000. Even the bottom of that range is $20,000 above the next degree’s median. The pay itself <a href="#age">may be over a decade old</a>.</p>
+<section id="comparison"><h2>Pay for the 12 engineering degrees with the highest medians</h2>
+<p class="note" id="key">The circle is the median and the bar covers the middle half of graduates. The number of people surveyed is in brackets. Open circles mean fewer than 100 people.</p>
+<lf-chart id="pay-chart"><script type="text/plain">
+{
+  ariaLabel: "Pay by engineering degree, for the 12 degrees with medians of $60,000 or more. Petroleum's median is $110,000 with a middle half of $95,000 to $125,000; the next median is mining at $75,000.",
+  x: {axis: "top", label: "Yearly pay", grid: true, domain: [30000, 130000], ticks: width < 520 ? [50000, 100000] : 6, tickFormat: (v) => `$${v / 1000}k`},
+  y: {label: null, tickSize: 0, padding: 0.3},
+  marks: [
+    Plot.ruleY([{"d": "Petroleum (36)", "n": 36, "lo": 95000, "med": 110000, "hi": 125000}, {"d": "Mining and mineral (7)", "n": 7, "lo": 55000, "med": 75000, "hi": 90000}, {"d": "Metallurgical (3)", "n": 3, "lo": 50000, "med": 73000, "hi": 105000}, {"d": "Naval and marine (16)", "n": 16, "lo": 43000, "med": 70000, "hi": 80000}, {"d": "Chemical (289)", "n": 289, "lo": 50000, "med": 65000, "hi": 75000}, {"d": "Nuclear (17)", "n": 17, "lo": 50000, "med": 65000, "hi": 102000}, {"d": "Mechanical (1,029)", "n": 1029, "lo": 48000, "med": 60000, "hi": 70000}, {"d": "Electrical (631)", "n": 631, "lo": 45000, "med": 60000, "hi": 72000}, {"d": "Computer (399)", "n": 399, "lo": 45000, "med": 60000, "hi": 75000}, {"d": "Aerospace (147)", "n": 147, "lo": 42000, "med": 60000, "hi": 70000}, {"d": "Biomedical (79)", "n": 79, "lo": 36000, "med": 60000, "hi": 70000}, {"d": "Materials science (22)", "n": 22, "lo": 39000, "med": 60000, "hi": 65000}], {y: "d", x1: "lo", x2: "hi", strokeWidth: 6, strokeLinecap: "round", strokeOpacity: 0.8, stroke: (d) => d.d.startsWith("Petroleum") ? "var(--lf-accent)" : "var(--range)"}),
+    Plot.dot([{"d": "Petroleum (36)", "n": 36, "lo": 95000, "med": 110000, "hi": 125000}, {"d": "Mining and mineral (7)", "n": 7, "lo": 55000, "med": 75000, "hi": 90000}, {"d": "Metallurgical (3)", "n": 3, "lo": 50000, "med": 73000, "hi": 105000}, {"d": "Naval and marine (16)", "n": 16, "lo": 43000, "med": 70000, "hi": 80000}, {"d": "Chemical (289)", "n": 289, "lo": 50000, "med": 65000, "hi": 75000}, {"d": "Nuclear (17)", "n": 17, "lo": 50000, "med": 65000, "hi": 102000}, {"d": "Mechanical (1,029)", "n": 1029, "lo": 48000, "med": 60000, "hi": 70000}, {"d": "Electrical (631)", "n": 631, "lo": 45000, "med": 60000, "hi": 72000}, {"d": "Computer (399)", "n": 399, "lo": 45000, "med": 60000, "hi": 75000}, {"d": "Aerospace (147)", "n": 147, "lo": 42000, "med": 60000, "hi": 70000}, {"d": "Biomedical (79)", "n": 79, "lo": 36000, "med": 60000, "hi": 70000}, {"d": "Materials science (22)", "n": 22, "lo": 39000, "med": 60000, "hi": 65000}], {y: "d", x: "med", r: 5.5, strokeWidth: 2.5, stroke: (d) => d.d.startsWith("Petroleum") ? "var(--lf-accent)" : "var(--dot)", fill: (d) => d.n >= 100 ? "var(--dot)" : "var(--lf-paper)", title: (d) => `${d.d.replace(/ \(.*/, "")}\nMedian $${d.med.toLocaleString("en-US")}\nMiddle half $${d.lo.toLocaleString("en-US")} to $${d.hi.toLocaleString("en-US")}\n${d.n.toLocaleString("en-US")} people surveyed`}),
+  ],
+}
+</script></lf-chart></section>
+<section id="lead"><h2>Why the lead holds up</h2>
+<p>Three quarters of petroleum graduates earn at least $95,000. Three quarters of chemical engineers, the best-paid degree with a large sample (289 people), earn $75,000 or less. A gap that wide is hard to get by chance from 36 people.</p></section>
+<section id="figure"><h2>Why the exact figure doesn’t</h2>
+<p>The 36 people stand in for 2,339 graduates. With a random sample that size, the true median very likely falls inside the middle half of the answers, which here is $95,000 to $125,000. The survey’s design could add some uncertainty that the file doesn’t let me measure.</p></section>
+<section id="second"><h2>Don’t rely on second to fourth place</h2>
+<p>Mining ($75,000) rests on 7 people, metallurgical ($73,000) on 3, and naval and marine ($70,000) on 16. Among degrees with at least 100 people surveyed, chemical engineering leads at $65,000, followed by mechanical, electrical, computer and aerospace, all at $60,000.</p></section>
+<section id="age"><h2>These are probably not today’s salaries</h2>
+<p>The file has no date or source. Its columns match a dataset FiveThirtyEight published from US Census surveys of 2010 to 2012, with pay counted for full-time, year-round workers. That is from my memory, and I haven’t checked it against the original. If it’s right, the pay is well over a decade old and comes from a time of high oil prices, which would have lifted petroleum pay in particular. Check a current source before choosing a degree on it.</p></section>
+<details id="all-degrees"><summary>All 29 degrees the file counts as engineering</summary>
+<div class="lf-scroll"><table id="degree-table"><thead><tr><th scope="col">Degree</th><th scope="col">Median</th><th scope="col">Middle half</th><th scope="col">Surveyed</th></tr></thead><tbody>
+<tr><td>Petroleum engineering</td><td>$110,000</td><td>$95,000 to $125,000</td><td>36</td></tr>
+<tr><td>Mining and mineral engineering</td><td>$75,000</td><td>$55,000 to $90,000</td><td>7</td></tr>
+<tr><td>Metallurgical engineering</td><td>$73,000</td><td>$50,000 to $105,000</td><td>3</td></tr>
+<tr><td>Naval architecture and marine engineering</td><td>$70,000</td><td>$43,000 to $80,000</td><td>16</td></tr>
+<tr><td>Chemical engineering</td><td>$65,000</td><td>$50,000 to $75,000</td><td>289</td></tr>
+<tr><td>Nuclear engineering</td><td>$65,000</td><td>$50,000 to $102,000</td><td>17</td></tr>
+<tr><td>Mechanical engineering</td><td>$60,000</td><td>$48,000 to $70,000</td><td>1,029</td></tr>
+<tr><td>Electrical engineering</td><td>$60,000</td><td>$45,000 to $72,000</td><td>631</td></tr>
+<tr><td>Computer engineering</td><td>$60,000</td><td>$45,000 to $75,000</td><td>399</td></tr>
+<tr><td>Aerospace engineering</td><td>$60,000</td><td>$42,000 to $70,000</td><td>147</td></tr>
+<tr><td>Biomedical engineering</td><td>$60,000</td><td>$36,000 to $70,000</td><td>79</td></tr>
+<tr><td>Materials science</td><td>$60,000</td><td>$39,000 to $65,000</td><td>22</td></tr>
+<tr><td>Engineering mechanics physics and science</td><td>$58,000</td><td>$25,000 to $74,000</td><td>30</td></tr>
+<tr><td>Biological engineering</td><td>$57,100</td><td>$40,000 to $76,000</td><td>55</td></tr>
+<tr><td>Industrial and manufacturing engineering</td><td>$57,000</td><td>$37,900 to $67,000</td><td>183</td></tr>
+<tr><td>General engineering</td><td>$56,000</td><td>$36,000 to $69,000</td><td>425</td></tr>
+<tr><td>Architectural engineering</td><td>$54,000</td><td>$38,000 to $65,000</td><td>26</td></tr>
+<tr><td>Electrical engineering technology</td><td>$52,000</td><td>$35,000 to $60,000</td><td>97</td></tr>
+<tr><td>Materials engineering and materials science</td><td>$52,000</td><td>$35,000 to $62,000</td><td>22</td></tr>
+<tr><td>Civil engineering</td><td>$50,000</td><td>$40,000 to $60,000</td><td>565</td></tr>
+<tr><td>Miscellaneous engineering</td><td>$50,000</td><td>$39,000 to $65,000</td><td>118</td></tr>
+<tr><td>Environmental engineering</td><td>$50,000</td><td>$42,000 to $56,000</td><td>26</td></tr>
+<tr><td>Engineering technologies</td><td>$50,000</td><td>$43,000 to $60,000</td><td>39</td></tr>
+<tr><td>Geological and geophysical engineering</td><td>$50,000</td><td>$42,800 to $57,000</td><td>5</td></tr>
+<tr><td>Industrial production technologies</td><td>$46,000</td><td>$35,000 to $65,000</td><td>73</td></tr>
+<tr><td>Engineering and industrial management</td><td>$44,000</td><td>$30,000 to $50,000</td><td>29</td></tr>
+<tr><td>Architecture</td><td>$40,000</td><td>$31,000 to $50,000</td><td>362</td></tr>
+<tr><td>Miscellaneous engineering technologies</td><td>$40,000</td><td>$30,400 to $56,000</td><td>125</td></tr>
+<tr><td>Mechanical engineering related technologies</td><td>$40,000</td><td>$27,000 to $52,000</td><td>71</td></tr>
+</tbody></table></div><p class="note">From <code>degrees.csv</code>: <code>Median</code>, <code>P25th</code>, <code>P75th</code> and <code>Sample_size</code>, where <code>Major_category</code> is Engineering.</p></details>
+</main></body></html>

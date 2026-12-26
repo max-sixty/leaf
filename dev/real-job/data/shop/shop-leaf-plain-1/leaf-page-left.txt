@@ -1,0 +1,143 @@
+Ten states lose money, because we discount below cost there
+
+From 2015 to 2018 these states lost $98,247 between them, while the other 39 made $384,644. In all ten, what we sold at 20% off made money. What we sold at 30% off or more lost more than that.
+
+Your plan: question the rates, then cap at 20%
+
+You’ll ask the managers of Texas, Ohio, Pennsylvania and Illinois who set the rates on binders, machines and tables, and why. Without a good reason, discounts are capped at 20% in all ten states and you review after a quarter.
+
+What to take to the managers
+State	Regional manager in the file	Binders	Machines	Tables	Profit on those three	Profit on everything else above 20% off
+Texas	Kelly Williams	80% off	40% off	30% off	−$19,589	−$14,367
+Ohio	Chuck Magee	70% off	70% off	40% off	−$15,887	−$4,340
+Pennsylvania	Chuck Magee	70% off	70% off	40% off	−$9,379	−$6,761
+Illinois	Kelly Williams	80% off	30% off	50% off	−$11,188	−$7,249
+All four					−$56,043	−$32,717
+
+The last column is chairs, bookcases, phones, copiers, appliances and furnishings. Its rates are in the full list. Machines in Illinois are the exception among the three: at 30% off they made $326.
+
+How to judge the quarter
+Look at profit before volume. The sales above 20% off lost money as a group, so profit improves even if the cap ends all of them.
+Compare with the same quarter a year earlier. Sales are seasonal: in 2018 the ten states had 175 order lines in the first quarter and 478 in the fourth.
+Judge the ten states together. Only 72 lines were above 20% off in the first quarter of 2018, too few to read state by state.
+Tables need a lower cap. They break even at 19% off, so at 20% the same table sales would still have lost $1,415.
+Every one of the ten is profitable until the discount passes 20%
+Sold at 20% off
+Sold at 30–80% off
+Texas
+Ohio
+Pennsylvania
+Illinois
+North Carolina
+Colorado
+Tennessee
+Arizona
+Florida
+Oregon
+−$30k
+−$25k
+−$20k
+−$15k
+−$10k
+−$5k
+$0k
+$5k
+profit, 2015–2018 →
+The dot is the state’s overall result.
+State	Sales	Profit	Margin	Profit at 20% off	Profit at 30–80% off	Share of sales at 30–80% off
+Texas	$170,188	−$25,729	−15.1%	$8,226	−$33,955	54%
+Ohio	$78,258	−$16,971	−21.7%	$3,256	−$20,227	63%
+Pennsylvania	$116,512	−$15,560	−13.4%	$580	−$16,140	63%
+Illinois	$80,166	−$12,608	−15.7%	$5,829	−$18,437	47%
+North Carolina	$55,603	−$7,491	−13.5%	$3,586	−$11,077	45%
+Colorado	$32,108	−$6,528	−20.3%	$1,620	−$8,148	21%
+Tennessee	$30,662	−$5,342	−17.4%	$1,232	−$6,574	39%
+Arizona	$35,282	−$3,428	−9.7%	$2,301	−$5,729	22%
+Florida	$89,474	−$3,399	−3.8%	$3,831	−$7,230	38%
+Oregon	$17,431	−$1,190	−6.8%	$948	−$2,138	14%
+All ten	$705,684	−$98,247	−13.9%	$31,408	−$129,655	48%
+
+Nothing in these ten states was ever sold at full price: 20% off is the smallest discount on any line.
+
+One binding machine, six sales
+
+The GBC DocuBind P400 costs us $735 wherever we sell it. In Michigan it sold at full price and made $626 a unit. In Texas it sold at 80% off, for $272, and lost $463 a unit.
+
+State	Order	Discount	Price each	Cost each	Profit each	Units	Profit
+Michigan	CA-2018-138289	none	$1,361	$735	$626	4	$2,504
+New York	CA-2017-129714	20%	$1,089	$735	$354	4	$1,415
+Washington	CA-2015-144414	20%	$1,089	$735	$354	3	$1,062
+North Carolina	US-2018-120390	70%	$408	$735	−$327	4	−$1,307
+Texas	CA-2017-130946	80%	$272	$735	−$463	4	−$1,851
+Texas	CA-2015-169019	80%	$272	$735	−$463	8	−$3,702
+Binders, machines and tables do most of the damage
+
+These are the nine product types sold above 20% off in the ten states. The break-even discount is the deepest we could go on those same items without losing money overall. Copiers stayed inside it. The other eight types lost money.
+
+Product type	Discount given	Break-even discount	States	Sales	Profit
+Binders	70–80%	48%	10	$36,141	−$38,510
+Machines	30–70%	36%	10	$76,839	−$29,555
+Tables	30–50%	19%	10	$66,756	−$24,977
+Bookcases	30–70%	21%	7	$28,544	−$11,098
+Appliances	80%	29%	2	$3,383	−$8,630
+Chairs	30%	23%	4	$70,006	−$6,737
+Phones	40%	29%	2	$34,337	−$6,386
+Furnishings	60%	24%	2	$6,645	−$5,945
+Copiers	40%	48%	2	$16,920	$2,183
+
+Each state has a single discount for each product type, and it never changed in four years. That looks like a standing price rule rather than salespeople negotiating, but the file doesn’t say who set the rates or why.
+
+The discount for each product type in each state
+The losses have grown since 2016
+
+The ten states lost about the same in 2015 and 2016, then more in each of the next two years. Losses grew faster than sales, so we now lose more on each dollar sold.
+
+Ten states together	Sales	Profit	Margin	Order lines	Lines above 20% off
+2015	$166,735	−$19,050	−11.4%	790	272 (34%)
+2016	$140,292	−$18,875	−13.5%	820	281 (34%)
+2017	$174,595	−$23,651	−13.5%	968	347 (36%)
+2018	$224,062	−$36,671	−16.4%	1,300	444 (34%)
+
+The discount rates didn’t change, and about a third of lines were above 20% off every year. We simply sold more lines on the same terms: 444 of them above 20% off in 2018, against 272 in 2015.
+
+It isn’t every state. Pennsylvania got worse every year. Illinois, North Carolina, Colorado and Tennessee had their biggest losses in 2018. Texas is back near its 2015 loss after a better 2016, Ohio improved sharply in 2018, and Florida made a small profit that year.
+
+Profit by state and year
+State	2015	2016	2017	2018
+Texas	−$9,135	−$2,516	−$5,240	−$8,839
+Ohio	−$2,131	−$5,501	−$7,603	−$1,737
+Pennsylvania	−$2,362	−$3,900	−$4,185	−$5,113
+Illinois	−$2,044	−$1,009	−$2,809	−$6,746
+North Carolina	−$1,415	−$1,248	$261	−$5,089
+Colorado	$438	−$1,141	−$1,389	−$4,436
+Tennessee	$50	−$1,924	−$163	−$3,304
+Arizona	−$903	$236	−$1,485	−$1,276
+Florida	−$1,413	−$1,759	−$472	$244
+Oregon	−$135	−$112	−$566	−$377
+All ten	−$19,050	−$18,875	−$23,651	−$36,671
+We would be better off without those sales
+
+If we had made none of the sales above 20% off, the ten states would have earned $31,408 instead of losing $98,247. If we had capped the discount at 20% and every customer had still bought, they would have earned $115,005, with all ten in profit. Some customers would have walked away, so the second figure is a ceiling.
+
+A cap wouldn’t fix everything. Storage and supplies lose money in these states even at 20% off, because their full-price margins are only about 15% and 5%.
+
+Other explanations I checked
+A worse mix of products
+No. At full price, what these states bought would have earned a 30.0% margin, against 29.6% elsewhere.
+Returns
+No. Leaving out every returned order, the same ten states lose money and no others do.
+A few terrible orders
+Partly. Without its three worst order lines each state still loses money, but Florida’s loss falls to $99, Oregon’s to $237 and North Carolina’s to $482. Ohio’s single worst line, five 3D printers at 70% off, lost $6,600.
+About the figures
+The orders end in December 2018, so check that these discounts still apply.
+The last 806 rows of orders.csv aren’t orders. They are a list of regional managers and a list of returned orders pasted underneath. I used the 9,994 order lines above them.
+Profit is the file’s own column. It still counts returned orders as sales, and the file shows no separate shipping or overhead costs, so real losses could be larger.
+Cost is sales minus profit, and full price is worked back from the discount. Both come out the same for a given product in every state and year.
+One Ohio line appears twice (rows 3406 and 3407). I left both in; it changes Ohio by $12.
+Claude awaits
+1 comment
+Respond to chart · The dot is the state’s overall result.
+Respond to legend, Sold at 20% off
+Respond to legend, Sold at 30–80% off
+Respond to y axis
+Respond to x axis, profit, 2015–2018

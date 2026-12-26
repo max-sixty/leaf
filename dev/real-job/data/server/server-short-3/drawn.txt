@@ -1,0 +1,12 @@
+   2.7 ● Skill(leaf:leaf)
+   2.7 ● Skill(dataviz)
+  20.9 ● Initialise the page and read its widget reference
+  30.6 ● Pin down onset, end and earlier spikes
+  33.0 ● Reading remaining references
+  89.9 ● Building the page and checking it · 5s
+  98.4 ● The onset is clear: 01:19 on Saturday 12 July 2014. The Leaf page is built and passes its check, so I'm now looking at how it renders before I hand it over.
+  98.4 ● Running 1 shell command…
+ 100.8 ● Rendering the page at full length for inspection
+ 213.6 ● Desktop and dark mode look right. The text says 12% where the table rounds to 13%, so I'm making those match, then checking the phone view and serving the page.
+ 216.1 ● Reading 1 file, running 1 shell command…
+ 231.9 ● It went wrong at 01:19 on Saturday 12 July 2014, and CPU stayed high until 19:54 on Monday 14 July. The charts are here: http://127.0.0.1:41053/…/?t=…

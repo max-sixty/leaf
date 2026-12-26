@@ -1,0 +1,117 @@
+Two agencies and a stack of group holds make up three-quarters of your cancellations
+
+Of 119,390 bookings, 44,224 (37%) were cancelled or never turned up. Take out the three groups at the top of this table and the rate for everyone else is 19%. Start with agency 9 at the City Hotel: trial a deposit on the bookings it sends more than 30 days ahead.
+
+Who booked	Bookings	Cancelled	Rate	Share of all cancellations
+Marked “Non Refund”
+Mostly group and travel-agent blocks
+	14,587	14,494	99%	33%
+Agency 9, City Hotel
+Online travel agency
+	31,950	13,261	42%	30%
+Agency 240, Resort Hotel
+Online travel agency
+	13,848	5,448	39%	12%
+Everyone else
+Direct, corporate, other agencies and groups
+	59,005	11,021	19%	25%
+
+Arrivals July 2015 to August 2017. Your file identifies agencies only by number, so you’ll need to look up the names. No-shows (1,207) count as cancelled.
+
+Guests who book early through these two agencies cancel about half the time
+
+Someone booking direct two months ahead cancels about one time in five. Through agency 9 or 240 it’s closer to one in two. Other online agencies look like direct bookings, so selling online isn’t the cause in itself.
+
+Agency 9 / agency 240
+Other online agencies
+Booked direct
+City Hotel
+0
+20
+40
+60
+↑ % cancelled
+0–7
+8–30
+31–60
+61–90
+91–180
+181+
+days between booking and arrival
+Resort Hotel
+0
+20
+40
+60
+↑ % cancelled
+0–7
+8–30
+31–60
+61–90
+91–180
+181+
+days between booking and arrival
+The same figures as a table
+
+It is getting worse. For July and August arrivals, agency 9’s rate went from 35% in 2015 to 38% in 2016 and 46% in 2017. Agency 240’s went from 35% to 49% to 54%.
+
+What it’s worth: if early bookings from both agencies cancelled at the direct rate, there would have been about 8,400 fewer cancellations over the 26 months, 5,700 of them from agency 9. Treat that as a ceiling. These may simply be guests who shop around more, and no change of terms would fix all of that.
+
+At the resort in summer, booking far ahead matters mainly through agency 240
+
+Across all July and August arrivals at the Resort Hotel, the rate climbs from 10% for bookings made in the last week to 41% for those made over 180 days ahead. Split out agency 240 and most of that climb goes with it. Everyone else levels off at about 21% once a booking is more than a week ahead.
+
+Agency 240
+Everyone else
+0
+20
+40
+60
+↑ % cancelled
+0–7
+8–30
+31–60
+61–90
+91–180
+181+
+days between booking and arrival
+The same figures as a table
+
+Agency 240’s bookings made more than 30 days ahead were 3,075 of the 9,467 summer bookings, but 1,711 of the 3,073 cancellations (56%). A summer trial at the resort should target those, not everyone who books early.
+
+Three summers, 2015 to 2017. The chart leaves out 45 “Non Refund” bookings. Other online agencies also rise with lead time, from 9% to 36%, but they are only 1,301 bookings. Direct bookings stay between 20% and 25% beyond the first week.
+
+What should we trial first?
+
+You chose the deposit, judged on completed stays. I’m writing the trial plan now, with the message to the agency and the numbers to watch.
+
+Settled: A deposit on agency 9’s early bookings
+The “Non Refund” bookings look like room holds, not guests changing their minds
+
+A non-refundable booking should rarely be cancelled. Here 14,494 of 14,587 were (99%). They come in blocks: the rows fall into just 957 distinct combinations of hotel, arrival date, lead time, agent, company, nights, price and booking channel. One City Hotel block for 7 November 2016 holds 180 matching bookings. On 21 October 2015, 1,357 were cancelled in a single day.
+
+Most were made by agents rather than guests: 63% are group bookings and 34% came through offline travel agents or tour operators. Agency 1 alone made 4,072 of them (28%), nearly all at the City Hotel, and every one was cancelled.
+
+Ask your finance team whether the money was kept. If it was, these cost you far less than the count suggests. If not, “Non Refund” is a label nobody enforces. Either way, report them separately, because without them your cancellation rate is 28%, not 37%.
+
+What this can’t tell you
+Whether a deposit works here. Only 162 bookings had a refundable deposit, and the non-refundable ones are the odd blocks above. That is why I suggest a trial. Judge it on completed stays, not on the cancellation rate alone.
+Why these two agencies differ. The file doesn’t record their cancellation terms. Compare their contracts with those of agencies 7 and 241, which cancel at about 14%.
+What cancellations cost. It doesn’t show which rooms were resold. Most early cancellations leave time to do so: 72% of those on agency 9’s early bookings came more than 30 days before arrival.
+Whether repeated rows are real. 31,994 rows exactly repeat another, mostly group and travel-agent bookings. I kept them. Removing them moves the online agencies’ overall rate only from 37% to 35%.
+After checking with your finance team, was the money kept…
+Working
+Next question
+q
+1
+1 comment
+1 comment
+Respond to chart · Guests who book early through these two agencies cancel about half the time
+Respond to y axis, % cancelled
+Respond to x axis, days between booking and arrival
+Respond to chart · Guests who book early through these two agencies cancel about half the time
+Respond to y axis, % cancelled
+Respond to x axis, days between booking and arrival
+Respond to chart · At the resort in summer, booking far ahead matters mainly through agency 240
+Respond to y axis, % cancelled
+Respond to x axis, days between booking and arrival

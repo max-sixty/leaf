@@ -1,0 +1,54 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798281931.614655, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281934.293104, "code": 0, "seconds": 12.0}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281947.7408304, "code": 0, "seconds": 11.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281961.2711678, "code": 0, "seconds": 7.2}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281968.6394577, "code": 0, "seconds": 11.2}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798281984.6267781, "code": 0, "seconds": 0.5}
+{"label": "A", "tool": "chat", "args": ["I'll be repeating the $98,247 total loss across the 10 states. I can see the table adds up to it, but how do I know the state totals themselves are right against the file? Anything dropped, double counted?"], "at": 1798281985.235332, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798281987.9042761, "code": 0, "seconds": 12.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798282002.0235775, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "chat", "args": ["Texas: what would it have made without the lines sold at more than 20% off?"], "at": 1798282007.5722165, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798282010.0496013, "code": 0, "seconds": 7.6}
+{"label": "A", "tool": "chat", "args": ["Is it getting worse each year?"], "at": 1798282019.3865182, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798282022.194826, "code": 0, "seconds": 14.8}
+{"label": "A", "tool": "chat", "args": ["Thanks. I'll ask whoever runs the ten states to justify every discount above 20%, starting with binders, machines and tables in Texas, and get finance to confirm the profit totals first. If there's no contract behind them, I'll cap discounts at 20% there and watch volume for a quarter."], "at": 1798282039.571172, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798282042.354004, "code": 0, "seconds": 2.4}
+{"label": "B", "tool": "wait", "args": [], "at": 1798282044.825408, "code": 0, "seconds": 28.5}
+{"label": "B", "tool": "wait", "args": [], "at": 1798282073.575349, "code": 0, "seconds": 40.5}
+{"label": "B", "tool": "wait", "args": [], "at": 1798282114.3063526, "code": 0, "seconds": 55.7}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798282170.1667929, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798282172.3238957, "code": 0, "seconds": 40.5}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798282213.0845475, "code": 0, "seconds": 55.4}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798282268.5683706, "code": 0, "seconds": 34.5}
+{"label": "B", "tool": "browser", "args": ["goto", "http://127.0.0.1:46559/…/?t=…"], "at": 1798282305.717092, "code": 0, "seconds": 8.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b1.png"], "at": 1798282313.8021467, "code": 0, "seconds": 1.1}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798282314.925041, "code": 0, "seconds": 3.3}
+{"label": "B", "tool": "browser", "args": ["click", "e65"], "at": 1798282320.842728, "code": 0, "seconds": 4.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b2.png"], "at": 1798282325.09799, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798282326.0065467, "code": 0, "seconds": 2.1}
+{"label": "B", "tool": "chat", "args": ["I'll be repeating the $98,247 total loss across the ten states. The ten figures on the page add up to it, but how do I know the state totals themselves are right against the file? Anything dropped, double counted?"], "at": 1798282333.5361671, "code": 0, "seconds": 2.5}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798282336.142748, "code": 0, "seconds": 17.3}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798282356.361622, "code": 0, "seconds": 15.6}
+{"label": "B", "tool": "browser", "args": ["click", "e65"], "at": 1798282372.046673, "code": 0, "seconds": 4.3}
+{"label": "B", "tool": "browser", "args": ["mousemove", "840", "325"], "at": 1798282376.4426205, "code": 0, "seconds": 3.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b3.png"], "at": 1798282379.4655354, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798282380.7432878, "code": 0, "seconds": 2.0}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798282384.7626605, "code": 0, "seconds": 3.2}
+{"label": "B", "tool": "browser", "args": ["click", "e65"], "at": 1798282390.8004334, "code": 0, "seconds": 2.9}
+{"label": "B", "tool": "browser", "args": ["press", "c"], "at": 1798282393.801139, "code": 0, "seconds": 2.6}
+{"label": "B", "tool": "browser", "args": ["type", "what would it have made without the lines sold at more than 20% off?"], "at": 1798282396.4139168, "code": 0, "seconds": 3.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b4.png"], "at": 1798282400.0426595, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798282400.8928523, "code": 0, "seconds": 1.8}
+{"label": "B", "tool": "browser", "args": ["press", "Enter"], "at": 1798282405.2855563, "code": 0, "seconds": 4.7}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798282410.050915, "code": 0, "seconds": 12.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b5.png"], "at": 1798282422.129562, "code": 0, "seconds": 0.8}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798282423.0412645, "code": 0, "seconds": 3.2}
+{"label": "B", "tool": "chat", "args": ["Is it getting worse each year?"], "at": 1798282428.540423, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798282431.3368127, "code": 0, "seconds": 25.3}
+{"label": "B", "tool": "wait", "args": ["55"], "at": 1798282456.6988437, "code": 0, "seconds": 16.8}
+{"label": "B", "tool": "wait", "args": ["50"], "at": 1798282475.3255467, "code": 0, "seconds": 6.0}
+{"label": "B", "tool": "browser", "args": ["goto", "http://127.0.0.1:46559/…/?t=…#by-year"], "at": 1798282484.2330492, "code": 0, "seconds": 5.1}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b6.png"], "at": 1798282489.4058728, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "500"], "at": 1798282490.6592848, "code": 0, "seconds": 3.1}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b7.png"], "at": 1798282493.8939605, "code": 0, "seconds": 0.9}
+{"label": "B", "tool": "chat", "args": ["Thanks. I'll ask whoever runs the ten states to justify every discount of 30% or more, starting with binders, machines and tables in Texas, and get finance to confirm the profit totals first. If there's no contract behind them, I'll cap discounts at 20% there and watch volume for a quarter."], "at": 1798282494.9871461, "code": 0, "seconds": 2.6}

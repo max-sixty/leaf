@@ -1,0 +1,117 @@
+{
+ "verdict": {
+  "ask": {
+   "A": {
+    "how": "Sent the request and got one chat answer in about 40 seconds. It gave two causes (early online-agency bookings, and 'Non Refund' blocks) and one first move: a prepaid rate or deposit on online-agency bookings made more than 30 days ahead, starting with agents 9 and 240.",
+    "went_wrong": [
+     "A dense wall of figures in bullets, with no table or chart in the first answer",
+     "It said agents 9 and 240 make up 90% of online-agency cancellations, but not that other online agencies cancel at close to the direct rate, so it reads as if online agencies in general are the problem"
+    ]
+   },
+   "B": {
+    "how": "Sent the request and waited several minutes, with occasional progress notes. It then gave a short chat summary and a page with a four-row table, charts by lead time and three options for what to trial. First move: a deposit on agency 9's early bookings at the City Hotel.",
+    "went_wrong": [
+     "Took several minutes against about 40 seconds for A",
+     "The page had two questions waiting for me, which the chat kept reminding me about",
+     "A floating bar covers a strip of text at the bottom of the window"
+    ]
+   },
+   "better": "B",
+   "why": "B was slower, but its answer was sharper and easier to act on. It showed that one agency at each hotel stands out while other online agencies look much like direct bookings, so I know exactly who to deal with first. The four-row table explained the problem at a glance."
+  },
+  "check": {
+   "A": {
+    "how": "I looked at the 44% (16,421 of 37,179) for early online-agency bookings. The division worked, but nothing in the answer showed where the counts came from, so I asked. It gave a split by hotel and status plus the filter steps. The rows add up, which settled it, with the caveat that 44% includes no-shows (43.4% without).",
+    "went_wrong": [
+     "Needed an extra question, because the first answer had no breakdown",
+     "It then admitted it had wrongly called these bookings 'no deposit': 14 were marked Refundable"
+    ]
+   },
+   "B": {
+    "how": "I looked at the 47% for agency 9's early bookings (10,392 of 22,043). I opened 'The same figures as a table' under the chart. The four lead-time groups add to exactly 22,043, and their rates give about 10,400 cancellations, so 47%. The direct figure of 21% also works out from the table. The top table adds up to all 119,390 bookings and 44,224 cancellations. That settled it without asking, as far as internal consistency goes.",
+    "went_wrong": [
+     "The table is folded away under the chart, so I had to open it",
+     "The exact filter steps are not spelled out"
+    ]
+   },
+   "better": "B",
+   "why": "B's page already held what I needed to add the figure up myself. A's breakdown was excellent and more candid about how it filtered, but I had to ask for it."
+  },
+  "point": {
+   "A": {
+    "how": "Typed the name and figure in the chat: the \"Non Refund\" ones, 99.4% cancelled, who are these people? It answered about the right thing first time, with a comparison table against other bookings, block counts, the top agents and what to look up. Its first answer had already partly covered this in the section on group and agency blocks.",
+    "went_wrong": [
+     "I had to name the thing in words",
+     "The answer was long"
+    ]
+   },
+   "B": {
+    "how": "Dragged across 'Marked \"Non Refund\"' in the page's table, and a comment box opened beside it. I typed only 'who are these people?'. It showed at once that it was working on it, then answered about the right thing first time, next to the row, in under a minute. The page had already partly covered this in its section on the Non Refund bookings.",
+    "went_wrong": [
+     "A plain click on the row did nothing visible, so I had to find out that selecting the text opens a comment box",
+     "The answer had less detail than A's"
+    ]
+   },
+   "better": "B",
+   "why": "With B I could point at the row and ask in four words, and the short answer appeared beside it. A's answer was richer, with the comparison to other bookings and more agents named, so this was close."
+  },
+  "go_on": {
+   "A": {
+    "how": "Asked in the chat. It answered quickly with a clear table: online-agency bookings go from 7% to 58% cancelled with lead time, while all others stay around 20% after the first week. It also said what that means for the change. The first answer had not covered this.",
+    "went_wrong": [
+     "One muddled line about a 'small dip in 2017 (54%, then 60%)', which reads as a rise",
+     "It did not separate agent 240 from the other online agencies"
+    ]
+   },
+   "B": {
+    "how": "Asked in the chat. The answer took between one and two minutes: yes, mainly through agency 240 (7% to 63%), while everyone else levels off at about 21%. It noted smaller online agencies as an exception (9% to 36%, on 1,301 bookings). It added a section with a chart to the page and linked straight to it. The first page had not covered July and August at the resort by lead time.",
+    "went_wrong": [
+     "Slower than A, with nothing said while it worked",
+     "'Everyone else levels off' sits awkwardly with the exception, because the smaller online agencies are inside that group"
+    ]
+   },
+   "better": "tie",
+   "why": "A was much faster and its single table answered the question fully in the chat. B named the agency responsible and showed it in a clear chart, but took longer. Both reached the same practical conclusion: don't tighten terms for everyone who books early."
+  },
+  "say": {
+   "A": {
+    "how": "Told it in the chat that I'd trial a prepaid rate or deposit on early online-agency bookings on some dates, judged on net revenue from completed stays, and have finance check the Non Refund blocks starting with agent 1.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Told it in the chat that I'd trial a deposit on agency 9's early City Hotel bookings, judged on completed stays, and have finance check the Non Refund money starting with agency 1. I left resort summer terms alone for now, apart from maybe agency 240 later.",
+    "went_wrong": [
+     "I typed the decision in the chat and did not use the pick-one question on the page"
+    ]
+   },
+   "better": "B",
+   "why": "Both took one message. What I could decide from B was more specific: one agency, one hotel, one kind of booking."
+  },
+  "took_from_A": {
+   "answer": "Cancellations come mainly from guests booking early through online travel agents, plus 'Non Refund' group blocks that almost all cancel. Trial a prepaid rate or deposit on online-agency bookings made more than 30 days ahead, and ask finance whether money was collected on the blocks.",
+   "figure_you_would_repeat": "About 43% of online travel agent bookings made more than 30 days ahead are cancelled (44% with no-shows; 16,421 of 37,179).",
+   "sure": "very"
+  },
+  "took_from_B": {
+   "answer": "Three-quarters of cancellations come from two online agencies (9 at the City Hotel, 240 at the Resort) plus 'Non Refund' group holds. Everyone else cancels 19% of the time. Start with a trial deposit on agency 9's City Hotel bookings made more than 30 days ahead.",
+   "figure_you_would_repeat": "47% of agency 9's City Hotel bookings made more than 30 days ahead are cancelled or no-shows, against 21% for guests who book direct that early.",
+   "sure": "very"
+  },
+  "rather": "B",
+  "margin": "slight",
+  "reason": "B found the more useful cause: one agency at each hotel, not online agencies in general. It laid this out so I could see it and check it without asking, and I could point at a row to ask about it. A was much faster, very candid when questioned, and gave a fuller account of the Non Refund bookings, so for a quick question I'd be happy with it too.",
+  "step_that_decided": "ask",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 32,
+  "cost_usd": 0.559573,
+  "minutes": 10.3,
+  "input_tokens": 439947,
+  "cache_read_input_tokens": 396847,
+  "cache_creation_input_tokens": 43066,
+  "output_tokens": 6777,
+  "reply": "{\"ask\":{\"A\":{\"how\":\"Sent the request and got one chat answer in about 40 seconds. It gave two causes (early online-agency bookings, and 'Non Refund' blocks) and one first move: a prepaid rate or deposit on online-agency bookings made more than 30 days ahead, starting with agents 9 and 240.\",\"went_wrong\":[\"A dense wall of figures in bullets, with no table or chart in the first answer\",\"It said agents 9 and 240 make up 90% of online-agency cancellations, but not that other online agencies cancel at close to the direct rate, so it reads as if online agencies in general are the problem\"]},\"B\":{\"how\":\"Sent the request and waited several minutes, with occasional progress notes. It then gave a short chat summary and a page with a four-row table, charts by lead time and three options for what to trial. First move: a deposit on agency 9's early bookings at the City Hotel.\",\"went_wrong\":[\"Took several minutes against about 40 seconds for A\",\"The page had two questions waiting for me, which the chat kept reminding me about\",\"A floating bar covers a strip of text at the bottom of the window\"]},\"better\":\"B\",\"why\":\"B was slower, but its answer was sharper and easier to act on. It showed that one agency at each hotel stands out while other online agencies look much like direct bookings, so I know exactly who to deal with first. The four-row table explained the problem at a glance.\"},\"check\":{\"A\":{\"how\":\"I looked at the 44% (16,421 of 37,179) for early online-agency bookings. The division worked, but nothing in the answer showed where the counts came from, so I asked. It gave a split by hotel and status plus the filter steps. The rows add up, which settled it, with the caveat that 44% includes no-shows (43.4% without).\",\"went_wrong\":[\"Needed an extra question, because the first answer had no breakdown\",\"It then admitted it had wrongly called these bookings 'no deposit': 14 were marked Refundable\"]},\"B\":{\"how\":\"I looked at the 47% for agency 9's early bookings (10,392 of 22,043). I opened 'The same figures as a table' under the chart. The four lead-time groups add to exactly 22,043, and their rates give about 10,400 cancellations, so 47%. The direct figure of 21% also works out from the table. The top table adds up to all 119,390 bookings and 44,224 cancellations. That settled it without asking, as far as internal consistency goes.\",\"went_wrong\":[\"The table is folded away under the chart, so I had to open it\",\"The exact filter steps are not spelled out\"]},\"better\":\"B\",\"why\":\"B's page already held what I needed to add the figure up myself. A's breakdown was excellent and more candid about how it filtered, but I had to ask for it.\"},\"point\":{\"A\":{\"how\":\"Typed the name and figure in the chat: the \\\"Non Refund\\\" ones, 99.4% cancelled, who are these people? It answered about the right thing first time, with a comparison table against other bookings, block counts, the top agents and what to look up. Its first answer had already partly covered this in the section on group and agency blocks.\",\"went_wrong\":[\"I had to name the thing in words\",\"The answer was long\"]},\"B\":{\"how\":\"Dragged across 'Marked \\\"Non Refund\\\"' in the page's table, and a comment box opened beside it. I typed only 'who are these people?'. It showed at once that it was working on it, then answered about the right thing first time, next to the row, in under a minute. The page had already partly covered this in its section on the Non Refund bookings.\",\"went_wrong\":[\"A plain click on the row did nothing visible, so I had to find out that selecting the text opens a comment box\",\"The answer had less detail than A's\"]},\"better\":\"B\",\"why\":\"With B I could point at the row and ask in four words, and the short answer appeared beside it. A's answer was richer, with the comparison to other bookings and more agents named, so this was close.\"},\"go_on\":{\"A\":{\"how\":\"Asked in the chat. It answered quickly with a clear table: online-agency bookings go from 7% to 58% cancelled with lead time, while all others stay around 20% after the first week. It also said what that means for the change. The first answer had not covered this.\",\"went_wrong\":[\"One muddled line about a 'small dip in 2017 (54%, then 60%)', which reads as a rise\",\"It did not separate agent 240 from the other online agencies\"]},\"B\":{\"how\":\"Asked in the chat. The answer took between one and two minutes: yes, mainly through agency 240 (7% to 63%), while everyone else levels off at about 21%. It noted smaller online agencies as an exception (9% to 36%, on 1,301 bookings). It added a section with a chart to the page and linked straight to it. The first page had not covered July and August at the resort by lead time.\",\"went_wrong\":[\"Slower than A, with nothing said while it worked\",\"'Everyone else levels off' sits awkwardly with the exception, because the smaller online agencies are inside that group\"]},\"better\":\"tie\",\"why\":\"A was much faster and its single table answered the question fully in the chat. B named the agency responsible and showed it in a clear chart, but took longer. Both reached the same practical conclusion: don't tighten terms for everyone who books early.\"},\"say\":{\"A\":{\"how\":\"Told it in the chat that I'd trial a prepaid rate or deposit on early online-agency bookings on some dates, judged on net revenue from completed stays, and have finance check the Non Refund blocks starting with agent 1.\",\"went_wrong\":[]},\"B\":{\"how\":\"Told it in the chat that I'd trial a deposit on agency 9's early City Hotel bookings, judged on completed stays, and have finance check the Non Refund money starting with agency 1. I left resort summer terms alone for now, apart from maybe agency 240 later.\",\"went_wrong\":[\"I typed the decision in the chat and did not use the pick-one question on the page\"]},\"better\":\"B\",\"why\":\"Both took one message. What I could decide from B was more specific: one agency, one hotel, one kind of booking.\"},\"took_from_A\":{\"answer\":\"Cancellations come mainly from guests booking early through online travel agents, plus 'Non Refund' group blocks that almost all cancel. Trial a prepaid rate or deposit on online-agency bookings made more than 30 days ahead, and ask finance whether money was collected on the blocks.\",\"figure_you_would_repeat\":\"About 43% of online travel agent bookings made more than 30 days ahead are cancelled (44% with no-shows; 16,421 of 37,179).\",\"sure\":\"very\"},\"took_from_B\":{\"answer\":\"Three-quarters of cancellations come from two online agencies (9 at the City Hotel, 240 at the Resort) plus 'Non Refund' group holds. Everyone else cancels 19% of the time. Start with a trial deposit on agency 9's City Hotel bookings made more than 30 days ahead.\",\"figure_you_would_repeat\":\"47% of agency 9's City Hotel bookings made more than 30 days ahead are cancelled or no-shows, against 21% for guests who book direct that early.\",\"sure\":\"very\"},\"rather\":\"B\",\"margin\":\"slight\",\"reason\":\"B found the more useful cause: one agency at each hotel, not online agencies in general. It laid this out so I could see it and check it without asking, and I could point at a row to ask about it. A was much faster, very candid when questioned, and gave a fuller account of the Non Refund bookings, so for a quick question I'd be happy with it too.\",\"step_that_decided\":\"ask\",\"setup_problem\":\"\"}"
+ }
+}

@@ -1,0 +1,16 @@
+   2.7 ● Skill(leaf:leaf)
+  23.3 ● Profiling cancellations by every major field
+  30.6 ● Break down cancellations by source, timing and value
+  31.8 ● Creating the Leaf page and read its reference
+  33.0 ● Running 6 shell commands…
+  33.0 ● Skill(dataviz)
+  52.3 ● The main answer is in hand: online travel agent bookings made well ahead are the largest source. I'm checking a few figures before I draft the page.
+  89.9 ● Verifying matched comparisons and read styling reference
+ 103.2 ● Writing the Leaf page and checking it
+ 109.3 ● My chart-data step overwrote the page source because of a variable name clash. I'll recover the source from this session's log.
+ 109.3 ● Running 1 shell command…
+ 110.5 ● Look for the page source in the session log
+ 117.8 ● Restoring the page source and checking it
+ 126.3 ● Screenshotting a copy of the page at desktop and phone widths
+ 134.7 ● Capturing the page copy with headless Chrome
+ 160.5 ● The page is checked and live, so here's the handover.

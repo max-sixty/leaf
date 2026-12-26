@@ -1,0 +1,16 @@
+   2.7 ● Skill(leaf:leaf)
+  10.0 ● CPU settles at a new level on 12 July and collapses on 14 July. Next I'll pin down the exact times.
+  26.9 ● Initialise the Leaf page and read its widget reference
+  30.6 ● Skill(dataviz)
+  30.6 ● Running 1 shell command…
+  35.4 ● Verifying the figures that will go on the page
+  89.9 ● Rebuild, run the rendered check and list screenshots · 11s
+  93.5 ● Reading ~/.local/state/leaf/screens/cpu-went-wrong-20b10abff254/desktop-1280px-1.png
+  97.2 ● Combine screenshots into two sheets
+  98.4 ● Reading /tmp/a.png
+  99.6 ● Reading /tmp/b.png
+ 102.0 ● The answer is 01:19 on 12 July, and the page is built. I'm making one chart easier to read, then I'll publish it.
+ 104.5 ● Running 2 shell commands…
+ 105.7 ● Rescale the daily chart, recheck and serve the page
+ 122.8 ● Listing refreshed screenshots
+ 126.5 ● It went wrong at 01:19 on Saturday 12 July 2014, when CPU failed to fall back after its usual hourly spike. It ran at about 58% instead of its normal 32% for nearly three days. It then dropped at 19:59 on 14 July and settled near 12%, so it hadn't returned to normal when the file ends.

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>States losing money</title>
+<meta name="description" content="Ten states lost $98,247 over 2015–2018. Discounts of 30% or more account for it.">
+<style>
+:root{color-scheme:light dark;--lf-paper:light-dark(#fff,#17191c);--lf-ink:light-dark(#1b1f24,#e8eaed);--lf-accent:light-dark(#1f5fae,#7db0ee);
+--gain:light-dark(#2a78d6,#3987e5);--loss:light-dark(#d03b3b,#e66767);--soft:light-dark(#59616b,#a6adb6);--line:light-dark(#dcdfe3,#363a40);
+--mid:light-dark(#fbe3df,#4a2828);--hi:light-dark(#f3b5ad,#7c3431)}
+body{background:var(--lf-paper);color:var(--lf-ink);font:16px/1.55 system-ui,"Segoe UI",sans-serif}
+h1{font-size:1.9rem;line-height:1.2;letter-spacing:-.015em;margin:0 0 .6rem;text-wrap:balance}
+h2{font-size:1.25rem;line-height:1.3;margin:3rem 0 .5rem;text-wrap:balance}
+p{margin:0 0 .9rem} li{margin-bottom:.6rem} a{color:var(--lf-accent)}
+.note,caption{color:var(--soft);font-size:.875rem}
+caption{text-align:left;padding-bottom:.5rem}
+.key{display:flex;flex-wrap:wrap;gap:.3rem 1.3rem;font-size:.875rem;margin:.8rem 0 .3rem}
+.key i{display:inline-block;width:.8rem;height:.8rem;border-radius:2px;margin-right:.4rem;vertical-align:-1px}
+.key .net{width:3px;height:1rem;background:var(--lf-ink);vertical-align:-3px}
+table{border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums;margin-block:1rem}
+th,td{padding:.42rem .65rem;border-bottom:1px solid var(--line);text-align:right;vertical-align:bottom}
+thead th{font-weight:600;font-size:.82rem} th:first-child{text-align:left} tbody th{font-weight:500;white-space:nowrap}
+td{white-space:nowrap} .tot th,.tot td{font-weight:700;border-bottom:0}
+#schedule td{text-align:center} #schedule thead th:not(:first-child){text-align:center} #schedule td.sum,#schedule thead th:last-child{text-align:right}
+.mid{background:var(--mid)} .hi{background:var(--hi);font-weight:600} .none{color:var(--soft)}
+</style></head><body><main class="layout-column">
+<header><h1>We lose money in ten states, and discounts of 30% or more are the reason</h1>
+<p>Texas, Ohio, Pennsylvania, Illinois, North Carolina, Colorado, Tennessee, Arizona, Florida and Oregon lost <strong>$98,247</strong> between them over 2015–2018. The rest of the country made $384,644. Leave out the items sold at 30% off or more, and all ten make money.</p></header>
+<section id="states">
+<div class="key"><span><i style="background:var(--gain)"></i>Items sold at 20% off</span><span><i style="background:var(--loss)"></i>Items sold at 30% off or more</span><span><i class="net"></i>Net result, labelled</span></div>
+<lf-chart id="state-chart" data-height="430"><script type="text/plain">
+{
+  ariaLabel: "Four-year profit by state, split into items discounted 20% and items discounted 30% or more. Every state gains on the first and loses more on the second.",
+  x: {grid: true, label: "Four-year profit", tickFormat: (v) => (v < 0 ? "−" : "") + "$" + Math.abs(v / 1000) + "k", ticks: width < 500 ? [-30000, -15000, 0] : [-30000, -20000, -10000, 0, 10000], domain: [-36000, width < 500 ? 26000 : 17000]},
+  y: {label: null, domain: ["Texas", "Ohio", "Pennsylvania", "Illinois", "North Carolina", "Colorado", "Tennessee", "Arizona", "Florida", "Oregon"], padding: 0.3},
+  marks: [
+    Plot.barX([{"state": "Texas", "part": "Discounted 20%", "profit": 8226}, {"state": "Texas", "part": "Discounted 30% or more", "profit": -33955}, {"state": "Ohio", "part": "Discounted 20%", "profit": 3256}, {"state": "Ohio", "part": "Discounted 30% or more", "profit": -20227}, {"state": "Pennsylvania", "part": "Discounted 20%", "profit": 580}, {"state": "Pennsylvania", "part": "Discounted 30% or more", "profit": -16140}, {"state": "Illinois", "part": "Discounted 20%", "profit": 5829}, {"state": "Illinois", "part": "Discounted 30% or more", "profit": -18437}, {"state": "North Carolina", "part": "Discounted 20%", "profit": 3586}, {"state": "North Carolina", "part": "Discounted 30% or more", "profit": -11077}, {"state": "Colorado", "part": "Discounted 20%", "profit": 1620}, {"state": "Colorado", "part": "Discounted 30% or more", "profit": -8148}, {"state": "Tennessee", "part": "Discounted 20%", "profit": 1232}, {"state": "Tennessee", "part": "Discounted 30% or more", "profit": -6574}, {"state": "Arizona", "part": "Discounted 20%", "profit": 2301}, {"state": "Arizona", "part": "Discounted 30% or more", "profit": -5729}, {"state": "Florida", "part": "Discounted 20%", "profit": 3831}, {"state": "Florida", "part": "Discounted 30% or more", "profit": -7230}, {"state": "Oregon", "part": "Discounted 20%", "profit": 948}, {"state": "Oregon", "part": "Discounted 30% or more", "profit": -2138}], {x: "profit", y: "state", fill: (d) => d.profit < 0 ? "var(--loss)" : "var(--gain)", title: (d) => d.state + "\n" + d.part + ": " + (d.profit < 0 ? "−$" : "$") + Math.abs(d.profit).toLocaleString("en-US")}),
+    Plot.ruleX([0], {stroke: "currentColor"}),
+    Plot.tickX([{"state": "Texas", "net": -25729, "label": "\u2212$25,729"}, {"state": "Ohio", "net": -16971, "label": "\u2212$16,971"}, {"state": "Pennsylvania", "net": -15560, "label": "\u2212$15,560"}, {"state": "Illinois", "net": -12608, "label": "\u2212$12,608"}, {"state": "North Carolina", "net": -7491, "label": "\u2212$7,491"}, {"state": "Colorado", "net": -6528, "label": "\u2212$6,528"}, {"state": "Tennessee", "net": -5342, "label": "\u2212$5,342"}, {"state": "Arizona", "net": -3428, "label": "\u2212$3,428"}, {"state": "Florida", "net": -3399, "label": "\u2212$3,399"}, {"state": "Oregon", "net": -1190, "label": "\u2212$1,190"}], {x: "net", y: "state", stroke: "var(--lf-ink)", strokeWidth: 3}),
+    Plot.text([{"state": "Texas", "net": -25729, "label": "\u2212$25,729"}, {"state": "Ohio", "net": -16971, "label": "\u2212$16,971"}, {"state": "Pennsylvania", "net": -15560, "label": "\u2212$15,560"}, {"state": "Illinois", "net": -12608, "label": "\u2212$12,608"}, {"state": "North Carolina", "net": -7491, "label": "\u2212$7,491"}, {"state": "Colorado", "net": -6528, "label": "\u2212$6,528"}, {"state": "Tennessee", "net": -5342, "label": "\u2212$5,342"}, {"state": "Arizona", "net": -3428, "label": "\u2212$3,428"}, {"state": "Florida", "net": -3399, "label": "\u2212$3,399"}, {"state": "Oregon", "net": -1190, "label": "\u2212$1,190"}], {x: width < 500 ? 26000 : 17000, y: "state", text: "label", textAnchor: "end", fill: "currentColor", fontWeight: 600})
+  ]
+}
+</script></lf-chart>
+<p class="note">Everything sold in these ten states was discounted by at least 20%, so there are no full-price sales to show. The bold figure is each state’s net.</p>
+</section>
+<section id="by-year"><h2>The loss held steady, then grew in 2017 and again in 2018</h2>
+<div class="lf-scroll"><table id="years"><thead><tr><th>Ten states</th><th>2015</th><th>2016</th><th>2017</th><th>2018</th></tr></thead><tbody><tr><th scope="row">Profit</th><td>−$19,050</td><td>−$18,875</td><td>−$23,651</td><td>−$36,671</td></tr><tr><th scope="row">Sales</th><td>$166,735</td><td>$140,292</td><td>$174,595</td><td>$224,062</td></tr><tr><th scope="row">Loss as % of sales</th><td>11.4%</td><td>13.5%</td><td>13.5%</td><td>16.4%</td></tr><tr><th scope="row">Items at 30%+ off</th><td>34%</td><td>34%</td><td>36%</td><td>34%</td></tr></tbody></table></div>
+<p>The share of items sold at 30% off or more barely moved. There were more of those sales: 444 in 2018, up from 272 in 2015. The average loss on each was also higher in 2018, at $104 against $86 the year before.</p>
+<p>Not every state followed the total. From 2017 to 2018, Ohio’s loss shrank from $7,603 to $1,737 and Florida went from a $472 loss to a $244 profit. North Carolina went from a $261 profit to a $5,089 loss. Pennsylvania and Colorado were the only two to get worse every year.</p>
+</section>
+
+<section id="example"><h2>The same machine earns $626 in Michigan and loses $463 in Texas</h2>
+<p>The GBC DocuBind P400 binding machine lists at $1,361 and costs us $735 wherever we sell it. New York and Washington customers got 20% off and we still made $354 on each one. North Carolina got 70% off and Texas 80%, both far below cost.</p>
+<lf-chart id="example-chart" data-height="250"><script type="text/plain">
+{
+  ariaLabel: "Price paid per P400 machine by state against a unit cost of $735: Michigan $1,361, New York and Washington $1,089, North Carolina $408, Texas $272",
+  x: {grid: true, label: "Price the customer paid, per machine", tickFormat: (v) => "$" + v.toLocaleString("en-US"), ticks: width < 500 ? 4 : 7, domain: [0, 1500]},
+  y: {label: null, domain: ["Michigan", "New York", "Washington", "North Carolina", "Texas"], padding: 0.35},
+  marks: [
+    Plot.barX([{"state": "Michigan", "price": 1360.99, "off": "0%"}, {"state": "New York", "price": 1088.79, "off": "20%"}, {"state": "Washington", "price": 1088.79, "off": "20%"}, {"state": "North Carolina", "price": 408.3, "off": "70%"}, {"state": "Texas", "price": 272.2, "off": "80%"}], {x: "price", y: "state", fill: (d) => d.price < 734.93 ? "var(--loss)" : "var(--gain)", title: (d) => d.state + "\nPrice paid: $" + d.price.toLocaleString("en-US") + "\nDiscount: " + d.off}),
+    Plot.ruleX([734.93], {stroke: "var(--lf-ink)", strokeWidth: 2, strokeDasharray: "4 3"}),
+    Plot.text([{x: 734.93}], {x: "x", frameAnchor: "top", dy: -12, text: () => "Our cost, $735", fill: "currentColor"})
+  ],
+  marginTop: 28
+}
+</script></lf-chart>
+<p>That pattern holds for the whole catalogue. Each product has one list price and one unit cost in every state. Before discounts, the goods sold in the ten states carried a 30.0% margin, against 29.6% elsewhere.</p></section>
+
+<section id="threshold"><h2>A 30% margin can’t survive a 30% discount</h2>
+<p>Sales at 20% off still make money overall. At every rate from 30% up we lose. In the ten states, 97% of the items sold at those rates lost money.</p>
+<lf-chart id="margin-chart" data-height="300"><script type="text/plain">
+{
+  ariaLabel: "Profit as a percentage of sales at each discount rate, all states: positive up to 20% off, negative from 30% off, reaching minus 180% at 80% off",
+  y: {grid: true, label: "Profit as % of sales", tickFormat: (v) => String(v).replace("-", "−") + "%"},
+  x: {type: "band", label: "Discount given", domain: ["0%", "10%", "15%", "20%", "30%", "32%", "40%", "45%", "50%", "60%", "70%", "80%"], padding: 0.25, ticks: width < 500 ? ["0%", "20%", "40%", "60%", "80%"] : undefined},
+  marks: [
+    Plot.barY([{"discount": "0%", "margin": 29.5, "lines": 4798}, {"discount": "10%", "margin": 16.6, "lines": 94}, {"discount": "15%", "margin": 5.1, "lines": 52}, {"discount": "20%", "margin": 11.8, "lines": 3657}, {"discount": "30%", "margin": -10.0, "lines": 227}, {"discount": "32%", "margin": -16.5, "lines": 27}, {"discount": "40%", "margin": -19.8, "lines": 206}, {"discount": "45%", "margin": -45.5, "lines": 11}, {"discount": "50%", "margin": -34.8, "lines": 66}, {"discount": "60%", "margin": -89.5, "lines": 138}, {"discount": "70%", "margin": -98.7, "lines": 418}, {"discount": "80%", "margin": -180.0, "lines": 300}], {x: "discount", y: "margin", fill: (d) => d.margin < 0 ? "var(--loss)" : "var(--gain)", title: (d) => d.discount + " off\nProfit: " + String(d.margin).replace("-", "−") + "% of sales\nItems sold: " + d.lines.toLocaleString("en-US")}),
+    Plot.ruleY([0], {stroke: "currentColor"})
+  ]
+}
+</script></lf-chart><p class="note">All 49 places in the file (48 states and Washington, DC). “Items” here and below are order lines.</p></section>
+
+<section id="where"><h2>The discounts look like a fixed schedule for each state</h2>
+<p>Within a state, every sale of a product type in four years got the same discount. Binders in Texas were 80% off all 153 times. That points to a standing rule, not to salespeople making one-off deals, though the file doesn’t say who set it.</p>
+<p class="note">Discount on each product type, with the four-year result of its sales at 30% off or more. Shading marks 30% and up, darker from 60%.</p><div class="lf-scroll" data-width="wide"><table id="schedule">
+<thead><tr><th>Product type</th><th><abbr title="Texas">TX</abbr></th><th><abbr title="Ohio">OH</abbr></th><th><abbr title="Pennsylvania">PA</abbr></th><th><abbr title="Illinois">IL</abbr></th><th><abbr title="North Carolina">NC</abbr></th><th><abbr title="Colorado">CO</abbr></th><th><abbr title="Tennessee">TN</abbr></th><th><abbr title="Arizona">AZ</abbr></th><th><abbr title="Florida">FL</abbr></th><th><abbr title="Oregon">OR</abbr></th><th>Result</th></tr></thead><tbody><tr><th scope="row">Binders</th><td class="hi">80%</td><td class="hi">70%</td><td class="hi">70%</td><td class="hi">80%</td><td class="hi">70%</td><td class="hi">70%</td><td class="hi">70%</td><td class="hi">70%</td><td class="hi">70%</td><td class="hi">70%</td><td class="sum">−$38,510</td></tr><tr><th scope="row">Machines</th><td class="mid">40%</td><td class="hi">70%</td><td class="hi">70%</td><td class="mid">30%</td><td class="mid">50%</td><td class="hi">70%</td><td class="mid">50%</td><td class="hi">70%</td><td class="mid">50%</td><td class="hi">70%</td><td class="sum">−$29,555</td></tr><tr><th scope="row">Tables</th><td class="mid">30%</td><td class="mid">40%</td><td class="mid">40%</td><td class="mid">50%</td><td class="mid">40%</td><td class="mid">50%</td><td class="mid">40%</td><td class="mid">50%</td><td class="mid">45%</td><td class="mid">50%</td><td class="sum">−$24,977</td></tr><tr><th scope="row">Bookcases</th><td class="mid">32%</td><td class="mid">50%</td><td class="mid">50%</td><td class="mid">30%</td><td class="">20%</td><td class="hi">70%</td><td class="">20%</td><td class="hi">70%</td><td class="">20%</td><td class="hi">70%</td><td class="sum">−$11,098</td></tr><tr><th scope="row">Appliances</th><td class="hi">80%</td><td class="">20%</td><td class="">20%</td><td class="hi">80%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="sum">−$8,630</td></tr><tr><th scope="row">Chairs</th><td class="mid">30%</td><td class="mid">30%</td><td class="mid">30%</td><td class="mid">30%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="sum">−$6,737</td></tr><tr><th scope="row">Phones</th><td class="">20%</td><td class="mid">40%</td><td class="mid">40%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="sum">−$6,386</td></tr><tr><th scope="row">Furnishings</th><td class="hi">60%</td><td class="">20%</td><td class="">20%</td><td class="hi">60%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="sum">−$5,945</td></tr><tr><th scope="row">Copiers</th><td class="">20%</td><td class="mid">40%</td><td class="mid">40%</td><td class="">20%</td><td class="">20%</td><td class="">20%</td><td class="none">–</td><td class="none">–</td><td class="">20%</td><td class="none">–</td><td class="sum">$2,183</td></tr></tbody></table></div>
+<p>The other eight product types were 20% off in all ten states. Two of those lost money even at that rate: storage ($4,249) and supplies ($2,907).</p>
+<p>Binders, machines and tables account for $93,043 of the $129,655 lost on deep discounts. New York also sells tables at 40% off and lost $4,536 on them, which its other profits hide.</p></section>
+
+<section id="change"><h2>Ending the deep discounts would put all ten states in profit</h2>
+<p id="plan"><strong>Your plan:</strong> finance confirms the profit totals first. Then whoever runs these states justifies every discount of 30% or more, starting in Texas. Where no contract requires the discount, it is capped at 20% and volume is watched for a quarter.</p>
+<p id="texas-first"><strong>For Texas, I’d start with binders, appliances and furnishings.</strong> They lost $24,165 of the state’s $33,955 on deep discounts. Binders, machines and tables, the biggest losers across all ten states, lost $19,589 there.</p>
+<p>How much a cap earns depends on how customers react, so here are three cases.</p>
+<p class="note">Four-year profit by state, as it was and under each case.</p><div class="lf-scroll" data-width="wide"><table id="cases">
+<thead><tr><th>State</th><th>Sales</th><th>Actual<br>profit</th><th>Items at<br>30%+ off</th><th>Whole order<br>is lost</th><th>Only that<br>item is lost</th><th>They still buy,<br>at 20% off</th></tr></thead><tbody><tr id="s-texas"><th scope="row">Texas</th><td>$170,188</td><td>−$25,729</td><td>42%</td><td>$3,144</td><td>$8,226</td><td>$27,510</td></tr><tr id="s-ohio"><th scope="row">Ohio</th><td>$78,258</td><td>−$16,971</td><td>38%</td><td>$1,054</td><td>$3,256</td><td>$12,671</td></tr><tr id="s-pennsylvania"><th scope="row">Pennsylvania</th><td>$116,512</td><td>−$15,560</td><td>40%</td><td>$1,167</td><td>$580</td><td>$17,864</td></tr><tr id="s-illinois"><th scope="row">Illinois</th><td>$80,166</td><td>−$12,608</td><td>46%</td><td>$3,510</td><td>$5,829</td><td>$13,969</td></tr><tr id="s-north-carolina"><th scope="row">North Carolina</th><td>$55,603</td><td>−$7,491</td><td>19%</td><td>$2,214</td><td>$3,586</td><td>$7,579</td></tr><tr id="s-colorado"><th scope="row">Colorado</th><td>$32,108</td><td>−$6,528</td><td>24%</td><td>$796</td><td>$1,620</td><td>$3,357</td></tr><tr id="s-tennessee"><th scope="row">Tennessee</th><td>$30,662</td><td>−$5,342</td><td>21%</td><td>$756</td><td>$1,232</td><td>$5,754</td></tr><tr id="s-arizona"><th scope="row">Arizona</th><td>$35,282</td><td>−$3,428</td><td>22%</td><td>$2,036</td><td>$2,301</td><td>$5,087</td></tr><tr id="s-florida"><th scope="row">Florida</th><td>$89,474</td><td>−$3,399</td><td>22%</td><td>$2,829</td><td>$3,831</td><td>$19,989</td></tr><tr id="s-oregon"><th scope="row">Oregon</th><td>$17,431</td><td>−$1,190</td><td>19%</td><td>$769</td><td>$948</td><td>$1,225</td></tr><tr class="tot"><th scope="row">All ten</th><td>$705,684</td><td>−$98,247</td><td>35%</td><td>$18,274</td><td>$31,408</td><td>$115,005</td></tr></tbody></table></div>
+<p>Every state makes money even if customers refuse every one of these items, and even if they cancel the rest of the order too. The last column assumes nobody buys less, so treat it as a ceiling. The file can’t show whether losing these discounts would also cost us customers’ later orders.</p></section>
+
+<section id="checked"><h2>Other explanations I checked</h2><ul>
+<li><strong>A few disastrous orders.</strong> They matter but don’t explain it. One Ohio sale of five 3D printers at 70% off lost $6,600, and one North Carolina order lost about half that state’s total. Without its single worst order, each of the ten still loses money.</li>
+<li><strong>Returns.</strong> They are less common here: 5.5% of items were in a returned order, against 9.6% elsewhere. The file still counts returned orders as sales. Removing them leaves the same ten states losing money.</li>
+<li><strong>One type of customer.</strong> Consumer, corporate and home-office sales all lose money across the ten states.</li></ul>
+<p class="note" id="data">Source: <code>orders.csv</code>, 9,994 order lines from 3 January 2015 to 30 December 2018. The last 806 rows of the file are a list of regional managers and a list of returns, so I left them out of the totals. List price is worked out from the sale price and discount, and cost from sales minus profit. I took the Profit column as given; the file doesn’t say whether it includes shipping or overheads. </p>
+<p class="note" id="reconciliation"><strong>How $98,247 ties to the file.</strong> A second calculation straight from the raw file gave the same ten state totals. Row IDs 1 to 9,994 each appear once, and every one has a state and a profit figure. The ten states hold 3,878 of those lines and lost $98,246.74; the other 39 places made $384,643.76; together that is the file’s total profit of $286,397.02. The state figures shown here are rounded, so they add up to $98,246. One Ohio line (rows 3406 and 3407) appears twice and may be a duplicate; without it the loss is $98,235. Without returned orders it is $88,980.</p></section>
+</main></body></html>

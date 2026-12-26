@@ -1,0 +1,199 @@
+Check the contracts, then trial a first-night payment with agent 9
+
+Agents 9 and 240 bring in 42% of your 44,224 cancellations. You’ve agreed to test a change with agent 9 first, provided its contract differs from agent 7’s. Two answers are needed from you: what the contracts say, and what the “Non Refund” records are.
+
+What we agreed
+Contracts first. You compare agent 7’s terms with agent 9’s. The trial goes ahead only if they differ.
+The trial. Agent 9, City Hotel, stays booked more than 30 days ahead: the first night is paid at booking and not refunded.
+Non Refund records. You ask reservations what they are, in parallel. The trial doesn’t wait for it.
+Resort Hotel. No change for its other summer guests. I’ve also left agent 240 as it is until the City Hotel result is in. That part is my choice, so say if you’d rather not wait.
+How do agent 7’s terms compare with agent 9’s?
+
+Agent 7 loses 14% of its bookings and agent 9 loses 42%. The trial assumes stricter terms are the reason. For stays booked more than 30 days ahead, compare these four things:
+
+When free cancellation ends
+What the guest pays at booking, and whether it is refunded
+What is charged for a late cancellation or no-show, and who collects it
+Whether the rate sent to you is before or after commission, since agent 7’s averages 23% lower
+
+I’ve read “differ” as agent 7 being stricter on one of the first three. A difference only in the fourth would explain the price gap but not the cancellations. Your answer updates the plan here; I won’t contact either agent.
+
+Agent 7 is stricter on cancellation or payment
+
+The trial goes ahead. If you tell me agent 7’s exact terms, I’ll check whether copying them would be a better test than a first-night payment.
+
+They differ only on price or commission
+
+The trial waits, because its reason is gone.
+
+The terms are the same
+
+The trial waits. I’d look next at how the two agents’ guests differ.
+
+The trial plan new
+
+Agent 9 has to agree to the new terms and be able to apply them by arrival date. Week 1 is the first week they are live.
+
+Who it covers	New agent 9 bookings at the City Hotel, made more than 30 days before arrival. Existing bookings keep their terms.
+Comparison	Alternate by arrival week: new terms for one week’s arrivals, today’s terms for the next. Keep prices and everything else the same.
+Length	Take bookings for 12 weeks. Count arrivals up to week 28.
+Expected size	About 2,000 bookings, going by past volumes.
+Stop early, at week 8	If new-terms weeks have taken over 37% fewer bookings. Even agent 7’s cancellation rate couldn’t make up for that.
+Decide, at week 28	Compare completed stays. Over 13% more: adopt it, and take it to agent 240. Over 13% fewer: drop it. In between: no clear effect on stays, so decide on the payments kept.
+
+The 13% comes from your own bookings. I ran this same split on 59 past 12-week periods, when nothing differed between the weeks, and in nine out of ten the two sets of completed stays were within 13% of each other. At week 8, bookings never differed by more than 36%.
+
+What could mislead you: some guests may see the stricter terms and move to a neighbouring week. That would make the new terms look worse than they are.
+
+How many bookings a trial can afford to lose
+
+In the file, 53 of every 100 of these bookings end in a stay. Stricter terms pay off if the drop in bookings stays below the limit here, before counting any payments you keep.
+
+If cancellations fall from 47% to	Bookings can fall by up to
+40%	12%
+30%	24%
+16%, agent 7’s rate for bookings this early	37%
+Why the first-night payment rather than a deadline
+What are the 14,587 “Non Refund” records?
+
+Bookings marked “Non Refund” were cancelled 99.4% of the time. Read literally, taking a non-refundable payment makes people cancel. The records suggest something else: there are only 1,038 distinct rows among them, and one City Hotel group row for 7 November 2016 appears 180 times. 97% list Portugal as the country, against 33% of other bookings.
+
+They look like blocks of rooms held by groups and tour operators, then released. If so, they need a rule for block bookings, separate from the change above. If you did keep the money, they may have cost you little. The answer changes how a third of your cancellations should be counted.
+
+You’re asking reservations. These are the largest sets of identical City Hotel rows, which they should be able to look up:
+
+Arrival	Cancelled on	Agent	Rate	Identical rows
+7 Nov 2016	4 Apr 2016	none listed	100	180
+17 Feb 2016	6 Jan 2016	37	75	150
+15 Jun 2016	18 Jan 2016	119	130	109
+
+Ask what the bookings were, why they were cancelled, and whether any payment was kept.
+
+Room blocks, no money kept
+
+I’d add a release-date rule for blocks as the second change.
+
+Real bookings, and we kept the payment
+
+I’d report them separately, as paid cancellations.
+
+A system or import error
+
+I’d drop them and quote 28% as your cancellation rate.
+
+Where the cancellations come from
+“Non Refund” records
+Agent 9, City
+All other bookings
+Agent 240, Resort
+Other online
+0
+2,000
+4,000
+6,000
+8,000
+10,000
+12,000
+14,000
+16,000
+cancelled bookings →
+99%
+42%
+19%
+39%
+19%
+
+The percentage is the share of that source’s own bookings that were cancelled. “All other bookings” covers direct, corporate, groups and offline travel agents.
+
+The largest bar is probably not guests changing their minds; it has its own question above. Without those records, 28% of bookings are cancelled, and the two agents account for 63% of what remains.
+
+It is the agent, more than the hotel or how early people book
+
+Someone who books months ahead has longer to change plans, so early bookings cancel more. That does not explain these two agents. Set beside another online agent at the same hotel, each loses more bookings at every booking distance. I compared each with the next-largest online agent at its hotel. The third-largest fall in between, agent 8 at 31% and agent 242 at 33%, so agents 7 and 241 show what is possible rather than what is typical.
+
+City Hotel: agent 9 against agent 7
+Agent 9
+Agent 7
+0
+20
+40
+60
+↑ % cancelled
+0–7
+8–30
+31–90
+91–180
+181+
+days booked ahead
+Resort Hotel: agent 240 against agent 241
+Agent 240
+Agent 241
+0
+20
+40
+60
+↑ % cancelled
+0–7
+8–30
+31–90
+91–180
+181+
+days booked ahead
+
+My best guess is booking terms. For the same arrival date, room type and number of adults, agent 7’s rate averages 23% below agent 9’s, and agent 241’s 20% below agent 240’s. That would fit a cheaper, stricter rate. It would also fit rates recorded after commission, or a different kind of customer. The file doesn’t record cancellation terms, but your contracts with the four agents do.
+
+The problem is growing. Comparing January–August 2016 with the same months of 2017, and leaving out the “Non Refund” records, online agents went from 55% to 62% of bookings, and their cancellation rate went from 34% to 41%. Everything else held at 17%.
+
+Resort Hotel in July and August: booking early matters only through agent 240
+
+Overall, yes: 10% of bookings made in the last week were cancelled, rising to 41% of those made more than 180 days ahead. But nearly all of the rise after the first week comes from agent 240. For everyone else, a booking made 8 days ahead was cancelled about as often as one made six months ahead.
+
+Agent 240
+All other bookings
+0
+20
+40
+60
+↑ % cancelled
+0–7
+8–30
+31–90
+91–180
+181+
+days booked ahead
+
+You decided to leave the resort’s other summer guests alone. Agent 240 took 4,208 of these 9,422 bookings and 1,982 of the 3,031 cancellations.
+
+This covers arrivals in July and August of 2015, 2016 and 2017, and leaves out 45 “Non Refund” records. Early bookings cancelled more than last-week ones in each of the three summers.
+
+What to be careful with
+Repeated rows. 31,994 rows exactly repeat another, and there is no booking number to tell a duplicate from a second identical room. I kept them all. Removing them gives 27% cancelled overall, and the agent pattern holds: agent 9 at 40%, agent 240 at 38%, other online at 18%.
+Parking and country mislead. No booking with a parking space was ever cancelled, and Portuguese guests seem to cancel far more. Both details may be filled in or corrected at check-in, which cancelled guests never reach. Don’t set policy on either.
+Cancelled is not the same as lost. The file doesn’t show which rooms were resold, so I haven’t put a cost on cancellations.
+The data ends in August 2017. Check that agents 9 and 240 still behave this way before you negotiate.
+How the numbers were counted
+When you talk to agent 9, will it agree to a…
+Claude awaits
+Next question
+q
+3
+1 comment
+1 comment
+Respond to chart · Where the cancellations come from
+Respond to y axis
+Respond to x axis, cancelled bookings
+Respond to chart · It is the agent, more than the hotel or how early people book
+Respond to legend, Agent 9
+Respond to legend, Agent 7
+Respond to y axis, % cancelled
+Respond to x axis, days booked ahead
+Respond to chart · It is the agent, more than the hotel or how early people book
+Respond to legend, Agent 240
+Respond to legend, Agent 241
+Respond to y axis, % cancelled
+Respond to x axis, days booked ahead
+Respond to chart · Resort Hotel in July and August: booking early matters only through agent 240
+Respond to legend, Agent 240
+Respond to legend, All other bookings
+Respond to y axis, % cancelled
+Respond to x axis, days booked ahead

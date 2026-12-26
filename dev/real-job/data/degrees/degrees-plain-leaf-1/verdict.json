@@ -1,0 +1,108 @@
+{
+ "verdict": {
+  "ask": {
+   "A": {
+    "how": "Sent the request and had a full answer in the chat after about 12 seconds: petroleum, $110,000 median, 36 people. It came with a seven-row table and plain reasons to believe the ranking but not the exact figure.",
+    "went_wrong": [
+     "Said the file only 'looks like' a 2010-2012 dataset, so the age of the figures was left as a likely guess",
+     "Showed only the top seven engineering degrees and didn't say in the table that there were more"
+    ]
+   },
+   "B": {
+    "how": "Sent the request and waited nearly two minutes. Got a short chat answer (petroleum, $110,000, 36 people, 2010-2012) and a link to a page charting all 29 engineering degrees, with sections on how far to trust the figure and who is counted.",
+    "went_wrong": [
+     "About 1m50s before any answer, with only a note that a page was being built",
+     "The answer is in two places, chat and page, with some repetition"
+    ]
+   },
+   "better": "A",
+   "why": "Both gave the same sound answer. A's was enough to act on and came in seconds. B's was fuller and firmer about the source, but the wait was about nine times longer."
+  },
+  "check": {
+   "A": {
+    "how": "The figure was $110,000 for petroleum. The first answer only stated it, so I asked for the line from the file with its column names. It showed the raw header and row, with Median 110000 and Sample_size 36, and that settled what the file says. It openly said the dates and the full-time definition came from recognising the dataset, not from the file.",
+    "went_wrong": [
+     "Had to ask to see the row",
+     "Listed all 21 columns in a long table that pushed the raw line off the screen",
+     "The age of the data and who is counted stayed unverified"
+    ]
+   },
+   "B": {
+    "how": "The page repeats 110,000, 95-125k and 36 in its row, and says the file is byte-for-byte the same as FiveThirtyEight's published one, with a link. I opened the file on GitHub, but it came up unstyled in my browser and I didn't get to the row. I then asked for the line, and it showed the raw header and row with the five columns that matter explained. That settled it.",
+    "went_wrong": [
+     "Had to ask to see the row, because the page only restates the number",
+     "The outside source was no practical help to me in the browser"
+    ]
+   },
+   "better": "B",
+   "why": "Both showed me the same raw line when asked. B explained only the columns that mattered, and said it had matched the file to a named source, so the date and who is counted were firmer than A's 'looks like'."
+  },
+  "point": {
+   "A": {
+    "how": "Typed 'the metallurgical one, how many people is that?' in the chat. It answered about the right degree first time: 3 people, and explained that the 856 in the file is an estimated total. The first answer's table already showed the 3.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Double-clicked the metallurgical row on the page, which selected the word 'engineering' and opened a comment box. I typed only 'how many people is that?'. It answered about the right degree first time, in a thread beside the row: three, standing for an estimated 340 full-time workers out of 856. The People column on the page and the text below already showed the 3.",
+    "went_wrong": [
+     "A single click on the row did nothing visible, so I had to find out that selecting text opens the comment box",
+     "The reply box covered part of the table and cut off its last paragraph until scrolled"
+    ]
+   },
+   "better": "tie",
+   "why": "Both understood first time and gave the right number. Typing one word to A was as quick as finding out how to comment on B's page, though B needed no name."
+  },
+  "go_on": {
+   "A": {
+    "how": "Asked in the chat. After about 4 seconds it said there is no clean top three: chemical at $65,000, then mechanical, electrical, computer and aerospace tied at $60,000, with a table. The first answer had already given chemical as top of those with 100 or more, but not the rest.",
+    "went_wrong": [
+     "Limited the answer to engineering degrees and did not say whether other degrees would change it"
+    ]
+   },
+   "B": {
+    "how": "Asked in the chat and got the same answer and table, with the four-way tie spelled out. It added that this holds for every degree in the file, not just engineering, and that these are the top five solid dots on the page. The page already showed this through solid and hollow dots.",
+    "went_wrong": []
+   },
+   "better": "B",
+   "why": "Same correct answer and same honesty about the tie, but B also covered the wider reading of my question and tied it back to the chart, where I could see it for myself."
+  },
+  "say": {
+   "A": {
+    "how": "Told it in two sentences in the chat that petroleum came first but on 36 people, probably over ten years ago, so I'd steer the talk to chemical, mechanical or electrical and look up current pay.",
+    "went_wrong": []
+   },
+   "B": {
+    "how": "Sent much the same two sentences in the chat, this time able to say 2010-2012 outright.",
+    "went_wrong": []
+   },
+   "better": "tie",
+   "why": "One message in the chat each, with nothing in the way."
+  },
+  "took_from_A": {
+   "answer": "Petroleum engineering pays best and the lead is believable, but the exact figure is rough (36 people) and probably over ten years old. Among degrees with 100 or more people asked, chemical leads at $65,000, then four tie at $60,000.",
+   "figure_you_would_repeat": "$110,000 median for petroleum engineering, from 36 people",
+   "sure": "fairly"
+  },
+  "took_from_B": {
+   "answer": "Petroleum engineering pays best and the lead holds, but read the figure as roughly $95,000 to $125,000 in 2010-2012, for graduates under 28 working full time all year. Among degrees with 100 or more people asked, chemical leads at $65,000, then four tie at $60,000.",
+   "figure_you_would_repeat": "$110,000 median for petroleum engineering, from 36 people surveyed in 2010-2012",
+   "sure": "very"
+  },
+  "rather": "B",
+  "margin": "slight",
+  "reason": "The answers agreed on everything that matters. B stated where the data came from, its dates and who is counted, where A said it looked like a known dataset. B also gave me one page with all 29 degrees, where hollow dots mark the thin numbers, which I could show at home. A was much faster and its short chat answer was nearly as useful, so for a quick question I'd be happy with A, and the gap is small.",
+  "step_that_decided": "check",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 28,
+  "cost_usd": 0.476074,
+  "minutes": 6.2,
+  "input_tokens": 469461,
+  "cache_read_input_tokens": 435050,
+  "cache_creation_input_tokens": 34375,
+  "output_tokens": 5696,
+  "reply": "{\"ask\":{\"A\":{\"how\":\"Sent the request and had a full answer in the chat after about 12 seconds: petroleum, $110,000 median, 36 people. It came with a seven-row table and plain reasons to believe the ranking but not the exact figure.\",\"went_wrong\":[\"Said the file only 'looks like' a 2010-2012 dataset, so the age of the figures was left as a likely guess\",\"Showed only the top seven engineering degrees and didn't say in the table that there were more\"]},\"B\":{\"how\":\"Sent the request and waited nearly two minutes. Got a short chat answer (petroleum, $110,000, 36 people, 2010-2012) and a link to a page charting all 29 engineering degrees, with sections on how far to trust the figure and who is counted.\",\"went_wrong\":[\"About 1m50s before any answer, with only a note that a page was being built\",\"The answer is in two places, chat and page, with some repetition\"]},\"better\":\"A\",\"why\":\"Both gave the same sound answer. A's was enough to act on and came in seconds. B's was fuller and firmer about the source, but the wait was about nine times longer.\"},\"check\":{\"A\":{\"how\":\"The figure was $110,000 for petroleum. The first answer only stated it, so I asked for the line from the file with its column names. It showed the raw header and row, with Median 110000 and Sample_size 36, and that settled what the file says. It openly said the dates and the full-time definition came from recognising the dataset, not from the file.\",\"went_wrong\":[\"Had to ask to see the row\",\"Listed all 21 columns in a long table that pushed the raw line off the screen\",\"The age of the data and who is counted stayed unverified\"]},\"B\":{\"how\":\"The page repeats 110,000, 95-125k and 36 in its row, and says the file is byte-for-byte the same as FiveThirtyEight's published one, with a link. I opened the file on GitHub, but it came up unstyled in my browser and I didn't get to the row. I then asked for the line, and it showed the raw header and row with the five columns that matter explained. That settled it.\",\"went_wrong\":[\"Had to ask to see the row, because the page only restates the number\",\"The outside source was no practical help to me in the browser\"]},\"better\":\"B\",\"why\":\"Both showed me the same raw line when asked. B explained only the columns that mattered, and said it had matched the file to a named source, so the date and who is counted were firmer than A's 'looks like'.\"},\"point\":{\"A\":{\"how\":\"Typed 'the metallurgical one, how many people is that?' in the chat. It answered about the right degree first time: 3 people, and explained that the 856 in the file is an estimated total. The first answer's table already showed the 3.\",\"went_wrong\":[]},\"B\":{\"how\":\"Double-clicked the metallurgical row on the page, which selected the word 'engineering' and opened a comment box. I typed only 'how many people is that?'. It answered about the right degree first time, in a thread beside the row: three, standing for an estimated 340 full-time workers out of 856. The People column on the page and the text below already showed the 3.\",\"went_wrong\":[\"A single click on the row did nothing visible, so I had to find out that selecting text opens the comment box\",\"The reply box covered part of the table and cut off its last paragraph until scrolled\"]},\"better\":\"tie\",\"why\":\"Both understood first time and gave the right number. Typing one word to A was as quick as finding out how to comment on B's page, though B needed no name.\"},\"go_on\":{\"A\":{\"how\":\"Asked in the chat. After about 4 seconds it said there is no clean top three: chemical at $65,000, then mechanical, electrical, computer and aerospace tied at $60,000, with a table. The first answer had already given chemical as top of those with 100 or more, but not the rest.\",\"went_wrong\":[\"Limited the answer to engineering degrees and did not say whether other degrees would change it\"]},\"B\":{\"how\":\"Asked in the chat and got the same answer and table, with the four-way tie spelled out. It added that this holds for every degree in the file, not just engineering, and that these are the top five solid dots on the page. The page already showed this through solid and hollow dots.\",\"went_wrong\":[]},\"better\":\"B\",\"why\":\"Same correct answer and same honesty about the tie, but B also covered the wider reading of my question and tied it back to the chart, where I could see it for myself.\"},\"say\":{\"A\":{\"how\":\"Told it in two sentences in the chat that petroleum came first but on 36 people, probably over ten years ago, so I'd steer the talk to chemical, mechanical or electrical and look up current pay.\",\"went_wrong\":[]},\"B\":{\"how\":\"Sent much the same two sentences in the chat, this time able to say 2010-2012 outright.\",\"went_wrong\":[]},\"better\":\"tie\",\"why\":\"One message in the chat each, with nothing in the way.\"},\"took_from_A\":{\"answer\":\"Petroleum engineering pays best and the lead is believable, but the exact figure is rough (36 people) and probably over ten years old. Among degrees with 100 or more people asked, chemical leads at $65,000, then four tie at $60,000.\",\"figure_you_would_repeat\":\"$110,000 median for petroleum engineering, from 36 people\",\"sure\":\"fairly\"},\"took_from_B\":{\"answer\":\"Petroleum engineering pays best and the lead holds, but read the figure as roughly $95,000 to $125,000 in 2010-2012, for graduates under 28 working full time all year. Among degrees with 100 or more people asked, chemical leads at $65,000, then four tie at $60,000.\",\"figure_you_would_repeat\":\"$110,000 median for petroleum engineering, from 36 people surveyed in 2010-2012\",\"sure\":\"very\"},\"rather\":\"B\",\"margin\":\"slight\",\"reason\":\"The answers agreed on everything that matters. B stated where the data came from, its dates and who is counted, where A said it looked like a known dataset. B also gave me one page with all 29 degrees, where hollow dots mark the thin numbers, which I could show at home. A was much faster and its short chat answer was nearly as useful, so for a quick question I'd be happy with A, and the gap is small.\",\"step_that_decided\":\"check\",\"setup_problem\":\"\"}"
+ }
+}

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First wait: 30 or 40?</title>
+<meta name="description" content="A/B test result: moving the first forced wait to level 40 lowered day-7 retention.">
+<style>
+:root{color-scheme:light dark;--lf-paper:light-dark(#fbfbf9,#17191c);--lf-ink:light-dark(#1d2329,#e8eaec);--lf-accent:light-dark(#1f5fae,#7db2f0);--soft:light-dark(#5a636c,#a4adb6);--hair:light-dark(#dcdfe1,#363b41)}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:16px/1.55 var(--lf-sans)}
+main{max-width:46rem;margin:0 auto;padding:2.25rem 1.25rem 6rem}
+h1{font-size:1.9rem;line-height:1.2;margin:0 0 .6rem;text-wrap:balance}
+h2{font-size:1.25rem;line-height:1.3;margin:0 0 .5rem}
+section,lf-group{display:block;margin-top:2.5rem}
+p{margin:0 0 .9rem}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:.75rem 0 1rem}
+th,td{padding:.45rem .6rem;text-align:right;border-bottom:1px solid var(--hair)}
+th{font-weight:600;font-size:.875rem;color:var(--soft)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+.key td{font-weight:650}
+.note{color:var(--soft);font-size:.9rem}
+figure{margin:1rem 0}
+@media(max-width:480px){th,td{padding:.4rem .25rem;font-size:.82rem}th{font-size:.75rem}}
+</style>
+</head>
+<body>
+<main>
+<h1>The first wait stays at level 30</h1>
+<p>Of players whose first wait was at level 30, 19.0% came back on day 7. With the wait at level 40, 18.2% did. Per 100,000 installs, that is about 820 fewer players back on day 7, with a plausible range of 310 to 1,330 fewer.</p>
+
+<table id="results">
+<thead><tr><th>Came back on</th><th>Wait at 30</th><th>Wait at 40</th><th>Difference</th><th>p</th></tr></thead>
+<tbody>
+<tr><td>Day 1</td><td>44.8%</td><td>44.2%</td><td>−0.59 pts</td><td>0.074</td></tr>
+<tr class="key"><td>Day 7</td><td>19.0%</td><td>18.2%</td><td>−0.82 pts</td><td>0.002</td></tr>
+</tbody></table>
+
+<lf-group id="decision">
+<h2>Decided: keep it at level 30</h2>
+<p>Day-7 retention dropped 0.82 points at level 40, and nothing else measured in the test made up for it.</p>
+<p>Before this test setup is reused, you're having someone look at two things:</p>
+<ul id="followups"><li>why the groups are uneven: whether the split was meant to be 50/50, and whether any players were dropped</li><li>how revenue compared, which this file doesn't show</li></ul>
+<lf-options id="gate" settled>
+<lf-option id="gate-keep" label="Keep it at level 30" recommended selected><strong>Keep it at level 30</strong><p>Players see no change, and you avoid the likely day-7 loss.</p></lf-option>
+<lf-option id="gate-rerun" label="Keep level 30 and rerun the test"><strong>Keep level 30 and rerun the test</strong><p>Worth the time if level 40 has a benefit this file can't show, such as revenue. Check the group assignment first.</p></lf-option>
+<lf-option id="gate-ship" label="Move it to level 40"><strong>Move it to level 40</strong><p>Players get ten more levels before the first wait. Expect lower day-7 retention, so this needs a gain elsewhere to justify it.</p></lf-option>
+</lf-options>
+</lf-group>
+
+<section id="range">
+<h2>The day-7 loss is clear; the day-1 loss is not</h2>
+<p>Change in retention from moving the wait to level 40. Lines show 95% confidence intervals; a line that crosses zero could be no change.</p>
+<figure id="range-figure">
+<lf-chart id="range-chart" data-height="190"><script type="text/plain">
+{
+  ariaLabel: "Change in retention at level 40 versus level 30, in percentage points. Day 1: -0.59, interval -1.24 to +0.06. Day 7: -0.82, interval -1.33 to -0.31.",
+  x: {domain: [-1.5, 0.5], ticks: 5, grid: true, label: "percentage points, level 40 minus level 30"},
+  y: {label: null, domain: ["Day 1", "Day 7"]},
+  marks: [
+    Plot.ruleX([0], {stroke: "var(--lf-ink)"}),
+    Plot.ruleY([{day:"Day 1",lo:-1.239,hi:0.058},{day:"Day 7",lo:-1.328,hi:-0.312}], {y:"day",x1:"lo",x2:"hi",stroke:"var(--lf-accent)",strokeWidth:2}),
+    Plot.dot([{day:"Day 1",d:-0.59,t:"Day 1: −0.59 points\n95% interval −1.24 to +0.06"},{day:"Day 7",d:-0.82,t:"Day 7: −0.82 points\n95% interval −1.33 to −0.31"}], {y:"day",x:"d",r:6,fill:"var(--lf-accent)",title:"t"})
+  ]
+}
+</script></lf-chart>
+</figure>
+</section>
+
+<section id="caveat">
+<h2>The groups are less even than they should be</h2>
+<p>Level 40 has 45,489 players and level 30 has 44,700. If the test was meant to split players 50/50, a gap that large would happen by chance only about 1 time in 116. The cause isn't known yet; it is one of the checks to finish before reusing this setup.</p>
+<p>This could shrink the loss, but it is unlikely to turn it into a win. Suppose 789 players are missing from the level 30 group and none of them came back on day 7. The difference would still be −0.49 points, with an interval of −0.99 to +0.01. That would no longer be a clear loss, but it would still give no reason to move the wait.</p>
+</section>
+
+<section id="play">
+<h2>Players didn't play more, either</h2>
+<table id="rounds">
+<thead><tr><th>Rounds played</th><th>Wait at 30</th><th>Wait at 40</th></tr></thead>
+<tbody>
+<tr><td>Median</td><td>17</td><td>16</td></tr>
+<tr><td>Mean, without one outlier</td><td>51.3</td><td>51.3</td></tr>
+<tr><td>Played 30 or more</td><td>37.3%</td><td>36.5%</td></tr>
+<tr><td>Played 50 or more</td><td>25.3%</td><td>26.0%</td></tr>
+</tbody></table>
+<p class="note">The outlier is one level 30 player with 49,854 rounds; the next highest is 2,961. Including that player raises the level 30 mean to 52.5. They stay in the retention figures, where one player makes no difference.</p>
+</section>
+
+<section id="limits">
+<h2>What this file can't tell you</h2>
+<p>It has no revenue, purchase or ad data, and nothing after day 7. It also doesn't record who actually reached a wait. Most players in both groups played fewer than 30 rounds, so many probably never saw one, and the effect on those who did may be larger than the average here.</p>
+<p class="note">Source: <code>test.csv</code>, 90,189 players, one row each, no blanks or duplicate IDs. Every player is counted in the group they were assigned. P-values are from two-sided two-proportion tests.</p>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,50 @@
+// Copy to internal/commands/token/list/probe_test.go, on either commit, and run
+//   go test ./internal/commands/token/list -run Probe -v
+package list
+
+import (
+	"fmt"
+	"testing"
+
+	"go.uber.org/mock/gomock"
+
+	gitlab "gitlab.com/gitlab-org/api/client-go"
+	gitlabtesting "gitlab.com/gitlab-org/api/client-go/testing"
+
+	"gitlab.com/gitlab-org/cli/internal/api"
+	"gitlab.com/gitlab-org/cli/internal/testing/cmdtest"
+)
+
+func TestProbe(t *testing.T) {
+	pat := func(id int64, active bool, scopes ...string) gitlab.PersonalAccessToken {
+		return gitlab.PersonalAccessToken{
+			ID: id, UserID: 7, Name: "n", Scopes: scopes, Active: active, Revoked: !active,
+			CreatedAt: parseTime("2024-07-07T07:59:35.767Z"),
+		}
+	}
+	show := func(what, cli string, group bool, tokens ...gitlab.PersonalAccessToken) {
+		tc := gitlabtesting.NewTestClient(t)
+		if group {
+			var all []*gitlab.GroupAccessToken
+			for _, p := range tokens {
+				all = append(all, &gitlab.GroupAccessToken{PersonalAccessToken: p, AccessLevel: gitlab.GuestPermissions})
+			}
+			tc.MockGroupAccessTokens.EXPECT().ListGroupAccessTokens(gomock.Any(), gomock.Any(), gomock.Any()).Return(all, noMorePages(), nil)
+		} else {
+			var all []*gitlab.PersonalAccessToken
+			for _, p := range tokens {
+				all = append(all, &p)
+			}
+			tc.MockUsers.EXPECT().CurrentUser(gomock.Any()).Return(&gitlab.User{ID: 7}, nil, nil)
+			tc.MockPersonalAccessTokens.EXPECT().ListPersonalAccessTokens(gomock.Any(), gomock.Any()).Return(all, noMorePages(), nil)
+		}
+		exec := cmdtest.SetupCmdForTest(t, NewCmdList, true,
+			cmdtest.WithApiClient(cmdtest.NewTestApiClient(t, nil, "", "", api.WithGitLabClient(tc.Client))))
+		out, err := exec(cli)
+		fmt.Printf("%s: %v\n%s\n", what, err, out.OutBuf.String())
+	}
+	show("one group token, no --active", "--group g --output json", true, pat(1, true, "api", "read_api"))
+	show("one of two active, --active", "--user @me --active --output json", false, pat(1, true, "api"), pat(2, false, "api"))
+	show("none active, --active", "--user @me --active --output json", false, pat(2, false, "api"))
+	show("no tokens, --active", "--user @me --active --output json", false)
+}

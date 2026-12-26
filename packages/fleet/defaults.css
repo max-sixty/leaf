@@ -113,8 +113,22 @@ lf-fleet {
     min-inline-size: 0;
   }
 
-  .lf-fleet-brand {
+  /* One line, clipped. Beside a grouping that takes the room, the count wraps out of
+   * sight whole. */
+  .lf-fleet-name {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: flex-start;
+    column-gap: var(--lf-sp-2);
     font: var(--lf-font-title);
+    block-size: 1lh;
+    overflow: hidden;
+  }
+
+  .lf-fleet-brand {
     color: var(--lf-ink);
   }
 
@@ -125,7 +139,7 @@ lf-fleet {
   }
 
   .lf-fleet-group {
-    margin-inline-start: auto;
+    flex: none;
   }
 
   .lf-fleet-rail-close {

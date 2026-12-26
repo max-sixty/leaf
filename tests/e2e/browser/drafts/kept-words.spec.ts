@@ -28,7 +28,6 @@ import {
 } from "../../harness/serve.ts";
 import {
   draftControl,
-  holdMatching,
   openPage,
   panelControl,
   panelView,
@@ -854,41 +853,55 @@ test.describe(
         },
       ));
 
-    test("pick on its way is named by another tab only once its own is gone", async ({
+    test("pick that arrives after its page reloads leaves no line", async ({
       browser,
       serve,
     }) => {
       const served = await serve(TRIP_PAGE);
-      const port = Number(new URL(served.baseUrl).port);
       await withContext(browser, async (user) => {
         const page = await openPage(await user.newPage(), served.url);
-        const posts = await holdMatching(page, () => true);
-        await pick(page, "north");
-        const answered = await posts.next();
-        await leftBehind(user, port, "North");
-
-        const other = await openPage(await user.newPage(), served.url);
-        await expect(lost(other)).toHaveCount(0);
-        await answered.continue();
-        await expect(other.locator("#north")).toHaveAttribute("selected", "");
-        await expect(lost(other)).toHaveCount(0);
-        expect(await keptActs(other)).toBe(0);
-
-        await posts.release();
         await user.route("**/api/event", refuse);
-        await page.bringToFront();
-        await pick(page, "june");
-        const third = await openPage(await user.newPage(), served.url);
-        await expect(lost(third)).toHaveCount(0);
-        await page.close();
-        await expect(lost(third)).toContainText("Not sent: Chose “June”");
-        await user.unroute("**/api/event", refuse);
-        await pick(third, "june");
-        await expect(lost(third)).toHaveCount(0);
-        await roundTrip(third);
-        await expect.poll(() => keptActs(third)).toBe(0);
+        const sent = page.waitForRequest("**/api/event");
+        await pick(page, "north");
+        const event = (await sent).postDataJSON() as Parameters<
+          typeof postUserEvent
+        >[1];
+        await page.reload();
+        await expect(lost(page)).toContainText("Not sent: Chose “North”");
+        await postUserEvent(served.baseUrl, event);
+        await expect(page.locator("#north")).toHaveAttribute("selected", "");
+        await expect(lost(page)).toHaveCount(0);
+        await expect.poll(() => keptActs(page)).toBe(0);
       });
     });
+
+    test("picks left unsent in two tabs are both named", ({
+      browser,
+      isolatedSession,
+      serve,
+    }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        TRIP_PAGE,
+        async ({ served, user, port, outage, reopen }) => {
+          const one = await openPage(await user.newPage(), served.url);
+          const two = await openPage(await user.newPage(), served.url);
+          await outage([one, two], async () => {
+            await one.bringToFront();
+            await pick(one, "north");
+            await two.bringToFront();
+            await pick(two, "june");
+          });
+          await leftBehind(user, port, "June", 2);
+          const p = await reopen();
+          await (await panelControl(p, "errors")).click();
+          await expect(
+            p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
+          ).toHaveText([/Not sent: Chose “June”/, /Not sent: Chose “North”/]);
+        },
+      ));
 
     test("playground sent while server gone is named by its button", ({
       browser,

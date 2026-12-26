@@ -160,7 +160,6 @@ import {
   Command,
   Effect,
   Equal,
-  FiberMap,
   FiberSet,
   Html,
   KeyValueStore,
@@ -811,12 +810,10 @@ export const UndoKeys = Html.component({
 
 // What the user did that the log hasn't answered for, an entry each, which this browser
 // keeps from the act until its answer, since a tab can end without a word to its page.
-// The tab holds the entry's lock (`lockOf`) all that time, so another opening of the page
-// names an act the log doesn't hold only once the tab still sending it is gone. An act
-// being taken back isn't kept, and its undo is only where the page knows that the log
-// holds the act. Words come back as a draft instead (records/drafts.js, `tellUnsent`). A
-// later act in the same `place`, the part of a widget whose state the act set, stands
-// instead of it.
+// The page next opened here names each one the log doesn't hold. An act being taken back
+// isn't kept, and its undo is only where the page knows that the log holds the act. Words
+// come back as a draft instead (records/drafts.js, `tellUnsent`). A later act in the same
+// `place`, the part of a widget whose state the act set, stands instead of it.
 const Unsent = Schema.Struct({
   attempt: Schema.String,
   widget: Schema.optional(Schema.String),
@@ -826,7 +823,6 @@ const Unsent = Schema.Struct({
   words: Schema.String,
   at: Schema.Number,
 });
-const lockOf = (attempt        ) => `lf-unsent-act:${attempt}`;
 
 const notSent = (get          , one            )                 => {
   const { undoes } = one;
@@ -877,28 +873,14 @@ const unsentLayer = (show                                                 ) =>
       );
       const run = yield* FiberSet.makeRuntime       ();
       const attempts = yield* browser.keys.pipe(Effect.orElseSucceed(() => []));
-      const keptAct = (attempt        ) =>
-        browser.get(attempt).pipe(Effect.orElseSucceed(() => Option.none         ()));
-      const left = (yield* Effect.forEach(attempts, keptAct))
+      const left = (yield* Effect.forEach(attempts, (attempt) =>
+        browser.get(attempt).pipe(Effect.orElseSucceed(() => Option.none         ())),
+      ))
         .flatMap(Option.toArray)
         .sort((a, b) => a.at - b.at);
+      const forget = (attempt        ) => run(Effect.ignore(browser.remove(attempt)));
 
-      const keeping = yield* FiberMap.make        ();
-      const runKeeping = yield* FiberMap.runtime(keeping)       ();
-      // A page with no locks, as at a plain `http` address on the network, still keeps
-      // the entry, which another opening then names while the act is on its way.
-      const holdLock = (attempt        ) =>
-        Effect.tryPromise((signal) => {
-          const { promise, resolve } = Promise.withResolvers      ();
-          signal.addEventListener("abort", () => resolve());
-          return navigator.locks.request(lockOf(attempt), () => promise);
-        });
-      const keepUntilAnswered = (act         ) =>
-        Effect.acquireUseRelease(
-          Effect.ignore(browser.set(act.attempt, act)),
-          () => Effect.andThen(Effect.ignore(holdLock(act.attempt)), Effect.never),
-          () => Effect.ignore(browser.remove(act.attempt)),
-        );
+      let kept                      = new Set();
       const keep = () => {
         const { unresolved, effective } = registry.get(applicationState.atom);
         const acts = unresolved.flatMap((one) => {
@@ -910,10 +892,10 @@ const unsentLayer = (show                                                 ) =>
         });
         const last = new Map(acts.map((act) => [act.place, act]));
         const standing = new Set([...last.values()].map(({ attempt }) => attempt));
-        for (const [attempt] of keeping)
-          if (!standing.has(attempt)) run(FiberMap.remove(keeping, attempt));
+        for (const attempt of kept) if (!standing.has(attempt)) forget(attempt);
         for (const act of last.values())
-          runKeeping(act.attempt, keepUntilAnswered(act), { onlyIfMissing: true });
+          if (!kept.has(act.attempt)) run(Effect.ignore(browser.set(act.attempt, act)));
+        kept = standing;
       };
       // A send names its draft just after its gesture joins the ledger, in the same task.
       yield* registered(() =>
@@ -934,64 +916,49 @@ const unsentLayer = (show                                                 ) =>
         const own = sessionIsActive()
           ? state
           : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
-        const read           = (atom) => registry.get(atom);
-        const name = (one         ) => {
-          const { attempt, widget, place, words } = one;
-          const act = one.act             ;
-          const forget = () => run(Effect.ignore(browser.remove(attempt)));
-          const logged = (state                                    ) =>
-            state?.events.some((event) => event.attempt === attempt);
-          if (logged(own) || logged(read(runtimeAtoms.state))) return forget();
-          const { id, clear } = errors.raiseError(
-            `${words}${widget ? standingAnswer(read, widget) : ""}`,
-            {
-              line: true,
-              press: {
-                action: "show",
-                command: null,
-                stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
-                // The error then waits in the menu, as one the user has come to.
-                run: () => {
-                  errors.passErrors([id]);
-                  return show(act, retainUserIntent());
+        void afterPresentation(() => {
+          const read           = (atom) => registry.get(atom);
+          for (const one of left) {
+            const { attempt, widget, place, words } = one;
+            const act = one.act             ;
+            if (own.events.some((event) => event.attempt === attempt)) {
+              forget(attempt);
+              continue;
+            }
+            const { id, clear } = errors.raiseError(
+              `${words}${widget ? standingAnswer(read, widget) : ""}`,
+              {
+                line: true,
+                press: {
+                  action: "show",
+                  command: null,
+                  stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
+                  // The error then waits in the menu, as one the user has come to.
+                  run: () => {
+                    errors.passErrors([id]);
+                    return show(act, retainUserIntent());
+                  },
                 },
               },
-            },
-          );
-          // Each later opening names it too, until the user has gone to it.
-          void until(
-            (get) =>
-              !get(errorsAtom).some((error) => error.id === id && !error.passed) || null,
-          ).then(forget);
-          // The log can take it late, and the user can act there again.
-          const over = (get          ) =>
-            logged(get(runtimeAtoms.state)) ||
-            get(runtimeAtoms.unresolved).some(
-              (one) => notSent(get, one)?.place === place,
-            ) ||
-            null;
-          void until(over).then(clear);
-        };
-        const locks                      = yield* Effect.tryPromise(() =>
-          navigator.locks.query(),
-        ).pipe(Effect.orElseSucceed(()                      => ({})));
-        const beingSent = ({ attempt }         ) =>
-          locks.held?.some((lock) => lock.name === lockOf(attempt));
-        void afterPresentation(() => {
-          for (const one of left) if (!beingSent(one)) name(one);
+            );
+            // Each later opening names it too, until the user has gone to it.
+            void until(
+              (get) =>
+                !get(errorsAtom).some((error) => error.id === id && !error.passed) ||
+                null,
+            ).then(() => forget(attempt));
+            // The log can take it late, and the user can act there again.
+            const over = (get          ) =>
+              get(runtimeAtoms.state)?.events.some(
+                (event) => event.attempt === attempt,
+              ) ||
+              get(runtimeAtoms.unresolved).some(
+                (one) => notSent(get, one)?.place === place,
+              ) ||
+              null;
+            void until(over).then(clear);
+          }
         });
-        yield* Effect.forEach(
-          left.filter(beingSent),
-          ({ attempt }) =>
-            Effect.gen(function* () {
-              yield* Effect.tryPromise(() =>
-                navigator.locks.request(lockOf(attempt), () => {}),
-              );
-              const still = yield* keptAct(attempt);
-              if (Option.isSome(still)) void afterPresentation(() => name(still.value));
-            }),
-          { concurrency: "unbounded", discard: true },
-        );
       }).pipe(Effect.ignore, Effect.forkScoped);
     }),
   );

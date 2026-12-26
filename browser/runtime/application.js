@@ -47,7 +47,7 @@ import { Delivery } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
-import { leftDraftTeller } from "./panel/left-drafts.js";
+import { sayLeftDraft } from "./panel/left-drafts.js";
 import { refuseData, seatLayer } from "./host/widget-seat.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { projectionStamp } from "./records/projection/presentation.js";
@@ -493,9 +493,9 @@ export function applicationLayer({
         // A widget's gesture is announced by the name the widget gave it, the name its
         // undo is announced by too. The live region alone says it: the pick is drawn
         // where the user made it.
-        named: (entry, facts) => {
-          const { says } = facts;
-          undo.retainGesture(entry.event.attempt, facts);
+        sent: (entry, wrote) => {
+          if (wrote) undo.retainGesture(entry.event.attempt, { wrote });
+          const says = entry.event.kind === "action" && entry.event.says;
           if (!says) return;
           void entry.answer.then((admitted) => {
             if (admitted) notifications.announce(says);
@@ -680,7 +680,7 @@ export function applicationLayer({
           markSeen: (revision) =>
             delivery.deliverBookkeeping({ kind: "seen", revision }, receiveState),
           versionsShown: (get) => panelShows("versions", get),
-          leftDraftTeller: leftDraftTeller(modes, writingResume.resumeDraft),
+          sayLeftDraft: sayLeftDraft(modes, writingResume.resumeDraft),
         }),
         openThreadLayer,
         pressMapItemLayer(actOn),

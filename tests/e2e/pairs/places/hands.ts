@@ -554,12 +554,16 @@ export const HANDS: readonly Place[] = [
       aims.set(rig, await standing(page));
     },
     async then(rig) {
-      const { page, subject } = rig;
-      const wrong = same("the thread", subject.thread, thread(page));
+      const { page, served, subject } = rig;
+      // Their own Resolve, from any window, takes the card on (`standingRepliesAtom`).
+      const resolved = (await served.readEvents()).some(
+        ({ kind, author }) => kind === "resolve" && author === "user",
+      );
+      const wrong = resolved ? [] : same("the thread", subject.thread, thread(page));
       await page.keyboard.press("t");
       await scrollSettled(page);
       const next = thread(page);
-      return next && next !== subject.thread
+      return next && (resolved || next !== subject.thread)
         ? wrong
         : [...wrong, `t went from it to ${next}`];
     },

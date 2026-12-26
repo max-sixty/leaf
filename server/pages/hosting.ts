@@ -69,7 +69,7 @@ import {
   judgePage,
   startPageServer,
 } from "../serving/page-server";
-import { ServingRuntime } from "../serving/runtime";
+import { ServingRuntime, type ServingResource } from "../serving/runtime";
 import {
   PageServices,
   SERVICE,
@@ -141,7 +141,7 @@ export const hideFromGit = Effect.fn("hosting.hideFromGit")(function* (
  * Signal the page's current server to stop and wait until `server.lock` is
  * released. Returns whether a server was running.
  */
-const endServer = Effect.fn("hosting.endServer")(function* (
+export const endServer = Effect.fn("hosting.endServer")(function* (
   pageDir: string,
   options?: { readonly stopping?: boolean },
 ): Effect.fn.Return<
@@ -177,7 +177,7 @@ const endServer = Effect.fn("hosting.endServer")(function* (
 });
 
 /** Summary returned beside a started server's URL. */
-const serverReading = Effect.fn("hosting.serverReading")(function* (
+export const serverReading = Effect.fn("hosting.serverReading")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   {
@@ -873,6 +873,23 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
 });
 
 /**
+ * Start `pageDir`'s server again at the address and lifetime `service` records. One
+ * still starting at `deadline` goes on without its caller, and answers undefined.
+ */
+const restartServer = (
+  pageDir: string,
+  { host, bind, port, lifetime }: ServiceRecord,
+  servingLock: StartLock,
+  deadline?: Duration.Input | undefined,
+) =>
+  spawnDetachedServer(
+    pageDir,
+    { host, bind, port, lifetime },
+    servingLock,
+    deadline,
+  ).pipe(Effect.catchTag("StillStartingError", () => Effect.undefined));
+
+/**
  * Ensure `pageDir` is served at its requested or recorded address, reusing an
  * already-running server when its host, bind, port, lifetime, and Leaf runtime
  * all match. Pass `serve` to host the server in-process (`server run`) instead
@@ -1102,17 +1119,7 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
           reason: `${canonicalDir} was stopped, or no session holds it; not reviving`,
         });
       }
-      return yield* spawnDetachedServer(
-        canonicalDir,
-        {
-          host: service.host,
-          bind: service.bind,
-          port: service.port,
-          lifetime: service.lifetime,
-        },
-        lock,
-        options?.deadline,
-      ).pipe(Effect.catchTag("StillStartingError", () => Effect.undefined));
+      return yield* restartServer(canonicalDir, service, lock, options?.deadline);
     }),
   );
 
@@ -1150,17 +1157,7 @@ export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   const running = yield* pageServices.runningServer(canonicalDir);
   if (running === undefined) return;
   yield* judgePage(canonicalDir);
-  yield* spawnDetachedServer(
-    canonicalDir,
-    {
-      host: running.host,
-      bind: running.bind,
-      port: running.port,
-      lifetime: running.lifetime,
-    },
-    lock,
-    Duration.zero,
-  ).pipe(Effect.catchTag("StillStartingError", () => Effect.void));
+  yield* restartServer(canonicalDir, running, lock, Duration.zero);
 });
 
 /**
@@ -1214,19 +1211,12 @@ export const withRestartingServer = <A, E, R>(
             Effect.orElseSucceed(() => undefined),
           );
           if (service !== undefined) {
-            yield* spawnDetachedServer(
+            yield* restartServer(
               canonicalDir,
-              {
-                host: service.host,
-                bind: service.bind,
-                port: service.port,
-                lifetime: service.lifetime,
-              },
+              service,
               servingLock,
               options?.deadline,
             ).pipe(
-              Effect.asVoid,
-              Effect.catchTag("StillStartingError", () => Effect.void),
               Effect.catch((error) =>
                 noteFindings(
                   agentFindings.reviveRefused(canonicalDir, errorMessage(error)),
@@ -1274,6 +1264,8 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       readonly port?: number | undefined;
       readonly token?: string | undefined;
       readonly watchCaller?: boolean | undefined;
+      readonly extraHead?: string | undefined;
+      readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
     },
   ): Effect.fn.Return<
     PageServerHandle,
@@ -1303,6 +1295,8 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       bindHost: "127.0.0.1",
       port: options?.port ?? 0,
       token: options?.token,
+      extraHead: options?.extraHead,
+      extraResources: options?.extraResources,
     }).pipe(
       Effect.mapError((err) =>
         err._tag === "ServeError"

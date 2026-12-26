@@ -11,7 +11,6 @@ import {
   Clock,
   DateTime,
   Deferred,
-  Duration,
   Effect,
   Fiber,
   FileSystem,
@@ -53,7 +52,12 @@ import { unleasedPageReadingMeta } from "./page-inputs";
 import { type PageHttpApp, makePageHttpApp, startPageServer } from "./page-server";
 import { type ExecutingArtifact, ServingRuntime } from "./runtime";
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
-import { HandoverRunner, WakeNotifier } from "./services";
+import {
+  NoopWakeLayer,
+  UnreadHandoverLayer,
+  noopWakeLayer,
+  openSseReader,
+} from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -81,25 +85,6 @@ const SAMPLE_PAGE_HTML = `<!doctype html>
 </html>
 `;
 
-const NoopWakeLayer = Layer.succeed(WakeNotifier, {
-  wakePage: () => Effect.void,
-  wakeInterrupted: () => Effect.void,
-  wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
-});
-
-const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
-
 const makeTestLayer = (overrides?: {
   readonly wakeCalls?: Ref.Ref<Array<string>>;
   readonly llmResponse?: unknown;
@@ -107,14 +92,11 @@ const makeTestLayer = (overrides?: {
   const base = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
   const wakeLayer =
     overrides?.wakeCalls !== undefined
-      ? Layer.succeed(WakeNotifier, {
+      ? noopWakeLayer({
           wakePage: (_dir, ev) =>
             Ref.update(overrides.wakeCalls!, (list) => [...list, `wake:${ev.id}`]),
-          wakeInterrupted: () => Effect.void,
-          wakeRetryAt: () => Effect.succeed(null),
           nameAdmittedThread: (_dir, id) =>
             Ref.update(overrides.wakeCalls!, (list) => [...list, `name:${id}`]),
-          titleUntitledThreads: () => Effect.succeed(false),
         })
       : NoopWakeLayer;
   const inferenceOverride =
@@ -144,97 +126,6 @@ const makeTestLayer = (overrides?: {
     inferenceOverride,
   ).pipe(Layer.provideMerge(base));
 };
-
-interface SseEventFrame {
-  readonly event: string;
-  readonly data: string;
-}
-
-const openSseReader = Effect.fn("test.openSseReader")(function* (
-  url: string,
-  headers?: Record<string, string>,
-) {
-  const res = yield* Effect.promise(() => fetch(url, { headers }));
-  expect(res.status).toBe(200);
-  expect(res.headers.get("content-type")).toContain("text/event-stream");
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const pending: Array<SseEventFrame> = [];
-  let closed = false;
-
-  const parseBuffer = () => {
-    while (true) {
-      const idx = buffer.indexOf("\n\n");
-      if (idx < 0) break;
-      const chunk = buffer.slice(0, idx);
-      buffer = buffer.slice(idx + 2);
-      let event = "message";
-      const dataLines: Array<string> = [];
-      for (const line of chunk.split("\n")) {
-        if (line.startsWith(":")) continue;
-        if (line.startsWith("event:")) event = line.slice(6).trim();
-        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-      }
-      if (dataLines.length > 0) {
-        pending.push({ event, data: dataLines.join("\n") });
-      }
-    }
-  };
-
-  const nextEvent = (
-    expectedEvent?: string,
-    timeoutMs = 5_000,
-  ): Effect.Effect<SseEventFrame> =>
-    Effect.gen(function* () {
-      while (true) {
-        while (pending.length === 0) {
-          const result = yield* Effect.promise(() => reader.read());
-          if (result.done) {
-            closed = true;
-            throw new Error("SSE stream closed before expected event");
-          }
-          buffer += decoder.decode(result.value, { stream: true });
-          parseBuffer();
-        }
-        const frame = pending.shift()!;
-        if (expectedEvent === undefined || frame.event === expectedEvent) {
-          return frame;
-        }
-      }
-    }).pipe(
-      Effect.timeoutOption(Duration.millis(timeoutMs)),
-      Effect.map(
-        Option.getOrThrowWith(
-          () =>
-            new Error(
-              `Timed out waiting for SSE ${expectedEvent ?? "any"} event after ${timeoutMs}ms`,
-            ),
-        ),
-      ),
-    );
-
-  const waitClosed = (timeoutMs = 5_000): Effect.Effect<boolean> =>
-    Effect.gen(function* () {
-      if (closed) return true;
-      while (true) {
-        const result = yield* Effect.promise(() => reader.read());
-        if (result.done) {
-          closed = true;
-          return true;
-        }
-      }
-    }).pipe(
-      Effect.timeoutOption(Duration.millis(timeoutMs)),
-      Effect.map(Option.getOrElse(() => false)),
-    );
-
-  const close = Effect.promise(async () => {
-    await reader.cancel().catch(() => {});
-  });
-
-  return { nextEvent, close, waitClosed };
-});
 
 const makeInProcessFetcher = Effect.fnUntraced(function* (
   app: PageHttpApp,

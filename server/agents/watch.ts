@@ -42,15 +42,21 @@ import { Delivery, presented, wakeInputs } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS, type HookPayload } from "./harnesses/types";
 import { agentFindings, recordWatch } from "./page-ops";
-import { Presence, turnEnding } from "./presence";
+import { Presence } from "./presence";
 import { type LiveTurn, type SessionLifecycle, parseAwareInstant } from "./schemas";
 import { ServerControl } from "./server-control";
-import { Sessions, inputWakes, isTurnClosed, turnIdOf } from "./sessions";
+import {
+  SUCCESSOR_SECONDS,
+  Sessions,
+  inputWakes,
+  isTurnClosed,
+  turnIdOf,
+  wakeOpening,
+} from "./sessions";
 import { type LeftOwed, Wake, leftLine } from "./wake";
 
 export const REVIVAL_CHECK_INTERVAL: Duration.Duration = Duration.seconds(5);
 const REVIVAL_CHECK_AT_MOST: Duration.Duration = Duration.seconds(30);
-export const SUCCESSOR_SECONDS = 5;
 const MAX_INPUT_WAKES = 2;
 
 const serverRestartedFinding = (page: string, url: string): StructuredFinding => {
@@ -638,15 +644,13 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                         .map((opt) => DateTime.toEpochMillis(opt.value) / 1000)
                     : [];
                 const live = yield* harnesses.liveTurn(harness);
-                // The page's server may just have woken the session for this ending, and
-                // that wake may not have opened its turn yet. It gets a few seconds to, and
-                // no longer: Claude Code can hold the message for the user to allow, and
-                // nothing says so.
-                const lastWake = state?.lastWake;
-                const woken =
-                  lastWake?.ending === turnEnding(holder.session) &&
-                  curMs - DateTime.toEpochMillis(lastWake.at) <
-                    SUCCESSOR_SECONDS * 1000;
+                // The page's server, or the watch this one follows, may just have woken
+                // the session.
+                const woken = wakeOpening(
+                  holder.session,
+                  state,
+                  DateTime.makeUnsafe(curMs),
+                );
                 if (
                   !woken &&
                   shouldWake(gate, holder.session, timestamps, {

@@ -11,9 +11,10 @@ import {
   Schedule,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { readEvents } from "../records/events";
+import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { answerRef } from "../records/tasks-workflows";
+import { buildThreads, updatesToAnswer } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { FileLock } from "../platform/file-lock";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
@@ -24,7 +25,12 @@ import {
   KERNEL_PROTOCOL,
   PACKAGES_DIR,
 } from "../storage/files";
-import { getMainTs, runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
+import {
+  getMainTs,
+  runMainCli,
+  runMainCliWithStdin,
+  runProcess,
+} from "./cli-test-helpers";
 
 const SERVED_PAGE =
   '<!doctype html><html lang="en"><head><title>P</title></head><body><main class="layout-column"><h1 id="top">P</h1><p id="words">Some words.</p></main></body></html>';
@@ -553,6 +559,14 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(sessSet.exitCode, 0, sessSet.stderr || sessSet.stdout);
         assert.strictEqual(JSON.parse(sessSet.stdout).session, "cli-sess-1");
 
+        for (const path of [`${repoRoot}/no-such-folder`, yield* getMainTs]) {
+          const refused = yield* runMainCli(["session", "set", "--worktree", path], {
+            env: baseEnv,
+          });
+          assert.strictEqual(refused.exitCode, 2, refused.stdout);
+          assert.include(JSON.parse(refused.stdout).error, path);
+        }
+
         const sessList = yield* runMainCli(["session", "list"], { env: baseEnv });
         assert.strictEqual(sessList.exitCode, 0, sessList.stderr || sessList.stdout);
         assert.strictEqual(JSON.parse(sessList.stdout).sessions.length, 1);
@@ -909,8 +923,18 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          "<html><body><lf-unknown-widget id='bad-w'></lf-unknown-widget></body></html>",
+          "<html><body><p>ページ</p><lf-unknown-widget id='bad-w'></lf-unknown-widget></body></html>",
         );
+        const invalidSrcCheck = yield* runMainCli(["page", "check", pageDir], {
+          env: baseEnv,
+        });
+        assert.strictEqual(invalidSrcCheck.exitCode, 1);
+        const invalidCheckFindings = (
+          JSON.parse(invalidSrcCheck.stdout) as {
+            findings: ReadonlyArray<{ code: string }>;
+          }
+        ).findings.map((f) => f.code);
+
         const invalidSrcReply = yield* runMainCli(
           ["thread", "reply", pageDir, widgetThreadId, "--text", "Fixed the page"],
           { env: baseEnv },
@@ -954,6 +978,14 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           doneOnceFixed.stderr || doneOnceFixed.stdout,
         );
 
+        const refusedState = yield* runMainCli(
+          ["page", "state", pageDir, "no-such-id"],
+          { env: baseEnv },
+        );
+        assert.strictEqual(refusedState.exitCode, 1);
+        const refusalText = (JSON.parse(refusedState.stdout) as { error: string })
+          .error;
+
         const helpCheck = yield* runMainCli(["task", "status", "--help"], {
           env: baseEnv,
         });
@@ -962,31 +994,39 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         // Every CLI invocation acting on the page records a `leaf_command` observation
         // (and `--help` records none).
         const obs = yield* readObservations(pageDir, { types: ["leaf_command"] });
-        const tail = obs.slice(-4);
+        const tail = obs.slice(-6);
         const enc = new TextEncoder();
         assert.deepStrictEqual(
           tail.map((r) => [r["command"], r["exitCode"], r["stdoutBytes"]]),
           [
+            ["page check", 1, enc.encode(invalidSrcCheck.stdout).byteLength],
             ["thread reply", 1, enc.encode(invalidSrcReply.stdout).byteLength],
             ["task status", 1, enc.encode(invalidSrcDone.stdout).byteLength],
             ["task status", 0, enc.encode(droppedWhileInvalid.stdout).byteLength],
             ["task status", 0, enc.encode(doneOnceFixed.stdout).byteLength],
+            ["page state", 1, enc.encode(refusedState.stdout).byteLength],
           ],
         );
-        assert.deepStrictEqual(tail[0]!["findingCodes"], ["invalid-source"]);
-        assert.strictEqual(typeof tail[0]!["refused"], "string");
+        assert.deepStrictEqual(
+          new Set(tail[0]!["findingCodes"] as ReadonlyArray<string>),
+          new Set(invalidCheckFindings),
+        );
+        assert.isUndefined(tail[0]!["refused"]);
         assert.deepStrictEqual(tail[1]!["findingCodes"], ["invalid-source"]);
         assert.strictEqual(typeof tail[1]!["refused"], "string");
-        assert.strictEqual(tail[2]!["refused"], undefined);
+        assert.deepStrictEqual(tail[2]!["findingCodes"], ["invalid-source"]);
+        assert.strictEqual(typeof tail[2]!["refused"], "string");
         assert.strictEqual(tail[3]!["refused"], undefined);
-        assert.strictEqual(tail[3]!["source"], "cli");
-        assert.strictEqual(tail[3]!["session"], "cli-holds-1");
-        assert.strictEqual(typeof tail[3]!["started"], "string");
-        assert.strictEqual(typeof tail[3]!["durationMs"], "number");
+        assert.strictEqual(tail[4]!["refused"], undefined);
+        assert.strictEqual(tail[4]!["source"], "cli");
+        assert.strictEqual(tail[4]!["session"], "cli-holds-1");
+        assert.strictEqual(typeof tail[4]!["started"], "string");
+        assert.strictEqual(typeof tail[4]!["durationMs"], "number");
         assert.strictEqual(
-          (tail[3]!["context"] as { harness?: string } | null)?.harness,
+          (tail[4]!["context"] as { harness?: string } | null)?.harness,
           "claude-code",
         );
+        assert.strictEqual(tail[5]!["refused"], refusalText);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     300_000,
   );
@@ -1076,6 +1116,49 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server had died; restarted at ${url}`,
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a port past 65535 is refused before anything starts", () =>
+    Effect.gen(function* () {
+      for (const command of ["start", "run"]) {
+        const refused = yield* runMainCli(["server", command, "p", "--port", "65536"]);
+        assert.strictEqual(refused.exitCode, 2, refused.stdout);
+        assert.include(JSON.parse(refused.stdout).error, "65535");
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait prints only its JSON where stderr joins stdout", () =>
+    Effect.gen(function* () {
+      const { env, pageDir } = yield* madePage("<p>Thistle</p>");
+      const merged = yield* runProcess(
+        "sh",
+        [
+          ...["-c", 'exec "$@" 2>&1', "sh", process.execPath, yield* getMainTs],
+          ...["wait", pageDir],
+        ],
+        { env: sessionEnv(env.XDG_STATE_HOME, undefined) },
+      );
+      assert.deepStrictEqual(codes(JSON.parse(merged.stdout)), ["server-down"]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait and a refusal print one line, whatever breaks a line in them", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-line-" });
+      const env = sessionEnv(`${dir}/state`, undefined);
+      const page = yield* stampedPage(env, `${dir}/a\u2028b\u2029c\u0085d`);
+      const oneLine = Effect.fnUntraced(function* (...args: ReadonlyArray<string>) {
+        const { stdout } = yield* runMainCli(args, { env });
+        assert.notMatch(stdout.trimEnd(), /[\n\u2028\u2029\u0085]/);
+        return JSON.parse(stdout);
+      });
+      assert.deepStrictEqual(codes(yield* oneLine("wait", page)), ["server-down"]);
+      yield* comment(page, "Now?");
+      assert.strictEqual((yield* oneLine("wait", page)).batches[0].page, page);
+      assert.include((yield* oneLine("page", "state", `${page}-gone`)).error, page);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("a wait says at once that it started a page's server again", () =>
@@ -1318,7 +1401,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
 
         const delivered = yield* leafJson(env, "wait", pageDir);
         const [reply] = delivered.batches[0].events;
-        const question = { id: "widget:feeder", text };
+        const question = { id: "widget:feeder", text: "Which feeder first?" };
         assert.deepStrictEqual(reply.waiting, [question]);
         assert.deepStrictEqual(reply.discussed, [question]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -1418,8 +1501,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-dead-" });
       const page = yield* canonicalPath(pathService.join(dir, "page"));
       const env = {
-        XDG_STATE_HOME: pathService.join(dir, "state"),
-        CLAUDE_CODE_SESSION_ID: "cli-dead",
+        ...sessionEnv(pathService.join(dir, "state"), "cli-dead"),
         CLAUDE_PID: "999999999",
       };
       const made = yield* runMainCli(["page", "init", page], { env });
@@ -1690,6 +1772,29 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
+  it.live("the turn-end check asks afresh for a choice edited out of its message", () =>
+    Effect.gen(function* () {
+      const held = yield* heldPage("cli-ask-gone");
+      yield* held.run("page", "init", held.page, "--package", "default");
+      const choice =
+        'Which?\n\n<lf-options id="who"><lf-option id="ann" label="Ann">Ann</lf-option></lf-options>';
+      const { stdout } = yield* held.run(
+        ...["thread", "create", held.page, "--title", "Sign-off", "--text", choice],
+      );
+      const { id } = JSON.parse(stdout);
+      yield* held.run("thread", "edit", held.page, id, "--text", "Ann signs.");
+      yield* held.hook("UserPromptSubmit", { prompt: "go" });
+      const asked = yield* checkAsks(held, "Who signs?", { again: `message:${id}` });
+      const { events } = yield* withPageTransaction(held.page, {}, (txn) =>
+        Effect.succeed({ events: txn.events }),
+      );
+      assert.include(
+        events.find((event) => event.id === asked),
+        { kind: "comment" },
+      );
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
   it.live("tells the turn-end check who closed a question's thread", () =>
     Effect.gen(function* () {
       const { fork, page, run } = yield* heldPage("cli-closed-question");
@@ -1777,11 +1882,19 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   it.live("says whose message an edit can't change", () =>
     Effect.gen(function* () {
       const { comment, env, page } = yield* heldPage("cli-foreign-edit");
-      const edit = ["thread", "edit", page, comment, "--text", "Mine now"];
-      const refused = yield* runMainCli(edit, { env });
-      const { error, findings } = JSON.parse(refused.stdout);
-      assert.strictEqual(findings[0].code, "foreign-message");
-      assert.include(error, `message '${comment}' is not agent-authored`);
+      for (const [message, code, says] of [
+        [comment, "foreign-message", `message '${comment}' is not agent-authored`],
+        ["nope", "unknown-message", "unknown message 'nope'"],
+      ] as const) {
+        const edit = ["thread", "edit", page, message, "--text", "<lf-none></lf-none>"];
+        const refused = yield* runMainCli(edit, { env });
+        const { error, findings } = JSON.parse(refused.stdout);
+        assert.deepEqual(
+          findings.map((finding: { readonly code: string }) => finding.code),
+          [code],
+        );
+        assert.include(error, says);
+      }
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
@@ -2066,6 +2179,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         '--text=<b id="gone">x</b>',
       );
       assert.deepStrictEqual([refused.exitCode, codes(refused)], [1, ["ids-taken"]]);
+      const fresh = yield* leaf(
+        ...["thread", "create", pageDir, "--title=T"],
+        '--text=<b id="new">x</b>',
+      );
+      assert.strictEqual(fresh.exitCode, 0, fresh.error);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -2321,5 +2439,83 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           assert.include(refused.stderr, "Leaf can't read the page");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("refuses a message only where it holds nothing at all", () =>
+    Effect.gen(function* () {
+      const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
+      const create = (text: string) =>
+        leaf("thread", "create", pageDir, "--title=T", `--text=${text}`);
+      assert.include((yield* create("")).error, "empty text");
+      const { id } = yield* create(" ");
+      yield* leaf("thread", "reply", pageDir, id, "--text= ");
+      assert.deepStrictEqual(
+        (yield* readEvents(pageDir)).filter((e) => "text" in e).map((e) => e["text"]),
+        [" ", " "],
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "takes a reply's words from --file, from stdin, or from neither for a title",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
+        const file = `${pageDir}/../reply.md`;
+        yield* fs.writeFileString(file, "Checked the **label** row.\n");
+        const { id } = yield* leaf(
+          "thread",
+          "create",
+          pageDir,
+          "--title=T",
+          "--text=x",
+        );
+        const reply = ["thread", "reply", pageDir, id];
+        const piped = (words: string, ...args: ReadonlyArray<string>) =>
+          runMainCliWithStdin(args, words, { env }).pipe(
+            Effect.map(({ stdout }) => JSON.parse(stdout)),
+          );
+        const texts = [
+          yield* piped("Ignored.", ...reply, "--file", file),
+          yield* piped("From stdin.", ...reply, "--file", "-"),
+          yield* piped("Piped.", ...reply),
+        ].map(({ text }) => text);
+        assert.deepStrictEqual(texts, [
+          "Checked the **label** row.\n",
+          "From stdin.",
+          "Piped.",
+        ]);
+        const both = yield* leaf(...reply, "--text=a", "--file", file);
+        assert.strictEqual(both.exitCode, 2);
+        assert.include(both.error, "not both");
+        const renamed = yield* piped(
+          "Not the text.",
+          ...["thread", "edit", pageDir, id, "--title=Label row"],
+        );
+        assert.deepStrictEqual(
+          (renamed.records as ReadonlyArray<EventRecord>).map(({ kind }) => kind),
+          ["thread_title"],
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("answers an update with one emoji, and with nothing beside it", () =>
+    Effect.gen(function* () {
+      const { env, pageDir, leaf } = yield* madePage("<p>Hello</p>");
+      yield* leaf("page", "stamp", pageDir, "--text=v1");
+      const thanks = yield* comment(pageDir, "Thanks!");
+      const reply = ["thread", "reply", answerRef(pageDir, thanks.id, null), "--done"];
+      const both = yield* leaf(...reply, "--emoji=👍", "--text=Glad.");
+      assert.include(both.error, "--emoji");
+      assert.notStrictEqual((yield* leaf(...reply, "--emoji=ok")).exitCode, 0);
+      const nod = yield* leafJson(env, ...reply, "--emoji=👍");
+      assert.deepStrictEqual(
+        [nod.emoji, nod.text, nod.responds],
+        ["👍", undefined, thanks.id],
+      );
+      const threads = buildThreads(yield* readEvents(pageDir), new Map());
+      assert.deepStrictEqual(updatesToAnswer(threads.get(thanks.id)!), []);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

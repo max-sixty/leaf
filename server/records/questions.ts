@@ -12,7 +12,7 @@ import type {
   ServedWidgetQuestionSource,
 } from "../../browser/types/contract";
 import type { LfElementRecord, SourceDocument } from "../source/html";
-import { type Spoken, enclosingOf } from "../source/passages";
+import { type Spoken, collapse, enclosingOf, pagePassages } from "../source/passages";
 import { type QuestionSources, asks, questionSources } from "../source/reading";
 import { type ComposedRegistry, elementDeclaration } from "../source/registry";
 import {
@@ -214,8 +214,6 @@ const anchorsWithAgent = (
   return out;
 };
 
-const NARROW_ANCHOR_KEYS = ["quote", "datum", "part", "name"] as const;
-
 /** The questions among `records` that a thread at a given anchor is about. */
 export const discussedBy = <T extends WorkRecord>(
   records: ReadonlyArray<T>,
@@ -223,16 +221,12 @@ export const discussedBy = <T extends WorkRecord>(
 ): ((anchor: LiveAnchor) => Array<T>) => {
   const items = new Map<string, Array<T>>();
   const grouped = new Map<string, Array<T>>();
-  const enclosed = new Map<string, Array<T>>();
 
   for (const record of records) {
     const sourceId = record.source.id;
     getOrInsert(items, sourceId, () => []).push(record);
     if (record.prompt.target !== null) {
       getOrInsert(grouped, record.prompt.target, () => []).push(record);
-    }
-    for (const around of new Set(within.get(sourceId) ?? [])) {
-      getOrInsert(enclosed, around, () => []).push(record);
     }
   }
 
@@ -246,12 +240,6 @@ export const discussedBy = <T extends WorkRecord>(
         matched = hit;
         break;
       }
-    }
-    if (
-      matched === undefined &&
-      !NARROW_ANCHOR_KEYS.some((key) => Object.hasOwn(anchor, key))
-    ) {
-      matched = enclosed.get(element);
     }
     if (matched === undefined) {
       for (let i = chain.length - 1; i >= 0; i--) {
@@ -268,19 +256,29 @@ export const discussedBy = <T extends WorkRecord>(
 
 /**
  * The questions among `records` that a thread at a given anchor keeps with the agent
- * while the agent owes it an answer: those it is about (`discussedBy`), except the
- * question of a widget that itself draws the one `datum` or `part` the anchor names,
- * since the widget's other items still wait on the user.
+ * while the agent owes it an answer: those it is about (`discussedBy`), except where the
+ * anchor names one item of the asking widget and its others still wait on the user: a
+ * `datum` or `part` the widget draws, or an element inside a widget with a verb that
+ * answers for one `unit`, as each row of a table has its own answer.
  */
 export const heldBy = <T extends WorkRecord>(
   records: ReadonlyArray<T>,
   within: ReadonlyMap<string, ReadonlyArray<string>>,
+  registry: ComposedRegistry,
 ): ((anchor: LiveAnchor) => Array<T>) => {
   const about = discussedBy(records, within);
+  const answersEach = ({ source }: T) =>
+    source.kind === "widget" &&
+    Object.values(elementDeclaration(registry, source.tag ?? "")?.verbs ?? {}).some(
+      ({ unit }) => unit !== "widget",
+    );
   return (anchor) => {
-    const one = Object.hasOwn(anchor, "datum") || Object.hasOwn(anchor, "part");
-    return about(anchor).filter(
-      (record) => !(one && record.source.id === anchor.element),
+    const element = String(anchor.element);
+    const drawn = Object.hasOwn(anchor, "datum") || Object.hasOwn(anchor, "part");
+    return about(anchor).filter((record) =>
+      record.source.id === element
+        ? !drawn
+        : !(within.get(element)?.includes(record.source.id) && answersEach(record)),
     );
   };
 };
@@ -313,8 +311,9 @@ const markDiscussed = (
   records: ReadonlyArray<MutableQuestionRecord>,
   anchors: ReadonlyArray<LiveAnchor>,
   within: ReadonlyMap<string, ReadonlyArray<string>>,
+  registry: ComposedRegistry,
 ): void => {
-  const held = heldBy(records, within);
+  const held = heldBy(records, within, registry);
   for (const anchor of anchors) {
     for (const record of held(anchor)) {
       if (record.next_actor === "user") record.next_actor = "agent";
@@ -462,7 +461,12 @@ const pageQuestionReadings = (params: {
     revision: params.revision ?? null,
     events: params.events ?? [],
   });
-  markDiscussed(records, anchorsWithAgent(params.threads), params.within);
+  markDiscussed(
+    records,
+    anchorsWithAgent(params.threads),
+    params.within,
+    params.registry,
+  );
   return records.map(toQuestionRecord);
 };
 
@@ -505,8 +509,9 @@ export const threadQuestionReadings = (
   threads: ReadonlyMap<string, FoldedThread>,
   reading: ThreadMarkupReading,
 ): Array<QuestionRecord> => {
+  const sources = questionSources(reading.structure, registry);
   const records = reduceQuestions({
-    sources: questionSources(reading.structure, registry),
+    sources,
     projection: reading.projection,
     byId: reading.byId,
     spoken: reading.spoken,
@@ -517,10 +522,23 @@ export const threadQuestionReadings = (
     events,
   });
 
+  const asking = new Set(sources.asking.map(([{ attrs }]) => attrs.id));
   for (const record of records) {
     const source = record.source.id;
     record.thread = reading.threadByWidget.get(source) ?? null;
     record.message = reading.structure.messageByWidget.get(source) ?? null;
+    if (record.prompt.text) continue;
+    // Options with no name of their own are asked in the words of their message.
+    const fragment = reading.structure.fragments.get(record.message ?? "");
+    if (fragment === undefined) continue;
+    const { text, owner } = pagePassages(fragment, registry);
+    const said = [...owner.keys()].filter(
+      (at) => !owner[at]!.some((id) => asking.has(id)),
+    );
+    record.prompt = {
+      ...record.prompt,
+      text: collapse(said.map((at) => text[at]).join("")),
+    };
   }
 
   const first = new Map<string, string>();

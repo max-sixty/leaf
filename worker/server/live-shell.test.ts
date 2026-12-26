@@ -1,0 +1,261 @@
+/**
+ * Revision-binding contracts for `writeLiveShell`: multi-revision `v1`/`v2`
+ * capture, nested JS/CSS/SVG URL rewriting, page-local widget override +
+ * re-export stub, ignoring broken unactivated candidates, `(pageRoot, assetRoot)`
+ * matrix, browser `registry.json` & import map, and absence of mutable root files.
+ */
+import { BunServices } from "@effect/platform-bun";
+import { Effect, FileSystem, Path } from "effect";
+import { describe, expect, it } from "vitest";
+import { activateSource } from "../../server/records/activation";
+import { readEvents } from "../../server/records/events";
+import { withPageTransaction } from "../../server/records/transaction";
+import { jsonScript } from "../../server/serving/delivery";
+import {
+  BROWSER_DIRS,
+  RENDER_PROBES_DIR,
+  ServingRuntime,
+} from "../../server/serving/runtime";
+import { loadRevision } from "../../server/source/revisions";
+import { writeLiveShell } from "./live-shell";
+import {
+  BASIC_PAGE_HTML,
+  initPageFixture,
+  makeIsolatedWebsiteLayer,
+} from "./test-fixtures";
+
+const textDecoder = new TextDecoder();
+
+const expectedImportMap = (root: string) => ({
+  imports: Object.fromEntries(
+    [...BROWSER_DIRS, RENDER_PROBES_DIR].map((dir) => [`/${dir}/`, `${root}/${dir}/`]),
+  ),
+});
+
+describe("worker/server/live-shell revision binding", () => {
+  it.each<readonly [pageRoot: string, assetRoot: string | undefined]>([
+    ["", "/_leaf-release/build/root"],
+    ["/examples/study", undefined],
+  ])(
+    "binds documents and resources to each captured revision (pageRoot=%j, assetRoot=%j)",
+    async (pageRoot, assetRoot) => {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const pathService = yield* Path.Path;
+            const root = yield* fs.makeTempDirectoryScoped({
+              prefix: "leaf-live-shell-rev-",
+            });
+            const pageDir = pathService.join(root, "page");
+            const destination = pathService.join(root, "published");
+            const layer = makeIsolatedWebsiteLayer({
+              stateRoot: pathService.join(root, "state"),
+            });
+
+            const writePage = Effect.fnUntraced(function* (rel: string, text: string) {
+              const target = pathService.join(pageDir, rel);
+              yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+              yield* fs.writeFileString(target, text);
+            });
+            const readOut = (rel: string) =>
+              fs.readFileString(pathService.join(destination, rel));
+
+            yield* Effect.gen(function* () {
+              const runtime = yield* ServingRuntime;
+              yield* initPageFixture(pageDir, BASIC_PAGE_HTML);
+
+              const seed = yield* loadRevision(pageDir, 1, yield* readEvents(pageDir));
+              const seedExec = yield* runtime.executing(seed.artifact, pageDir);
+              const optionsEntry = structuredClone(
+                seedExec.registry["lf-options"] as Record<string, unknown>,
+              );
+              optionsEntry["space"] = "wide";
+
+              const source = BASIC_PAGE_HTML.replace(
+                "</head>",
+                '<script type="module" src="./page/app.js"></script>' +
+                  '<script type="module">import "./page/nested/value.js";</script>' +
+                  '<link rel="stylesheet" href="./page/style.css"></head>',
+              );
+              for (const [rel, text] of [
+                [
+                  "page/app.js",
+                  'import { value } from "./nested/value.js"; window.result = value;',
+                ],
+                ["page/nested/value.js", "export const value = 1;"],
+                ["page/style.css", '@import "./nested/theme.css";'],
+                [
+                  "page/nested/theme.css",
+                  'main { background-image: url("../image.svg#paint"); }',
+                ],
+                ["page/image.svg", '<svg xmlns="http://www.w3.org/2000/svg"/>'],
+                ["page/registry.json", JSON.stringify({ "lf-options": optionsEntry })],
+                ["index.html", source],
+              ] as const) {
+                yield* writePage(rel, text);
+              }
+
+              const publish = Effect.fnUntraced(function* (version: number) {
+                const activation = yield* activateSource(pageDir);
+                expect(activation.error).toBeNull();
+                const rev = activation.revision!;
+                yield* withPageTransaction(pageDir, {}, (tx) =>
+                  tx.appendAdmitted({
+                    kind: "version",
+                    author: "agent",
+                    version,
+                    revision: rev,
+                    text: "Published",
+                  }),
+                );
+                return rev;
+              });
+
+              const first = yield* publish(1);
+
+              // Version 2 updates nested JS, adds a page-local widget override, and changes registry + title.
+              optionsEntry["space"] = "available";
+              for (const [rel, text] of [
+                ["page/nested/value.js", "export const value = 2;"],
+                [
+                  "page/widgets/lf-options.js",
+                  'import { value } from "../nested/value.js"; window.widget = value;',
+                ],
+                ["page/registry.json", JSON.stringify({ "lf-options": optionsEntry })],
+                ["index.html", source.replace("<title>Decision Plan", "<title>Second")],
+              ] as const) {
+                yield* writePage(rel, text);
+              }
+              const second = yield* publish(2);
+
+              // Corrupt unactivated candidate files: publishing must ignore them completely.
+              for (const rel of [
+                "index.html",
+                "page/nested/value.js",
+                "page/widgets/lf-options.js",
+                "page/registry.json",
+              ]) {
+                yield* writePage(rel, "invalid candidate");
+              }
+
+              const additions = '<meta name="site-owned" content="delivery">';
+              const readings = new Map<number, Record<string, unknown>>([
+                [1, { reading: "seed" }],
+                [first, { reading: "first" }],
+                [second, { reading: "second" }],
+              ]);
+
+              yield* writeLiveShell({
+                pageDir,
+                destination,
+                readings,
+                pageRoot,
+                assetRoot,
+                releaseId: "release",
+                head: additions,
+              });
+
+              const events = yield* readEvents(pageDir);
+
+              for (const [version, revision] of [
+                [1, first],
+                [2, second],
+              ] as const) {
+                const loaded = yield* loadRevision(pageDir, revision, events);
+                const exec = yield* runtime.executing(loaded.artifact, pageDir);
+                const relative = `revisions/${loaded.name}`;
+                const assetPrefix = `${assetRoot ?? pageRoot}/${relative}`;
+
+                const doc = yield* readOut(`versions/v${version}.html`);
+                expect(yield* readOut(`${relative}.html`)).toBe(doc);
+                for (const snippet of [
+                  `name="lf-revision" content="${revision}" data-lf-runtime`,
+                  `name="lf-version" content="${version}" data-lf-runtime`,
+                  `src="${assetPrefix}/leaf.js"`,
+                  `src="${assetPrefix}/page/app.js"`,
+                  `href="${assetPrefix}/page/style.css"`,
+                  `data-lf-probe="${assetPrefix}/registry.json"`,
+                  `href="${pageRoot}/" data-lf-runtime`,
+                  additions,
+                  jsonScript({
+                    status: 200,
+                    headers: {},
+                    body: readings.get(revision),
+                  }),
+                  textDecoder.decode(exec.resources.get("/runtime/bootstrap.js")!.data),
+                  jsonScript(expectedImportMap(assetPrefix)),
+                ]) {
+                  expect(doc).toContain(snippet);
+                }
+
+                // Revision-bound browser registry (agent words stripped, per-revision `space`).
+                const publishedRegistry = JSON.parse(
+                  yield* readOut(`${relative}/registry.json`),
+                ) as Record<string, Record<string, unknown>>;
+                expect(publishedRegistry).toEqual(
+                  JSON.parse(textDecoder.decode(exec.browserRegistryBytes)),
+                );
+                expect(publishedRegistry["lf-options"]?.["space"]).toBe(
+                  version === 1 ? "wide" : "available",
+                );
+
+                // Rewritten nested JS/CSS/SVG assets.
+                expect(yield* readOut(`${relative}/page/nested/value.js`)).toBe(
+                  `export const value = ${version};`,
+                );
+                expect(yield* readOut(`${relative}/page/app.js`)).toBe(
+                  `import { value } from "${assetPrefix}/page/nested/value.js"; window.result = value;`,
+                );
+                expect(yield* readOut(`${relative}/page/style.css`)).toBe(
+                  `@import "${assetPrefix}/page/nested/theme.css";`,
+                );
+                expect(yield* readOut(`${relative}/page/nested/theme.css`)).toBe(
+                  `main { background-image: url("${assetPrefix}/page/image.svg#paint"); }`,
+                );
+
+                // Serving runtime assets live beside the revision (never captured in artifact.resources).
+                expect(loaded.artifact.resources.has("/leaf.js")).toBe(false);
+                expect(yield* readOut(`${relative}/leaf.js`)).toBe(
+                  textDecoder.decode(exec.resources.get("/leaf.js")!.data),
+                );
+
+                // Version 2 overrides `widgets/lf-options.js` with a re-export stub to `page/widgets/lf-options.js`.
+                expect(yield* readOut(`${relative}/widgets/lf-options.js`)).toBe(
+                  version === 2
+                    ? `export * from "${assetPrefix}/page/widgets/lf-options.js";\n` +
+                        `export { default } from "${assetPrefix}/page/widgets/lf-options.js";\n`
+                    : textDecoder.decode(
+                        exec.resources.get("/widgets/lf-options.js")!.data,
+                      ),
+                );
+                if (version === 2) {
+                  expect(yield* readOut(`${relative}/page/widgets/lf-options.js`)).toBe(
+                    `import { value } from "${assetPrefix}/page/nested/value.js"; window.widget = value;`,
+                  );
+                }
+              }
+
+              expect(yield* readOut("index.html")).toBe(
+                yield* readOut("versions/v2.html"),
+              );
+              for (const mutable of [
+                "leaf.js",
+                "registry.json",
+                "runtime",
+                "widgets",
+                "page",
+                "events.jsonl",
+                "data",
+              ]) {
+                expect(yield* fs.exists(pathService.join(destination, mutable))).toBe(
+                  false,
+                );
+              }
+            }).pipe(Effect.provide(layer));
+          }),
+        ).pipe(Effect.provide(BunServices.layer)),
+      );
+    },
+  );
+});

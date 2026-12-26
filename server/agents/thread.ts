@@ -1028,6 +1028,16 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                         active,
                       }),
                     );
+                    const target = txn.events.find((e) => e.id === message);
+                    if (
+                      target?.kind === "reply" &&
+                      target.ephemeral &&
+                      checked.hasLfElement
+                    ) {
+                      return yield* refusedFromFindings([
+                        agentFindings.ephemeralContent(),
+                      ]);
+                    }
                     notes.push(
                       ...answeredWidgetsAdvice(txn.events, message, checked.fragment),
                     );

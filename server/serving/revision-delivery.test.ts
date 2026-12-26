@@ -197,7 +197,7 @@ const textOf = (nodes: ReadonlyArray<HtmlNode>): string =>
 
 const exportRuntime = (pageDir: string, outPath: string) =>
   Effect.gen(function* () {
-    yield* cmdExport(pageDir, outPath, { draft: true, runtime: true });
+    yield* cmdExport(pageDir, outPath, { runtime: true });
     const html = yield* (yield* FileSystem.FileSystem).readFileString(outPath);
     const bundle = decodeExportBundle(html);
     const mapScript = parseSourceDocument(bundle.document).inlineScripts.find(

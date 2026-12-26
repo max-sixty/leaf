@@ -1480,12 +1480,12 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         );
         assert.isTrue(Result.isFailure(badSettle));
         if (Result.isFailure(badSettle)) {
-          assert.strictEqual(badSettle.failure.finding.code, "update-status");
+          assert.strictEqual(badSettle.failure.findings![0]!.code, "update-status");
           assert.include(
-            badSettle.failure.finding.text,
+            badSettle.failure.findings![0]!.text,
             "leaf task status <page> e2 done",
           );
-          assert.notInclude(badSettle.failure.finding.text, "reply");
+          assert.notInclude(badSettle.failure.findings![0]!.text, "reply");
         }
         assert.isTrue(
           Result.isSuccess(
@@ -1948,9 +1948,9 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           if (mode === "task-start") {
             assert.isTrue(Result.isFailure(outcome));
             if (Result.isFailure(outcome)) {
-              assert.strictEqual(outcome.failure._tag, "EventRefusedError");
-              if (outcome.failure._tag === "EventRefusedError") {
-                assert.strictEqual(outcome.failure.finding.code, "unowed-start");
+              assert.strictEqual(outcome.failure._tag, "RefusedError");
+              if (outcome.failure._tag === "RefusedError") {
+                assert.strictEqual(outcome.failure.findings![0]!.code, "unowed-start");
               }
             }
             assert.strictEqual(last.kind, "resolve");

@@ -133,8 +133,6 @@ An authoring case's `metadata` may also declare:
 - `installed`: package directories, relative to the repository, that
   `leaf package install` adds before the agent starts, as packages the user installed on
   the machine.
-- `instructions`: a source path in the arm whose contents go to the agent as its
-  system context, for a case that exercises developing Leaf itself.
 - `harnesses` and `conditions`: where it runs.
 
 A prompt may reuse a complete task's request by naming it, as

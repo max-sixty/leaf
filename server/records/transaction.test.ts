@@ -3,7 +3,7 @@
  * - Cursor tracking (`acknowledged`, `unacknowledged`, `requiresAgentAttention`)
  * - Trailing-newline repair (a whole event then counts, a torn fragment is skipped)
  * - Direct `appendFdAtomic` rollback on fsync failure AND error propagation when `ftruncate` fails
- * - `DuplicateEventIdError` rejection
+ * - Refusal of an event id the log holds
  * - `SessionContext` persistence (stripped by `parseEvents`)
  * - Hold A: `appendAdmitted` refuses an older protocol's (`foreign-layer`) and a newer one's (`newer-layer`) pages
  * - Hold B: commenting on r2 succeeds when r1's manifest is deleted; attempt retry returns without loading revisions
@@ -17,6 +17,7 @@ import { describe, expect, test, vi } from "vitest";
 import { jsonlLine } from "../platform/command-result";
 import { FileLock, LockTimeoutError } from "../platform/file-lock";
 import * as fsOps from "../platform/fs-ops";
+import { RefusedError } from "../platform/refusals";
 import { appendFdAtomic, fsyncDirectories } from "../platform/fs-ops";
 import * as platformUtil from "../platform/util";
 import { canonicalJsonBytes, sha256Digest } from "../source/html";
@@ -32,12 +33,7 @@ import {
   toEventRecord,
   unacknowledged,
 } from "./events";
-import { EventRefusedError } from "./findings";
-import {
-  DuplicateEventIdError,
-  SessionContext,
-  withPageTransaction,
-} from "./transaction";
+import { SessionContext, withPageTransaction } from "./transaction";
 
 const REPO_ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const TEST_LAYER = Layer.mergeAll(
@@ -501,8 +497,8 @@ describe("withPageTransaction", () => {
             ]),
           ),
         );
-        expect(err).toBeInstanceOf(DuplicateEventIdError);
-        expect((err as DuplicateEventIdError).ids).toEqual(["dup1"]);
+        expect(err).toBeInstanceOf(RefusedError);
+        expect((err as RefusedError).reason).toContain("dup1");
       }),
     );
   });
@@ -565,8 +561,8 @@ describe("withPageTransaction", () => {
                   text: "Should refuse on incompatible layer",
                 }),
               );
-              expect(err).toBeInstanceOf(EventRefusedError);
-              expect((err as EventRefusedError).finding.code).toBe(expectedCode);
+              expect(err).toBeInstanceOf(RefusedError);
+              expect((err as RefusedError).findings?.[0]?.code).toBe(expectedCode);
               expect(tx.events).toHaveLength(1);
             }),
           ),
@@ -628,8 +624,8 @@ describe("withPageTransaction", () => {
                   attempt: "attempt-000000000001",
                 }),
               );
-              expect(conflict).toBeInstanceOf(EventRefusedError);
-              expect((conflict as EventRefusedError).finding.code).toBe(
+              expect(conflict).toBeInstanceOf(RefusedError);
+              expect((conflict as RefusedError).findings?.[0]?.code).toBe(
                 "attempt-conflict",
               );
               expect(tx.events).toHaveLength(3);
@@ -664,8 +660,8 @@ describe("withPageTransaction", () => {
                 },
               ]),
             );
-            expect(err).toBeInstanceOf(EventRefusedError);
-            expect((err as EventRefusedError).finding.code).toBe("unknown-parent");
+            expect(err).toBeInstanceOf(RefusedError);
+            expect((err as RefusedError).findings?.[0]?.code).toBe("unknown-parent");
             expect(tx.events).toHaveLength(1);
           }),
         ),

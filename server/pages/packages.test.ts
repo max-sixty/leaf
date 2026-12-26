@@ -215,9 +215,15 @@ describe("pages/packages (init, install, list, and run)", () => {
           '{"$local": {"value": 1}}\n',
         );
 
-        // --widget deduplicates preserving order and merges cleanly into existing package.
+        // --widget deduplicates preserving order and merges cleanly into existing package,
+        // through a link where the author keeps a file elsewhere.
+        const registry = pathService.join(fresh, "registry.json");
+        const kept = pathService.join(tmp, "kept.json");
+        yield* fs.rename(registry, kept);
+        yield* fs.symlink(kept, registry);
         const added = yield* cmdPackageInit(fresh, ["lf-alpha", "lf-beta", "lf-alpha"]);
         assert.deepStrictEqual(added.widgets, ["lf-alpha", "lf-beta"]);
+        assert.strictEqual(yield* fs.readLink(registry), kept);
         const reg = JSON.parse(
           yield* fs.readFileString(pathService.join(fresh, "registry.json")),
         ) as Record<string, unknown>;

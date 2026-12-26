@@ -93,7 +93,7 @@ describe("storage/files", () => {
   );
 
   it.live(
-    "atomicReplaceFiles writes new files, preserves existing modes, and replaces symlink targets",
+    "atomicReplaceFiles writes new files, preserves existing modes, and replaces a symlink rather than what it leads to",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -121,8 +121,10 @@ describe("storage/files", () => {
         assert.strictEqual((yield* fs.stat(fresh)).mode & 0o777, 0o600);
         assert.strictEqual(yield* fs.readFileString(existing), "new\n");
         assert.strictEqual((yield* fs.stat(existing)).mode & 0o7777, 0o755);
-        assert.strictEqual((yield* fs.lstat(linkPath)).type, "SymbolicLink");
-        assert.strictEqual(yield* fs.readFileString(realTarget), "after\n");
+        assert.strictEqual((yield* fs.lstat(linkPath)).type, "File");
+        assert.strictEqual((yield* fs.stat(linkPath)).mode & 0o777, 0o600);
+        assert.strictEqual(yield* fs.readFileString(linkPath), "after\n");
+        assert.strictEqual(yield* fs.readFileString(realTarget), "before\n");
 
         const durableNew = pathService.join(dir, "durable-new.txt");
         yield* writeFileDurable(durableNew, encoder.encode("one\n"));

@@ -719,7 +719,6 @@ export const makeBrowserEnd = (
         return () =>
           Effect.gen(function* () {
             const profile = new AgentProfile(yield* clockS);
-            profile.askCount = 1;
             const comment = yield* sendWritten(session, box, profile, "Date.now()");
             return [String(comment["id"]), profile] as const;
           });

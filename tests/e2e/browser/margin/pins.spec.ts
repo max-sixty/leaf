@@ -915,9 +915,15 @@ test.describe("pin seating, folding, and controls", () => {
     const before = await readBoxes();
 
     const toggleAnnotations = async (expectedLabel: string) => {
-      const toggle = await panelControl(page, "command:annotations.toggle", "annotate");
+      const touch = { touch: true };
+      const toggle = await panelControl(
+        page,
+        "command:annotations.toggle",
+        "annotate",
+        touch,
+      );
       await expect(toggle).toContainText(expectedLabel);
-      await pressVisible(page, toggle, { touch: true });
+      await pressVisible(page, toggle, touch);
     };
     await toggleAnnotations("Hide annotations");
     await expect(page.locator(PANEL)).not.toHaveAttribute("data-lf-open", /./);

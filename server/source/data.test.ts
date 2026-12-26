@@ -13,7 +13,9 @@ import {
   payloadError,
   readData,
   readDataPublication,
+  readSource,
   resourceUrls,
+  sourceFilePath,
   valueRevision,
 } from "./data";
 import { FILE_BINDINGS_RECORD, hostBindingsPath } from "./file-bindings";
@@ -27,6 +29,22 @@ const runScoped = <A, E>(
     FileSystem.FileSystem | Path.Path | import("effect/Scope").Scope
   >,
 ) => Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(BunServices.layer)));
+
+const counting = (contract: string, type: string): ComposedRegistry => ({
+  ...EMPTY_COMPOSED_REGISTRY,
+  $data: {
+    description: "",
+    contracts: { [contract]: { description: "", schema: { type } } },
+  },
+});
+
+const publish = (path: string, contract: string, run: string, value: unknown) =>
+  DATA_SOURCE_RECORD.write(path, {
+    contract,
+    run,
+    updated: "2026-01-01T00:00:00Z",
+    value,
+  });
 
 describe("source/data — JMESPath, contracts, publications & bound files", () => {
   it("evaluates full JMESPath expressions cleanly (nested flattens, functions, and __proto__ safety)", () => {
@@ -357,6 +375,71 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
           },
         });
         expect(errA).toBe(errB);
+      }),
+    );
+  });
+
+  it("moves a source's version, not its value's revision, with the run, contract and schema", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-data-" });
+        const source = sourceFilePath(pageDir, "numbers", pathService);
+
+        yield* publish(source, "integer", "run-1", 1);
+        const first = yield* readData(pageDir, counting("integer", "integer"));
+        yield* publish(source, "integer", "run-2", 1);
+        const rerun = yield* readData(pageDir, counting("integer", "integer"));
+        expect(rerun.sources["numbers"]).toEqual({
+          ...first.sources["numbers"],
+          run: "run-2",
+        });
+
+        yield* publish(source, "count", "run-2", 1);
+        const rebound = yield* readData(pageDir, counting("count", "integer"));
+        expect(rebound.sources["numbers"]).toEqual({
+          ...rerun.sources["numbers"],
+          contract: "count",
+        });
+
+        const invalid = yield* readData(pageDir, counting("count", "string"));
+        const { value: _value, ...unread } = rebound.sources["numbers"]!;
+        expect(invalid.sources["numbers"]).toEqual({
+          ...unread,
+          error: expect.any(String),
+        });
+
+        const versions = [first, rerun, rebound, invalid].map((data) => data.version);
+        expect(new Set(versions).size).toBe(4);
+        expect(yield* readData(pageDir, counting("count", "integer"))).toEqual(rebound);
+      }),
+    );
+  });
+
+  it("reads one complete publication when another replaces it mid-read", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const disk = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const pageDir = yield* disk.makeTempDirectoryScoped({ prefix: "leaf-data-" });
+        const source = sourceFilePath(pageDir, "numbers", pathService);
+        yield* publish(source, "integer", "run-1", 1);
+        const read = readSource(pageDir, "numbers", counting("integer", "integer"));
+        const replacing = FileSystem.make({
+          ...disk,
+          readFile: (target) =>
+            Effect.tap(disk.readFile(target), () =>
+              publish(source, "integer", "run-2", 2).pipe(
+                Effect.provideService(FileSystem.FileSystem, disk),
+                Effect.provideService(Path.Path, pathService),
+              ),
+            ),
+        });
+        expect(
+          yield* Effect.provideService(read, FileSystem.FileSystem, replacing),
+        ).toMatchObject({ run: "run-1", value: 1 });
+        expect(yield* read).toMatchObject({ run: "run-2", value: 2 });
       }),
     );
   });

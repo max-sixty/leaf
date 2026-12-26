@@ -230,6 +230,12 @@ function shownFor(where             )              {
 const destinationBox = (where             ) => placeBox(shownFor(where));
 const holderOf = (where             ) => placeHolder(shownFor(where));
 
+// The clearance a landing keeps under `where` in `band`. A margin counts from the foot of
+// the box that scrolls, so whatever covers that foot, such as an on-screen keyboard over
+// a form stuck there, takes its room from the margin.
+const footMargin = (where             , band                           ) =>
+  Math.max(0, scrollMargin(where, "Bottom") - band.covered);
+
 // What stands over `holder` in `box`. A sideways scroller restarts the header slot
 // without becoming the vertical reading region; `visibleBand` reads the headers outside
 // it.
@@ -285,7 +291,7 @@ function roomAround(shown             , where             , until          ) {
       const inner = regions.get(box);
       const clearance =
         inner === null
-          ? topMargin(where, box, band, holder) + scrollMargin(until ?? where, "Bottom")
+          ? topMargin(where, box, band, holder) + footMargin(until ?? where, band)
           : inner
             ? Math.max(0, readingTop(inner, box, band) - band.top)
             : 0;
@@ -467,7 +473,7 @@ function placementBy(
   where             ,
   box                          ,
   block                       ,
-  band     ,
+  band                           ,
   margin        ,
 ) {
   const room = band.bottom - band.top;
@@ -475,12 +481,12 @@ function placementBy(
     block === "start"
       ? margin
       : block === "end"
-        ? room - box.height - scrollMargin(where, "Bottom")
+        ? room - box.height - footMargin(where, band)
         : Math.max((room - box.height) / 2, margin);
   return block === "nearest"
     ? nearestScrollBy(
         box.top - margin,
-        box.bottom + scrollMargin(where, "Bottom"),
+        box.bottom + footMargin(where, band),
         band.top,
         band.bottom,
       )
@@ -524,8 +530,8 @@ function readingBandMoves(
       if (block === "start") top -= margin;
       else if (block === "end") {
         top = bottom - 1;
-        bottom += scrollMargin(where, "Bottom");
-      } else if (block === "nearest") bottom += scrollMargin(where, "Bottom");
+        bottom += footMargin(where, band);
+      } else if (block === "nearest") bottom += footMargin(where, band);
       // Preserve a short destination's full extent. A tall one promises its opening
       // and as much as this region can show, rather than demanding its whole height.
       if (block === "start") bottom = Math.min(bottom, top + band.bottom - band.top);

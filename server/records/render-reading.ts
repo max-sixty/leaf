@@ -107,8 +107,7 @@ const readDrawnVisualsCache = Effect.fn("renderReading.readDrawnVisualsCache")(
 );
 
 /**
- * Atomically replace `<state-home>/render-readings/<page-key>@57.json`
- * (`render_reading.write_reading`).
+ * Atomically replace `<state-home>/render-readings/<page-key>@57.json`.
  */
 export const writeRenderReading = Effect.fn("renderReading.writeRenderReading")(
   function* (
@@ -136,7 +135,7 @@ export const writeRenderReading = Effect.fn("renderReading.writeRenderReading")(
   },
 );
 
-/** Remove render readings and drawn visuals caches for `pageDir` across shapes (`render_reading.clear_reading`). */
+/** Remove render readings and drawn visuals caches for `pageDir` across shapes. */
 export const clearRenderReading = Effect.fn("renderReading.clearRenderReading")(
   function* (
     pageDir: string,

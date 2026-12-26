@@ -363,23 +363,6 @@ def wrap_source_template(doc: SourceDocument) -> str:
     return splice(source, edits) + "</template>"
 
 
-def unwrap_source_template(source: str) -> str:
-    """Remove the `<template id="lf-source">...</template>` wrapper added by
-    `wrap_source_template` so HTML parsers (such as `SourceDocument`) index the
-    authored body directly."""
-    doc = SourceDocument(source)
-    template = doc.tree.find("template", id="lf-source")
-    if template is None or template.source_location is None:
-        return source
-    location = template.source_location
-    if location.end_tag is None:
-        return source
-    return splice(
-        source,
-        [(*doc.offsets(tag), "") for tag in (location.start_tag, location.end_tag)],
-    )
-
-
 @dataclass(frozen=True)
 class DeliveryAddress:
     """Where an HTTP host serves each logical path of one revision's document.

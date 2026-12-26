@@ -144,8 +144,12 @@ const REOPEN_THREAD: FieldPress = {
 // The keys that would make the press's command from current focus, read through `get`
 // from the keyboard's reading (page-keys/touch-controls.ts, `pressesOf`). Keycap
 // visibility follows `advertisesKeys` separately in `CommentField` (records/comment-field.ts).
-const pressKeys = (press: FieldPress, get: AtomRead) =>
-  press.command === null ? [] : pressesOf(get, press.command);
+const commandOf = ({ command }: FieldPress, get: AtomRead) =>
+  typeof command === "function" ? command(get) : command;
+const pressKeys = (press: FieldPress, get: AtomRead) => {
+  const command = commandOf(press, get);
+  return command === null ? [] : pressesOf(get, command);
+};
 // Whether a notice's press acts now. A Resolve chooses its Next thread as it resolves,
 // before its landing moves the user on, so the press acts only while the thread walk
 // would take them anywhere (records/walks.ts, `walkLeads`): not once the Resolve has
@@ -153,12 +157,12 @@ const pressKeys = (press: FieldPress, get: AtomRead) =>
 // field readings' (`stands`); whether the notice offers it, so its words show, is
 // `noticeRuns`, which asks for a key that would make it now (`pressKeys`).
 const noticeActs = (press: FieldPress, get: AtomRead) =>
-  press.command !== NEXT_THREAD.command || walkLeads(THREAD_WALK, get);
+  commandOf(press, get) !== NEXT_THREAD.command || walkLeads(THREAD_WALK, get);
 const noticeRuns = (press: FieldPress, get: AtomRead) =>
   pressKeys(press, get).length > 0 && noticeActs(press, get);
 // Make the command `id`'s press, as its key would, wherever the caret stands.
-const pressCommand = (id: string, binding: string | null = null) => {
-  const at = addressOf(readAtom, id);
+const pressCommand = (id: string | null, binding: string | null = null) => {
+  const at = id && addressOf(readAtom, id);
   if (at) askKey(at, binding);
 };
 
@@ -185,7 +189,7 @@ export const pressReading = (
 ): BoxPress & { run: () => unknown } => ({
   word: actionName(press.action),
   keys: pressKeys(press, get),
-  run: press.run ?? (() => press.command !== null && pressCommand(press.command)),
+  run: press.run ?? (() => pressCommand(commandOf(press, readAtom))),
   ...(press.anywhere ? { anywhere: true } : {}),
   ...(press.tone ? { tone: press.tone } : {}),
 });
@@ -909,12 +913,10 @@ export function createField({
       void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });
     });
 
-  // The press at the field's end, as the field reads it now, or on the words the folded
-  // Leaf icon's peek says, whose field stands unseen.
+  // The press at the field's end, as the field reads it now.
   function pressEnd() {
-    const { end, opens } = readAtom(reading);
+    const { end } = readAtom(reading);
     if (isPress(end) && "run" in end) end.run();
-    else opens?.();
   }
   return {
     pageWaits,

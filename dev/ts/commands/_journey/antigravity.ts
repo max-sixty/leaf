@@ -18,7 +18,8 @@
  * - `in-place-update`: replacing `.agents/plugins/leaf` in place leaves the page
  *   server running, and a follow-up comment restarts it at the same keyed URL
  *   while a tab holds an open HTTP/1.1 keep-alive connection and gets answered;
- * - `quit`: terminating `agy acp` ends the claim and drops the live endpoint.
+ * - `quit`: terminating `agy acp` ends the session's ancestor process so the
+ *   page's claim is no longer alive.
  */
 import * as fsSync from "node:fs";
 import * as http from "node:http";
@@ -26,7 +27,6 @@ import * as path from "node:path";
 import { Effect, type Scope } from "effect";
 import type { CliError } from "effect/cli";
 import type * as Playwright from "playwright";
-import { isTurnOpen } from "../../../../server/agents/sessions.ts";
 import { errorMessage, localNowIso } from "../../../../server/platform/refusals.ts";
 import { userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
@@ -53,14 +53,16 @@ import {
 } from "./shared.ts";
 import { withUserAt } from "./website.ts";
 
-class Antigravity extends Terminal {
+export class Antigravity extends Terminal {
+  readonly page: string;
   private nextId = 1;
   private pendingPromptId: number | null = null;
   private sawFirstOutput = false;
   private readonly child: JsonLinesChild;
 
-  constructor(leaf: LeafState, child: JsonLinesChild) {
+  constructor(leaf: LeafState, pageDir: string, child: JsonLinesChild) {
     super(leaf);
+    this.page = pageDir;
     this.child = child;
   }
 
@@ -168,16 +170,33 @@ class Antigravity extends Terminal {
     });
   }
 
-  override idle(): Effect.Effect<boolean, CliError.UserError> {
+  private pageState() {
+    return this.leaf.readPageState(this.page);
+  }
+
+  override idle(): Effect.Effect<boolean, CliError.UserError, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
       if (this.pendingPromptId !== null) return false;
-      const record = yield* this.leaf.sessionRecord(this.session);
-      return !isTurnOpen(record);
+      const state = yield* this.pageState();
+      return !(
+        state["claim_session"] === this.session &&
+        state["session_alive"] === true &&
+        state["turn"] !== null &&
+        state["turn_closed"] === null
+      );
     });
   }
 
-  override listening(): Effect.Effect<boolean> {
-    return this.leaf.antigravityEndpointLive(this.session);
+  override listening(): Effect.Effect<boolean, CliError.UserError, JourneyServices> {
+    return this.pageState().pipe(
+      Effect.map(
+        (state) =>
+          state["claim_session"] === this.session &&
+          state["session_alive"] === true &&
+          state["turn_closed"] !== null &&
+          asRecord(state["activity"])["presence"] === "here",
+      ),
+    );
   }
 
   override say(text: string): Effect.Effect<void, CliError.UserError> {
@@ -215,6 +234,7 @@ class Antigravity extends Terminal {
 const spawnAntigravity = Effect.fn("journey.spawnAntigravity")(function* (
   executable: string,
   cwd: string,
+  pageDir: string,
   logPath: string,
   stderrPath: string,
   env: Readonly<Record<string, string>>,
@@ -232,7 +252,7 @@ const spawnAntigravity = Effect.fn("journey.spawnAntigravity")(function* (
     ],
     { cwd, env, stderrPath },
   );
-  const agy = new Antigravity(leaf, child);
+  const agy = new Antigravity(leaf, pageDir, child);
   yield* agy.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
   const created = yield* agy.request("session/new", { cwd, mcpServers: [] });
   agy.session = String(
@@ -357,12 +377,8 @@ const runSteps = Effect.fn("journey.antigravity.steps")(function* (
   started = yield* clockS;
   yield* agy.leave();
   yield* checkFlag(
-    !(yield* leaf.claimIsActive(yield* leaf.pageClaim(page))),
+    !(yield* leaf.readPageState(page))["session_alive"],
     "quit: the ended session's claim on the page is still active",
-  );
-  yield* checkFlag(
-    !(yield* agy.listening()),
-    "quit: Antigravity endpoint stayed live after exit",
   );
   yield* user.passed("quit", started);
 });
@@ -410,6 +426,7 @@ export const answeringAntigravity = Effect.fn("journey.antigravity.answering")(
     const agy = yield* spawnAntigravity(
       executable,
       place.work,
+      place.page,
       path.join(place.evidence, "agy-acp.log"),
       path.join(place.evidence, "agy-stderr.log"),
       place.env,

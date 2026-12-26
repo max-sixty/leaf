@@ -4,6 +4,7 @@
  * and the terminal typing into its session (`run.ts` names the targets).
  */
 import * as fsSync from "node:fs";
+import { createRequire } from "node:module";
 import * as path from "node:path";
 import type { BunServices } from "@effect/platform-bun";
 import { BunHttpClient } from "@effect/platform-bun";
@@ -25,7 +26,7 @@ import {
 } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as Playwright from "playwright";
+import type * as Playwright from "playwright";
 import kernelRegistry from "../../../../browser/runtime/kernel-registry.json";
 import { Claims } from "../../../../server/agents/claims.ts";
 import { inlineDelivery, selectPickups } from "../../../../server/agents/delivery.ts";
@@ -448,7 +449,6 @@ export class AgentProfile {
   visibleReplyBy: string | null = null;
   visibleMessageS: number | null = null;
   readonly activities: Array<readonly [number, string, string]> = [];
-  askCount = 0;
   reference: string | null = null;
   readonly eventIds: Array<string> = [];
 
@@ -498,7 +498,6 @@ export const agentProfile = (
   return {
     sessionReference: profile.reference,
     eventIds: [...profile.eventIds],
-    asks: profile.askCount,
     milestones,
     sinceSendMs: {
       acknowledged: profile.acknowledged.map((at) => at * 1000),
@@ -660,16 +659,30 @@ const IDENTITY_SET = new Set<string>([
   "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
 ]);
 
-/** Clean subprocess environment stripped of any parent agent session identity or repo paths. */
+const requireFromHere = createRequire(import.meta.url);
+
 const browserExecutable = (): string | undefined => {
   try {
-    const exe = Playwright.chromium.executablePath();
+    const coreDir = path.dirname(
+      requireFromHere.resolve("playwright-core/package.json"),
+    );
+    const { registry } = requireFromHere(path.join(coreDir, "lib/coreBundle.js")) as {
+      readonly registry: {
+        readonly registry: {
+          findExecutable(name: string): { executablePath(): string } | undefined;
+        };
+      };
+    };
+    const exe = registry.registry
+      .findExecutable("chromium-headless-shell")
+      ?.executablePath();
     return exe && fsSync.existsSync(exe) ? exe : undefined;
   } catch {
     return undefined;
   }
 };
 
+/** Clean subprocess environment stripped of any parent agent session identity or repo paths. */
 export const cleanEnv = (
   extra: Readonly<Record<string, string | undefined>> = {},
   options?: {
@@ -1114,12 +1127,54 @@ export const spawnJsonLinesChild = Effect.fn("journey.spawnJsonLinesChild")(func
   };
 });
 
+const resolvePath = (target: string): string => {
+  const abs = path.resolve(target);
+  const tail: Array<string> = [];
+  let cur = abs;
+  while (!fsSync.existsSync(cur)) {
+    const parent = path.dirname(cur);
+    if (parent === cur) return abs;
+    tail.push(path.basename(cur));
+    cur = parent;
+  }
+  return path.join(fsSync.realpathSync(cur), ...tail.reverse());
+};
+
+/** Parse `ps axeww -o pid=,args=` output for processes whose env `HOME`/`XDG_STATE_HOME` lies under `root`. */
+export const leftRunningPidsFromPs = (
+  psOutput: string,
+  root: string,
+  selfPid: number = process.pid,
+): Array<{ readonly pid: number; readonly name: string }> => {
+  const resolved = resolvePath(root);
+  const envRe = /(?:^|\s)(?:HOME|XDG_STATE_HOME)=(\S+)/g;
+  const matches: Array<{ readonly pid: number; readonly name: string }> = [];
+  for (const line of psOutput.split("\n")) {
+    const m = /^\s*(\d+)\s+(\S+)(.*)$/.exec(line);
+    if (!m) continue;
+    const pid = Number(m[1]!);
+    if (pid === selfPid) continue;
+    const rest = m[3] ?? "";
+    let hit = false;
+    for (const match of rest.matchAll(envRe)) {
+      // Ignore `-e HOME=<root>` / `-e XDG_STATE_HOME=<root>` passed on a command
+      // line (e.g. the shared `tmux` server's `new-session -e HOME=...` args).
+      if (/(?:^|\s)-e$/.test(rest.slice(0, match.index))) continue;
+      const r = resolvePath(match[1]!);
+      if (r === resolved || r.startsWith(`${resolved}${path.sep}`)) {
+        hit = true;
+        break;
+      }
+    }
+    if (hit) matches.push({ pid, name: path.basename(m[2]!) });
+  }
+  return matches;
+};
+
 export const stopLeftRunning = Effect.fn("journey.stopLeftRunning")(function* (
   root: string,
 ) {
-  const resolved = fsSync.existsSync(root)
-    ? fsSync.realpathSync(root)
-    : path.resolve(root);
+  const resolved = resolvePath(root);
   const selfPid = process.pid;
   const matches: Array<{ readonly pid: number; readonly name: string }> = [];
 
@@ -1139,7 +1194,7 @@ export const stopLeftRunning = Effect.fn("journey.stopLeftRunning")(function* (
           const inside = ["HOME", "XDG_STATE_HOME"].some((k) => {
             const v = envMap.get(k);
             if (!v) return false;
-            const r = fsSync.existsSync(v) ? fsSync.realpathSync(v) : path.resolve(v);
+            const r = resolvePath(v);
             return r === resolved || r.startsWith(`${resolved}${path.sep}`);
           });
           if (inside) {
@@ -1155,24 +1210,7 @@ export const stopLeftRunning = Effect.fn("journey.stopLeftRunning")(function* (
     const out = yield* execCommand("ps", ["axeww", "-o", "pid=,args="], {}).pipe(
       Effect.orElseSucceed(() => ({ status: 1, stdout: "", stderr: "" })),
     );
-    const envRe = /(?:^|\s)(?:HOME|XDG_STATE_HOME)=(\S+)/g;
-    for (const line of out.stdout.split("\n")) {
-      const m = /^\s*(\d+)\s+(\S+)(.*)$/.exec(line);
-      if (!m) continue;
-      const pid = Number(m[1]!);
-      if (pid === selfPid) continue;
-      const rest = m[3] ?? "";
-      let hit = false;
-      for (const match of rest.matchAll(envRe)) {
-        const raw = match[1]!;
-        const r = fsSync.existsSync(raw) ? fsSync.realpathSync(raw) : path.resolve(raw);
-        if (r === resolved || r.startsWith(`${resolved}${path.sep}`)) {
-          hit = true;
-          break;
-        }
-      }
-      if (hit) matches.push({ pid, name: path.basename(m[2]!) });
-    }
+    matches.push(...leftRunningPidsFromPs(out.stdout, root, selfPid));
   }
 
   const stopped: Array<string> = [];
@@ -1317,7 +1355,7 @@ export const makeLeafState = Effect.fn("journey.makeLeafState")(function* (
   const sessions = Context.get(ctx, Sessions);
   const pageServices = Context.get(ctx, PageServices);
   const leases = Context.get(ctx, Leases);
-  const proc = Context.get(ctx, ProcessInfo);
+  const fileLock = Context.get(ctx, FileLock);
 
   return {
     runningServer: (pageDir: string) =>
@@ -1346,13 +1384,7 @@ export const makeLeafState = Effect.fn("journey.makeLeafState")(function* (
     waitIsLive: (sessionId: string) =>
       leases.leaseSpeaksHere(home.sessionLeasePath(sessionId, "wait")),
     adapterIsLive: (sessionId: string) =>
-      leases.leaseSpeaksHere(home.sessionLeasePath(sessionId, "adapter")),
-    antigravityEndpointLive: (sessionId: string) =>
-      Effect.gen(function* () {
-        const state = yield* sessions.readState(sessionId);
-        const ep = state?.antigravityEndpoint;
-        return ep !== undefined ? yield* proc.pidAlive(ep.pid) : false;
-      }).pipe(Effect.orElseSucceed(() => false)),
+      fileLock.probeHeld(home.sessionLeasePath(sessionId, "adapter")),
     readPageState: (pageDir: string) =>
       runLeaf(REPO_ROOT, env["XDG_STATE_HOME"] ?? null, ["page", "state", pageDir], {
         env,
@@ -1689,7 +1721,6 @@ export const makeHttpEnd = (
       Effect.succeed(() =>
         Effect.gen(function* () {
           const profile = new AgentProfile(yield* clockS);
-          profile.askCount = 1;
           const id = yield* postComment(url, name);
           profile.eventIds.push(id);
           return [id, profile] as const;
@@ -1784,7 +1815,6 @@ export const askUntilAnswered = Effect.fn("journey.askUntilAnswered")(function* 
   const state = yield* end.state;
   const revision = Number(asRecord(state["active"])["revision"]);
   const profile = new AgentProfile(yield* clockS);
-  profile.askCount = 1;
   const deadline = (yield* clockS) + TURN_LIMIT;
   const comment = yield* end.ask(marker, profile);
   const turn = yield* awaitTurn(

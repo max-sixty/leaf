@@ -15,12 +15,14 @@ import { inlineContext, pointerContext } from "../../../server/agents/delivery.t
 import { NUDGE_OPENING } from "../../../server/agents/harnesses/types.ts";
 import { ATTENTION_OPENING } from "../../../server/agents/hook-transport.ts";
 import { titleEvent } from "../../../server/agents/thread-titles.ts";
+import { FileLock } from "../../../server/platform/file-lock.ts";
 import { BROWSER_EXECUTABLE_VAR } from "../../../server/platform/playwright.ts";
 import { type EventRecord, readEvents } from "../../../server/records/events.ts";
 import { readObservations } from "../../../server/records/observations.ts";
 import { composeDocument, deliveryAddress } from "../../../server/serving/delivery.ts";
 import { parseSourceDocument } from "../../../server/source/html.ts";
 import { kernelRegistry } from "../../../server/source/registry.ts";
+import { sessionKey } from "../../../server/storage/state-home.ts";
 import {
   claudeCodeDebugRecords,
   claudeCodeRecords,
@@ -32,6 +34,7 @@ import {
   replyBreakdown,
 } from "../lib/reply-phases.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { Antigravity } from "./_journey/antigravity.ts";
 import {
   chartMarkup,
   chartRows,
@@ -60,7 +63,9 @@ import {
   clockS,
   deploymentAnswer,
   inputRows,
+  leftRunningPidsFromPs,
   makeHttpEnd,
+  makeLeafState,
   namesRelease,
   PageClient,
   postComment,
@@ -717,7 +722,6 @@ describe("browser reload verification", () => {
 
     const profile = new AgentProfile(0);
     profile.visibleReplyStartedMs = 100;
-    profile.askCount = 1;
     profile.acknowledged.push(0.25);
     profile.eventIds.push("test-comment");
     profile.activities.push(
@@ -986,7 +990,6 @@ describe("steps, comments, forks, and chart", () => {
           terminal.approved.push("Do you want to make this edit to index.html?");
           yield* user.passed("release", nowS);
           const profile = new AgentProfile();
-          profile.askCount = 1;
           profile.eventIds.push("c1");
           if (endKind === "browser") {
             profile.visibleReplyStartedMs = 1_000_000;
@@ -1799,6 +1802,23 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
 });
 
 describe("isolation cleanup and environment hygiene", () => {
+  it("ignores `-e HOME=<root>` tmux argv flags while matching real env vars", () => {
+    const root = makeTempDir("leaf-ps-parse-");
+    const home = path.join(root, "home");
+    const state = path.join(root, "state");
+    const other = makeTempDir("leaf-ps-other-");
+    const psOut = [
+      ` 1001 tmux new-session -d -s leaf-journey -e HOME=${home} -e XDG_STATE_HOME=${state} bash ${root}/claude.sh PATH=/usr/bin HOME=${other}`,
+      ` 1002 /usr/local/bin/bun -e console.log(1) PATH=/usr/bin HOME=${home}`,
+      ` 1003 /usr/local/bin/leaf server run PATH=/usr/bin XDG_STATE_HOME=${state} HOME=${other}`,
+      ` 1004 /usr/local/bin/bun -e console.log(2) PATH=/usr/bin HOME=${other}`,
+    ].join("\n");
+    expect(leftRunningPidsFromPs(psOut, root, 9999)).toEqual([
+      { pid: 1002, name: "bun" },
+      { pid: 1003, name: "leaf" },
+    ]);
+  });
+
   it("finds and stops only processes whose HOME lies under the isolated root", async () => {
     const root = makeTempDir("leaf-stop-root-");
     const insideHome = path.join(root, "home");
@@ -1862,7 +1882,7 @@ exec "${process.execPath}" -e '
     vi.stubEnv("CLAUDE_CODE_MESSAGING_TOKEN", "secret-token-should-not-leak");
 
     const pinned = cleanEnv({ HOME: homeDir }, { base: { PATH: "/usr/bin:/bin" } });
-    expect(pinned[BROWSER_EXECUTABLE_VAR]).toBeTruthy();
+    expect(pinned[BROWSER_EXECUTABLE_VAR]).toContain("headless");
 
     const cleaned = cleanEnv({ HOME: homeDir });
     await runEffect(
@@ -1883,6 +1903,116 @@ exec "${process.execPath}" -e '
     expect(childEnv["CLAUDE_CODE_SESSION_ID"]).toBeUndefined();
     expect(childEnv["CLAUDE_PID"]).toBeUndefined();
     expect(childEnv["CLAUDE_CODE_MESSAGING_TOKEN"]).toBeUndefined();
+  });
+
+  it("reports a JSON-formatted held adapter lease as live", async () => {
+    const state = makeTempDir("leaf-adapter-lease-");
+    const sessionId = "codex-json-lease-test";
+    const leasePath = path.join(
+      state,
+      "leaf",
+      "sessions",
+      `${sessionKey(sessionId)}.adapter`,
+    );
+    fs.mkdirSync(path.dirname(leasePath), { recursive: true });
+    await runEffect(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const leaf = yield* makeLeafState({ XDG_STATE_HOME: state });
+          expect(yield* leaf.adapterIsLive(sessionId)).toBe(false);
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const locks = yield* FileLock;
+              yield* locks.supersede(
+                leasePath,
+                JSON.stringify({ pid: process.pid, host: "127.0.0.1" }),
+              );
+              expect(yield* leaf.adapterIsLive(sessionId)).toBe(true);
+            }).pipe(Effect.provide(FileLock.layer)),
+          );
+          expect(yield* leaf.adapterIsLive(sessionId)).toBe(false);
+        }),
+      ),
+    );
+  });
+
+  it("reads Antigravity idle and listening from page state", async () => {
+    const dir = makeTempDir("leaf-agy-state-");
+    const state = path.join(dir, "state");
+    const pageDir = path.join(dir, "page");
+    await runEffect(prepareReviewPage(REPO_ROOT, state, pageDir));
+    const stubExe = path.join(dir, "agentapi");
+    fs.writeFileSync(stubExe, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+
+    const sessionId = "agy-journey-state-test";
+    const stateFile = path.join(
+      state,
+      "leaf",
+      "sessions",
+      `${sessionKey(sessionId)}.state@1.json`,
+    );
+    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+    fs.writeFileSync(
+      stateFile,
+      JSON.stringify({
+        format: "leaf-session-state/1",
+        antigravityEndpoint: {
+          address: "127.0.0.1:1",
+          token: "",
+          pid: process.pid,
+          exe: stubExe,
+        },
+      }),
+    );
+
+    const agyEnv = cleanEnv({
+      XDG_STATE_HOME: state,
+      ANTIGRAVITY_CONVERSATION_ID: sessionId,
+      ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:1",
+      ANTIGRAVITY_CSRF_TOKEN: "",
+      ANTIGRAVITY_AGENTAPI_EXE: stubExe,
+    });
+    await runEffect(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* runLeaf(REPO_ROOT, state, ["page", "claim", pageDir], {
+            env: agyEnv,
+            check: true,
+          });
+          yield* runLeaf(REPO_ROOT, state, ["hook", "--harness", "antigravity"], {
+            env: agyEnv,
+            input: JSON.stringify({
+              hookEventName: "PreInvocation",
+              conversationId: sessionId,
+              invocationNum: 0,
+            }),
+            check: true,
+          });
+          const leaf = yield* makeLeafState(agyEnv);
+          const agy = new Antigravity(leaf, pageDir, {} as never);
+          agy.session = sessionId;
+
+          expect(yield* agy.idle()).toBe(false);
+          expect(yield* agy.listening()).toBe(false);
+
+          yield* runLeaf(REPO_ROOT, state, ["hook", "--harness", "antigravity"], {
+            env: agyEnv,
+            input: JSON.stringify({
+              hookEventName: "Stop",
+              conversationId: sessionId,
+            }),
+            check: true,
+          });
+          const sessionsEntries = fs.readdirSync(path.join(state, "leaf", "sessions"));
+          expect(sessionsEntries.some((f) => f.endsWith(".antigravity"))).toBe(false);
+          expect(yield* agy.idle()).toBe(true);
+          expect(yield* agy.listening()).toBe(true);
+
+          fs.unlinkSync(stateFile);
+          expect(yield* agy.listening()).toBe(false);
+        }),
+      ),
+    );
   });
 });
 

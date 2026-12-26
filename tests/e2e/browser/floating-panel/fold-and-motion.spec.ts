@@ -222,9 +222,7 @@ test("corner minimize button shows only near bottom-left and runs panel.floating
   await page.mouse.move(card.x + 20, card.y + 6);
   await expect(minimize).toBeHidden();
   await page.mouse.move(card.x + 20, card.y + card.height - 6);
-  await expect(
-    page.getByRole("button", { name: "Fold to the icon" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fold to the icon" })).toBeVisible();
   const button = await boxOf(minimize);
   const overhang = await page.evaluate(() =>
     Number.parseFloat(

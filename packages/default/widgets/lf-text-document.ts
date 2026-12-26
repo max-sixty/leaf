@@ -63,16 +63,15 @@
  * height the Source tab keeps (`previewBlock`), and how long a line of the listing is
  * (`lineLength`). Leaf requires
  * the words a widget shows and the marks naming their value to change together
- * (records/projection/data.js), and a new value's rows are ready only once the readings
- * have loaded its grammar. So the caption, the count, the marks and the origin they
- * name, the rows, the Markdown preview and the frame's text are the drawn reading's:
- * once its grammar is ready, the readings say the reading (`Drew`), whose update lists
- * its rows against the rows drawn (`relist`) and builds its Markdown preview
- * (`previewMarkdown`), and the view draws them in the draw that names it, before the
- * browser paints. Three Mounts do what the renderer can't draw:
+ * (records/projection/data.js), and a new value's rows are ready only once its grammar
+ * has loaded (`Grammar`). So the caption, the count, the marks and the origin they name,
+ * the rows, the Markdown preview and the frame's text are the drawn reading's: once its
+ * grammar is ready, `Revised` lists its rows against the rows drawn (`relist`) and
+ * builds its Markdown preview (`previewMarkdown`), and the view draws them in the draw
+ * that names it, before the browser paints. Three Mounts do what the renderer can't draw:
  *
- * - On the host (`Readings`), grammar loading, off-screen draw deferral (`drawLater`),
- *   and box measurements (`holdSource`, `measureMore`).
+ * - On the host (`Readings`), off-screen draw deferral (`drawLater`) and box
+ *   measurements (`holdSource`, `measureMore`).
  * - On the Markdown preview when `for` names an editor (`PreviewEditMount`), double-click
  *   to jump to a source line.
  * - On the listing's `code` (`ListingDrawing`), the browser's work on the rows the
@@ -94,6 +93,7 @@
  *   should not shift content below the document or flicker the "Show all" control. Revisit
  *   only if Preview/Source tabs stop sharing flow with surrounding prose. */
 import {
+  AsyncResult,
   Atom,
   Command,
   Component,
@@ -101,6 +101,7 @@ import {
   Html,
   Mount,
   Option,
+  Query,
   Queue,
   Renderer,
   Schema,
@@ -830,37 +831,46 @@ class RunColours {
 }
 
 // First draws the page doesn't show, as in a closed tab, made once it has presented, one
-// a task in the order their documents asked (`show`). A comment on a document's data
-// stands on the document until the page presents its draw (records/projection/data.js).
-const drawingLater: { readings: Readings; args: ReadingArgs; rendering: number }[] = [];
+// a task in the order their documents asked. A comment on a document's data stands on
+// the document until the page presents its draw (records/projection/data.js).
+const drawingLater: (() => void)[] = [];
 let drawingAfterPresentation: Promise<void> | null = null;
-function drawLater(readings: Readings, args: ReadingArgs, rendering: number) {
-  drawingLater.push({ readings, args, rendering });
+function drawLater(draw: () => void) {
+  drawingLater.push(draw);
   drawingAfterPresentation ??= afterPresentation(async () => {
     for (let next; (next = drawingLater.shift());) {
       await new Promise((resolve) => setTimeout(resolve));
-      if (next.rendering !== next.readings.rendering) continue;
-      await next.readings.show(next.args, true);
+      next();
     }
     drawingAfterPresentation = null;
   });
 }
 
-// What the drawing reads: the input's reading to draw, its value and where the value
-// came from, compared as itself; the reading the view names now, which the Model holds,
-// undefined until the first draw (`Drew`); and the language the source is coloured in.
+// The input's reading to draw, its value and where the value came from, compared as
+// itself; and the reading the view names now, undefined until the first draw.
 const Value = InputReading<DocumentValue>();
 type Shown = InputReading<DocumentValue>;
 // The reading of a document no source supplies.
 const NO_VALUE: Shown = Object.freeze({ value: null, origin: null });
 const Drawn = Schema.UndefinedOr(Value);
-const ReadingArgs = Schema.Struct({
-  value: Value,
-  drawn: Drawn,
-  language: Schema.NullOr(Schema.String),
-});
-type ReadingArgs = typeof ReadingArgs.Type;
-type DrawnValue = typeof Drawn.Type;
+// Whether the page lets a document make its first draw now, or `later`, once the page
+// has presented (`drawLater`); null until the readings have looked.
+const Turn = Schema.NullOr(Schema.Literals(["now", "later"]));
+
+/** Whether the grammar that colours a document's source has loaded. */
+class Grammar extends Query.Service<Grammar>()("lf-text-document/Grammar", {
+  args: { language: Schema.String },
+  success: Schema.Boolean,
+  error: Schema.Defect(),
+  staleTime: "Infinity",
+}) {}
+const loadGrammar = Grammar.toLayer(({ language }) =>
+  Effect.tryPromise({
+    try: async () => Boolean(await ensureSyntaxLanguage(language)),
+    catch: (error) => error,
+  }),
+);
+
 // What the listing's drawing follows: the listing the view draws, the line length that
 // sizes its runs, 0 columns until measured, and the language its rows are coloured in.
 const ListingArgs = Schema.Struct({
@@ -872,11 +882,7 @@ const ListingArgs = Schema.Struct({
 type ListingArgs = typeof ListingArgs.Type;
 
 export const TextDocumentMessage = UiSchema.TaggedEnum({
-  Drew: { value: Value },
-  Settled: { value: Value },
   LoadedFrame: { source: Schema.String },
-  // Drawing `value` threw `reason`.
-  Failed: { value: Value, reason: Schema.Defect() },
   PressedMore: {},
   PressedCopy: {},
   HeldSource: { block: Schema.String },
@@ -884,7 +890,8 @@ export const TextDocumentMessage = UiSchema.TaggedEnum({
   MeasuredLines: { columns: Schema.Number, tab: Schema.Number },
   Overflowed: { overflows: Schema.Boolean },
   EditedAtLine: { key: Schema.String, line: Schema.Number, name: Schema.String },
-  Revised: {},
+  // What the document draws from has changed, or its first draw's turn has.
+  Revised: { turn: Schema.optional(Turn) },
 });
 type Msg = typeof TextDocumentMessage.Type;
 
@@ -1091,11 +1098,11 @@ class ListingDrawing {
   }
 }
 
-// The drawing of one root, on the figure its view drew: grammar loading and off-screen
-// deferral (`show`), and the box measurements of each reading (`holdSource`,
-// `measureMore`). It stands for the Mount's lifetime, and `close` releases what it holds.
+// The browser's work on one root, on the figure its view drew: whether the page shows
+// the document as it comes to draw first (`follow`), and the box measurements of each
+// reading (`holdSource`, `measureMore`). It stands for the Mount's lifetime, and `close`
+// releases what it holds.
 class Readings {
-  rendering = 0;
   readonly host: HTMLElement;
   readonly code: HTMLElement;
   readonly pre: HTMLElement;
@@ -1103,13 +1110,12 @@ class Readings {
   readonly panels: { preview: HTMLElement; source: HTMLElement } | null;
   readonly signal: AbortSignal;
   #controller = new AbortController();
-  // Whether the first value has drawn: a document the page doesn't show draws it later
-  // (`drawLater`).
-  built = false;
+  // Whether the document has come to draw first (`follow`).
+  asked = false;
   // Whether the preview has shown, which gives the Source tab its height (`holdSource`).
   previewShown = false;
-  // The value the view names, from the Model (`Drew`).
-  named: DrawnValue = undefined;
+  // The value the view names, from the Model.
+  named: typeof Drawn.Type = undefined;
   // The box the page first painted, which the first drawing's measure reads
   // (`holdSource`).
   firstBox: number | null = null;
@@ -1123,7 +1129,6 @@ class Readings {
     }),
   );
   readonly send: (message: Msg) => void;
-  seen: ReadingArgs | null = null;
 
   constructor(
     parts: {
@@ -1146,15 +1151,12 @@ class Readings {
   }
 
   close() {
-    this.rendering++;
     this.#controller.abort();
     this.sizes.disconnect();
   }
 
   // Starts observing the readings' boxes once the first value has drawn.
   observe() {
-    if (this.built) return;
-    this.built = true;
     this.sizes.observe(this.listing);
     this.sizes.observe(this.code);
     if (this.panels) {
@@ -1209,21 +1211,31 @@ class Readings {
       );
   }
 
-  // Each draw of the root hands the Mount its args. A new value to draw starts `show`.
-  // A new value the view names (`Drew`) starts size observation and measures the drawn
-  // boxes in the task that committed its marks and rows.
-  follow(args: ReadingArgs) {
-    const first = this.seen === null;
-    const { value, drawn } = args;
-    if (first || drawn !== this.named) {
-      this.named = drawn;
-      if (drawn !== undefined && !this.signal.aborted) {
-        this.observe();
-        this.measure();
+  // Each draw of the root hands the Mount its args. A document the page shows draws as
+  // soon as it can (`ready`); one it doesn't, as in a closed tab, first draws once the
+  // page has presented (`drawLater`), and the page counts the draw as an arrival. Drawn
+  // in page order, a reload on the last of many tabs would show its document only after
+  // all the documents before it. Drawn before presentation, they would hold it back, and
+  // Firefox, which styles a closed tab's rows too, would restyle every one of them as
+  // the page presented. A new value the view names is measured in the task that
+  // committed its marks and rows.
+  follow({ drawn, ready }: { drawn: typeof Drawn.Type; ready: boolean }) {
+    if (ready && !this.asked) {
+      this.asked = true;
+      const draw = () => {
+        if (!this.signal.aborted)
+          this.send(TextDocumentMessage.Revised({ turn: "now" }));
+      };
+      if (this.host.checkVisibility()) draw();
+      else {
+        this.send(TextDocumentMessage.Revised({ turn: "later" }));
+        drawLater(draw);
       }
     }
-    if (first || value !== this.seen?.value) void this.show(args);
-    this.seen = args;
+    if (drawn === this.named) return;
+    if (this.named === undefined) this.observe();
+    this.named = drawn;
+    this.measure();
   }
 
   // Measured once drawn, since until then the host wears the source face
@@ -1234,36 +1246,6 @@ class Readings {
     this.firstBox = null;
     this.measureMore();
   }
-
-  // Prepares `args` (loading its syntax grammar and deferring off-screen first draws)
-  // and tells `update` when its rows and preview may commit (`Drew`). `presented` says
-  // this draw waited for the page to present.
-  async show(args: ReadingArgs, presented = false): Promise<void> {
-    const rendering = this.rendering + 1;
-    this.rendering = rendering;
-    const { value: shown, language } = args;
-    try {
-      if (language) await ensureSyntaxLanguage(language);
-      // A document the page shows draws at once; one it doesn't, as in a closed tab,
-      // first draws once the page has presented (`drawLater`), and this draw completes
-      // without it: the page counts the draws as an arrival. Drawn in page order, a
-      // reload on the last of many tabs would show its document only after all the
-      // documents before it. Drawn before presentation, they would hold it back, and
-      // Firefox, which styles a closed tab's rows too, would restyle every one of them
-      // as the page presented.
-      if (!this.built && !presented && !this.host.checkVisibility())
-        return drawLater(this, args, rendering);
-      if (rendering !== this.rendering) return;
-      if (shown === this.named) this.measure();
-      else this.send(TextDocumentMessage.Drew({ value: shown }));
-    } catch (error) {
-      if (rendering !== this.rendering) return;
-      this.send(TextDocumentMessage.Failed({ value: shown, reason: error }));
-    } finally {
-      if (rendering === this.rendering)
-        this.send(TextDocumentMessage.Settled({ value: shown }));
-    }
-  }
 }
 
 // The drawn elements ReadingsMount and ShowWhole reach directly via Effect UI refs.
@@ -1273,11 +1255,11 @@ const ListingCodeRef = Html.ref("TextDocument.code", "code");
 const PreviewTab = Renderer.ref<unknown>("TextDocument.preview");
 const SourceTab = Renderer.ref<unknown>("TextDocument.source");
 
-// The drawing on the host (`Readings`), which prepares each change of its args and
-// tells `update` what it measured while a `Busy` holds readiness until that draw stands.
+// The browser's work on the host (`Readings`), which says when the document may first
+// draw and tells `update` what it measured.
 export const ReadingsMount = Mount.makeStream(
   "Readings",
-  { args: ReadingArgs.fields },
+  { args: { drawn: Drawn, ready: Schema.Boolean } },
   (host: HTMLElement, _initial, changes) =>
     Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
@@ -1428,48 +1410,24 @@ export const ShowWhole = Command.make("ShowWholeDocument", {}, () =>
   }),
 );
 
-const previewOf = (
-  preview: string | null,
-  drawn: DrawnValue,
-  id: string,
-  besideBase: string | null,
-  model: {
-    readonly previewFile: string | null;
-    readonly previewNodes: readonly SourceNode[] | null;
-  },
-) => {
-  if (preview !== "markdown" || drawn === undefined)
-    return { previewFile: null, previewNodes: null };
-  const file = fileOf(drawn.value);
-  const from =
-    model.previewNodes !== null && model.previewFile === file
-      ? model.previewNodes
-      : `md:${id || "doc"}:${file ?? ""}`;
-  return {
-    previewFile: file,
-    previewNodes: previewMarkdown(
-      textOf(drawn.value),
-      file,
-      drawn.origin,
-      id,
-      besideBase,
-      from,
-    ),
-  };
+const Props = Schema.Struct({ ...widgetProps, value: Schema.optional(Value) });
+const languageOf = ({ attrs, children }: typeof Props.Type) => {
+  const named = sourceCodeLanguage(attrs, children);
+  return named === undefined ? (attrs?.preview ?? null) : named;
 };
+// Whether a value can draw, its rows with their colour: its language's grammar has loaded.
+const loaded = (props: typeof Props.Type, grammar: Query.Result<typeof Grammar>) =>
+  !languageOf(props) || (AsyncResult.isSuccess(grammar) && !grammar.waiting);
 
 export const TextDocument = Html.component({
   name: "TextDocument",
-  props: Schema.Struct({
-    ...widgetProps,
-    value: Schema.optional(Value),
-  }),
+  props: Props,
   model: Schema.Struct({
+    turn: Turn,
     drawn: Drawn,
     // The rows the view draws, of the value it names (`relist`).
     listing: ListingValue,
-    // The Markdown preview's Source nodes (`previewMarkdown`), and the file they belong to.
-    previewFile: Schema.NullOr(Schema.String),
+    // The Markdown preview's Source nodes (`previewMarkdown`).
     previewNodes: Schema.NullOr(SourceNodes),
     // The HTML preview's `srcdoc` text last reported loaded by its iframe.
     loadedFrame: Schema.NullOr(Schema.String),
@@ -1477,67 +1435,53 @@ export const TextDocument = Html.component({
     lineLength: Schema.NullOr(
       Schema.Struct({ columns: Schema.Number, tab: Schema.Number }),
     ),
-    settled: Drawn,
-    failed: Schema.NullOr(TextDocumentMessage.cases.Failed),
     all: Schema.Boolean,
     overflows: Schema.Boolean,
     previewBlock: Schema.NullOr(Schema.String),
   }),
   message: TextDocumentMessage,
+  queries: {
+    grammar: {
+      query: Grammar,
+      args: ({ props }) => {
+        const language = languageOf(props);
+        return language ? { language } : undefined;
+      },
+      onChange: () => TextDocumentMessage.Revised({}),
+    },
+  },
   reads: {
     besideBase: {
       provider: BoundFileBase,
       select: (_model, props) => bindingOf(props.value?.value ?? null),
-      onChange: () => TextDocumentMessage.Revised(),
+      onChange: () => TextDocumentMessage.Revised({}),
     },
   },
 }).make({
   init: () => ({
+    turn: null,
     drawn: undefined,
     listing: NO_LISTING,
-    previewFile: null,
     previewNodes: null,
     loadedFrame: null,
     lineLength: null,
-    settled: undefined,
-    failed: null,
     all: false,
     overflows: false,
     previewBlock: null,
   }),
-  // A revision that changes the preview kind or id redraws the preview.
   onPropsChange: (props, previous) =>
-    props.attrs?.preview !== previous.attrs?.preview || props.id !== previous.id
-      ? TextDocumentMessage.Revised()
+    props.value !== previous.value ||
+    props.attrs?.preview !== previous.attrs?.preview ||
+    props.id !== previous.id
+      ? TextDocumentMessage.Revised({})
       : undefined,
   update: {
-    Drew: ($, { value }) => {
-      if (value === $.model.drawn) return $;
-      const source = textOf(value.value);
-      const preview = $.props.attrs?.preview ?? null;
-      const besideBase =
-        bindingOf(value.value) === bindingOf($.props.value?.value ?? null)
-          ? $.reads.besideBase
-          : null;
-      return $.evolve({
-        drawn: value,
-        listing: relist($.model.listing, source),
-        ...previewOf(preview, value, $.props.id ?? "", besideBase, $.model),
-        loadedFrame:
-          $.model.drawn !== undefined && source === textOf($.model.drawn.value)
-            ? $.model.loadedFrame
-            : null,
-      });
-    },
     LoadedFrame: ($, { source }) =>
       source === $.model.loadedFrame ? $ : $.evolve({ loadedFrame: source }),
     MeasuredLines: ($, { columns, tab }) =>
       $.model.lineLength?.columns === columns && $.model.lineLength.tab === tab
         ? $
         : $.evolve({ lineLength: { columns, tab } }),
-    Settled: ($, { value }) =>
-      value === $.model.settled ? $ : $.evolve({ settled: value }),
-    Failed: ($, failed) => $.evolve({ failed: () => failed }),
     PressedMore: ($) => $.evolve({ all: true }).run(ShowWhole.make()),
     PressedCopy: ($) => $.run(pressCopy()),
     HeldSource: ($, { block }) =>
@@ -1556,28 +1500,42 @@ export const TextDocument = Html.component({
           },
         }).pipe(Command.asNoop),
       ),
-    // A changed preview kind, id, or bound-file base rebuilds the Markdown preview once
-    // the drawn value matches the active binding.
-    Revised: ($) => {
-      const preview = $.props.attrs?.preview ?? null;
-      const sameBinding =
-        $.model.drawn !== undefined &&
-        bindingOf($.model.drawn.value) === bindingOf($.props.value?.value ?? null);
-      const next = sameBinding
-        ? previewOf(
-            preview,
-            $.model.drawn,
-            $.props.id ?? "",
-            $.reads.besideBase,
-            $.model,
-          )
-        : preview !== "markdown"
-          ? { previewFile: null, previewNodes: null }
-          : { previewFile: $.model.previewFile, previewNodes: $.model.previewNodes };
-      return next.previewFile === $.model.previewFile &&
-        next.previewNodes === $.model.previewNodes
-        ? $
-        : $.evolve(next);
+    // Draws the value the input names now, once its turn has come and its grammar has
+    // loaded, and until then leaves what is drawn. The Markdown preview is built again
+    // for a new value, preview kind, id or folder, unless the folder is already that of
+    // a file still to draw.
+    Revised: ($, { turn = $.model.turn }) => {
+      const { model, props } = $;
+      const value = props.value ?? NO_VALUE;
+      const drawn =
+        turn === "now" && loaded(props, $.queries.grammar) ? value : model.drawn;
+      if (drawn === undefined) return $.evolve({ turn });
+      const source = textOf(drawn.value);
+      const file = fileOf(drawn.value);
+      const before = model.drawn?.value ?? null;
+      const id = props.id ?? "";
+      const previewNodes =
+        props.attrs?.preview !== "markdown"
+          ? null
+          : bindingOf(drawn.value) !== bindingOf(value.value)
+            ? model.previewNodes
+            : previewMarkdown(
+                source,
+                file,
+                drawn.origin,
+                id,
+                $.reads.besideBase,
+                model.previewNodes && fileOf(before) === file
+                  ? model.previewNodes
+                  : `md:${id || "doc"}:${file ?? ""}`,
+              );
+      return $.evolve({
+        turn,
+        drawn,
+        listing: drawn === model.drawn ? model.listing : relist(model.listing, source),
+        previewNodes,
+        loadedFrame: source === textOf(before) ? model.loadedFrame : null,
+      });
     },
   },
   // What the view says of the text, its caption, count, marks and frame, is of the
@@ -1586,13 +1544,12 @@ export const TextDocument = Html.component({
   view: (
     h,
     {
+      turn,
       drawn,
       listing,
       previewNodes,
       loadedFrame,
       lineLength,
-      settled,
-      failed,
       all,
       overflows,
       previewBlock,
@@ -1604,8 +1561,7 @@ export const TextDocument = Html.component({
     const sourceAttr = attrs.source ?? null;
     const reference = attrs.for ?? null;
     const preview = attrs.preview ?? null;
-    const namedLang = sourceCodeLanguage(attrs, h.props.children);
-    const language = namedLang === undefined ? preview : namedLang;
+    const language = languageOf(h.props);
     const bound = attrs["data-lf-bound"] ?? attrs["data-bound"] ?? "start";
     const value = h.props.value ?? NO_VALUE;
     const shownValue = drawn?.value ?? null;
@@ -1750,25 +1706,19 @@ export const TextDocument = Html.component({
         readings,
         more,
       );
+    const failure = Option.getOrNull(AsyncResult.error(h.queries.grammar));
     const busy =
-      settled !== value ||
+      (turn !== "later" && drawn !== value && failure === null) ||
       (preview === "html" && drawn !== undefined && loadedFrame !== source);
     return drawRoot(h, (root) =>
       root
-        .onMount(
-          ReadingsMount({
-            value,
-            drawn,
-            language,
-          }),
-        )
+        .onMount(ReadingsMount({ drawn, ready: loaded(h.props, h.queries.grammar) }))
         .children(
           busy && Busy(h, { key: "busy" }),
-          // A drawing that failed shows why until there is another value to draw.
-          failed?.value === value &&
+          failure !== null &&
             ShowFailure(h, {
               key: "failure",
-              props: { reason: failed.reason, source: textOf(value.value) },
+              props: { reason: failure, source: textOf(value.value) },
             }),
           figure,
           // Until the first value draws, the written children stand in its place, which the
@@ -1781,4 +1731,7 @@ export const TextDocument = Html.component({
   },
 });
 
-export default defineWidget("lf-text-document", TextDocument);
+export default defineWidget(
+  "lf-text-document",
+  Component.provide(TextDocument, loadGrammar),
+);

@@ -307,6 +307,9 @@ const says = (event: LoggedEvent): string =>
   );
 
 const REST = 500;
+/** Longer than a version waits for a hand that has just left the pointer
+ *  (`handsBusy` in browser/runtime/dom/user-inputs.ts), after which it lands. */
+const HANDS = 2700;
 
 export async function play(
   place: Place,
@@ -351,7 +354,7 @@ export async function play(
   const type = (text: string, standing: boolean) =>
     place.type?.(rig, text, standing) ?? page.keyboard.type(text, { delay: 25 });
   if (typing && words === "begun") await type(BEFORE, true);
-  await page.waitForTimeout(REST);
+  await page.waitForTimeout(typing && words === "empty" ? HANDS : REST);
   const stood = await topOf(page, READING);
   const boxStood = typing ? await boxOf(page, true) : null;
   const had = await valuesOf(page, place.block.id);

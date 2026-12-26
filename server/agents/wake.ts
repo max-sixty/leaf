@@ -21,7 +21,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { retryDelaySeconds } from "../platform/util";
-import { Leases, WAITER_LOCK } from "../platform/leases";
+import { Leases } from "../platform/leases";
 import type { RefusedError } from "../platform/refusals";
 import { type ServedAnswer, holdingStart, nudgeDue } from "../records/activity";
 import { writeRefusal } from "../records/admission";
@@ -301,7 +301,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
   > = Layer.effect(
     Wake,
     Effect.gen(function* () {
-      const pathService = yield* Path.Path;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -316,16 +315,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         >(),
       );
       const withFsPath = withFsPathLock;
-
-      const waitIsLive = (pageDir: string, sessionId: string) =>
-        Effect.gen(function* () {
-          if (yield* leases.leaseSpeaksHere(pathService.join(pageDir, WAITER_LOCK))) {
-            return true;
-          }
-          return yield* leases.leaseSpeaksHere(
-            home.sessionLeasePath(sessionId, "wait"),
-          );
-        });
 
       const wakeRetryAt: WakeService["wakeRetryAt"] = Effect.fn("Wake.wakeRetryAt")(
         function* (resolved) {
@@ -500,7 +489,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           const nowInstant = yield* DateTime.now;
           const nowSeconds = DateTime.toEpochMillis(nowInstant) / 1000;
 
-          if (yield* waitIsLive(txn.pageDir, sessionId)) {
+          if (yield* leases.leaseSpeaksHere(home.sessionLeasePath(sessionId, "wait"))) {
             yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
             return false;
           }

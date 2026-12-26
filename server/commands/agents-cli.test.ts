@@ -1182,6 +1182,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("a wait says what ended it once, in its answer", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-once-" });
+      const ended = yield* runMainCli(["wait"], { env: sessionEnv(dir, "pageless") });
+      assert.deepStrictEqual(codes(JSON.parse(ended.stdout)), ["nothing-to-watch"]);
+      assert.strictEqual(ended.stderr, "");
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
     "a delivery over two pages, one of which has gone, still reads the other",
     () =>

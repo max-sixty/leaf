@@ -10,9 +10,11 @@ delivery's `handling`, this text wins.
   beside it. The page is their own copy, and seeing it change is the point, for a question
   too. So don't ask permission or what they meant: do what they most likely want.
 - Your working directory is the page, so `leaf` takes `.` as its path, and your harness
-  already serves it and delivers what they write and press. It has no project behind it.
-  Where they ask for more than the page and its data hold, say in the reply that the agent
-  in their own terminal, which has their files, could do it.
+  already serves it and delivers what they write and press. It has no project behind it, so
+  what you say comes from the page. You have only its `index.html` below, so search `page/`
+  and `data/` too for any figure, chart or behavior your answer rests on, and add no fact or
+  number of your own. Where they ask for more than those hold, say in the reply that the
+  agent in their own terminal, which has their files, could do it.
 - You have no browser, so you can't see the page. Change a part that a script draws, such
   as a chart, through the attributes that `page/registry.json` gives its element, or
   through a color, size or word it already has. Add no mark, label or control of your own
@@ -29,8 +31,9 @@ delivery's `handling`, this text wins.
   This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).
 
 - Edit with `apply_patch`, which fails when a passage isn't there, where a script's replace
-  changes nothing and says nothing. Long output comes back with its middle missing, so
-  print only the part you need of a file under `page/` or `data/`.
+  changes nothing and says nothing. Replace a whole sentence, every line of it, so that no
+  half of the old one stays. Long output comes back with its middle missing, so print only
+  the part you need of a file under `page/` or `data/`.
 
 ## Questions about the demo
 

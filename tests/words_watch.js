@@ -164,6 +164,8 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
   // the user typed.
   const edited = new Map();
   const hostEdits = new Map();
+  // Each field's native edit under way: its `beforeinput`, until its `input` arrives.
+  const underWay = new Map();
   const heard = new WeakSet();
   window.lfInputWork.subscribeEdits((source) => {
     const { event, node: field } = source;
@@ -177,6 +179,7 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
       field.addEventListener("input", input, true);
       return;
     }
+    underWay.set(field, source);
     const editingKey = key?.event;
     key = null;
     // A `leaf-text`'s host input is not composed: inside a widget's shadow tree, where a
@@ -202,6 +205,8 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
     const edit = edited.get(event.composedPath()[0]);
     const field = event.composedPath()[0];
     const attempt = hostEdits.get(field);
+    const native = underWay.get(field)?.event;
+    if (event.isTrusted) underWay.delete(field);
     if (
       !edit &&
       field.localName === "leaf-text" &&
@@ -220,19 +225,27 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
     // leaf-text's native input precedes its host value update; its own input
     // announces the updated host. Read that announcement before page handlers. Where
     // the host announced an edit of its own first, as taking a selection away before a
-    // composition over it, the native input that follows reopens the edit.
+    // composition over it, the native input that follows reopens the edit. Firefox can
+    // draw the composed words ahead of that native input, so while the native edit is
+    // under way the host's next announcement of words reopens it too, though a
+    // checkpoint has already missed the words between the two.
+    const composing =
+      native && !native.defaultPrevented && !event.isTrusted && text(field).trim();
+    const held =
+      holding.get(field) ?? (composing ? pending.get(field)?.held : undefined);
     if (
       !edit &&
-      event.isTrusted &&
+      held &&
       field.localName === "leaf-text" &&
-      holding.has(field)
-    )
+      (event.isTrusted || composing)
+    ) {
+      pending.delete(field);
       edited.set(field, {
-        typedOrder: holding.get(field).typedOrder,
+        typedOrder: held.typedOrder,
         words: text(field),
-        ready: false,
+        ready: !event.isTrusted,
       });
-    else if (edit && (event.isTrusted || field.localName === "leaf-text")) {
+    } else if (edit && (event.isTrusted || field.localName === "leaf-text")) {
       if (edit.key) editingKeys.add(edit.key);
       edit.words = text(field);
       edit.ready = field.localName !== "leaf-text" || !event.isTrusted;
@@ -514,7 +527,10 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
       source.event.type !== "input"
     )
       key = null;
-    if (!source && afterFrame) for (const field of hostEdits.keys()) endHostEdit(field);
+    if (!source && afterFrame) {
+      for (const field of hostEdits.keys()) endHostEdit(field);
+      underWay.clear();
+    }
     for (const [
       field,
       { typedOrder, key: editingKey, attempt, words: heard, ready },

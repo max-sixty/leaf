@@ -345,6 +345,7 @@ describe("summaries, withdrawals, and settled turns", () => {
       r("e2", "The beta."),
       a("e3", "OK.", { responds: "e3" }),
       ed("e3", "The release."),
+      un("e5"),
       un("e3"),
     ]);
     const taken = threadsOf(withdrawn)["e1"]!.msgs.find((m) => m.id === "e3")!;
@@ -384,7 +385,7 @@ describe("summaries, withdrawals, and settled turns", () => {
     ["answered message without child", [r("e1", "D?"), ans("e1", "e2"), un("e2")]],
     [
       "message whose rewrite was answered",
-      [r("e1", "D?"), ed("e2", "T?"), ans("e2", "e3"), un("e2")],
+      [r("e1", "D?"), ed("e2", "T?"), ans("e2", "e3"), un("e3"), un("e2")],
     ],
     ["answered rewrite", [r("e1", "D?"), ed("e2", "T?"), ans("e2", "e3"), un("e3")]],
     [
@@ -401,7 +402,14 @@ describe("summaries, withdrawals, and settled turns", () => {
     ],
     [
       "rewritten turn taken back before answer",
-      [r("e1", "D?"), r("e2", "T?"), ed("e3", "B?"), un("e3"), ans("e2", "e2")],
+      [
+        r("e1", "D?"),
+        r("e2", "T?"),
+        ed("e3", "B?"),
+        un("e4"),
+        un("e3"),
+        ans("e2", "e2"),
+      ],
     ],
     [
       "answered retry of failed answer",

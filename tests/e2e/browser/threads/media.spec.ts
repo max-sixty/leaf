@@ -267,7 +267,7 @@ for (const editor of ["comment", "reply"] as const) {
       () => page.mouse.click(8, 400),
     ]) {
       await thumb.click();
-      await expect(viewer).toBeVisible();
+      await expect(viewer.locator("img.pswp__img")).toBeVisible();
       await dismiss();
       await expect(viewer).toBeHidden();
       await expect(thumb).toBeFocused();

@@ -343,6 +343,11 @@ const ADMISSION_TEMPLATES = {
     say: (_at, v) =>
       `edit of ${formatQuoted(String(v["message"]))} was written over ${formatQuoted(String(v["base"]))}, and ${formatQuoted(String(v["latest"]))} has since revised it`,
   },
+  "edited-message": {
+    keeps: GUARANTEES.asSeen,
+    person: "The message has been edited since",
+    say: (_at, v) => `message ${formatQuoted(String(v["message"]))} has a later edit`,
+  },
   "unchanged-edit": {
     keeps: GUARANTEES.edited,
     say: (_at, v) =>

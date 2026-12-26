@@ -34,7 +34,7 @@ const verbs = ({ tune = null, choose = null, available = true } = {}) => ({
 
 const START = { title: "Field note", tone: "quiet", width: "wide" };
 // The form as it stands with `set` over what the page starts on.
-const read = (set = {}, { start = START, by = "user", seen = 1 } = {}) =>
+const read = (set = {}, { start = START, by = "user", seen = 1, over = {} } = {}) =>
   Message.Read({
     fields: Object.entries(start).map(([name, value]) => ({
       name,
@@ -47,6 +47,7 @@ const read = (set = {}, { start = START, by = "user", seen = 1 } = {}) =>
     })),
     seen,
     by,
+    over,
     only: null,
     needs: false,
     buttons: [
@@ -203,7 +204,7 @@ test("another tab's settings and an undo replace what this one shows, but no uns
 
 test("a script's sums stand beside the user's settings, and what it clears comes back", () =>
   story(verbs({ tune: { title: "Ridge note", tone: "loud" } }), (s) => {
-    s.send(read({ title: "", tone: "louder" }, { by: "script" }));
+    s.send(read({ title: "", tone: "louder" }, { by: "script", over: s.model.mine }));
     assert.deepEqual(s.model.mine, { title: "Ridge note", tone: "louder" });
     assert.equal(s.model.unsent, false);
   }));

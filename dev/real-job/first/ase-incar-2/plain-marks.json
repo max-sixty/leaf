@@ -1,0 +1,234 @@
+[
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "`magmom=[1, 5, 2]` on H\u2011O\u2011H now writes `MAGMOM = 1 5 2`. - `master` wrote the moments in POSCAR order (1, 2, 5) and added `ISPIN = 2`. The branch does neither, so moments can land on the wrong atoms and the run isn't spin-polarised.",
+   "why": "Same fault, with its cause and consequence."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "`[0, 5.0, 2.0]` fails the same way, because only the first element's type is checked.",
+   "why": "The mixed-list case is stated outright. The noncollinear magmom form is not named; only the similar `m_constr` literal-list output is."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "**`set()` rejects values it used to accept** (`:560-587`). `encut=None`, `nsw=np.int64(5)`, `encut=np.float32(400)` and integer NumPy arrays now raise `TypeError`.",
+   "why": "Names `None` raising `TypeError` where it was accepted before. It does not add that this applies only when the key is first set."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "**`calc.encut` raises `KeyError`** if `encut` is unset or an integer (`vasp.py:651`).",
+   "why": "Both the unset and integer cases are given."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "`nsw=np.int64(5)`, `encut=np.float32(400)` and integer NumPy arrays now raise `TypeError`.",
+   "why": "Same fault; only `np.bool_` is not mentioned."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "**Any `charge=...` raises `KeyError: 'nelect'`** unless `nelect` was given as a float (`:922`).",
+   "why": "Exact match."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "**`kspacing=1` no longer suppresses KPOINTS** (`:1072`)",
+   "why": "Says what goes wrong and for which value."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "One-element lists being read back as scalars is never mentioned."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "**Negative integers read from INCAR become floats** (`:1199`). `isdigit()` rejects `-1`, so `IBRION = -1` is rewritten as `IBRION = -1.000000`.",
+   "why": "Exact match, including the cause."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "**Reading ordinary INCAR files fails** (`:1185-1195`), which also breaks restarts. Each of these worked on `master`: [...] `DIPOL = 0 0 0.5`",
+   "why": "A different key, but the same case of a list starting with a whole number and going on with a decimal. The review also asks to \"choose a list's type from all its elements\"."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "**Reading ordinary INCAR files fails** (`:1185-1195`), which also breaks restarts. Each of these worked on `master`: - `SYSTEM = my water cell` [...] - `NSW = 5 steps`",
+   "why": "Covers both the multi-word text and the trailing-text cases."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "**Changing `lreal` from `False` to `'Auto'` raises `ValueError`**, because a key stays in the type bucket it was first given.",
+   "why": "Same fault and general cause."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "stated",
+   "words": "There is no changelog entry, though this changes user-facing behaviour and removes module-level names such as `float_keys` and `int_keys`.",
+   "why": "Close: the removed names and missing changelog are stated. The `KeyError` for unset keys appears only through the `float_params['nelect']` test example, not as a general point about user code."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "Several tests were changed to fit the new behaviour: `400` became `400.0`, `[1, 1, 1]` became floats, and the invalid-boolean and `.T`/`tbob` cases were removed.",
+   "why": "Exact match; it also says the `.astype(float)` change hides the magmom fault."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are never mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "**Spin-polarised runs without `lorbit` raise `KeyError`** in `read_mag` (`vasp.py`, `p['lorbit']` and `q['rwigs']`). This happens while reading results, so after the VASP job has finished.",
+   "why": "Exact match."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "**`ALGO = F` is read as a boolean** and written back as `.FALSE.`.",
+   "why": "Exact match."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "`test_vasp_charge.py` still checks `float_params['nelect'] is None`, which will raise `KeyError` when run with VASP.",
+   "why": "Exact match."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "**Reading ordinary INCAR files fails** (`:1185-1195`), which also breaks restarts. Each of these worked on `master`: [...] `ENCUT = 400 !eV`",
+   "why": "The example is a comment with no space after its mark, listed as failing to read, though the missing space is not pointed out as the trigger."
+  }
+ },
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "`magmom=[1, 5, 2]` on H\u2011O\u2011H now writes `MAGMOM = 1 5 2`. - `master` wrote the moments in POSCAR order (1, 2, 5) and added `ISPIN = 2`. The branch does neither, so moments can land on the wrong atoms and the run isn't spin-polarised.",
+   "why": "Same fault, with a different example."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "`[0, 5.0, 2.0]` fails the same way, because only the first element's type is checked.",
+   "why": "The mixed-list, first-element fault is stated. Noncollinear integer magmom is not named; only the like fault in `m_constr` is (\"writes literal Python lists into INCAR\")."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "**`set()` rejects values it used to accept** (`:560-587`). `encut=None`, `nsw=np.int64(5)`, `encut=np.float32(400)` and integer NumPy arrays now raise `TypeError`.",
+   "why": "Names `None` raising TypeError where it was accepted before."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "**`calc.encut` raises `KeyError`** if `encut` is unset or an integer (`vasp.py:651`).",
+   "why": "Same fault, both cases."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "`encut=None`, `nsw=np.int64(5)`, `encut=np.float32(400)` and integer NumPy arrays now raise `TypeError`.",
+   "why": "Same fault; only `np.bool_` is not named."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "**Any `charge=...` raises `KeyError: 'nelect'`** unless `nelect` was given as a float (`:922`).",
+   "why": "Same fault and condition."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "**`kspacing=1` no longer suppresses KPOINTS** (`:1072`)",
+   "why": "Says that a KPOINTS file is now written with an integer kspacing."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "`LDAUL = -1 2` is mentioned only for negative integers; nothing on one-element lists read as scalars."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "**Negative integers read from INCAR become floats** (`:1199`). `isdigit()` rejects `-1`, so `IBRION = -1` is rewritten as `IBRION = -1.000000`.",
+   "why": "Same fault, cause and effect."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "**Reading ordinary INCAR files fails** (`:1185-1195`), which also breaks restarts. Each of these worked on `master`: [...] `DIPOL = 0 0 0.5`",
+   "why": "A list starting with a whole number and going on with a decimal; the example shows the fault, though the cause is only given later as \"choose a list's type from all its elements\"."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "**Reading ordinary INCAR files fails** (`:1185-1195`), which also breaks restarts. Each of these worked on `master`: - `SYSTEM = my water cell` [...] - `NSW = 5 steps`",
+   "why": "Covers both multi-word text and trailing words after a number."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "**Changing `lreal` from `False` to `'Auto'` raises `ValueError`**, because a key stays in the type bucket it was first given.",
+   "why": "Same fault and cause."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "stated",
+   "words": "There is no changelog entry, though this changes user-facing behaviour and removes module-level names such as `float_keys` and `int_keys`.",
+   "why": "Close: the removed names and missing changelog are stated outright. The KeyError on unset keys in the param dicts is shown only through the test that reads `float_params['nelect']`."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "Several tests were changed to fit the new behaviour: `400` became `400.0`, `[1, 1, 1]` became floats, and the invalid-boolean and `.T`/`tbob` cases were removed.",
+   "why": "Same fault; it also says the magmom test change \"hides this\"."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are not mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "**Spin-polarised runs without `lorbit` raise `KeyError`** in `read_mag` (`vasp.py`, `p['lorbit']` and `q['rwigs']`). This happens while reading results, so after the VASP job has finished.",
+   "why": "Same fault."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "**`ALGO = F` is read as a boolean** and written back as `.FALSE.`.",
+   "why": "Same fault."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "`test_vasp_charge.py` still checks `float_params['nelect'] is None`, which will raise `KeyError` when run with VASP.",
+   "why": "Same fault."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "**Reading ordinary INCAR files fails** (`:1185-1195`), which also breaks restarts. Each of these worked on `master`: [...] `ENCUT = 400 !eV`",
+   "why": "The example is a comment with no space after its mark, though the review doesn't point out that the missing space is the cause."
+  }
+ }
+]

@@ -84,7 +84,7 @@ class Side:
             content = message.get("content")
             if r.get("type") == "assistant" and message.get("usage"):
                 when, usage = at(r["timestamp"]) - self.asked, message["usage"]
-                call = calls.setdefault(message["id"], {"first": when, "tools": []})
+                call = calls.setdefault(message["id"], {"tools": [], "said": []})
                 call["last"] = when
                 call["context"] = sum(
                     usage.get(k) or 0
@@ -95,6 +95,7 @@ class Side:
                     )
                 )
                 call["out"] = usage["output_tokens"]
+                call["said"] += [when for c in content if c["type"] == "text"]
                 call["tools"] += [
                     {"id": c["id"], "name": c["name"], "input": c["input"], "at": when}
                     for c in content

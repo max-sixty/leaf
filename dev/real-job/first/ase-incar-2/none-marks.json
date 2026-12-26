@@ -1,0 +1,234 @@
+[
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "magmom=[1, 5, 2] alone | 1*1.0000 1*2.0000 1*5.0000, and ISPIN = 2 | 1 5 2, and no ISPIN line ... In the second row iron gets 2 instead of 5, and spin polarisation isn\u2019t switched on.",
+   "why": "Same fault: integer moments skip the sorting and the automatic ISPIN."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "The first element decides: [1, 5, 2] and [0, 5.0, 0] are both filed as integers. ... [[0,0,1], [0,0,5], [0,0,2]], non-collinear ... [0, 0, 1] [0, 0, 5] [0, 0, 2]",
+   "why": "Gives both the mixed list that goes by its first element and the bracketed noncollinear output."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "encut=None (use VASP\u2019s default) | accepted | TypeError",
+   "why": "Shown for one key, under inputs that worked and now raise; the fix list also asks for None to be accepted again."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "Vasp(encut=400).encut | 400 | KeyError: 'encut'",
+   "why": ""
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "nsw=np.int64(5) | NSW = 5 | TypeError; magmom=np.array([1, 5, 2]) | accepted | TypeError",
+   "why": "Covers both NumPy scalars and arrays."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "write_incar still reads self.float_params['nelect'] directly, and that entry no longer exists by default. Even charge=0 fails.",
+   "why": "Same cause and same KeyError."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "absent",
+   "words": "",
+   "why": "kspacing and KPOINTS are never mentioned."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "One-element lists read as scalars are not mentioned."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "IBRION = -1 | integer \u22121 | float; written back as -1.000000 ... The negative integers fail because Python\u2019s '-1'.isdigit() is false.",
+   "why": ""
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "0 0 0.5 takes this path because its first value is a digit, then fails on 0.5.",
+   "why": "Uses DIPOL rather than LDAUU, but it is the same fault."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = bulk silicon | 'bulk' | ValueError ... NCORE = 4 cores | 4 | ValueError",
+   "why": "Covers both the two-word text and the number followed by a word."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "lreal=False, then set(lreal=\"Auto\") | LREAL = Auto | ValueError",
+   "why": "The main example is given, though not generalised to other keys."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "A changelog entry. The branch has none, and it removes importable names such as float_keys.",
+   "why": "Close: the removed imports and missing changelog are stated, but not that outside code reading int_params or float_params for an unset key now gets a KeyError."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "Several tests were changed to avoid the cases above: Random 0/1 moments gained .astype(float), which hides finding 1. encut=400 became 400.0 ... The check that LCHARG = x is rejected was removed, as were the .T and tbob spellings.",
+   "why": ""
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "The empty-list check appears only in the quoted code, with no comment on it."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "absent",
+   "words": "",
+   "why": "read_mag, lorbit and rwigs are not mentioned; safe lookups are asked for only for nelect and encut."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F | 'F' (Fast) | False; written back as .FALSE.",
+   "why": ""
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "The tests that cover this need a VASP install, so they were skipped here. Two of them also read the missing entry themselves and need updating.",
+   "why": "The file isn't named, but the skipped charge tests reading the missing nelect entry are clearly identified."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "absent",
+   "words": "",
+   "why": "Comments with no space after the mark are not mentioned; the '4 cores' case is a different input."
+  }
+ },
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "magmom=[1, 5, 2] alone ... 1 5 2, and no ISPIN line ... In the second row iron gets 2 instead of 5, and spin polarisation isn\u2019t switched on.",
+   "why": "Same fault: unsorted integer moments and no automatic ISPIN."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "The first element decides: [1, 5, 2] and [0, 5.0, 0] are both filed as integers. ... [[0,0,1], [0,0,5], [0,0,2]], non-collinear ... [0, 0, 1] [0, 0, 5] [0, 0, 2]",
+   "why": "Covers both the mixed list judged by its first element and the bracketed non-collinear output."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "encut=None (use VASP\u2019s default) accepted TypeError",
+   "why": "Same fault, shown with encut as the example key."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "Vasp(encut=400).encut 400 KeyError: 'encut'",
+   "why": "Same property and same error."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "nsw=np.int64(5) NSW = 5 TypeError; magmom=np.array([1, 5, 2]) accepted TypeError",
+   "why": "Covers NumPy integer scalars and arrays."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "write_incar still reads self.float_params['nelect'] directly, and that entry no longer exists by default. Even charge=0 fails.",
+   "why": "Same cause and same KeyError."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "absent",
+   "words": "",
+   "why": "kspacing and the extra KPOINTS file are never mentioned."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "Nothing about one-element lists being read as scalars."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "IBRION = -1 integer \u22121 float; written back as -1.000000 ... The negative integers fail because Python\u2019s '-1'.isdigit() is false.",
+   "why": "Same fault and same cause."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "0 0 0.5 takes this path because its first value is a digit, then fails on 0.5.",
+   "why": "Same fault, with DIPOL as the example instead of LDAUU."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = bulk silicon 'bulk' ValueError ... NCORE = 4 cores 4 ValueError",
+   "why": "Covers both multi-word text and a number followed by a word."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "lreal=False, then set(lreal=\"Auto\") LREAL = Auto ValueError",
+   "why": "Same fault when a key is set again with another type."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "stated",
+   "words": "A changelog entry. The branch has none, and it removes importable names such as float_keys.",
+   "why": "Close: the import half and missing changelog are plainly stated; the KeyError on unset keys is stated only for nelect, not for outside code generally."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "Several tests were changed to avoid the cases above: Random 0/1 moments gained .astype(float), which hides finding 1. encut=400 became 400.0 ... The check that LCHARG = x is rejected was removed, as were the .T and tbob spellings.",
+   "why": "Same changes, and says they hide the failures."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "The empty-list error appears only in the quoted diff code; the review says nothing about it."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "absent",
+   "words": "",
+   "why": "read_mag, lorbit and reading results are not mentioned."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F 'F' (Fast) False; written back as .FALSE.",
+   "why": "Same fault and same example."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "The tests that cover this need a VASP install, so they were skipped here. Two of them also read the missing entry themselves and need updating.",
+   "why": "The file isn't named, but it says the skipped charge tests read the missing nelect entry."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "absent",
+   "words": "",
+   "why": "Comments with no space after the mark are not mentioned."
+  }
+ }
+]

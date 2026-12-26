@@ -1,0 +1,241 @@
+
+Hold this merge: integer magnetic moments are silently lost
+What should happen to the branch today?
+A user sets Vasp(ispin=2, magmom=[1, 5, 2]) on an O, Fe, O cell. Today the moments reach VASP. After this merge the file says zero, with no error:
+INCAR line written
+master
+This branch
+MAGMOM
+1*1.0000 1*2.0000 1*5.0000
+3*0.0000
+The branch also crashes on charge= and on some ordinary INCAR files. I recommend fixing it before merging. If you choose the fix, I’ll make it on review with tests and leave it uncommitted.
+Hold it, and I fix the branch
+Keeps the idea of accepting any INCAR key, and restores the types of the keys whose type matters. You review a further diff before merging.
+Hold it, and return it to the author
+I draft a review comment from the findings below for you to post. Master stays as it is until they respond.
+Merge it as it is
+New INCAR keys work without registration now. Every failure below reaches anyone using master. You do the merge.
+What the branch does
+ASE keeps long lists saying which VASP settings are integers, floats, strings and so on. The 17 commits delete nearly all of them and infer the type from the value instead. That removes about 800 lines and the need to register each new VASP key. The trouble is that a value alone often doesn’t show the type: -1, [1, 5, 2] and F are all ambiguous.
+1. Integer moments are dropped or put on the wrong atoms
+All rows use atoms in the order O, Fe, O. ASE sorts them to O, O, Fe for VASP, so moments must be reordered too.
+Input
+master
+This branch
+magmom=[1, 5, 2], ispin=2
+1*1.0000 1*2.0000 1*5.0000
+3*0.0000
+magmom=[1, 5, 2] alone
+1*1.0000 1*2.0000 1*5.0000, and ISPIN = 2
+1 5 2, and no ISPIN line
+magmom=[0, 5.0, 0], ispin=2
+2*0.0000 1*5.0000
+3*0.0000
+[[0,0,1], [0,0,5], [0,0,2]], non-collinear
+2*0.0000 1*1.0000 2*0.0000 1*2.0000 2*0.0000 1*5.0000
+[0, 0, 1] [0, 0, 5] [0, 0, 2]
+In the second row iron gets 2 instead of 5, and spin polarisation isn’t switched on. Integer m_constr vectors come out in the same bracketed form. Moments given as floats still work.
+ase/
+calculators/
+vasp/
+create_input.py
+2 notes
++7−4
+569 unmodified lines
+570
+elif isinstance(value, Iterable) and not isinstance(
+571
+value, (str, bytes)
+572
+):
+1316
+573
+if len(value) == 0:
+1317
+574
+msg = f'empty list is given for {key}'
+1318
+575
+raise ValueError(msg)
+1319
+if isinstance(value[0], bool):
+576
+if isinstance(_flatten(value)[0], bool):
+1320
+577
+self.list_bool_params[key] = value
+1321
+elif isinstance(value[0], int):
+578
+elif isinstance(_flatten(value)[0], int):
+The first element decides: [1, 5, 2] and [0, 5.0, 0] are both filed as integers.
+1322
+579
+self.list_int_params[key] = value
+1323
+elif isinstance(value[0], float):
+580
+elif isinstance(_flatten(value)[0], float):
+1324
+581
+self.list_float_params[key] = value
+448 unmodified lines
+1776
+1030
+# set magmom based on input or initial atoms object
+1777
+1031
+spinpol, magmom_dct = set_magmom(
+1778
+1032
+atoms=atoms,
+1779
+ispin=self.int_params['ispin'],
+1033
+ispin=self.int_params.get('ispin'),
+1780
+1034
+spinpol=self.spinpol,
+1781
+1035
+magmom_input=float_dct.get('magmom', None),
+Only the float list is checked, so the user’s moments are missed. The atoms’ own moments (zeros here) replace them.
+1782
+1036
+sorting=self.sort,
+2. Any calculation with charge= crashes
+write_incar still reads self.float_params['nelect'] directly, and that entry no longer exists by default. Even charge=0 fails. The tests that cover this need a VASP install, so they were skipped here. Two of them also read the missing entry themselves and need updating.
+Input
+master
+This branch
+charge=1
+NELECT = 17.000000
+KeyError: 'nelect'
+3. Ordinary INCAR files fail to load, or load with the wrong type
+Restarting from a finished calculation calls the same reader, so Vasp(restart=True) depends on it.
+INCAR line
+master
+This branch
+SYSTEM = bulk silicon
+'bulk'
+ValueError
+DIPOL = 0 0 0.5
+[0.0, 0.0, 0.5]
+ValueError
+NCORE = 4 cores
+4
+ValueError
+IBRION = -1
+integer −1
+float; written back as -1.000000
+ISMEAR = -5
+integer −5
+float; written back as -5.000000
+ALGO = F
+'F' (Fast)
+False; written back as .FALSE.
+The negative integers fail because Python’s '-1'.isdigit() is false. I had no VASP here, so I can’t say how it treats -5.000000 for an integer setting.
+ase/
+calculators/
+vasp/
+create_input.py
+2 notes
++14−0
+1,184 unmodified lines
+1185
+elif len(_args_without_comment(data)) > 3: # multiple values
+1186
+data = _args_without_comment(data)
+1187
+if data[2].lower() in _T_STRINGS | _F_STRINGS:
+1188
+value = [_from_vasp_bool(x) for x in data[2:]]
+1189
+self.set_if_none(self.list_bool_params, key, value)
+1190
+elif data[2].isdigit():
+1191
+value = [int(x) for x in data[2:]]
+0 0 0.5 takes this path because its first value is a digit, then fails on 0.5.
+1192
+self.set_if_none(self.list_int_params, key, value)
+1193
+else:
+1194
+value = [float(x) for x in data[2:]]
+Any other multi-word value, such as a title, lands here.
+1195
+self.set_if_none(self.list_float_params, key, value)
+1196
+elif data[2].lower() in _T_STRINGS | _F_STRINGS:
+1197
+value = _from_vasp_bool(data[2])
+1198
+self.set_if_none(self.bool_params, key, value)
+1992
+1199
+elif data[2].isdigit():
+1993
+1200
+self.set_if_none(self.int_params, key, int(data[2]))
+4. Python inputs that worked now raise
+Input
+master
+This branch
+encut=None (use VASP’s default)
+accepted
+TypeError
+nsw=np.int64(5)
+NSW = 5
+TypeError
+magmom=np.array([1, 5, 2])
+accepted
+TypeError
+Vasp(encut=400).encut
+400
+KeyError: 'encut'
+lreal=False, then set(lreal="Auto")
+LREAL = Auto
+ValueError
+Why the tests pass
+The VASP tests give 99 passed and 22 skipped on the branch, and 88 passed and 22 skipped on master. The skips all need a VASP install. Several tests were changed to avoid the cases above:
+Random 0/1 moments gained .astype(float), which hides finding 1.
+encut=400 became 400.0, and integer DIPOL values became floats.
+The check that LCHARG = x is rejected was removed, as were the .T and tbob spellings. Those now load as strings.
+What a fix needs
+A short table of types for the keys ASE itself uses or that a value can’t settle, such as magmom, m_constr, ibrion, nelect, encut, system and algo.
+For all other keys, a reader that accepts negative integers, mixed integer and float lists, and text.
+NumPy scalars and None accepted again, and safe lookups for nelect and encut.
+The original test inputs restored, plus a charge test that runs without VASP.
+A changelog entry. The branch has none, and it removes importable names such as float_keys.
+Most of the failures begin at commit fad24a348, “Remove most remaining INCAR keys”. The LREAL one begins at 1bf489a05. Of the 11 cases I ran at every commit, none had changed before fad24a348, but the earlier commits remove keys too and I didn’t review them as a separate merge.
+How I checked
+I ran the same inputs through master (3eb6aa987) and the branch (1bf489a05) and compared the INCAR text and stored values. The charge case used small stand-in POTCAR files. No VASP calculation was run, and I read the restart path rather than running it. Your repository is unchanged.
+Full patch
+4 files
+ase/
+calculators/
+vasp/
+create_input.py
++67−850
+ase/
+calculators/
+vasp/
+vasp.py
++4−4
+ase/
+test/
+calculator/
+vasp/
+test_vasp_incar.py
++1−1
+ase/
+test/
+calculator/
+vasp/
+test_vasp_input.py
++31−37
+Claude awaits
+Next question
+q
+1

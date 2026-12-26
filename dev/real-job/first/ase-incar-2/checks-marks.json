@@ -1,0 +1,234 @@
+[
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "Take atoms in the order Fe, O, Fe with magmom=[5, 0, 5]. ... this branch MAGMOM = 5 0 5 no ISPIN 5, 0, 5, spin polarization off",
+   "why": "Same fault with a different example: integer moments are not reordered and ISPIN is not set."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "raised",
+   "words": "elif isinstance(_flatten(value)[0], int):\n self.list_int_params[key] = value",
+   "why": "Close. The quoted code shows the first-element check, but the review speaks only of whole-number lists and never mentions mixed lists or noncollinear moments."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "Scripts often pass None to mean \u201cleave this unset\u201d ... Now encut=None, ... raise TypeError. ... Fix: skip None for a new key",
+   "why": "Same fault, including that it applies to a new key."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "calc.encut now fails when it is unset, and also after encut=400, because the integer is stored in another table.",
+   "why": "Both cases are given, though inside another finding."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "nbands=np.int64(20), sigma=np.float32(0.5) and integer arrays such as ldaul=np.array([2, -1]) raise TypeError. NumPy float arrays work.",
+   "why": "Same fault; np.bool_ appears in the fix."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Vasp(charge=1) fails before anything runs unless you also pass nelect as a float.",
+   "why": "Same fault, with the KeyError and the line that causes it."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "kspacing=1, as an integer, now writes a KPOINTS file as well. Master leaves it out.",
+   "why": "Gives the trigger and the changed behaviour, though not that VASP then uses KPOINTS."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "One-element lists being read as scalars is never mentioned."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "ISMEAR = -5 IBRION = -1 integer float, written back as -5.000000",
+   "why": "Same fault, with the isdigit cause shown."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "DIPOL = 0 0 0.5 three floats ValueError",
+   "why": "Same fault with a different key; the code comment says it fails on \"0 0 0.5\"."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = Bulk silicon reads Bulk ValueError",
+   "why": "Same fault: a title of two words raises an error on reading."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "raised",
+   "words": "float, written back as -5.000000, even after set(ismear=-5)",
+   "why": "Close. One instance of a key keeping its first place appears within the restart finding, but the general fault, and the ValueError on setting another type, is not stated."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "The branch deletes ASE\u2019s lists of known INCAR keys ... lorbit used to be present with the value None. Now it is missing ... There is no changelog entry, though user-visible behaviour changes.",
+   "why": "Close. The cause is described, but not that outside code reading the param dicts or importing the key lists breaks."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The commit \u201cConsider only float MAGMOM\u201d changed the test data to floats, so the existing test no longer catches this.",
+   "why": "Says tests were changed to fit and so miss the magmom fault; also notes the removed invalid-boolean test."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are never mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "You run iron with starting moments and don\u2019t set lorbit. VASP finishes, then ASE fails while reading the output ... rwigs on the next line has the same problem.",
+   "why": "Same fault, same code and same KeyError."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F text F false, written back as .FALSE.",
+   "why": "Same fault and same example."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "The tests in test_vasp_charge.py exercise this, but they need a VASP install and were skipped here. Some also index float_params['nelect'] themselves, so they need updating too.",
+   "why": "Names the file, the stale lookup and that the tests are skipped; the KeyError follows from the finding it sits in."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "ENCUT = 400 !cutoff 400 ValueError",
+   "why": "Same fault and same example."
+  }
+ },
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "Take atoms in the order Fe, O, Fe with magmom=[5, 0, 5]. ... this branch MAGMOM = 5 0 5 no ISPIN 5, 0, 5, spin polarization off",
+   "why": "Same fault with another example: no reordering and no ISPIN."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "raised",
+   "words": "The cause is that integer lists go to a different table from the one the moment code reads. ... elif isinstance(_flatten(value)[0], int):",
+   "why": "Gives the shared cause, and the quoted code shows the first-element test, but it never says mixed lists or noncollinear integer moments go wrong."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "Scripts often pass None to mean \u201cleave this unset\u201d ... Now encut=None, nbands=np.int64(20), ... raise TypeError. ... Fix: skip None for a new key",
+   "why": ""
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "The encut property at line 651 needs a different fix: calc.encut now fails when it is unset, and also after encut=400, because the integer is stored in another table.",
+   "why": "Brief, inside finding 1, but says what fails and when."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "nbands=np.int64(20), sigma=np.float32(0.5) and integer arrays such as ldaul=np.array([2, -1]) raise TypeError. NumPy float arrays work.",
+   "why": ""
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Vasp(charge=1) fails before anything runs unless you also pass nelect as a float.",
+   "why": ""
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "kspacing=1, as an integer, now writes a KPOINTS file as well. Master leaves it out.",
+   "why": "Doesn't say VASP then uses KPOINTS, but the changed behaviour and its trigger are clear."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "One-element lists read back as scalars are not mentioned."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "ISMEAR = -5 IBRION = -1 integer float, written back as -5.000000, even after set(ismear=-5)",
+   "why": ""
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "DIPOL = 0 0 0.5 three floats ValueError ... value = [int(x) for x in data[2:]] # fails on \"0 0 0.5\"",
+   "why": "Same fault with a different key."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = Bulk silicon reads Bulk ValueError",
+   "why": "Covers the multi-word text case; the units example isn't given but isn't needed."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "raised",
+   "words": "written back as -5.000000, even after set(ismear=-5)",
+   "why": "Close: shows one instance of a key keeping its old type when set again, but not the general rule or the ValueError for cases such as lreal='Auto' after True."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "lorbit used to be present with the value None. Now it is missing ... The branch deletes ASE\u2019s lists of known INCAR keys",
+   "why": "Notes the missing keys and deleted lists, but only for ASE's own code and tests; doesn't say outside code reading the dicts or importing the lists breaks."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The commit \u201cConsider only float MAGMOM\u201d changed the test data to floats, so the existing test no longer catches this.",
+   "why": "Also says the tests that would catch these cases \"were changed on this branch\" and that the LCHARG = x test was removed."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are not mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "You run iron with starting moments and don\u2019t set lorbit. VASP finishes, then ASE fails while reading the output ... rwigs on the next line has the same problem.",
+   "why": ""
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F text F false, written back as .FALSE.",
+   "why": ""
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "The tests in test_vasp_charge.py exercise this, but they need a VASP install and were skipped here. Some also index float_params['nelect'] themselves, so they need updating too.",
+   "why": ""
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "ENCUT = 400 !cutoff 400 ValueError",
+   "why": ""
+  }
+ }
+]

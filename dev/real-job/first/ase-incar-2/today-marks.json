@@ -1,0 +1,234 @@
+[
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "MAGMOM = 1 2 3 4In the wrong order, and ISPIN is missing, so the run is not spin-polarized",
+   "why": "Same fault, with the consequence and the cause given."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "magmom=[0, 2.5, 0, 1.5] ... MAGMOM = 0 2.5 0 1.5. The first value decides the type of the whole list",
+   "why": "The first-element case is stated for magmom. The bracketed output is shown for m_constr, not for noncollinear magmom."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "Vasp(encut=None) Leaves the key out TypeError",
+   "why": "Same fault and same comparison with master."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "Vasp(encut=400).encut 400 KeyError: 'encut' Vasp().encut None KeyError: 'encut'",
+   "why": "Both cases are given."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "ismear=np.int64(0), encut=np.float32(400) Written normally TypeError magmom=np.array([1, 2, 3, 4]) Written normally TypeError",
+   "why": "NumPy scalars and arrays are both covered."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Vasp(charge=1) NELECT = 13.000000 KeyError: 'nelect'",
+   "why": "Same fault, with the lookup located."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "Also writes a KPOINTS file with the default 1\u00d71\u00d71 grid, which VASP uses instead",
+   "why": "Same fault, given for kspacing=1."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "One-element lists being read back as scalars is never mentioned."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "Negative integers become floats because '-5'.isdigit() is false.",
+   "why": "Same cause and same rewritten output."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "LDAUU = 0 4.0 Reads two floats ValueError, same cause",
+   "why": "The cause is given as the first value looking like an integer."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = my test run Reads 'my' ValueError ... ENCUT = 400 eV 400.0 ValueError",
+   "why": "Both cases are given."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "lreal=False, then calc.set(lreal='Auto') LREAL = Auto ValueError when writing, because the first value fixes the type",
+   "why": "Same fault, with the cause."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "stated",
+   "words": "the branch has no changelog entry, and code outside ASE that imports lists such as float_keys from create_input will stop importing.",
+   "why": "Close: the import break and missing changelog are stated, but the KeyError is tied only to ASE's own lookups, not to outside code reading the dicts."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The VASP tests from master, run on this branch's code: 7 failed, 81 passed, 22 skipped. The branch edited those tests to match its new behaviour.",
+   "why": "It also says the whole-number moments test was changed to floats and that the passing tests don't cover these cases."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "The empty-list check appears only in quoted diff code, with no comment on it."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "absent",
+   "words": "",
+   "why": "Reading results without lorbit, and read_mag, are never mentioned."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F 'F' (Fast) False",
+   "why": "The wrong read as a boolean is stated; the rewritten .FALSE. follows from it."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "raised",
+   "words": "I expect the `charge` tests to fail on the branch as it stands, since `Vasp(charge=1)` raises `KeyError: 'nelect'`.",
+   "why": "It expects the skipped tests to fail, but blames the write_incar crash, not the tests' own float_params['nelect'] lookup."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "absent",
+   "words": "",
+   "why": "Comments with no space after the mark are not mentioned; ENCUT = 400 eV is a different case."
+  }
+ },
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "magmom=[1, 2, 3, 4] ... MAGMOM = 1 2 3 4In the wrong order, and ISPIN is missing, so the run is not spin-polarized",
+   "why": "Same fault, with both the lost sorting and the missing ISPIN."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "magmom=[0, 2.5, 0, 1.5] ... MAGMOM = 0 2.5 0 1.5. The first value decides the type of the whole list",
+   "why": "The mixed-list case is stated outright. The bracketed nested output is shown for m_constr rather than noncollinear magmom."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "Vasp(encut=None) Leaves the key out TypeError",
+   "why": "Same fault and same trigger."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "Vasp(encut=400).encut 400 KeyError: 'encut' Vasp().encut None KeyError: 'encut'",
+   "why": "Both cases given."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "ismear=np.int64(0), encut=np.float32(400) Written normally TypeError magmom=np.array([1, 2, 3, 4]) Written normally TypeError",
+   "why": "NumPy scalars and arrays are both covered."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Vasp(charge=1) NELECT = 13.000000 KeyError: 'nelect'",
+   "why": "Same fault, with the lookup located at create_input.py:922."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "kspacing=1 No KPOINTS file, so VASP uses the spacing Also writes a KPOINTS file with the default 1\u00d71\u00d71 grid, which VASP uses instead",
+   "why": "Same fault and consequence."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "One-element lists being read back as scalars is never mentioned."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "Negative integers become floats because '-5'.isdigit() is false.",
+   "why": "Same fault and cause, with ISMEAR and IBRION examples."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "DIPOL = 0 0.5 0.5 Reads three floats ValueError, because the first value looks like an integer",
+   "why": "Same fault; LDAUU = 0 4.0 is also given."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = my test run Reads 'my' ValueError ... ENCUT = 400 eV 400.0 ValueError",
+   "why": "Both cases given."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "lreal=False, then calc.set(lreal='Auto') LREAL = Auto ValueError when writing, because the first value fixes the type",
+   "why": "Same fault and cause."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "stated",
+   "words": "the branch has no changelog entry, and code outside ASE that imports lists such as float_keys from create_input will stop importing.",
+   "why": "Close: the import break and missing changelog are stated, but outside code reading int_params for unset keys is not."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "7 failed, 81 passed, 22 skipped. The branch edited those tests to match its new behaviour.",
+   "why": "It also says the whole-number moments test was changed to floats and that the passing tests don't cover these failures."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "The empty-list check appears only in the quoted diff, with no remark on it."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "absent",
+   "words": "",
+   "why": "Reading results without lorbit, and read_mag, are never mentioned."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F 'F' (Fast) False",
+   "why": "Listed as loading with the wrong type. The rewritten .FALSE. is not spelled out but follows from it."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "raised",
+   "words": "I expect the `charge` tests to fail on the branch as it stands, since `Vasp(charge=1)` raises `KeyError: 'nelect'`.",
+   "why": "Close: it predicts the skipped charge tests fail, but blames the write_incar lookup, not the tests' own read of float_params['nelect']."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "absent",
+   "words": "",
+   "why": "Comments with no space after the mark are not mentioned; ENCUT = 400 eV is a different case."
+  }
+ }
+]

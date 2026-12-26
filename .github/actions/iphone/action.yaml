@@ -4,7 +4,7 @@ description: >-
   installed node_modules) ready.
 inputs:
   ios:
-    description: The iPhone's iOS, as in "27.2", from those the Mac already has. Left out, the newest there is.
+    description: The iPhone's iOS, as in "27.2". Left out, the newest there is.
     default: ""
 runs:
   using: composite
@@ -20,14 +20,16 @@ runs:
           echo AGENT_DEVICE_IOS_RUNNER_IDLE_STOP_MS=0
         } >> "$GITHUB_ENV"
 
-    # GitHub adds an Xcode to its Macs before the iOS that goes with it.
-    - name: Download the newest iOS
-      if: inputs.ios == ''
+    # GitHub's Macs keep a few of iOS's versions, and get a new Xcode before its iOS.
+    - name: Get the iOS
       shell: bash
+      env:
+        IOS: ${{ inputs.ios }}
       run: |
+        if [ -n "$IOS" ] && xcrun simctl list runtimes | grep -F "iOS $IOS (" > /dev/null; then exit; fi
         newest=$(ls -d /Applications/Xcode_*.app | grep -vi beta | grep -E '_[0-9.]+\.app$' | sort -V | tail -1)
         sudo xcode-select --switch "$newest"
-        xcodebuild -downloadPlatform iOS
+        xcodebuild -downloadPlatform iOS ${IOS:+-buildVersion "$IOS"}
 
     - name: Start the iPhone
       shell: bash

@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Console, Effect } from "effect";
-import { Argument, Command } from "effect/cli";
+import { Argument, Command, Flag } from "effect/cli";
 import { userError } from "../lib/cli.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
@@ -13,7 +13,7 @@ const SSH = path.join(DOOR, "ssh");
 
 const HELP = `Start a simulated phone that an agent can look at and touch.
 
-    dev/leaf-dev phone [android | 27.2]
+    dev/leaf-dev phone [android] [--ios 27.2]
     ssh -F .tmp/phone/ssh phone 'agent-device open https://leaf.page/'
 
 Playwright's phone viewport has no on-screen keyboard, no touch scrolling and none of the
@@ -25,7 +25,7 @@ minutes after your last command, or after an hour.
   start one when you have something to try, and end it when you are done. It takes some 25
   minutes to start. It has the newest iOS; from 27.3 Safari shortens the page's window for
   its keyboard, and before that it draws the keyboard over the page. So try a change that
-  the keyboard bears on in 27.2 too.
+  the keyboard bears on with \`--ios 27.2\` too.
 - **android**, with Chrome and Android's own keyboard, on a Linux machine. It takes some 8
   minutes to start.
 
@@ -74,13 +74,15 @@ const attempt = (command: string, ...args: ReadonlyArray<string>) =>
 export default Command.make(
   "phone",
   {
-    phone: Argument.String("phone").pipe(
-      Argument.withDescription("`android`, or an older iOS for the iPhone, as in 27.2"),
+    phone: Argument.Literals("phone", ["iphone", "android"]).pipe(
       Argument.withDefault("iphone"),
     ),
+    ios: Flag.String("ios").pipe(
+      Flag.withDescription("The iPhone's iOS, as in 27.2, for one older than the newest."),
+      Flag.withDefault(""),
+    ),
   },
-  Effect.fn(function* ({ phone }) {
-    const named = phone === "iphone" || phone === "android";
+  Effect.fn(function* ({ phone, ios }) {
     if (!Bun.which("cloudflared"))
       return yield* userError("needs cloudflared: brew install cloudflared");
     rmSync(DOOR, { recursive: true, force: true });
@@ -93,8 +95,8 @@ export default Command.make(
         `repos/${REPO}/actions/workflows/phone.yaml/dispatches`,
         "--raw-field=ref=main",
         `--raw-field=inputs[key]=${readFileSync(`${DOOR}/key.pub`, "utf8").trim()}`,
-        `--raw-field=inputs[phone]=${named ? phone : "iphone"}`,
-        `--raw-field=inputs[ios]=${named ? "" : phone}`,
+        `--raw-field=inputs[phone]=${phone}`,
+        `--raw-field=inputs[ios]=${ios}`,
         "--field=return_run_details=true",
       ),
     );

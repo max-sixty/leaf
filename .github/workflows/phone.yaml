@@ -12,7 +12,9 @@ on:
         description: The SSH public key to let in
         required: true
       phone:
-        description: The phone to start, `iphone` or `android`
+        description: The phone to start
+        type: choice
+        options: [iphone, android]
         default: iphone
       ios:
         description: The iPhone's iOS, as in "27.2". Left out, the newest there is.

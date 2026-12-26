@@ -224,7 +224,31 @@ describe("worker/server/agent", () => {
                       });
                     });
                     void turnReadyToComplete.promise.then(() => {
-                      // The last message is the answer where no command gave one.
+                      // The message the turn stops on is the answer where no command gave
+                      // one, not an earlier one that Codex left unmarked.
+                      sock.send({
+                        method: "item/completed",
+                        params: {
+                          threadId: "hosted-thread-1",
+                          turnId: "turn-1",
+                          completedAtMs: 1260,
+                          item: {
+                            id: "item-unmarked",
+                            type: "agentMessage",
+                            phase: null,
+                            text: "I’ll put the date first.",
+                          },
+                        },
+                      });
+                      sock.send({
+                        method: "item/started",
+                        params: {
+                          threadId: "hosted-thread-1",
+                          turnId: "turn-1",
+                          startedAtMs: 1270,
+                          item: { id: "item-final", type: "agentMessage" },
+                        },
+                      });
                       sock.send({
                         method: "item/completed",
                         params: {
@@ -234,9 +258,17 @@ describe("worker/server/agent", () => {
                           item: {
                             id: "item-final",
                             type: "agentMessage",
-                            phase: "final",
+                            phase: "final_answer",
                             text: "Done.",
                           },
+                        },
+                      });
+                      sock.send({
+                        method: "hook/started",
+                        params: {
+                          threadId: "hosted-thread-1",
+                          turnId: "turn-1",
+                          run: { eventName: "stop", status: "running" },
                         },
                       });
                       // Command completion, hook completion, token usage, then turn completed.

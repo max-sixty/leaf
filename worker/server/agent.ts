@@ -926,6 +926,15 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         let firstNotification = false;
         let crowded = false;
         let announced = false;
+        // Codex doesn't mark every opening line as `commentary`, so an unmarked message
+        // is the answer only once the turn stops on it.
+        let unmarked: string | undefined;
+        const sayFirst = (line: string): Effect.Effect<void> => {
+          if (announced) return Effect.void;
+          announced = true;
+          crowded = false;
+          return sayProgress(pageDir, threadId, line);
+        };
         const itemStartedAt = new Map<string, number>();
         const tokens: TokenUsage = {
           modelRequests: 0,
@@ -969,19 +978,22 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                 }
               }
             } else if (
-              method === "hook/completed" &&
+              (method === "hook/started" || method === "hook/completed") &&
               (msgParams["turnId"] == null || msgParams["turnId"] === turnId)
             ) {
               const run = asRecord(msgParams["run"]);
-              if (run !== undefined) {
-                yield* record("turn_hook_completed", {
-                  hookEvent: run["eventName"],
-                  status: run["status"],
-                  ...(run["durationMs"] != null
-                    ? { durationMs: run["durationMs"] }
-                    : {}),
-                });
+              if (run === undefined) return;
+              if (method === "hook/started") {
+                if (run["eventName"] !== "stop" || unmarked === undefined) return;
+                yield* sayAnswer(pageDir, threadId, unmarked);
+                unmarked = undefined;
+                return;
               }
+              yield* record("turn_hook_completed", {
+                hookEvent: run["eventName"],
+                status: run["status"],
+                ...(run["durationMs"] != null ? { durationMs: run["durationMs"] } : {}),
+              });
             } else if (
               (method === "item/started" || method === "item/completed") &&
               (msgParams["turnId"] == null || msgParams["turnId"] === turnId)
@@ -1000,6 +1012,8 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                   itemType: item["type"],
                   itemAtMs: at,
                 });
+                if (unmarked !== undefined) yield* sayFirst(unmarked);
+                unmarked = undefined;
                 return;
               }
               const at =
@@ -1018,13 +1032,8 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               });
               const text = item["type"] === "agentMessage" ? item["text"] : undefined;
               if (typeof text !== "string" || text.trim() === "") return;
-              if (item["phase"] !== "commentary") {
-                yield* sayAnswer(pageDir, threadId, text);
-              } else if (!announced) {
-                announced = true;
-                crowded = false;
-                yield* sayProgress(pageDir, threadId, text);
-              }
+              if (item["phase"] === "commentary") yield* sayFirst(text);
+              else unmarked = text;
             }
           });
 

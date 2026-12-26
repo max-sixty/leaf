@@ -257,7 +257,7 @@ describe("serving/handover-pass contracts", () => {
           yield* pass.look;
           assert.strictEqual(reads, 5);
           yield* writeDisabledSvc(pg);
-          yield* cmdWait(pg, { maxPasses: 1, emit: () => Effect.void });
+          yield* cmdWait(pg, { maxPasses: 1 });
           const ev7 = yield* readEvents(pg);
           assert.isDefined(handover(ev7).ts);
           assert.notStrictEqual(
@@ -550,10 +550,7 @@ describe("serving/handover-pass contracts", () => {
           assert.strictEqual(failEv.attention, true);
           assert.deepStrictEqual(woke, [failEv.id]);
           assert.deepStrictEqual(yield* delIds(pFail), [failEv.id]);
-          const bFail = batch0(
-            (yield* cmdWait(pFail, { maxPasses: 1, emit: () => Effect.void }))
-              .delivery!,
-          );
+          const bFail = batch0((yield* cmdWait(pFail, { maxPasses: 1 })).delivery!);
           const [shown] = bFail["events"] as Array<Obj>;
           const shownF = shown!["findings"] as Array<Obj>;
           assert.deepStrictEqual(

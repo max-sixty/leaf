@@ -152,11 +152,14 @@ test("words a save hasn't put in the file are kept until one has", () =>
       .keepPending(WaitForFile);
     // Words a save is taking to the file are kept nowhere else.
     assert.ok(!story.pending.some(({ command }) => command.name === KeepWords.key));
+    // A save that has taken a second may never be answered.
     const sent = { ...words, sent: words.text };
     story
-      .fail(SaveFile, new Error("No signal."))
+      .resolve(WaitForFile, Msg.Waited({ binding, id: story.model.open.request.id }))
       .expectHas(keep(sent))
       .resolve(KeepWords, Component.noop)
+      .resolve(Announce, Component.noop)
+      .fail(SaveFile, new Error("No signal."))
       .resolve(Announce, Component.noop);
 
     // A save that lands takes them off again.

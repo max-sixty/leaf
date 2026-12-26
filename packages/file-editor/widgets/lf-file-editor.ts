@@ -893,8 +893,9 @@ export const FileEditor = Html.component({
               : $.model.initialRead,
         });
       }
-      const next = $.set(withFile($.model, { ...file, slow: true }));
-      return file === $.model.open ? next.run(announce("Saving changes.")) : next;
+      const model = withFile($.model, { ...file, slow: true });
+      const commands = file === $.model.open ? [announce("Saving changes.")] : [];
+      return step($, { model, commands });
     },
     MenuChanged: ($, { open }) => {
       const step = $.evolve({ menuOpen: open, choice: 0 });

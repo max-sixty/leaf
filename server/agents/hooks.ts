@@ -49,12 +49,7 @@ import { Harnesses } from "./harnesses/index";
 import { type EnvironmentHarnessName, type HookPayload } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { recordFollower } from "./page-ops";
-import {
-  type LivePageListing,
-  PRESENCE_CACHE_TTL,
-  Presence,
-  unlistedPageStatus,
-} from "./presence";
+import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
 import { noteSessionMove } from "./session-changes";
@@ -636,27 +631,31 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                       .livePages(heldSet)
                       .pipe(Effect.orElseSucceed(() => []))
                   : [];
-              const listed = new Set(live.map(([page]) => page));
-              // A served page with no listing, as while it restarts, has questions uncounted.
-              const uncounted = yield* Effect.forEach(
-                claude ? [...heldSet].filter((page) => !listed.has(page)) : [],
-                (page) =>
-                  provide(unlistedPageStatus(page)).pipe(
-                    Effect.map(({ restarting, url }) => restarting || url !== null),
-                    Effect.orElseSucceed(() => false),
-                  ),
-              );
-              const counted = !uncounted.includes(true);
-              const liveJson = JSON.stringify([live, counted]);
+              const liveJson = JSON.stringify(live);
 
               if (changed || liveJson !== lastLiveJson) {
                 lastLiveJson = liveJson;
+                // Nobody has counted the questions of a page whose server is up with no
+                // listing out, so the session's name keeps the count it shows.
+                const uncounted = yield* Effect.findFirst(
+                  [...heldSet].filter(
+                    (page) => !live.some(([listed]) => listed === page),
+                  ),
+                  (page) =>
+                    Effect.all([
+                      pageServices.runningServer(page),
+                      pageServices.restartingService(page),
+                    ]).pipe(
+                      Effect.map((up) => up.some((service) => service !== undefined)),
+                      Effect.orElseSucceed(() => false),
+                    ),
+                );
                 const listingObj = yield* formatPagesListing(
                   sid,
                   claude,
                   live,
                   [...completionItems, ...lineInstructions],
-                  counted,
+                  Option.isNone(uncounted),
                   waiting,
                 );
                 const serialized = JSON.stringify(listingObj);

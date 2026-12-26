@@ -48,6 +48,24 @@ Newest first within each part. Each command runs from the root of this branch;
   over it" (#11777), which began refusing late answers. Its parent holds 3 of 3.
 - **In an ordinary week**: rarely.
 
+## Older than the last day, not in an open issue
+
+### 3. A comment's words are gone for good when it is taken back while its picture uploads
+
+- **What they were doing**: they write a comment, paste a picture and press Send. Leaf
+  says "Sending once the image is added". They press Ctrl+Z before it is.
+- **What they lost**: every word. Ctrl+Z takes the send back and also, as the text box's
+  own undo, the typing. Then the picture lands as a new step of the box's history, which
+  ends Redo, so neither Ctrl+Shift+Z nor Ctrl+Y brings the words back, and the draft is
+  the picture alone.
+- **Shortest steps**: `python dev/history_fuzz/shortest.py undo-as-an-image-uploads`
+- **How often**: 3 of 3 in Chromium and WebKit. Firefox takes no made-up paste, so it
+  wasn't played there.
+- **Where**: the upload in `browser/runtime/records/editor-sessions.ts`, where it calls
+  `field.land`. Already so on 9537fda3a7, before the last day.
+- **In an ordinary week**: seldom, as the press must come within the upload, which is
+  seconds for a phone's photo.
+
 ## Small, and older than the last day
 
 - **Done stands pressed on a question that Questions still asks.** Two tabs of one page:

@@ -104,7 +104,45 @@ def done_yet_asked(h, tab):
     return any(shows) and not says[-1][-1] and ["Done is pressed", shows, "the log says", says]
 
 
-PLAYS = {"done-yet-asked": done_yet_asked, "refused-words-twice": refused_words_twice, "undone-setting": undone_setting, "undone-words": undone_words}
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC"
+PASTE = """(b) => {
+  let at = document.activeElement;
+  while (at.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  const data = new DataTransfer(), bytes = Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+  data.items.add(new File([bytes], "dot.png", { type: "image/png" }));
+  at.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true, composed: true }));
+}"""
+
+
+def undo_as_an_image_uploads(h, tab):
+    """Write a comment, paste a picture, press Send, and press Ctrl+Z while the picture
+    is still uploading."""
+
+    def slowly(route):
+        if route.request.method == "POST":
+            h.pump(1500)
+        route.continue_()
+
+    tab.page.route("**/media**", slowly)
+    tab.js("fz.select('p2')")
+    h.pump(200)
+    tab.key("c")
+    h.pump(300)
+    tab.type("Picture words")
+    tab.js(PASTE, PNG)
+    tab.key("Control+Enter")
+    h.pump(100)
+    tab.key("Control+z")
+    h.pump(3000)
+    tab.key("Control+Shift+z")
+    tab.key("Control+y")
+    h.pump(300)
+    h.settle()
+    kept = [d["text"] for d in h.drafts().values()] + [e.get("text", "") for e in h.mine()]
+    return not any("Picture words" in x for x in kept) and ["drafts and messages, after Redo too", kept, "said", tab.js("fz.said")]
+
+
+PLAYS = {"undo-as-an-image-uploads": undo_as_an_image_uploads, "done-yet-asked": done_yet_asked, "refused-words-twice": refused_words_twice, "undone-setting": undone_setting, "undone-words": undone_words}
 
 
 def main():

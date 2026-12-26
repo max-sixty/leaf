@@ -46,7 +46,7 @@ import {
 
   messageText,
 } from "../records/thread/messages.js";
-import { acceptData, deliverData } from "./data.js";
+import { acceptData, deliverData, handData } from "./data.js";
 import {
   newsMoment,
   observeSemanticNews,
@@ -230,6 +230,7 @@ function buildStateApplication({
           await notifyChangedData();
           return;
         }
+        handData();
         authoredChanges.commit();
         serverClock.observeServerNow(state.now, serverClient.reportCarried);
         // Page scripts and widgets rebind to the installed revision when

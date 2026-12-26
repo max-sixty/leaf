@@ -64,7 +64,7 @@ export const pageExportCommand = resultCommand(
   ),
 );
 
-const PageInitResultSchema = Schema.Struct({
+export const PageInitResultSchema = Schema.Struct({
   user_instructions: Schema.optionalKey(Schema.String),
   page: Schema.String,
   packages: Schema.optionalKey(Schema.Array(Schema.String)),

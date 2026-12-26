@@ -10,6 +10,7 @@ import path from "node:path";
 import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
+import { EventRecord } from "../../../../server/records/events.ts";
 import { tryPlaywright, waitUntilReady } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
 import {
@@ -24,7 +25,12 @@ import {
   type ViewportWindow,
   WINDOWS,
 } from "../../lib/browser.ts";
-import { runDirectory, userError } from "../../lib/cli.ts";
+import {
+  decodeDeliveryJson,
+  decodeJson,
+  runDirectory,
+  userError,
+} from "../../lib/cli.ts";
 import type * as CardPlacementMod from "../../../leaf_dev/in_page/card_placement.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -732,12 +738,9 @@ const answerReader = Effect.fn(function* (
   text: string,
   leaves: "--done" | "--question",
 ) {
-  const delivery = JSON.parse(yield* served.leaf(["wait", served.pageDir])) as {
-    readonly id: string;
-    readonly batches: ReadonlyArray<{
-      readonly events: ReadonlyArray<{ readonly answer?: { readonly ref: string } }>;
-    }>;
-  };
+  const delivery = yield* decodeDeliveryJson(
+    yield* served.leaf(["wait", served.pageDir]),
+  );
   const ref = delivery.batches.flatMap((b) => b.events).find((e) => e.answer?.ref)
     ?.answer?.ref;
   if (!ref) return yield* userError(`delivery ${delivery.id} held no answer ref`);
@@ -996,24 +999,24 @@ export const cardsCommand = Command.make(
               );
               const rootId =
                 item.thread.length > 0
-                  ? (
-                      JSON.parse(
-                        yield* served.leaf([
-                          "thread",
-                          "create",
-                          served.pageDir,
-                          "--title",
-                          "Card placement",
-                          "--question",
-                          "--element",
-                          item.subject,
-                          ...(item.quote ? ["--quote", item.quote] : []),
-                          ...(item.part ? ["--part", item.part] : []),
-                          "--text",
-                          item.thread[0]!,
-                        ]),
-                      ) as { readonly id: string }
-                    ).id
+                  ? (yield* decodeJson(
+                      EventRecord,
+                      yield* served.leaf([
+                        "thread",
+                        "create",
+                        served.pageDir,
+                        "--title",
+                        "Card placement",
+                        "--question",
+                        "--element",
+                        item.subject,
+                        ...(item.quote ? ["--quote", item.quote] : []),
+                        ...(item.part ? ["--part", item.part] : []),
+                        "--text",
+                        item.thread[0]!,
+                      ]),
+                      "thread create",
+                    )).id
                   : null;
               const page = yield* openTab(browser, win, {
                 motion: "no-preference",

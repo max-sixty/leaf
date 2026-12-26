@@ -11,12 +11,13 @@ import { Duration, Effect, FileSystem, Option, type Scope, Stream } from "effect
 import { type CliError, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
+import { ServerRunLineSchema } from "../../../server/commands/server.ts";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../../server/platform/env.ts";
 import { accountHomeDir } from "../../../server/platform/fs-ops.ts";
 import { BROWSER_EXECUTABLE_VAR } from "../../../server/platform/playwright.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
 import { SERVED_TIMEOUT_MS } from "../../../server/render/probes.ts";
-import { asUserError, tryAsync, tryUser, userError } from "./cli.ts";
+import { asUserError, decodeJson, tryAsync, tryUser, userError } from "./cli.ts";
 import { refreshComposition, safeRealPath } from "./page-fixtures.ts";
 import { mergeBase, runChecked, runProcess } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
@@ -243,11 +244,12 @@ export const spawnTempServer = Effect.fn("arms.spawnTempServer")(function* (
     ),
   );
   const raw = Option.isSome(first) ? first.value.trim() : "";
-  const address = raw ? (JSON.parse(raw) as { readonly url?: unknown }).url : undefined;
-  if (typeof address !== "string" || !address) {
-    return yield* userError(`missing url in server record: ${raw}`);
-  }
-  return address;
+  const { url } = yield* decodeJson(
+    ServerRunLineSchema,
+    raw,
+    "missing url in server record",
+  );
+  return url;
 });
 
 /** Resolve `ref` (default `HEAD`) to a 40-char commit SHA. */

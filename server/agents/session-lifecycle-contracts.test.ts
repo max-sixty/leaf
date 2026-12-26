@@ -191,7 +191,7 @@ describe("agents/session-lifecycle contracts", () => {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const page = yield* makePage(dir, "page");
 
-      // 1. File retention rules on end + retireDead protecting newer @70.lifecycle.
+      // 1. File retention rules on end + retireDead protecting a newer shape's record.
       yield* inClaude(
         st,
         undefined,

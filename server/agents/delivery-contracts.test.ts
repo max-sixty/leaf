@@ -8,16 +8,14 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Path } from "effect";
 import {
   cmdPageState,
   type ThreadPageState,
   type WholePageState,
 } from "../commands/page-state";
 import { cmdInit } from "../pages/vendoring";
-import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
+import { type FileLock } from "../platform/file-lock";
 import { type PresenceReading, workState } from "../records/activity";
 import { withActivatedPage } from "../records/activation";
 import { admitEvents, createMemoryPageView } from "../records/admission";
@@ -32,17 +30,15 @@ import { cmdStamp } from "../records/stamping";
 import { answered } from "../records/standing";
 import { buildThreads, isAnswer } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
-import { PageServices } from "../serving/service-record";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import { type ComposedRegistry } from "../source/registry";
-import { loadRevision, RevisionCache } from "../source/revisions";
+import { loadRevision, type RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Delivery, quotedInput, wakeInputs } from "./delivery";
-import { DeadHttpLayer, NoopServerControlLayer } from "./delivery-codex-test-helpers";
 import { Harnesses } from "./harnesses/index";
+import { makeHooksLayer } from "./hooks-test-helpers";
 import { eventClauses } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
@@ -51,39 +47,6 @@ import { Wake } from "./wake";
 import { cmdWait } from "./watch";
 
 type Rec = Readonly<Record<string, unknown>>;
-
-const makeLayer = (env: Record<string, string | undefined>) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    NoopServerControlLayer,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const delivery = Delivery.layer.pipe(
-    Layer.provideMerge(
-      Presence.layer.pipe(
-        Layer.provideMerge(
-          Claims.layer.pipe(
-            Layer.provideMerge(Harnesses.layer.pipe(Layer.provideMerge(mid))),
-          ),
-        ),
-      ),
-    ),
-  );
-  return Layer.mergeAll(Wake.layer, Thread.layer).pipe(
-    Layer.provideMerge(delivery),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
 
 const PAGE_GROUP = '<lf-options id="plan-choice" settled>';
 const PAGE = `<!doctype html>
@@ -249,7 +212,7 @@ const withPage = <A, E, R>(
       options.html ?? PAGE,
     );
 
-    const layer = makeLayer({
+    const layer = makeHooksLayer({
       XDG_STATE_HOME: stateHome,
       CLAUDE_CODE_SESSION_ID: "sess-deliv-contract",
       CLAUDE_PID: String(process.pid),
@@ -648,7 +611,9 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
           assert.isString(recAt(batch.events[0]!, "answer")["ref"]);
           assert.include(clausesFor(batch, batch.events[0]!), clause.text);
         }).pipe(
-          Effect.provide(makeLayer({ XDG_STATE_HOME: pathService.join(dir, "state") })),
+          Effect.provide(
+            makeHooksLayer({ XDG_STATE_HOME: pathService.join(dir, "state") }),
+          ),
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -2440,7 +2405,9 @@ describe("delivery contracts — pure-fold unsent narrowing, untitled lists & re
         });
         return (yield* (yield* Presence).readWork(pageDir, [])).registry;
       }).pipe(
-        Effect.provide(makeLayer({ XDG_STATE_HOME: pathService.join(dir, "state") })),
+        Effect.provide(
+          makeHooksLayer({ XDG_STATE_HOME: pathService.join(dir, "state") }),
+        ),
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
 
@@ -2472,13 +2439,6 @@ describe("delivery contracts — pure-fold unsent narrowing, untitled lists & re
     rawEvents: ReadonlyArray<Rec>,
     registry: ComposedRegistry,
   ) => {
-    const revisions = new Map<
-      number,
-      {
-        readonly document: ReturnType<typeof parseSourceDocument>;
-        readonly registry: ComposedRegistry;
-      }
-    >();
     const readings = new Map<number, ReturnType<typeof createSourceReading>>();
     for (const [revStr, body] of Object.entries(
       typeof pages === "string" ? { 1: pages } : pages,
@@ -2486,10 +2446,9 @@ describe("delivery contracts — pure-fold unsent narrowing, untitled lists & re
       const doc = parseSourceDocument(
         `<!doctype html><html><head><title>t</title></head><body><main>${body}</main></body></html>`,
       );
-      revisions.set(Number(revStr), { document: doc, registry });
       readings.set(Number(revStr), createSourceReading(doc, registry));
     }
-    const view = createMemoryPageView({ revisions, registry });
+    const view = createMemoryPageView({ revisions: readings, registry });
     const events: Array<EventRecord> = [];
     for (let i = 0; i < rawEvents.length; i += 1) {
       const raw = rawEvents[i]!;

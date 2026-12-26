@@ -2,6 +2,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
+import type { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
@@ -51,6 +52,7 @@ export const makeHooksLayer = (
   procLayer: Layer.Layer<ProcessInfo> = Layer.orDie(
     ProcessInfo.layer.pipe(Layer.provide(BunServices.layer)),
   ),
+  spawnerLayer?: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner>,
 ) => {
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
   const infra = Layer.mergeAll(
@@ -81,10 +83,13 @@ export const makeHooksLayer = (
     Reconnect.layer,
     HookTransport.layer,
   ).pipe(Layer.provideMerge(deliveryLayer));
-  return Hooks.layer.pipe(
-    Layer.provideMerge(opsLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
+  const hooksLayer = Hooks.layer.pipe(Layer.provideMerge(opsLayer));
+  return spawnerLayer !== undefined
+    ? hooksLayer.pipe(
+        Layer.provideMerge(spawnerLayer),
+        Layer.provideMerge(BunServices.layer),
+      )
+    : hooksLayer.pipe(Layer.provideMerge(BunServices.layer));
 };
 
 export const createPage = Effect.fn(function* (

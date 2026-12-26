@@ -323,13 +323,9 @@ export interface SessionsService {
   >;
   readonly notePointed: (
     sessionId: string,
-    turnId: string,
-    openedAt: DateTime.Utc,
+    expected: SessionLifecycle,
     pages: Readonly<Record<string, number>>,
-    options?: {
-      readonly deadline?: Duration.Input | undefined;
-      readonly expected?: SessionStamp | undefined;
-    },
+    options?: { readonly deadline?: Duration.Input | undefined },
   ) => Effect.Effect<
     boolean,
     RecordCorruptError | PlatformError.PlatformError | FileLockError
@@ -944,17 +940,15 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const notePointed = Effect.fn("Sessions.notePointed")(function* (
         sessionId: string,
-        turnId: string,
-        openedAt: DateTime.Utc,
+        expected: SessionLifecycle,
         pages: Readonly<Record<string, number>>,
-        options?: {
-          readonly deadline?: Duration.Input | undefined;
-          readonly expected?: SessionStamp | undefined;
-        },
+        options?: { readonly deadline?: Duration.Input | undefined },
       ): Effect.fn.Return<
         boolean,
         RecordCorruptError | PlatformError.PlatformError | FileLockError
       > {
+        if (expected.turn.kind !== "open") return false;
+        const { id: turnId, openedAt } = expected.turn;
         return yield* updateState(
           sessionId,
           (cur) =>
@@ -963,10 +957,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               if (
                 lifecycle === null ||
                 lifecycle.turn.kind !== "open" ||
-                lifecycle.turn.id !== turnId ||
-                !Equal.equals(lifecycle.turn.openedAt, openedAt) ||
-                (options?.expected !== undefined &&
-                  !sameSessionStamp(lifecycle, options.expected))
+                !sameSessionStamp(lifecycle, expected)
               ) {
                 return [undefined, false] as const;
               }

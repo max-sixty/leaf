@@ -31,7 +31,6 @@ from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 from functools import cache
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from importlib.metadata import packages_distributions, requires
 from pathlib import Path
 
 import psutil
@@ -68,8 +67,6 @@ from leaf_support import (
     version_revisions,
     write_json,
 )
-from packaging.requirements import Requirement
-from packaging.utils import canonicalize_name
 from pytest_regtest.snapshot_handler import (
     BaseSnapshotHandler,
     SnapshotHandlerRegistry,
@@ -3460,83 +3457,3 @@ def adapter_lease(session_id):
     lease = leases_model.take_adapter_lease(session_id, _this_leaf())
     assert lease
     return lease
-
-
-EVERY_TURN_DEPENDENCIES = frozenset({"click"})
-"""The runtime dependencies (`[project.dependencies]`) a Leaf process may load where a
-harness starts it at every turn of every session it is installed in: a hook in a
-session holding no page, and a tool hook with nothing new to deliver. Importing any
-other dependency costs each such process milliseconds to tens of milliseconds."""
-
-_IMPORTERS = """\
-import json, sys
-
-_importers = {}
-
-
-class _Importers:
-    def find_spec(self, name, path=None, target=None):
-        if name in _importers:
-            return None
-        chain, frame = [], sys._getframe(1)
-        while frame:
-            _, leaf, source = frame.f_code.co_filename.rpartition("/src/leaf/")
-            if leaf:
-                chain.insert(0, f"leaf/{source}:{frame.f_lineno}")
-                if frame.f_code.co_name != "<module>":
-                    break
-            frame = frame.f_back
-        _importers[name] = " -> ".join(chain)
-
-
-sys.meta_path.insert(0, _Importers())
-"""
-
-_IMPORTED = """
-print("\\n" + json.dumps({name: _importers.get(name, "") for name in sys.modules}))
-"""
-
-
-def fresh_imports(program: str) -> tuple[str, dict[str, str]]:
-    """Run `program` in a fresh interpreter, whose `sys.modules` is the process's own,
-    and return what it printed and each module it imported, mapped to the Leaf lines
-    that first imported it: the innermost Leaf function on the stack, then each Leaf
-    module whose import led there (empty where no Leaf code did)."""
-    done = subprocess.run(
-        [sys.executable, "-c", _IMPORTERS + program + _IMPORTED],
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-    )
-    assert done.returncode == 0, done.stdout + done.stderr
-    printed, _, imported = done.stdout.rstrip("\n").rpartition("\n")
-    return printed, json.loads(imported)
-
-
-def unlisted_dependencies(
-    imported: dict[str, str], listed: frozenset[str]
-) -> dict[str, str]:
-    """Each runtime dependency (`[project.dependencies]`) among the modules
-    `fresh_imports` returned that `listed` doesn't name, with the Leaf lines that first
-    imported it."""
-    dependency_of = _runtime_dependency_of()
-    return {
-        dependency_of[module]: importer
-        for module, importer in imported.items()
-        if module in dependency_of and dependency_of[module] not in listed
-    }
-
-
-@cache
-def _runtime_dependency_of() -> dict[str, str]:
-    """Each top-level module of Leaf's runtime dependencies, mapped to the name its
-    distribution has in `[project.dependencies]`."""
-    runtime = {
-        canonicalize_name(Requirement(line).name) for line in requires("leaf") or ()
-    }
-    return {
-        module: canonicalize_name(name)
-        for module, names in packages_distributions().items()
-        for name in names
-        if canonicalize_name(name) in runtime
-    }

@@ -3,36 +3,12 @@
  * `server/agents/codex-adapter-contracts.test.ts`.
  */
 import { Effect, Layer, Option, Ref } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
 import { AdviceCollector } from "../platform/command-result";
 import type { StructuredFinding } from "../platform/refusals";
 import { Delivery, type DeliveryService } from "./delivery";
 import { HookTransport, type HookTransportService } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { Presence, type PresenceService } from "./presence";
-import { ServerControl } from "./server-control";
-
-export const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          description: "unreachable",
-        }),
-      }),
-    ),
-  ),
-);
-
-export const NoopServerControlLayer = Layer.succeed(
-  ServerControl,
-  ServerControl.of({
-    revive: () => Effect.undefined,
-    moveServer: () => Effect.void,
-  }),
-);
 
 /** Run `effect` capturing advisory findings recorded via `noteFindings`. */
 export const withCollectedFindings = <A, E, R>(

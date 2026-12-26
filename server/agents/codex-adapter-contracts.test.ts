@@ -12,7 +12,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
-  ConfigProvider,
   DateTime,
   Deferred,
   Duration,
@@ -23,6 +22,7 @@ import {
   Layer,
   Path,
   Redacted,
+  Schedule,
   Scope,
   Sink,
   Stream,
@@ -41,13 +41,12 @@ import { withActivatedPage } from "../records/activation";
 import { acknowledged, type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
-import { PageServices, PREVIEW } from "../serving/service-record";
+import { PREVIEW } from "../serving/service-record";
 import { payloadProvenance } from "../source/layer";
-import { RevisionCache } from "../source/revisions";
+import { type RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queueAgentLines, tellAgent } from "./agent-queue";
-import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken } from "./codex";
 import {
@@ -56,7 +55,6 @@ import {
   preparingAdapter,
   runAdapter,
 } from "./codex-adapter";
-import { Completions } from "./completions";
 import {
   Delivery,
   type DeliveryPayload,
@@ -67,17 +65,15 @@ import {
   pointedDeliveryId,
 } from "./delivery";
 import {
-  DeadHttpLayer,
-  NoopServerControlLayer,
   runCodexHookWithOverrides,
   withCollectedFindings,
 } from "./delivery-codex-test-helpers";
 import { CODEX_SPEC } from "./harnesses/codex";
-import { fitsHookContext, Harnesses, type HarnessInstance } from "./harnesses/index";
+import { fitsHookContext, type HarnessInstance } from "./harnesses/index";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
+import { makeHooksLayer } from "./hooks-test-helpers";
 import { Presence } from "./presence";
-import { Reconnect } from "./reconnect";
 import {
   DELIVERY,
   LIFECYCLE_SUFFIX,
@@ -87,7 +83,6 @@ import {
 } from "./schemas";
 import { isTurnClosed, isTurnOpen, Sessions } from "./sessions";
 import { Thread } from "./thread";
-import { Wake } from "./wake";
 import { cmdWait } from "./watch";
 
 type Rec = Readonly<Record<string, unknown>>;
@@ -179,60 +174,27 @@ const makeCodexLayer = (
     ) => Effect.Effect<SpawnResponse>;
     readonly codexAncestry?: boolean;
   },
-) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const spawnerLayer =
+) =>
+  makeHooksLayer(
+    env,
+    options?.codexAncestry
+      ? Layer.succeed(
+          ProcessInfo,
+          ProcessInfo.of({
+            pidAlive: (pid) => Effect.succeed(pid === process.pid),
+            processInfo: () => Effect.undefined,
+            ancestry: () => Effect.succeed([{ pid: process.pid, name: "codex" }]),
+            processArgv: () => Effect.succeed(["codex"]),
+          }),
+        )
+      : undefined,
     options?.onSpawn !== undefined
       ? Layer.succeed(
           ChildProcessSpawner.ChildProcessSpawner,
           makeFakeSpawner(options.onSpawn),
         )
-      : BunServices.layer;
-  const procLayer = options?.codexAncestry
-    ? Layer.succeed(
-        ProcessInfo,
-        ProcessInfo.of({
-          pidAlive: (pid) => Effect.succeed(pid === process.pid),
-          processInfo: () => Effect.undefined,
-          ancestry: () => Effect.succeed([{ pid: process.pid, name: "codex" }]),
-          processArgv: () => Effect.succeed(["codex"]),
-        }),
-      )
-    : ProcessInfo.layer;
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    procLayer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
+      : undefined,
   );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    NoopServerControlLayer,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const claimsEtc = Layer.mergeAll(
-    Claims.layer,
-    SandboxBridge.layer,
-    Completions.layer,
-  ).pipe(Layer.provideMerge(Harnesses.layer.pipe(Layer.provideMerge(mid))));
-  const delivery = Delivery.layer.pipe(
-    Layer.provideMerge(Presence.layer.pipe(Layer.provideMerge(claimsEtc))),
-  );
-  const ops = Layer.mergeAll(
-    Wake.layer,
-    Thread.layer,
-    Reconnect.layer,
-    HookTransport.layer,
-  ).pipe(Layer.provideMerge(delivery));
-  return Hooks.layer.pipe(
-    Layer.provideMerge(ops),
-    Layer.provideMerge(spawnerLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
 
 const hookPromptXml = (reason: string) =>
   `<hook_prompt hook_run_id="stop:0">${reason.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")}</hook_prompt>`;
@@ -2436,20 +2398,16 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
                 ),
               );
             const waitForStanding = (expected: readonly [unknown, unknown, unknown]) =>
-              Effect.gen(function* () {
-                let last = yield* standing();
-                for (let i = 0; i < 120; i += 1) {
-                  if (
-                    last[0] === expected[0] &&
-                    last[1] === expected[1] &&
-                    last[2] === expected[2]
-                  )
-                    return;
-                  yield* Effect.sleep(Duration.millis(50));
-                  last = yield* standing();
-                }
-                assert.deepStrictEqual(last, expected);
-              });
+              standing().pipe(
+                Effect.repeat({
+                  until: (got) =>
+                    got[0] === expected[0] &&
+                    got[1] === expected[1] &&
+                    got[2] === expected[2],
+                  schedule: Schedule.spaced("50 millis"),
+                }),
+                Effect.asVoid,
+              );
 
             const ready = yield* Deferred.make<void>();
             const adapterFiber = yield* Effect.forkScoped(

@@ -184,9 +184,10 @@ would carry (`watcherLive`), such as a Codex session's with no adapter, unless t
 is a developer preview (`isPreview`) with no input waiting. Where no watch follows the
 turn, it does so as well for new input that needs an answer, for each unanswered update
 that the agent doesn't have in hand, and for each of the agent's own tasks that is
-waiting or stalled. A host that posts the turn's final message as an answer
-(`postsFinalMessage`) can only do so for one message, so there Stop names messages where
-two or more wait, started or not. Once Stop has kept a turn going, it does so again in
+waiting or stalled. Where the agent writes its answer as the turn's final message
+(`postsFinalMessage`), Stop first posts that message, then keeps the turn going for an
+update that still waits, started or not, and says why the message wasn't its answer
+(`final-message.ts`). Once Stop has kept a turn going, it does so again in
 that turn only for new input that needs an answer. Where a watch does follow, the turn
 ends on the answer it wrote, and the watch opens another turn for what it left. That
 answer is then the turn's last message, which is all that Claude Code's focus view

@@ -77,13 +77,12 @@ class SimulatedTestError extends Data.TaggedError("SimulatedTestError")<{
 
 describe("worker/server/agent", () => {
   it.each([
-    { ends: "with its Stop hook run", stopHook: true, byCommand: true, asked: 1 },
-    { ends: "with no Stop hook", stopHook: false, byCommand: true, asked: 1 },
-    { ends: "with its answer last", stopHook: true, byCommand: false, asked: 1 },
-    { ends: "on one message for two", stopHook: true, byCommand: false, asked: 2 },
+    { ends: "with its Stop hook run", stopHook: true, phase: "commentary" },
+    // Codex leaves some opening lines unmarked.
+    { ends: "with no Stop hook", stopHook: false, phase: null },
   ])(
     "runs a full hosted turn that ends $ends over Unix WebSocket, records items/hooks/tokens, posts crowded + commentary progress, titles thread, and closes cleanly",
-    async ({ stopHook, byCommand, asked }) => {
+    async ({ stopHook, phase }) => {
       await Effect.runPromise(
         Effect.scoped(
           Effect.gen(function* () {
@@ -128,8 +127,6 @@ describe("worker/server/agent", () => {
                   },
                 },
               );
-              if (asked > 1)
-                yield* appendUserComment(pageDir, "And when does it ship?");
 
               const seenThreadStart: Array<Readonly<Record<string, unknown>>> = [];
               const seenTurnStart: Array<Readonly<Record<string, unknown>>> = [];
@@ -220,26 +217,8 @@ describe("worker/server/agent", () => {
                           item: {
                             id: "item-c1",
                             type: "agentMessage",
-                            phase: "commentary",
+                            phase,
                             text: "Updating the plan heading.",
-                          },
-                        },
-                      });
-                    });
-                    void turnReadyToComplete.promise.then(() => {
-                      // The message the turn stops on is the answer where no command gave
-                      // one, not an earlier one that Codex left unmarked.
-                      sock.send({
-                        method: "item/completed",
-                        params: {
-                          threadId: "hosted-thread-1",
-                          turnId: "turn-1",
-                          completedAtMs: 1260,
-                          item: {
-                            id: "item-unmarked",
-                            type: "agentMessage",
-                            phase: null,
-                            text: "I’ll put the date first.",
                           },
                         },
                       });
@@ -248,32 +227,12 @@ describe("worker/server/agent", () => {
                         params: {
                           threadId: "hosted-thread-1",
                           turnId: "turn-1",
-                          startedAtMs: 1270,
-                          item: { id: "item-final", type: "agentMessage" },
+                          startedAtMs: 1260,
+                          item: { id: "item-2", type: "commandExecution" },
                         },
                       });
-                      sock.send({
-                        method: "item/completed",
-                        params: {
-                          threadId: "hosted-thread-1",
-                          turnId: "turn-1",
-                          completedAtMs: 1300,
-                          item: {
-                            id: "item-final",
-                            type: "agentMessage",
-                            phase: "final_answer",
-                            text: "Done.",
-                          },
-                        },
-                      });
-                      sock.send({
-                        method: "hook/started",
-                        params: {
-                          threadId: "hosted-thread-1",
-                          turnId: "turn-1",
-                          run: { eventName: "stop", status: "running" },
-                        },
-                      });
+                    });
+                    void turnReadyToComplete.promise.then(() => {
                       // Command completion, hook completion, token usage, then turn completed.
                       sock.send({
                         method: "item/completed",
@@ -419,22 +378,10 @@ describe("worker/server/agent", () => {
               );
               const answerRef = work.work.answers[0]!.answer.ref!;
               expect(answerRef).toBeDefined();
-              if (byCommand) {
-                yield* thread.postAnswer(answerRef, {
-                  text: "Clarified the plan.",
-                  identity: { agent: "Agent", session: "hosted-thread-1" },
-                });
-              } else {
-                // It rewrote the words that the comment is on, which a command would place.
-                const source = pathService.join(pageDir, "index.html");
-                yield* fs.writeFileString(
-                  source,
-                  (yield* fs.readFileString(source)).replace(
-                    "Ship the hosted Effect website server.",
-                    "Deploy the site.",
-                  ),
-                );
-              }
+              yield* thread.postAnswer(answerRef, {
+                text: "Clarified the plan.",
+                identity: { agent: "Agent", session: "hosted-thread-1" },
+              });
 
               // Codex runs its Stop hook, which closes the turn, before it reports the end.
               if (stopHook) {
@@ -457,17 +404,13 @@ describe("worker/server/agent", () => {
                     r.text === "Updating the plan heading." && r.ephemeral === true,
                 ),
               ).toBe(true);
-              // Nothing says which of two messages the last one answers, so neither gets it.
-              const said = replies.filter((r) => r.ephemeral !== true);
-              if (asked > 1) {
-                expect(said.map((r) => r.failure !== undefined)).toEqual([true, true]);
-              } else {
-                expect(said.map((r) => r.text)).toEqual([
-                  byCommand ? "Clarified the plan." : "Done.",
-                  "This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).",
-                ]);
-                expect(replies.some((r) => r.failure !== undefined)).toBe(false);
-              }
+              expect(
+                replies.filter((r) => r.ephemeral !== true).map((r) => r.text),
+              ).toEqual([
+                "Clarified the plan.",
+                "This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).",
+              ]);
+              expect(replies.some((r) => r.failure !== undefined)).toBe(false);
               expect(events.some((e) => e.kind === "handover")).toBe(true);
               expect(
                 titleLog["written"],

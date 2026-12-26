@@ -819,42 +819,21 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         yield* logAgent(event, { ...eventFields, turnId, ...fields });
       });
 
-    /** Run `post`, on the element the thread's words were in where an edit has rewritten them. */
-    const placed = <A, E, R>(
-      post: (place: { readonly element?: string }) => Effect.Effect<A, E, R>,
-    ) =>
-      post({}).pipe(
-        Effect.catch((error) => {
-          const element =
-            error instanceof RefusedError
-              ? error.findings?.find(({ code }) => code === "rewritten-anchor")?.values[
-                  "element"
-                ]
-              : undefined;
-          return typeof element === "string" ? post({ element }) : Effect.fail(error);
-        }),
-      );
-
-    const waitingRefs = (pageDir: string, sessionId: string) =>
-      withPageTransaction(pageDir, {}, (tx) =>
-        presence.readWork(pageDir, tx.events),
-      ).pipe(
-        Effect.map(({ work }) =>
-          work.answers.flatMap(({ answer, delivery_session }) =>
-            answer.ref !== undefined && delivery_session === sessionId
-              ? [answer.ref]
-              : [],
-          ),
-        ),
-      );
-
     const sayProgress = (
       pageDir: string,
       sessionId: string,
       line: string,
     ): Effect.Effect<void> =>
       Effect.gen(function* () {
-        for (const ref of yield* waitingRefs(pageDir, sessionId)) {
+        const answers = yield* withPageTransaction(pageDir, {}, (tx) =>
+          presence.readWork(pageDir, tx.events).pipe(Effect.map((r) => r.work.answers)),
+        ).pipe(
+          withDeps,
+          Effect.orElseSucceed(() => [] as const),
+        );
+        for (const item of answers) {
+          const ref = item.answer.ref;
+          if (ref === undefined || item.delivery_session !== sessionId) continue;
           yield* thread
             .postAnswer(ref, {
               text: collapse(line),
@@ -863,29 +842,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
             })
             .pipe(Effect.ignore);
         }
-      }).pipe(withDeps, Effect.ignore);
-
-    /**
-     * Post the agent's final message as its answer. Where several messages wait, it can't be
-     * told which one it answers, so it goes nowhere and Leaf's Stop sends the agent back.
-     */
-    const sayAnswer = (
-      pageDir: string,
-      sessionId: string,
-      text: string,
-    ): Effect.Effect<void> =>
-      Effect.gen(function* () {
-        const [ref, ...others] = yield* waitingRefs(pageDir, sessionId);
-        if (ref === undefined || others.length > 0) return;
-        yield* placed((place) =>
-          thread.postAnswer(ref, {
-            text,
-            done: true,
-            ...place,
-            identity: { agent: WEBSITE_AGENT, session: sessionId },
-          }),
-        );
-      }).pipe(withDeps, Effect.ignore);
+      });
 
     /** Say once on the visitor's page, under the first answer in words, that it is a demo. */
     const sayDemo = (pageDir: string, sessionId: string): Effect.Effect<void> =>
@@ -903,16 +860,13 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         if (first === undefined || replies.some(({ text }) => text === DEMO_LINE)) {
           return;
         }
-        yield* placed((place) =>
-          thread.postReply(
-            pageDir,
-            { parent: first.id },
-            {
-              text: DEMO_LINE,
-              ...place,
-              identity: { agent: WEBSITE_AGENT, session: sessionId },
-            },
-          ),
+        yield* thread.postReply(
+          pageDir,
+          { parent: first.id },
+          {
+            text: DEMO_LINE,
+            identity: { agent: WEBSITE_AGENT, session: sessionId },
+          },
         );
       }).pipe(withDeps, Effect.ignore);
 
@@ -966,8 +920,8 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         let firstNotification = false;
         let crowded = false;
         let announced = false;
-        // Codex doesn't mark every opening line as `commentary`, so an unmarked message
-        // is the answer only once the turn stops on it.
+        // Codex doesn't mark every opening line as `commentary`, so an unmarked message is
+        // one once the turn goes on after it. Leaf's Stop posts the message it ends on.
         let unmarked: string | undefined;
         const sayFirst = (line: string): Effect.Effect<void> => {
           if (announced) return Effect.void;
@@ -1018,22 +972,19 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                 }
               }
             } else if (
-              (method === "hook/started" || method === "hook/completed") &&
+              method === "hook/completed" &&
               (msgParams["turnId"] == null || msgParams["turnId"] === turnId)
             ) {
               const run = asRecord(msgParams["run"]);
-              if (run === undefined) return;
-              if (method === "hook/started") {
-                if (run["eventName"] !== "stop" || unmarked === undefined) return;
-                yield* sayAnswer(pageDir, threadId, unmarked);
-                unmarked = undefined;
-                return;
+              if (run !== undefined) {
+                yield* record("turn_hook_completed", {
+                  hookEvent: run["eventName"],
+                  status: run["status"],
+                  ...(run["durationMs"] != null
+                    ? { durationMs: run["durationMs"] }
+                    : {}),
+                });
               }
-              yield* record("turn_hook_completed", {
-                hookEvent: run["eventName"],
-                status: run["status"],
-                ...(run["durationMs"] != null ? { durationMs: run["durationMs"] } : {}),
-              });
             } else if (
               (method === "item/started" || method === "item/completed") &&
               (msgParams["turnId"] == null || msgParams["turnId"] === turnId)

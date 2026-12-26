@@ -141,7 +141,7 @@ export interface HookTransportService {
     expected: SessionLifecycle | null,
     options: {
       readonly startedMs: number;
-      readonly unserved: ReadonlyArray<SourceFinding>;
+      readonly notes: ReadonlyArray<string>;
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
     },
   ) => Effect.Effect<boolean, LockedRecordError>;
@@ -204,19 +204,13 @@ export class HookTransport extends Context.Service<
       const delivery = yield* Delivery;
 
       /**
-       * The answers that a turn of `harness` mustn't end without. A host that posts the final
-       * message answers a message that waits alone, but can't tell which of several it is for.
+       * The answers that a turn of `harness` mustn't end without. Where Leaf posts the final
+       * message, it has by now, so an update still waiting has no answer coming, started or not.
        */
-      const owedAtStop = (harness: HarnessInstance, work: WorkState) => {
-        const owed = turnAnswers(work);
-        if (!harnesses.specFor(harness.name).postsFinalMessage) return owed;
-        const isReply = ({ answer }: ServedAnswer) => answer.kind === "reply";
-        const replies = blockingAnswers(work).filter(isReply);
-        return [
-          ...(replies.length > 1 ? replies : []),
-          ...owed.filter((item) => !isReply(item)),
-        ];
-      };
+      const owedAtStop = (harness: HarnessInstance, work: WorkState) =>
+        harnesses.specFor(harness.name).postsFinalMessage
+          ? blockingAnswers(work)
+          : turnAnswers(work);
 
       const newInput: HookTransportService["newInput"] = Effect.fn(
         "HookTransport.newInput",
@@ -725,7 +719,7 @@ export class HookTransport extends Context.Service<
 
         const reminding = boundary ? [] : plans;
         const reasons: Array<readonly [string, string | null]> = [
-          ...options.unserved.map((f) => [f.text, null] as const),
+          ...options.notes.map((line) => [line, null] as const),
           ...(boundary ? [] : unreadable.map((line) => [line, null] as const)),
           ...(yield* remedies(reminding, batches)),
         ];

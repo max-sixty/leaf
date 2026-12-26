@@ -293,6 +293,7 @@ const makeContainers = Effect.fnUntraced(function* (options: {
     };
   });
 
+  let comments = 0;
   const comment = Effect.fnUntraced(function* (run: ContainerRun) {
     const res = yield* Effect.promise(() =>
       fetch(`${run.pageUrl}/api/event`, {
@@ -302,7 +303,7 @@ const makeContainers = Effect.fnUntraced(function* (options: {
           kind: "comment",
           revision: run.revision ?? 1,
           text: "What is this page for?",
-          attempt: "visitor-comment-01",
+          attempt: `visitor-comment-${(comments += 1)}`,
         }),
       }),
     );
@@ -417,6 +418,7 @@ const startFakeOpenAiModel = Effect.fnUntraced(function* (options: {
     free.resolve();
   }
   let asked = 0;
+  let closed = false;
 
   const message = (text: string, phase: string) => ({
     type: "message",
@@ -444,7 +446,9 @@ const startFakeOpenAiModel = Effect.fnUntraced(function* (options: {
           let items: ReadonlyArray<Readonly<Record<string, unknown>>> | null;
           if (ran || delivered.length === 0) {
             const text = options.goPath === undefined ? "Done." : ANSWER;
-            items = [message(text, "final_answer")];
+            // Codex marks some closing messages as commentary, as the second one here.
+            items = [message(text, closed ? "commentary" : "final_answer")];
+            closed = true;
           } else {
             asked += 1;
             if (asked <= options.refusals) {
@@ -671,6 +675,14 @@ describe("worker/server/container-journeys", () => {
         `${providerHeader}base_url = "${model.url}"\n`,
       ),
     );
+    // The image installs Leaf as a plugin, which registers these.
+    const hooks = yield* fs.readFileString(
+      pathService.join(rootDir, "hooks/codex.json"),
+    );
+    yield* fs.writeFileString(
+      pathService.join(codexHome, "hooks.json"),
+      hooks.replaceAll("$PLUGIN_ROOT", rootDir),
+    );
 
     const container = yield* containers.start("real", {
       CODEX_HOME: codexHome,
@@ -722,7 +734,7 @@ describe("worker/server/container-journeys", () => {
   );
 
   it.live(
-    "shows a visitor what real Codex will change, then its final message as the answer",
+    "shows a visitor what real Codex will change, then its final messages as the answers",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -769,6 +781,31 @@ describe("worker/server/container-journeys", () => {
           [ANSWER, null],
           [DEMO_LINE, null],
         ]);
+
+        const next = yield* containers.comment(container);
+        yield* eventually(
+          Effect.sync(() =>
+            containers.storedReplies().some((r) => r.responds === next)
+              ? true
+              : undefined,
+          ),
+        );
+        yield* eventually(
+          Effect.sync(() =>
+            container.records("turn_following_ended").length > 1 ? true : undefined,
+          ),
+        );
+        assert.deepStrictEqual(
+          containers
+            .storedReplies()
+            .filter((r) => r.ephemeral !== true)
+            .map((r) => [r.text, r.responds]),
+          [
+            [ANSWER, commentId],
+            [DEMO_LINE, undefined],
+            [ANSWER, next],
+          ],
+        );
         yield* eventually(
           Effect.sync(() => (containers.savesNews() ? true : undefined)),
         );

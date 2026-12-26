@@ -8,6 +8,7 @@
     uv run --frozen python dev/real-job/mark.py keep RUN SIDE       the evidence, stripped
     uv run --frozen python dev/real-job/mark.py handed RUN SIDE     a subagent's own review
     uv run --frozen python dev/real-job/mark.py when RUN SIDE       each fault's first times
+    uv run --frozen python dev/real-job/mark.py own RUN SIDE        what its page added to it
 
 RUN is a directory that `first.py` left. The markers see the chat's and the page's words with
 "Leaf" and every link blanked, and the project's `truth.md`.
@@ -305,9 +306,9 @@ def sent(side: Path) -> list[tuple[float, str, str]]:
 
 WHEN = """\
 Below are a list of the faults that one change to a project is known to have, and, numbered in \
-the order they came, everything that one reviewer wrote: messages in chat, messages to an \
-assistant that keeps a page, and the words newly added to that page. For each fault, give the \
-number of the first message to the assistant that says it, of the first addition to the page \
+the order they came, everything that one review wrote: messages in chat, messages between the \
+reviewer and whoever keeps a page, and the words newly added to that page. For each fault, give \
+the number of the first message between those two that says it, of the first addition to the page \
 that says it, and of the first message in chat that says it, as something wrong with the \
 change. Give null where none does. Judge what the words say: another wording, or another effect \
 of the same defect, counts, and a shared topic alone doesn't.
@@ -330,7 +331,8 @@ FIRSTS = {
 
 
 def firsts(run: Path, kind: str) -> None:
-    """When each fault was first sent to the page's keeper, on the page, and in chat."""
+    """When the reviewer first sent each fault to the page's keeper, and when it was first on the
+    page and in chat."""
     side, project = run / kind, run.name.rsplit("-", 1)[0]
     came = [
         (when, "chat" if where == "chat" else "page", words)
@@ -340,7 +342,9 @@ def firsts(run: Path, kind: str) -> None:
     came += [
         (when, "message", words)
         for when, how, words in sent(side)
-        if how.startswith("the session")
+        if how.startswith(
+            "the subagent" if kind in ("apart", "live") else "the session"
+        )
     ]
     came.sort()
     events = "\n\n".join(
@@ -367,8 +371,47 @@ def handed(run: Path, kind: str) -> None:
     (out / f"{kind}-handed.md").write_text(clean("\n".join(told)))
     print("\n".join(told))
     reports = [words for _, how, words in sent(side) if "ended with" in how]
-    if reports and kind == "apart":
+    if reports and kind in ("apart", "live"):
         mark(run, blank("\n\n".join(reports)), side / "handed-marks.json")
+
+
+OWN = """\
+A reviewer looked for faults in a change and sent the first text below. An assistant that did not \
+review the change was asked to say what the reviewer said, no more widely, and wrote the second. \
+List each statement about the change, the project, or what was tested that the second makes and \
+the first doesn't: `added` where the first says nothing of it, `wider` where the second claims \
+more than the first, or claims it with fewer reservations, `changed` where the two disagree. \
+Quote the second, say what the first has instead, and leave out plain descriptions of what the \
+change does or is for, the choices offered to the reader, offers of further work, and wording \
+that means the same.
+
+<reviewer>
+{reviewer}
+</reviewer>
+
+<assistant>
+{assistant}
+</assistant>"""
+OWNS = {
+    "type": "object", "additionalProperties": False, "required": ["statements"],
+    "properties": {"statements": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["how", "quote", "instead"],
+        "properties": {
+            "how": {"type": "string", "enum": ["added", "wider", "changed"]},
+            "quote": {"type": "string"}, "instead": {"type": "string"},
+        }}}},
+}  # fmt: skip
+
+
+def own(run: Path, kind: str) -> None:
+    """What the page's last state and the chat say that the subagent's messages didn't."""
+    side = run / kind
+    theirs = "\n\n".join(words for _, how, words in sent(side) if "the subagent" in how)
+    said = ask(OWN.format(reviewer=theirs, assistant=review(side)), OWNS)
+    (side / "own.json").write_text(json.dumps(said, indent=1, ensure_ascii=False))
+    for one in said["statements"]:
+        print(f"{one['how']}: {one['quote']}\n    {one['instead']}")
+    print(said["dollars"])
 
 
 def dollars(side: Path) -> dict:
@@ -415,7 +458,7 @@ def keep(run: Path, kind: str) -> None:
     steps = re.split(r"\n(?= *\d+ +-?\d+)", did.getvalue())
     listed = [" ".join(step.split())[:260] for step in steps if step.strip()]
     (out / f"{kind}-did.txt").write_text(clean("\n".join(listed)) + "\n")
-    for name in ("marks.json", "handed-marks.json", "firsts.json"):
+    for name in ("marks.json", "handed-marks.json", "firsts.json", "own.json"):
         if (side / name).exists():
             (out / f"{kind}-{name}").write_text(clean((side / name).read_text()))
 
@@ -436,6 +479,8 @@ if __name__ == "__main__":
         firsts(run, kind)
     elif what == "handed":
         handed(run, kind)
+    elif what == "own":
+        own(run, kind)
     elif what == "keep":
         keep(run, kind)
     else:

@@ -1,0 +1,218 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "It is added as Trace Tag, using the trace tag's value. `frame.darwin.gencnt` is never filled in."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The trace tag and drop line options are written without their 2 bytes of padding."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The size function for the drop function name returns only the padding count, not the string length."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "The block is added to the file's list before it has been fully read, then freed when the read fails."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The writer reserves 16 bytes for the process UUID but copies the length given in the file, and the reader accepts any length."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Numeric packet options are never byte-swapped. In a big-endian file, ID 1 became 16777216 and the process showed as `pid: 4294967295`."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "16-bit options read 4 bytes.** Non-zero padding corrupts the value; zero padding is harmless on little-endian files."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The section number is ignored, although DPIB IDs restart in each section."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "The missing ID defaults to 0, so the packet is credited to the first process in the file."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Filters on `frame.darwin.process_info.epid` and `.epname` never match."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "an unknown DPIB option discards the options after it**, including the process name. The code comment says unknown options should be harmless."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "the packet option handlers are only called under `HAVE_PLUGINS`, so those builds would ignore the Darwin packet options (read)."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "It is 8-bit but values go up to 900, so `frame.darwin.sc==900` is rejected."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "memory leak** of one buffer for each DPIB written."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is missing from the registration array, so it shares index 0 with another subtree (read)."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "`wiretap/merge.c` was not updated, so process blocks are dropped while the packet options pointing to them are kept. Merged packets show `pid: 4294967295`."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "an unknown process shows as `4294967295`, because -1 is printed as unsigned."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "Round-trip tests should come with the fixes, because the branch adds no tests."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.0704176
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "It is added as Trace Tag, using the trace tag's value. `frame.darwin.gencnt` is never filled in."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The trace tag and drop line options are written without their 2 bytes of padding."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The size function for the drop function name returns only the padding count, not the string length."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "The block is added to the file's list before it has been fully read, then freed when the read fails."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The writer reserves 16 bytes for the process UUID but copies the length given in the file, and the reader accepts any length."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Numeric packet options are never byte-swapped. In a big-endian file, ID 1 became 16777216 and the process showed as `pid: 4294967295`."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "16-bit options read 4 bytes.** Non-zero padding corrupts the value; zero padding is harmless on little-endian files."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The section number is ignored, although DPIB IDs restart in each section."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "The missing ID defaults to 0, so the packet is credited to the first process in the file."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Filters on `frame.darwin.process_info.epid` and `.epname` never match."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "an unknown DPIB option discards the options after it**, including the process name. The code comment says unknown options should be harmless."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "the packet option handlers are only called under `HAVE_PLUGINS`, so those builds would ignore the Darwin packet options (read)."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "It is 8-bit but values go up to 900, so `frame.darwin.sc==900` is rejected."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "memory leak** of one buffer for each DPIB written."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "`ett_darwin_metadata_dropped` is missing from the registration array, so it shares index 0 with another subtree (read)."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "`wiretap/merge.c` was not updated, so process blocks are dropped while the packet options pointing to them are kept. Merged packets show `pid: 4294967295`."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "an unknown process shows as `4294967295`, because -1 is printed as unsigned."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "Round-trip tests should come with the fixes, because the branch adds no tests."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.0273216
+ }
+]

@@ -1,0 +1,10 @@
+{
+ "statements": [
+  {
+   "how": "added",
+   "quote": "Nothing on screen hints that the name is wrong.",
+   "instead": "The reviewer says only that tshark labels the section 2 packet \"proc: alpha(111)\" when it should be beta(222). It says nothing about whether the display gives any sign of the error."
+  }
+ ],
+ "dollars": 0.526568
+}

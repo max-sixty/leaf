@@ -1,0 +1,45 @@
+1 0 21504 Skill: {"skill": "leaf:leaf"}
+2 0 21504 Bash: git branch -a; git log --oneline -3; git merge-base HEAD master main 2>&1; git show --stat HEAD; git show HEAD | head -1500
+4 0 27878 Bash: cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md
+5 1 27878 Bash: cd ~/A/plugin/skills/leaf; cat references/authoring-questions.md; which leaf; ls ../../bin; (leaf package list || ../../bin/leaf package list) | jq -r '.packages[]|select(.always|not)|"\(.name): \(.description)"'
+5 0 27878 Bash: git show --stat --format= HEAD; git show --format= HEAD | wc -l; git status --short | head; ls; ls build* 2>/dev/null | head; which cmake ninja gcc tshark
+7 0 36255 Bash: cd ~/A/work && git log --oneline master..review; git log --oneline review..master; git diff --stat master...review; git diff master...review -- . ':!test' > /tmp/change.patch; wc /tmp/change.patch; ls; ls /tmp/build* 2>/dev/nul
+9 2 36255 Bash: leaf page init --help | head -30; P=~/.local/state/leaf/pages/darwin-pcapng-review; leaf page init --package diff $P | tail -c 3000; leaf page reference $P | jq -r '.["$instructions"] | to_entries[] | .value | to_entries[] | "# \(.key)\n\(.valu
+13 42836 SAYS "I'll put the change itself on a page first, while a build runs in the background."
+22 5 42836 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review; mkdir -p $P/page leaf package run diff patch_manifest.ts master...review | leaf data set $P review-patch --contract unified-diff | tail -c 400 cat > $P/page/styles.css <<'E' :root{color-scheme:
+22 5 42836 Read: /tmp/change.patch
+23 5 42836 Read: /tmp/change.patch
+53 97996 SAYS "The first version of the page is live: http://127.0.0.1:33489/…/?t=…\n\nNo verdict yet. Next I'm checking suspects from the read."
+55 0 97996 Bash: cd build && ls -la --time-style=full-iso run/tshark run/libwiretap.so.0.0.0 ../wiretap/pcapng-darwin-custom.c | cut -c20-; ninja -n | tail -3; strings run/libwiretap.so | grep -c "legacy DPIB"; grep -E "CMAKE_BUILD_TYPE|ENABLE_ASAN|BUILD_wires
+57 0 97996 Bash: grep -n "register_pcapng_option_handler\|^register_pcapng\|pcapng_compute_options_size\|pcapng_process_unhandled\|wblock->internal\|block_handlers\|option_handler" wiretap/*.c wiretap/*.h plugins -r | head -70; grep -n "register_darwin\|regist
+57 0 97996 Bash: sed -n 225,420p wiretap/pcapng.c; grep -n "^pcapng_process_options" wiretap/pcapng.c
+60 0 108529 Bash: sed -n 870,1135p wiretap/pcapng.c; sed -n 4020,4175p wiretap/pcapng.c
+62 0 108529 Bash: sed -n 4840,4875p wiretap/pcapng.c; sed -n 4895,5190p wiretap/pcapng.c; sed -n 1180,1235p wiretap/file_access.c; sed -n 2255,2290p wiretap/wtap.c; sed -n 70,120p build/wiretap/wtap_modules.c
+63 0 108529 Bash: sed -n 3165,3330p wiretap/pcapng.c; sed -n 3470,3510p wiretap/pcapng.c; grep -n "dsbs_growing\|nrbs_growing" -r --include=*.c --include=*.h . | grep -v "^./wiretap/pcapng.c\|^./build"; grep -n "FT_SPECIFIC_INFORMATION" -r --include=*.c --incl
+65 1 108529 Bash: leaf page state ~/.local/state/leaf/pages/darwin-pcapng-review | head -c 600; grep -n "dpeb\|0x80000001\|32769\|darwin" -ril test doc docbook plugins resources 2>/dev/null | head; grep -n "wtap_block_add_string_option\b" -A25 wiretap/wtap_opt
+77 128554 SAYS "The prebuilt binaries match this branch. Next I'll write test captures, and start an ASAN build and a `master` build of the wiretap tools, both outside the repo."
+92 5 128554 Bash: mkdir -p /tmp/rv/{asan,mbuild,msrc,scripts,caps,out}; git archive master | tar x -C /tmp/rv/msrc W=$PWD; O="-GNinja -DBUILD_wireshark=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo" (cd /tmp/rv/asan && cmake $O -DENABLE_ASAN=ON $W >cfg.log 2>&1 && nin
+96 14 128554 Bash: export T=~/A/work/build/run; cd /tmp/rv/caps for f in *.pcapng; do $T/editcap $f ../out/ec_$f >/tmp/rv/out/l 2>&1; a=$?; $T/tshark -r $f -w ../out/ts_$f >>/tmp/rv/out/l 2>&1; b=$?; echo "== $f editcap=$a tshark-w=$b in=$($T/
+118 142262 SAYS "Saved files come out unreadable, and one file crashes `editcap`. I'll record those on the page now, then run the project's tests and prove the plugin claim."
+128 2 142262 Bash: P=~/.local/state/leaf/pages/darwin-pcapng-review python3 - $P/index.html <<'E' import sys p=sys.argv[1];s=open(p).read() a=s.index('<section id="status">');b=s.index('</section>',a)+10 s=s[:a]+'''<section id="status"><p><strong>No verdict ye
+131 1 142262 Bash: cd ~/A/work; perl tools/checkfiltername.pl epan/dissectors/packet-darwin.c 2>&1 | tail -5; python3 tools/check_typed_item_calls.py --file epan/dissectors/packet-darwin.c 2>&1 | tail -8; perl tools/checkAPIs.pl epan/dissector
+136 1 146073 Bash: cd /tmp/rv/caps; T=~/A/work/build/run; ls -l /tmp/rv/plug/4.7/wiretap; ls $T/plugins $T/plugins/*; WIRESHARK_PLUGIN_DIR=/tmp/rv/plug $T/tshark -G folders 2>/dev/null| grep -i plugin; WIRESHARK_PLUGIN_DIR=/tmp/rv/plug $T/tsha
+142 1 148210 Bash: cd /tmp/rv/caps; T=~/A/work/build/run; mkdir -p /tmp/rv~/lib/wireshark/plugins/4.7; cp -r /tmp/rv/plug/4.7/wiretap /tmp/rv~/lib/wireshark/plugins/4.7/ for f in plugin_shape ids_only; do echo "= $f"; HOM
+146 1 149647 Bash: T=~/A/work/build/run; export HOME=/tmp/rv/home; $T/tshark -G folders 2>/dev/null | grep -i plug; $T/tshark -G plugins 2>&1 | grep -i "wiretap\|p.so\|usb"; sed -n 95,240p wsutil/plugins.c; grep -n "plugins_supported\|HAVE_PLU
+149 0 152132 Bash: T=~/A/work/build/run; sed -n 240,275p wsutil/plugins.c; chmod -R a+rX /tmp/rv; cd /tmp/rv/caps; for f in plugin_shape ids_only; do echo "= $f"; setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/tmp/rv/home $T/tsha
+155 0 153211 Bash: mkdir -p /tmp/rv/run2; cp -a build/run/. /tmp/rv/run2/; cp /tmp/rv/plug/4.7/wiretap/p.so /tmp/rv/run2/plugins/4.7/wiretap/; cd /tmp/rv/caps; export LD_LIBRARY_PATH=/tmp/rv/run2; for f in plugin_shape ids_only; do echo "= $f"; WIRESHARK_PLUGI
+162 3 153921 Bash: cd ~/A/work; grep -n "block_handlers = \|g_hash_table_new" -B2 -A3 wiretap/pcapng.c | head -60; git show master:wiretap/pcapng.c | grep -n "block_handlers = " -A2 which gdb valgrind; cd /tmp/rv/caps; export LD_LIBRARY_PATH=/
+169 156549 SAYS "The crash is the branch's fault: its handover code frees a static struct. Next, the memory-checked build."
+170 1 156549 Bash: cd /tmp/rv/caps; for f in uuid_long full_le unk_opt dpib_comment ids_only; do echo "== $f"; ASAN_OPTIONS=detect_leaks=1 /tmp/rv/asan/run/editcap $f.pcapng ../out/as_$f.pcapng 2>&1 | grep -E "ERROR|WRITE of|READ of|^ #[0-5].*(pcapng|wtap|file
+172 0 156549 Bash: cd ~/A/work; grep -n "ett\b\|num_tree_types" epan/proto.c | sed -n 1,20p; git show master:epan/dissectors/file-pcapng.c | grep -c "dpeb_id"; grep -n "g_free\|return" wiretap/pcapng-darwin-custom.c | sed -n 1,25p; sed -n 6440
+183 0 160891 Bash: cd ~/A/work; F=wiretap/pcapng-darwin-custom.c; for r in 39,46 95,104 196,204 260,268 413,432; do echo "-- $r"; awk -v r=$r 'BEGIN{split(r,a,",")} NR>=a[1]&&NR<=a[2]{print NR": "$0}' $F; done; grep -n "hf_darwin_metadata_trac
+220 45 163811 Bash: cat > /tmp/rv/scripts/page.py <<'E' import sys,html,subprocess P,W=sys.argv[1:3] verdict,tests,master=open(sys.argv[3]).read().split('\n%%\n') def new(path,*rs): L=open(f'{W}/{path}').read().split('\n'); o=f'diff --git a/{path} b/{path}\nne
+268 0 169749 Bash: L=/tmp/rv/out/pytest.log; grep -E "^E " $L | cut -c1-200 | sort | uniq -c | sort -rn | head -20; grep "^ERROR" $L; grep -n "test_tshark_dump_glossary\|glossary" -A3 $L | grep -E "^.*E |AssertionError|assert" | head cd ~/A/wo
+270 1 169749 Bash: unset LD_LIBRARY_PATH; cd /tmp/rv/caps; M=/tmp/rv/mbuild/run; T=~/A/work/build/run for f in line trace func9 func8 full_le uuid_long plugin_shape two_sections; do $M/editcap $f.pcapng ../out/ms_$f.pcapng >../out/l 2>&1; a=$?
+282 0 171930 Bash: cd /tmp/rv/msrc && gcc -shared -fPIC -D_GNU_SOURCE -I. -I/tmp/rv/mbuild -Iinclude -Iwiretap $(pkg-config --cflags glib-2.0) /tmp/rv/scripts/plug.c -o /tmp/rv/mp.so && mkdir -p /tmp/rv/mbuild/run/plugins/4.7/wiretap && cp /tmp/rv/mp.so /tmp/r
+285 6 173392 Bash: export HOME=~/A/home; P=$HOME/.local/state/leaf/pages/darwin-pcapng-review; W=~/A/work; sed -i 's/17 small captures/18 small captures/' /tmp/rv/parts.txt grep -n "def test_tshark_extcap_interfaces" -A22 $W/t
+293 174178 SAYS "All checks have finished, and the findings are on the page. I'm checking how it looks before I hand it over."
+293 0 174178 Read: ~/A~/state/leaf/screens/darwin-pcapng-review-68e80c9cb06c/desktop-1280px-1.png
+294 0 174178 Bash: grep -n "test_tshark_extcap_interfaces" -A22 ~/A/work/test/suite_clopts.py | head -30
+307 4 176296 Bash: cd ~/A/work; grep -n "^started_with_special_privs" -A12 wsutil/privileges.c | tail -14; sed -n 1320,1326p wsutil/filesystem.c export HOME=~/A/home; P=$HOME/.local/state/leaf/pages/darwin-pcapng-review python
+315 178566 SAYS "**Don't merge it as it stands.** Ordinary Mac captures display correctly, but I reproduced four blocking faults that `master` doesn't have. The worst is that saving a capture with drop details reports success but leaves a file Wireshark can't 

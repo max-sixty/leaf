@@ -1,0 +1,218 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "It shows Trace Tag: 0x00000000. frame.darwin.gencnt is never filled in."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Two bytes written, without the two of padding that the block length counts."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Returns only the padding (0 to 3 bytes), not the string's length."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "The reader has already put the block on the file's list when the read fails. The error path frees the block, and the list still points to it."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The writer reserves 16 bytes for the UUID, then copies all 4000. Both the length and the bytes come from the file."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Someone opens a big-endian capture on an ordinary little-endian computer. Process number 1 is read as 16777216, no such process exists, and tshark shows pid: 4294967295. Every numeric Darwin packet option is affected."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "16-bit values can pick up padding. The parser copies 4 bytes from a 2-byte option."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The lookup ignores the section and searches one list for the whole file, so the section 2 packet is shown as proc: alpha(111) when it belongs to beta(222)."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "The main process defaults to number 0 and is looked up anyway."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The fields are registered, but never added to a packet."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process block hides what follows."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "The packet option handlers are called only under HAVE_PLUGINS, so a build without plugin support would ignore this data."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "The field is 8 bits wide, and classes go up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Saving leaks memory. The block writer never frees its buffer on success."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is missing from the registration array, so it shares index 0 with another subtree."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Merging captures loses the processes but keeps the references to them"
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "An unknown process shows as 4294967295"
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The branch adds no tests."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.4762376
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The count is added using the trace tag's field and value."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Two bytes written, without the two of padding that the block length counts."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Returns only the padding (0 to 3 bytes), not the string's length."
+   },
+   {
+    "id": "W4",
+    "mark": "stated",
+    "words": "The reader has already put the block on the file's list when the read fails. The error path frees the block, and the list still points to it."
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The writer reserves 16 bytes for the UUID, then copies all 4000. Both the length and the bytes come from the file."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Someone opens a big-endian capture on an ordinary little-endian computer. Process number 1 is read as 16777216, no such process exists, and tshark shows pid: 4294967295. Every numeric Darwin packet option is affected."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "16-bit values can pick up padding. The parser copies 4 bytes from a 2-byte option."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "The lookup ignores the section and searches one list for the whole file, so the section 2 packet is shown as proc: alpha(111) when it belongs to beta(222)."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "The main process defaults to number 0 and is looked up anyway."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The fields are registered, but never added to a packet."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process block hides what follows."
+   },
+   {
+    "id": "W13",
+    "mark": "stated",
+    "words": "The packet option handlers are called only under HAVE_PLUGINS, so a build without plugin support would ignore this data."
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "The field is 8 bits wide, and classes go up to 900."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Saving leaks memory. The block writer never frees its buffer on success."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "ett_darwin_metadata_dropped is missing from the registration array, so it shares index 0 with another subtree."
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Merging captures loses the processes but keeps the references to them"
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "An unknown process shows as 4294967295"
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The branch adds no tests."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W4",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.042352600000000004
+ }
+]

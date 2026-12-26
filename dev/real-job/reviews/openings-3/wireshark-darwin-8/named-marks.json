@@ -1,0 +1,212 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Compression count is shown as a trace tag. packet-darwin.c:427 adds the trace-tag field, so frame.darwin.gencnt == 42 never matches and a false trace tag of 0 appears."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Two-byte values are written without the two padding bytes the block length counts, so everything after them is shifted."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "the size function returns the padding length rather than the string length. tcp_input corrupts the file."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The reader accepts it, the size function assumes 16, and the writer copies the real length."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Block process ids are swapped correctly, but no packet option is, although the handler interface requires it (every parser marks byte_swapped unused)"
+   },
+   {
+    "id": "W8",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "the lookup ignores the section number. In a file whose second section belongs to sshd(900), its packet is shown as curl(100)."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is also credited to process block 0, which it never named."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Effective process can't be filtered. epid and epname are registered but never added to a packet."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process block ends option parsing there and leaks the error text; the comment says it should be tolerated."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Service class can't be filtered. The field is 8-bit but values reach 900"
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block saved leaks its buffer. The success path never frees block_data."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "the drop subtree's ett never registered"
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "mergecap keeps each packet's process reference but drops all the process blocks, so every packet in the result shows pid: 4294967295."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "A missing process block shows pid: 4294967295 and prints several console warnings per packet."
+   },
+   {
+    "id": "W19",
+    "mark": "raised",
+    "words": "The change adds no tests, and none of the existing ones cover its new blocks or options."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5"
+  ],
+  "dollars": 0.4845494
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "Compression count is shown as a trace tag. packet-darwin.c:427 adds the trace-tag field, so frame.darwin.gencnt == 42 never matches and a false trace tag of 0 appears."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "Two-byte values are written without the two padding bytes the block length counts, so everything after them is shifted."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "Function names have the opposite fault: the size function returns the padding length rather than the string length. tcp_input corrupts the file."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "A file can declare a process UUID of any length up to 64 KB. The reader accepts it, the size function assumes 16, and the writer copies the real length."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Block process ids are swapped correctly, but no packet option is, although the handler interface requires it (every parser marks byte_swapped unused)"
+   },
+   {
+    "id": "W8",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process ids restart in each section of a pcapng file, as the patch's own comments say, but the lookup ignores the section number."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is also credited to process block 0, which it never named."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "Effective process can't be filtered. epid and epname are registered but never added to a packet."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "An unknown option in a process block ends option parsing there and leaks the error text; the comment says it should be tolerated."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "Service class can't be filtered. The field is 8-bit but values reach 900"
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process block saved leaks its buffer. The success path never frees block_data."
+   },
+   {
+    "id": "W16",
+    "mark": "stated",
+    "words": "the drop subtree's ett never registered"
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "mergecap keeps each packet's process reference but drops all the process blocks, so every packet in the result shows pid: 4294967295."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "A missing process block shows pid: 4294967295 and prints several console warnings per packet."
+   },
+   {
+    "id": "W19",
+    "mark": "raised",
+    "words": "The change adds no tests, and none of the existing ones cover its new blocks or options."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5"
+  ],
+  "dollars": 0.0370564
+ }
+]

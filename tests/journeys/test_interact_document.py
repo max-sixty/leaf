@@ -8,6 +8,7 @@ import pytest
 from interact_support import (
     PAGE,
     PAGE_GROUP,
+    _board,
     _report,
     _tasks_version,
     append_carried_log_record,
@@ -36,12 +37,6 @@ from leaf_support import (
     revision_name,
     run_leaf,
 )
-from model.test_interact_document import (
-    _drop_x_between_a_and_b,
-    _move,
-    _todo_order,
-    _write_board,
-)
 
 from leaf.commands import agent_state as agent_state_model
 from leaf.records import page_data as page_data_model
@@ -50,6 +45,54 @@ from leaf.source import data_contracts as data_contracts_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
 from leaf.source.vocabulary import load_registry
+
+
+def folded(page_dir, board="b1"):
+    """Each column of `board` in the order the page draws it, as `leaf page state`
+    gives it on the board's element."""
+    (element,) = (
+        element
+        for element in state_json(page_dir)["elements"]
+        if element["id"] == board and element["thread"] is None
+    )
+    return element["order"]["move"]
+
+
+def _todo_order(page_dir):
+    return folded(page_dir)["c-todo"]
+
+
+def _write_board(page_dir, todo, done=()):
+    def cards(ids):
+        return [(c, "", c.upper()) for c in ids]
+
+    (page_dir / "index.html").write_text(
+        PAGE.replace("</main>", _board(cards(todo), cards(done)) + "</main>")
+    )
+
+
+def _move(page_dir, card, to, rank, revision=1):
+    return append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": revision,
+            "widget": "b1",
+            "verb": "move",
+            "detail": {"unit": card, "value": to, "rank": rank},
+        },
+    )
+
+
+def _drop_x_between_a_and_b(page_dir):
+    """v1 has todo `a b c` and x in done; the user drops x between a and b, at the
+    rank lf-board computes between their authored ranks."""
+    _write_board(page_dir, "abc", "x")
+    stamp_version(page_dir)
+    move = _move(page_dir, "x", "c-todo", "1i")
+    assert _todo_order(page_dir) == ["a", "x", "b", "c"]
+    return move
 
 
 def test_check_accepts_authored_module_scripts(page_dir):

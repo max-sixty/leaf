@@ -52,7 +52,7 @@ import {
   showLatest,
 } from "../features/version.js";
 import type { createThreadActions } from "../records/thread/actions.js";
-import { actionName } from "../lib/icon-paths.js";
+import { actionName } from "../lib/symbols.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { sectionsInView } from "../readings/reading-place.js";
 import type { Hint, HintView } from "../records/field-frame.js";
@@ -197,11 +197,11 @@ export const pressReading = (
 const isPress = (end: FieldReading["end"]): end is BoxPress =>
   end !== null && typeof end !== "string";
 const NO_STANDING: ReadonlySet<string> = new Set();
-// The facts the user watches happen on the page beside the folded Leaf icon, which its peek
+// The facts the user watches happen on the page beside the folded icon, which its peek
 // would cover the page to repeat (transport/notifications.js, `about`): a thread closes
 // or opens again where they pressed it, an edit goes, or stays marked on its message,
 // and what a control's own Undo took back changes beside it. A page update flashes the
-// blocks it changed while the Leaf icon sways. Where those blocks are out of view the
+// blocks it changed while the icon sways. Where those blocks are out of view the
 // sway is the only sign, and "Page updated" would add neither where the change is nor
 // anything to press.
 const SHOWN_FOLDED: ReadonlySet<string> = new Set([
@@ -229,9 +229,9 @@ export const fieldWalk = (get: AtomRead, read = shownWalk) =>
 // A notice or the Go-to filter while its sequence waits for a key.
 // `says` holds the facts the surface already shows, so a notice about one of them is left
 // out: the page field's words say each fact `standing` does (`STANDING`), the page beside
-// the folded Leaf icon shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
+// the folded icon shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
 // end may offer the notice's press (`noticeRuns`), which those words don't say, on touch
-// as on desktop, so the notice then shows. The Leaf icon's peek draws no press (`pressless`),
+// as on desktop, so the notice then shows. The icon's peek draws no press (`pressless`),
 // so nothing there keeps a notice past its time (`held`). A walk over its list says its
 // place alone.
 function passingFacts(
@@ -305,7 +305,7 @@ export function createField({
   // field, can say none. The editor is the one this paint stands in the field, whether
   // or not it stands there yet: the paint that closes a thread's view reads before it
   // moves the page's editor in, and read from the DOM, the error would go unsaid for
-  // that paint, and the Leaf icon's dot would be set and cleared in one task.
+  // that paint, and the icon's dot would be set and cleared in one task.
   function sayable(get: AtomRead = readAtom) {
     if (panelRow(get).folded) return [];
     if (hasFieldDraft(get) || panelSearch(get) || standingDraft(get) === null)
@@ -587,7 +587,7 @@ export function createField({
   }
 
   // What stands before an open thread's reply while the field says its turn, beside the
-  // Leaf icon (records/comment-field.js, `hintLead`): the thread's word, as Threads says it.
+  // icon (records/comment-field.js, `hintLead`): the thread's word, as Threads says it.
   // Walk pips stand in `slot="start"` via `fieldReading`'s `pips`, including while a
   // notice or error passes. The agent's own line, an own task's title or a start's, stays
   // in the thread, where the working message says it. A notice or the Go-to word, which
@@ -873,7 +873,7 @@ export function createField({
   // Whether the draw about to write leaves the user in a thread's reply for no view, as
   // the state it draws stands no thread and no search where the field's reply holds
   // them, and no act of theirs went on to the page's field: the panel puts them on the
-  // Leaf icon then (panel.js, `bind`). Read before the draw writes, while the reply stands.
+  // icon then (panel.js, `bind`). Read before the draw writes, while the reply stands.
   function leavesReply() {
     const seat = panelNodes()?.editorSeat;
     return Boolean(

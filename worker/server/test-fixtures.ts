@@ -7,16 +7,7 @@
  * RFC 6455 JSON-RPC App Server fixture.
  */
 import { BunServices } from "@effect/platform-bun";
-import {
-  ConfigProvider,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  Predicate,
-  Ref,
-  Scope,
-} from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, Ref } from "effect";
 import { packTar } from "modern-tar";
 import { LiveServingLayer } from "../../server/serving-layer";
 import { cmdInit } from "../../server/pages/vendoring";
@@ -488,95 +479,10 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
 
 // --- In-process Unix WebSocket Mock App Server ---
 
-export interface MockAppServerSocket {
-  readonly send: (msg: Readonly<Record<string, unknown>>) => void;
-  readonly close: () => void;
-}
-
-export type MockAppServerHandler = (
-  msg: Readonly<Record<string, unknown>>,
-  socket: MockAppServerSocket,
-  connectionIndex: number,
-) => void | Promise<void>;
-
-/**
- * Start a real Unix-socket WebSocket JSON-RPC App Server (`unix://<socketPath>`)
- * tied to the caller's `Scope`.
- */
-export const startMockUnixAppServer = (
-  socketPath: string,
-  handler: MockAppServerHandler,
-): Effect.Effect<
-  {
-    readonly endpoint: string;
-    readonly closeAllConnections: () => void;
-    readonly stop: () => void;
-  },
-  never,
-  Scope.Scope
-> =>
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      let nextConn = 0;
-      const openSockets = new Set<Bun.ServerWebSocket<{ connIndex: number }>>();
-      const server = Bun.serve<{ connIndex: number }>({
-        unix: socketPath,
-        fetch(req, srv) {
-          const connIndex = nextConn++;
-          if (srv.upgrade(req, { data: { connIndex } })) return undefined;
-          return new Response("upgrade required", { status: 426 });
-        },
-        websocket: {
-          open(ws) {
-            openSockets.add(ws);
-          },
-          close(ws) {
-            openSockets.delete(ws);
-          },
-          message(ws, raw) {
-            const text =
-              typeof raw === "string"
-                ? raw
-                : new TextDecoder().decode(raw as Uint8Array);
-            let parsed: unknown;
-            try {
-              parsed = JSON.parse(text);
-            } catch {
-              return;
-            }
-            if (!Predicate.isObject(parsed) || Array.isArray(parsed)) return;
-            const sock: MockAppServerSocket = {
-              send: (msg) => ws.send(JSON.stringify(msg)),
-              close: () => ws.close(),
-            };
-            void handler(
-              parsed as Readonly<Record<string, unknown>>,
-              sock,
-              ws.data.connIndex,
-            );
-          },
-        },
-      });
-      return {
-        endpoint: `unix://${socketPath}`,
-        closeAllConnections: () => {
-          for (const ws of openSockets) ws.close();
-          openSockets.clear();
-        },
-        stop: () => {
-          for (const ws of openSockets) ws.close();
-          openSockets.clear();
-          void server.stop(true);
-        },
-        stopAsync: () => {
-          for (const ws of openSockets) ws.close();
-          openSockets.clear();
-          return server.stop(true);
-        },
-      };
-    }),
-    ({ stopAsync }) => Effect.promise(() => stopAsync()),
-  );
+export {
+  type MockAppServerSocket,
+  startMockUnixAppServer,
+} from "../../server/agents/app-server-test-helpers";
 
 /** Create a Promise gate paired with an Effect release helper (zero sleeps!). */
 export const makeGate = Effect.sync(() => {

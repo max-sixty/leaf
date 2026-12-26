@@ -731,18 +731,16 @@ test("safe-area insets keep panel and Send clear of edges and shade adapts to da
   // Safe-area insets keep closed/open panel and visible Send inside the viewport insets.
   const insets = { left: 17, right: 31, bottom: 23 };
   await page.evaluate((vals) => {
-    for (const [side, value] of Object.entries(vals)) {
-      document.documentElement.style.setProperty(`--lf-safe-${side}`, `${value}px`);
-    }
-    document
-      .querySelector<HTMLElement>(".lf-floating-panel")!
-      .style.setProperty("--lf-safe-bottom", `${vals.bottom}px`);
+    const root = document.documentElement.style;
+    root.setProperty("--lf-safe-left", `${vals.left}px`);
+    root.setProperty("--lf-safe-right", `${vals.right}px`);
+    root.setProperty("--lf-inset-bottom", `${vals.bottom}px`);
   }, insets);
 
   for (const width of [500, 420] as const) {
     await resized(page, width, 700);
     for (const opened of [false, true]) {
-      if (opened) await page.locator(".lf-fp-leaf").click();
+      if (opened) await page.locator(".lf-fp-icon").click();
       await panelSettled(page, opened);
       const box = await page.evaluate(() => {
         const r = document.querySelector(".lf-floating-panel")!.getBoundingClientRect();
@@ -801,11 +799,11 @@ for (const reading of [true, false]) {
       ["#own-field", "#field"],
     ] as const) {
       const drawn = await faceOf(page.locator(own));
-      const leafFace = await faceOf(page.locator(leaf));
+      const iconFace = await faceOf(page.locator(leaf));
       if (!reading) {
-        expect(drawn.paddingLeft).not.toBe(leafFace.paddingLeft);
+        expect(drawn.paddingLeft).not.toBe(iconFace.paddingLeft);
       } else {
-        expect(drawn).toEqual(leafFace);
+        expect(drawn).toEqual(iconFace);
       }
     }
     for (const own of ["#own", "#own-submit"] as const) {

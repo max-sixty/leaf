@@ -233,13 +233,12 @@ const readServedTree = Effect.fn("servingRuntime.readServedTree")(function* (
   const info = yield* statIfExists(root);
   if (info?.type !== "Directory") return new Map();
 
-  const canonicalRoot = yield* canonicalPath(root);
   const relFiles = yield* readPackageFiles(root, names, dirs);
   const resources = new Map<string, ServingResource>();
   for (const rel of relFiles) {
     const logical = `/${rel}`;
     if (rel.endsWith(".css")) {
-      const expanded = yield* expandCssSheet(root, canonicalRoot, rel);
+      const expanded = yield* expandCssSheet(root, rel);
       resources.set(logical, {
         data: textEncoder.encode(expanded),
         mime: "text/css",

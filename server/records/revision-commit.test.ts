@@ -27,7 +27,7 @@ import {
   RevisionCache,
   latestRevision,
   listRevisions,
-  readRevisionArtifact,
+  loadRevision,
 } from "../source/revisions";
 import * as revisions from "../source/revisions";
 import * as urls from "../source/urls";
@@ -128,7 +128,10 @@ const movedOf = (events: ReadonlyArray<EventRecord>) =>
   >;
 const anchorsOf = (events: ReadonlyArray<EventRecord>) =>
   Object.fromEntries(
-    [...buildThreads(events, new Map()).entries()].map(([id, t]) => [id, t.anchor]),
+    [...buildThreads(events, { within: new Map() }).entries()].map(([id, t]) => [
+      id,
+      t.anchor,
+    ]),
   );
 
 describe("server/records/revision-commit", () => {
@@ -221,7 +224,7 @@ describe("server/records/revision-commit", () => {
             const afterStop = yield* readEvents(pageDir);
             if (latestRevision(afterStop) === 1) {
               expect(afterStop).toEqual(before);
-              expect(dec.decode((yield* readRevisionArtifact(pageDir, 1)).html)).toBe(
+              expect(dec.decode((yield* loadRevision(pageDir, 1)).artifact.html)).toBe(
                 ORIGINAL,
               );
               for (const f of yield* fs.readDirectory(revDir)) {
@@ -233,7 +236,7 @@ describe("server/records/revision-commit", () => {
           expect(stops).toBeGreaterThanOrEqual(4);
           const events = yield* readEvents(pageDir);
           expect(events.slice(before.length).map((e) => e.kind)).toEqual(kinds);
-          expect(dec.decode((yield* readRevisionArtifact(pageDir, 2)).html)).toBe(
+          expect(dec.decode((yield* loadRevision(pageDir, 2)).artifact.html)).toBe(
             REVISED,
           );
           expect(
@@ -299,7 +302,7 @@ describe("server/records/revision-commit", () => {
             anchor: { element: "alpha", quote: "Alpha" },
           });
           expect((yield* activateSource(pageDir)).created).toBe(true);
-          expect(dec.decode((yield* readRevisionArtifact(pageDir, 2)).html)).toBe(
+          expect(dec.decode((yield* loadRevision(pageDir, 2)).artifact.html)).toBe(
             REVISED,
           );
         }),
@@ -345,7 +348,7 @@ describe("server/records/revision-commit", () => {
         expect((yield* activateSource(mediaDir)).created).toBe(true);
         expect(
           new Uint8Array(
-            (yield* readRevisionArtifact(mediaDir, 1)).resources.get(`/media/${name}`)!
+            (yield* loadRevision(mediaDir, 1)).artifact.resources.get(`/media/${name}`)!
               .data,
           ),
         ).toEqual(svg);
@@ -420,7 +423,7 @@ describe("server/records/revision-commit", () => {
           }
           yield* Fiber.join(fiber);
           spy.mockRestore();
-          expect(dec.decode((yield* readRevisionArtifact(pageDir, 2)).html)).toBe(
+          expect(dec.decode((yield* loadRevision(pageDir, 2)).artifact.html)).toBe(
             REVISED,
           );
         }),

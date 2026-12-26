@@ -1,6 +1,7 @@
 /** Selectors and gestures the reaction specs share. */
 import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
+import { hintCodeAt } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import type { ServedPage } from "../../harness/serve.ts";
@@ -49,19 +50,7 @@ export async function hintCode(
 ): Promise<string> {
   await page.keyboard.press("s");
   await expect(page.locator(".lf-select-mode-hint")).toHaveCount(hints);
-  return page.locator(selector).evaluate((node) => {
-    const target = node.getBoundingClientRect();
-    const away = (hint: Element) => {
-      const box = hint.getBoundingClientRect();
-      return Math.hypot(box.left - target.left, box.top - target.top);
-    };
-    const [nearest] = [
-      ...document.querySelectorAll<HTMLElement>(".lf-select-mode-hint"),
-    ].sort((a, b) => away(a) - away(b));
-    const code = nearest?.dataset["lfHintCode"];
-    if (!code) throw new Error("missing nearest hint code");
-    return code;
-  });
+  return hintCodeAt(page, selector);
 }
 
 /** Wait for the margin to show a thread marker at exactly `targets`, then read the words

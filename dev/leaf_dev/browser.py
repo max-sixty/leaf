@@ -568,19 +568,19 @@ def scroll_settled(page, scroller=None, axis="y"):
         ) from None
 
 
-# The floating panel's row ends in the Leaf icon, which counts what waits on the user
+# The floating panel's row ends in the icon, which counts what waits on the user
 # on a badge over its corner (`.lf-fp-badge`) and dots a thread with news, and always
-# opens Threads (panel/leaf-press.js, `press`).
+# opens Threads (panel/icon-press.js, `press`).
 # While a mode or search stands, its way out (`.lf-fp-row > .lf-fp-exit`) stands
 # before it. A view's Close (`.lf-fp-exit.lf-fp-close`) ends a list's tabs or another
 # view's head line instead.
-LEAF = ".lf-fp-leaf"
+ICON = ".lf-fp-icon"
 
 # The floating panel (runtime/panel/panel.js) is Leaf's one chrome: a row of the
-# field and the Leaf icon, with a view opened above it, the Leaf menu among them. Its
+# field and the icon, with a view opened above it, the Leaf menu among them. Its
 # state stands on its host as attributes: `data-lf-open` names the open view (menu,
 # versions, group, errors, threads, thread, work-list, leaves) and `data-lf-rest="mark"`
-# the panel folded to the Leaf icon.
+# the panel folded to the icon.
 PANEL = ".lf-floating-panel"
 
 
@@ -644,7 +644,7 @@ def unfold_row(page: Page | FrameLocator, press=mouse_press):
 
 
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
-    """Stand the tabbed view open and return its tab `name` (`panel_tab`). The Leaf icon
+    """Stand the tabbed view open and return its tab `name` (`panel_tab`). The icon
     opens the view, over a fold too, ending a mode; where its press put away a view the
     tabbed view led to, as a thread opened from Threads, the next opens it. `page` may be a
     live sample's frame."""
@@ -655,10 +655,10 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
     )
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-open") not in ("menu", "work-list", "threads"):
-        leaf = page.locator(LEAF)
-        press(leaf)
+        icon = page.locator(ICON)
+        press(icon)
         if host.get_attribute("data-lf-open") is None:
-            press(leaf)
+            press(icon)
     return panel_tab(page, name)
 
 
@@ -682,7 +682,7 @@ def threads_tab(page: Page | FrameLocator, press=mouse_press):
 
 
 def open_questions(page: Page | FrameLocator):
-    """Open Questions by pointer, as a user reaches it: the Leaf icon, which opens the tabbed
+    """Open Questions by pointer, as a user reaches it: the icon, which opens the tabbed
     view on Threads, then Questions' tab, and return the view."""
     tab = on_tab(page, "Questions")
     if page.locator(PANEL).get_attribute("data-lf-open") != "work-list" or (
@@ -696,7 +696,7 @@ def open_questions(page: Page | FrameLocator):
 
 def open_threads(page: Page | FrameLocator, press=mouse_press) -> None:
     """Open the floating panel's Threads view by pointer, as a user reaches it: from a
-    thread opened over Threads by its way back, else by the Leaf icon, or the Threads tab
+    thread opened over Threads by its way back, else by the icon, or the Threads tab
     (`threads_tab`) where the tabbed view stands on another. The view lists the open threads,
     then the resolved ones folded under a Resolved heading (`show_resolved`)."""
     host = page.locator(PANEL)

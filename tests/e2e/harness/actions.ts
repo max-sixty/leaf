@@ -258,7 +258,7 @@ export async function openPanelThread(
 }
 
 /** Focus the floating panel's page-comment box after closing any open panel view and
- *  unfolding from the Leaf icon mark. */
+ *  unfolding from the icon mark. */
 export async function pageComment(page: Page): Promise<Locator> {
   const host = page.locator(PANEL);
   if ((await host.getAttribute("data-lf-open")) !== null) {

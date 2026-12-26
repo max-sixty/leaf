@@ -384,7 +384,7 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
   }
 }
 /* The pick fills the mark and cuts the layer's check out of it (`check`,
- * runtime/lib/icon-paths.js), so the option's ground shows through. */
+ * runtime/lib/symbols.js), so the option's ground shows through. */
 lf-option[selected] > [part~="mark"]:where(:not([part~="kept"]))::before {
   border-color: var(--lf-ok);
   background: var(--lf-ok);
@@ -407,7 +407,7 @@ lf-option > [part~="kept"]::before,
 lf-option:has(> [part~="kept"]) > [part~="key"] {
   border: 2px dashed var(--lf-accent);
 }
-/* The agent has the answer: a messenger's second tick (`pickup`, icon-paths.js), larger
+/* The agent has the answer: a messenger's second tick (`pickup`, symbols.js), larger
  * and thinner than the first tick alone, so the two stay apart at 19px. */
 lf-option[selected] > [part~="delivered"]::before {
   mask-image:
@@ -513,7 +513,7 @@ lf-option[selected]:where(:not(:has(> [part~="kept"]))) > [part~="key"] {
    * leaves that one its own arrangement. */
   @scope (lf-options) to (:scope [data-lf-gen], :scope lf-options) {
     img:where(:not(.lf-scroll > *)),
-    svg:where(:not([data-lf-icon], .lf-scroll > *)),
+    svg:where(:not([data-lf-symbol], .lf-scroll > *)),
     video:where(:not(.lf-scroll > *)) {
       max-inline-size: 100%;
       object-fit: contain;
@@ -521,7 +521,7 @@ lf-option[selected]:where(:not(:has(> [part~="kept"]))) > [part~="key"] {
   }
   @scope (lf-options[across]) to (:scope [data-lf-gen], :scope lf-options) {
     img,
-    svg:where(:not([data-lf-icon])),
+    svg:where(:not([data-lf-symbol])),
     video {
       max-block-size: var(--lf-option-picture);
       object-fit: contain;
@@ -575,7 +575,7 @@ lf-options > [part~="write"] {
       var(--lf-option-pad-inline) + var(--lf-option-lead)
     );
     --lf-compose-action-foot: calc(
-      var(--lf-option-pad) + (var(--lf-option-line) - var(--lf-icon-action-face)) / 2
+      var(--lf-option-pad) + (var(--lf-option-line) - var(--lf-symbol-action-face)) / 2
     );
     position: static;
     & > leaf-text {

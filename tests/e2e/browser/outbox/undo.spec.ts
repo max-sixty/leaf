@@ -702,7 +702,7 @@ test.describe("suggestions", () => {
     const decision = await held.next();
     await expect(suggestionControl(page, "sug-refill", "undo")).toBeFocused();
 
-    const elsewhere = page.locator(".lf-fp-leaf");
+    const elsewhere = page.locator(".lf-fp-icon");
     await elsewhere.focus();
     await decision.continue();
     await held.release();

@@ -11,7 +11,7 @@ import {
   keySequenceModel,
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
-import { actionSvg, iconSvg } from "../lib/icon-paths.js";
+import { actionSvg, symbolSvg } from "../lib/symbols.js";
 import { drawInline,             } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { capitalized } from "../lib/words.js";
@@ -155,8 +155,8 @@ const itemView =      (
     [
       value ? h.span.class("lf-fp-value").children(value) : null,
       keys?.length ? KeySequence(h, keySequenceModel(neutralSteps(keys))) : null,
-      item.opens ? iconSvg(h, "next", "lf-fp-chevron") : null,
-      copies ? actionSvg(h, "copy", "lf-fp-copy-icon") : null,
+      item.opens ? symbolSvg(h, "next", "lf-fp-chevron") : null,
+      copies ? actionSvg(h, "copy", "lf-fp-copy-symbol") : null,
     ],
   )
     .ref(PanelRowRef.at(key))

@@ -37,7 +37,7 @@ import {
   readPageControls,
   registerPageControl,
 } from "/runtime/base/page-controls.js";
-import { clearedAtom } from "/runtime/panel/leaf-gestures.js";
+import { clearedAtom } from "/runtime/panel/icon-gestures.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { createPanel } from "/runtime/panel/panel.js";
 import { FloatingPanel } from "/runtime/panel/panel-view.js";
@@ -358,7 +358,7 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     container.remove();
   });
 
-  container.querySelector(".lf-fp-leaf")?.click();
+  container.querySelector(".lf-fp-icon")?.click();
   await view.committed();
   container.querySelector('[data-lf-tab="menu"]')?.click();
   await view.committed();
@@ -651,7 +651,7 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   assert.equal(documentRuntime.registry.get(handedOn).revision, 1);
 });
 
-// The Leaf icon confirms that Questions emptied for its own time: a moment that says
+// The icon confirms that Questions emptied for its own time: a moment that says
 // nothing of Questions neither ends that nor starts it over, and something new for the
 // user ends it.
 test("the check for an emptied Questions stands its own time through other moments", (t) => {

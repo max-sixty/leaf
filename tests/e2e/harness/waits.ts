@@ -660,7 +660,7 @@ export async function scrollSettled(
   }
 }
 
-const LEAF_ICON = ".lf-fp-leaf";
+const ICON = ".lf-fp-icon";
 const PANEL = ".lf-floating-panel";
 
 export function panelView(name: string): string {
@@ -759,10 +759,10 @@ export async function panelTab(
   const host = page.locator(PANEL);
   const open = await host.getAttribute("data-lf-open");
   if (open !== "menu" && open !== "work-list" && open !== "threads") {
-    const leaf = page.locator(LEAF_ICON);
-    await pressPanelTarget(page, leaf, options);
+    const icon = page.locator(ICON);
+    await pressPanelTarget(page, icon, options);
     if ((await host.getAttribute("data-lf-open")) === null) {
-      await pressPanelTarget(page, leaf, options);
+      await pressPanelTarget(page, icon, options);
     }
   }
   return page
@@ -851,9 +851,9 @@ export async function addressCode(
   return code;
 }
 
-/** Put the Leaf menu away by pressing the Leaf icon and wait until no view stands. */
+/** Put the Leaf menu away by pressing the icon and wait until no view stands. */
 export async function closePanelMenu(page: Page): Promise<void> {
-  await pressVisible(page, page.locator(LEAF_ICON));
+  await pressVisible(page, page.locator(ICON));
   await panelSettled(page, false);
 }
 

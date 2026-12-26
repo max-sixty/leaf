@@ -833,7 +833,7 @@ for (const arrival of ["walk", "focus"] as const) {
     };
 
     await arrive();
-    await page.locator(".lf-fp-leaf").focus();
+    await page.locator(".lf-fp-icon").focus();
     await page.keyboard.press("r");
     await rendered(page);
     await expect(card).toBeVisible();

@@ -308,7 +308,7 @@ test("a layer is left the same way however it was reached", async ({ page, serve
   await openPage(page, served.url);
   await page.setViewportSize({ width: 1200, height: 844 });
   const preview = page.locator(".lf-margin-preview");
-  const toggle = page.locator(".lf-fp-leaf");
+  const toggle = page.locator(".lf-fp-icon");
   const marker = page.locator('[data-lf-margin-for="p"] > .lf-margin-marker');
   const threads = TWO_THREAD_IDS.map((root) =>
     page.locator(`.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`),
@@ -1603,7 +1603,7 @@ test("a back gesture takes the step escape would", async ({ browser, serve }) =>
   await page.addInitScript(BROWSER_BACK);
   await openPage(page, served.url);
 
-  await page.locator(".lf-fp-leaf").tap();
+  await page.locator(".lf-fp-icon").tap();
   await panelSettled(page);
   await backGestureWithBrowserBack(page);
   await panelSettled(page, false);
@@ -1649,7 +1649,7 @@ test("android back returns from a list thread to its list and never reopens a cl
   };
 
   // Open Threads and tap a thread.
-  await page.locator(".lf-fp-leaf").tap();
+  await page.locator(".lf-fp-icon").tap();
   await panelSettled(page, true, "threads");
   const rows = page.locator(`${panelView("threads")} .lf-fp-thread`);
   await expect(rows).toHaveCount(2);
@@ -1668,7 +1668,7 @@ test("android back returns from a list thread to its list and never reopens a cl
 
   // After typing a reply and dismissing the keyboard, Back still steps straight to Threads
   // without eating a press on the reply box, keeping the draft.
-  await page.locator(".lf-fp-leaf").tap();
+  await page.locator(".lf-fp-icon").tap();
   await panelSettled(page, true, "threads");
   await rows.nth(0).tap();
   await panelSettled(page, true, "thread");
@@ -1682,7 +1682,7 @@ test("android back returns from a list thread to its list and never reopens a cl
   expect(await androidBack()).toBe("closed");
   await panelSettled(page, false);
   expect(await androidBack()).toBe("left");
-  await page.locator(".lf-fp-leaf").tap();
+  await page.locator(".lf-fp-icon").tap();
   await panelSettled(page, true, "threads");
   await rows.nth(0).tap();
   await panelSettled(page, true, "thread");

@@ -86,9 +86,10 @@ import {
   canonicalPath,
   lstatIfExists,
   pluginRoot,
+  statIfExists,
 } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
-import { StateHome } from "../storage/state-home";
+import { StateHome, stateHomeRoot } from "../storage/state-home";
 
 const SpawnAnswerSchema = Schema.Struct({
   url: Schema.NonEmptyString,
@@ -846,7 +847,12 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   RefusedError | StillStartingError | PlatformError.PlatformError,
   ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
 > {
+  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
+  const stateRoot = yield* stateHomeRoot();
+  if ((yield* statIfExists(stateRoot)) === undefined) {
+    yield* fs.makeDirectory(stateRoot, { recursive: true, mode: 0o700 });
+  }
   const canonicalDir = yield* canonicalPath(pageDir);
   const rootDir = yield* pluginRoot();
   const spec = leafServerSpawnSpec(rootDir, pathService, [
@@ -858,7 +864,7 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   const answer = yield* startDetached({
     command: spec.command,
     args: spec.args,
-    cwd: canonicalDir,
+    cwd: stateRoot,
     env: SCRUBBED_IDENTITY_OVERLAY,
     what: `the server for ${canonicalDir}`,
     lock: servingLock,

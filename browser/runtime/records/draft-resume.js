@@ -16,11 +16,12 @@ import { readCaret } from "../dom/focus-targets.js";
 import { agentHas, namedIn,                 } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 
-import { Errors } from "../transport/errors.js";
+import { Errors, errorsAtom } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
   PAGE_DRAFT,
+  RESUME_WRITING,
   atEnd,
   currentWritingPlace,
   draftHoldsWork,
@@ -171,6 +172,12 @@ export function createWritingResume({
     getService(Errors).raiseError("No draft here");
   };
   const resume = () => {
+    // Coming back to the words deals with each error that offers to (transport/errors.js).
+    getService(Errors).passErrors(
+      readAtom(errorsAtom)
+        .filter(({ press }) => press === RESUME_WRITING)
+        .map(({ id }) => id),
+    );
     const place = currentWritingPlace();
     return place ? resumeDraft(place.context) : Promise.resolve();
   };
@@ -228,6 +235,7 @@ export function createWritingResume({
     // A document behind the active one may lack a box the active one holds, so only
     // the active document moves the words to the page.
     if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
+      getService(Errors).passErrorsAt(target);
       getService(Notifications).notice("Draft moved to the page's comment box");
       return resume();
     }

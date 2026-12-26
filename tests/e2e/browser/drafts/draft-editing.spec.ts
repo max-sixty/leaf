@@ -13,7 +13,7 @@ import type * as CopyOutcomes from "../../../in_page/copy_outcomes.ts";
 import type * as DraftDrawing from "../../../in_page/draft_drawing.ts";
 import type * as Gestures from "../../../in_page/gestures.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
-import { pageComment, undo, writeField } from "../../harness/actions.ts";
+import { pageComment, panelField, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { DRAFT_TEXT, JOURNEY_V1 } from "../../harness/pages.ts";
@@ -2163,6 +2163,36 @@ test(
     await consumeBrowserErrors(page, httpErrorConsole(400));
   },
 );
+
+test("Resume writing takes the error off words saved to a draft that has gone", async ({
+  page,
+  serve,
+}) => {
+  const second = '<lf-draft id="rn-api"><pre>API notes.</pre></lf-draft>';
+  const notes = (more: string) =>
+    leafPage("Two drafts", oneDraft("Two drafts", "rn-cli", "CLI notes.", more));
+  const served = await serve(notes(second));
+  await openPage(page, served.baseUrl);
+  await writeField(await openEdit(page, "rn-api"), "Changed API notes.");
+  await served.publish(2, notes(""), "joined");
+  const row = page.locator(".lf-fp-row");
+  await expect(row).toContainText("v2 is ready");
+  await pressDraftControl(page, "save", "rn-api");
+  await row.getByText("Open latest").click();
+  await expect(page.locator("#rn-api")).toHaveCount(0);
+  await waitUntilReady(page);
+  await expectPanelSays(page, "Draft kept");
+  // By key, since a press here would be the second of a double one on Open latest.
+  await page.keyboard.press("g");
+  await page.keyboard.press("i");
+  const box = panelField(page);
+  await expect(box).toHaveJSProperty("value", "Changed API notes.");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+x");
+  await expect(box).toHaveJSProperty("value", "");
+  await expectPanelSays(page, "Draft kept", false);
+  await consumeBrowserErrors(page, httpErrorConsole(400));
+});
 
 for (const route of ["pointer", "Tab, Enter", "Tab, Space", "finger"] as const) {
   test(`a draft's copy takes the words just typed (${route})`, async ({

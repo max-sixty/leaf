@@ -300,6 +300,32 @@ test("undo takes back the answer just sent and numbers keep the user in the ques
   });
 });
 
+test("Escape from words sent or half typed leaves the question's digits answering", async ({
+  page,
+  serve,
+}) => {
+  const served = await openQ(page, serve);
+  const { field } = optGroup(page, "jobs");
+  const question = page.locator("#jobs-decision");
+  await submitWords(page, field, "Insulate the battery");
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(question).toBeFocused();
+  await sending(page, "the pick", () => page.keyboard.press("2"));
+  await page.keyboard.press("4");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Or wait");
+  await page.keyboard.press("Escape");
+  await expect(question).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "Or wait");
+  await page.keyboard.press("Escape");
+  await expect(question).not.toBeFocused();
+  expect((await answers(served, "jobs")).at(-1)).toMatchObject({
+    value: ["job-heater"],
+    words: ["Insulate the battery"],
+  });
+});
+
 test("several answers hold the user's words beside their picks", async ({
   page,
   serve,

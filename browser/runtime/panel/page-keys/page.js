@@ -7,10 +7,11 @@
    step Escape takes at the page's place (dom/keyboard/key-reading.ts, `PLACES`), after
    every surface, mode and selection standing beside it has had its turn.
 
-   That step depends on where the user is, one at a time: letting go of a thread, a
-   question or a control of the page's, which waits for the page's own listeners
-   (`last`), since a popup of the page's may close on the same Escape and keep focus on its
-   trigger; back to the page from Leaf's chrome; and, in a live sample or an embedded page
+   That step depends on where the user is, one at a time: back to a question from a field in
+   it, so its digits answer; letting go of a thread, a question or a control of the page's,
+   which waits for the page's own listeners (`last`), since a popup of the page's may close
+   on the same Escape and keep focus on its trigger; back to the page from Leaf's chrome;
+   and, in a live sample or an embedded page
    with nothing held, back to the containing page. That step only moves focus, which a user
    without a keyboard can't see, so Android's back passes it over (`keyOnly`). A finger's
    press puts the user nowhere they would step back from, so after one Android's back
@@ -35,7 +36,8 @@ import { inSample } from "../../base/sample-port.js";
 import { embedParentOrigin, notifyParent } from "../../base/embed-host.js";
 import { TellHost } from "../../host/sample-child.js";
 import { letGo, release } from "../../dom/focus-layers.js";
-import { fingerLed, focused } from "../../dom/focus.js";
+import { fingerLed, focusDestination, focused } from "../../dom/focus.js";
+import { typesText } from "../../dom/focus-targets.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
 import { heldThread } from "../../records/thread/focus.js";
 import { readAtom,               } from "../../base/state-atom.js";
@@ -78,6 +80,7 @@ const BROWSER                    = [
 // Escape's step at the page's place, from where the user is (the header).
 const LET_GO = "navigation.release";
 const BACK_TO_PAGE = "navigation.page";
+const BACK_TO_QUESTION = "navigation.question";
 const HOST_RETURN = "navigation.return";
 const escapeAt = (get          )                => {
   const on = focused(get, document);
@@ -98,7 +101,16 @@ const escapeAt = (get          )                => {
       keys: ["Escape"],
       does: "runs",
     };
-  const held = heldThread(get) || heldQuestion(get) || !inUi(focused(get));
+  const question = heldQuestion(get);
+  if (question && typesText(on))
+    return {
+      command: BACK_TO_QUESTION,
+      title: "back to the question",
+      keys: ["Escape"],
+      does: "runs",
+      last: true,
+    };
+  const held = heldThread(get) || question || !inUi(focused(get));
   return held
     ? { command: LET_GO, title: "let go", keys: ["Escape"], does: "runs", last: true }
     : {
@@ -178,6 +190,11 @@ const PressPage = Command.make(
         case BACK_TO_PAGE:
           letGo();
           break;
+        case BACK_TO_QUESTION: {
+          const question = heldQuestion(readAtom);
+          if (question) focusDestination(question, "return");
+          break;
+        }
         case HOST_RETURN:
           notifyParent({ type: "leaf-embed", kind: "return" });
           break;

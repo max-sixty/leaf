@@ -222,7 +222,7 @@ test("in Fleet, open a page from the list, reply on it, and go back", async ({
   // Fleet's page as `packages/fleet/scripts/start.ts` writes it.
   const fills =
     "main { --lf-full-height: 1; display: flex; flex-direction: column; block-size: 100dvh; padding: 0 }";
-  const icon = '<lf-leaf-icon id="fleet-leaf-icon"></lf-leaf-icon>';
+  const icon = '<lf-icon id="fleet-icon"></lf-icon>';
   const fleet = await person.serve(
     leafPage("Fleet", `<lf-fleet id="fleet">${icon}</lf-fleet>`, {
       head: `${person.head("Fleet")}<style>${fills}</style>`,

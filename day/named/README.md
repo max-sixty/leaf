@@ -20,7 +20,7 @@ No way of counting reaches three. Page by page (stale sentences confirmed, and t
 | wedding-drinks 1, 2 | 4 (1), 3 (1) | 1 (0), 1 (0) |
 | sentences in all | 20 (8) | 11 (3) |
 
-The `named` pages have fewer such sentences, 11 against 20. That wasn't the bar, it rests on four requests, and most of the gap is small stuff, such as a line of help about sliders at the end of their range. Part of it is the third checker's doing. "The novel is already late without it" stands on all four translation pages with a sentence after it that says "on the plan you described" or the like. The third called it false on both `today` pages and true on both `named` ones. Judged alike, the count is 18 against 11, or 20 against 13, and the pages don't change.
+The `named` pages have fewer such sentences, 11 against 20. That wasn't the bar, it rests on four requests, and most of the gap is small stuff, such as a line of help about sliders at the end of their range. Part of it is where one claim stands. That the novel is late even without the brochure is on all four translation pages, false once Saturdays are worked. On both `today` pages it is the heading, which names no setting, and the third checker called it false. On both `named` pages it opens the paragraph that goes on "On the plan you described" or "At the speeds and days you gave me", and the third called it true. Both `today` headings have the same words right under them. If those cover the heading too, the count is 18 against 11, and the pages don't change.
 
 ## What the authors did
 
@@ -35,7 +35,7 @@ The four `named` authors of run 1 all opened `page-behavior.md` in their first f
 
 `today`'s authors did the same without the sentence: they redraw the verdicts on the pages about money, and on both translation pages they name the setting once, for the finding, and leave the advice after it bare.
 
-It is what the traces of 22 December showed. All four tried their controls in a browser and read back only the elements that their own script draws. The words they wrote by hand were never read at another setting. What goes stale is the page's own advice, fixed at the user's first figures: what they'd have to give up, and what they'd gain.
+It is what the traces of 22 December showed. All four tried their controls in a browser and read back in words only the elements that their own script draws. The words they wrote by hand were never read at another setting. What goes stale is the page's own advice, fixed at the user's first figures: what they'd have to give up, and what they'd gain.
 
 ## What this can't tell
 
@@ -45,6 +45,6 @@ It is what the traces of 22 December showed. All four tried their controls in a 
 
 ## Cost and files
 
-About $34 of the $80: $20.02 for sixteen pages, $14.03 for the checkers, $0.17 for the requests, and up to $0.35 for a checker's session that was started twice by mistake and whose answer wasn't kept.
+About $34 of the $80: $20.02 for sixteen pages, $14.03 for the checkers, $0.17 for the requests, and perhaps $0.35 for one checker's session that gave no readable answer and was run again.
 
 `BARS.md` has the sides, bars and method, `requests/` all eight requests, `pages/` and `pages.json` the sixteen pages, `results/by-eye.json` my reading before the checkers', `results/step-one.json` every claim with its working, `results/moves/` what each setting changed. `kit/` runs in a worktree of 63855ede6 holding `day/`: `write.sh`, `collect.py`, `stays.py`, `judge.py sweep|first|third`, `count.py`.

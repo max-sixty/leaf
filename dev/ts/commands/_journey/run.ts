@@ -5,7 +5,7 @@
  */
 import * as fsSync from "node:fs";
 import * as path from "node:path";
-import { Console, Effect, FileSystem, Option, Path, type Scope } from "effect";
+import { Console, Effect, Option, type Path, type Scope } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright";
 import { errorMessage, localNowIso } from "../../../../server/platform/refusals.ts";
@@ -15,12 +15,10 @@ import { answeringClaudeCode } from "./claude-code.ts";
 import { answeringCodex } from "./codex.ts";
 import { answeringPi } from "./pi.ts";
 import {
-  type BrowserSession,
   CASES,
   HARNESS_TARGETS,
   type JourneyCase,
   type JourneyServices,
-  type RunJourneyDeps,
   samplesPath,
   User,
 } from "./shared.ts";
@@ -38,21 +36,6 @@ export interface RunDeps {
     CliError.UserError,
     Scope.Scope
   >;
-  readonly localAdapter?: () => Effect.Effect<
-    readonly [string, string],
-    CliError.UserError,
-    JourneyServices | Scope.Scope
-  >;
-  readonly localWorker?: () => Effect.Effect<
-    readonly [string, string],
-    CliError.UserError,
-    JourneyServices | Scope.Scope
-  >;
-  readonly websiteSession?: (
-    browser: Playwright.Browser,
-    release: string | null,
-    options: { readonly origin: string; readonly directAgent: boolean },
-  ) => Effect.Effect<readonly [BrowserSession, string], CliError.UserError>;
   readonly targetSession?: (
     browser: Playwright.Browser | null,
     target: string,
@@ -68,73 +51,66 @@ export interface RunDeps {
     JourneyServices | Scope.Scope
   >;
   readonly samplesPath?: () => Effect.Effect<string, never, Path.Path>;
-  readonly runJourneyDeps?: RunJourneyDeps;
 }
 
-const defaultTargetSession = (deps: RunDeps = {}) =>
-  Effect.fn("journey.targetSession")(function* (
-    browser: Playwright.Browser | null,
-    target: string,
-    release: string | null,
-    sandbox: boolean,
-  ): Effect.fn.Return<
-    readonly [
-      User,
-      Readonly<Record<string, unknown>>,
-      () => Effect.Effect<void, CliError.UserError, JourneyServices>,
-    ],
-    CliError.UserError,
-    JourneyServices | Scope.Scope
-  > {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const harnessTarget = HARNESS_TARGETS[target];
-    if (harnessTarget !== undefined) {
-      const { harness } = harnessTarget;
-      const named: Record<string, unknown> = { target, harness };
-      if (sandbox) named["sandbox"] = true;
-      const [user, run] =
-        harness === "claude-code"
-          ? yield* answeringClaudeCode(browser, sandbox)
-          : harness === "pi"
-            ? yield* answeringPi(browser)
-            : harness === "antigravity"
-              ? yield* answeringAntigravity(browser, sandbox)
-              : yield* answeringCodex(browser, sandbox);
-      return [user, named, run] as const;
-    }
+const defaultTargetSession = Effect.fn("journey.targetSession")(function* (
+  browser: Playwright.Browser | null,
+  target: string,
+  release: string | null,
+  sandbox: boolean,
+): Effect.fn.Return<
+  readonly [
+    User,
+    Readonly<Record<string, unknown>>,
+    () => Effect.Effect<void, CliError.UserError, JourneyServices>,
+  ],
+  CliError.UserError,
+  JourneyServices | Scope.Scope
+> {
+  const harnessTarget = HARNESS_TARGETS[target];
+  if (harnessTarget !== undefined) {
+    const { harness } = harnessTarget;
+    const named: Record<string, unknown> = { target, harness };
+    if (sandbox) named["sandbox"] = true;
+    const [user, run] =
+      harness === "claude-code"
+        ? yield* answeringClaudeCode(browser, sandbox)
+        : harness === "pi"
+          ? yield* answeringPi(browser)
+          : harness === "antigravity"
+            ? yield* answeringAntigravity(browser, sandbox)
+            : yield* answeringCodex(browser, sandbox);
+    return [user, named, run] as const;
+  }
 
-    const openWeb = deps.websiteSession ?? websiteSession;
-    if (target === "website-adapter" || target === "website-worker") {
-      const [origin, built] =
-        target === "website-adapter"
-          ? yield* (deps.localAdapter ?? localAdapter)()
-          : yield* (deps.localWorker ?? localWorker)();
-      const [session, version] = yield* openWeb(
-        browser!,
-        target === "website-adapter" ? built : (release ?? built),
-        { origin, directAgent: target === "website-adapter" },
-      );
-      const user = new User(makeBrowserEnd(session, null, fs, pathService), version);
-      return [
-        user,
-        { target, harness: "website", origin },
-        () => user.releaseAlone(deps.runJourneyDeps),
-      ] as const;
-    }
-
-    const origin = target.replace(/\/+$/, "");
-    const [session, version] = yield* openWeb(browser!, release, {
-      origin,
-      directAgent: false,
-    });
-    const user = new User(makeBrowserEnd(session, null, fs, pathService), version);
+  if (target === "website-adapter" || target === "website-worker") {
+    const [origin, built] =
+      target === "website-adapter" ? yield* localAdapter() : yield* localWorker();
+    const [session, version] = yield* websiteSession(
+      browser!,
+      target === "website-adapter" ? built : (release ?? built),
+      { origin, directAgent: target === "website-adapter" },
+    );
+    const user = new User(makeBrowserEnd(session, null), version);
     return [
       user,
-      { target: origin, harness: "website", origin },
-      () => user.releaseAlone(deps.runJourneyDeps),
+      { target, harness: "website", origin },
+      () => user.releaseAlone(),
     ] as const;
+  }
+
+  const origin = target.replace(/\/+$/, "");
+  const [session, version] = yield* websiteSession(browser!, release, {
+    origin,
+    directAgent: false,
   });
+  const user = new User(makeBrowserEnd(session, null), version);
+  return [
+    user,
+    { target: origin, harness: "website", origin },
+    () => user.releaseAlone(),
+  ] as const;
+});
 
 export interface RunOptions {
   readonly target: string;
@@ -175,7 +151,7 @@ export const executeJourneyRun = Effect.fn("journey.run")(function* (
         isWebsite || options.browser
           ? yield* deps.headlessShell ?? headlessShell
           : null;
-      const openTarget = deps.targetSession ?? defaultTargetSession(deps);
+      const openTarget = deps.targetSession ?? defaultTargetSession;
       const [user, named, run] = yield* openTarget(
         chromium,
         options.target,

@@ -1,20 +1,61 @@
 /**
  * The `claude-code` journey: a real interactive Claude Code session in a tmux
- * pane with Leaf's plugin (`dev/leaf-dev journey run claude-code`).
+ * pane with Leaf's plugin (`dev/leaf-dev journey run claude-code [--sandbox]`).
+ *
+ * Runs under managed settings (`MANAGED`, seating Claude Code's outermost guard)
+ * and default permissions (approving prompts in `ClaudeCode.approve`).
+ *
+ * Steps and promises, in order (`setup`, `release`, `answered-twice`, `mid-turn`,
+ * `escape`, `edited`, and `quit` follow `shared.ts`'s `Terminal` contract):
+ * - `setup`: serve `./page` with Leaf listening for the session;
+ * - `release`: answer the shared release ask and record its line fork;
+ * - `fork-busy`: during a running shell command, hand a question to a fork
+ *   subagent (line fork posts progress first, session hands off without owed
+ *   reminders, fork answers with `leaf thread reply` receiving no deliveries,
+ *   task notification arrives without duplicate replies);
+ * - `fork-follow-up`: follow up in that thread during another user turn so a
+ *   fork answers again (same subagent via SendMessage or a new fork);
+ * - `answered-twice`: user replies in words, then picks the option; one answer;
+ * - `mid-turn`: comment during a shell command gets the line fork's progress
+ *   message first and enters the turn at `tool.call` before another model call;
+ * - `ending`: two comments during a shell command both enter that running turn;
+ * - `escape`: Escape leaves the claim's turn open (no Stop hook fires);
+ * - `woken`: comment waits during a shell command, Escape ends that turn before
+ *   the tool boundary, and the watch after Escape wakes a turn to answer both
+ *   it and a follow-up comment;
+ * - `dropped` / `withdrawn`: a slow prompt hook lets Escape drop a comment or
+ *   undo delivery after Leaf hands it over, and the resubmitted wake redelivers;
+ * - `boundary`: a comment arrives mid-wake at a tool boundary while a slow hook
+ *   holds the turn; Escape ends it cleanly and the next prompt names it as owed;
+ * - `deferred`: a user turn told to leave comments unanswered ends without Stop
+ *   continuing it, and the watch wakes a turn whose prompt names the owed comment;
+ * - `compacting`: a comment during `/compact` wakes the session once done;
+ * - `edited`: edit an unanswered comment while `/compact` runs; one answer with
+ *   the second name;
+ * - `quit`: `/exit` closes the session cleanly.
+ *
+ * Between every step: no Stop hook continued a turn with input, no inline
+ * delivery printed in the terminal, and Leaf wrote no notice (or empty wake
+ * outside `dropped`/`withdrawn`).
  */
 import * as crypto from "node:crypto";
 import * as fsSync from "node:fs";
 import * as path from "node:path";
-import { Duration, Effect, FileSystem, Path, Predicate, type Scope } from "effect";
+import { Duration, Effect, type Scope } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright";
 import { INLINE_OPENING, inlineDelivery } from "../../../../server/agents/delivery.ts";
+import {
+  LIVE_STATUS_MAP,
+  readClaudeCodeRegistry,
+} from "../../../../server/agents/harnesses/claude-code.ts";
 import { NUDGE_OPENING } from "../../../../server/agents/harnesses/types.ts";
 import { ATTENTION_OPENING } from "../../../../server/agents/hook-transport.ts";
 import { isTurnOpen } from "../../../../server/agents/sessions.ts";
 import { shellQuote } from "../../../../server/platform/util.ts";
 import { parseJsonlObjects } from "../../../../server/records/events.ts";
+import { readObservations } from "../../../../server/records/observations.ts";
 import { userError } from "../../lib/cli.ts";
 import {
   claudeCodeDebugRecords,
@@ -28,15 +69,17 @@ import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   activityOf,
   answersFor,
+  asRecord,
   attempt,
   checkFlag,
+  clockS,
   execCommand,
   forkSummary,
   type Isolation,
   type JourneyServices,
+  type JsonRecord,
   type LeafState,
   MODELS,
-  monotonicS,
   PageClient,
   pickedUpTurns,
   postComment,
@@ -45,6 +88,7 @@ import {
   requireValue,
   SLEEP,
   Terminal,
+  toUserError,
   type User,
   USER_TURN,
   withIsolated,
@@ -60,15 +104,11 @@ const DEFERRING_TURN = USER_TURN.replace(
   "Leave any Leaf comment unanswered in this turn, then reply with the single word done.",
 );
 
+// Managed settings that ask nothing of the session: any at all load Claude Code's
+// outermost guard, which skips some hook events on managed/Team/Enterprise logins,
+// so deliveries that rely on an unguarded hook fail here rather than for those users.
 const MANAGED = { permissions: { deny: ["WebSearch"] } };
 const GUARD_SEATED = "cc-plugin-sec-default@builtin seated outermost";
-
-const LIVE_STATUS_MAP: Readonly<Record<string, "busy" | "terminal" | "idle">> = {
-  busy: "busy",
-  waiting: "terminal",
-  idle: "idle",
-  shell: "idle",
-};
 
 // ============================================================================
 // Pure helpers & fresh Claude Code state/transcript readers
@@ -126,35 +166,25 @@ const pidIsAlive = (pid: number): boolean => {
 
 /**
  * Fresh uncached Claude Code turn status from `<configDir>/sessions/*.json`,
- * reading immediately without the server harness's 1 s TTL cache.
+ * reusing the server harness's registry reader without its 1 s TTL cache.
  */
-export const readClaudeCodeState = (
+export const readClaudeCodeState = Effect.fn("journey.claudeCode.readState")(function* (
   configDir: string,
   sessionId: string,
-): "busy" | "terminal" | "idle" | null => {
-  const sessionsDir = path.join(configDir, "sessions");
-  if (!fsSync.existsSync(sessionsDir)) return null;
+) {
+  const entries = yield* readClaudeCodeRegistry(configDir);
   let newest: { readonly status: string; readonly statusUpdatedAt: number } | undefined;
-  for (const name of fsSync.readdirSync(sessionsDir)) {
-    if (!name.endsWith(".json")) continue;
-    try {
-      const parsed = JSON.parse(
-        fsSync.readFileSync(path.join(sessionsDir, name), "utf8"),
-      ) as Record<string, unknown>;
-      if (parsed["sessionId"] !== sessionId) continue;
-      if (typeof parsed["pid"] !== "number" || !pidIsAlive(parsed["pid"])) continue;
-      if (typeof parsed["status"] !== "string") continue;
-      const updated =
-        typeof parsed["statusUpdatedAt"] === "number" ? parsed["statusUpdatedAt"] : 0;
-      if (newest === undefined || updated > newest.statusUpdatedAt) {
-        newest = { status: parsed["status"], statusUpdatedAt: updated };
-      }
-    } catch {
-      // Ignore partial or concurrent rewrite.
+  for (const entry of entries) {
+    if (entry.sessionId !== sessionId || !pidIsAlive(entry.pid)) continue;
+    if (typeof entry.status !== "string") continue;
+    const updated =
+      typeof entry.statusUpdatedAt === "number" ? entry.statusUpdatedAt : 0;
+    if (newest === undefined || updated > newest.statusUpdatedAt) {
+      newest = { status: entry.status, statusUpdatedAt: updated };
     }
   }
   return newest !== undefined ? (LIVE_STATUS_MAP[newest.status] ?? null) : null;
-};
+});
 
 const parseTranscriptBytes = (raw: Uint8Array): Array<Record<string, unknown>> => {
   const lastNl = raw.lastIndexOf(0x0a);
@@ -181,12 +211,8 @@ export const nativeRecords = (
   return parseTranscriptBytes(fsSync.readFileSync(filePath));
 };
 
-const contextRecord = (
-  record: Readonly<Record<string, unknown>>,
-): Record<string, unknown> => {
-  const attachment = Predicate.isObject(record["attachment"])
-    ? (record["attachment"] as Readonly<Record<string, unknown>>)
-    : {};
+const contextRecord = (record: JsonRecord): Record<string, unknown> => {
+  const attachment = asRecord(record["attachment"]);
   if (attachment["type"] === "hook_additional_context") {
     const content = Array.isArray(attachment["content"]) ? attachment["content"] : [];
     return {
@@ -202,35 +228,31 @@ const contextRecord = (
   return { ...record };
 };
 
-const inlineEvents = (
-  content: string,
-): ReadonlyArray<Readonly<Record<string, unknown>>> => {
+const inlineEvents = (content: string): ReadonlyArray<JsonRecord> => {
   const inline = inlineDelivery(content);
   if (inline === undefined) return [];
   const batches = Array.isArray(inline[0]["batches"])
     ? (inline[0]["batches"] as ReadonlyArray<unknown>)
     : [];
-  const out: Array<Readonly<Record<string, unknown>>> = [];
+  const out: Array<JsonRecord> = [];
   for (const batch of batches) {
-    if (!Predicate.isObject(batch)) continue;
-    const events = (batch as Readonly<Record<string, unknown>>)["events"];
+    const events = asRecord(batch)["events"];
     if (!Array.isArray(events)) continue;
     for (const ev of events) {
-      if (Predicate.isObject(ev)) out.push(ev as Readonly<Record<string, unknown>>);
+      const rec = asRecord(ev);
+      if (Object.keys(rec).length > 0) out.push(rec);
     }
   }
   return out;
 };
 
 const deliveries = (
-  records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  records: ReadonlyArray<JsonRecord>,
   updateId: string,
 ): Array<number> => {
   const positions: Array<number> = [];
   for (let i = 0; i < records.length; i++) {
-    const attachment = Predicate.isObject(records[i]!["attachment"])
-      ? (records[i]!["attachment"] as Readonly<Record<string, unknown>>)
-      : {};
+    const attachment = asRecord(records[i]!["attachment"]);
     if (attachment["type"] !== "hook_additional_context") continue;
     const contents = Array.isArray(attachment["content"]) ? attachment["content"] : [];
     const hit = contents.some(
@@ -246,20 +268,16 @@ const deliveries = (
 const handsOver = (context: string): boolean =>
   inlineDelivery(context) !== undefined || context.includes("<leaf-delivery ");
 
-export const stopContinued = (
-  records: ReadonlyArray<Readonly<Record<string, unknown>>>,
-): boolean =>
+export const stopContinued = (records: ReadonlyArray<JsonRecord>): boolean =>
   records.some((record) => {
-    const attachment = Predicate.isObject(record["attachment"])
-      ? (record["attachment"] as Readonly<Record<string, unknown>>)
-      : {};
+    const attachment = asRecord(record["attachment"]);
     if (attachment["hookEvent"] !== "Stop") return false;
     const contents = Array.isArray(attachment["content"]) ? attachment["content"] : [];
     return contents.some((c) => typeof c === "string" && handsOver(c));
   });
 
 export const deliveryEnded = (
-  records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  records: ReadonlyArray<JsonRecord>,
   updateId: string,
 ): boolean => {
   const found = deliveries(records, updateId);
@@ -267,9 +285,7 @@ export const deliveryEnded = (
   return records.slice(found.at(-1)!).some((r) => endsTurn(r));
 };
 
-const leafRows = (
-  records: ReadonlyArray<Readonly<Record<string, unknown>>>,
-): Record<string, number> => {
+const leafRows = (records: ReadonlyArray<JsonRecord>): Record<string, number> => {
   const rows: Record<string, number> = {};
   let opened = false;
   const count = (kind: string) => {
@@ -280,15 +296,9 @@ const leafRows = (
     opened = false;
   };
   for (const record of records) {
-    const origin = Predicate.isObject(record["origin"])
-      ? (record["origin"] as Readonly<Record<string, unknown>>)
-      : {};
-    const attachment = Predicate.isObject(record["attachment"])
-      ? (record["attachment"] as Readonly<Record<string, unknown>>)
-      : {};
-    const msg = Predicate.isObject(record["message"])
-      ? (record["message"] as Readonly<Record<string, unknown>>)
-      : {};
+    const origin = asRecord(record["origin"]);
+    const attachment = asRecord(record["attachment"]);
+    const msg = asRecord(record["message"]);
     const content =
       attachment["type"] === "queued_command"
         ? attachment["prompt"]
@@ -332,27 +342,29 @@ const leafRows = (
   return rows;
 };
 
-export const claudeCodeEnvironment = (paths: {
-  readonly root: string;
-  readonly state: string;
-  readonly work: string;
-  readonly payload: string;
-}): Record<string, string> => {
-  const home = claudeHome(path.join(paths.root, "home"));
-  const trusted = { hasTrustDialogAccepted: true };
-  fsSync.writeFileSync(
-    path.join(home, ".claude.json"),
-    JSON.stringify({
-      hasCompletedOnboarding: true,
-      theme: "dark",
-      projects: { [paths.work]: trusted, [paths.payload]: trusted },
-    }),
-  );
-  return claudeEnvironment(home, {
-    XDG_STATE_HOME: paths.state,
-    TERM: "tmux-256color",
-  });
-};
+export const claudeCodeEnvironment = Effect.fn("journey.claudeCode.environment")(
+  function* (paths: {
+    readonly root: string;
+    readonly state: string;
+    readonly work: string;
+    readonly payload: string;
+  }) {
+    const home = yield* claudeHome(path.join(paths.root, "home"));
+    const trusted = { hasTrustDialogAccepted: true };
+    fsSync.writeFileSync(
+      path.join(home, ".claude.json"),
+      JSON.stringify({
+        hasCompletedOnboarding: true,
+        theme: "dark",
+        projects: { [paths.work]: trusted, [paths.payload]: trusted },
+      }),
+    );
+    return claudeEnvironment(home, {
+      XDG_STATE_HOME: paths.state,
+      TERM: "tmux-256color",
+    });
+  },
+);
 
 const slowPromptPath = (place: Isolation): string =>
   path.join(place.root, "slow-prompt");
@@ -369,7 +381,6 @@ export class ClaudeCode extends Terminal {
   readonly kept: string;
   readonly debug: string;
   readonly evidence: string;
-  private readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
   readCount = 0;
   rows: Record<string, number> = {};
 
@@ -381,7 +392,6 @@ export class ClaudeCode extends Terminal {
       readonly evidence: string;
     },
     leaf: LeafState,
-    spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
     sessionId: string = crypto.randomUUID(),
   ) {
     super(leaf);
@@ -392,26 +402,28 @@ export class ClaudeCode extends Terminal {
     this.kept = path.join(place.evidence, "screen.txt");
     this.debug = path.join(place.evidence, "debug.log");
     this.evidence = place.evidence;
-    this.spawner = spawner;
   }
 
-  tmux(...args: ReadonlyArray<string>): Effect.Effect<string> {
+  tmux(
+    ...args: ReadonlyArray<string>
+  ): Effect.Effect<string, never, ChildProcessSpawner.ChildProcessSpawner> {
     return execCommand("tmux", args).pipe(
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, this.spawner),
       Effect.map((out) => out.stdout),
       Effect.orElseSucceed(() => ""),
     );
   }
 
-  screen(): Effect.Effect<string> {
+  screen(): Effect.Effect<string, never, ChildProcessSpawner.ChildProcessSpawner> {
     return this.tmux("capture-pane", "-p", "-t", this.pane);
   }
 
-  shown(): Effect.Effect<string> {
+  shown(): Effect.Effect<string, never, ChildProcessSpawner.ChildProcessSpawner> {
     return this.tmux("capture-pane", "-p", "-S", "-", "-t", this.pane);
   }
 
-  keep(label: string): Effect.Effect<void> {
+  keep(
+    label: string,
+  ): Effect.Effect<void, never, ChildProcessSpawner.ChildProcessSpawner> {
     return this.shown().pipe(
       Effect.map((text) => {
         if (text.length > 0) {
@@ -431,7 +443,7 @@ export class ClaudeCode extends Terminal {
     env: Readonly<Record<string, string>>,
     model: string,
     settings?: Readonly<Record<string, unknown>>,
-  ): Effect.Effect<void, CliError.UserError> {
+  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
       const argv = [
         "claude",
@@ -498,7 +510,7 @@ export class ClaudeCode extends Terminal {
     });
   }
 
-  override say(text: string): Effect.Effect<void> {
+  override say(text: string): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
       const boxes = (yield* this.screen())
         .split("\n")
@@ -512,15 +524,22 @@ export class ClaudeCode extends Terminal {
     });
   }
 
+  /**
+   * Press Escape until `ended` says the turn has (default: `idle`), waiting up
+   * to 5 s after each press before pressing again. A late Escape after the turn
+   * ended does harm: on an idle prompt it opens Claude Code's rewind menu, and
+   * otherwise it interrupts the turn a watch or nudge opened next, which can
+   * start before Claude Code's registry record reads idle.
+   */
   override pressEscape(
-    ended?: () => Effect.Effect<boolean, CliError.UserError>,
-  ): Effect.Effect<void, CliError.UserError> {
+    ended?: () => Effect.Effect<boolean, CliError.UserError, JourneyServices>,
+  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
       const checkDone = ended ?? (() => this.idle());
       for (let i = 0; i < 3; i++) {
         yield* this.tmux("send-keys", "-t", this.pane, "Escape");
-        const deadline = monotonicS() + 5;
-        while (monotonicS() < deadline) {
+        const deadline = (yield* clockS) + 5;
+        while ((yield* clockS) < deadline) {
           if (yield* checkDone()) return;
           yield* Effect.sleep(Duration.millis(250));
         }
@@ -529,15 +548,17 @@ export class ClaudeCode extends Terminal {
     });
   }
 
-  state(): "busy" | "terminal" | "idle" | null {
+  state() {
     return readClaudeCodeState(path.join(this.home, ".claude"), this.session);
   }
 
-  override idle(): Effect.Effect<boolean> {
-    return Effect.sync(() => this.state() === "idle");
+  override idle(): Effect.Effect<boolean, CliError.UserError, JourneyServices> {
+    return this.state().pipe(Effect.map((s) => s === "idle"));
   }
 
-  running(command: string): Effect.Effect<boolean> {
+  running(
+    command: string,
+  ): Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> {
     return Effect.gen({ self: this }, function* () {
       const panePid = (yield* this.tmux(
         "display-message",
@@ -547,17 +568,17 @@ export class ClaudeCode extends Terminal {
         "#{pane_pid}",
       )).trim();
       if (!/^\d+$/.test(panePid)) return false;
-      return yield* runs(Number(panePid), command).pipe(
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, this.spawner),
-      );
+      return yield* runs(Number(panePid), command);
     });
   }
 
-  sleeping(): Effect.Effect<boolean> {
+  sleeping(): Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> {
     return this.running(SLEEP);
   }
 
-  override work(turn: string = USER_TURN): Effect.Effect<void, CliError.UserError> {
+  override work(
+    turn: string = USER_TURN,
+  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
       yield* this.until(
         () => this.sleeping().pipe(Effect.map((s) => !s)),
@@ -574,24 +595,26 @@ export class ClaudeCode extends Terminal {
   override awaitCommand(
     text: string,
     what: string,
-  ): Effect.Effect<void, CliError.UserError> {
+  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return this.until(() => this.running(text), what);
   }
 
-  approve(): Effect.Effect<void> {
+  approve(): Effect.Effect<void, never, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
-      if (this.state() !== "terminal") return;
+      if ((yield* this.state()) !== "terminal") return;
       const screen = yield* this.screen();
       yield* this.tmux("send-keys", "-t", this.pane, "Enter");
-      const deadline = monotonicS() + 10;
-      while (this.state() === "terminal" && monotonicS() < deadline) {
+      const deadline = (yield* clockS) + 10;
+      while ((yield* this.state()) === "terminal" && (yield* clockS) < deadline) {
         yield* Effect.sleep(Duration.millis(100));
       }
       this.approved.push(asked(screen));
     });
   }
 
-  override hear(seconds: number): Effect.Effect<void, CliError.UserError> {
+  override hear(
+    seconds: number,
+  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
       if (fsSync.existsSync(this.exited)) {
         return yield* userError(`Claude Code exited\n${yield* this.screen()}`);
@@ -601,16 +624,18 @@ export class ClaudeCode extends Terminal {
     });
   }
 
-  compacting(): Effect.Effect<boolean> {
+  compacting(): Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> {
     return this.screen().pipe(Effect.map((s) => s.includes("Compacting conversation")));
   }
 
   override compact(): Effect.Effect<
     () => Effect.Effect<
       ReadonlyArray<Readonly<Record<string, unknown>>>,
-      CliError.UserError
+      CliError.UserError,
+      JourneyServices
     >,
-    CliError.UserError
+    CliError.UserError,
+    JourneyServices
   > {
     return Effect.gen({ self: this }, function* () {
       const before = nativeRecords(this.home, this.session).length;
@@ -625,7 +650,7 @@ export class ClaudeCode extends Terminal {
     });
   }
 
-  override records(): Effect.Effect<ReadonlyArray<PhaseRecord>> {
+  override get records(): Effect.Effect<ReadonlyArray<PhaseRecord>> {
     return Effect.sync(() => {
       const logged = fsSync.existsSync(this.debug)
         ? fsSync.readFileSync(this.debug, "utf8")
@@ -637,8 +662,13 @@ export class ClaudeCode extends Terminal {
     });
   }
 
-  override failure(what: string, limit: number): CliError.UserError {
-    return userError(`${what} within ${limit.toFixed(0)} s`);
+  override failure(
+    what: string,
+    limit: number,
+  ): Effect.Effect<CliError.UserError, never, JourneyServices> {
+    return this.screen().pipe(
+      Effect.map((s) => userError(`${what} within ${limit.toFixed(0)} s\n${s}`)),
+    );
   }
 
   override between(
@@ -692,7 +722,7 @@ export class ClaudeCode extends Terminal {
     });
   }
 
-  override leave(): Effect.Effect<void, CliError.UserError> {
+  override leave(): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
       yield* this.say("/exit");
       yield* this.until(
@@ -703,7 +733,7 @@ export class ClaudeCode extends Terminal {
     });
   }
 
-  close(): Effect.Effect<void> {
+  close(): Effect.Effect<void, never, ChildProcessSpawner.ChildProcessSpawner> {
     return Effect.gen({ self: this }, function* () {
       yield* this.tmux("kill-session", "-t", this.pane);
       yield* Effect.sync(() => {
@@ -737,8 +767,6 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
 ) {
   const { page, leaf } = place;
   const session = cc.session;
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
   const step = (
     name: string,
     started: number,
@@ -762,9 +790,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   const hookContexts = (event: string, sinceIdx = 0): Array<string> => {
     const out: Array<string> = [];
     for (const record of nativeRecords(cc.home, session).slice(sinceIdx)) {
-      const attachment = Predicate.isObject(record["attachment"])
-        ? (record["attachment"] as Readonly<Record<string, unknown>>)
-        : {};
+      const attachment = asRecord(record["attachment"]);
       if (attachment["hookEvent"] !== event) continue;
       if (Array.isArray(attachment["content"])) {
         for (const c of attachment["content"]) {
@@ -795,23 +821,18 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
     });
 
   const toolUses = (
-    records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+    records: ReadonlyArray<JsonRecord>,
     name: string,
-  ): Array<Readonly<Record<string, unknown>>> => {
-    const out: Array<Readonly<Record<string, unknown>>> = [];
+  ): Array<JsonRecord> => {
+    const out: Array<JsonRecord> = [];
     for (const record of records) {
       if (record["type"] !== "assistant") continue;
-      const msg = Predicate.isObject(record["message"])
-        ? (record["message"] as Readonly<Record<string, unknown>>)
-        : {};
+      const msg = asRecord(record["message"]);
       const content = Array.isArray(msg["content"]) ? msg["content"] : [];
       for (const part of content) {
-        if (
-          Predicate.isObject(part) &&
-          part["type"] === "tool_use" &&
-          part["name"] === name
-        ) {
-          out.push({ ...part, at: record["timestamp"] });
+        const p = asRecord(part);
+        if (p["type"] === "tool_use" && p["name"] === name) {
+          out.push({ ...p, at: record["timestamp"] });
         }
       }
     }
@@ -852,32 +873,24 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
     return out;
   };
 
-  const posted = (
-    records: ReadonlyArray<Readonly<Record<string, unknown>>>,
-    answerId: string,
-  ): boolean => {
+  const posted = (records: ReadonlyArray<JsonRecord>, answerId: string): boolean => {
     const calls = new Set(
       toolUses(records, "Bash")
-        .filter((c) => {
-          const inp = Predicate.isObject(c["input"])
-            ? (c["input"] as Readonly<Record<string, unknown>>)
-            : {};
-          return String(inp["command"] ?? "").includes("thread reply");
-        })
+        .filter((c) =>
+          String(asRecord(c["input"])["command"] ?? "").includes("thread reply"),
+        )
         .map((c) => c["id"]),
     );
     return records.some((record) => {
       if (record["type"] !== "user") return false;
-      const msg = Predicate.isObject(record["message"])
-        ? (record["message"] as Readonly<Record<string, unknown>>)
-        : {};
+      const msg = asRecord(record["message"]);
       const content = Array.isArray(msg["content"]) ? msg["content"] : [];
-      return content.some(
-        (part) =>
-          Predicate.isObject(part) &&
-          calls.has(part["tool_use_id"]) &&
-          JSON.stringify(part["content"]).includes(answerId),
-      );
+      return content.some((part) => {
+        const p = asRecord(part);
+        return (
+          calls.has(p["tool_use_id"]) && JSON.stringify(p["content"]).includes(answerId)
+        );
+      });
     });
   };
 
@@ -885,24 +898,16 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
     const records = nativeRecords(cc.home, session);
     const refs: Array<string> = [];
     for (const pos of deliveries(records, updateId)) {
-      const attachment = Predicate.isObject(records[pos]!["attachment"])
-        ? (records[pos]!["attachment"] as Readonly<Record<string, unknown>>)
-        : {};
+      const attachment = asRecord(records[pos]!["attachment"]);
       const contents = Array.isArray(attachment["content"])
         ? attachment["content"]
         : [];
       for (const content of contents) {
         if (typeof content !== "string") continue;
         for (const ev of inlineEvents(content)) {
-          if (
-            ev["id"] === updateId &&
-            Predicate.isObject(ev["answer"]) &&
-            typeof (ev["answer"] as Readonly<Record<string, unknown>>)["ref"] ===
-              "string"
-          ) {
-            refs.push(
-              String((ev["answer"] as Readonly<Record<string, unknown>>)["ref"]),
-            );
+          const ref = asRecord(ev["answer"])["ref"];
+          if (ev["id"] === updateId && typeof ref === "string") {
+            refs.push(ref);
           }
         }
       }
@@ -917,16 +922,15 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
     yield* cc.until(
       () =>
         Effect.gen(function* () {
-          const reps = yield* answersFor(page, updateId).pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.provideService(Path.Path, pathService),
-          );
+          const reps = yield* answersFor(page, updateId);
           return reps.length > 0 && (yield* cc.idle());
         }),
       `${name}: nobody answered the message`,
       240,
     );
-    const forks = user.readForksFn ? yield* user.readForksFn() : [];
+    const forks = yield* toUserError(
+      readObservations(page, { types: ["fork_outcome"] }),
+    );
     const lineFork = yield* requireValue(
       [...forks]
         .reverse()
@@ -960,9 +964,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
       `${name}: a ${String(worker.meta["agentType"])} subagent answered it, not a fork of the session`,
     );
     const leaked = worker.records.some((rec) => {
-      const att = Predicate.isObject(rec["attachment"])
-        ? (rec["attachment"] as Readonly<Record<string, unknown>>)
-        : {};
+      const att = asRecord(rec["attachment"]);
       const contents = Array.isArray(att["content"]) ? att["content"] : [];
       return contents.some(
         (c) => typeof c === "string" && inlineDelivery(c) !== undefined,
@@ -981,7 +983,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   });
 
   // 1. release
-  let started = monotonicS();
+  let started = yield* clockS;
   yield* cc.release(user);
   const releaseFork = yield* requireValue(
     yield* user.fork("release"),
@@ -999,7 +1001,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
     yield* leaf.runningServer(page),
     "the page has no server",
   );
-  started = monotonicS();
+  started = yield* clockS;
   yield* cc.userTurn(page);
   const askedId = yield* user.comment("fork-busy");
   const [agent, worker] = yield* delegated("fork-busy", askedId);
@@ -1009,15 +1011,12 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
 
   const notified = () =>
     Effect.sync(() =>
-      nativeRecords(cc.home, session).some((record) => {
-        const att = Predicate.isObject(record["attachment"])
-          ? (record["attachment"] as Readonly<Record<string, unknown>>)
-          : {};
-        return (
-          (record["type"] === "user" || att["type"] === "queued_command") &&
-          JSON.stringify(record).includes(`<task-id>${agent}</task-id>`)
-        );
-      }),
+      nativeRecords(cc.home, session).some(
+        (record) =>
+          (record["type"] === "user" ||
+            asRecord(record["attachment"])["type"] === "queued_command") &&
+          JSON.stringify(record).includes(`<task-id>${agent}</task-id>`),
+      ),
     );
   yield* cc.settle(
     notified,
@@ -1044,7 +1043,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
       JSON.stringify(String(forkReply!["text"] ?? "").slice(0, 200)),
   );
 
-  started = monotonicS();
+  started = yield* clockS;
   yield* cc.userTurn(page);
   const more = String(
     (yield* new PageClient(server.url).post({
@@ -1063,10 +1062,8 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
     );
     const sentMsg = toolUses(nativeRecords(cc.home, session), "SendMessage").some(
       (call) => {
-        const inp = Predicate.isObject(call["input"])
-          ? (call["input"] as Readonly<Record<string, unknown>>)
-          : {};
-        return typeof inp["to"] === "string" && addresses.has(inp["to"]);
+        const to = asRecord(call["input"])["to"];
+        return typeof to === "string" && addresses.has(to);
       },
     );
     yield* checkFlag(
@@ -1089,21 +1086,18 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   );
 
   // 3. answered-twice
-  started = monotonicS();
+  started = yield* clockS;
   const twiceDetail = yield* cc.answeredTwice(user, page);
   yield* step("answered-twice", started, [], twiceDetail);
 
   // 4. mid-turn
-  started = monotonicS();
+  started = yield* clockS;
   const midTurnId = yield* cc.midTurn(user, page);
   const midRecords = nativeRecords(cc.home, session);
   yield* checkFlag(
-    deliveries(midRecords, midTurnId).some((pos) => {
-      const att = Predicate.isObject(midRecords[pos]!["attachment"])
-        ? (midRecords[pos]!["attachment"] as Readonly<Record<string, unknown>>)
-        : {};
-      return att["hookName"] === "tool.call";
-    }),
+    deliveries(midRecords, midTurnId).some(
+      (pos) => asRecord(midRecords[pos]!["attachment"])["hookName"] === "tool.call",
+    ),
     "mid-turn: no tool call handed the exact input to the model",
   );
   const firstLineS = yield* lined("mid-turn");
@@ -1115,16 +1109,11 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   );
 
   // 5. ending
-  started = monotonicS();
+  started = yield* clockS;
   let turn = yield* cc.userTurn(page);
   const firstComment = yield* user.comment("first");
   yield* cc.until(
-    () =>
-      pickedUpTurns(page, firstComment).pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, pathService),
-        Effect.map((t) => t.length > 0),
-      ),
+    () => pickedUpTurns(page, firstComment).pipe(Effect.map((t) => t.length > 0)),
     "ending: `first` was not picked up",
   );
   const endingComment = yield* user.comment("ending");
@@ -1139,7 +1128,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   yield* step("ending", started, ["first", "ending"]);
 
   // 6. escape
-  started = monotonicS();
+  started = yield* clockS;
   const stayed = yield* cc.escape(user, page);
   yield* step(
     "escape",
@@ -1149,7 +1138,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   );
 
   // 7. woken
-  started = monotonicS();
+  started = yield* clockS;
   turn = yield* cc.userTurn(page);
   const wokenId = yield* user.comment("woken");
   yield* Effect.sleep(Duration.seconds(2));
@@ -1198,8 +1187,6 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
           yield* cc.until(
             () =>
               pickedUpTurns(page, updateId).pipe(
-                Effect.provideService(FileSystem.FileSystem, fs),
-                Effect.provideService(Path.Path, pathService),
                 Effect.map((turns) => turns.length > 0 && !fsSync.existsSync(slow)),
               ),
             `${updateId}: no hook handed it over`,
@@ -1209,7 +1196,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
         Effect.sync(() => fsSync.rmSync(slow, { force: true })),
       );
       yield* checkFlag(
-        cc.state() === "busy",
+        (yield* cc.state()) === "busy",
         `${updateId}: the slow hook ended before Escape could land`,
       );
       const held = nativeRecords(cc.home, session).length;
@@ -1220,7 +1207,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   const since = (held: number) => nativeRecords(cc.home, session).slice(held);
 
   // 8. dropped
-  started = monotonicS();
+  started = yield* clockS;
   const droppedId = yield* user.comment("dropped");
   let held = yield* drop(droppedId);
   yield* cc.until(answered("dropped"), "dropped: the comment was not answered", 120);
@@ -1231,7 +1218,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   yield* step("dropped", started, ["dropped"]);
 
   // 9. withdrawn
-  started = monotonicS();
+  started = yield* clockS;
   const wdComment = yield* postComment(
     server.url,
     "withdrawn",
@@ -1253,7 +1240,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   yield* step("withdrawn", started);
 
   // 10. boundary
-  started = monotonicS();
+  started = yield* clockS;
   const hold = toolHoldPath(place);
   fsSync.mkdirSync(hold, { recursive: true });
   const escaped = yield* Effect.ensuring(
@@ -1296,11 +1283,8 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
     handed.length === 1,
     `boundary: the comment Escape kept was handed over ${handed.length} times`,
   );
-  const firstHandedAtt = Predicate.isObject(bRecords[handed[0]!]!["attachment"])
-    ? (bRecords[handed[0]!]!["attachment"] as Readonly<Record<string, unknown>>)
-    : {};
   yield* checkFlag(
-    firstHandedAtt["hookName"] === "tool.call",
+    asRecord(bRecords[handed[0]!]!["attachment"])["hookName"] === "tool.call",
     "boundary: the comment reached the turn by a prompt, not a tool boundary",
   );
   yield* checkFlag(
@@ -1312,7 +1296,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   yield* step("boundary", started, ["first-wake", "boundary"]);
 
   // 11. deferred
-  started = monotonicS();
+  started = yield* clockS;
   const beforeDeferred = nativeRecords(cc.home, session).length;
   turn = yield* cc.userTurn(page, DEFERRING_TURN);
   const deferredId = yield* user.comment("deferred");
@@ -1338,7 +1322,7 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   yield* step("deferred", started, ["deferred"]);
 
   // 12. compacting
-  started = monotonicS();
+  started = yield* clockS;
   yield* cc.compact();
   yield* cc.until(
     () => cc.compacting(),
@@ -1354,12 +1338,12 @@ const runSteps = Effect.fn("journey.claudeCode.steps")(function* (
   yield* step("compacting", started, ["compacting"]);
 
   // 13. edited
-  started = monotonicS();
+  started = yield* clockS;
   const editedDetail = yield* cc.edited(user, page);
   yield* step("edited", started, [], editedDetail);
 
   // 14. quit
-  started = monotonicS();
+  started = yield* clockS;
   yield* cc.quit(page);
   yield* user.passed("quit", started);
 });
@@ -1374,9 +1358,7 @@ export const answeringClaudeCode = Effect.fn("journey.claudeCode.answering")(fun
 > {
   yield* checkFlag(Bun.which("tmux") !== null, "the claude-code journey drives tmux");
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const place = yield* withIsolated("claude-code", (paths) =>
-    Effect.sync(() => claudeCodeEnvironment(paths)),
-  );
+  const place = yield* withIsolated("claude-code", claudeCodeEnvironment);
   yield* prepareReviewPage(REPO_ROOT, place.state, place.page);
   const slow = shellQuote(slowPromptPath(place));
   const call = `${shellQuote(toolHoldPath(place))}/$$`;
@@ -1424,15 +1406,15 @@ export const answeringClaudeCode = Effect.fn("journey.claudeCode.answering")(fun
     };
   }
 
-  const cc = new ClaudeCode(place, place.leaf, spawner);
+  const cc = new ClaudeCode(place, place.leaf);
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
       yield* cc.keep("end");
       yield* cc.close();
-    }),
+    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
   );
   yield* cc.launch(place, place.env, MODELS["claude-code"], settings);
-  const started = monotonicS();
+  const started = yield* clockS;
   yield* cc.setup(place.page);
   const user = yield* withUserAt(browser, place, cc, started);
   return [user, () => runSteps(cc, user, place)] as const;

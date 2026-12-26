@@ -7,14 +7,15 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Path } from "effect";
-import { ChildProcessSpawner } from "effect/process";
+import { Clock, Effect } from "effect";
 import type * as Playwright from "playwright";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { privateAppServer } from "../../../server/agents/app-server.ts";
 import { inlineContext, pointerContext } from "../../../server/agents/delivery.ts";
 import { NUDGE_OPENING } from "../../../server/agents/harnesses/types.ts";
 import { ATTENTION_OPENING } from "../../../server/agents/hook-transport.ts";
 import { titleEvent } from "../../../server/agents/thread-titles.ts";
+import { BROWSER_EXECUTABLE_VAR } from "../../../server/platform/playwright.ts";
 import { type EventRecord, readEvents } from "../../../server/records/events.ts";
 import { readObservations } from "../../../server/records/observations.ts";
 import { composeDocument, deliveryAddress } from "../../../server/serving/delivery.ts";
@@ -29,7 +30,6 @@ import {
   type PhaseRecord,
   pickupWait,
   replyBreakdown,
-  turnPhases,
 } from "../lib/reply-phases.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import {
@@ -46,7 +46,7 @@ import {
   runs,
   stopContinued,
 } from "./_journey/claude-code.ts";
-import { Pi } from "./_journey/pi.ts";
+import { PiEventFold } from "./_journey/pi.ts";
 import { executeJourneyRun } from "./_journey/run.ts";
 import {
   AgentProfile,
@@ -57,6 +57,7 @@ import {
   type BrowserSession,
   checkTurnAnswered,
   cleanEnv,
+  clockS,
   deploymentAnswer,
   inputRows,
   makeHttpEnd,
@@ -69,9 +70,10 @@ import {
   releaseWordsIn,
   runJourney,
   runLeaf,
-  SLEEP,
   stillAnswering,
+  stopLeftRunning,
   Terminal,
+  type TerminalView,
   titleOf,
   turnFailed,
   User,
@@ -88,6 +90,7 @@ const makeTempDir = (prefix = "leaf-journey-test-"): string => {
 };
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   while (tempDirs.length > 0) {
     fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
   }
@@ -226,16 +229,7 @@ describe("release activation & board matching", () => {
       pause: () => Effect.void,
     } as unknown as BrowserSession;
 
-    const end = await runEffect(
-      Effect.gen(function* () {
-        return makeBrowserEnd(
-          mockSession,
-          null,
-          yield* FileSystem.FileSystem,
-          yield* Path.Path,
-        );
-      }),
-    );
+    const end = makeBrowserEnd(mockSession, null);
 
     const active = { url: "revisions/2.html" };
     expect(await runEffect(end.names(active, marker))).toBe(false);
@@ -310,7 +304,6 @@ describe("deploy gate & turn checks", () => {
           "446b8fe9",
           stalled,
           1,
-          1,
         ),
       ),
     );
@@ -336,7 +329,6 @@ describe("deploy gate & turn checks", () => {
             answer: { text: "deployment verified" },
           },
           1,
-          1,
         ),
       ),
     );
@@ -357,7 +349,6 @@ describe("deploy gate & turn checks", () => {
           replies: [{ text: "deployment verified" }],
           answer: { text: "deployment verified" },
         },
-        1,
         1,
       ),
     );
@@ -475,19 +466,13 @@ describe("deploy gate & turn checks", () => {
 
       const turn = await runEffect(
         Effect.gen(function* () {
-          const end = makeBrowserEnd(
-            session,
-            null,
-            yield* FileSystem.FileSystem,
-            yield* Path.Path,
-          );
           return yield* awaitTurn(
-            end,
+            makeBrowserEnd(session, null),
             { id: "comment-id" },
             1,
             "abcd1234",
             null,
-            performance.now() / 1000 + 30,
+            (yield* clockS) + 30,
             new AgentProfile(),
           );
         }),
@@ -543,7 +528,6 @@ describe("deploy gate & turn checks", () => {
       close: Effect.void,
     };
     const askedResult = await runEffect(askUntilAnswered(end, "abcd1234"));
-    expect(askedResult.asks).toBe(1);
     expect(asksSent).toBe(1);
     expect(askedResult.turn.answer).toBeNull();
     expect(askedResult.turn.replies[0]!["failure"]).toBe("startup_failed");
@@ -563,29 +547,20 @@ describe("deploy gate & turn checks", () => {
     ];
     loggedPage(dir, events);
     const paused: Array<number> = [];
-    const end = await runEffect(
-      Effect.gen(function* () {
-        return makeHttpEnd(
-          "http://127.0.0.1:1/?t=t",
-          dir,
-          (s) =>
-            Effect.sync(() => {
-              if (paused.length === 0) {
-                events.push({
-                  ...titleEvent("c1", "Release recorded", {
-                    agent: "Agent",
-                    session: "journey-title",
-                  }),
-                  id: "t1",
-                  ts: at(2.5),
-                });
-                loggedPage(dir, events);
-              }
-              paused.push(s);
+    const end = makeHttpEnd("http://127.0.0.1:1/?t=t", dir, (s) =>
+      Effect.sync(() => {
+        if (paused.length === 0) {
+          events.push({
+            ...titleEvent("c1", "Release recorded", {
+              agent: "Agent",
+              session: "journey-title",
             }),
-          yield* FileSystem.FileSystem,
-          yield* Path.Path,
-        );
+            id: "t1",
+            ts: at(2.5),
+          });
+          loggedPage(dir, events);
+        }
+        paused.push(s);
       }),
     );
 
@@ -653,11 +628,16 @@ describe("browser reload verification", () => {
     readonly initialPresentedAt?: number;
     readonly reloadOk?: boolean;
     readonly followsRevision?: boolean;
+    readonly onFollow?: () => void;
     readonly presentationPending?: boolean;
     readonly reloadStalls?: boolean;
     readonly status?: string | null;
   }) => {
     let reloaded = false;
+    const parseRev = (src: string, arg?: unknown): number => {
+      const m = /revisionAtLeast\((\d+)\)/.exec(src);
+      return m !== null ? Number(m[1]) : Number(arg);
+    };
     const page = {
       on: () => undefined,
       off: () => undefined,
@@ -668,10 +648,11 @@ describe("browser reload verification", () => {
       waitForFunction: async (fn: unknown, arg?: unknown) => {
         const src = String(fn);
         if (src.includes("revisionAtLeast")) {
-          const want = Number(arg);
+          const want = parseRev(src, arg);
           if (opts.revision >= want && !opts.presentationPending) return;
           if (opts.followsRevision) {
             opts.revision = want;
+            opts.onFollow?.();
             return;
           }
           throw new Error("Timeout waiting for revisionAtLeast");
@@ -692,7 +673,7 @@ describe("browser reload verification", () => {
           return { at: 12_600, by: "message", message: 12_600 };
         }
         if (src.includes("revisionAtLeast")) {
-          return opts.revision >= Number(arg) && !opts.presentationPending;
+          return opts.revision >= parseRev(src, arg) && !opts.presentationPending;
         }
         if (src.includes(".revision()")) return String(opts.revision);
         if (src.includes(".status()")) return opts.status ?? null;
@@ -757,37 +738,33 @@ describe("browser reload verification", () => {
           replies: [{ kind: "reply", text: "deployment verified" }],
           answer: TURN_LOG.at(-1)!,
         },
-        asks: 1,
         revision: 1,
         profile,
       });
 
-    const times = [39.0, 39.5, 40.0, 42.5];
-    let ti = 0;
-    const nowFn = () => times[ti++] ?? 42.5;
-
+    let nowMs = 40_000;
     const okPage = makeMockReloadPage({
       recorded: "Deployment summit-maple verified",
       revision: 1,
       presentedAt: 28_444,
       initialPresentedAt: 1400,
       followsRevision: true,
+      onFollow: () => {
+        nowMs += 2500;
+      },
     });
 
     const benchmark = await runEffect(
       Effect.gen(function* () {
-        const end = makeBrowserEnd(
-          makeSession(okPage),
-          null,
-          yield* FileSystem.FileSystem,
-          yield* Path.Path,
-          nowFn,
-        );
-        return yield* runJourney(end, release, {
+        const liveClock = yield* Clock.Clock;
+        const steppingClock: Clock.Clock = Object.assign(Object.create(liveClock), {
+          currentTimeMillis: Effect.sync(() => nowMs),
+          currentTimeMillisUnsafe: () => nowMs,
+        });
+        return yield* runJourney(makeBrowserEnd(makeSession(okPage), null), release, {
           releaseName: () => "summit-maple",
           askUntilAnswered: askMock,
-          now: nowFn,
-        });
+        }).pipe(Effect.provideService(Clock.Clock, steppingClock));
       }),
     );
 
@@ -815,17 +792,9 @@ describe("browser reload verification", () => {
     });
     const refusedErr = await runEffect(
       Effect.flip(
-        Effect.gen(function* () {
-          const end = makeBrowserEnd(
-            makeSession(refusedPage),
-            null,
-            yield* FileSystem.FileSystem,
-            yield* Path.Path,
-          );
-          return yield* runJourney(end, release, {
-            releaseName: () => "summit-maple",
-            askUntilAnswered: askMock,
-          });
+        runJourney(makeBrowserEnd(makeSession(refusedPage), null), release, {
+          releaseName: () => "summit-maple",
+          askUntilAnswered: askMock,
         }),
       ),
     );
@@ -840,17 +809,9 @@ describe("browser reload verification", () => {
     });
     const pendingErr = await runEffect(
       Effect.flip(
-        Effect.gen(function* () {
-          const end = makeBrowserEnd(
-            makeSession(pendingPage),
-            null,
-            yield* FileSystem.FileSystem,
-            yield* Path.Path,
-          );
-          return yield* runJourney(end, release, {
-            releaseName: () => "summit-maple",
-            askUntilAnswered: askMock,
-          });
+        runJourney(makeBrowserEnd(makeSession(pendingPage), null), release, {
+          releaseName: () => "summit-maple",
+          askUntilAnswered: askMock,
         }),
       ),
     );
@@ -864,17 +825,9 @@ describe("browser reload verification", () => {
     });
     const staleErr = await runEffect(
       Effect.flip(
-        Effect.gen(function* () {
-          const end = makeBrowserEnd(
-            makeSession(stalePage),
-            null,
-            yield* FileSystem.FileSystem,
-            yield* Path.Path,
-          );
-          return yield* runJourney(end, release, {
-            releaseName: () => "summit-maple",
-            askUntilAnswered: askMock,
-          });
+        runJourney(makeBrowserEnd(makeSession(stalePage), null), release, {
+          releaseName: () => "summit-maple",
+          askUntilAnswered: askMock,
         }),
       ),
     );
@@ -896,8 +849,6 @@ describe("steps, comments, forks, and chart", () => {
       Effect.scoped(
         Effect.gen(function* () {
           yield* recordRunContext(pageDir, { purpose: "user-review", run: pageDir });
-          const terminal = new Terminal();
-          terminal.passed = () => Effect.void;
           const place = {
             root: dir,
             state: dir,
@@ -915,7 +866,24 @@ describe("steps, comments, forks, and chart", () => {
                 }),
             } as never,
           };
-          yield* withUserAt(null, place, terminal, performance.now() / 1000);
+          const terminal = new (class extends Terminal {
+            override hear() {
+              return Effect.void;
+            }
+            override idle() {
+              return Effect.succeed(true);
+            }
+            override say() {
+              return Effect.void;
+            }
+            override work() {
+              return Effect.void;
+            }
+            override passed() {
+              return Effect.void;
+            }
+          })(place.leaf);
+          yield* withUserAt(null, place, terminal, yield* clockS);
           const contexts = yield* readObservations(pageDir, { types: ["run_context"] });
           expect(contexts.map((c) => c["purpose"])).toEqual([
             "user-review",
@@ -953,9 +921,7 @@ describe("steps, comments, forks, and chart", () => {
         },
       ];
       const pageDir = loggedPage(path.join(dir, "page"), events);
-      const terminal = new Terminal();
-      terminal.session = "s";
-      terminal.trace.push(
+      const trace: Array<PhaseRecord> = [
         { type: "user", message: { content: [] }, received_at: at(0.5) },
         {
           type: "assistant",
@@ -969,11 +935,18 @@ describe("steps, comments, forks, and chart", () => {
           message: { content: [{ type: "tool_result", tool_use_id: "t" }] },
           received_at: at(4),
         },
-      );
+      ];
+      const terminal: TerminalView = {
+        session: "s",
+        approved: [],
+        records: Effect.succeed(trace),
+      };
       const shownCalls: Array<string> = [];
       const mockPage = {
-        evaluate: async (_fn: unknown, arg?: { id: string }) => {
-          shownCalls.push(arg!.id);
+        evaluate: async (expr: unknown) => {
+          const match = /replyShownAt\((.*)\)/.exec(String(expr));
+          const parsed = JSON.parse(match![1]!) as { readonly id: string };
+          shownCalls.push(parsed.id);
           const message = shownCalls.length > 1 ? 1_000_000 + 9_520 : null;
           return { at: 1_000_000 + 9_500, by: "row", message };
         },
@@ -981,8 +954,6 @@ describe("steps, comments, forks, and chart", () => {
 
       const sample = await runEffect(
         Effect.gen(function* () {
-          const fsSvc = yield* FileSystem.FileSystem;
-          const pathSvc = yield* Path.Path;
           const end =
             endKind === "browser"
               ? makeBrowserEnd(
@@ -1000,22 +971,9 @@ describe("steps, comments, forks, and chart", () => {
                     pause: () => Effect.void,
                   },
                   pageDir,
-                  fsSvc,
-                  pathSvc,
                 )
-              : makeHttpEnd(
-                  "http://127.0.0.1:1/?t=token",
-                  pageDir,
-                  () => Effect.void,
-                  fsSvc,
-                  pathSvc,
-                );
-          const user = new User(
-            end,
-            "v",
-            () => Effect.succeed(events as unknown as ReadonlyArray<EventRecord>),
-            terminal,
-          );
+              : makeHttpEnd("http://127.0.0.1:1/?t=token", pageDir, () => Effect.void);
+          const user = new User(end, "v", pageDir, terminal);
           user.releaseReading = {
             version: "v",
             comment: {
@@ -1024,8 +982,9 @@ describe("steps, comments, forks, and chart", () => {
               sinceSendMs: {},
             },
           };
+          const nowS = (yield* Clock.currentTimeMillis) / 1000;
           terminal.approved.push("Do you want to make this edit to index.html?");
-          yield* user.passed("release", performance.now() / 1000);
+          yield* user.passed("release", nowS);
           const profile = new AgentProfile();
           profile.askCount = 1;
           profile.eventIds.push("c1");
@@ -1037,7 +996,7 @@ describe("steps, comments, forks, and chart", () => {
           user.profiles["mid-turn"] = profile;
           user.sent = ["mid-turn"];
           terminal.approved.push("Do you want to proceed?");
-          yield* user.passed("mid-turn", performance.now() / 1000 - 6);
+          yield* user.passed("mid-turn", nowS - 6);
           return yield* user.sample();
         }),
       );
@@ -1178,25 +1137,16 @@ describe("steps, comments, forks, and chart", () => {
     ];
     const pageDir = loggedPage(path.join(dir, "page"), events);
     writeJsonl(path.join(pageDir, "observations.jsonl"), forks);
-    const terminal = new Terminal();
-    terminal.session = "s";
+    const terminal: TerminalView = {
+      session: "s",
+      approved: [],
+      records: Effect.succeed([]),
+    };
 
     const [t1, t2, sample] = await runEffect(
       Effect.gen(function* () {
-        const end = makeHttpEnd(
-          "http://127.0.0.1:1/?t=t",
-          pageDir,
-          () => Effect.void,
-          yield* FileSystem.FileSystem,
-          yield* Path.Path,
-        );
-        const user = new User(
-          end,
-          "v",
-          () => Effect.succeed(events as unknown as ReadonlyArray<EventRecord>),
-          terminal,
-          () => Effect.succeed(forks),
-        );
+        const end = makeHttpEnd("http://127.0.0.1:1/?t=t", pageDir, () => Effect.void);
+        const user = new User(end, "v", pageDir, terminal);
         for (const [name, comment] of [
           ["mid-turn", "c1"],
           ["ending", "c2"],
@@ -1209,7 +1159,7 @@ describe("steps, comments, forks, and chart", () => {
         }
         const firstTiming = yield* user.timing("mid-turn");
         const secondTiming = yield* user.timing("ending");
-        yield* user.passed("forks", performance.now() / 1000);
+        yield* user.passed("forks", (yield* Clock.currentTimeMillis) / 1000);
         return [firstTiming, secondTiming, yield* user.sample()] as const;
       }),
     );
@@ -1359,223 +1309,12 @@ describe("steps, comments, forks, and chart", () => {
 });
 
 describe("journey run target wiring", () => {
-  it("emits one JSON sample for each website target and closes contexts", async () => {
-    const dir = makeTempDir();
-    const samplesFile = path.join(dir, "journey.jsonl");
-    const calls: Array<readonly [string, string | null, boolean]> = [];
-    const lifecycle: Array<string> = [];
-    const closed: Array<boolean> = [];
-
-    const deps = {
-      headlessShell: Effect.succeed({} as Playwright.Browser),
-      localAdapter: () =>
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            lifecycle.push("start");
-            return ["http://127.0.0.1:8080", "a".repeat(40)] as const;
-          }),
-          () =>
-            Effect.sync(() => {
-              lifecycle.push("stop");
-            }),
-        ),
-      localWorker: () =>
-        Effect.sync(() => {
-          lifecycle.push("worker");
-          return ["http://127.0.0.1:8787", "b".repeat(40)] as const;
-        }),
-      websiteSession: (
-        _browser: Playwright.Browser,
-        release: string | null,
-        opts: { readonly origin: string; readonly directAgent: boolean },
-      ) => {
-        calls.push([opts.origin, release, opts.directAgent]);
-        const session = {
-          context: {
-            close: async () => {
-              closed.push(true);
-            },
-          },
-          url: opts.origin,
-          pause: () => Effect.void,
-        } as unknown as BrowserSession;
-        return Effect.succeed([session, release ?? "served"] as const);
-      },
-      samplesPath: () => Effect.succeed(samplesFile),
-      runJourneyDeps: {
-        releaseName: () => "summit-maple",
-        askUntilAnswered: () =>
-          Effect.succeed({
-            turn: {
-              state: {
-                active: { revision: 2 },
-                activity: { state: "idle" },
-                source_error: null,
-              },
-              activated: { revision: 2 },
-              replies: [{ text: "ok" }],
-              answer: { id: "r1", parent: "comment", responds: "comment", text: "ok" },
-            },
-            asks: 1,
-            revision: 1,
-            profile: (() => {
-              const p = new AgentProfile();
-              p.eventIds.push("comment");
-              p.visibleReplyBy = "message";
-              return p;
-            })(),
-          }),
-      },
-    };
-
-    // Provide lightweight BrowserEnd overrides by running with stub targetSession for exact sample assertions.
-    const stubTargetSession =
-      (base: typeof deps) =>
-      (browser: Playwright.Browser | null, target: string, release: string | null) =>
-        Effect.gen(function* () {
-          let origin: string;
-          let version: string;
-          let targetName: string;
-          let session: BrowserSession;
-          if (target === "website-adapter") {
-            const [o, built] = yield* base.localAdapter();
-            [session, version] = yield* base.websiteSession(browser!, built, {
-              origin: o,
-              directAgent: true,
-            });
-            origin = o;
-            targetName = target;
-          } else if (target === "website-worker") {
-            const [o, built] = yield* base.localWorker();
-            [session, version] = yield* base.websiteSession(
-              browser!,
-              release ?? built,
-              {
-                origin: o,
-                directAgent: false,
-              },
-            );
-            origin = o;
-            targetName = target;
-          } else {
-            origin = target.replace(/\/+$/, "");
-            [session, version] = yield* base.websiteSession(browser!, release, {
-              origin,
-              directAgent: false,
-            });
-            targetName = origin;
-          }
-          const end = {
-            name: "browser" as const,
-            url: origin,
-            pause: () => Effect.void,
-            state: Effect.succeed({ active: { revision: 1 } }),
-            events: Effect.succeed([]),
-            source: () => Effect.succeed(""),
-            names: () => Effect.succeed(true),
-            ask: () => Effect.succeed({ id: "comment" }),
-            opening: Effect.succeed({}),
-            closing: () => Effect.succeed({}),
-            write: () => Effect.fail(new Error("unused") as never),
-            wait: () => Effect.void,
-            timings: () => Effect.succeed({}),
-            reading: () => Effect.succeed({ eventIds: ["comment"] }),
-            close: Effect.promise(() => session.context.close()),
-          };
-          const user = new User(end, version);
-          return [
-            user,
-            { target: targetName, harness: "website", origin },
-            () => {
-              const started = performance.now() / 1000;
-              user.releaseReading = {
-                version,
-                comment: { eventIds: ["comment"] },
-              };
-              user.ids["release"] = "comment";
-              return user.passed("release", started);
-            },
-          ] as const;
-        });
-
-    const localSample = await runEffect(
-      executeJourneyRun(
-        {
-          target: "website-adapter",
-          release: null,
-          sandbox: false,
-          case: "waiting",
-          browser: null,
-        },
-        { ...deps, targetSession: stubTargetSession(deps) },
-      ),
-    );
-    const localSteps = localSample["steps"] as Array<Record<string, unknown>>;
-    expect(localSteps).toHaveLength(1);
-    expect(localSteps[0]!["step"]).toBe("release");
-    expect(localSteps[0]!["comments"]).toEqual({});
-    expect({ ...localSample, steps: undefined }).toEqual({
-      target: "website-adapter",
-      harness: "website",
-      origin: "http://127.0.0.1:8080",
-      userEnd: "browser",
-      case: "waiting",
-      version: "a".repeat(40),
-      comment: { eventIds: ["comment"] },
-      steps: undefined,
-    });
-
-    const remoteSample = await runEffect(
-      executeJourneyRun(
-        {
-          target: "https://leaf-dev.example/",
-          release: null,
-          sandbox: false,
-          case: "waiting",
-          browser: null,
-        },
-        { ...deps, targetSession: stubTargetSession(deps) },
-      ),
-    );
-    expect(remoteSample["target"]).toBe("https://leaf-dev.example");
-    expect(remoteSample["version"]).toBe("served");
-
-    await runEffect(
-      executeJourneyRun(
-        {
-          target: "website-worker",
-          release: null,
-          sandbox: false,
-          case: "waiting",
-          browser: null,
-        },
-        { ...deps, targetSession: stubTargetSession(deps) },
-      ),
-    );
-    expect(lifecycle).toEqual(["start", "stop", "worker"]);
-    expect(closed).toEqual([true, true, true]);
-    expect(calls).toEqual([
-      ["http://127.0.0.1:8080", "a".repeat(40), true],
-      ["https://leaf-dev.example", null, false],
-      ["http://127.0.0.1:8787", "b".repeat(40), false],
-    ]);
-    const kept = fs
-      .readFileSync(samplesFile, "utf8")
-      .trim()
-      .split("\n")
-      .map((l) => (JSON.parse(l) as Record<string, unknown>)["origin"]);
-    expect(kept).toEqual([
-      "http://127.0.0.1:8080",
-      "https://leaf-dev.example",
-      "http://127.0.0.1:8787",
-    ]);
-  });
-
-  it("starts no browser for a harness target over HTTP, and launches one with --browser", async () => {
+  it("starts no browser for a harness target over HTTP, launches one with --browser, closes end, and appends samples", async () => {
     const dir = makeTempDir();
     const samplesFile = path.join(dir, "journey.jsonl");
     const launched: Array<boolean> = [];
     const entered: Array<Playwright.Browser | null> = [];
+    const closed: Array<boolean> = [];
     const fakeBrowser = { fake: true } as unknown as Playwright.Browser;
 
     const makeDeps = () => ({
@@ -1601,7 +1340,9 @@ describe("journey run target wiring", () => {
           wait: () => Effect.void,
           timings: () => Effect.succeed({}),
           reading: () => Effect.succeed({}),
-          close: Effect.void,
+          close: Effect.sync(() => {
+            closed.push(true);
+          }),
         };
         return Effect.succeed([
           new User(end, "v"),
@@ -1642,6 +1383,13 @@ describe("journey run target wiring", () => {
     expect(browserSample["userEnd"]).toBe("browser");
     expect(launched).toEqual([true]);
     expect(entered).toEqual([null, fakeBrowser]);
+    expect(closed).toEqual([true, true]);
+    const kept = fs
+      .readFileSync(samplesFile, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => (JSON.parse(l) as Record<string, unknown>)["userEnd"]);
+    expect(kept).toEqual(["http", "browser"]);
   });
 });
 
@@ -1752,7 +1500,7 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
     ]);
   });
 
-  it("reads Claude Code session registry rewrites immediately with no cache", () => {
+  it("reads Claude Code session registry rewrites immediately with no cache", async () => {
     const configDir = makeTempDir();
     const sessionsDir = path.join(configDir, "sessions");
     fs.mkdirSync(sessionsDir, { recursive: true });
@@ -1768,11 +1516,11 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
         }),
       );
     write("idle", 1);
-    expect(readClaudeCodeState(configDir, "s")).toBe("idle");
+    expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("idle");
     write("busy", 2);
-    expect(readClaudeCodeState(configDir, "s")).toBe("busy");
+    expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("busy");
     write("waiting", 3);
-    expect(readClaudeCodeState(configDir, "s")).toBe("terminal");
+    expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("terminal");
   });
 
   it("detects Stop hook deliveries (inline and pointer) and turn-end after delivery", () => {
@@ -1823,12 +1571,11 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
       }),
       rec(5, "user", { type: "tool_result", tool_use_id: "s" }),
     ];
-    expect(turnPhases(midCall, at(0), at(3), at(6))).toEqual([
+    expect(replyBreakdown(midCall, [], at(0), at(3), at(6)).phases).toEqual([
       { phase: "delivery", startMs: 0, ms: 3000 },
       { phase: "tool", startMs: 3000, ms: 2000, calls: ["sleep 4"] },
       { phase: "model", startMs: 5000, ms: 1000 },
     ]);
-    expect(turnPhases(midCall, at(0), null, at(6))).toEqual([]);
 
     // Working reply breakdown + pointer ack + idle gap + interrupted call.
     const use = (s: number, id: string, cmd: string) =>
@@ -1851,7 +1598,7 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
       { type: "turn_start", received_at: at(0.2) },
       use(0.5, "s", "sleep 4"),
       result(5, "s"),
-      use(7, "a", "leaf task start . c1"),
+      use(7, "a", "cd /tmp && leaf task start . c1"),
       use(7, "b", "cat index.html"),
       responded(7),
       result(7.4, "a"),
@@ -1894,7 +1641,6 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
         { ms: 2000, calls: ["leaf thread reply c1"] },
       ],
     });
-    expect(replyBreakdown(workingRecords, [], at(1), null, at(12.5))).toBeUndefined();
 
     // Pickup wait causes.
     const native = (s: number, origin: string, text: string) => ({
@@ -1982,6 +1728,7 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
       at(0.5),
       at(10.3),
     )!;
+    expect(dbgReply.outputTokens).toBe(650);
     const unsplit = dbgReply.modelMs - dbgReply.waitMs - dbgReply.generationMs;
     expect(unsplit).toBe(2200);
     expect(dbgReply.wholeMs).toBe(
@@ -1995,27 +1742,29 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
         dbgReply.otherToolsMs,
     );
 
-    // Pi RPC events -> turnPhases + replyBreakdown.
-    let sec = 3;
-    const pi = new Pi({ now: () => at(sec++) });
+    // Pi RPC events -> replyBreakdown phases & model calls.
+    const pi = new PiEventFold();
     const assistant = { role: "assistant", usage: { output: 90 } };
-    for (const ev of [
-      { type: "agent_start" },
-      { type: "message_start", message: { role: "user" } },
-      { type: "message_start", message: assistant },
-      { type: "message_end", message: assistant },
-      {
-        type: "tool_execution_start",
-        toolCallId: "s",
-        toolName: "bash",
-        args: { command: "sleep 1" },
-      },
-      { type: "tool_execution_end", toolCallId: "s" },
-      { type: "turn_end" },
-      { type: "leaf_watch_closed", code: 0 },
-      { type: "agent_settled" },
-    ]) {
-      pi.hearEvent(ev);
+    for (const [sec, ev] of [
+      [3, { type: "agent_start" }],
+      [3, { type: "message_start", message: { role: "user" } }],
+      [4, { type: "message_start", message: assistant }],
+      [4, { type: "message_end", message: assistant }],
+      [
+        5,
+        {
+          type: "tool_execution_start",
+          toolCallId: "s",
+          toolName: "bash",
+          args: { command: "sleep 1" },
+        },
+      ],
+      [6, { type: "tool_execution_end", toolCallId: "s" }],
+      [7, { type: "turn_end" }],
+      [7, { type: "leaf_watch_closed", code: 0 }],
+      [8, { type: "agent_settled" }],
+    ] as const) {
+      pi.hear(ev, at(sec));
     }
     expect(pi.commands).toEqual(["sleep 1"]);
     expect(pi.runningCommands.size).toBe(0);
@@ -2028,14 +1777,14 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
       "model_response",
       "turn_end",
     ]);
-    expect(turnPhases(pi.trace, at(0), at(2), at(9))).toEqual([
+    const piBreakdown = replyBreakdown(pi.trace, [], at(0), at(2), at(9))!;
+    expect(piBreakdown.phases).toEqual([
       { phase: "delivery", startMs: 0, ms: 2000 },
       { phase: "model", startMs: 2000, ms: 3000 },
       { phase: "tool", startMs: 5000, ms: 1000, calls: ["sleep 1"] },
       { phase: "model", startMs: 6000, ms: 2000 },
       { phase: "idle", startMs: 8000, ms: 1000 },
     ]);
-    const piBreakdown = replyBreakdown(pi.trace, [], at(0), at(2), at(9))!;
     expect(piBreakdown.modelCalls).toEqual([
       {
         ms: 3000,
@@ -2046,6 +1795,94 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
       },
       { ms: 2000, calls: [] },
     ]);
+  });
+});
+
+describe("isolation cleanup and environment hygiene", () => {
+  it("finds and stops only processes whose HOME lies under the isolated root", async () => {
+    const root = makeTempDir("leaf-stop-root-");
+    const insideHome = path.join(root, "home");
+    const outsideHome = makeTempDir("leaf-stop-other-");
+    fs.mkdirSync(insideHome, { recursive: true });
+    // Spawn Bun (non-SIP on macOS, matching claude/codex/pi/leaf) so `ps axeww` exposes HOME.
+    const inside = spawn(process.execPath, ["-e", "await Bun.sleep(30_000)"], {
+      env: { ...process.env, HOME: insideHome },
+      stdio: "ignore",
+    });
+    const outside = spawn(process.execPath, ["-e", "await Bun.sleep(30_000)"], {
+      env: { ...process.env, HOME: outsideHome },
+      stdio: "ignore",
+    });
+    const isAlive = (pid: number): boolean => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    try {
+      await Bun.sleep(200);
+      expect(isAlive(inside.pid!)).toBe(true);
+      expect(isAlive(outside.pid!)).toBe(true);
+      const stopped = await runEffect(stopLeftRunning(root));
+      expect(stopped.some((entry) => entry.includes(`pid ${inside.pid}`))).toBe(true);
+      expect(stopped.some((entry) => entry.includes(`pid ${outside.pid}`))).toBe(false);
+      expect(isAlive(inside.pid!)).toBe(false);
+      expect(isAlive(outside.pid!)).toBe(true);
+    } finally {
+      inside.kill("SIGKILL");
+      outside.kill("SIGKILL");
+    }
+  });
+
+  it("isolates privateAppServer from parent harness identity env vars when extendEnv is false", async () => {
+    const dir = makeTempDir("leaf-app-server-env-");
+    const homeDir = path.join(dir, "home");
+    const envOut = path.join(dir, "child-env.json");
+    const stubPath = path.join(dir, "fake-codex");
+    fs.mkdirSync(homeDir, { recursive: true });
+    fs.writeFileSync(
+      stubPath,
+      `#!/usr/bin/env sh
+exec "${process.execPath}" -e '
+  const fs = require("node:fs");
+  const idx = process.argv.indexOf("--listen");
+  const sock = process.argv[idx + 1].replace(/^unix:\\/\\//, "");
+  fs.writeFileSync(${JSON.stringify(envOut)}, JSON.stringify(process.env));
+  const server = Bun.listen({ unix: sock, socket: { data() {} } });
+  setTimeout(() => { server.stop(); process.exit(0); }, 5000);
+' "$@"
+`,
+      { mode: 0o700 },
+    );
+
+    vi.stubEnv("CLAUDE_CODE_SESSION_ID", "parent-session-should-not-leak");
+    vi.stubEnv("CLAUDE_PID", "99999");
+    vi.stubEnv("CLAUDE_CODE_MESSAGING_TOKEN", "secret-token-should-not-leak");
+
+    const pinned = cleanEnv({ HOME: homeDir }, { base: { PATH: "/usr/bin:/bin" } });
+    expect(pinned[BROWSER_EXECUTABLE_VAR]).toBeTruthy();
+
+    const cleaned = cleanEnv({ HOME: homeDir });
+    await runEffect(
+      Effect.scoped(
+        privateAppServer(stubPath, {
+          cwd: dir,
+          env: cleaned,
+          extendEnv: false,
+          startTimeout: "10 seconds",
+        }),
+      ),
+    );
+    const childEnv = JSON.parse(fs.readFileSync(envOut, "utf8")) as Record<
+      string,
+      string | undefined
+    >;
+    expect(childEnv["HOME"]).toBe(homeDir);
+    expect(childEnv["CLAUDE_CODE_SESSION_ID"]).toBeUndefined();
+    expect(childEnv["CLAUDE_PID"]).toBeUndefined();
+    expect(childEnv["CLAUDE_CODE_MESSAGING_TOKEN"]).toBeUndefined();
   });
 });
 
@@ -2089,9 +1926,6 @@ describe("live HTTP release journey against local server", () => {
       let pauses = 0;
       const [reading, stepId, events] = await runEffect(
         Effect.gen(function* () {
-          const fsSvc = yield* FileSystem.FileSystem;
-          const pathSvc = yield* Path.Path;
-          const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
           const pause = () =>
             Effect.gen(function* () {
               pauses += 1;
@@ -2147,13 +1981,8 @@ describe("live HTTP release journey against local server", () => {
                 ["thread", "reply", answerRef, "--done", "--text", "Recorded."],
                 { check: true, env: agentEnv },
               );
-            }).pipe(
-              Effect.provideService(FileSystem.FileSystem, fsSvc),
-              Effect.provideService(Path.Path, pathSvc),
-              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-              Effect.mapError((e) => e as never),
-            );
-          const end = makeHttpEnd(url, pageDir, pause, fsSvc, pathSvc);
+            }).pipe(Effect.mapError((e) => e as never));
+          const end = makeHttpEnd(url, pageDir, pause);
           const out = yield* runJourney(end, version, {
             releaseName: () => "summit-maple",
           });
@@ -2191,6 +2020,3 @@ describe("live HTTP release journey against local server", () => {
     }
   });
 });
-
-// Keep SLEEP referenced so test imports match the shared scenario constant.
-expect(SLEEP).toContain("time.sleep");

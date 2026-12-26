@@ -10,16 +10,15 @@ import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { userError } from "../../lib/cli.ts";
 import { mergeBase, REPO_ROOT } from "../../lib/repo.ts";
+import { runDirectory, tryUser } from "../../lib/runs.ts";
 import {
   checkout,
   collect,
   git,
   type Outcome,
   relativeTo,
-  runDirectory,
   runSelection,
   snapshot,
-  tryUser,
 } from "./runs.ts";
 
 // Paths the revert keeps as the working tree has them: tests, tooling, and manifests.

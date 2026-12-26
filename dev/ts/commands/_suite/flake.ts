@@ -18,17 +18,16 @@ import { Argument, type CliError, Command, Flag } from "effect/cli";
 import { ChildProcess } from "effect/process";
 import { userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { runDirectory, tryUser } from "../../lib/runs.ts";
 import {
   checkout,
   collect,
   type Outcome,
   relativeTo,
   type ResultKind,
-  runDirectory,
   runSelection,
   snapshot,
   spawnToFile,
-  tryUser,
 } from "./runs.ts";
 
 // On a shared Mac, run copies and load loops in the background band so other work

@@ -255,20 +255,6 @@ const formatPhases = (raw: ReadonlyArray<RawPhase>, start: number) =>
     ...(phase === "tool" ? { calls: calls.map((c) => c.slice(0, SHOWN)) } : {}),
   }));
 
-/** Turn phases in milliseconds from admission; empty when never picked up. */
-export const turnPhases = (
-  records: ReadonlyArray<PhaseRecord>,
-  admitted: string,
-  pickedUp: string | null,
-  replied: string,
-) =>
-  pickedUp === null
-    ? []
-    : formatPhases(
-        computePhases(records, admitted, pickedUp, replied),
-        instantS(admitted),
-      );
-
 const commandSpans = (
   commands: ReadonlyArray<Readonly<Record<string, unknown>>>,
   start: number,
@@ -312,53 +298,13 @@ export const leafCommandsMs = (
     covered(commandSpans(commands, instantS(since), instantS(replied))) * 1000,
   );
 
-export interface ReplyBreakdown {
-  readonly wholeMs: number;
-  readonly leafMs: number;
-  readonly busyMs: number;
-  readonly deliveryMs: number;
-  readonly leafCommandsMs: number;
-  readonly leafHooksMs: number;
-  readonly harnessMs: number;
-  readonly modelMs: number;
-  readonly waitMs: number;
-  readonly generationMs: number;
-  readonly otherToolsMs: number;
-  readonly idleMs: number;
-  readonly outputTokens: number | null;
-  readonly modelCalls: Array<{
-    ms: number;
-    harnessMs?: number;
-    waitMs?: number;
-    generationMs?: number;
-    outputTokens?: number;
-    calls: Array<string>;
-  }>;
-  readonly phases: ReturnType<typeof formatPhases>;
-}
-
-export function replyBreakdown(
+export const replyBreakdown = (
   records: ReadonlyArray<PhaseRecord>,
   commands: ReadonlyArray<Readonly<Record<string, unknown>>>,
   admitted: string,
   pickedUp: string,
   replied: string,
-): ReplyBreakdown;
-export function replyBreakdown(
-  records: ReadonlyArray<PhaseRecord>,
-  commands: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  admitted: string,
-  pickedUp: string | null,
-  replied: string,
-): ReplyBreakdown | undefined;
-export function replyBreakdown(
-  records: ReadonlyArray<PhaseRecord>,
-  commands: ReadonlyArray<Readonly<Record<string, unknown>>>,
-  admitted: string,
-  pickedUp: string | null,
-  replied: string,
-): ReplyBreakdown | undefined {
-  if (pickedUp === null) return undefined;
+) => {
   const phases = computePhases(records, admitted, pickedUp, replied);
   const ms = (s: number) => Math.round(s * 1000);
   const times = (kind: string) =>
@@ -474,7 +420,7 @@ export function replyBreakdown(
     modelCalls,
     phases: formatPhases(phases, admittedS),
   };
-}
+};
 
 export const pickupWait = (
   records: ReadonlyArray<PhaseRecord>,

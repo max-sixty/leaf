@@ -9,6 +9,7 @@
 import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import type { ObservationInstant } from "../../../../server/records/observations.ts";
+import { escapeHtml } from "../../../../server/source/html.ts";
 import { userError } from "../../lib/cli.ts";
 import { instantUs, localIso, readText, timeFlag } from "../../lib/reply-phases.ts";
 import { CASES, HARNESS_TARGETS, samplesPath } from "./shared.ts";
@@ -229,9 +230,6 @@ export const chartRows = (
   return rows;
 };
 
-const escapeHtmlPre = (text: string): string =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-
 export const chartMarkup = (rows: ReadonlyArray<ChartRow>): string => {
   const seconds = rows.map((r) => r.s);
   const domain = [Math.min(...seconds) / 1.5, Math.max(...seconds) * 1.5];
@@ -271,7 +269,7 @@ export const chartMarkup = (rows: ReadonlyArray<ChartRow>): string => {
     Plot.dot(${JSON.stringify(rows)}, {x: "s", y: "row", fill: "sign", symbol: "sign", r: 6}),
   ],
 }`;
-  return `<lf-chart id="journey-signs" data-height="240"><pre>\n${escapeHtmlPre(body)}\n</pre></lf-chart>`;
+  return `<lf-chart id="journey-signs" data-height="240"><pre>\n${escapeHtml(body, false)}\n</pre></lf-chart>`;
 };
 
 export const chartCommand = Command.make(

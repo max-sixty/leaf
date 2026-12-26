@@ -124,12 +124,35 @@ const ClaudeSettingsSchema = Schema.fromJsonString(
 );
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettingsSchema);
 
-const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
+export const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
   busy: "busy",
   waiting: "terminal",
   idle: "idle",
   shell: "idle",
 };
+
+/** Read live Claude Code session registry entries directly from `<configDir>/sessions/*.json`. */
+export const readClaudeCodeRegistry = Effect.fn("claudeCode.readRegistry")(function* (
+  configDir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const sessionsDir = pathService.join(configDir, "sessions");
+  const names = yield* fs
+    .readDirectory(sessionsDir)
+    .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+  const records: Array<ClaudeRegistryEntry> = [];
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue;
+    const text = yield* fs
+      .readFileString(pathService.join(sessionsDir, name))
+      .pipe(Effect.orElseSucceed(() => undefined));
+    if (text === undefined) continue;
+    const parsed = decodeClaudeRegistryEntry(text);
+    if (Option.isSome(parsed)) records.push(parsed.value);
+  }
+  return records as ReadonlyArray<ClaudeRegistryEntry>;
+});
 
 export interface ClaudeCodeDeps {
   readonly fs: FileSystem.FileSystem;
@@ -173,25 +196,10 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     );
 
     const registryCache = yield* Effect.cachedWithTTL(
-      Effect.gen(function* () {
-        const sessionsDir = pathService.join(yield* configDir, "sessions");
-        const names = yield* fs
-          .readDirectory(sessionsDir)
-          .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-        const records: Array<ClaudeRegistryEntry> = [];
-        for (const name of names) {
-          if (!name.endsWith(".json")) continue;
-          const text = yield* fs
-            .readFileString(pathService.join(sessionsDir, name))
-            .pipe(Effect.orElseSucceed(() => undefined));
-          if (text === undefined) continue;
-          const parsed = decodeClaudeRegistryEntry(text);
-          if (Option.isSome(parsed)) {
-            records.push(parsed.value);
-          }
-        }
-        return records as ReadonlyArray<ClaudeRegistryEntry>;
-      }),
+      Effect.flatMap(configDir, readClaudeCodeRegistry).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, pathService),
+      ),
       HARNESS_CACHE_TTL,
     );
 

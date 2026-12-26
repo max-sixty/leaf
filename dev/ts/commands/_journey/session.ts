@@ -6,12 +6,10 @@ import * as fsSync from "node:fs";
 import * as path from "node:path";
 import { Console, Effect, FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
-import { ChildProcessSpawner } from "effect/process";
-import { errorMessage } from "../../../../server/platform/refusals.ts";
-import { userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { ClaudeCode, claudeCodeEnvironment } from "./claude-code.ts";
 import {
+  asRecord,
   execCommand,
   makeIsolationPaths,
   makeLeafState,
@@ -19,6 +17,7 @@ import {
   prepareReviewPage,
   requireValue,
   stopLeftRunning,
+  toUserError,
 } from "./shared.ts";
 
 const RECORD = path.join(REPO_ROOT, ".tmp", "journey-session.json");
@@ -47,26 +46,25 @@ export const sessionCommand = Command.make(
     yield* stopRecorded();
     if (stop) return;
     const fs = yield* FileSystem.FileSystem;
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const rawRoot = yield* fs
-      .makeTempDirectory({ prefix: "leaf-claude-code-session-" })
-      .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+    const rawRoot = yield* toUserError(
+      fs.makeTempDirectory({ prefix: "leaf-claude-code-session-" }),
+    );
     const root = fsSync.realpathSync(rawRoot);
     const place = makeIsolationPaths(root, REPO_ROOT, root);
-    const env = claudeCodeEnvironment(place);
+    const env = yield* claudeCodeEnvironment(place);
 
     yield* Effect.scoped(
       Effect.gen(function* () {
         const leaf = yield* makeLeafState(env);
         yield* prepareReviewPage(REPO_ROOT, place.state, place.page);
-        const cc = new ClaudeCode(place, leaf, spawner);
+        const cc = new ClaudeCode(place, leaf);
         fsSync.mkdirSync(path.dirname(RECORD), { recursive: true });
         fsSync.writeFileSync(RECORD, JSON.stringify({ pane: cc.pane, root }));
         yield* cc.launch(place, env, MODELS["journey-session"]);
         yield* cc.setup(place.page);
         const state = yield* leaf.readPageState(place.page);
         const server = yield* requireValue(
-          state["server"] as Readonly<Record<string, unknown>> | null | undefined,
+          state["server"] ? asRecord(state["server"]) : undefined,
           "session page has no running server",
         );
         yield* Console.log(

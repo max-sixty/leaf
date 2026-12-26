@@ -268,7 +268,7 @@ export const pageTimings = Effect.fn("logs.pageTimings")(function* (
       readonly why: string | null;
     } | null,
     reply: null as
-      | (NonNullable<ReturnType<typeof replyBreakdown>> & {
+      | (ReturnType<typeof replyBreakdown> & {
           readonly case: "working" | "waiting";
         })
       | null,

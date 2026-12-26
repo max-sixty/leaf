@@ -11,13 +11,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
 import { userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import {
-  checkFlag,
-  execCommand,
-  monotonicS,
-  PageClient,
-  requireValue,
-} from "./shared.ts";
+import { checkFlag, clockS, execCommand, PageClient, requireValue } from "./shared.ts";
 
 const PAGE = new TextEncoder().encode(
   '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>First page</title></head>\n' +
@@ -33,9 +27,9 @@ const timed = <A, R>(
 ): Effect.Effect<A, CliError.UserError, R> =>
   Effect.gen(function* () {
     yield* Console.log(step);
-    const began = monotonicS();
+    const began = yield* clockS;
     const out = yield* effect;
-    yield* Console.log(`  ${(monotonicS() - began).toFixed(1)} s`);
+    yield* Console.log(`  ${((yield* clockS) - began).toFixed(1)} s`);
     return out;
   });
 

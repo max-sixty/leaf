@@ -1,13 +1,23 @@
 /**
- * Browser end (`BrowserEnd`), Playwright session/startup helpers, website targets
- * (`website-adapter`, `website-worker`, remote origins), and isolated harness homes.
+ * Browser end (`BrowserEnd`), Playwright startup/presentation probes, website
+ * targets (`website-adapter`, `website-worker`, and remote origins), and
+ * isolated harness homes.
+ *
+ * Website targets run the single `release` step in Chromium against the triage
+ * board and verify:
+ * - startup presentation and resource/shift metrics with zero browser errors;
+ * - posting the release ask via the comment box, observing reply visibility on
+ *   screen (opening thread news when held back), and reading server-clock
+ *   milestones;
+ * - reloading the page after the agent's activation, following the new revision
+ *   with zero browser errors, and rendering the release marker on screen (with
+ *   `withScriptResponseCapture` retaining script bytes if reload fails).
  */
 import * as crypto from "node:crypto";
 import * as fsSync from "node:fs";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
 import {
-  Clock,
   Config,
   Console,
   Context,
@@ -27,7 +37,6 @@ import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
 import { errorMessage, localNowIso } from "../../../../server/platform/refusals.ts";
 import type { EventRecord } from "../../../../server/records/events.ts";
-import { readObservations } from "../../../../server/records/observations.ts";
 import { collectPageErrors } from "../../../../server/render/console.ts";
 import {
   scopedRenderContext,
@@ -37,31 +46,33 @@ import {
 import { userError } from "../../lib/cli.ts";
 import { instantUs } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { evidenceDirectory } from "../../lib/runs.ts";
 import {
   AgentProfile,
   agentProfile,
+  asRecord,
   boardNamesRelease,
   type BrowserSession,
   checkFlag,
   checkoutVersion,
   cleanEnv,
+  clockS,
   COMMENTS,
   execCommand,
   extractPayload,
   inputRows,
   type Isolation,
   type JourneyServices,
+  type JsonRecord,
   makeHttpEnd,
-  monotonicS,
   namesRelease,
   noRecord,
   PageClient,
-  readPageEvents,
   recordRunContext,
   releaseAsk,
   requireValue,
-  runDirectory,
   type Terminal,
+  toUserError,
   User,
   type UserEnd,
   VISIBLE_MESSAGE_PATIENCE,
@@ -125,14 +136,7 @@ const startupReading = (
   page: Playwright.Page,
 ): Effect.Effect<Record<string, unknown>, CliError.UserError> =>
   tryPw(
-    () =>
-      page.evaluate(() =>
-        (
-          globalThis as unknown as {
-            __leafStartup: { reading: () => Record<string, unknown> };
-          }
-        ).__leafStartup.reading(),
-      ),
+    () => page.evaluate<Record<string, unknown>>("window.__leafStartup.reading()"),
     "reading startup metrics",
   );
 
@@ -318,13 +322,13 @@ const unfoldRow = (page: Playwright.Page): Effect.Effect<void, CliError.UserErro
     if ((await host.getAttribute("data-lf-open")) !== null) {
       await page.locator(".lf-fp-close").click();
       await page.waitForFunction(
-        '() => !document.querySelector(".lf-floating-panel")?.hasAttribute("data-lf-open")',
+        '!document.querySelector(".lf-floating-panel")?.hasAttribute("data-lf-open")',
       );
     }
     if ((await host.getAttribute("data-lf-rest")) === "mark") {
       await page.locator("body").press(".");
       await page.waitForFunction(
-        '() => document.querySelector(".lf-floating-panel")?.getAttribute("data-lf-rest") === "row"',
+        'document.querySelector(".lf-floating-panel")?.getAttribute("data-lf-rest") === "row"',
       );
     }
   }, "unfolding floating panel row");
@@ -429,13 +433,13 @@ const sentGesture = Effect.fn("journey.sentGesture")(function* (
       const request = yield* tryPw(() => reqPromise, "waiting for /api/event POST");
       const postBody = request.postDataJSON() as Readonly<Record<string, unknown>>;
       const attemptKey = postBody["attempt"];
-      const deadline = monotonicS() + ADMISSION_LIMIT_S;
+      const deadline = (yield* clockS) + ADMISSION_LIMIT_S;
       while (true) {
         const read = yield* readState(page.context().request, stateUrl, headers);
         const body = (yield* tryPw(
           () => read.json(),
           "parsing state JSON",
-        )) as Readonly<Record<string, unknown>>;
+        )) as JsonRecord;
         const events = Array.isArray(body["events"])
           ? (body["events"] as ReadonlyArray<Record<string, unknown>>)
           : [];
@@ -455,7 +459,7 @@ const sentGesture = Effect.fn("journey.sentGesture")(function* (
             );
           }
         }
-        if (monotonicS() >= deadline) {
+        if ((yield* clockS) >= deadline) {
           return yield* userError(
             `${stateUrl} did not admit the gesture within ${ADMISSION_LIMIT_S} s`,
           );
@@ -475,7 +479,7 @@ const sendWritten = Effect.fn("journey.sendWritten")(function* (
   const { page } = session;
   yield* tryPw(() => box.focus(), "focusing comment box");
   if (clockExpr !== null) {
-    profile.started = monotonicS();
+    profile.started = yield* clockS;
     profile.visibleReplyStartedMs = yield* tryPw(
       () => page.evaluate(clockExpr) as Promise<number>,
       `evaluating ${clockExpr}`,
@@ -487,13 +491,11 @@ const sendWritten = Effect.fn("journey.sendWritten")(function* (
     () => tryPw(() => box.press("ControlOrMeta+Enter"), "sending comment"),
     session.headers,
   );
+  const now = yield* clockS;
   profile.reference = read.headers()["leaf-session-reference"] ?? null;
-  profile.acknowledge();
-  const stateJson = (yield* tryPw(() => read.json(), "reading state")) as Record<
-    string,
-    unknown
-  >;
-  profile.observe(stateJson);
+  profile.acknowledge(now);
+  const stateJson = asRecord(yield* tryPw(() => read.json(), "reading state"));
+  profile.observe(stateJson, now);
   profile.eventIds.push(String(comment["id"]));
   if (session.afterPost !== null) {
     yield* session.afterPost(comment);
@@ -513,6 +515,10 @@ const sendComment = Effect.fn("journey.sendComment")(function* (
 
 const openNews = (page: Playwright.Page, thread: string): Effect.Effect<void> =>
   Effect.promise(async () => {
+    // Hold the notice by its DOM node rather than a locator: the runtime removes
+    // the notice with the news it held, so a click on a detached node fails at
+    // once, whereas a locator would wait for a match that never comes and block
+    // the permission prompts the journey answers between looks.
     const news = await page.$(
       `:is(.lf-page-thread, [data-lf-thread-view])[data-lf-thread="${thread}"] .lf-thread-news`,
     );
@@ -529,46 +535,27 @@ export interface ShownReplyReading {
 
 const shownReply = (
   page: Playwright.Page,
-  answer: Readonly<Record<string, unknown>>,
+  answer: JsonRecord,
 ): Effect.Effect<ShownReplyReading | null, CliError.UserError> =>
   tryPw(
     () =>
-      page.evaluate(
-        (arg) =>
-          (
-            globalThis as unknown as {
-              __leafVerifier: {
-                replyShownAt: (a: {
-                  thread: string;
-                  id: string;
-                }) => ShownReplyReading | null;
-              };
-            }
-          ).__leafVerifier.replyShownAt(arg),
-        { thread: String(answer["parent"]), id: String(answer["id"]) },
+      page.evaluate<ShownReplyReading | null>(
+        `window.__leafVerifier.replyShownAt(${JSON.stringify({ thread: String(answer["parent"]), id: String(answer["id"]) })})`,
       ),
     "reading replyShownAt",
   );
 
 export const awaitReplyShown = Effect.fn("journey.awaitReplyShown")(function* (
   session: BrowserSession,
-  answer: Readonly<Record<string, unknown>>,
-  nowFn: () => number = monotonicS,
-): Effect.fn.Return<ShownReplyReading, CliError.UserError> {
+  answer: JsonRecord,
+): Effect.fn.Return<ShownReplyReading, CliError.UserError, JourneyServices> {
   const { page } = session;
-  let deadline = nowFn() + VISIBLE_REPLY_PATIENCE / 1000;
+  let deadline = (yield* clockS) + VISIBLE_REPLY_PATIENCE / 1000;
   let shown: ShownReplyReading | null;
   while ((shown = yield* shownReply(page, answer)) === null) {
-    if (nowFn() >= deadline) {
+    if ((yield* clockS) >= deadline) {
       const debug = yield* tryPw(
-        () =>
-          page.evaluate(() =>
-            (
-              globalThis as unknown as {
-                __leafVerifier: { visibleReplyDebug: () => unknown };
-              }
-            ).__leafVerifier.visibleReplyDebug(),
-          ),
+        () => page.evaluate("window.__leafVerifier.visibleReplyDebug()"),
         "reading visibleReplyDebug",
       );
       return yield* userError(
@@ -580,8 +567,8 @@ export const awaitReplyShown = Effect.fn("journey.awaitReplyShown")(function* (
     yield* session.pause(0.5);
   }
   if (shown.message === null) {
-    deadline = nowFn() + VISIBLE_MESSAGE_PATIENCE;
-    while (shown.message === null && nowFn() < deadline) {
+    deadline = (yield* clockS) + VISIBLE_MESSAGE_PATIENCE;
+    while (shown.message === null && (yield* clockS) < deadline) {
       yield* session.pause(0.1);
       const next = yield* shownReply(page, answer);
       if (next !== null) shown = next;
@@ -593,18 +580,7 @@ export const awaitReplyShown = Effect.fn("journey.awaitReplyShown")(function* (
 export const makeBrowserEnd = (
   session: BrowserSession,
   pageDir: string | null,
-  fs: FileSystem.FileSystem,
-  pathService: Path.Path,
-  nowFn: () => number = monotonicS,
 ): UserEnd => {
-  const withFsPath = <A, E>(
-    eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-  ) =>
-    eff.pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, pathService),
-    );
-
   const state = readState(
     session.context.request,
     session.stateUrl,
@@ -625,7 +601,7 @@ export const makeBrowserEnd = (
     ),
   );
 
-  const source = (active: Readonly<Record<string, unknown>>) =>
+  const source = (active: JsonRecord) =>
     Effect.gen(function* () {
       const relUrl = String(active["url"] ?? "").replace(/^\/+/, "");
       const docUrl = new URL(relUrl, session.url).href;
@@ -647,12 +623,12 @@ export const makeBrowserEnd = (
       source(active).pipe(
         Effect.map((html) => html !== null && boardNamesRelease(html, marker)),
       ),
-    ask: (marker, profile, ask) =>
+    ask: (marker, profile) =>
       sendComment(
         session,
         releaseAsk(marker),
         profile,
-        ask === 1 ? "window.__leafVerifier.startVisibleReplyClock()" : null,
+        "window.__leafVerifier.startVisibleReplyClock()",
       ),
     opening: startupReading(session.page).pipe(
       Effect.map((reading) => ({ page: startupProfile(reading) })),
@@ -673,45 +649,23 @@ export const makeBrowserEnd = (
           yield* awaitPresentation(page, url, failures);
           const startup = yield* startupReading(page);
           const targetRev = Number(activated["revision"]);
-          const followedAt = nowFn();
+          const followedAt = yield* clockS;
           yield* Effect.promise(() =>
             page
-              .waitForFunction(
-                (rev: number) =>
-                  (
-                    globalThis as unknown as {
-                      __leafVerifier: { revisionAtLeast: (r: number) => boolean };
-                    }
-                  ).__leafVerifier.revisionAtLeast(rev),
-                targetRev,
-              )
+              .waitForFunction(`window.__leafVerifier.revisionAtLeast(${targetRev})`)
               .catch(() => undefined),
           );
-          const followedIn = (nowFn() - followedAt) * 1000;
+          const followedIn = ((yield* clockS) - followedAt) * 1000;
           yield* checkFlag(
             failures.length === 0,
             `${url} reported browser errors: ${saidErrors(failures)}`,
           );
           const shown = yield* tryPw(
-            () =>
-              page.evaluate(() =>
-                (
-                  globalThis as unknown as {
-                    __leafVerifier: { revision: () => string | null };
-                  }
-                ).__leafVerifier.revision(),
-              ),
+            () => page.evaluate<string | null>("window.__leafVerifier.revision()"),
             "reading revision",
           );
           const status = yield* tryPw(
-            () =>
-              page.evaluate(() =>
-                (
-                  globalThis as unknown as {
-                    __leafVerifier: { status: () => string | null };
-                  }
-                ).__leafVerifier.status(),
-              ),
+            () => page.evaluate<string | null>("window.__leafVerifier.status()"),
             "reading status",
           );
           yield* checkFlag(
@@ -721,14 +675,8 @@ export const makeBrowserEnd = (
           );
           const finished = yield* tryPw(
             () =>
-              page.evaluate(
-                (rev: number) =>
-                  (
-                    globalThis as unknown as {
-                      __leafVerifier: { revisionAtLeast: (r: number) => boolean };
-                    }
-                  ).__leafVerifier.revisionAtLeast(rev),
-                targetRev,
+              page.evaluate<boolean>(
+                `window.__leafVerifier.revisionAtLeast(${targetRev})`,
               ),
             "checking revisionAtLeast",
           );
@@ -770,7 +718,7 @@ export const makeBrowserEnd = (
         const box = yield* writeComment(session, text, section);
         return () =>
           Effect.gen(function* () {
-            const profile = new AgentProfile();
+            const profile = new AgentProfile(yield* clockS);
             profile.askCount = 1;
             const comment = yield* sendWritten(session, box, profile, "Date.now()");
             return [String(comment["id"]), profile] as const;
@@ -781,32 +729,30 @@ export const makeBrowserEnd = (
       Effect.gen(function* () {
         if (pageDir !== null) {
           const until = instantUs(yield* localNowIso);
-          return yield* withFsPath(inputRows(pageDir, until, records));
+          return yield* inputRows(pageDir, until, records);
         }
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
         const servedEvents = yield* events;
         const st = yield* state;
-        const nowIso = String(st["now"]);
-        const until = instantUs(nowIso);
+        const until = instantUs(String(st["now"]));
         return yield* Effect.scoped(
           Effect.gen(function* () {
-            const dir = yield* fs
-              .makeTempDirectoryScoped({ prefix: "leaf-served-log-" })
-              .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+            const dir = yield* toUserError(
+              fs.makeTempDirectoryScoped({ prefix: "leaf-served-log-" }),
+            );
             const body = servedEvents.map((e) => `${JSON.stringify(e)}\n`).join("");
-            yield* fs
-              .writeFileString(pathService.join(dir, "events.jsonl"), body)
-              .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+            yield* toUserError(
+              fs.writeFileString(pathService.join(dir, "events.jsonl"), body),
+            );
             return yield* inputRows(dir, until, records);
           }),
-        ).pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
         );
       }),
     reading: (profile, milestones, answer) =>
       Effect.gen(function* () {
         if (profile.visibleReplyBy === null) {
-          profile.show(yield* awaitReplyShown(session, answer, nowFn));
+          profile.show(yield* awaitReplyShown(session, answer));
         }
         return agentProfile(profile, milestones);
       }),
@@ -817,22 +763,17 @@ export const makeBrowserEnd = (
 const localSession = Effect.fn("journey.localSession")(function* (
   browser: Playwright.Browser,
   url: string,
-  pause: (seconds: number) => Effect.Effect<void, CliError.UserError>,
+  pause: (seconds: number) => Effect.Effect<void, CliError.UserError, JourneyServices>,
 ): Effect.fn.Return<BrowserSession, CliError.UserError, Scope.Scope> {
-  const context = yield* scopedRenderContext(browser, {
-    viewport: MACBOOK_VIEWPORT,
-  }).pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-  yield* standForPerson(context);
-  const page = yield* scopedRenderPage(context).pipe(
-    Effect.mapError((e) => userError(errorMessage(e), e)),
+  const context = yield* toUserError(
+    scopedRenderContext(browser, { viewport: MACBOOK_VIEWPORT }),
   );
+  yield* standForPerson(context);
+  const page = yield* toUserError(scopedRenderPage(context));
   const [failures] = yield* loadPresented(page, url);
   const stateUrl = new PageClient(url).stateUrl;
   const stateRes = yield* readState(context.request, stateUrl);
-  const state = (yield* tryPw(
-    () => stateRes.json() as Promise<Record<string, unknown>>,
-    "parsing local state",
-  )) as Record<string, unknown>;
+  const state = asRecord(yield* tryPw(() => stateRes.json(), "parsing local state"));
   return {
     context,
     page,
@@ -858,6 +799,7 @@ export const withUserAt = Effect.fn("journey.withUserAt")(function* (
 ): Effect.fn.Return<User, CliError.UserError, JourneyServices | Scope.Scope> {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   yield* recordRunContext(place.page, {
     purpose: "automated",
     run: place.evidence,
@@ -868,45 +810,29 @@ export const withUserAt = Effect.fn("journey.withUserAt")(function* (
   );
   const end: UserEnd =
     browser === null
-      ? makeHttpEnd(server.url, place.page, (s) => terminal.hear(s), fs, pathService)
+      ? makeHttpEnd(server.url, place.page, (s) => terminal.hear(s))
       : makeBrowserEnd(
           yield* localSession(browser, server.url, (s) => terminal.hear(s)),
           place.page,
-          fs,
-          pathService,
         );
 
-  const readForks = () =>
-    readObservations(place.page, { types: ["fork_outcome"] }).pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, pathService),
-      Effect.mapError((e) => userError(errorMessage(e), e)),
-      Effect.map(
-        (obs) =>
-          obs.filter((r) => r.type === "fork_outcome") as ReadonlyArray<
-            Readonly<Record<string, unknown>>
-          >,
-      ),
-    );
-  const readPageEv = () =>
-    readPageEvents(place.page).pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, pathService),
-    );
-
   const version = yield* checkoutVersion();
-  const user = new User(end, version, readPageEv, terminal, readForks);
+  const user = new User(end, version, place.page, terminal);
 
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
-      const records = yield* terminal
-        .records()
-        .pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<unknown>));
+      const records = yield* terminal.records.pipe(
+        Effect.orElseSucceed(() => [] as ReadonlyArray<unknown>),
+      );
       const lines = records.map((r) => `${JSON.stringify(r)}\n`).join("");
       yield* fs
         .writeFileString(path.join(place.evidence, "trace.jsonl"), lines)
         .pipe(Effect.ignore);
-    }),
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, pathService),
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    ),
   );
 
   yield* terminal.passed(user, place.page, "setup", started);
@@ -917,13 +843,17 @@ export const withUserAt = Effect.fn("journey.withUserAt")(function* (
 // Isolated harness homes (Claude Code, Codex, Pi)
 // ============================================================================
 
-const hostCodexHome = (): string =>
-  Effect.runSync(Config.String("CODEX_HOME").pipe(Config.withDefault(""))) ||
-  path.join(accountHomeDir(), ".codex");
+const hostCodexHome: Effect.Effect<string> = Config.String("CODEX_HOME").pipe(
+  Config.withDefault(""),
+  Effect.orElseSucceed(() => ""),
+  Effect.map((v) => v || path.join(accountHomeDir(), ".codex")),
+);
 
-const hostClaudeConfig = (): string =>
-  Effect.runSync(Config.String("CLAUDE_CONFIG_DIR").pipe(Config.withDefault(""))) ||
-  path.join(accountHomeDir(), ".claude");
+const hostClaudeConfig: Effect.Effect<string> = Config.String("CLAUDE_CONFIG_DIR").pipe(
+  Config.withDefault(""),
+  Effect.orElseSucceed(() => ""),
+  Effect.map((v) => v || path.join(accountHomeDir(), ".claude")),
+);
 
 const keychainHome = (homePath: string): string => {
   fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
@@ -939,7 +869,7 @@ const keychainHome = (homePath: string): string => {
   return homePath;
 };
 
-export const claudeHome = (homePath: string): string => {
+export const claudeHome = Effect.fn("journey.claudeHome")(function* (homePath: string) {
   keychainHome(homePath);
   const claudeDir = path.join(homePath, ".claude");
   fsSync.mkdirSync(claudeDir, { recursive: true });
@@ -947,12 +877,12 @@ export const claudeHome = (homePath: string): string => {
     path.join(claudeDir, "settings.json"),
     '{"crossSessionInbound": "accept"}',
   );
-  const credentials = path.join(hostClaudeConfig(), ".credentials.json");
+  const credentials = path.join(yield* hostClaudeConfig, ".credentials.json");
   if (fsSync.existsSync(credentials) && fsSync.statSync(credentials).isFile()) {
     fsSync.copyFileSync(credentials, path.join(claudeDir, ".credentials.json"));
   }
   return homePath;
-};
+});
 
 export const claudeEnvironment = (
   home: string,
@@ -965,13 +895,16 @@ export const claudeEnvironment = (
     ...extra,
   });
 
-export const codexHome = (homePath: string, config = ""): string => {
+export const codexHome = Effect.fn("journey.codexHome")(function* (
+  homePath: string,
+  config = "",
+) {
   fsSync.mkdirSync(homePath, { recursive: true, mode: 0o700 });
-  const authSrc = fsSync.realpathSync(path.join(hostCodexHome(), "auth.json"));
+  const authSrc = fsSync.realpathSync(path.join(yield* hostCodexHome, "auth.json"));
   fsSync.symlinkSync(authSrc, path.join(homePath, "auth.json"));
   fsSync.writeFileSync(path.join(homePath, "config.toml"), config);
   return homePath;
-};
+});
 
 export const installCodexPlugin = Effect.fn("journey.installCodexPlugin")(function* (
   codexExe: string,
@@ -1015,7 +948,7 @@ export const installCodexPlugin = Effect.fn("journey.installCodexPlugin")(functi
 });
 
 export const piHome = Effect.fn("journey.piHome")(function* (homePath: string) {
-  const authPath = path.join(hostCodexHome(), "auth.json");
+  const authPath = path.join(yield* hostCodexHome, "auth.json");
   const tokens = (
     JSON.parse(fsSync.readFileSync(authPath, "utf8")) as {
       readonly tokens: {
@@ -1028,7 +961,7 @@ export const piHome = Effect.fn("journey.piHome")(function* (homePath: string) {
   const claims = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as {
     readonly exp: number;
   };
-  const nowS = (yield* Clock.currentTimeMillis) / 1000;
+  const nowS = yield* clockS;
   if (claims.exp - nowS < 3600) {
     return yield* userError(
       "The Codex login expires within the hour; run `codex` once to refresh it.",
@@ -1187,11 +1120,11 @@ const agentSession = Effect.fn("journey.agentSession")(function* (
 ) {
   const url = `${origin}/examples/triage-board/`;
   const stateUrl = new URL("api/state", url).href;
-  const deadline = monotonicS() + 180;
+  const deadline = (yield* clockS) + 180;
   while (true) {
     const opened = yield* openUserSession(browser, url, stateUrl, release, directAgent);
     if (opened.ok) return opened;
-    if (monotonicS() >= deadline) {
+    if ((yield* clockS) >= deadline) {
       return yield* userError(
         `${url} reached no container able to admit its agent's turn; ` +
           `the last allocation ${opened.reason}`,
@@ -1325,7 +1258,7 @@ const spawnServed = Effect.fn("journey.spawnServed")(function* (
     }),
   );
 
-  const deadline = monotonicS() + options.patienceS;
+  const deadline = (yield* clockS) + options.patienceS;
   while (true) {
     const origin = announcedOrigin(options.logPath, options.eventName);
     if (origin !== null && (yield* httpAnswers(`${origin}${options.probePath}`))) {
@@ -1333,7 +1266,7 @@ const spawnServed = Effect.fn("journey.spawnServed")(function* (
     }
     const running = yield* handle.isRunning.pipe(Effect.orElseSucceed(() => false));
     yield* checkFlag(running, `${argv[0]} exited before serving`);
-    yield* checkFlag(monotonicS() < deadline, `${argv[0]} did not serve`);
+    yield* checkFlag((yield* clockS) < deadline, `${argv[0]} did not serve`);
     yield* Effect.sleep(Duration.millis(100));
   }
 });
@@ -1360,17 +1293,17 @@ export const localAdapter = Effect.fn("journey.localAdapter")(
     JourneyServices | Scope.Scope
   > {
     const fs = yield* FileSystem.FileSystem;
-    const out = yield* runDirectory(path.join(REPO_ROOT, ".tmp", "site-verify"));
+    const out = yield* evidenceDirectory(path.join(REPO_ROOT, ".tmp", "site-verify"));
     const logPath = path.join(out, "website-adapter.log");
-    const root = yield* fs
-      .makeTempDirectoryScoped({ prefix: "leaf-site-agent." })
-      .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+    const root = yield* toUserError(
+      fs.makeTempDirectoryScoped({ prefix: "leaf-site-agent." }),
+    );
     const site = path.join(root, "site");
     const config = fsSync.readFileSync(
       path.join(REPO_ROOT, "worker", "codex-config.toml"),
       "utf8",
     );
-    const home = codexHome(path.join(root, "codex-home"), config);
+    const home = yield* codexHome(path.join(root, "codex-home"), config);
     const built = yield* execCommand(
       path.join(REPO_ROOT, "dev", "leaf-dev"),
       ["site", "build", "--output", site],
@@ -1432,7 +1365,7 @@ export const localWorker = Effect.fn("journey.localWorker")(
   > {
     const fs = yield* FileSystem.FileSystem;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const out = yield* runDirectory(path.join(REPO_ROOT, ".tmp", "site-verify"));
+    const out = yield* evidenceDirectory(path.join(REPO_ROOT, ".tmp", "site-verify"));
     const name = `lv-${Buffer.from(path.basename(out)).toString("hex")}`;
     const imageTag = `${name}:latest`;
     const logPath = path.join(out, "wrangler-dev.log");

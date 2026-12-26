@@ -1,10 +1,34 @@
 /**
  * The `codex` journey: a real Codex task reaching Leaf through its hooks and the
- * queue, and the steps a user takes at its terminal (`dev/leaf-dev journey run codex`).
+ * queue, and the steps a user takes at its terminal (`dev/leaf-dev journey run codex [--sandbox]`).
+ *
+ * Installs the working tree's plugin payload into a throwaway Codex home
+ * (`codexHome`), trusts the plugin's hooks there, and starts a private App Server
+ * (`privateAppServer` with `extendEnv: false`) to which `codex queue` is routed.
+ *
+ * Steps and promises checked:
+ * - `setup`: serves the page with the task's adapter listening (`--sandbox` runs
+ *   in `workspace-write`, verifying `leaf` ran through the plugin's MCP server);
+ * - `release`: answers the release ask from idle (or while working with
+ *   `--case working`), updates the page, and titles the thread;
+ * - `rich-choice` & `rich-question`: relocates each thread to `triage-why`,
+ *   sends clickable choices or a user-facing question, and titles each thread;
+ * - `answered-twice`: user answers in words, then picks after the task took the
+ *   words in; thread receives one answer on the pick alone;
+ * - `mid-turn`: comment during a running shell command enters that turn and is
+ *   answered before the turn's `final_answer` message;
+ * - `resume`: empty-input `resume_interrupted_task` picks up a comment sent
+ *   during the resumed turn without starting another turn;
+ * - `unload`: unsubscribing closes the thread instance, and resuming picks up a
+ *   comment at its checkpoint inside the resumed turn;
+ * - `restart`: killing the adapter drops its lease; re-serving restarts it and
+ *   answers a follow-up comment;
+ * - `edited`: editing an unanswered comment and compacting delivers the revised
+ *   name alone.
  */
 import * as fsSync from "node:fs";
 import * as path from "node:path";
-import { Duration, Effect, FileSystem, Path, Predicate, type Scope } from "effect";
+import { DateTime, Duration, Effect, type Scope } from "effect";
 import type { CliError } from "effect/cli";
 import type * as Playwright from "playwright";
 import {
@@ -15,7 +39,7 @@ import {
   privateAppServer,
 } from "../../../../server/agents/app-server.ts";
 import { turnIdOf } from "../../../../server/agents/sessions.ts";
-import { errorMessage } from "../../../../server/platform/refusals.ts";
+import { formatLocalIsoFromMs } from "../../../../server/platform/refusals.ts";
 import { shellQuote } from "../../../../server/platform/util.ts";
 import type { WebSocketConnection } from "../../../../server/platform/websocket.ts";
 import { loggedFragment } from "../../../../server/records/threads.ts";
@@ -24,25 +48,27 @@ import type { PhaseRecord } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   answersFor,
+  asRecord,
   checkFlag,
   claimedOf,
   cleanEnv,
+  clockS,
   execCommand,
   type JourneyServices,
+  type JsonRecord,
   type LeafState,
-  monotonicS,
-  nowLocalIso,
   PageClient,
   pickedUpTurns,
   prepareReviewPage,
   readPageEvents,
-  sendSignal,
   REQUEST,
   requireValue,
+  sendSignal,
   SLEEP,
   STEP_LIMIT,
   Terminal,
   titleOf,
+  toUserError,
   type User,
   USER_TURN,
   withIsolated,
@@ -62,17 +88,19 @@ const UNLOAD_TURN =
 
 /** Normalize one Codex App Server notification into trace records (matching `eval_codex.records_for`). */
 const recordsFor = (
-  message: Readonly<Record<string, unknown>>,
+  message: JsonRecord,
   session: string,
-  finalText: string,
 ): Array<Record<string, unknown>> => {
   const method = message["method"];
-  const params = Predicate.isObject(message["params"])
-    ? (message["params"] as Readonly<Record<string, unknown>>)
-    : {};
+  const params = asRecord(message["params"]);
   if (method === "turn/started") {
-    const turn = (params["turn"] ?? {}) as Readonly<Record<string, unknown>>;
-    return [{ type: "turn_started", session_id: session, turn_id: turn["id"] }];
+    return [
+      {
+        type: "turn_started",
+        session_id: session,
+        turn_id: asRecord(params["turn"])["id"],
+      },
+    ];
   }
   if (method === "item/commandExecution/outputDelta") {
     return [
@@ -85,14 +113,12 @@ const recordsFor = (
     ];
   }
   if (method === "item/started" || method === "item/completed") {
-    const item = (params["item"] ?? {}) as Readonly<Record<string, unknown>>;
+    const item = asRecord(params["item"]);
     const started = method === "item/started";
-    const call = (name: string, input: Readonly<Record<string, unknown>>) => [
+    const call = (name: string, input: JsonRecord) => [
       {
         type: "assistant",
-        message: {
-          content: [{ type: "tool_use", id: item["id"], name, input }],
-        },
+        message: { content: [{ type: "tool_use", id: item["id"], name, input }] },
       },
     ];
     const result = (content: unknown, failed = false) => [
@@ -126,13 +152,13 @@ const recordsFor = (
         if (started) {
           return call(
             `mcp__${String(item["server"])}__${String(item["tool"])}`,
-            (item["arguments"] ?? {}) as Readonly<Record<string, unknown>>,
+            asRecord(item["arguments"]),
           );
         }
-        const resp = Predicate.isObject(item["result"])
-          ? (item["result"] as Readonly<Record<string, unknown>>)
-          : undefined;
-        return result(resp?.["content"] ?? JSON.stringify(resp ?? item["error"]));
+        const resp = asRecord(item["result"]);
+        return result(
+          resp["content"] ?? JSON.stringify(item["result"] ?? item["error"]),
+        );
       }
       case "fileChange":
         return started
@@ -175,9 +201,9 @@ const recordsFor = (
     }
   }
   if (method === "hook/completed") {
-    const run = (params["run"] ?? {}) as Readonly<Record<string, unknown>>;
+    const run = asRecord(params["run"]);
     const entries = Array.isArray(run["entries"])
-      ? (run["entries"] as ReadonlyArray<Readonly<Record<string, unknown>>>)
+      ? (run["entries"] as ReadonlyArray<JsonRecord>)
       : [];
     return [
       {
@@ -190,14 +216,14 @@ const recordsFor = (
     ];
   }
   if (method === "turn/completed") {
-    const turn = (params["turn"] ?? {}) as Readonly<Record<string, unknown>>;
+    const turn = asRecord(params["turn"]);
     return [
       {
         type: "result",
         session_id: session,
         turn_id: turn["id"],
         is_error: turn["status"] !== "completed",
-        result: finalText,
+        result: "",
         error: turn["error"],
       },
     ];
@@ -216,8 +242,9 @@ class CodexTask {
   readonly commands: Array<string> = [];
   readonly hooks: Array<JsonRpcMessage> = [];
   readonly runningCommands = new Map<string, string>();
-  onFinal: ((turnId: string) => Effect.Effect<void, CliError.UserError>) | null = null;
-  private pendingErrors: Array<CliError.UserError> = [];
+  onFinal:
+    | ((turnId: string) => Effect.Effect<void, CliError.UserError, JourneyServices>)
+    | null = null;
 
   constructor(
     connection: WebSocketConnection,
@@ -228,13 +255,8 @@ class CodexTask {
   }
 
   owns(message: JsonRpcMessage): boolean {
-    const params = Predicate.isObject(message["params"])
-      ? (message["params"] as Readonly<Record<string, unknown>>)
-      : {};
-    const run = Predicate.isObject(params["run"])
-      ? (params["run"] as Readonly<Record<string, unknown>>)
-      : undefined;
-    const source = params["threadId"] ?? run?.["threadId"];
+    const params = asRecord(message["params"]);
+    const source = params["threadId"] ?? asRecord(params["run"])["threadId"];
     return !this.thread || !source || source === this.thread;
   }
 
@@ -242,22 +264,18 @@ class CodexTask {
     this.onMessage(message);
     if (!this.owns(message)) return;
     const method = message["method"];
-    const params = Predicate.isObject(message["params"])
-      ? (message["params"] as Readonly<Record<string, unknown>>)
-      : {};
+    const params = asRecord(message["params"]);
     if (method === "hook/started" || method === "hook/completed") {
       this.hooks.push(message);
     }
     if (method === "turn/started") {
-      const turn = (params["turn"] ?? {}) as Readonly<Record<string, unknown>>;
-      const id = String(turn["id"]);
+      const id = String(asRecord(params["turn"])["id"]);
       this.started.push(id);
       this.running.add(id);
     } else if (method === "turn/completed") {
-      const turn = (params["turn"] ?? {}) as Readonly<Record<string, unknown>>;
-      this.running.delete(String(turn["id"]));
+      this.running.delete(String(asRecord(params["turn"])["id"]));
     } else if (method === "item/started" || method === "item/completed") {
-      const item = (params["item"] ?? {}) as Readonly<Record<string, unknown>>;
+      const item = asRecord(params["item"]);
       if (item["type"] === "commandExecution") {
         const id = String(item["id"]);
         const cmd = String(item["command"] ?? "");
@@ -279,17 +297,13 @@ class CodexTask {
 
   private checkFinalCallback(
     message: JsonRpcMessage,
-  ): Effect.Effect<void, CliError.UserError> {
+  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
     if (this.onFinal === null || !this.owns(message)) return Effect.void;
-    const params = Predicate.isObject(message["params"])
-      ? (message["params"] as Readonly<Record<string, unknown>>)
-      : {};
-    const item = Predicate.isObject(params["item"])
-      ? (params["item"] as Readonly<Record<string, unknown>>)
-      : undefined;
+    const params = asRecord(message["params"]);
+    const item = asRecord(params["item"]);
     if (
       message["method"] === "item/completed" &&
-      item?.["type"] === "agentMessage" &&
+      item["type"] === "agentMessage" &&
       item["phase"] === "final_answer"
     ) {
       return this.onFinal(String(params["turnId"]));
@@ -298,30 +312,32 @@ class CodexTask {
   }
 
   handshake(): Effect.Effect<void, CliError.UserError> {
-    return appServerHandshake(this.connection, this.nextId++, "leaf_dev", "leaf-dev", {
-      onNotification: (m) => this.hearNotification(m),
-    }).pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+    return toUserError(
+      appServerHandshake(this.connection, this.nextId++, "leaf_dev", "leaf-dev", {
+        onNotification: (m) => this.hearNotification(m),
+      }),
+    );
   }
 
   request(
     method: string,
-    params: Readonly<Record<string, unknown>>,
-  ): Effect.Effect<Readonly<Record<string, unknown>>, CliError.UserError> {
-    return appServerRequest(this.connection, method, this.nextId++, params, {
-      onNotification: (m) => this.hearNotification(m),
-    }).pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+    params: JsonRecord,
+  ): Effect.Effect<JsonRecord, CliError.UserError> {
+    return toUserError(
+      appServerRequest(this.connection, method, this.nextId++, params, {
+        onNotification: (m) => this.hearNotification(m),
+      }),
+    );
   }
 
-  receive(seconds: number): Effect.Effect<void, CliError.UserError> {
+  receive(seconds: number): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
-      const pending = this.pendingErrors.shift();
-      if (pending !== undefined) return yield* pending;
       const raw = yield* this.connection
         .receive(Duration.millis(Math.max(1, Math.round(seconds * 1000))))
         .pipe(
           Effect.map((v) => v as string | undefined),
           Effect.catchTag("WebSocketTimeoutError", () => Effect.undefined),
-          Effect.mapError((e) => userError(errorMessage(e), e)),
+          toUserError,
         );
       if (raw === undefined) return;
       const msg = JSON.parse(raw) as JsonRpcMessage;
@@ -330,13 +346,13 @@ class CodexTask {
     });
   }
 
-  listen(seconds: number): Effect.Effect<void, CliError.UserError> {
+  listen(seconds: number): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
-      const deadline = monotonicS() + seconds;
-      let left = deadline - monotonicS();
+      const deadline = (yield* clockS) + seconds;
+      let left = deadline - (yield* clockS);
       while (left > 0) {
         yield* this.receive(left);
-        left = deadline - monotonicS();
+        left = deadline - (yield* clockS);
       }
     });
   }
@@ -429,7 +445,6 @@ class Codex extends Terminal {
   readonly task: CodexTask;
   settings: Record<string, string> = {};
   served: string | null = null;
-  readonly rawTrace: Array<Record<string, unknown>> = [];
 
   constructor(connection: WebSocketConnection, leaf: LeafState) {
     super(leaf);
@@ -443,8 +458,7 @@ class Codex extends Terminal {
       yield* trustPluginHooks(this.task, settings["cwd"]!);
       this.settings = settings;
       const started = yield* this.task.request("thread/start", settings);
-      const thread = started["thread"] as Readonly<Record<string, unknown>>;
-      const id = String(thread["id"]);
+      const id = String(asRecord(started["thread"])["id"]);
       this.session = id;
       this.task.thread = id;
     });
@@ -452,11 +466,9 @@ class Codex extends Terminal {
 
   record(message: JsonRpcMessage): void {
     if (!this.task.thread || !this.task.owns(message)) return;
-    const normalized = recordsFor(message, this.task.thread, "");
+    const normalized = recordsFor(message, this.task.thread);
     const method = message["method"];
-    const params = Predicate.isObject(message["params"])
-      ? (message["params"] as Readonly<Record<string, unknown>>)
-      : {};
+    const params = asRecord(message["params"]);
     const marker: Record<string, string> = {
       "turn/started": "turn_start",
       "turn/completed": "turn_end",
@@ -466,31 +478,26 @@ class Codex extends Terminal {
       normalized.push({ type: marker[method]! });
     } else if (
       method === "item/completed" &&
-      Predicate.isObject(params["item"]) &&
-      (params["item"] as Readonly<Record<string, unknown>>)["type"] ===
-        "contextCompaction"
+      asRecord(params["item"])["type"] === "contextCompaction"
     ) {
       normalized.push({ type: "compacted" });
     } else if (method === "thread/tokenUsage/updated") {
-      const usage = (params["tokenUsage"] ?? {}) as Readonly<Record<string, unknown>>;
-      const last = (usage["last"] ?? {}) as Readonly<Record<string, unknown>>;
       normalized.push({
         type: "model_response",
-        outputTokens: last["outputTokens"],
+        outputTokens: asRecord(asRecord(params["tokenUsage"])["last"])["outputTokens"],
       });
     } else if (method === "hook/completed") {
-      const run = (params["run"] ?? {}) as Readonly<Record<string, unknown>>;
-      normalized.push({ type: "leaf_hook", ms: run["durationMs"] });
+      normalized.push({ type: "leaf_hook", ms: asRecord(params["run"])["durationMs"] });
     }
-    const stamp = nowLocalIso();
+    const stamp = formatLocalIsoFromMs(DateTime.toEpochMillis(DateTime.nowUnsafe()));
     for (const rec of normalized) {
-      const stamped = { ...rec, received_at: stamp };
-      this.rawTrace.push(stamped);
-      this.trace.push(stamped as unknown as PhaseRecord);
+      this.trace.push({ ...rec, received_at: stamp } as unknown as PhaseRecord);
     }
   }
 
-  override hear(seconds: number): Effect.Effect<void, CliError.UserError> {
+  override hear(
+    seconds: number,
+  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return this.task.listen(seconds);
   }
 
@@ -502,22 +509,24 @@ class Codex extends Terminal {
     return this.task.say(text).pipe(Effect.asVoid);
   }
 
-  override work(turn: string = USER_TURN): Effect.Effect<void, CliError.UserError> {
+  override work(
+    turn: string = USER_TURN,
+  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
       yield* this.task.say(turn);
       yield* this.awaitCommand(SLEEP, "the user's turn did not start its command");
     });
   }
 
-  override pressEscape(): Effect.Effect<void, CliError.UserError> {
+  override pressEscape(): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
       const turn = this.task.started.at(-1)!;
       yield* this.task.request("turn/interrupt", {
         threadId: this.session,
         turnId: turn,
       });
-      const deadline = monotonicS() + STEP_LIMIT;
-      while (this.task.running.has(turn) && monotonicS() < deadline) {
+      const deadline = (yield* clockS) + STEP_LIMIT;
+      while (this.task.running.has(turn) && (yield* clockS) < deadline) {
         yield* this.task.receive(0.5);
       }
       yield* checkFlag(
@@ -529,19 +538,19 @@ class Codex extends Terminal {
   }
 
   override compact(): Effect.Effect<
-    () => Effect.Effect<
-      ReadonlyArray<Readonly<Record<string, unknown>>>,
-      CliError.UserError
-    >,
-    CliError.UserError
+    () => Effect.Effect<ReadonlyArray<JsonRecord>, CliError.UserError>,
+    CliError.UserError,
+    JourneyServices
   > {
     return Effect.gen({ self: this }, function* () {
       yield* this.pressEscape();
-      const before = this.rawTrace.length;
+      const before = this.trace.length;
       yield* this.task.request("thread/compact/start", { threadId: this.session });
       return () =>
         Effect.gen({ self: this }, function* () {
-          const records = this.rawTrace.slice(before);
+          const records = this.trace.slice(
+            before,
+          ) as unknown as ReadonlyArray<JsonRecord>;
           const idx = records.findIndex((r) => r["type"] === "compacted");
           yield* checkFlag(idx !== -1, "the task did not compact");
           return records.slice(idx);
@@ -550,7 +559,7 @@ class Codex extends Terminal {
   }
 
   override listening(): Effect.Effect<boolean> {
-    return this.leaf!.adapterIsLive(this.session);
+    return this.leaf.adapterIsLive(this.session);
   }
 
   override between(
@@ -561,14 +570,14 @@ class Codex extends Terminal {
     const baseLines = super.between(pageDir, name, comments);
     return Effect.gen({ self: this }, function* () {
       const lines = yield* baseLines;
-      const claim = yield* claimedOf(this.leaf!, pageDir);
+      const claim = yield* claimedOf(this.leaf, pageDir);
       const lastTurn = this.task.started.at(-1);
       yield* checkFlag(
         turnIdOf(claim.session) === lastTurn,
         `${name}: the claim names turn ${String(turnIdOf(claim.session))}, not the task's last turn ${String(lastTurn)}`,
       );
       const server = yield* requireValue(
-        yield* this.leaf!.runningServer(pageDir),
+        yield* this.leaf.runningServer(pageDir),
         `${name}: the page has no server`,
       );
       this.served = this.served ?? server.url;
@@ -610,29 +619,23 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
   pageDir: string,
   executable: string,
 ) {
-  const { task } = codex;
-  const leaf = codex.leaf!;
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
+  const { task, leaf } = codex;
   const step = (name: string, started: number, ...comments: ReadonlyArray<string>) =>
     codex.passed(user, pageDir, name, started, comments);
 
-  let started = monotonicS();
+  let started = yield* clockS;
   yield* codex.release(user);
   yield* step("release", started, "release");
 
   for (const rich of ["rich-choice", "rich-question"] as const) {
-    started = monotonicS();
+    started = yield* clockS;
     const posted = yield* user.comment(rich);
     yield* codex.settle(() => user.answered(rich), `\`${rich}\` was not answered`);
     const replies = yield* answersFor(pageDir, posted);
     const reply = yield* requireValue(replies[0], `\`${rich}\` has no reply`);
     yield* checkFlag(Boolean(reply["text"]), "the rich reply has no prose");
-    const anchor = Predicate.isObject(reply["anchor"])
-      ? (reply["anchor"] as Readonly<Record<string, unknown>>)
-      : {};
     yield* checkFlag(
-      anchor["element"] === "triage-why",
+      asRecord(reply["anchor"])["element"] === "triage-why",
       "rich reply did not relocate to the rationale",
     );
     if (rich === "rich-choice") {
@@ -642,9 +645,7 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
       );
     } else {
       const pageState = yield* leaf.readPageState(pageDir);
-      const questions = (pageState["questions"] ?? []) as ReadonlyArray<
-        Readonly<Record<string, unknown>>
-      >;
+      const questions = (pageState["questions"] ?? []) as ReadonlyArray<JsonRecord>;
       yield* checkFlag(
         questions.some((q) => q["thread"] === posted && q["next_actor"] === "user"),
         "the question is not on the user in its thread",
@@ -657,20 +658,17 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
     yield* step(rich, started);
   }
 
-  started = monotonicS();
+  started = yield* clockS;
   const twiceDetail = yield* codex.answeredTwice(user, pageDir);
   yield* codex.passed(user, pageDir, "answered-twice", started, [], twiceDetail);
 
-  started = monotonicS();
+  started = yield* clockS;
   task.onFinal = () =>
     Effect.gen(function* () {
       const comment = user.ids["mid-turn"];
       const replied =
         comment !== undefined
-          ? (yield* answersFor(pageDir, comment).pipe(
-              Effect.provideService(FileSystem.FileSystem, fs),
-              Effect.provideService(Path.Path, pathService),
-            )).length > 0
+          ? (yield* answersFor(pageDir, comment)).length > 0
           : false;
       yield* checkFlag(
         replied,
@@ -689,7 +687,7 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
   );
   yield* step("mid-turn", started, "mid-turn");
 
-  started = monotonicS();
+  started = yield* clockS;
   yield* task.say(RESUME_TURN);
   yield* codex.awaitCommand(SLEEP, "the turn to interrupt did not start its command");
   yield* codex.pressEscape();
@@ -700,9 +698,7 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
     input: [],
     turnTrigger: "resume_interrupted_task",
   });
-  const resumed = String(
-    (resumedResp["turn"] as Readonly<Record<string, unknown>>)["id"],
-  );
+  const resumed = String(asRecord(resumedResp["turn"])["id"]);
   yield* codex.until(
     () => Effect.succeed(task.started.includes(resumed)),
     "the empty-input resume did not start",
@@ -724,13 +720,13 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
   );
   yield* step("resume", started, "resume");
 
-  started = monotonicS();
-  const prevRecords = codex.rawTrace.length;
+  started = yield* clockS;
+  const prevRecords = codex.trace.length;
   yield* task.request("thread/unsubscribe", { threadId: codex.session });
   yield* codex.until(
     () =>
       Effect.succeed(
-        codex.rawTrace.slice(prevRecords).some((r) => r["type"] === "thread_closed"),
+        codex.trace.slice(prevRecords).some((r) => r.type === "thread_closed"),
       ),
     "the task left by its last client did not close",
   );
@@ -754,9 +750,7 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
     `the claim never named the user's turn ${early}`,
   );
   const duringUnload = yield* user.comment("unload");
-  yield* fs
-    .writeFileString(pathService.join(codex.settings["cwd"]!, UNLOAD_READY), "")
-    .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+  fsSync.writeFileSync(path.join(codex.settings["cwd"]!, UNLOAD_READY), "");
   yield* codex.settle(
     () => user.answered("unload"),
     "the comment sent at the resumed turn's checkpoint was not answered",
@@ -772,7 +766,7 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
   );
   yield* step("unload", started, "unload");
 
-  started = monotonicS();
+  started = yield* clockS;
   for (const pid of yield* adapterPids(executable)) sendSignal(pid, "SIGKILL");
   yield* codex.settle(
     () => codex.listening().pipe(Effect.map((l) => !l)),
@@ -790,7 +784,7 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
   yield* codex.settle(() => user.answered("restart"), "`restart` was not answered");
   yield* step("restart", started, "restart");
 
-  started = monotonicS();
+  started = yield* clockS;
   const editedDetail = yield* codex.edited(user, pageDir);
   yield* codex.passed(user, pageDir, "edited", started, [], editedDetail);
 });
@@ -809,7 +803,7 @@ export const answeringCodex = Effect.fn("journey.codex.answering")(function* (
   }
   let executable = "";
   const place = yield* withIsolated("codex", (paths) =>
-    Effect.sync(() => {
+    Effect.gen(function* () {
       let config = "allow_login_shell = false\nthread_unload_delay_secs = 0\n";
       if (sandbox) {
         const pagesDir = path.join(paths.state, "leaf", "pages");
@@ -820,7 +814,7 @@ export const answeringCodex = Effect.fn("journey.codex.answering")(function* (
           '[plugins."leaf@leaf".mcp_servers.leaf]\n' +
           'default_tools_approval_mode = "approve"\n';
       }
-      const home = codexHome(path.join(paths.root, "codex-home"), config);
+      const home = yield* codexHome(path.join(paths.root, "codex-home"), config);
       executable = queueToServer(paths.root, codexPath);
       const env = cleanEnv({
         XDG_STATE_HOME: paths.state,
@@ -840,14 +834,15 @@ export const answeringCodex = Effect.fn("journey.codex.answering")(function* (
     place.env,
     path.join(place.evidence, "stderr.txt"),
   );
-  const { endpoint } = yield* privateAppServer(executable, {
-    cwd: place.work,
-    env: place.env,
-  }).pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-
-  const connection = yield* connectAppServer(endpoint).pipe(
-    Effect.mapError((e) => userError(errorMessage(e), e)),
+  const { endpoint } = yield* toUserError(
+    privateAppServer(executable, {
+      cwd: place.work,
+      env: place.env,
+      extendEnv: false,
+    }),
   );
+
+  const connection = yield* toUserError(connectAppServer(endpoint));
   const codex = new Codex(connection, place.leaf);
   yield* codex.task.handshake();
 
@@ -869,7 +864,7 @@ export const answeringCodex = Effect.fn("journey.codex.answering")(function* (
     approvalPolicy: "never",
     sandbox: sandbox ? "workspace-write" : "danger-full-access",
   });
-  const started = monotonicS();
+  const started = yield* clockS;
   yield* runSetup(codex, place.page, executable, sandbox);
   const user = yield* withUserAt(browser, place, codex, started);
   return [user, () => runSteps(codex, user, place.page, executable)] as const;

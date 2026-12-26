@@ -1,40 +1,50 @@
 /**
  * The `antigravity` journey: a real Antigravity CLI (`agy acp`) session with
- * Leaf's plugin loaded from this checkout (`dev/leaf-dev journey run antigravity`).
+ * Leaf's plugin loaded from this checkout (`dev/leaf-dev journey run antigravity [--sandbox]`).
+ *
+ * Installs the working tree's payload into the isolated workspace's
+ * `.agents/plugins/leaf/`, starts `agy acp` with `--dangerously-skip-permissions`
+ * (and `--sandbox` when requested), and drives turns over ACP JSON-RPC while
+ * posting comments at the journey's user end.
+ *
+ * Steps and promises checked:
+ * - `setup`: serves the page and records the session's Language Server endpoint
+ *   so Leaf can wake it;
+ * - `release`: answers the release ask from idle (or while working with
+ *   `--case working`) via `agentapi send-message` + `PreInvocation`, updates the
+ *   page, and titles the thread;
+ * - `mid-turn`: a comment sent during a running shell command enters the same
+ *   turn via `PreInvocation` and is answered before the turn closes;
+ * - `in-place-update`: replacing `.agents/plugins/leaf` in place leaves the page
+ *   server running, and a follow-up comment restarts it at the same keyed URL
+ *   while a tab holds an open HTTP/1.1 keep-alive connection and gets answered;
+ * - `quit`: terminating `agy acp` ends the claim and drops the live endpoint.
  */
 import * as fsSync from "node:fs";
 import * as http from "node:http";
 import * as path from "node:path";
-import {
-  Duration,
-  Effect,
-  FileSystem,
-  Path,
-  Predicate,
-  Queue,
-  type Scope,
-  Stream,
-} from "effect";
+import { Effect, type Scope } from "effect";
 import type { CliError } from "effect/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright";
 import { isTurnOpen } from "../../../../server/agents/sessions.ts";
-import { errorMessage } from "../../../../server/platform/refusals.ts";
+import { errorMessage, localNowIso } from "../../../../server/platform/refusals.ts";
 import { userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
+  asRecord,
   checkFlag,
   cleanEnv,
+  clockS,
   execCommand,
   type Isolation,
   type JourneyServices,
+  type JsonLinesChild,
+  type JsonRecord,
   type LeafState,
-  monotonicS,
-  nowLocalIso,
   prepareReviewPage,
-  readJsonLines,
   requireValue,
   SLEEP,
+  spawnJsonLinesChild,
   STEP_LIMIT,
   Terminal,
   type User,
@@ -47,52 +57,26 @@ class Antigravity extends Terminal {
   private nextId = 1;
   private pendingPromptId: number | null = null;
   private sawFirstOutput = false;
-  private readonly nowFn: () => string;
-  private readonly sendLine: (line: string) => Effect.Effect<void, CliError.UserError>;
-  private readonly terminateFn: () => Effect.Effect<void>;
-  private readonly isAliveFn: () => Effect.Effect<boolean>;
-  private readonly queue: Queue.Queue<Record<string, unknown>>;
+  private readonly child: JsonLinesChild;
 
-  constructor(options: {
-    readonly leaf: LeafState;
-    readonly sendLine: (line: string) => Effect.Effect<void, CliError.UserError>;
-    readonly terminate: () => Effect.Effect<void>;
-    readonly isAlive: () => Effect.Effect<boolean>;
-    readonly queue: Queue.Queue<Record<string, unknown>>;
-    readonly now?: () => string;
-  }) {
-    super(options.leaf);
-    this.sendLine = options.sendLine;
-    this.terminateFn = options.terminate;
-    this.isAliveFn = options.isAlive;
-    this.queue = options.queue;
-    this.nowFn = options.now ?? nowLocalIso;
+  constructor(leaf: LeafState, child: JsonLinesChild) {
+    super(leaf);
+    this.child = child;
   }
 
-  private sendPayload(payload: Readonly<Record<string, unknown>>) {
-    return this.sendLine(JSON.stringify({ jsonrpc: "2.0", ...payload }));
-  }
-
-  private hearMessage(message: Readonly<Record<string, unknown>>): void {
+  private hearMessage(message: JsonRecord, atIso: string): void {
     if ("id" in message && message["id"] === this.pendingPromptId) {
       this.pendingPromptId = null;
       this.sawFirstOutput = false;
-      this.trace.push({ type: "turn_end", received_at: this.nowFn() });
+      this.trace.push({ type: "turn_end", received_at: atIso });
       return;
     }
     if (message["method"] !== "session/update") return;
-    const params = Predicate.isObject(message["params"])
-      ? (message["params"] as Readonly<Record<string, unknown>>)
-      : {};
-    const update = Predicate.isObject(params["update"])
-      ? (params["update"] as Readonly<Record<string, unknown>>)
-      : {};
+    const update = asRecord(asRecord(message["params"])["update"]);
     const kind = update["sessionUpdate"];
     if (kind === "tool_call") {
       const cid = String(update["toolCallId"] ?? "");
-      const rawInput = Predicate.isObject(update["rawInput"])
-        ? (update["rawInput"] as Readonly<Record<string, unknown>>)
-        : {};
+      const rawInput = asRecord(update["rawInput"]);
       const title = String(update["title"] ?? "");
       const command =
         rawInput["CommandLine"] ??
@@ -113,13 +97,11 @@ class Antigravity extends Terminal {
             },
           ],
         },
-        received_at: this.nowFn(),
+        received_at: atIso,
       });
     } else if (kind === "tool_call_update") {
       const cid = String(update["toolCallId"] ?? "");
-      const rawInput = Predicate.isObject(update["rawInput"])
-        ? (update["rawInput"] as Readonly<Record<string, unknown>>)
-        : {};
+      const rawInput = asRecord(update["rawInput"]);
       const command = rawInput["CommandLine"] ?? rawInput["command"];
       if (cid && typeof command === "string" && command.length > 0) {
         this.runningCommands.set(cid, command);
@@ -133,51 +115,45 @@ class Antigravity extends Terminal {
         this.trace.push({
           type: "user",
           message: { content: [{ type: "tool_result", tool_use_id: cid }] },
-          received_at: this.nowFn(),
+          received_at: atIso,
         });
       }
     } else if (kind === "agent_message_chunk" && !this.sawFirstOutput) {
       this.sawFirstOutput = true;
-      this.trace.push({ type: "first_output", received_at: this.nowFn() });
+      this.trace.push({ type: "first_output", received_at: atIso });
     }
   }
 
-  receive(
-    seconds: number,
-  ): Effect.Effect<Record<string, unknown> | null, CliError.UserError> {
+  receive(seconds: number): Effect.Effect<JsonRecord | null, CliError.UserError> {
     return Effect.gen({ self: this }, function* () {
-      const got = yield* Queue.take(this.queue).pipe(
-        Effect.timeoutOption(Duration.millis(Math.max(1, Math.round(seconds * 1000)))),
+      const message = yield* this.child.receive(seconds, () =>
+        userError("agy acp exited unexpectedly"),
       );
-      if (got._tag === "None") {
-        yield* checkFlag(yield* this.isAliveFn(), "agy acp exited unexpectedly");
-        return null;
-      }
-      this.hearMessage(got.value);
-      return got.value;
+      if (message !== null) this.hearMessage(message, yield* localNowIso);
+      return message;
     });
   }
 
   override hear(seconds: number): Effect.Effect<void, CliError.UserError> {
     return Effect.gen({ self: this }, function* () {
-      const deadline = monotonicS() + seconds;
-      let left = deadline - monotonicS();
+      const deadline = (yield* clockS) + seconds;
+      let left = deadline - (yield* clockS);
       while (left > 0) {
         yield* this.receive(Math.min(left, 0.5));
-        left = deadline - monotonicS();
+        left = deadline - (yield* clockS);
       }
     });
   }
 
   request(
     method: string,
-    params: Readonly<Record<string, unknown>>,
-  ): Effect.Effect<Record<string, unknown> | null, CliError.UserError> {
+    params: JsonRecord,
+  ): Effect.Effect<JsonRecord | null, CliError.UserError> {
     return Effect.gen({ self: this }, function* () {
       const mid = this.nextId++;
-      yield* this.sendPayload({ id: mid, method, params });
-      const deadline = monotonicS() + STEP_LIMIT;
-      while (monotonicS() < deadline) {
+      yield* this.child.sendLine({ jsonrpc: "2.0", id: mid, method, params });
+      const deadline = (yield* clockS) + STEP_LIMIT;
+      while ((yield* clockS) < deadline) {
         const message = yield* this.receive(0.5);
         if (message && message["id"] === mid) {
           if ("error" in message) {
@@ -185,7 +161,7 @@ class Antigravity extends Terminal {
               `agy acp refused \`${method}\`: ${JSON.stringify(message["error"])}`,
             );
           }
-          return (message["result"] as Record<string, unknown> | undefined) ?? null;
+          return (message["result"] as JsonRecord | undefined) ?? null;
         }
       }
       return yield* userError(`agy acp did not answer \`${method}\``);
@@ -195,13 +171,13 @@ class Antigravity extends Terminal {
   override idle(): Effect.Effect<boolean, CliError.UserError> {
     return Effect.gen({ self: this }, function* () {
       if (this.pendingPromptId !== null) return false;
-      const record = yield* this.leaf!.sessionRecord(this.session);
+      const record = yield* this.leaf.sessionRecord(this.session);
       return !isTurnOpen(record);
     });
   }
 
   override listening(): Effect.Effect<boolean> {
-    return this.leaf!.antigravityEndpointLive(this.session);
+    return this.leaf.antigravityEndpointLive(this.session);
   }
 
   override say(text: string): Effect.Effect<void, CliError.UserError> {
@@ -209,19 +185,19 @@ class Antigravity extends Terminal {
       const mid = this.nextId++;
       this.pendingPromptId = mid;
       this.sawFirstOutput = false;
-      this.trace.push({ type: "turn_start", received_at: this.nowFn() });
-      yield* this.sendPayload({
+      this.trace.push({ type: "turn_start", received_at: yield* localNowIso });
+      yield* this.child.sendLine({
+        jsonrpc: "2.0",
         id: mid,
         method: "session/prompt",
-        params: {
-          sessionId: this.session,
-          prompt: [{ type: "text", text }],
-        },
+        params: { sessionId: this.session, prompt: [{ type: "text", text }] },
       });
     });
   }
 
-  override work(turn: string = USER_TURN): Effect.Effect<void, CliError.UserError> {
+  override work(
+    turn: string = USER_TURN,
+  ): Effect.Effect<void, CliError.UserError, JourneyServices> {
     return Effect.gen({ self: this }, function* () {
       yield* this.say(turn);
       yield* this.awaitCommand(
@@ -232,7 +208,7 @@ class Antigravity extends Terminal {
   }
 
   override leave(): Effect.Effect<void> {
-    return this.terminateFn();
+    return this.child.terminate;
   }
 }
 
@@ -240,68 +216,23 @@ const spawnAntigravity = Effect.fn("journey.spawnAntigravity")(function* (
   executable: string,
   cwd: string,
   logPath: string,
+  stderrPath: string,
   env: Readonly<Record<string, string>>,
   leaf: LeafState,
   sandbox: boolean,
-): Effect.fn.Return<
-  Antigravity,
-  CliError.UserError,
-  ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
-> {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const argv = [
-    "acp",
-    "--dangerously-skip-permissions",
-    "--log-file",
-    logPath,
-    ...(sandbox ? ["--sandbox"] : []),
-  ];
-  const stdinQueue = yield* Queue.unbounded<Uint8Array | null>();
-  const stdinStream = Stream.fromQueue(stdinQueue).pipe(
-    Stream.takeWhile((chunk): chunk is Uint8Array => chunk !== null),
+): Effect.fn.Return<Antigravity, CliError.UserError, JourneyServices | Scope.Scope> {
+  const child = yield* spawnJsonLinesChild(
+    executable,
+    [
+      "acp",
+      "--dangerously-skip-permissions",
+      "--log-file",
+      logPath,
+      ...(sandbox ? ["--sandbox"] : []),
+    ],
+    { cwd, env, stderrPath },
   );
-  const handle = yield* spawner
-    .spawn(
-      ChildProcess.make(executable, argv, {
-        cwd,
-        env,
-        extendEnv: false,
-        stdin: stdinStream,
-        stdout: "pipe",
-        stderr: "ignore",
-      }),
-    )
-    .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-
-  const heard = yield* Queue.unbounded<Record<string, unknown>>();
-  yield* readJsonLines(handle.stdout, heard).pipe(Effect.forkScoped);
-
-  const terminate = () =>
-    Effect.gen(function* () {
-      const running = yield* handle.isRunning.pipe(Effect.orElseSucceed(() => false));
-      if (!running) return;
-      yield* handle.kill({ killSignal: "SIGTERM" }).pipe(Effect.ignore);
-      const exited = yield* handle.exitStatus.pipe(
-        Effect.timeoutOption(Duration.seconds(15)),
-        Effect.orElseSucceed(() => ({ _tag: "None" as const })),
-      );
-      if (exited._tag === "None") {
-        yield* handle.kill({ killSignal: "SIGKILL" }).pipe(Effect.ignore);
-      }
-    });
-
-  yield* Effect.addFinalizer(terminate);
-
-  const encoder = new TextEncoder();
-  const agy = new Antigravity({
-    leaf,
-    queue: heard,
-    sendLine: (line) =>
-      Queue.offer(stdinQueue, encoder.encode(`${line}\n`)).pipe(Effect.asVoid),
-    terminate,
-    isAlive: () => handle.isRunning.pipe(Effect.orElseSucceed(() => false)),
-  });
-
+  const agy = new Antigravity(leaf, child);
   yield* agy.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
   const created = yield* agy.request("session/new", { cwd, mcpServers: [] });
   agy.session = String(
@@ -339,16 +270,17 @@ const keepAliveGet = (
           },
           (res) => {
             const chunks: Array<Buffer> = [];
-            res.on("data", (c: Buffer) => chunks.push(c));
+            res.on("data", (chunk: Buffer) => chunks.push(chunk));
             res.on("end", () =>
               resolve([res.statusCode ?? 0, Buffer.concat(chunks).toString("utf8")]),
             );
           },
         );
         req.on("error", reject);
+        req.on("timeout", () => req.destroy(new Error("keep-alive GET timed out")));
         req.end();
       }),
-    catch: (e) => userError(`keep-alive state check failed: ${errorMessage(e)}`, e),
+    catch: (e) => userError(`keep-alive GET failed: ${errorMessage(e)}`, e),
   });
 
 const runSteps = Effect.fn("journey.antigravity.steps")(function* (
@@ -356,32 +288,26 @@ const runSteps = Effect.fn("journey.antigravity.steps")(function* (
   user: User,
   place: Isolation,
 ) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
   const { page, leaf } = place;
   const step = (name: string, started: number, ...comments: ReadonlyArray<string>) =>
     agy.passed(user, page, name, started, comments);
 
-  let started = monotonicS();
+  let started = yield* clockS;
   yield* agy.release(user);
   yield* step("release", started, "release");
 
-  started = monotonicS();
+  started = yield* clockS;
   yield* agy.midTurn(user, page);
   yield* step("mid-turn", started, "mid-turn");
 
-  started = monotonicS();
+  started = yield* clockS;
   const before = yield* requireValue(
     yield* leaf.runningServer(page),
     "in-place-update: no running server before swap",
   );
-  const service = yield* requireValue(
-    yield* leaf.readService(page),
-    "in-place-update: missing service record",
-  );
   yield* checkFlag(
-    service.bind === "::" || service.bind === "0.0.0.0",
-    `in-place-update: expected wildcard bind, got ${JSON.stringify(service.bind)}`,
+    before.service.bind === "::" || before.service.bind === "0.0.0.0",
+    `in-place-update: expected wildcard bind, got ${JSON.stringify(before.service.bind)}`,
   );
 
   yield* Effect.scoped(
@@ -399,13 +325,13 @@ const runSteps = Effect.fn("journey.antigravity.steps")(function* (
       yield* user.comment("reconnect");
       yield* agy.until(
         () =>
-          leaf.runningServer(page).pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.provideService(Path.Path, pathService),
-            Effect.map(
-              (current) => current !== null && current.server_id !== before.server_id,
+          leaf
+            .runningServer(page)
+            .pipe(
+              Effect.map(
+                (current) => current !== null && current.server_id !== before.server_id,
+              ),
             ),
-          ),
         "in-place-update: page server did not restart onto the replaced plugin copy",
       );
     }),
@@ -428,7 +354,7 @@ const runSteps = Effect.fn("journey.antigravity.steps")(function* (
   );
   yield* step("in-place-update", started, "reconnect");
 
-  started = monotonicS();
+  started = yield* clockS;
   yield* agy.leave();
   yield* checkFlag(
     !(yield* leaf.claimIsActive(yield* leaf.pageClaim(page))),
@@ -485,11 +411,12 @@ export const answeringAntigravity = Effect.fn("journey.antigravity.answering")(
       executable,
       place.work,
       path.join(place.evidence, "agy-acp.log"),
+      path.join(place.evidence, "agy-stderr.log"),
       place.env,
       place.leaf,
       sandbox,
     );
-    const started = monotonicS();
+    const started = yield* clockS;
     yield* agy.setup(place.page);
     const user = yield* withUserAt(browser, place, agy, started);
     return [user, () => runSteps(agy, user, place)] as const;

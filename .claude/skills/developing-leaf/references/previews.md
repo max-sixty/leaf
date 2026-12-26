@@ -2,7 +2,7 @@
 
 `uv run leaf-dev preview <example>` serves a live page that follows source and browser-runtime
 edits at one URL; `--source <file>` serves any HTML file. Its module header
-(`dev/leaf_dev/commands/preview.py`) covers slots, the edits that need a restart, and
+(`dev/ts/commands/preview.ts`) covers slots, the edits that need a restart, and
 `--devtools`. Run it as a long-running command (`run_in_background` in Claude Code). To
 restart a user preview, stop its page server and rerun the same command, which keeps its
 URL and comments. A plain preview starts fresh.

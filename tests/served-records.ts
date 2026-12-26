@@ -681,7 +681,7 @@ const build = Effect.gen(function* () {
     pageWidgets: [],
     layerPath: pathService.join(root, LAYER_FILE),
   });
-  const tailStore = yield* makeTailStore();
+  const tailStore = makeTailStore();
 
   const servedReading = (
     documents: string | Readonly<Record<number, string>>,
@@ -692,10 +692,10 @@ const build = Effect.gen(function* () {
       const { reading } = yield* Effect.fromResult(
         fold(defaultLayer, documents, events, options),
       );
-      return (yield* tailStore.formatDelivery(
+      return tailStore.formatDelivery(
         reading as unknown as Readonly<Record<string, unknown>>,
         { heldBasis: options.held },
-      )) as unknown as ServedReading | ServedTail;
+      ) as unknown as ServedReading | ServedTail;
     });
 
   if (Bun.argv.includes("--gestures")) {
@@ -734,9 +734,9 @@ const build = Effect.gen(function* () {
         ...reading,
         reading: joinReading(`fold-${eventCount}`, presenceFingerprint(presence)),
       };
-      return (yield* tailStore.formatDelivery(
+      return tailStore.formatDelivery(
         state as unknown as Readonly<Record<string, unknown>>,
-      )) as unknown as ServedState;
+      ) as unknown as ServedState;
     });
 
   const servedSummary = (events: ReadonlyArray<Readonly<Record<string, unknown>>>) =>

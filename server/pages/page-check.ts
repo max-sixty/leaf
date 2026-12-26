@@ -45,13 +45,13 @@ import { dedupeFindings, makeFinding, type RenderFinding } from "../render/findi
 import {
   formatRenderFinding,
   formatScreensJson,
-  normalizeDrawnVisuals,
   renderFindingToJson,
   renderFindingToSource,
   undrawnThreadFindings,
 } from "../render/format-finding";
 import { outputFindings } from "../render/output-findings";
 import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
+import type { SavedScreens } from "../render/screens";
 import { runWidgetQuality } from "../render/widget-quality";
 import { DRAFTS_RECORD } from "../serving/drafts";
 import { startPageServer } from "../serving/page-server";
@@ -207,12 +207,9 @@ interface BrowserRunSummary {
   readonly render: {
     readonly findings: ReadonlyArray<RenderFinding>;
     readonly complete: boolean;
-    readonly visuals: Record<string, DrawnVisual>;
+    readonly visuals: Readonly<Record<string, DrawnVisual>>;
   } | null;
-  readonly screens: {
-    readonly directory: string;
-    readonly files: ReadonlyArray<readonly [string, string]>;
-  } | null;
+  readonly screens: SavedScreens | null;
 }
 
 const summarizeBrowserCheck = (
@@ -306,9 +303,7 @@ export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowser
         const { browser, name } = launched.success;
         const raw = yield* runBrowserPageCheck(
           browser,
-          name,
           {
-            mode: "page",
             url: preview.url,
             pageDir,
             render: options.render,
@@ -327,13 +322,13 @@ export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowser
                   ...outputFindings(raw.render.outputs, snapshot.candidate.registry),
                 ]),
                 complete: raw.render.complete,
-                visuals: normalizeDrawnVisuals(raw.render.visuals),
+                visuals: raw.render.visuals,
               };
         return {
           gates,
           desktop,
-          browser: raw.browser,
-          pageCode: raw.page_code,
+          browser: name,
+          pageCode: raw.pageCode,
           render,
           screens: raw.screens,
         } satisfies BrowserRunSummary;
@@ -350,7 +345,7 @@ interface PageCheckOutcome {
     readonly unread: boolean;
     readonly findings: ReadonlyArray<Record<string, unknown>>;
     readonly findingCodes: ReadonlyArray<string>;
-    readonly visuals: Record<string, DrawnVisual>;
+    readonly visuals: Readonly<Record<string, DrawnVisual>>;
   } | null;
 }
 
@@ -663,7 +658,7 @@ export const InProcessHandoverRunnerLayer = Layer.effect(
     const provideDeps = Effect.provideContext(deps);
 
     const service: HandoverRunnerService = {
-      runRenderPass: (pageDir, _digest) =>
+      runRenderPass: (pageDir) =>
         checkPage(pageDir, { render: true, screens: false }).pipe(
           Effect.map(({ report, read }) => {
             if (read === null) {
@@ -686,6 +681,7 @@ export const InProcessHandoverRunnerLayer = Layer.effect(
             }
             return {
               outcome: "read" as const,
+              digest: read.digest,
               dataVersion: read.dataVersion,
               findings: read.findings,
               visuals: read.visuals,
@@ -721,7 +717,7 @@ export const HandoverRunnerLiveLayer = Layer.effect(
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
     const service: HandoverRunnerService = {
-      runRenderPass: (pageDir, _digest) =>
+      runRenderPass: (pageDir) =>
         Effect.scoped(
           Effect.gen(function* () {
             const rootDir = yield* pluginRoot();
@@ -1047,13 +1043,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           browser: name,
         };
         if (quality.screens !== undefined) {
-          browserJson["screens"] = formatScreensJson(
-            {
-              directory: quality.screens.directory,
-              files: quality.screens.files.map((f) => [f.file, f.label] as const),
-            },
-            pathService,
-          );
+          browserJson["screens"] = formatScreensJson(quality.screens, pathService);
         }
 
         return {

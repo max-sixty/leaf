@@ -65,7 +65,7 @@ const pruneEmptyDirs = Effect.fnUntraced(function* (
  * `incoming` relative to `previous`, removing dropped files and pruning empty
  * subdirectories under `page/`. Caller holds the page transaction.
  */
-const writeAuthoredFiles = Effect.fn("stamping.writeAuthoredFiles")(function* (
+export const writeAuthoredFiles = Effect.fn("stamping.writeAuthoredFiles")(function* (
   pageDir: string,
   incoming: ReadonlyMap<string, Uint8Array>,
   previous: ReadonlyMap<string, Uint8Array>,

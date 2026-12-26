@@ -263,7 +263,15 @@ class Tab:
         hold(box, "driver:a-button-stands", self.h.log[-6:])
         self.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
 
+    tapped = (-99, -99, 0.0)
+
     def tap(self, x, y, clicks=1):
+        # A second press at once on one spot of the glass is a double one, whatever has
+        # scrolled under it since, and no hand scrolls that fast.
+        wx, wy, at = self.tapped
+        if abs(x - wx) < 40 and abs(y - wy) < 40:
+            self.h.pump(max(0, 600 - (time.monotonic() - at) * 1000))
+        self.tapped = (x, y, time.monotonic())
         if self.h.touch:
             for _ in range(clicks):
                 self.page.touchscreen.tap(x, y)
@@ -1244,6 +1252,7 @@ class Hurried:
             tab.key("Control+z")
         elif how == "again":
             self.pump(p.of([60, 300, 900]))
+            tab.tapped = (-99, -99, 0.0)
             tab.tap(x, y)
         self.say("race", how, "waited", wait, "rested" if rests else "", "on", before, "then", at)
         self.settle()

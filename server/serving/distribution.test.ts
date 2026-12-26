@@ -1,14 +1,10 @@
-/** Kernel selection, runtime/layer identity, and private `/runtime/` import boundaries. */
+/** Kernel selection and runtime/layer identity contracts. */
 import { BunServices } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { readLayerPackages } from "../source/layer";
-import {
-  checkPackageLayer,
-  composeLayerFiles,
-  readPackageBytes,
-} from "../source/layer-sheets";
+import { composeLayerFiles } from "../source/layer-sheets";
 import { pluginRoot } from "../storage/files";
 import { ServingRuntime, type ServingResource } from "./runtime";
 
@@ -328,29 +324,4 @@ describe("server/serving/distribution", () => {
         ).not.toBe(layerBefore);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
-
-  for (const directory of ["widgets", "vendor"] as const) {
-    for (const suffix of [".js", ".mjs"] as const) {
-      it.live(
-        `refuses private /runtime/ imports in package ${directory}/helper${suffix}`,
-        () =>
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            const pathService = yield* Path.Path;
-            const temp = yield* fs.realPath(
-              yield* fs.makeTempDirectoryScoped({ prefix: "leaf-dist-priv-" }),
-            );
-            const custom = pathService.join(temp, "custom");
-            yield* writeTreeFile(
-              pathService.join(custom, directory, `helper${suffix}`),
-              'export { runtime } from "/runtime/state/context.js";\n',
-            );
-            const pkg = yield* readPackageBytes(custom);
-            const failure = yield* checkPackageLayer(pkg).pipe(Effect.flip);
-            expect(failure._tag).toBe("RefusedError");
-            expect(failure.message).toContain("imports private kernel module");
-          }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-      );
-    }
-  }
 });

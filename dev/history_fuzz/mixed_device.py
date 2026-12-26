@@ -254,10 +254,12 @@ class Device:
             # alone, or the first tap's too, before it or after it.
             self.js("([x, y, clicks]) => mx.taps(x, y, clicks)", [x, y, self.clicks])
         elif self.hand == "touch":
+            # A page wider than the phone is drawn smaller, and a tap goes by the glass.
+            tx, ty = self.js("([x, y]) => { const v = visualViewport; return [(x - v.offsetLeft) * v.scale, (y - v.offsetTop) * v.scale]; }", [x, y])
             for n in range(times):
                 if n and gap:
                     self.h.pump(gap)
-                self.page.touchscreen.tap(x, y)
+                self.page.touchscreen.tap(tx, ty)
         elif gap and times > 1:
             for n in range(times):
                 if n:

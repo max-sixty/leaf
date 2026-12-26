@@ -1,7 +1,7 @@
 """Stand-ins for the follower and the hooks module or extension that answer a
 session's completions (`hooks/claude-code.ts`, `hooks/pi.ts`), for sessions no module
-or extension serves: the suite's sessions, and the demo recording's own
-(`commands/site/_demo.py`)."""
+or extension serves: the suite's sessions (the demo recording runs its own in
+`dev/ts/commands/_site/demo.ts`)."""
 
 import json
 import subprocess

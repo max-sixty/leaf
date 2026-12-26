@@ -119,10 +119,10 @@ TAB_CENTRES = """() => {
     return [box.x + box.width / 2, box.y + box.height / 2];
   });
 }"""
-# The Leaf icon, the menu's tab at the foot of the tabbed view it opens, its Annotations,
+# The icon, the menu's tab at the foot of the tabbed view it opens, its Annotations,
 # and Capture area's row there.
 MENU_ROWS = (
-    ".lf-fp-leaf",
+    ".lf-fp-icon",
     ".lf-fp-controls .lf-fp-filters > button:first-child",
     '.lf-fp-item[data-lf-row="group:annotate"]',
     '.lf-fp-item[data-lf-row="command:capture.area.open"]',
@@ -405,11 +405,11 @@ def aim_at_shot(tab: Tab) -> Goals:
 
 
 def enter_field(tab: Tab) -> Goals:
-    """Open the panel by the Leaf icon, where the page hides it behind its
-    `<lf-leaf-icon>` seat, and click the field there."""
+    """Open the panel by the icon, where the page hides it behind its
+    `<lf-icon>` seat, and click the field there."""
     field = tab.page.locator(".lf-fp-field").first
     if not field.is_visible():
-        tab.page.locator(".lf-fp-leaf").first.click()
+        tab.page.locator(".lf-fp-icon").first.click()
     field.click()
     tab.quiet(600)
     return {}
@@ -742,7 +742,7 @@ def leave_anchored_comment_box(tab: Tab) -> None:
 
 def open_annotations(tab: Tab) -> Goals:
     """Rest the pointer halfway down the page (`halfway`), then open the Leaf menu at
-    Annotations, so the next press chooses Capture area. A panel folded to the Leaf
+    Annotations, so the next press chooses Capture area. A panel folded to the
     icon is unfolded first, so both checkouts of a comparison take the same presses. The
     page finds each row (`CENTRE`), as it finds everything on `side_documents`' pages."""
     halfway(tab)

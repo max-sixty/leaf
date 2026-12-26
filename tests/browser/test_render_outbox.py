@@ -20,6 +20,7 @@ from render_cases_interaction import (
     HOLD_MOTION,
     SUGGESTION_PAGE,
     live_url,
+    long_thread,
     panel_comment,
 )
 from render_cases_navigation import (
@@ -85,7 +86,6 @@ from render_harness import (
 )
 
 from browser.margin import _comment_on
-from browser.test_render_application_boundary import long_thread
 from browser.threads import open_panel_thread
 from leaf.pages.render_check.scheme import console_finding
 from leaf.source.registry.contract import RANK
@@ -2299,7 +2299,7 @@ def test_a_held_suggestion_delivery_does_not_reclaim_focus(held_events, serve):
     holding(page, held, 1, "the accepted suggestion")
     expect(suggestion_control(page, "sug-refill", "undo")).to_be_focused()
 
-    elsewhere = page.locator(".lf-fp-leaf")
+    elsewhere = page.locator(".lf-fp-icon")
     elsewhere.focus()
     held.pop(0).continue_()
     round_trip(page)

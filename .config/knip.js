@@ -45,6 +45,8 @@ export default {
     "tests/render-check.ts",
     "tests/served-records.ts",
     "tests/runtime/*.test.mjs",
+    // What Bun preloads for each of them (`.config/bunfig.runtime.toml`).
+    "tests/runtime/dom.mjs",
     "tests/e2e/**/*.spec.ts",
     "tests/e2e/harness/global-setup.ts",
     "tests/e2e/leaf-host/main.ts",

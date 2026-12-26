@@ -11,7 +11,7 @@ import {
   liveOtherPageOrigins,
   runBrowserPageCheck,
 } from "../server/render/check";
-import { readDrawnVisuals } from "../server/render/drawn-anchor";
+import { readDrawnVisuals } from "../server/render/version";
 import type { SavedScreens } from "../server/render/screens";
 import {
   runWidgetQuality,

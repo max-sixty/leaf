@@ -6,7 +6,7 @@
  * A control wired onto a button an Effect UI view drew keeps that press's face.
  * A failed copy loses nothing and the press can be made again, so its words pass as a
  * notice rather than standing as an error. */
-import { actionIcon, setIcon } from "../lib/icon-paths.js";
+import { actionSymbol, setSymbol } from "../lib/symbols.js";
 import { keeps } from "../lib/keeps.js";
 import { Notifications } from "./notifications.js";
 import { getService } from "../base/document-context.js";
@@ -22,7 +22,7 @@ export const COPIED = "lf-copy" satisfies keyof DocumentEventMap;
 export const COPY_FAILED = "lf-copy-error" satisfies keyof DocumentEventMap;
 
 // How long a symbol copy button shows its check or cross before returning to its rest
-// icon, matching Web Awesome's default feedback window.
+// symbol, matching Web Awesome's default feedback window.
 const FEEDBACK_MS = 1000;
 
 // Plain HTTP on a machine name has no Clipboard API. A copy press can still use the
@@ -92,7 +92,7 @@ type WireCopyOptions = {
 
 /** Wire clipboard copy, transient symbol feedback, notices and outcomes on `button`.
  *  Reads current options via `current` so Mount argument updates take effect immediately.
- *  Returns the teardown that removes the listener and cancels any pending icon reset. */
+ *  Returns the teardown that removes the listener and cancels any pending symbol reset. */
 function wireCopy(
   button: HTMLButtonElement,
   current: () => WireCopyOptions,
@@ -113,9 +113,10 @@ function wireCopy(
     if (restLabel === null && button.hasAttribute("aria-label"))
       restLabel = button.getAttribute("aria-label");
     if (restLabel !== null) keeps(button, "aria-label", words);
-    const icon = button.querySelector(":scope > svg[data-lf-icon]");
-    const nextIcon = copied ? "check" : "cross";
-    if (icon && icon.getAttribute("data-lf-icon") !== nextIcon) setIcon(icon, nextIcon);
+    const symbol = button.querySelector(":scope > svg[data-lf-symbol]");
+    const nextSymbol = copied ? "check" : "cross";
+    if (symbol && symbol.getAttribute("data-lf-symbol") !== nextSymbol)
+      setSymbol(symbol, nextSymbol);
     resetTimer = setTimeout(() => {
       resetTimer = null;
       keeps(button, "data-lf-copy-status", null);
@@ -123,9 +124,9 @@ function wireCopy(
         keeps(button, "aria-label", restLabel);
         restLabel = null;
       }
-      const restIcon = actionIcon(action);
-      if (icon && icon.getAttribute("data-lf-icon") !== restIcon)
-        setIcon(icon, restIcon);
+      const restSymbol = actionSymbol(action);
+      if (symbol && symbol.getAttribute("data-lf-symbol") !== restSymbol)
+        setSymbol(symbol, restSymbol);
     }, FEEDBACK_MS);
   };
   const copy = async () => {

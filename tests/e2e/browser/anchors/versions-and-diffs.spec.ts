@@ -610,7 +610,7 @@ test("a manifest diff can comment on one unloaded file", async ({ page, serve })
   );
 
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
-  expect(comments.map((c) => c["anchor"])).toEqual([
+  expect(comments.map((c) => c["anchor"])).toMatchObject([
     { element: "patch", datum: '["app.py","file"]', source: "review-patch" },
   ]);
   await expect(outlet.locator(".lf-page-thread")).toContainText(

@@ -244,7 +244,7 @@ export async function openPanelThread(page: Page, threadId: string): Promise<Loc
 }
 
 /** Focus the floating panel's page-comment box after closing any open panel view and
- *  unfolding from the Leaf icon mark. */
+ *  unfolding from the icon mark. */
 export async function pageComment(page: Page): Promise<Locator> {
   const host = page.locator(PANEL);
   if ((await host.getAttribute("data-lf-open")) !== null) {
@@ -408,4 +408,29 @@ export async function expectCommentNotes(
       }, holder),
     )
     .toBe(count);
+}
+
+/** The ✕ in the panel's row that ends the mode standing, such as Draw or Select mode. */
+export const modeExit = (page: Page): Locator =>
+  page.locator(".lf-fp-row > .lf-fp-exit");
+
+/** The code of Select mode's hint standing nearest `selector`'s upper-left corner. */
+export function hintCodeAt(page: Page, selector: string): Promise<string> {
+  return page.evaluate((sel: string) => {
+    const target = document.querySelector(sel)?.getBoundingClientRect();
+    if (!target) throw new Error(`missing target ${sel}`);
+    const nearest = [
+      ...document.querySelectorAll<HTMLElement>(".lf-select-mode-hint"),
+    ].sort((a, b) => {
+      const ar = a.getBoundingClientRect();
+      const br = b.getBoundingClientRect();
+      return (
+        Math.hypot(ar.left - target.left, ar.top - target.top) -
+        Math.hypot(br.left - target.left, br.top - target.top)
+      );
+    })[0];
+    const code = nearest?.dataset["lfHintCode"];
+    if (!code) throw new Error("missing nearest hint code");
+    return code;
+  }, selector);
 }

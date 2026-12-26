@@ -303,7 +303,8 @@ def authored_digest(files: dict[str, bytes]) -> str:
     manifest = {
         name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())
     }
-    return hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
+    compact = json.dumps(manifest, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(compact.encode()).hexdigest()
 
 
 def title_event(thread: str, title: str, identity: dict | None = None) -> dict:

@@ -8,8 +8,10 @@
  */
 import { Predicate, Schema } from "effect";
 import {
+  RefusedError,
   type StructuredFinding,
   StructuredFindingSchema,
+  elementAt,
   findingToJson,
   formatFindingText,
   formatQuoted,
@@ -17,7 +19,7 @@ import {
 import type { DataBindingConflict, DataBindingConflictSeat } from "../source/data";
 import { GUARANTEES as REGISTRY_GUARANTEES } from "../source/registry";
 
-export { findingToJson, type StructuredFinding as CheckFinding };
+export { elementAt, findingToJson, type StructuredFinding as CheckFinding };
 
 const GUARANTEES = {
   ...REGISTRY_GUARANTEES,
@@ -102,9 +104,6 @@ const authoredBlocks = (elements: ReadonlyArray<AuthoredBlock>): string => {
 };
 
 const jsonValue = (value: unknown): string => JSON.stringify(value);
-
-export const elementAt = (tag: string, id = ""): string =>
-  id.length > 0 ? `<${tag} id=${id}>` : `<${tag}>`;
 
 const lineAt = (at: string, line: number): string => `${at} (line ${line})`;
 
@@ -477,24 +476,14 @@ export const withFindingValues = (
   );
 };
 
-export class EventRefusedError extends Schema.TaggedError<
-  EventRefusedError,
-  { readonly brand: unique symbol }
->()("EventRefusedError", {
-  finding: StructuredFindingSchema,
-}) {
-  override get message(): string {
-    return this.finding.text;
-  }
-}
-
+/** The refusal of `event`, for the reason that `finding` gives. */
 export const eventRefused = (
   finding: StructuredFinding,
   event: Readonly<Record<string, unknown>>,
-): EventRefusedError =>
-  new EventRefusedError({
-    finding: withFindingValues(finding, { kind: event["kind"] }),
-  });
+): RefusedError => {
+  const found = withFindingValues(finding, { kind: event["kind"] });
+  return new RefusedError({ reason: found.text, findings: [found] });
+};
 
 // --- Static source & markup check findings (typed template inference) ---
 

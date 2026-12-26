@@ -21,11 +21,7 @@ import {
   Schema,
 } from "effect";
 import { actingOn, noteFindings } from "../platform/command-result";
-import {
-  FileLock,
-  type FileLockError,
-  type LockTimeoutError,
-} from "../platform/file-lock";
+import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { RefusedError, errorMessage } from "../platform/refusals";
@@ -45,7 +41,6 @@ import {
   ownWords,
   rewrite,
 } from "../records/facts";
-import type { EventRefusedError } from "../records/findings";
 import type { ThreadMarkupReading } from "../records/projection";
 import {
   type QuestionRecord,
@@ -55,7 +50,7 @@ import {
   threadTopics,
 } from "../records/questions";
 import { answered, isOpen } from "../records/standing";
-import { agentInputs, answerRef } from "../records/tasks-workflows";
+import { agentInputs, answerRef, startedItem } from "../records/tasks-workflows";
 import {
   ACTION_FIELDS,
   type ActiveSummary,
@@ -71,14 +66,17 @@ import {
   withdrawnIds,
 } from "../records/threads";
 import {
-  type DuplicateEventIdError,
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
 import { asksAgent } from "../source/registry";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
-import { pageStands, type RecordCorruptError } from "../storage/records";
+import {
+  type LockedRecordError,
+  pageStands,
+  type RecordCorruptError,
+} from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
@@ -311,18 +309,6 @@ const handedIntoTurn = (
   return out;
 };
 
-/** Start reading for `start` events and `reply.start` objects. */
-const startItemOf = (event: EventRecord): string | undefined => {
-  if (event.kind === "start" && typeof event["item"] === "string") {
-    return event["item"];
-  }
-  if (event.kind === "reply" && Predicate.isObject(event["start"])) {
-    const item = (event["start"] as { item?: unknown }).item;
-    if (typeof item === "string") return item;
-  }
-  return undefined;
-};
-
 /**
  * Whether `session` has been reminded of an item in `items` since the item last
  * moved.
@@ -356,7 +342,7 @@ export const reminded = (
     } else if (event.kind === "handover") {
       running = false;
     } else {
-      const started = startItemOf(event);
+      const started = startedItem(event);
       if (started !== undefined && items.has(started) && !running) {
         moved = event.seq;
         running = true;
@@ -941,17 +927,7 @@ export const applyHandlingClauses = (
 // Delivery Service (`Context.Service`)
 // ============================================================================
 
-export type DeliveryInfraError =
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError;
-
-export type DeliveryWriteError =
-  | DeliveryInfraError
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError;
+export type DeliveryWriteError = LockedRecordError | RefusedError;
 
 export interface DeliveryService {
   readonly batchData: (
@@ -997,7 +973,7 @@ export interface DeliveryService {
   >;
   readonly readDelivery: (
     deliveryId: string,
-  ) => Effect.Effect<DeliveryPayload, RefusedError | DeliveryInfraError>;
+  ) => Effect.Effect<DeliveryPayload, RefusedError | LockedRecordError>;
   readonly recordPickup: (
     txn: PageTransactionHandle,
     events: ReadonlyArray<EventRecord>,
@@ -1042,7 +1018,7 @@ export interface DeliveryService {
   readonly confirmEntered: (
     harness: HarnessInstance,
     payload: HookPayload,
-  ) => Effect.Effect<void, DeliveryInfraError>;
+  ) => Effect.Effect<void, LockedRecordError>;
   readonly receiveBatch: <A, E, R>(
     txn: PageTransactionHandle,
     batch: {
@@ -1077,14 +1053,15 @@ export interface DeliveryService {
     },
   ) => Effect.Effect<
     ReadonlyArray<DeliveryBatch | DeliveryBatchRecord>,
-    PartlyReceivedError | DeliveryRefusedError | RefusedError | DeliveryInfraError
+    PartlyReceivedError | DeliveryRefusedError | RefusedError | LockedRecordError
   >;
   readonly receiveHeld: (
     payload: DeliveryPayload,
     sessionId: string,
     expected: SessionLifecycle | null,
     options?: {
-      readonly deadline?: Duration.Input | undefined;
+      /** What is left of the caller's time, read again for each page. */
+      readonly remaining?: Effect.Effect<Duration.Duration> | undefined;
       readonly confirm?: boolean | undefined;
     },
   ) => Effect.Effect<ReadonlyArray<DeliveryBatch>>;
@@ -1093,20 +1070,20 @@ export interface DeliveryService {
     options?: { readonly reads?: boolean | undefined },
   ) => Effect.Effect<
     ReadonlyArray<DeliveryBatch | DeliveryBatchRecord>,
-    PartlyReceivedError | DeliveryRefusedError | RefusedError | DeliveryInfraError
+    PartlyReceivedError | DeliveryRefusedError | RefusedError | LockedRecordError
   >;
   readonly cmdDeliveryRead: (
     deliveryId: string,
     options?: { readonly noAck?: boolean | undefined },
   ) => Effect.Effect<
     PresentedDelivery,
-    RefusedError | DeliveryRefusedError | DeliveryInfraError
+    RefusedError | DeliveryRefusedError | LockedRecordError
   >;
   readonly cmdDeliveryAck: (
     deliveryId: string,
   ) => Effect.Effect<
     { readonly id: string; readonly ack: "confirmed" },
-    RefusedError | DeliveryRefusedError | PartlyReceivedError | DeliveryInfraError
+    RefusedError | DeliveryRefusedError | PartlyReceivedError | LockedRecordError
   >;
 }
 
@@ -1722,8 +1699,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           ).pipe(
             Effect.catchTags({
               RefusedError: () => Effect.void,
-              EventRefusedError: () => Effect.void,
-              DuplicateEventIdError: () => Effect.void,
             }),
             Effect.catchIf(isAbsentError, () => Effect.void),
           );
@@ -1936,10 +1911,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   Effect.succeed({ ok: false as const, error: e.reason }),
                 RefusedError: (e) =>
                   Effect.succeed({ ok: false as const, error: e.reason }),
-                EventRefusedError: (e) =>
-                  Effect.succeed({ ok: false as const, error: e.message }),
-                DuplicateEventIdError: (e) =>
-                  Effect.succeed({ ok: false as const, error: e.message }),
               }),
               Effect.catchIf(isAbsentError, (e) =>
                 Effect.succeed({ ok: false as const, error: errorMessage(e) }),
@@ -1975,12 +1946,13 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       )(function* (payload, sessionId, expected, options) {
         const recorded: Array<DeliveryBatch> = [];
         for (const batch of payload.batches) {
+          const deadline = yield* options?.remaining ?? Effect.undefined;
           const ok = yield* withFsPathLock(
-            withPageTransaction(batch.page, { deadline: options?.deadline }, (txn) =>
+            withPageTransaction(batch.page, { deadline }, (txn) =>
               receiveOne(txn, batch, sessionId, {
                 expected,
                 confirm: options?.confirm ?? true,
-                deadline: options?.deadline,
+                deadline,
               }),
             ),
           ).pipe(

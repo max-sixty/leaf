@@ -105,7 +105,12 @@ import {
 import { RevisionHost, Versions, type InitialDocument } from "./features/version.js";
 import { holdFailedSave } from "./features/version-picker.js";
 import { midComposition } from "./annotations/composing/engagement.js";
-import { boxAnchor, CommentBox, commentSeatAtom } from "./annotations/composing/box.js";
+import {
+  boxAnchor,
+  boxDraftOnPage,
+  CommentBox,
+  commentSeatAtom,
+} from "./annotations/composing/box.js";
 import { BoxAct } from "./annotations/composing/box-view.js";
 import { restoreSelectionLayer } from "./annotations/composing/capture.js";
 import {
@@ -140,8 +145,8 @@ import {
 } from "./annotations/page-geometry.js";
 import { type MarginChrome, noMarginChrome } from "./annotations/margin-chrome.js";
 import { Margin } from "./annotations/overlay.js";
-import { hiddenLeafIconLayer } from "./readings/authored-tree.js";
-import type { LeafIconFeature } from "./readings/seat.js";
+import { hiddenIconLayer } from "./readings/authored-tree.js";
+import type { IconFeature } from "./readings/seat.js";
 import { createPanel } from "./panel/panel.js";
 import { PanelActs, viewChannel } from "./panel/panel-events.js";
 import { panelShows } from "./panel/panel-state.js";
@@ -223,7 +228,7 @@ const readActiveComposition = (
   get: AtomRead,
   region?: ThreadRegion,
 ): ActiveComposition | null => {
-  const anchor = boxAnchor(get);
+  const anchor = boxDraftOnPage(get)?.anchor;
   if (!anchor) return null;
   const seat = get(commentSeatAtom);
   const pending = pendingPlacement(get);
@@ -587,7 +592,10 @@ export function applicationLayer({
           // only while the user hasn't moved on.
           startThread: (command: CreateComment) => {
             const intent = retainUserIntent();
-            const started = threadActions.create(command);
+            const started = threadActions.create({
+              ...command,
+              ...(command.anchor && { anchor: comment.shown(command.anchor) }),
+            });
             if (started)
               void threadActions.open(started.key, {
                 part: "thread",
@@ -736,11 +744,11 @@ export function applicationLayer({
         overlay ? overlay.chrome : noMarginChrome
       ) satisfies Layer.Layer<MarginChrome, never, unknown>;
       // An export has no panel for Leaf's icon to open, so it draws the icon hidden; else
-      // the icon draws the panel's reading and presses the panel's Leaf icon
+      // the seat draws the panel's reading and presses its icon
       // (panel/panel.js, `features`).
       const icon = (
-        offlineInteractive ? hiddenLeafIconLayer : floatingPanel.features.icon
-      ) satisfies Layer.Layer<LeafIconFeature, never, unknown>;
+        offlineInteractive ? hiddenIconLayer : floatingPanel.features.icon
+      ) satisfies Layer.Layer<IconFeature, never, unknown>;
       // The views the root draws from Features: the widgets' seats, the margin's chrome,
       // the floating panel and Leaf's icon, which draw threads, the comment box and
       // widgets, and so need the owners above. A Feature's Subscriptions, Mounts and

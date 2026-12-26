@@ -120,6 +120,14 @@ An anchor on something other than authored words uses other fields:
 - **`from`** and `datum` are the first and last items of a selection across several,
   such as a drag over a diff's lines.
 - **`part`** names a declared part of a picture.
+- **`shown`** is what the user saw of an item or part, which the browser records for the
+  agent. It identifies nothing: the thread stands by the fields above. Both its fields
+  are read as the user begins the comment, cut at 500 characters. `label` is what the
+  page calls the item or part, such as “The copper box”, which their comment box shows.
+  `says` is an item's words, where they quoted none. It leaves out hidden words and what
+  a widget inside draws, and is left off where the user can edit the words in place. A
+  draft returned to keeps `shown`, so it can be older than the `source_revision` beside
+  it.
 - **`name`** says what inside `element` the user pressed. In a design comment it is the
   accessible name of a control, region or picture. In any other it describes a mark that
   has no id, by its words, `title` or `data-` values and, where those don't tell it
@@ -263,11 +271,12 @@ sends the same attempt again.
 An event is checked against the vocabulary of the revision it was made on, which is the
 widgets and verbs that revision's layer declares (`../source/layer-registry.md`). So
 changing the page's layer can't reinterpret a document the user already acted on. An
-action is refused if another browser's, whose id starts its `attempt`, set the same
-`unit`, or any part of what this one sets whole, after the last `seq` its tab says it
-had read (`through_seq`). Unsent work on a whole widget, as a form's settings, is
-exempt. What a later reader couldn't recover without that vocabulary, admission records
-in the `meaning` of each `action` and `report`:
+action is refused if another browser's set the same `unit`, or if either of the two sets
+the widget whole, when the other came after the last `seq` its tab says it had read
+(`through_seq`) and hasn't been taken back. An `attempt` starts with its browser's id.
+Unsent work on a whole widget, as a form's settings, is exempt. What a later reader
+couldn't recover without that vocabulary, admission records in the `meaning` of each
+`action` and `report`:
 
 - **`scope`** says whether the widget is in the page's `revision` or in a message.
 - **`unit`** is the part of the widget's state the event sets. `[widget, unit, verb]` is

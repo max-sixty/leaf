@@ -1,28 +1,13 @@
-"""Version corpus, registry, message, and export tests."""
+"""Fixture-builder corpus and companion-seed validation tests."""
 
 import json
 
 import click
 import pytest
-from interact_support import (
-    PAGE,
-    ROOT,
-    append_carried_log_record,
-    check,
-    comment,
-    found,
-    markup_findings,
-    page_packages,
-    page_state,
-    response_reference,
-    served_thread,
-    stamp_version,
-)
+from interact_support import PAGE, ROOT, check, comment
 from leaf_support import read_events, run_leaf
 
-import leaf.pages.validation.command as checking_command
 from leaf.log.events import logged_fragment
-from leaf.source import vocabulary as vocabulary_model
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import (
     leaf_subprocess,
@@ -30,39 +15,6 @@ from leaf_dev.page_fixtures import (
     read_event_lines,
     read_fixture,
 )
-
-
-def test_a_settled_group_keeps_an_id_but_an_unreferenced_group_may_leave(page_dir):
-    """A settled group needs an id for its disclosure state, as every group does,
-    but the whole unreferenced group may leave a later revision."""
-    registry = vocabulary_model.load_registry(page_dir)
-    assert found(
-        markup_findings(
-            '<lf-options settled><lf-option id="o1" label="A"><strong>A</strong></lf-option></lf-options>',
-            registry,
-        ),
-        "attribute-schema",
-        keyword="required",
-    )
-
-    group = (
-        '<lf-group id="pick-decision" label="Which one?">'
-        '<h2 id="pick-decision-h">Which one?</h2><lf-options id="pick"{}>'
-    )
-    group += '<lf-option id="opt-a" label="A"{}><strong>A</strong></lf-option>'
-    group += '<lf-option id="opt-b" label="B"><strong>B</strong></lf-option></lf-options></lf-group>'
-    (page_dir / "index.html").write_text(
-        PAGE.replace("</main>", group.format("", "") + "</main>")
-    )
-    stamp_version(page_dir)
-    (page_dir / "index.html").write_text(
-        PAGE.replace("</main>", group.format(" settled", " selected") + "</main>")
-    )
-    assert checking_command.cmd_check(page_dir)["status"] == 0
-
-    (page_dir / "index.html").write_text(PAGE)
-    assert checking_command.cmd_check(page_dir)["status"] == 0
-
 
 PAGE_FIXTURES = (
     *authored_sources(),
@@ -171,59 +123,6 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
     )
 
 
-def test_reply_validates_widget_markup(page_dir):
-    """The current layer checks replies; older layers do not constrain their markup."""
-
-    def init(*packages):
-        run_leaf(
-            "page",
-            "init",
-            page_dir,
-            *(arg for package in packages for arg in ("--package", package)),
-        )
-
-    # An earlier version under a layer without `diagram`'s lf-diagram.
-    init(*(package for package in page_packages() if package != "diagram"))
-    stamp_version(page_dir)
-    init(*page_packages())
-    stamp_version(page_dir)
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "hm"}
-    )
-
-    def reply(markup):
-        return run_leaf(
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, "c1"),
-            "--text",
-            f"See:\n\n{markup}",
-            check=False,
-        )
-
-    bad = reply('<lf-diagram id="f">\n<pre>graph LR</pre><b>x</b></lf-diagram>')
-    assert bad.returncode != 0
-    assert (
-        'its body is one <pre> (escape < and >) or <script type="text/plain"> holding the text'
-        in json.loads(bad.stdout)["error"]
-    )
-    script_in_reply = reply(
-        '<lf-diagram id="f-raw">\n<script type="text/plain">\ngraph LR\n  A --> B\n</script></lf-diagram>'
-    )
-    assert script_in_reply.returncode != 0
-    assert (
-        'a thread message can\'t hold a <script type="text/plain"> body'
-        in json.loads(script_in_reply.stdout)["error"]
-    )
-    good = reply('<lf-diagram id="f">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>')
-    assert good.returncode == 0, good.stdout + good.stderr
-    event = read_events(page_dir)[-1]
-    assert event["kind"] == "reply"
-    assert event["author"] == "agent"
-    assert event["text"].startswith("See:\n\n<lf-diagram")
-
-
 def test_a_seed_no_writer_could_send_stops_the_page_it_seeds(tmp_path, monkeypatch):
     """An example's companion log enters through the append door, so a seed in a
     shape no real page holds fails the build that lays it in, rather than reaching
@@ -255,35 +154,3 @@ def test_a_seed_no_writer_could_send_stops_the_page_it_seeds(tmp_path, monkeypat
     [seeded] = [e for e in read_events(page) if e["kind"] == "comment"]
     assert seeded["attention"] is True
     assert seeded["text"] == stored["text"]
-
-
-def test_the_wire_ships_a_message_as_logged(page_dir):
-    """The wire adds nothing to the log: text is Markdown the page's vendored runtime
-    renders (test_render holds that side), markup is the fragment the CLI gate
-    validated, and the only vocabulary a page's frozen layer has to keep speaking is
-    the log's own, which $events stamps."""
-    append_carried_log_record(
-        page_dir,
-        {
-            "kind": "comment",
-            "id": "c1",
-            "author": "user",
-            "text": "two things:\n\n- one\n- **two**",
-        },
-    )
-    run_leaf(
-        "thread",
-        "reply",
-        "--done",
-        response_reference(page_dir, "c1"),
-        "--text",
-        'Fixed in `poll()`.\n\n<lf-diagram id="fix">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>',
-    )
-    state = page_state(page_dir)
-    [thread] = served_thread(state["browser"])["threads"]
-    comment, reply = thread["msgs"]
-    assert comment["text"] == "two things:\n\n- one\n- **two**"
-    assert reply["text"].startswith("Fixed in `poll()`.\n\n<lf-diagram")
-    assert {event["id"] for event in state["events"]}.isdisjoint(
-        {comment["id"], reply["id"]}
-    )

@@ -61,6 +61,7 @@ import {
   elementOf,
   lightSeat,
   resolveAnchor,
+  withShown,
 } from "../../readings/anchor-resolution.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
@@ -144,6 +145,8 @@ import { Notifications } from "../../transport/notifications.js";
 
 
 
+
+
 /** Open on a passage, with the intent the user is taken into its field on (`arriving`,
  *  below); or shut, with the target it rests beside and where the close that
  *  shut it hands on a user it held, which the chrome does once that close has drawn
@@ -181,6 +184,15 @@ export const boxDraftAtom = Atom.make((get) => {
   const { on } = get(box.atom);
   return on && draftOn(on, activeDraft(get, on.draft));
 }).pipe(Atom.withEquality(alike));
+/** The draft the page itself shows, by its target's mark or in a widget's outlet, read
+ *  through `get`: the open box's, or null in the box a capture opened, whose picture would
+ *  show it (capture-area.js). */
+export const boxDraftOnPage = (get          ) =>
+  get(box.atom).on?.captured ? null : get(boxDraftAtom);
+const captures = Atom.make(0).pipe(Atom.keepAlive);
+/** Whether a capture's picture of the page is being drawn, read through `get`. Until it is,
+ *  the aim marks nothing (aim.js) and a new version waits (engagement.js). */
+export const capturing = (get          ) => get(captures) > 0;
 /** The open box's draft, its words included. */
 const draftNow = (get          ) => {
   const { on } = get(box.atom);
@@ -257,7 +269,7 @@ const admits = (element                , writing         ) => {
 // grows as it takes the box.
 const offeredSeat = Atom.make((get)          => {
   const at = get(box.atom);
-  const draft = get(boxDraftAtom);
+  const draft = boxDraftOnPage(get);
   const offer =
     draft?.anchor &&
     anchoredCommentBoxOutlet(get, { anchor: draft.anchor, about: draft.about });
@@ -605,14 +617,18 @@ const make = Effect.gen(function* () {
   );
 
   // ---------- opening ----------
-  /** Opens the box on `anchor`'s own draft, whatever gesture asked, leaving the words of a
-   *  box open elsewhere with their passage. A pointing gesture gives the row inside the
+  /** `anchor` with what the user sees there now (`withShown`). */
+  const shown = (anchor        ) => withShown(get, anchor);
+  /** Opens the box on the draft of the anchor `to`, whatever gesture asked, leaving the words
+   *  of a box open elsewhere with their passage. A pointing gesture gives the row inside the
    *  target it landed on (`point`), or null; a route that names none leaves the box where
    *  it stands on this anchor, and one that takes no focus leaves the user on their way
-   *  there. `drawing` is a change to the draft, which its history holds. */
+   *  there. `drawing` is a change to the draft, which its history holds. A kept draft keeps
+   *  the words its place showed when it was begun. */
   const open = (
-    anchor               ,
+    to               ,
     {
+      captured = false,
       drawing,
       focus: takes = true,
       point,
@@ -622,9 +638,14 @@ const make = Effect.gen(function* () {
 
 
 
+
       = {},
   ) => {
-    const draft = anchoredCommentBoxCtx(anchor);
+    const draft = anchoredCommentBoxCtx(to);
+    const kept = keptDraft(get, draft);
+    const begun = kept?.text || kept?.drawing ? kept.anchor : null;
+    const anchor =
+      to && (begun ? { ...to, ...(begun.shown && { shown: begun.shown }) } : shown(to));
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
     const about = pageModeStands(get, "design") ? ("design"         ) : null;
@@ -639,6 +660,7 @@ const make = Effect.gen(function* () {
       over: loadDraft(draft)?.attempt ?? null,
       blank: anchoredCommentBoxPayload({ ...subject, suggest: false, drawing: null }),
       point: point === undefined ? (same?.on.point ?? null) : point,
+      captured: captured || (same?.on.captured ?? false),
     };
     if (takes) arrive(on);
     else standing.set({ on, arriving: same?.arriving ?? null });
@@ -648,17 +670,26 @@ const make = Effect.gen(function* () {
       rememberWriting(null, draft);
     }
   };
-  /** A capture arrives with its passage and pictures together. Opening and attaching in one
-   *  turn binds the upload to that draft. */
-  const openWithMedia = (anchor               , images                 ) => {
-    open(anchor);
+  /** Opens the box on `anchor` with the user in its field, and adds the pictures `making`
+   *  gives once they are made. */
+  const openWithMedia = (
+    anchor               ,
+    making                                        ,
+  ) => {
+    open(anchor, { captured: true });
     const ctx = anchoredCommentBoxCtx(anchor);
-    if (!images.length) return Promise.resolve(false);
     if (draftNow(get)?.suggest) {
       errors.raiseError("Images can’t go in replacement text", { subject: ctx });
       return Promise.resolve(false);
     }
-    return sessions.upload(ctx, images);
+    return sessions.upload(
+      ctx,
+      Effect.acquireUseRelease(
+        Effect.sync(() => registry.update(captures, (count) => count + 1)),
+        () => making,
+        () => Effect.sync(() => registry.update(captures, (count) => count - 1)),
+      ),
+    );
   };
   /** Every explicit target gesture ends here: the box opens on the target's own draft with
    *  the user in its field. Any visible part of the subject is enough, since the box owns
@@ -877,6 +908,7 @@ const make = Effect.gen(function* () {
   };
 
   return {
+    shown,
     open,
     openWithMedia,
     commentOn,

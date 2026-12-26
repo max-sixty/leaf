@@ -73,7 +73,7 @@ import {
   inlineText,
 } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
-import { iconSvg } from "../lib/icon-paths.js";
+import { symbolSvg } from "../lib/symbols.js";
 import { capitalized } from "../lib/words.js";
 import { threadHeadingNodes } from "../records/thread/messages.js";
 import {
@@ -130,7 +130,7 @@ const planStepView =      (
         .class("lf-fp-plan-mark")
         .attr("role", "img")
         .attr("aria-label", step.word)
-        .children(step.mark ? iconSvg(h, step.mark, "lf-action-icon") : null),
+        .children(step.mark ? symbolSvg(h, step.mark, "lf-action-symbol") : null),
       h.span.class("lf-fp-plan-title").children(drawInline(h, step.title)),
       step.onUser
         ? actionPress(

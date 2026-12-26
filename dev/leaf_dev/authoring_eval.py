@@ -28,7 +28,7 @@ import shutil
 import time
 from pathlib import Path
 
-from leaf_dev.arms import environment, instruction_context, run_leaf
+from leaf_dev.arms import environment, run_leaf
 from leaf_dev.browser import shell_executable
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, stage_task_files
 from leaf_dev.eval_pages import Run, capture_phase, is_leaf
@@ -160,14 +160,6 @@ def execute(
     # Leaf authors with the arm's plugin; the plain HTML control authors ordinary
     # files with no Leaf in reach.
     leaf = is_leaf(condition)
-    context = (
-        instruction_context(payload, metadata["instructions"])
-        if metadata.get("instructions")
-        else None
-    )
-    instructions = ("--append-system-prompt", context) if context is not None else ()
-    if context is not None:
-        (evidence / "instructions.txt").write_text(context)
     with scratch() as cwd:
         page, state = cwd / "page", child_state(cwd)
         images = stage_task_files(
@@ -208,7 +200,6 @@ def execute(
             trace = run_agent(
                 cwd,
                 request,
-                *instructions,
                 *(("--plugin-dir", str(payload)) if leaf else ()),
                 out=evidence / "stream.jsonl",
                 err=evidence / "err.txt",

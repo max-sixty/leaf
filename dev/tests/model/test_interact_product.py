@@ -8,6 +8,7 @@ from leaf_dev import corpus
 from leaf_dev.example_data import (
     CORPUS,
     authored_sources,
+    captured_value,
     data_file,
     named_source,
     page_files,
@@ -154,3 +155,13 @@ def test_all_ids_keeps_template_ids_and_excludes_template_descendants():
         "</body></html>"
     )
     assert doc.all_ids == ["root", "body", "sample", "sample-content"]
+
+
+def test_a_unified_diff_capture_refuses_a_line_range(tmp_path):
+    """A patch is captured whole: a `lines` range beside `"format": "unified-diff"`
+    is refused rather than silently dropped, and the same range on text applies."""
+    source = tmp_path / "change.patch"
+    source.write_text("one\ntwo\nthree\n")
+    with pytest.raises(ValueError, match="takes the whole patch"):
+        captured_value(source, {"format": "unified-diff", "lines": "1:2"})
+    assert captured_value(source, {"lines": "2:3"}) == "two\nthree\n"

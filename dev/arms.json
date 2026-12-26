@@ -1,0 +1,15 @@
+{
+  "models": {
+    "claude-code": "claude-opus-5-6",
+    "codex": "gpt-6.2-sol",
+    "antigravity": "gemini-4-neon-medium",
+    "user": "gpt-6.2-sol",
+    "user-antigravity": "gemini-4-neon-medium",
+    "journey-session": "claude-sonnet-5-6"
+  },
+  "judge_models": {
+    "claude-code": "claude-opus-5-6",
+    "codex": "gpt-6.3-astra",
+    "antigravity": "gemini-4-neon-high"
+  }
+}

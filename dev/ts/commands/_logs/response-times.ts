@@ -17,8 +17,8 @@ import {
   type PageTimingReport,
   pageTimings,
   spread,
-} from "./page-timings.ts";
-import { instantUs, localIso, timeFlag, WAIT_CAUSES } from "./reply-phases.ts";
+} from "../../lib/page-timings.ts";
+import { instantUs, localIso, timeFlag, WAIT_CAUSES } from "../../lib/reply-phases.ts";
 
 const MILESTONES = [
   "queued",

@@ -11,19 +11,19 @@ from leaf_dev.browser import WINDOWS
 from leaf_dev.page_io import read_events
 
 
-@pytest.mark.parametrize("anchored", [False, True], ids=["corner", "leaf-icon"])
+@pytest.mark.parametrize("anchored", [False, True], ids=["corner", "icon"])
 def test_comment_on_passage_unfolds_a_folded_page_with_questions(
     browser, monkeypatch, serve, subtests, anchored
 ):
     """A custom-layout page (no `layout-column`) starts with the panel folded to the
-    Leaf icon, and pressing the Leaf icon opens Threads over the fold, at the corner or
-    at `<lf-leaf-icon>`'s seat.
+    icon, and pressing the icon opens Threads over the fold, at the corner or
+    at `<lf-icon>`'s seat.
     `comment_on_passage` stands the bare row in both cases so selection comments and
     page-level fallback comments succeed on desktop and touch."""
     monkeypatch.setattr(eval_user, "headless_shell", lambda: nullcontext(browser))
     seat = (
-        '<lf-leaf-icon id="seat" '
-        'style="display:inline-block;width:44px;height:44px"></lf-leaf-icon>'
+        '<lf-icon id="seat" '
+        'style="display:inline-block;width:44px;height:44px"></lf-icon>'
         if anchored
         else ""
     )

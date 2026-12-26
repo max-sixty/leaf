@@ -1,6 +1,5 @@
 /**
- * Service boundaries between `server/serving/` and pluggable wake/render
- * subsystems (`WakeNotifier`, `HandoverRunner`).
+ * Service boundary between `server/serving/` and the wake subsystem.
  */
 import { Context, Effect, FileSystem, Layer, Path, Scope } from "effect";
 import { Claims } from "../agents/claims";
@@ -10,7 +9,6 @@ import { ThreadTitles } from "../agents/thread-titles";
 import { Wake } from "../agents/wake";
 import { FileLock } from "../platform/file-lock";
 import type { EventRecord } from "../records/events";
-import type { DrawnVisual } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
 import { RevisionCache } from "../source/revisions";
 import { noteServerFault } from "./lifetime";
@@ -124,29 +122,3 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
     }),
   );
 }
-
-interface HandoverRunOutcome {
-  readonly outcome:
-    | "read"
-    | "source-refused"
-    | "unread"
-    | "timed-out"
-    | "failed"
-    | "delegated";
-  readonly dataVersion: string | null;
-  readonly findings: ReadonlyArray<Readonly<Record<string, unknown>>>;
-  readonly visuals: Readonly<Record<string, DrawnVisual>>;
-  readonly findingCodes: ReadonlyArray<string>;
-}
-
-export interface HandoverRunnerService {
-  readonly runRenderPass: (
-    pageDir: string,
-    digest: string,
-  ) => Effect.Effect<HandoverRunOutcome>;
-}
-
-export class HandoverRunner extends Context.Service<
-  HandoverRunner,
-  HandoverRunnerService
->()("leaf/server/serving/HandoverRunner") {}

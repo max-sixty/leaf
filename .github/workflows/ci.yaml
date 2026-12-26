@@ -4,7 +4,7 @@ name: ci
 # selection follows the test tiers, the directories under `tests/`
 # (`tests/conftest.py`, `TIERS`):
 # - a pull request runs `model`, `process` and `smoke`, plus the `browser` and
-#   `journeys` tests it edits, and the website gate;
+#   `journeys` tests it edits;
 # - `main-suite`, every four hours, adds `browser`;
 # - the daily schedule and a manual dispatch run every product test, and their summary lists
 #   the tests over their directory's budget; `test-macos` runs them on macOS too, and
@@ -15,7 +15,8 @@ name: ci
 #   with those arguments in place of the suite.
 # The daily schedule also runs the developer-tool tests in dev/tests and a new user's
 # first run on a bare machine, which no other event runs.
-# Relevant pushes to main run the website gate in publish-site before deploy.
+# No event here builds the website: publish-site builds it on each push to main that
+# changes it, and deploys only a build its checks pass.
 on:
   pull_request:
   schedule:
@@ -108,7 +109,7 @@ jobs:
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
 
       # Hooks rewrite what they flag, so they run in a worktree of their own: a rewrite
-      # must not reach the Python tests and website build reading this checkout. A pull
+      # must not reach the Python tests reading this checkout. A pull
       # request's census of the runtime's old architecture can't grow past its base's,
       # the merge commit's first parent, which the checkout's depth of 2 fetched.
       - name: 🔍 Pre-commit hooks
@@ -137,8 +138,6 @@ jobs:
         # process tree from `uv run` once it has a child, and stops when it exits. Its
         # cost scales with the rate. At 2 Hz each worker's stack is still sampled 7,200
         # times an hour.
-        # Accounting is machine-wide, so it runs only where the suite is the only work
-        # meanwhile: a pull request builds the website beside it.
         run: |
           mkdir -p .tmp/test-results
           # Keep the shell alive through INT while pytest and py-spy finalize. Shell
@@ -153,11 +152,8 @@ jobs:
           sudo mkdir "$SUITE_PROFILE_CGROUP"
           sudo chown -R "$(id -u)" "$SUITE_PROFILE_CGROUP"
           echo $$ | sudo tee "$SUITE_PROFILE_CGROUP/cgroup.procs" >/dev/null
-          accounting=${{ github.event_name != 'pull_request' }}
-          if $accounting; then
-            sudo touch /var/log/account/suite
-            sudo accton /var/log/account/suite
-          fi
+          sudo touch /var/log/account/suite
+          sudo accton /var/log/account/suite
           # eatmydata makes fsync a no-op in every process the suite starts. Leaf
           # syncs each file it stages or replaces, which no test can observe short
           # of a crash, and on the runner's disk they cost a pull request's suite
@@ -179,22 +175,12 @@ jobs:
             echo "::error::py-spy exited with $profiled"
             [ "$status" -ne 0 ] || status=1
           fi
-          if $accounting; then
-            sudo accton off
-            sudo chmod a+r /var/log/account/suite
-            sa -a -c -i /var/log/account/suite > .tmp/test-results/cpu-by-command.txt
-          fi
+          sudo accton off
+          sudo chmod a+r /var/log/account/suite
+          sa -a -c -i /var/log/account/suite > .tmp/test-results/cpu-by-command.txt
           exit "$status"
           SUITE
 
-      # The website build can overlap Python; Docker must wait because its host
-      # interface changes interrupt Chrome's loopback requests in browser tests.
-      - name: Build website
-        if: github.event_name == 'pull_request'
-        run: uv run leaf-dev site build
-
-      # wait runs even when the build fails. Propagate both results and finish
-      # Python's artifacts before Docker or the unconditional upload below.
       - name: Wait for lint and Python tests
         wait: [lint, python-tests]
 
@@ -211,16 +197,6 @@ jobs:
         run: |
           pnpm add --save-dev @anthropic-ai/claude-code@latest @earendil-works/pi-coding-agent@latest
           pnpm run check:hooks
-
-      - name: Check website deployment
-        if: github.event_name == 'pull_request'
-        run: |
-          pnpm --dir .. exec wrangler --cwd worker deploy --dry-run --outdir ../.tmp/worker-deploy
-        working-directory: worker
-
-      - name: Measure the bundled release in a browser
-        if: github.event_name == 'pull_request'
-        run: uv run leaf-dev site verify website-worker
 
       - name: Summarize where the suite's time went
         if: (success() || failure()) && hashFiles('.tmp/test-results/results.xml') != ''
@@ -262,7 +238,7 @@ jobs:
         run: pnpm run test:dev-node
       # Every other job runs Leaf where setup has put uv, Python and a browser's
       # libraries. This installs the commit in a container that has none of them
-      # (dev/leaf_dev/commands/journey/first_run.py).
+      # (dev/ts/commands/_journey/first-run.ts).
       - name: 🧪 A new user's first run on a bare machine
         if: ${{ !cancelled() }}
         timeout-minutes: 15

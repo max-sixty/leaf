@@ -28,7 +28,7 @@ import {
   pageTimings,
   type SampleRow,
   type SessionRecordsLoader,
-} from "./page-timings.ts";
+} from "../../lib/page-timings.ts";
 import {
   claudeCodeDebugRecords,
   claudeCodeRecords,
@@ -41,7 +41,7 @@ import {
   readText,
   timeFlag,
   transcriptRecords,
-} from "./reply-phases.ts";
+} from "../../lib/reply-phases.ts";
 
 const DIAGNOSTICS = [
   "event",

@@ -225,7 +225,6 @@ class CodexChild:
         self.instructions = "\n\n".join(
             part
             for part in (
-                self.options.get("--append-system-prompt"),
                 authoring_sandbox_instructions(cwd)
                 if isolated != self.executable
                 else None,

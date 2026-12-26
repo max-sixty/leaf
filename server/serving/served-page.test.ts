@@ -7,12 +7,13 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Result, type Scope } from "effect";
 import { describe, expect, it } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import type { PagePresence } from "../agents/presence";
 import { activateSource } from "../records/activation";
 import { workState } from "../records/activity";
 import { admitEvents, createMemoryPageView } from "../records/admission";
+import { composeDefaultLayer } from "../records/contract-test-helpers";
 import { type EventRecord, toEventRecord } from "../records/events";
 import { pageReading } from "../records/projection";
+import { UNCLAIMED } from "../records/test-helpers";
 import { sampleEvents } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { parseSourceDocument } from "../source/html";
@@ -84,28 +85,6 @@ const OPTIONS_REGISTRY: ComposedRegistry = {
     attributes: { type: "object", properties: { id: { type: "string" } } },
   },
 };
-
-const IDLE_PRESENCE: PagePresence = {
-  handover: {},
-  listening: false,
-  unanswered_wake: null,
-  session_alive: null,
-  live_turn: null,
-  session_name: null,
-  input_wakes: false,
-  cursor: 0,
-  user_unacknowledged: 0,
-  agent: "Agent",
-  claim_session: null,
-  turn: null,
-  turn_closed: null,
-  turn_opened: null,
-  session_began: null,
-  claimed_at: null,
-  turn_takes_input: false,
-  session_cwd: null,
-};
-
 const page = (alpha: string, rest = "") =>
   parseSourceDocument(`<main>${alpha}<p id="gamma">Gamma</p>${rest}</main>`);
 const ALPHA = '<p id="alpha">Alpha</p>';
@@ -185,7 +164,7 @@ const drawnOnEach = (
     events,
     revisions.get(newest)!.reading,
     newest,
-    IDLE_PRESENCE,
+    UNCLAIMED,
     NOW,
   );
   const { views } = buildBrowserState(
@@ -334,7 +313,7 @@ describe("server/serving/served-page", () => {
 
     expect(neededRevisions(events, 1)).toEqual([1]);
 
-    const work = workState("/tmp/page", events, r1Reading, 1, IDLE_PRESENCE, NOW);
+    const work = workState("/tmp/page", events, r1Reading, 1, UNCLAIMED, NOW);
     const r1Loaded: LoadedRevision = {
       revision: 1,
       name: "r1-0123456789abcdef",
@@ -362,7 +341,7 @@ describe("server/serving/served-page", () => {
       work,
       data: { version: "empty", sources: {} },
       files: { doc: { path: "/tmp/doc.md", label: "doc.md" } },
-      presence: IDLE_PRESENCE,
+      presence: UNCLAIMED,
     });
 
     expect(state.active?.revision).toBe(1);
@@ -454,7 +433,7 @@ describe("server/serving/served-page", () => {
           detail: { value: [value] },
         });
       const reads = () => {
-        const work = workState("/tmp/page", log, reading, 2, IDLE_PRESENCE, NOW);
+        const work = workState("/tmp/page", log, reading, 2, UNCLAIMED, NOW);
         const { views } = buildBrowserState(
           new Map([[2, { reading, artifact: { resources: new Map() } }]]),
           log,
@@ -491,7 +470,7 @@ describe("server/serving/served-page", () => {
 
   it("handles pre-revision-1 pages cleanly with browser: null", () => {
     expect(neededRevisions([], null)).toEqual([]);
-    const work = workState("/tmp/empty", [], null, null, IDLE_PRESENCE, NOW);
+    const work = workState("/tmp/empty", [], null, null, UNCLAIMED, NOW);
     const state = buildServedReading({
       now: NOW,
       taken: 1780315200,
@@ -502,12 +481,202 @@ describe("server/serving/served-page", () => {
       work,
       data: { version: "empty", sources: {} },
       files: {},
-      presence: IDLE_PRESENCE,
+      presence: UNCLAIMED,
     });
 
     expect(state.browser).toBeNull();
     expect(state.active).toBeNull();
     expect(state.events).toEqual([]);
+  });
+
+  it("keeps only user gestures in force on undo lists and stops the newest walk at unpainted gestures", () => {
+    const emptyReading = createSourceReading(
+      parseSourceDocument("<main></main>"),
+      EMPTY_COMPOSED_REGISTRY,
+    );
+    const readings = new Map([
+      [1, { reading: emptyReading, artifact: { resources: new Map() } }],
+    ]);
+    const ev = (record: Record<string, unknown>, seq: number): EventRecord =>
+      toEventRecord({ ts: NOW, author: "user", attention: false, ...record }, seq);
+
+    // Resolved, undone-resolve, re-resolved, and reactions (including an agent-answered reaction).
+    const speechEvents: Array<EventRecord> = [
+      ev({ id: "c1", kind: "comment", revision: 1, text: "question" }, 1),
+      ev({ id: "r1", kind: "resolve", thread: "c1" }, 2),
+      ev({ id: "u1", kind: "undo", undoes: "r1" }, 3),
+      ev({ id: "r2", kind: "resolve", thread: "c1" }, 4),
+      ev({ id: "rx1", kind: "comment", revision: 1, emoji: "👍" }, 5),
+      ev({ id: "rx2", kind: "comment", revision: 1, emoji: "👍" }, 6),
+      ev(
+        {
+          id: "reply",
+          kind: "reply",
+          author: "agent",
+          parent: "rx2",
+          revision: 1,
+          text: "answered",
+        },
+        7,
+      ),
+    ];
+    const speechWork = workState(
+      "/tmp/page",
+      speechEvents,
+      emptyReading,
+      1,
+      UNCLAIMED,
+      NOW,
+    );
+    const speechUndo = buildBrowserState(
+      readings,
+      speechEvents,
+      1,
+      new Set([1]),
+      speechWork,
+    ).views["1"]!.undo;
+    expect(speechUndo.map((c) => [c.event.id, c.newest ?? false])).toEqual([
+      ["rx2", true],
+      ["rx1", false],
+      ["r2", false],
+    ]);
+
+    // Bookkeeping and withdrawn gestures do not end the walk; an unpainted action does.
+    const walkEvents: Array<EventRecord> = [
+      ev({ id: "c1", kind: "comment", revision: 1, text: "question" }, 1),
+      ev({ id: "r1", kind: "resolve", thread: "c1" }, 2),
+      ev({ id: "read", kind: "read", messages: ["c1"] }, 3),
+      ev({ id: "c2", kind: "comment", revision: 1, text: "another" }, 4),
+      ev({ id: "r2", kind: "resolve", thread: "c2" }, 5),
+      ev({ id: "u2", kind: "undo", undoes: "r2" }, 6),
+      ev(
+        {
+          id: "a1",
+          kind: "action",
+          revision: 1,
+          widget: "gone",
+          verb: "choose",
+          detail: {},
+          meaning: { scope: "page", state: null, depends: [] },
+        },
+        7,
+      ),
+    ];
+    const walk = (log: ReadonlyArray<EventRecord>) => {
+      const work = workState("/tmp/page", log, emptyReading, 1, UNCLAIMED, NOW);
+      return buildBrowserState(readings, log, 1, new Set([1]), work).views[
+        "1"
+      ]!.undo.map((item) => [item.event.id, item.newest ?? false]);
+    };
+    expect(walk(walkEvents)).toEqual([["r1", false]]);
+    expect(walk(walkEvents.slice(0, -1))).toEqual([
+      ["c2", true],
+      ["r1", false],
+    ]);
+    expect(walk(walkEvents.slice(0, -1).filter((e) => e.id !== "c2"))).toEqual([
+      ["r1", true],
+    ]);
+  });
+
+  it("offers each revision view only the gestures it paints (including restated groups, excluding dropped widgets)", () => {
+    const registry = composeDefaultLayer();
+    const oldHtml =
+      '<main><section id="plan">' +
+      '<lf-group id="plan-choice-decision" label="Plan"><h3 id="plan-h">Plan</h3>' +
+      '<lf-options id="picks"><lf-option id="flag-first">Flag first</lf-option></lf-options></lf-group>' +
+      '<lf-group id="kept-decision" label="Kept"><h3 id="kept-h">Kept</h3>' +
+      '<lf-options id="kept"><lf-option id="kept-one">One</lf-option></lf-options></lf-group>' +
+      '<lf-group id="gone-decision" label="Gone"><h3 id="gone-h">Gone</h3>' +
+      '<lf-options id="gone"><lf-option id="gone-one">One</lf-option></lf-options></lf-group>' +
+      "</section></main>";
+    const newHtml = oldHtml.replace(
+      /<lf-group id="gone-decision"[\s\S]*?<\/lf-group>/,
+      "",
+    );
+    const readings = new Map([
+      [1, createSourceReading(parseSourceDocument(oldHtml), registry)],
+      [2, createSourceReading(parseSourceDocument(newHtml), registry)],
+    ]);
+    const servedRevisions = new Map(
+      [...readings].map(([rev, reading]) => [
+        rev,
+        { reading, artifact: { resources: new Map() } },
+      ]),
+    );
+    const view = createMemoryPageView({ revisions: readings });
+    const admitted = admitEvents(
+      view,
+      [],
+      [
+        {
+          kind: "action",
+          id: "kept-ev",
+          author: "user",
+          revision: 1,
+          widget: "kept",
+          verb: "choose",
+          detail: { value: ["kept-one"] },
+          answered: true,
+        },
+        {
+          kind: "action",
+          id: "gone-ev",
+          author: "user",
+          revision: 1,
+          widget: "gone",
+          verb: "choose",
+          detail: { value: ["gone-one"] },
+          answered: true,
+        },
+        {
+          kind: "action",
+          id: "restated-ev",
+          author: "user",
+          revision: 1,
+          widget: "picks",
+          verb: "choose",
+          detail: { value: ["flag-first"] },
+          answered: true,
+        },
+      ],
+      { now: NOW },
+    );
+    expect(Result.isSuccess(admitted)).toBe(true);
+    const events: Array<EventRecord> = [
+      ...(Result.isSuccess(admitted) ? admitted.success : []),
+      toEventRecord(
+        {
+          kind: "version",
+          id: "v2",
+          seq: 4,
+          ts: NOW,
+          author: "agent",
+          attention: false,
+          version: 2,
+          revision: 2,
+          text: "Rewrote the plan choice.",
+          restated: ["picks"],
+        },
+        4,
+      ),
+    ];
+    const work = workState("/tmp/page", events, readings.get(2)!, 2, UNCLAIMED, NOW);
+    const views = buildBrowserState(
+      servedRevisions,
+      events,
+      2,
+      new Set([1, 2]),
+      work,
+    ).views;
+    expect(views["1"]!.undo.map((item) => item.event.id)).toEqual([
+      "restated-ev",
+      "gone-ev",
+      "kept-ev",
+    ]);
+    expect(views["2"]!.undo.map((item) => item.event.id)).toEqual([
+      "restated-ev",
+      "kept-ev",
+    ]);
   });
 });
 

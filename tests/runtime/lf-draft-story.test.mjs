@@ -406,9 +406,15 @@ test("a save keeps the words the user changed and takes the agent's other change
     ],
     [
       "one word the same way, and another word",
-      change("put in a", "put up a"),
-      change("put in a", "put up a wide"),
-      change("put in a", "put up a wide"),
+      change("Prices go", "Fees go"),
+      change("Prices go up", "Fees go right up"),
+      change("Prices go up", "Fees go right up"),
+    ],
+    [
+      "a word each of a short sentence",
+      change("Prices go up", "Rents go up"),
+      change("Prices go up", "Prices go down"),
+      change("Prices go up", "Rents go down"),
     ],
     [
       "a paragraph each at the end",

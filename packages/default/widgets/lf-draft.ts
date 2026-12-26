@@ -714,15 +714,14 @@ type Edit = { from: number; to: number; put: string[]; still?: true };
 // where most of the shorter one's words stand in both, those that share the most first.
 function paired(base: string[], { from, to, put }: Edit): Edit[] {
   const wordsIn = (part: string) => new Set(words(part).filter((word) => word.trim()));
-  const long = (some: Set<string>) => [...some].join("").length;
   const news = put.map(wordsIn);
   const alike = base
     .slice(from, to)
     .map(wordsIn)
     .flatMap((old, at) =>
       news.map((now, i) => {
-        const shared = long(old.intersection(now));
-        const most = shared * 2 > Math.min(long(old), long(now));
+        const shared = old.intersection(now).size;
+        const most = shared * 2 > Math.min(old.size, now.size);
         return { at: from + at, i, shared: most ? shared : 0 };
       }),
     )

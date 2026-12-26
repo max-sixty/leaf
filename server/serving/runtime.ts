@@ -28,8 +28,10 @@ import {
   type SourceDocument,
 } from "../source/html";
 import {
+  composePageFromSnapshots,
   INSTRUCTIONS_DIR,
   isShippedPackage,
+  LAYER_FILE,
   orLayerUnavailable,
   type PackageSnapshot,
   packageStamp,
@@ -46,10 +48,10 @@ import {
 } from "../source/layer-sheets";
 import { type ComposedRegistry, MODULES } from "../source/registry";
 import {
+  artifactVocabularyInputs,
   type CapturedResource,
   executableIdentity,
   type RevisionArtifact,
-  RevisionCache,
 } from "../source/revisions";
 import {
   decodeUtf8Strict,
@@ -143,7 +145,9 @@ const filesIdentity = (files: ReadonlyMap<string, Uint8Array>): string => {
   return `sha256:${hasher.digest("hex")}`;
 };
 
-const browserRegistry = (registry: ComposedRegistry): Record<string, unknown> => {
+export const browserRegistry = (
+  registry: ComposedRegistry,
+): Record<string, unknown> => {
   const stripWords = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(stripWords);
     if (!Predicate.isObject(value)) return value;
@@ -439,7 +443,6 @@ export class ServingRuntime extends Context.Service<
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const revisions = yield* RevisionCache;
       const rootDir = yield* pluginRoot();
       const assetsDir = yield* canonicalPath(pathService.join(rootDir, "browser"));
       const bundledPackagesDir = yield* canonicalPath(
@@ -576,14 +579,16 @@ export class ServingRuntime extends Context.Service<
         lookup: (key: LayerKey) =>
           provideFs(
             Effect.gen(function* () {
+              const packageNames = JSON.parse(key.packages) as ReadonlyArray<string>;
               const packages = yield* readLayerPackages(
-                { packages: JSON.parse(key.packages) as ReadonlyArray<string> },
+                { packages: packageNames },
                 key.pageDir,
               );
               const { files } = yield* checkLayer(packages, []).pipe(
                 orLayerUnavailable,
               );
               return {
+                packages,
                 files,
                 digest: filesIdentity(
                   new Map([...files].map(([logical, { data }]) => [logical, data])),
@@ -598,10 +603,11 @@ export class ServingRuntime extends Context.Service<
       const heldLayer = Effect.fnUntraced(function* (
         packages: ReadonlyArray<string>,
         pageDir: string,
+        pkgStamp: string,
       ) {
         const key = new LayerKey({
           pageDir,
-          pkgStamp: yield* provideFs(packageStamp(packages, pageDir)),
+          pkgStamp,
           packages: JSON.stringify(packages),
         });
         return yield* Cache.get(layers, key).pipe(
@@ -612,17 +618,26 @@ export class ServingRuntime extends Context.Service<
       const computeExecuting = Effect.fnUntraced(function* (
         artifact: RevisionArtifact,
         canonicalDir: string,
+        pkgStamp: string,
       ): Effect.fn.Return<
         ExecutingArtifact,
         RefusedError | PlatformError.PlatformError
       > {
         return yield* provideFs(
           Effect.gen(function* () {
-            const layer = yield* heldLayer(artifact.packages, canonicalDir);
-            const { registry: baseRegistry } = yield* revisions.vocabulary(
+            const layer = yield* heldLayer(artifact.packages, canonicalDir, pkgStamp);
+            const { declarations, widgets } = yield* artifactVocabularyInputs(
               artifact,
               canonicalDir,
             );
+            const { registry: baseRegistry } = yield* composePageFromSnapshots({
+              packages: layer.packages,
+              packageNames: artifact.packages,
+              rawPageRegistry: declarations,
+              pageRegistryPath: "page/registry.json",
+              pageWidgets: widgets,
+              layerPath: LAYER_FILE,
+            });
 
             const registry: ComposedRegistry = {
               ...baseRegistry,
@@ -686,7 +701,7 @@ export class ServingRuntime extends Context.Service<
               }),
             );
           }
-          return computeExecuting(artifact, key.canonicalDir);
+          return computeExecuting(artifact, key.canonicalDir, key.pkgStamp);
         },
       });
 
@@ -757,5 +772,5 @@ export class ServingRuntime extends Context.Service<
         layerMetadata,
       });
     }),
-  ).pipe(Layer.provide(RevisionCache.layer));
+  );
 }

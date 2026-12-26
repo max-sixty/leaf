@@ -27,6 +27,11 @@ function served(kind, changes) {
 export const servedThread = (msgs, changes = {}) =>
   served("thread", { id: msgs[0].id, msgs, ...changes });
 
+/** What `foldThreads` reads of an undo on its way that takes `id` back: one the log
+ *  holds, or, with `unsent`, one still being sent at the press. */
+export const undoing = (id, { unsent = false, closing = null } = {}) =>
+  new Map([[id, { unsent, closing }]]);
+
 /** A message as the server sends it: the agent's reply `id`, which says its id, but for
  *  what `extra` changes. */
 export const servedMessage = (id, extra = {}) => ({

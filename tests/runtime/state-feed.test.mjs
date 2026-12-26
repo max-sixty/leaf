@@ -260,11 +260,11 @@ test("a return stays interrupted until its refreshed reading is actually present
           assert.equal(applicationState.overtaken(answer), true);
           return;
         }
-        stateApplying.set(true);
+        stateApplying.now = true;
         applicationState.adopt(answer);
         await paint.promise;
         painted.push(readingIsContinuous());
-        stateApplying.set(false);
+        stateApplying.now = false;
       };
       startFeed(
         t,

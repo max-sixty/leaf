@@ -1405,7 +1405,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
 
         const delivered = yield* leafJson(env, "wait", pageDir);
         const [reply] = delivered.batches[0].events;
-        const question = { id: "widget:feeder", text };
+        const question = { id: "widget:feeder", text: "Which feeder first?" };
         assert.deepStrictEqual(reply.waiting, [question]);
         assert.deepStrictEqual(reply.discussed, [question]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -1772,6 +1772,29 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
+  it.live("the turn-end check asks afresh for a choice edited out of its message", () =>
+    Effect.gen(function* () {
+      const held = yield* heldPage("cli-ask-gone");
+      yield* held.run("page", "init", held.page, "--package", "default");
+      const choice =
+        'Which?\n\n<lf-options id="who"><lf-option id="ann" label="Ann">Ann</lf-option></lf-options>';
+      const { stdout } = yield* held.run(
+        ...["thread", "create", held.page, "--title", "Sign-off", "--text", choice],
+      );
+      const { id } = JSON.parse(stdout);
+      yield* held.run("thread", "edit", held.page, id, "--text", "Ann signs.");
+      yield* held.hook("UserPromptSubmit", { prompt: "go" });
+      const asked = yield* checkAsks(held, "Who signs?", { again: `message:${id}` });
+      const { events } = yield* withPageTransaction(held.page, {}, (txn) =>
+        Effect.succeed({ events: txn.events }),
+      );
+      assert.include(
+        events.find((event) => event.id === asked),
+        { kind: "comment" },
+      );
+    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  );
+
   it.live("tells the turn-end check who closed a question's thread", () =>
     Effect.gen(function* () {
       const { fork, page, run } = yield* heldPage("cli-closed-question");
@@ -1859,11 +1882,19 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
   it.live("says whose message an edit can't change", () =>
     Effect.gen(function* () {
       const { comment, env, page } = yield* heldPage("cli-foreign-edit");
-      const edit = ["thread", "edit", page, comment, "--text", "Mine now"];
-      const refused = yield* runMainCli(edit, { env });
-      const { error, findings } = JSON.parse(refused.stdout);
-      assert.strictEqual(findings[0].code, "foreign-message");
-      assert.include(error, `message '${comment}' is not agent-authored`);
+      for (const [message, code, says] of [
+        [comment, "foreign-message", `message '${comment}' is not agent-authored`],
+        ["nope", "unknown-message", "unknown message 'nope'"],
+      ] as const) {
+        const edit = ["thread", "edit", page, message, "--text", "<lf-none></lf-none>"];
+        const refused = yield* runMainCli(edit, { env });
+        const { error, findings } = JSON.parse(refused.stdout);
+        assert.deepEqual(
+          findings.map((finding: { readonly code: string }) => finding.code),
+          [code],
+        );
+        assert.include(error, says);
+      }
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 

@@ -121,9 +121,7 @@ describe("render/screens & browser-check gating", () => {
 
           const unready = yield* runBrowserPageCheck(
             fakeBrowser,
-            "Chrome",
             {
-              mode: "page",
               url: "http://127.0.0.1:9999/",
               pageDir,
               render: true,
@@ -191,9 +189,7 @@ describe("render/screens & browser-check gating", () => {
           };
           const plainCrash = yield* runBrowserPageCheck(
             { newPage: async () => crashingPage } as never,
-            "Chrome",
             {
-              mode: "page",
               url: "http://127.0.0.1:9999/",
               pageDir,
               render: false,
@@ -205,12 +201,12 @@ describe("render/screens & browser-check gating", () => {
           ).pipe(Effect.provide(stateLayer));
           assert.isNull(plainCrash.screens);
           assert.isTrue(
-            plainCrash.page_code.some(
+            plainCrash.pageCode.some(
               (f) =>
                 f.code === "browser-error" &&
                 String(f.values?.["error"]).includes("closed"),
             ),
-            JSON.stringify(plainCrash.page_code),
+            JSON.stringify(plainCrash.pageCode),
           );
         }),
       ).pipe(Effect.provide(BunServices.layer)),

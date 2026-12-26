@@ -149,10 +149,6 @@ export function prepareStateDelivery(
     state.data = { version: state.data.version };
 }
 
-/** The `Cache-Control` of a document and of the state answer beside it, as a local Leaf
- * gives it (`src/leaf/serving/http_security.py`). */
-export const CACHE_CONTROL = "private, no-cache";
-
 // How Python opens the element that carries a document's first state answer, and the one
 // after it that holds the author's body (`src/leaf/serving/revision_delivery.py`).
 const FIRST_ANSWER =

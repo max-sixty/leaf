@@ -7,7 +7,7 @@ import { Sse } from "effect/encoding";
 import { HttpServerResponse } from "effect/http";
 import { PRESENCE_CACHE_TTL } from "../agents/presence";
 import type { PageRequestContext } from "./context";
-import { CACHE_CONTROL } from "./delivery";
+import { CACHE_CONTROL } from "./http-policy";
 import type { PageSourceError } from "./page-source";
 
 const SSE_HEADERS = {

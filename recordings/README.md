@@ -33,6 +33,32 @@ the reload came before the undo was sent, so the reply still stands in the log.
 `python dev/history_fuzz/shortest.py reply-undone-as-its-comment-lands --window phone`
 plays the one undo alone, at seven gaps after the answer.
 
+### The traced loss
+
+`loss-5-undo-trace-d7689c2107.trace.txt` holds every `UNDO-TRACE` line from the comment's
+first letter to the reload, and the `.json` beside it the requests and answers. It is the
+one loss in 256 tries on `effect/undo-trace`, eight jobs at once. In the first `withdraw`
+line, `written` is null: the reply's `parent` is `359bb2ae`, while the thread that holds
+the reply is still `pending:7ea0…1bb8e4`. The reply's entry in `unresolved` does carry
+that name as `pendingName`, but `drawnAs` leaves it out of the event `writtenIn` reads.
+There is no `give back` line for the reply. The second `withdraw` names the reply's box as
+`under`, and finds nothing in it.
+
+### Tries
+
+| Commit | Jobs | Tries | Lost | Not given back, but still in the log |
+| --- | --- | --- | --- | --- |
+| 40a93bbb5a (`main`) | 2, beside 2 on the other commit | 256 | 0 | 4 |
+| 40a93bbb5a | 4, beside 4 | 256 | 1 | 0 |
+| 337ec4550f (before #11927) | 2, beside 2 | 256 | 0 | 1 |
+| 337ec4550f | 4, beside 4 | 264 | 0 | 0 |
+| d7689c2107 (`effect/undo-trace`) | 8 | 256 | 1 | 0 |
+
+### The commit
+
+a43e209f36 (#11848) brought it. The one undo in `shortest.py`, at phone width, lost words
+in 4 of 5 plays there, 4 of 5 on 337ec4550f, and 0 of 5 on a43e209f36's parent.
+
 ## How to replay
 
 - `ru.py`, the probe of losses 2 and 3, beside its helper `probe.py`. It loops for 85 s:

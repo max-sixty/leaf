@@ -60,15 +60,12 @@ Newest first within each part. Each command runs from the root of this branch;
 - **Steps**: comment, reply, `Ctrl+Z`, `Ctrl+Z`, reload, with 50 to 400 ms on each
   request.
 - **How often**: 3 losses in well over 1,000 tries, all in Chromium at phone width and on
-  a loaded machine, so no short command plays it. Seed 110090051 lost it in one of four
-  plays.
-- **Where**: not pinned. In the one loss whose requests were recorded, the comment's
-  draft was saved without the reply's words, and the reply's own draft was never saved
-  again after its undo. So look at `withdraw` in `browser/runtime/records/undo.ts` and at
-  `giveBackWords` in `browser/runtime/records/draft-delivery.ts`. The words have followed
-  the comment since d68ce42c67 (#11927), which is the likeliest commit, but wasn't
-  bisected. Delaying any one request by a second, before or after the server took it,
-  never lost them.
+  a loaded machine. Seed 110090051 lost it in one of four plays. The one undo, timed to
+  the answer, lost it in 4 of 5.
+- **Where**: `writtenIn` in `browser/runtime/records/undo.ts`. The first `Ctrl+Z` alone
+  loses the words, when it falls just as the page hears the server's answer to the
+  comment. `recordings/README.md` has the cause, the recordings and a one-undo play.
+- **Brought by**: a43e209f36 (#11848), not d68ce42c67 (#11927).
 - **In an ordinary week**: rarely.
 
 ## Older than the last day, not in an open issue

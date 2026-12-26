@@ -587,6 +587,7 @@ test(
     const page = await browser.newPage({ hasTouch: true });
     await page.clock.install();
     await openPage(page, (await serve(yesNoPage({ one: "", some: "multiple" }))).url);
+    await page.clock.pauseAt(Date.now() + 1000);
     for (const group of ["one", "some"]) {
       const mark = page.locator(`#${group}-a > [part~=mark]`);
       await mark.tap();

@@ -458,7 +458,10 @@ for (const count of [12, 20])
           `<lf-option id="mei-${n}">Mei</lf-option><lf-option id="dean-${n}">Dean</lf-option></lf-options></lf-group>`,
       ).join("");
       const { url } = await serve(leafPage("Rota", `<h1>Rota</h1>${asks}`));
-      const page = await openPage(await browser.newPage(devices["iPhone 15"]), url);
+      const page = await openPage(
+        await browser.newPage(devices["iPhone 15 Pro Max"]),
+        url,
+      );
       await fieldPress(page).tap();
       const field = page.locator(".lf-floating-panel .lf-fp-field");
       await expect(field.locator(".lf-stops")).toHaveAttribute(

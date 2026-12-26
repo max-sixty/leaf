@@ -15,7 +15,6 @@ import { indexSourceById, pageScriptsRan } from "/runtime/state/page-source.js";
 import { questionAt, questionHolding } from "/runtime/records/current-target.js";
 import { QUESTION_WALK } from "/runtime/panel/question-walk.js";
 import { locationAt } from "/runtime/records/walks.js";
-import { drainReading } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { threadStateAtom as threadsAtom } from "/runtime/records/thread/state.js";
 import {

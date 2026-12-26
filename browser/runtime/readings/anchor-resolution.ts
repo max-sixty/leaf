@@ -91,7 +91,7 @@ import { AROUND, contextAround } from "./passage-search.js";
 import { SHOWN_WORDS } from "../state/kernel-facts.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
-import { askWidget, type Shown, type TravelledWidget } from "./widget-reveals.js";
+import { askWidget, type TravelledWidget } from "./widget-reveals.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { PRESSABLE, reveal } from "../dom/widget-elements.js";
 import { PRESSES, WORKS } from "../dom/control-selectors.js";
@@ -275,12 +275,20 @@ export function withShown(get: AtomRead, anchor: Anchor): Anchor {
 // (`data-lf-address`), such as a heading of a document or a file around its lines, or
 // else the one row it draws for the datum. It is found in the widget's own drawing, so
 // no nested widget's place answers for it.
-export const addressedElement = (source: Element, key: string): Element | null =>
+const drawnFor = (source: Element, key: string): Element | null =>
   visualPart(source, key)?.element ??
   queryAllUnder(source, `[${ADDRESS}="${CSS.escape(key)}"]`).find(
     (element) => drawingWidget(element) === source,
   ) ??
   projectedDatum(source, key);
+// The address each widget last answered a trip to a key with (`revealAddressed`), which
+// can differ from the key: a link names a diff's line by its number, and the diff draws
+// it under its words. Without it, Back to such a link would take the line for hidden.
+const answers = new WeakMap<Element, Map<string, string>>();
+export const addressedElement = (source: Element, key: string): Element | null => {
+  const answer = answers.get(source)?.get(key);
+  return drawnFor(source, key) ?? (answer ? drawnFor(source, answer) : null);
+};
 
 // The element a widget draws for the member an action names (`unit`): what the member's
 // key addresses, or the member's own element by its id, else the whole widget.
@@ -297,9 +305,9 @@ export const addressedFocus = (source: Element, key: string) =>
 
 // Travel's half of that key space: ask the widget to draw what a key addresses before
 // anything reads it. A visual part drawn only in another state is drawn now, as
-// a visual's `lfParts.reveal` promises; any other place is asked of the widget, and what
-// the trip comes to is awaited (readings/widget-reveals.js): the address the widget drew
-// the place under, null where it has no such place, undefined where nothing answered.
+// a visual's `lfParts.reveal` promises; any other place is asked of the widget, and the
+// trip is awaited (readings/widget-reveals.js), after which `addressedElement` finds the
+// place under the address the widget drew it under.
 // Every travel to a part of a widget asks this, for a thread's anchor (`revealAnchor`)
 // and a module's `Navigate` alike, so neither route reaches a part the other
 // cannot. It opens what hides the widget first (dom/widget-elements.js, `reveal`): a
@@ -314,13 +322,14 @@ export function revealAddressed(
   widget: TravelledWidget,
   key: string,
   mayReveal: () => boolean,
-): Promise<Shown> | null {
+): Promise<void> | null {
   reveal(source, mayReveal);
   if (revealVisualPart(source, key)) return null;
-  const trip = askWidget(widget, key);
   const release = holdRendering();
-  void trip.then(() => release());
-  return trip;
+  return askWidget(widget, key).then((at) => {
+    release();
+    if (at) answers.set(source, (answers.get(source) ?? new Map()).set(key, at));
+  });
 }
 
 // The same for each part of a page widget an anchor names: its visual part, or each
@@ -1455,16 +1464,11 @@ const pageElement = (id: string) => targetElement(resolveAnchor({ element: id })
 // spells, as `named` finds one, which by default reads the id as the anchor `{element}`
 // is, so content a revision settled away names nothing. Failing that, a widget and a
 // key, whose `place` is the element the widget draws for the key (`addressedElement`),
-// or for the address it answered a trip to the key with (`shown`, `revealAddressed`),
-// and null until it draws one. A fresh
-// load's arrival, a followed link, Back and Forward, and a reply's reference all read
-// their destination through this.
+// and null until it draws one. A fresh load's arrival, a followed link, Back and
+// Forward, and a reply's reference all read their destination through this.
 export function fragmentAddress(
   fragment: string | null | undefined,
-  {
-    named = pageElement,
-    shown,
-  }: { named?: (id: string) => Element | null; shown?: Shown } = {},
+  { named = pageElement }: { named?: (id: string) => Element | null } = {},
 ): { id: string; element: Element; key: string | null; place: Element | null } | null {
   if (!fragment) return null;
   const id = fragmentId(fragment);
@@ -1477,7 +1481,7 @@ export function fragmentAddress(
     id: keyed.id,
     element,
     key: keyed.key,
-    place: shown === null ? null : addressedElement(element, shown ?? keyed.key),
+    place: addressedElement(element, keyed.key),
   };
 }
 

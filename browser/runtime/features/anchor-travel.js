@@ -725,16 +725,16 @@ function createAnchorTravel({
               named.key,
               mayArrive,
             );
-      const shown = trip ? yield* Effect.promise(() => trip) : undefined;
+      if (trip) yield* Effect.promise(() => trip);
       if (!mayArrive()) return false;
-      const destination = () => fragmentAddress(url.hash, { shown });
+      const destination = () => fragmentAddress(url.hash);
       const landed = yield* arrive(
         () => {
           const address = destination();
           if (!address) return null;
           const focusing =
             address.key != null && address.place
-              ? addressedFocus(address.element, shown ?? address.key)
+              ? addressedFocus(address.element, address.key)
               : (address.place ?? address.element);
           return {
             where: address,
@@ -796,16 +796,14 @@ function createAnchorTravel({
         // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
         // make the key reachable before interpreting DOM presence.
         const trip = revealAddressed(source, widget, key, mayArrive);
-        const shown = trip ? yield* Effect.promise(() => trip) : undefined;
+        if (trip) yield* Effect.promise(() => trip);
         if (!mayArrive()) return false;
         source = referencedElement(caller, attribute);
         if (!source) {
           if (missing) notifications.notice(missing);
           return false;
         }
-        const place = (source         ) =>
-          shown === null ? null : addressedElement(source, shown ?? key);
-        const destination = place(source);
+        const destination = addressedElement(source, key);
 
         if (!destination) {
           // An absent address is no destination: keep the departure and its history,
@@ -817,12 +815,12 @@ function createAnchorTravel({
         const arrived = yield* arrive(
           () => {
             const source = referencedElement(caller, attribute);
-            const where = source && place(source);
+            const where = source && addressedElement(source, key);
             if (!source || !where) return null;
             const at = { place: where, element: source };
             return {
               where: at,
-              focus: focus ? addressedFocus(source, shown ?? key) : null,
+              focus: focus ? addressedFocus(source, key) : null,
               scroll: [
                 {
                   at,

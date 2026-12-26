@@ -2045,7 +2045,7 @@ class History(Races, Hands):
         first = next(e for e in self.events if e["id"] == message["id"])["text"]
         text = p.of(["Never mind, I'll use A.", first, first.replace(">B<", f">B{self.count}<")])
         self.agent_does(p, "thread", "edit", self.w.page, message["id"], "--text", text,
-                        whole=["edit"], may=self.valid(), activates=True)
+                        whole=["edit"], may=self.valid() and self.w.session, activates=True)
         self.really["question taken out of its message" if "Never" in text else "question put again"] += 1
 
     def step_layer(self, p):

@@ -78,6 +78,7 @@ class Claude:
         self.server_kills = 0
         self.nothing = []
         self.opening, self.raced = False, set()
+        self.undone_at, self.replied_at = {}, {}
         self.others, self.taken_at = [], 0.0
 
     def say(self, *what):
@@ -140,6 +141,8 @@ class Claude:
                 hold(said and said["ok"], "ordinary-gesture-refused", [text, said])
                 self.sent[said["id"]] = {"text": text, "at": said["at"], "idle": not self.busy, "page": page}
                 self.say("sent", said["id"], text)
+                if text.startswith("{"):
+                    self.undone_at[json.loads(text)["undoes"]] = said["at"]
         now = time.monotonic()
         for due in [*self.due]:
             if now >= due[0]:
@@ -245,6 +248,13 @@ class Claude:
         self.say("WOKEN by", source, names, " ".join(text.split())[:200])
         self.wakes.append({"source": source, "at": time.monotonic(), "text": text, "names": names,
                            "heard": {i for i in names if self.heard[i]}, "busy": self.busy})
+        for i in names:
+            # The reader of the log and the reader of the clock are a moment apart.
+            back = self.undone_at.get(i)
+            hold(not back or time.monotonic() < back + 1.5, "woken-with-words-taken-back", [text, self.sent[i]])
+            answered = self.replied_at.get(i)
+            hold(not answered or time.monotonic() < answered + 1.5, "woken-for-what-was-answered", [text, self.sent[i]])
+            self.really["a wake's words checked"] += 1
         self.queue.append((source, text, time.monotonic()))
         if self.opening:
             # Fault: the watch of the last turn's end doesn't know that a prompt has come.
@@ -315,6 +325,9 @@ class Claude:
             self.refs[ref.split(":")[0]] = ref.split()[0]
         if context and not batches:
             self.really["a hook reminded"] += 1
+            wrong = [s["text"] for i, s in self.sent.items() if s["text"] in context
+                     and (i in self.replied_at or time.monotonic() > self.undone_at.get(i, 1e18) + 1.5)]
+            hold(not wrong, "reminded-of-what-is-settled", [wrong, context[:900]])
         return batches
 
     def batches(self, batches):
@@ -476,6 +489,7 @@ class Claude:
             hold(ran.code == 0, "agent-command-lands", repr(ran))
             self.really["answered"] += 1
             self.refs.pop(i, None)
+            self.replied_at[i] = time.monotonic()
 
     def waits(self):
         ran = self.command("wait")

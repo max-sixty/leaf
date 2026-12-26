@@ -106,11 +106,6 @@ for (const source of AUTHORED_SOURCES) {
     findings["scrolled"] = await scrollFindings(page);
     findings["closed surfaces"] = await surfaceFindings(page);
     findings["resized from the widest"] = await resizeFindings(page, RESIZE_PATH);
-    findings["typed boxes"] = await typedBoxFindings(page);
-    findings["unshown context keys"] = await unshownKeyFindings(page, source);
-    findings["held scrollers"] = await heldScrollerFindings(page, source);
-    findings["unread syntax"] = await unreadSyntax(page);
-    findings["axe"] = await axeFindings(page, AXE_RULES_A_DEPENDENCY_FAILS[stem] ?? []);
     findings["resized from the narrowest"] = await resizeFindings(
       await stillPage(browser, served.url, RESIZE_PATH.at(-1)!),
       [...RESIZE_PATH].reverse(),
@@ -118,6 +113,12 @@ for (const source of AUTHORED_SOURCES) {
     findings["narrowed untouched"] = await untouchedResizeFindings(
       await stillPage(browser, served.url, RESIZE_PATH[0]),
     );
+    // After the last page opens, since one opened later can still be sent these words.
+    findings["typed boxes"] = await typedBoxFindings(page);
+    findings["unshown context keys"] = await unshownKeyFindings(page, source);
+    findings["held scrollers"] = await heldScrollerFindings(page, source);
+    findings["unread syntax"] = await unreadSyntax(page);
+    findings["axe"] = await axeFindings(page, AXE_RULES_A_DEPENDENCY_FAILS[stem] ?? []);
 
     const failed = Object.fromEntries(
       Object.entries(findings).filter(([, found]) => found.length > 0),

@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Holiday house split</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#e9eff2; --card:#fff; --ink:#15262f; --muted:#53666f; --line:#c6d2d8; --control:#7d9099;
+  --f0:#1d5fae; --f1:#b43d12; --f2:#28724a; --on:#fff; --warn:#8f3208;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f191e; --card:#18262d; --ink:#e8f0f3; --muted:#9db0b9; --line:#30434c; --control:#6d828c;
+  --f0:#84b8f5; --f1:#f79a73; --f2:#7fcf9f; --on:#0f191e; --warn:#f9ab88;
+}}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,Roboto,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto;padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+
+/* Totals stay in view while nights are changed below */
+#totals{position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+#totals .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding-block:10px}
+.total{border-top:5px solid var(--c);padding-top:5px;min-width:0}
+.total .who{font-size:14px;font-weight:600;color:var(--c);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.total .amt{font-size:22px;line-height:1.25;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.total .amt.long{font-size:17px;line-height:1.62}
+.total .amt.huge{font-size:clamp(13px,4.4vw,17px);line-height:28px}
+.total .sub{font-size:13px;color:var(--muted)}
+.c0{--c:var(--f0)}.c1{--c:var(--f1)}.c2{--c:var(--f2)}
+
+main{padding-block:16px calc(90px + env(safe-area-inset-bottom))}
+section{background:var(--card);border-radius:14px;padding:14px;margin-bottom:14px}
+h1{font-size:21px;line-height:1.25;margin:2px 2px 12px}
+h2{font-size:18px;margin-bottom:10px}
+label,.lab{display:block;font-size:14px;color:var(--muted);margin-bottom:4px}
+input,select{width:100%;height:46px;border:1px solid var(--control);border-radius:9px;background:var(--card);padding:0 11px;font-size:16px;min-width:0}
+input[type=date]{-webkit-appearance:none;appearance:none;text-align:left}
+.row{display:flex;gap:10px;align-items:flex-end}
+.row>*{flex:1;min-width:0}
+.row+.row{margin-top:12px}
+.row .cur{flex:0 0 78px}
+.step{display:flex;align-items:center;height:46px;border:1px solid var(--control);border-radius:9px;overflow:hidden}
+.step button{width:46px;height:100%;border:0;background:none;font-size:23px}
+.step button:disabled{opacity:.35}
+.step output{flex:1;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.note{font-size:14px;color:var(--muted);margin-top:10px}
+.note.warn{color:var(--warn);font-weight:600}
+
+.fam{border-top:5px solid var(--c)}
+.fam .name{font-weight:700;font-size:18px;color:var(--c)}
+.group{padding-top:12px}
+.person{margin-top:14px;border-top:1px solid var(--line)}
+.phead{display:flex;gap:8px;margin-bottom:8px}
+.phead input{flex:1}
+.phead button{height:46px;border:1px solid var(--control);border-radius:9px;background:none}
+.kind{width:70px;font-size:15px}
+.del{width:46px;font-size:21px}
+.nights{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.n{height:48px;padding:0;border-radius:9px;border:1px dashed var(--control);background:none;color:var(--muted);font-size:12px;line-height:1.2}
+.n b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
+.n[aria-pressed=true]{background:var(--c);border:1px solid var(--c);color:var(--on)}
+.n[aria-pressed=mixed]{border:2px solid var(--c);color:var(--c)}
+.wide{width:100%;min-height:46px;border-radius:9px;border:1px solid var(--control);background:none;font-weight:600;margin-top:14px}
+.main{background:var(--ink);color:var(--bg);border-color:var(--ink);margin-top:0}
+.quiet{border:0;color:var(--muted);font-weight:400;margin-top:4px}
+
+fieldset{border:0;padding:0;min-width:0}
+.opt{display:flex;gap:11px;padding:9px 0;color:var(--ink);font-size:16px;margin:0}
+.opt input{width:22px;height:22px;flex:none;margin:1px 0 0;accent-color:var(--f0)}
+.opt small{display:block;font-size:14px;color:var(--muted)}
+.kids{margin-top:10px}
+#toast{position:fixed;z-index:3;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:536px;margin:auto;background:var(--ink);color:var(--bg);border-radius:11px;padding:4px 6px 4px 15px;display:flex;align-items:center;min-height:52px}
+#toast span{flex:1}
+#toast button{border:0;background:none;font-weight:700;text-decoration:underline;min-height:44px;padding:0 12px}
+#toast :focus-visible{outline-color:var(--bg);outline-offset:-3px}
+</style>
+</head>
+<body>
+<header id="totals" aria-label="What each family owes"><div class="wrap"></div></header>
+<main class="wrap">
+  <h1>Holiday house split</h1>
+  <section>
+    <div class="row">
+      <div class="cur"><label for="cur">Currency</label>
+        <select id="cur"><option>$</option><option>€</option><option>£</option><option value="">Other</option></select></div>
+      <div><label for="cost">Total cost of the house</label>
+        <input id="cost" inputmode="decimal" autocomplete="off" placeholder="Enter the total"></div>
+    </div>
+    <div class="row">
+      <div><label for="start">First night</label><input id="start" type="date"></div>
+      <div><span class="lab" id="nl">Nights</span>
+        <div class="step" role="group" aria-labelledby="nl"><button id="less" aria-label="One night fewer">−</button><output id="count"></output><button id="more" aria-label="One night more">+</button></div></div>
+    </div>
+    <p class="note" id="msg" role="status"></p>
+  </section>
+
+  <div id="fams"></div>
+
+  <section>
+    <h2>How to split it</h2>
+    <fieldset>
+      <legend class="lab">Sharing the cost</legend>
+      <label class="opt"><input type="radio" name="mode" value="stay"><span>Same price for every night stayed<small>Each person pays one flat rate per night, however full the house is.</small></span></label>
+      <label class="opt"><input type="radio" name="mode" value="night"><span>Split each night between who’s there<small>Quiet nights cost each person more, and full nights cost less.</small></span></label>
+    </fieldset>
+    <div class="kids"><label for="kid">A child pays</label>
+      <select id="kid"><option value="1">The same as an adult</option><option value="0.5">Half an adult’s share</option><option value="0">Nothing</option></select></div>
+    <p class="note" id="rate"></p>
+  </section>
+
+  <button class="wide main" id="share">Send the totals</button>
+  <button class="wide quiet" id="reset">Clear everything and start over</button>
+</main>
+<div id="toast" role="status" hidden><span></span><button>Undo</button></div>
+
+<script>
+const $ = id => document.getElementById(id), KEY = 'holiday-house-split', MAX = 28;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const person = () => ({name:'', child:false, on:Array(MAX).fill(true)});
+const fresh = () => ({cur:'$', cost:'', start:iso(new Date()), nights:7, mode:'stay', kid:1,
+  fams:[0,1,2].map(() => ({name:'', people:[person(), person()]}))});
+
+let S = fresh();
+try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved && saved.fams.length === 3) S = saved; } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+
+const famName = i => S.fams[i].name.trim() || `Family ${i+1}`;
+const personName = (p, j) => p.name.trim() || `Person ${j+1}`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const date = n => { const [y,m,d] = S.start.split('-').map(Number); return new Date(y, m-1, d+n, 12); };
+const fmt = (n, o) => date(n).toLocaleDateString(undefined, o);
+
+/* Returns cents. Accepts 1,250.50 and 1.250,50; null when blank, NaN when unreadable. */
+function parseCost(s) {
+  s = s.replace(/[\s'’$€£]/g, '');
+  if (!s) return null;
+  if (!/^\d[\d.,]*$/.test(s)) return NaN;
+  const m = s.match(/^(.*)[.,](\d{0,2})$/);
+  const whole = (m ? m[1] : s).replace(/[.,]/g, ''), dec = m ? m[2].padEnd(2, '0') : '00';
+  return Number(whole) * 100 + Number(dec);
+}
+const money = c => S.cur + (c/100).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+
+function calc() {
+  const N = S.nights, cents = parseCost(S.cost);
+  const weight = [], stays = [0,0,0], empty = [];
+  for (let n = 0; n < N; n++) {
+    weight.push(S.fams.map((f, i) => f.people.reduce((t, p) => {
+      if (!p.on[n]) return t;
+      stays[i]++;
+      return t + (p.child ? S.kid : 1);
+    }, 0)));
+    if (!S.fams.some(f => f.people.some(p => p.on[n]))) empty.push(n);
+  }
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  let share = [0,1,2].map(i => sum(weight.map(w => w[i])));
+  const units = sum(share);
+  if (S.mode === 'night') {
+    share = [0,0,0];
+    for (const w of weight) if (sum(w)) w.forEach((x, i) => share[i] += x / sum(w));
+  }
+  const total = sum(share);
+  let owed = null;
+  if (cents !== null && !isNaN(cents) && total) {
+    // Round down, then hand leftover cents to the largest remainders, so it always adds up.
+    const raw = share.map(s => cents * s / total);
+    owed = raw.map(r => Math.floor(r + 1e-6));
+    const order = [0,1,2].sort((a, b) => (raw[b]-owed[b]) - (raw[a]-owed[a]));
+    for (let k = 0, left = cents - sum(owed); k < left; k++) owed[order[k % 3]]++;
+  }
+  return {cents, stays, empty, units, total, owed};
+}
+
+function update() {
+  const r = calc();
+  $('count').value = S.nights;
+  $('less').disabled = S.nights <= 1; $('more').disabled = S.nights >= MAX;
+  $('totals').firstElementChild.replaceChildren(...S.fams.map((f, i) => {
+    const a = r.owed ? money(r.owed[i]) : '–';
+    return el('div', {className:`total c${i}`},
+      el('div', {className:'who', textContent:famName(i)}),
+      el('div', {className:'amt' + (a.length > 9 ? ' huge' : a.length > 8 ? ' long' : ''), textContent:a}),
+      el('div', {className:'sub', textContent:plural(r.stays[i], 'bed-night')}));
+  }));
+
+  document.querySelectorAll('.n').forEach(b => {
+    const f = S.fams[b.dataset.f], n = +b.dataset.n;
+    if (b.dataset.p !== undefined) return b.setAttribute('aria-pressed', f.people[b.dataset.p].on[n]);
+    const c = f.people.filter(p => p.on[n]).length;
+    b.setAttribute('aria-pressed', !c ? 'false' : c === f.people.length ? 'true' : 'mixed');
+  });
+
+  let msg = '', warn = true;
+  if (Number.isNaN(r.cents)) msg = 'That total isn’t a number I can read. Try something like 1250 or 1250.50.';
+  else if (!r.total) msg = r.stays.some(Boolean) ? 'Only children are staying and they pay nothing, so there’s no one to split the cost between.' : 'No one is down for any night yet. Tap some nights below.';
+  else if (r.empty.length) msg = `Nobody is staying on ${r.empty.map(n => fmt(n, {weekday:'short', day:'numeric'})).join(', ')}. That cost is shared in proportion to everyone’s other nights.`;
+  else { warn = false; msg = r.cents === null ? 'Enter the total to see what each family owes.' : `${fmt(0, {weekday:'short', day:'numeric', month:'short'})} to checkout on ${fmt(S.nights, {weekday:'short', day:'numeric', month:'short'})}.`; }
+  if ($('msg').textContent !== msg) $('msg').textContent = msg;
+  $('msg').className = 'note' + (warn ? ' warn' : '');
+  $('rate').textContent = r.owed && S.mode === 'stay' ? `Works out at about ${money(r.cents / r.units)} per adult per night.` : '';
+  save();
+  return r;
+}
+
+function nightRow(f, p, who) {
+  const box = el('div', {className:'nights'});
+  for (let n = 0; n < S.nights; n++) {
+    const b = el('button', {className:'n'}, fmt(n, {weekday:'short'}), el('b', {textContent:date(n).getDate()}));
+    b.dataset.f = f; b.dataset.n = n;
+    if (p !== null) b.dataset.p = p;
+    b.setAttribute('aria-label', `${who}, ${fmt(n, {weekday:'long', day:'numeric', month:'long'})}`);
+    b.onclick = () => {
+      const ps = S.fams[f].people;
+      if (p !== null) ps[p].on[n] = !ps[p].on[n];
+      else { const v = !ps.every(x => x.on[n]); ps.forEach(x => x.on[n] = v); }
+      update();
+    };
+    box.append(b);
+  }
+  return box;
+}
+
+function build() {
+  $('cur').value = S.cur; $('cost').value = S.cost; $('start').value = S.start; $('kid').value = S.kid;
+  document.querySelectorAll('[name=mode]').forEach(r => r.checked = r.value === S.mode);
+  $('fams').replaceChildren(...S.fams.map((f, i) => {
+    const name = el('input', {className:'name', value:f.name, placeholder:`Family ${i+1}`, autocomplete:'off', maxLength:40});
+    name.setAttribute('aria-label', `Name of family ${i+1}`);
+    name.oninput = () => { f.name = name.value; update(); };
+    const sec = el('section', {className:`fam c${i}`}, name);
+    if (f.people.length > 1) sec.append(el('div', {className:'group'},
+      el('span', {className:'lab', textContent:'Whole family: tap a night to change everyone'}), nightRow(i, null, `Everyone in ${famName(i)}`)));
+    f.people.forEach((p, j) => {
+      const pn = el('input', {value:p.name, placeholder:`Person ${j+1}`, autocomplete:'off', maxLength:40});
+      pn.setAttribute('aria-label', `Name of person ${j+1}, ${famName(i)}`);
+      pn.oninput = () => { p.name = pn.value; save(); };
+      const kind = el('button', {className:'kind'});
+      const label = () => { kind.textContent = p.child ? 'Child' : 'Adult'; kind.setAttribute('aria-label', `${personName(p, j)}: ${kind.textContent}. Tap to change`); };
+      label();
+      kind.onclick = () => { p.child = !p.child; label(); update(); };
+      const del = el('button', {className:'del', textContent:'×'});
+      del.setAttribute('aria-label', `Remove ${personName(p, j)}`);
+      del.onclick = () => undoable(`${personName(p, j)} removed`, () => f.people.splice(j, 1));
+      sec.append(el('div', {className:'group person'}, el('div', {className:'phead'}, pn, kind, del), nightRow(i, j, personName(p, j))));
+    });
+    sec.append(el('button', {className:'wide', textContent:'Add a person', onclick:() => {
+      f.people.push(person()); build();
+      $('fams').children[i].querySelector('.person:last-of-type input').focus();
+    }}));
+    return sec;
+  }));
+  update();
+}
+
+let timer, undo;
+function toast(text, back) {
+  clearTimeout(timer); undo = back;
+  $('toast').firstElementChild.textContent = text;
+  $('toast').lastElementChild.hidden = !back;
+  $('toast').hidden = false;
+  timer = setTimeout(() => $('toast').hidden = true, back ? 8000 : 3500);
+}
+function undoable(text, change) {
+  const before = JSON.stringify(S);
+  change(); build();
+  toast(text, () => { S = JSON.parse(before); build(); });
+}
+$('toast').lastElementChild.onclick = () => { $('toast').hidden = true; undo(); };
+
+$('cost').oninput = e => { S.cost = e.target.value; update(); };
+$('cur').onchange = e => { S.cur = e.target.value; update(); };
+$('start').onchange = e => { if (e.target.value) S.start = e.target.value; build(); };
+$('less').onclick = () => { S.nights--; build(); };
+$('more').onclick = () => { S.nights++; build(); };
+$('kid').onchange = e => { S.kid = Number(e.target.value); update(); };
+document.querySelectorAll('[name=mode]').forEach(r => r.onchange = () => { S.mode = r.value; update(); });
+$('reset').onclick = () => undoable('Everything cleared', () => S = fresh());
+
+$('share').onclick = async () => {
+  const r = update();
+  if (!r.owed) { $('cost').focus(); return toast(r.total ? 'Enter the total cost first' : 'Add who’s staying first'); }
+  const kids = S.fams.some(f => f.people.some(p => p.child)) && S.kid < 1 ? (S.kid ? ' Children pay half.' : ' Children stay free.') : '';
+  const text = [`Holiday house: ${money(r.cents)} for ${plural(S.nights, 'night')}`,
+    ...S.fams.map((f, i) => `${famName(i)}: ${money(r.owed[i])} (${plural(r.stays[i], 'bed-night')})`),
+    (S.mode === 'stay' ? 'Same price for every night stayed.' : 'Each night split between who’s there.') + kids].join('\n');
+  if (navigator.share) {
+    try { return await navigator.share({text}); } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(text); return toast('Totals copied. Paste them into a message'); } catch {}
+  const t = el('textarea', {value:text}); document.body.append(t); t.select();
+  const ok = document.execCommand('copy'); t.remove();
+  toast(ok ? 'Totals copied. Paste them into a message' : 'This browser blocked copying. Take a screenshot instead');
+};
+build();
+</script>
+</body>
+</html>

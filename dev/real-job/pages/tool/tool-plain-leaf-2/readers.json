@@ -1,0 +1,110 @@
+[
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "I can put in my own total, currency, first night, number of nights, family names and people. With 1800 entered and one family's Saturday turned off, the amounts updated at once, so it works for my actual holiday.",
+    "page": "left",
+    "where": "The 'Holiday house split' card at the top, and the family cards below it with name boxes, night buttons and 'Add a person'"
+   },
+   {
+    "what": "It is fixed to an invented trip: Marram House, August 2027, £1,620, with Jo, the Adeyemis and Priya. I found no way to change the names, people, dates or cost, only tick nights, so its polished figures are useless for my families.",
+    "page": "right",
+    "where": "The heading and intro sentence at the top, and the fixed names in the 'Who's sleeping there' grids"
+   },
+   {
+    "what": "It lets me choose between a flat rate per night stayed and splitting each night between whoever is there, set what a child pays, and send the totals as a readable message. That leaves the fairness decision to us and helps me tell the others.",
+    "page": "left",
+    "where": "The 'How to split it' card and the dark 'Send the totals' button at the bottom"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "The page is filled with an invented trip: made-up families and people (Jo, the Adeyemis, Priya), a £1,620 bill, August 2027 dates and a £120 cleaning fee. I saw no field anywhere from top to bottom to change names, people, cost or dates, so it cannot work out what my own three families owe. This counted decisively against it.",
+    "page": "left",
+    "where": "The heading and intro 'Marram House: who owes what', the fixed names in the family grids, and the 'Each night is £300' text under 'How it adds up'"
+   },
+   {
+    "what": "I can enter my own total, currency, first night and number of nights, name each family and person, set adult or child, and add or remove people. It starts blank and needs some setup, but it then fits my real holiday. This counted most in its favour.",
+    "page": "right",
+    "where": "The 'Holiday house split' card at the top and the Family 1, 2 and 3 cards below it, with their name boxes, Adult buttons and 'Add a person'"
+   },
+   {
+    "what": "Tapping one night for the whole family switched everyone off and the pinned totals changed at once. I could also choose a flat nightly rate or splitting each night between those present, and the amounts updated. 'Send the totals' produced a clear text summary to share. It does exactly what was asked and leaves the fairness rule to me.",
+    "page": "right",
+    "where": "The day buttons under 'Whole family: tap a night to change everyone', the totals strip pinned at the top, and the 'How to split it' card and 'Send the totals' button at the bottom"
+   }
+  ],
+  "setup_problem": "I had read the left page from top to bottom and opened its floating leaf panel, but the back command then left that window blank and I could not return to the page. So I did not see its tick boxes change the totals."
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "I can enter my own total, currency, first night and number of nights, name the families, and add or remove people. So it works for my actual holiday. The cost is a little setup, as it starts blank with two placeholder people per family.",
+    "page": "left",
+    "where": "The 'Holiday house split' card at the top, and the family cards below it with name boxes and 'Add a person'"
+   },
+   {
+    "what": "It is filled with an invented house, dates, £1,620 cost, and named people and ages. I saw no field anywhere to change any of these, only night ticks, a Reset button and one option about Sam. The clear grid and nightly breakdown are good, but they work out somebody else's bill, not mine.",
+    "page": "right",
+    "where": "The 'Marram House: who owes what' heading and intro, the 'Who's sleeping there' grids, and the fixed £300 a night and £120 cleaning under 'How it adds up'"
+   },
+   {
+    "what": "Tapping a night for the whole family changed everyone in it, and the amounts in the pinned strip updated. I could also choose a flat rate or a split by who is there each night, set what a child pays, and send the totals as a tidy message. That does the job asked for and lets us settle what is fair.",
+    "page": "left",
+    "where": "The 'Whole family: tap a night' row, the totals strip fixed at the top, and the 'How to split it' card and 'Send the totals' button at the bottom"
+   }
+  ],
+  "setup_problem": "On the right, pressing the phone's back button to close the floating leaf panel left the window blank, and I could not get the page back. I had already seen it from top to end, but I could not test its night ticks changing the totals."
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "The page is filled with an invented holiday: Marram House, £1,620, 11 to 16 August 2027, and named people such as Jo, Grace and Priya. I found no field to change the cost, dates, names or number of people. The amounts are therefore not for my families, and I could not use it for my own house.",
+    "page": "left",
+    "where": "The title and intro at the top, and the fixed names in the three family cards under \"Who's sleeping there\""
+   },
+   {
+    "what": "I can enter my own total, currency, first night and number of nights, name the families, and add, remove or mark people as adult or child. After I typed 1500, real amounts appeared at once, so it works for my actual trip after a little setup.",
+    "page": "right",
+    "where": "The \"Holiday house split\" card at the top, and the family cards below it with name boxes, Adult/Child buttons and \"Add a person\""
+   },
+   {
+    "what": "Large day buttons switch a night on or off for one person or the whole family. The three amounts stay pinned at the top and change straight away: turning off Saturday took Family 1 to $450 and the others to $525. This is exactly what was asked for.",
+    "page": "right",
+    "where": "The \"Whole family: tap a night to change everyone\" row in each family card, and the totals bar fixed at the top"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

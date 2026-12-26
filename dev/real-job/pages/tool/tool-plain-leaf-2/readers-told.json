@@ -1,0 +1,125 @@
+[
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "It opens already filled in from my note: the three families, everyone's names and ages, the five August nights, and Tunde arriving Friday. The correct amounts (£837.64, £477.65, £304.71) show at once, so I have nothing to set up.",
+    "page": "right",
+    "where": "The three totals at the top and the tick-box grids under 'Who's sleeping there'"
+   },
+   {
+    "what": "It opens as a blank generic form: 'Family 1', 'Person 1', dollars, seven nights from 26 December and no total. I would have to type in everything I had already written down. There is also no place for the £120 cleaning as three equal shares, and the defaults are a flat rate per night with children paying full price, so it goes against what we agreed.",
+    "page": "left",
+    "where": "The first screen, with the 'Total cost of the house' box and Family 1 card, and the 'How to split it' card at the bottom"
+   },
+   {
+    "what": "One tap on 'clear' under Sunday took all of Priya's lot off that night. The totals, which stay pinned at the top, changed at once and showed the difference for each family (+£44.13, +£44.11, −£88.24). The night-by-night table updated too, so I could show the others why. This is exactly the change I expect to make.",
+    "page": "right",
+    "where": "The 'Whole family' row in the Priya's lot card, the pinned totals, and the 'How it adds up' table"
+   },
+   {
+    "what": "A message behind the leaf button says the page only opens on this computer and stops when the session ends, unless I reply with a network address. That counts against it, because I asked for something for my phone, but it is still far more useful than an empty form.",
+    "page": "right",
+    "where": "The floating leaf button at bottom right, in the thread 'Open this page to your network for your phone'"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "It opens with our house, dates, families, people, ages and planned nights already filled in, so the three amounts owed (£837.64, £477.65, £304.71) are there with nothing to type.",
+    "page": "left",
+    "where": "Top of the page: the three family totals and the tick grids under 'Who's sleeping there'"
+   },
+   {
+    "what": "It ignores everything in my notes. It opens on Family 1/2/3, Person 1/2, dollars, today's date, 7 nights and dashes for totals, so I would have to key in the whole holiday on my phone before it was any use.",
+    "page": "right",
+    "where": "Opening screen: the 'Holiday house split' card and the blank family cards below it"
+   },
+   {
+    "what": "One tap on 'clear' under Sunday for Priya's lot changed all three totals at once and showed the difference from the plan (+£44.13, +£44.11, -£88.24). The totals stay pinned while scrolling, and the night-by-night table with cleaning at £40 each lets me show the others why. This is exactly the change I expected to make.",
+    "page": "left",
+    "where": "'Whole family' row in the Priya's lot card, the pinned totals bar, and the 'How it adds up' table"
+   },
+   {
+    "what": "The agreed rules are not set. It defaults to a flat rate per night and children paying the same as adults, and there is no separate place for cleaning as three equal shares, so even after filling it in the answer would not follow what we agreed without a workaround.",
+    "page": "right",
+    "where": "'How to split it' card near the bottom, and the single 'Total cost of the house' field at the top"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "It opens already filled in from my note: every person by name, the right nights ticked, children at half share, and what each family owes in pounds. I had nothing to set up. It also flags Priya's doubtful Sunday and offers a switch for charging Sam (16) as an adult.",
+    "page": "right",
+    "where": "The three totals at the top and the family tick-box grids under \"Who's sleeping there\""
+   },
+   {
+    "what": "It opens blank and generic: Family 1/2/3, Person 1/2, dollars, today's date, 7 nights and dashes for the totals. The defaults contradict what we agreed, with a flat rate per night and children paying the same as adults. There is only one total cost box, with no separate cleaning charge split three ways. I would have to retype my whole note and still could not get our split directly.",
+    "page": "left",
+    "where": "The \"Holiday house split\" card and blank family cards at the top, and the \"How to split it\" card at the bottom"
+   },
+   {
+    "what": "One tap on \"clear\" under Sunday took Priya's lot off that night. The pinned totals changed at once and showed the difference from the plan (Priya -£88.24, the others about +£44). The night-by-night table with cleaning at £40 each lets me show the others why. This is exactly the what-if I asked for.",
+    "page": "right",
+    "where": "The \"Whole family\" row in the Priya's lot card, the pinned totals bar, and the \"How it adds up\" table"
+   },
+   {
+    "what": "A floating leaf button covers part of the grid. It opens a message saying the page only works on this computer and stops when the session ends unless I allow network access. That counts against something I wanted on my phone, but it is still far less work than filling in a blank form.",
+    "page": "right",
+    "where": "The leaf button with a \"1\" badge at the bottom right, and the thread it opens"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "It opens already filled in with our house, dates, all three families by name, and who sleeps there which night, with correct amounts (£837.64, £477.65, £304.71) showing at once. I have nothing to set up.",
+    "page": "left",
+    "where": "The totals strip at the top and the tick-box grids under 'Who's sleeping there'"
+   },
+   {
+    "what": "It is a blank generic calculator: Family 1/2/3, Person 1/2, dollars, seven nights from 26 December and no total. I would have to type in everything from my own note. The defaults are also against what we agreed: a flat rate per night, and children paying the same as adults. There is no separate field for the cleaning charge.",
+    "page": "right",
+    "where": "The first screen under 'Holiday house split', and the 'How to split it' card near the bottom"
+   },
+   {
+    "what": "One tap on 'clear' for Priya's Sunday changed all three totals at once and showed the difference for each family (+£44.13, +£44.11, −£88.24). The night-by-night table, with cleaning at £40 each, updated too, so I can show the others why. This is exactly the change I expect to make.",
+    "page": "left",
+    "where": "The 'Whole family' row in the Priya's lot card, the pinned totals at the top, and the 'How it adds up' table"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

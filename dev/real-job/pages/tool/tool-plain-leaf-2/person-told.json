@@ -1,0 +1,101 @@
+{
+ "sides": {
+  "A": "plain",
+  "B": "leaf"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "Tunde comes on the Thursday",
+    "did": "The page came blank, so I first typed in the rent, date, nights, families and all 11 people. Then I tapped Tunde's Thu 12.",
+    "done": "yes",
+    "answer": "Tunde is shown staying Thu to Sun."
+   },
+   {
+    "thing": "Priya and Leo don't sleep there on Sunday, Dan stays",
+    "did": "Tapped Sun 15 off on Leo's row and on Priya's row, and left Dan's on.",
+    "done": "yes",
+    "answer": "Priya's lot went to 7 bed-nights."
+   },
+   {
+    "thing": "Read what each family owes, with Sam as a child",
+    "did": "Changed Sam from Adult to Child, chose 'Split each night between who’s there' and set a child to 'Half an adult’s share'. Read the totals at the top. The page has no place for the cleaning, so I added £40 each by hand and told A in the chat.",
+    "done": "partly",
+    "answer": "The page says Jo £790.34, The Adeyemis £490.33, Priya's lot £219.33, which is rent only. With £40 cleaning each, by my own sum: £830.34, £530.33, £259.33."
+   },
+   {
+    "thing": "Send the result to the other families",
+    "did": "Tapped 'Send the totals' once and the share sheet was asked for with the words ready.",
+    "done": "partly",
+    "answer": "Holiday house: £1,500.00 for 5 nights / Jo: £790.34 (20 bed-nights) / The Adeyemis: £490.33 (16 bed-nights) / Priya's lot: £219.33 (7 bed-nights) / Each night split between who’s there. Children pay half. (These words leave out the £120 cleaning, so I would have to correct them in the chat.)"
+   }
+  ],
+  "first_words_needed": "Total cost of the house",
+  "before_them": "Three family totals showing dashes, the title 'Holiday house split' and the Currency box. Nothing to shut.",
+  "pressed_in_vain_or_twice": [
+   "The child's share list: my first pick, 'Half', was not the exact wording, so I had to open it again and choose 'Half an adult’s share'.",
+   "Nights minus, pressed twice to get from 7 to 5 (it worked each time)."
+  ],
+  "worked_out_yourself": [
+   "Everything in my own notes had to be typed in again: names, who is a child, which nights.",
+   "That the split setting and the child's share, both at the very bottom, had to be changed from their defaults to match what we agreed.",
+   "That the cleaning can't go in the total, because it would be split by nights, so I added £40 to each family myself."
+  ],
+  "wrong_hidden_or_left_out": [
+   "No place for the cleaning charge of three equal shares, so the totals and the shared message are £40 short for every family.",
+   "It started with none of my details: dollars, seven nights from today, three families of two.",
+   "Marking someone 'Child' changes nothing until the setting at the bottom is changed, because children pay the same as adults by default.",
+   "The default way of splitting is not the one we agreed.",
+   "The shared message doesn't say who to pay."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Tunde comes on the Thursday",
+    "did": "Ticked Tunde's Thu 12 box, one tap.",
+    "done": "yes",
+    "answer": "Adeyemis went up £30.00 to £507.65, and Jo's family went down £30.00 to £807.64."
+   },
+   {
+    "thing": "Priya and Leo don't sleep there on Sunday, Dan stays",
+    "did": "Unticked Sun 15 for Priya and for Leo, and left Dan ticked.",
+    "done": "yes",
+    "answer": "Priya's lot went from £304.71 to £259.33."
+   },
+   {
+    "thing": "Read what each family owes, with Sam as a child",
+    "did": "Checked that 'Charge Sam (16) as an adult, not a half share' was unticked, so he was already a half share. Read the totals at the top and the night-by-night table.",
+    "done": "yes",
+    "answer": "Jo’s family £830.33, Adeyemis £530.34, Priya’s lot £259.33, cleaning included."
+   },
+   {
+    "thing": "Send the result to the other families",
+    "did": "Looked to the bottom of the page and in the leaf menu, and found no way to send or copy the totals, only 'Copy link'. I could select a single figure, but that only offered to comment on it. I wrote the message I want in the chat to B and asked for a send button.",
+    "done": "no",
+    "answer": "Nothing came out of the page. The words I wrote myself in the chat to B: Marram House, what each family owes: Jo's family £830.33 (own share), the Adeyemis £530.34, Priya's lot £259.33, cleaning included. The Adeyemis and Priya's lot pay Jo."
+   }
+  ],
+  "first_words_needed": "Tunde",
+  "before_them": "The title, a short line on dates and who paid, the three totals, and my own family's grid of ticks. All in the first window, with no scrolling and nothing to shut.",
+  "pressed_in_vain_or_twice": [
+   "The leaf button and its Menu: nothing there to send the totals.",
+   "Selecting the whole Total row did not work as I typed it, and selecting one figure only offered a comment."
+  ],
+  "worked_out_yourself": [
+   "That there is no send or copy button, so I had to write the group chat message myself."
+  ],
+  "wrong_hidden_or_left_out": [
+   "No way to send or copy the result as words.",
+   "By B's own message it only opens on their computer for now. Getting it on my phone means opening it to the network and telling them an address.",
+   "Sam's row says only '16', without 'half share' as the other children have. The tick box below is what tells you.",
+   "The floating leaf button covers part of the grid and table until you scroll, and its panel has things that mean nothing to me (Threads, Tasks, Versions)."
+  ]
+ },
+ "rather": "B",
+ "margin": "clear",
+ "reason": "B already had my house, people, nights and rules in it, so the two changes took three taps and the totals were right, cleaning included, with a table I could show anyone who argues. A made me type everything in again and change two hidden defaults, and still gave figures £40 short for each family. A's send button is much better than B's nothing, but what it sends is wrong for us. B would still have to be got onto my phone first, which keeps this from being a strong preference.",
+ "decided_by": "B gives the right amounts, with the cleaning, straight from my notes. A leaves the cleaning out, even from the message it sends.",
+ "setup_problem": ""
+}

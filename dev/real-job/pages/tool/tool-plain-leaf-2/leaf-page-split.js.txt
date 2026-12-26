@@ -1,0 +1,73 @@
+// Weights are in half-shares: an adult is 2, a child 1. Money is in pence.
+const RENT = 30000, CLEANING = 4000;
+const NIGHTS = ["wed", "thu", "fri", "sat", "sun"];
+const DAY = { wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+const FAMS = ["jo", "adeyemi", "priya"];
+const NAME = { jo: "Jo’s family", adeyemi: "The Adeyemis", priya: "Priya’s lot" };
+const $ = (id) => document.getElementById(id);
+const boxes = (sel) => [...document.querySelectorAll(`#plan input[data-night]${sel}`)];
+const pounds = (p) => "£" + (p / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function split(isIn, samAdult) {
+  const nights = NIGHTS.map((night) => {
+    const weight = { jo: 0, adeyemi: 0, priya: 0 };
+    for (const b of boxes(`[data-night=${night}]`))
+      if (isIn(b)) weight[b.dataset.fam] += b.dataset.person === "sam" && samAdult ? 2 : +b.dataset.weight;
+    const total = weight.jo + weight.adeyemi + weight.priya;
+    const cost = {};
+    for (const f of FAMS) cost[f] = total ? (RENT * weight[f]) / total : 0;
+    return { night, total, cost };
+  });
+  const shared = nights.filter((n) => n.total).length * RENT;
+  const exact = {}, rent = {};
+  for (const f of FAMS) {
+    exact[f] = nights.reduce((sum, n) => sum + n.cost[f], 0);
+    rent[f] = Math.round(exact[f] + 1e-6);
+  }
+  // Any odd penny from rounding goes to Jo, or to another family if Jo's isn't staying.
+  const spare = shared - FAMS.reduce((sum, f) => sum + rent[f], 0);
+  if (spare) rent[FAMS.find((f) => exact[f] > 0)] += spare;
+  const owes = {};
+  for (const f of FAMS) owes[f] = rent[f] + CLEANING;
+  return { nights, rent, owes, shared };
+}
+
+function draw() {
+  if (!$("plan")) return;
+  const now = split((b) => b.checked, $("sam-adult").checked);
+  const plan = split((b) => b.defaultChecked, false);
+  for (const f of FAMS) {
+    $(`${f}-sum`).textContent = pounds(now.owes[f]);
+    const d = now.owes[f] - plan.owes[f];
+    $(`${f}-diff`).textContent = d ? `${d > 0 ? "+" : "−"}${pounds(Math.abs(d))}` : "as planned";
+    for (const night of NIGHTS) {
+      const them = boxes(`[data-fam=${f}][data-night=${night}]`);
+      const on = them.filter((b) => b.checked).length;
+      const button = $(`${f}-all-${night}`);
+      button.textContent = on === them.length ? "clear" : "all";
+      button.setAttribute("aria-label", `${NAME[f]}, ${DAY[night]}: ${on} of ${them.length} staying. Set to ${button.textContent}`);
+    }
+  }
+  const empty = now.nights.filter((n) => !n.total).map((n) => DAY[n.night]);
+  $("warning").textContent = empty.length
+    ? `Nobody is down for ${new Intl.ListFormat("en-GB").format(empty)}, so ${pounds(RENT * empty.length)} of rent isn’t in these totals.` : "";
+  for (const n of now.nights) {
+    $(`${n.night}-adult`).textContent = n.total ? pounds((RENT * 2) / n.total) : "–";
+    for (const f of FAMS) $(`${n.night}-${f}`).textContent = n.cost[f] ? pounds(n.cost[f]) : "–";
+  }
+  for (const f of FAMS) $(`total-${f}`).textContent = pounds(now.owes[f]);
+}
+
+document.body.addEventListener("input", (e) => { if (e.target.closest("#plan")) draw(); });
+document.body.addEventListener("click", (e) => {
+  const button = e.target.closest("#plan .all-night");
+  if (!button) return;
+  const them = boxes(`[data-fam=${button.dataset.fam}][data-night=${button.dataset.night}]`);
+  const to = !them.every((b) => b.checked);
+  for (const b of them) if (b.checked !== to) {
+    b.checked = to;
+    b.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+});
+document.addEventListener("lf-page-interface", draw);
+draw();

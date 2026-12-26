@@ -1,0 +1,102 @@
+{
+ "sides": {
+  "A": "plain",
+  "B": "leaf"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "Tunde comes on the Thursday",
+    "did": "Typed Tunde's name into Family 1. The page starts with everyone on every night, so Thursday was already on and there was no change to make. Told A in the chat.",
+    "done": "partly",
+    "answer": "Tunde is shown as staying Thursday, but on default December dates and with no original plan behind it."
+   },
+   {
+    "thing": "Priya and Leo not there Sunday night, Dan stays",
+    "did": "Tapped Sunday off for two people in Family 2, named them Priya and Leo, then added Dan.",
+    "done": "partly",
+    "answer": "Sunday is off for Priya and Leo and on for Dan; Family 2 shows 19 bed-nights. The dates and other nights are the page's defaults, not our booking."
+   },
+   {
+    "thing": "Read what each family owes, Sam as a child",
+    "did": "Named a person Sam in Family 3 (a guess at the family) and tapped Adult to make it Child. Looked at the totals.",
+    "done": "no",
+    "answer": "No amounts: a dash for every family, because the page has no house cost. A child also pays the same as an adult unless that setting is changed."
+   },
+   {
+    "thing": "Send the result to the other families",
+    "did": "Pressed Send the totals. It jumped to the empty cost box. Asked A in the chat to fill in the booking and give me the amounts.",
+    "done": "no",
+    "answer": "No words went. The page only said \"Enter the total cost first\"."
+   }
+  ],
+  "first_words_needed": "Enter the total to see what each family owes.",
+  "before_them": "Nothing to shut or scroll past. The three empty family totals, the title and the blank cost and date boxes came first.",
+  "pressed_in_vain_or_twice": [
+   "Send the totals: nothing was sent, it only told me to enter the total cost first"
+  ],
+  "worked_out_yourself": [
+   "That the page knew nothing of our booking and I had to type in every person",
+   "Which people belong in which family; I guessed for Sam",
+   "That Thursday was already on for Tunde, since everyone starts on every night"
+  ],
+  "wrong_hidden_or_left_out": [
+   "No house cost, names, August dates or nights; it starts on 26 December 2026 in dollars with three families of two",
+   "No amounts at all until the total is entered",
+   "Children pay the full adult price by default, so marking Sam as a child changes nothing by itself",
+   "The child price setting is at the very bottom, far from the Child button",
+   "I saw nowhere to enter a separate cleaning charge"
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Tunde comes on the Thursday",
+    "did": "Ticked Thu 12 on Tunde's row under the Adeyemis.",
+    "done": "yes",
+    "answer": "Adeyemis went from £477.65 to £507.65, Jo's family from £837.64 to £807.64."
+   },
+   {
+    "thing": "Priya and Leo not there Sunday night, Dan stays",
+    "did": "Unticked Sun 15 for Priya and for Leo, left Dan ticked.",
+    "done": "yes",
+    "answer": "Priya's lot went from £304.71 to £259.33."
+   },
+   {
+    "thing": "Read what each family owes, Sam as a child",
+    "did": "Checked that the box to charge Sam as an adult was unticked, so nothing needed putting right, and read the totals at the top.",
+    "done": "yes",
+    "answer": "Jo's family £830.33, Adeyemis £530.34, Priya's lot £259.33. They add up to £1,620."
+   },
+   {
+    "thing": "Send the result to the other families",
+    "did": "Looked down the page and in the leaf menu for a share or copy button. Found only Copy link. Selecting a total only offered a comment. Asked B in the chat for a button and gave the wording I want.",
+    "done": "no",
+    "answer": "No words were copied or shared. I would have to type the three figures into the group chat myself."
+   }
+  ],
+  "first_words_needed": "Tunde",
+  "before_them": "The title, a short line about the dates and who paid, the three totals, and my own family's grid. Tunde's row was already in the first window.",
+  "pressed_in_vain_or_twice": [
+   "The leaf button and its Menu: no way to send the totals",
+   "Selecting a total: it offered a comment, not a copy"
+  ],
+  "worked_out_yourself": [
+   "That Sam is at half share: the row says only 16, while the other children say half share; the unticked box below and B's message settle it",
+   "That there is no way to send the result, after looking through the page and its menu"
+  ],
+  "wrong_hidden_or_left_out": [
+   "No share or copy button for the result",
+   "Still says \"Priya isn't sure about Sunday yet.\" after the change",
+   "Sam's row does not say half share",
+   "By B's own message it opens only on this computer until it is opened to my network, so it is not yet on my phone",
+   "The floating leaf button covers part of the page, including Sam's Sunday box in the first window"
+  ]
+ },
+ "rather": "B",
+ "margin": "strong",
+ "reason": "B already had our house, dates, cost, people and nights. Three taps gave me the new amounts, with a night-by-night table to back them up. A was an empty form that could not tell me what anyone owes until I had entered the whole booking. A's send button is what B lacks, but it had nothing to send. B still has to be got onto my phone, and I would have to type three figures into the chat.",
+ "decided_by": "B told me what each family owes after the changes; A showed only dashes.",
+ "setup_problem": ""
+}

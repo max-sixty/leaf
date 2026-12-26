@@ -1142,7 +1142,7 @@ const admitSeedEvents = (
       if (options.acknowledge && tx.events.length > 0) {
         const lastSeq = tx.events[tx.events.length - 1]!.seq;
         yield* tx
-          .appendAdmitted({ kind: "ack", author: "agent", through: lastSeq })
+          .appendAdmitted({ kind: "ack", author: "page", through: lastSeq })
           .pipe(
             Effect.mapError(
               (err) =>

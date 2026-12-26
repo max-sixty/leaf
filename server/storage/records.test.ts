@@ -300,7 +300,7 @@ describe("storage/state-home and storage/records", () => {
       yield* fs.utimes(target, 2_000, 2_000);
       assert.deepStrictEqual(yield* read, { name: "a", count: 2 });
       const text = yield* fs.readFileString(target);
-      yield* fs.writeFileString(target, text.replace(`"count": 2`, `"count": 33`));
+      yield* fs.writeFileString(target, text.replace(`"count":2`, `"count":33`));
       assert.deepStrictEqual(yield* read, { name: "a", count: 33 });
       assert.strictEqual(reads, 3);
 

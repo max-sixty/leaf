@@ -211,8 +211,8 @@ lf-draft > pre {
      height or script positioning. It covers the end of line 1 while it shows, so on a
      pointer it stays hidden until the pointer hovers the box, focus enters the toolbar,
      or a save fails. Typing puts it away at once (`data-lf-typing`, lf-draft.js) so it
-     never covers words while typing; it stays hidden until the pointer rests on the
-     corner (`lib/rest-arming.js`), focus enters the toolbar, or a save fails, so it never
+     never covers words while typing; it stays hidden until the pointer next moves over
+     the box (`lib/rest-arming.js`), focus enters the toolbar, or a save fails, so it never
      appears before it takes presses. Under a finger, the toolbar always shows on the
      bottom border, where its finger-wide reach stays clear of words. The maintainer chose
      this seat over a top bar or border straddle to avoid adding box height, shifting

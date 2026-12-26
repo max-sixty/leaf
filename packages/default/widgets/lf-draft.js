@@ -40,7 +40,8 @@
  * or hovers are Subscriptions. One cohesive Mount on `<lf-draft>` (`HostDraft`) watches
  * the draft store, listens for prose/frame/editor events, keeps the closed editor's undo
  * history locally for reopening on the same words, folds back after a pointer
- * discard, and arms the corner toolbar once the pointer rests on it after typing. A
+ * discard, and brings the corner toolbar back once the pointer moves over the draft
+ * after typing. A
  * ref stays only where a Command looks one up.
  *
  * Rejected simpler alternatives (maintainer decision):
@@ -49,8 +50,8 @@
  *   document/window subscriptions (`keydown`, `keyup`, `blur`, `visibilitychange`) are
  *   required until CSS exposes modifier state.
  * - Dropping toolbar rest-arming (`lib/rest-arming.js`) or the pointer Discard height
- *   fold (~25 LOC) was rejected: the sticky toolbar sits inside line 1's corner, so
- *   hover dwell prevents clicks aimed at covered words from hitting Discard. Revisit
+ *   fold (~25 LOC) was rejected: the sticky toolbar sits inside line 1's corner, so the
+ *   dwell keeps a press made as the pointer starts to move from hitting Discard. Revisit
  *   rest-arming only if the toolbar moves outside the text box. */
 import {
   Atom,
@@ -357,8 +358,9 @@ const drawBody = (h                  , { saved, nodes }                        )
 //   any caret), while opening on other words starts afresh.
 // - A discard by pointer folds the draft back from its height with the editor (`fold`)
 //   to its height without it, measured as that draw commits (`beforeCommit`).
-// - While typing hides the toolbar, `restArming` reveals and arms it once the pointer
-//   rests on the corner, so clicks aimed at covered words reach the editor.
+// - Typing hides the toolbar, and `restArming` brings it back a moment after the pointer
+//   next moves over the draft, so a press where the pointer already stood, as over the
+//   mark that opened the editor, reaches the words.
 const HostDraft = Mount.makeStream(
   "HostDraft",
   {
@@ -387,10 +389,9 @@ const HostDraft = Mount.makeStream(
         const controller = new AbortController();
         const { signal } = controller;
         const bodyOf = () => host.querySelector             (":scope > .lf-draft-body");
-        const arming = restArming(
-          () => host.querySelector(":scope > .lf-draft-tools"),
-          { arm: () => send(DraftMessage.KeptTools()) },
-        );
+        const arming = restArming(() => host, {
+          arm: () => send(DraftMessage.KeptTools()),
+        });
         const openAt = (
           event            ,
           body                    ,
@@ -1144,9 +1145,9 @@ export const Draft = Html.component({
     RestedTyping: ($) =>
       $.model.editing && $.model.typing ? $.evolve({ held: $.model.text }) : $,
     LeftEditor: ($) => ($.model.editing ? $.run(LeaveEditor.make()) : $),
-    // The tools appear and take presses once the user leaves the editor or rests the
-    // pointer on them, by which time the typing has rested, so Copy takes every word
-    // typed.
+    // The tools appear and take presses once the user leaves the editor or moves the
+    // pointer over the draft, by which time the typing has rested, so Copy takes every
+    // word typed.
     KeptTools: ($) =>
       $.model.typing
         ? $.evolve({

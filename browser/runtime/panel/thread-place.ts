@@ -25,7 +25,7 @@ import { leafSurface } from "../readings/passages.js";
 import { travelling } from "../records/thread/destination.js";
 import { inRewrite } from "../records/thread/message-edit.js";
 import { threadDestination } from "../records/thread/placement.js";
-import { panelAnchoredAtom } from "./leaf-icon.js";
+import { panelAnchoredAtom } from "./icon.js";
 import { inPanel } from "./panel-nodes.js";
 import { panelAtom, panelThread } from "./panel-state.js";
 

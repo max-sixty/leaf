@@ -808,7 +808,7 @@ test("page whose state the server cannot read opens as written and recovers once
   });
   try {
     await page.goto(served.url, { waitUntil: "load" });
-    await expect(page.locator(".lf-fp-leaf")).toHaveAttribute(
+    await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
       "aria-label",
       /Hit a problem/,
     );

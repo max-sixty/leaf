@@ -764,7 +764,7 @@ test("a comment on a dot says which one, and keeps its words as the drawing gain
   const served = await serve(dots(3));
   await openPage(page, served.baseUrl);
   const second = page.locator("#dots circle").nth(1);
-  const leaf = page.locator(".lf-fp-leaf");
+  const icon = page.locator(".lf-fp-icon");
   await altClick(second);
   await openCompactComment(page, "Why so late?");
   await page.keyboard.press("Escape");
@@ -775,12 +775,12 @@ test("a comment on a dot says which one, and keeps its words as the drawing gain
   await altClick(second);
   const field = await openCompactComment(page);
   await expect(field).toHaveJSProperty("value", "");
-  await expect(leaf).toHaveAccessibleName(/1 draft unsent/);
+  await expect(icon).toHaveAccessibleName(/1 draft unsent/);
   await page.keyboard.type("And this one?");
   await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
   expect((await lastComment(served))["anchor"]).toMatchObject({
     element: "dots",
     name: "circle 2 of 4",
   });
-  await expect(leaf).toHaveAccessibleName(/1 draft unsent/);
+  await expect(icon).toHaveAccessibleName(/1 draft unsent/);
 });

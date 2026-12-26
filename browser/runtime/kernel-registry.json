@@ -82,8 +82,8 @@
       "--lf-hi-tint",
       "--lf-holds-edge",
       "--lf-holds-height",
-      "--lf-icon-action-face",
-      "--lf-icon-action-hit",
+      "--lf-symbol-action-face",
+      "--lf-symbol-action-hit",
       "--lf-ink",
       "--lf-ink-2",
       "--lf-key-badge-size",
@@ -162,7 +162,7 @@
       "--lf-wrap-row-gap"
     ],
     "classes": [
-      "lf-action-icon",
+      "lf-action-symbol",
       "lf-choice",
       "lf-chrome",
       "lf-compose-error",

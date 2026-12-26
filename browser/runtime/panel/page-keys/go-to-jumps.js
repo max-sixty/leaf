@@ -17,7 +17,7 @@ import {
 import { SayRan } from "../../dom/keyboard/key-scopes.js";
 import { watchLayerChanges } from "../../dom/layer-stack.js";
 import { actionPress } from "../../lib/controls.js";
-import { actionName } from "../../lib/icon-paths.js";
+import { actionName } from "../../lib/symbols.js";
 import { layoutPx } from "../../lib/keeps.js";
 import { readingStepAt, stepReading } from "../reading-steps.js";
 import { goToAtom, PressGoTo } from "./go-to-state.js";

@@ -244,7 +244,7 @@ const FIELD_READINGS                          = Object.freeze([
     press: (f) => f.notice?.press ?? null,
     end: (f) => (f.notice?.owned ? "none" : "moment"),
   },
-  // An open thread's reply box shows whose turn it is beside the Leaf icon
+  // An open thread's reply box shows whose turn it is beside the icon
   // (field.ts, `replyTurn`). Its end says Reply with the key that
   // enters it, as the page's field says Comment (`end`), so the word goes with its key
   // where `c` writes elsewhere, as when a walk goes on to a stop on the page and the

@@ -52,7 +52,7 @@ export function offerDetails(count        , engaged         )       {
 export function offerActs(count        )       {
   stand("acts", "p2", {
     entries: [
-      { key: "first", icon: "check", label: "First act", rank: "primary" },
+      { key: "first", symbol: "check", label: "First act", rank: "primary" },
       ...details(count),
     ],
   });
@@ -92,7 +92,7 @@ const standInspector = (changes                     ) => {
       entries: [
         {
           key: "inspect",
-          icon: "inbox",
+          symbol: "inbox",
           label: "Inspect source",
           context: "Patch ready",
           behavior,
@@ -164,7 +164,7 @@ export async function offerOpaqueKeys()                                         
   ]         )
     opaque.set(
       owner,
-      standAt(owner, { target }, { entries: [{ key, icon: "dot", label }] }),
+      standAt(owner, { target }, { entries: [{ key, symbol: "dot", label }] }),
     );
   // The margin draws a registration on its presentation pass, at the task's end.
   await new Promise((resolve) => setTimeout(resolve));
@@ -185,20 +185,20 @@ export function offerKeyedRelations()       {
         entries: [
           {
             key: "open-colon",
-            icon: "more",
+            symbol: "more",
             label: "Open colon",
             behavior: "disclosure",
             relation: { kind: "entries", keys: ["a:b"], expanded: false },
           },
-          { key: "a:b", icon: "dot", label: "Colon target" },
+          { key: "a:b", symbol: "dot", label: "Colon target" },
           {
             key: "open-slash",
-            icon: "more",
+            symbol: "more",
             label: "Open slash",
             behavior: "disclosure",
             relation: { kind: "entries", keys: ["a/b"], expanded: false },
           },
-          { key: "a/b", icon: "dot", label: "Slash target" },
+          { key: "a/b", symbol: "dot", label: "Slash target" },
         ],
       },
     ),
@@ -226,7 +226,12 @@ export function offerProbe()       {
     { target: byId("target") },
     {
       entries: [
-        { key: "apply", icon: "dot", label: "Apply probe", activation: "probe.apply" },
+        {
+          key: "apply",
+          symbol: "dot",
+          label: "Apply probe",
+          activation: "probe.apply",
+        },
       ],
     },
     {
@@ -277,13 +282,13 @@ const standReordered = () => {
       entries: [
         {
           key: "keep",
-          icon: "dot",
+          symbol: "dot",
           label: "Action 12",
           rank: swapped ? "secondary" : "primary",
         },
         {
           key: "peer",
-          icon: "dot",
+          symbol: "dot",
           label: "Action 12 peer",
           rank: swapped ? "primary" : "secondary",
         },
@@ -301,13 +306,13 @@ export function offerKeyed()       {
   for (let index = 1; index <= 13; index += 1)
     if (index !== 12)
       stand(`keyed-${index}`, `keyed-${index}`, {
-        entries: [{ key: "action", icon: "dot", label: `Action ${index}` }],
+        entries: [{ key: "action", symbol: "dot", label: `Action ${index}` }],
       });
   standReordered();
   standAt(
     "moving-group",
     { target: () => document.getElementById(`keyed-${movingTo}`) },
-    { entries: [{ key: "action", icon: "dot", label: "Moving action" }] },
+    { entries: [{ key: "action", symbol: "dot", label: "Moving action" }] },
   );
 }
 
@@ -368,11 +373,11 @@ const standDisclosure = (later         )          =>
         {
           key: "open",
           label: "Expand choices",
-          icon: "more",
+          symbol: "more",
           behavior: "disclosure",
           relation: { kind: "entries", keys: ["child"], expanded },
         },
-        { key: "child", label: "Revealed choice", icon: "dot", visible: expanded },
+        { key: "child", label: "Revealed choice", symbol: "dot", visible: expanded },
       ],
     },
     {

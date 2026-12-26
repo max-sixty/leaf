@@ -16,7 +16,7 @@ import { readWork } from "../records/work/place.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
 import { fitView } from "./box-motion.js";
 import { fieldWalk, pressReading } from "./field.js";
-import { drawnPanelLeaf } from "./leaf-icon.js";
+import { drawnPanelIcon } from "./icon.js";
 import { chooseGrouping, layOutAgentList } from "./question-groups.js";
 import { openAbout } from "./page-about.js";
 import { openCommandReference } from "./page-keys/command-reference.js";
@@ -76,7 +76,7 @@ export const SetQuery = Command.make(
   { args: { value: Schema.String } },
   runs(({ value }) => setQuery(value)),
 );
-// The ✕ between the field and the Leaf icon (panel-nav.js, `fieldExit`).
+// The ✕ between the field and the icon (panel-nav.js, `fieldExit`).
 export const PressExit = Command.make(
   "FloatingPanel.exit",
   {},
@@ -114,8 +114,8 @@ export const ToggleFind = Command.make(
 export class TurnTab extends Command.Service<TurnTab>()("FloatingPanel.turnTab", {
   args: { tab: TabId, enters: Schema.Boolean },
 }) {}
-/** The Leaf icon's press (leaf-press.js). */
-export class PressLeaf extends Command.Service<PressLeaf>()("FloatingPanel.leaf") {}
+/** The icon's press (icon-press.js). */
+export class PressIcon extends Command.Service<PressIcon>()("FloatingPanel.icon") {}
 /** One of the panel's keys that stand outside its view's own (keys.js). */
 export class PressPanelKey extends Command.Service<PressPanelKey>()(
   "FloatingPanel.key",
@@ -169,7 +169,7 @@ export const FindCommands = Command.make(
     putAwayThen(() =>
       openCommandReference({
         held: placeBefore(),
-        returnTo: drawnPanelLeaf() ?? panelNodes()?.host ?? null,
+        returnTo: drawnPanelIcon() ?? panelNodes()?.host ?? null,
         query,
       }),
     ),
@@ -361,7 +361,7 @@ export const TakeLatest = Command.make(
   {},
   runs(showLatest),
 );
-/** A press on the folded Leaf icon's peek, which opens what its notice names. */
+/** A press on the folded icon's peek, which opens what its notice names. */
 export class OpenNotice extends Command.Service<OpenNotice>()(
   "FloatingPanel.openNotice",
 ) {}

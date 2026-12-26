@@ -14,7 +14,7 @@ const NO_ANSWER = {
 const failPost = (route: Route) =>
   route.request().method() === "POST" ? route.abort() : route.continue();
 
-for (const back of ["as they type on", "without another key"])
+for (const back of ["as they type on", "without another key", "in a file they left"])
   test(`words a lost signal kept from the file are saved once it is back, ${back}`, async ({
     isolatedSession,
     page,
@@ -23,27 +23,45 @@ for (const back of ["as they type on", "without another key"])
     const served = await serve(
       leafPage(
         "Notes",
-        `<h1>Notes</h1><lf-file-editor id="notes" source="notes"></lf-file-editor>`,
+        `<h1>Notes</h1><p><a id="go" href="#notes:b">The other file</a></p>` +
+          `<lf-file-editor id="notes" source="a b"></lf-file-editor>`,
       ),
       { packages: ["file-editor"] },
     );
-    const file = path.join(isolatedSession.dir, "notes.md");
-    fs.writeFileSync(file, "Notes.\n", "utf8");
-    await runLeaf(["file", "bind", served.pageDir, "notes", file], isolatedSession.env);
+    const [file, other] = ["a", "b"].map((name) =>
+      path.join(isolatedSession.dir, `${name}.md`),
+    ) as [string, string];
+    for (const [name, at] of [
+      ["a", file],
+      ["b", other],
+    ] as const) {
+      fs.writeFileSync(at, "Notes.\n", "utf8");
+      await runLeaf(["file", "bind", served.pageDir, name, at], isolatedSession.env);
+    }
     await openPage(page, served.baseUrl);
     const status = page.locator("#notes .lf-file-editor-status");
     await page.locator("#notes .cm-line", { hasText: "Notes." }).click();
     await page.keyboard.press("End");
 
-    await page.route("**/api/files/notes", failPost);
+    await page.route("**/api/files/*", failPost);
     await page.keyboard.type(" Lost");
     await expect(status).toContainText("Not saved");
-    await page.unroute("**/api/files/notes", failPost);
+    if (back === "in a file they left") {
+      await page.locator("#go").click();
+      await expect(status).toContainText("Auto-saves");
+    }
+    await page.unroute("**/api/files/*", failPost);
 
     if (back === "as they type on") await page.keyboard.type(" and found");
     else await page.evaluate(() => window.dispatchEvent(new Event("online")));
     const words = back === "as they type on" ? "Lost and found" : "Lost";
     await expect.poll(() => fs.readFileSync(file, "utf8")).toBe(`Notes. ${words}\n`);
     await expect(status).toContainText("Auto-saves");
-    await consumeBrowserErrors(page, NO_ANSWER);
+    await consumeBrowserErrors(
+      page,
+      NO_ANSWER,
+      ...(back === "in a file they left"
+        ? [{ code: "words-left-screen", words: "Notes. Lost" } as const]
+        : []),
+    );
   });

@@ -38,12 +38,7 @@ p="$HOME/.gemini/config/plugins/leaf"
 command -v agy >/dev/null 2>&1 && [ -d "$p" ] || exit 0
 refresh='
   agy plugin install https://github.com/max-sixty/leaf || exit 1
-  for _ in 1 2 3 4 5; do
-    "$1/bin/leaf" --version >/dev/null && exit 0
-    [ -e "$1/.venv/pyvenv.cfg" ] || rm -rf "$1/.venv"
-    sleep 1
-  done
-  exit 1
+  "$1/bin/leaf" --version >/dev/null || exit 1
 '
 lock="$(git rev-parse --git-common-dir)/agy-plugin.lock"
 command -v lockf >/dev/null 2>&1 && exec lockf -k -t 0 "$lock" sh -c "$refresh" _ "$p"

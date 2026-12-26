@@ -40,9 +40,7 @@ RUN ln -s /codex-bin/rg /codex-bin/bun /usr/local/bin/
 # the plugin it installed. The plugin is the installation `leaf-dev site build` built its
 # pages with, a prepared one, so a revision a hosted session writes carries the same
 # compiled kernel as the published pages.
-# `--exclude` needs Dockerfile syntax 1.19 or later, which the `syntax` line fetches on
-# an older engine too.
-COPY --exclude=**/.venv --exclude=**/__pycache__ .tmp/site-install/ /leaf-marketplace/
+COPY .tmp/site-install/ /leaf-marketplace/
 COPY worker/codex-config.toml /codex-home/config.toml
 RUN codex plugin marketplace add /leaf-marketplace --json \
     && codex plugin add leaf@leaf --json \

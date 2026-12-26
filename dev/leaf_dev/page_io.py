@@ -3,7 +3,7 @@
 Provides canonical repository/state paths, kernel/registry facts read from the
 committed JSON registries, POSIX locking and atomic writes, and direct JSON/JSONL
 readers for page logs, observations, layers, local packages, and content-addressed
-media so decoupled `leaf_dev` modules do not import `src/leaf/` internals.
+media.
 """
 
 from __future__ import annotations

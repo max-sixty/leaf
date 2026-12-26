@@ -370,11 +370,9 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
   alongside `worker/server/` and `leaf.*` import decoupling so Wave 3 deletes
   `src/leaf/` and `worker/leaf_website/`.
   1. **Stage 3C-1 — Native Playwright render check and static export:** port render
-     check (with `render-probes/*.js`) to TypeScript/Bun (`server/render/`) using a
-     **URL-on-stdin handoff** from Python's existing `preview_server` to Bun
-     `page _render-check` (no standalone unrouted preview server; vetted
-     `server/serving/` code goes straight into Stage 3A's one live `PageServer`).
-     Delete Python's render check once callers switch, keeping
+     check (with `render-probes/*.js`) to TypeScript/Bun (`server/render/`). Python tests
+     that serve their own page reach it through `tests/render-check.ts`, which goes with
+     them. Delete Python's render check once callers switch, keeping
      `src/leaf/source/render_probes.py` only while `dev/` and Python tests still import
      it ahead of Wave 3 decoupling. Follow up by routing static export
      (`src/leaf/pages/exporting.py`) onto `server/render/`'s TypeScript Playwright path

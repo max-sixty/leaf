@@ -3,6 +3,7 @@
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
+import type { DrawnVisual } from "../records/render-reading";
 import {
   collectPageExceptions,
   consoleFinding,
@@ -70,7 +71,7 @@ export interface RenderReading {
   readonly findings: ReadonlyArray<RenderFinding>;
   readonly arrangement: ReadonlyArray<ArrangementChange>;
   readonly complete: boolean;
-  readonly visuals: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly visuals: Readonly<Record<string, DrawnVisual>>;
   readonly outputs: ReadonlyArray<OutputReading>;
   readonly hasQuestions: boolean;
 }
@@ -392,9 +393,11 @@ export const renderRevision = (
     ) =>
       Effect.gen(function* () {
         const openTags = openWidgets(registry);
-        const drawn = yield* evaluateProbe<
-          Readonly<Record<string, Readonly<Record<string, unknown>>>>
-        >(page, "drawnVisuals", elementDeclarations(registry));
+        const drawn = yield* evaluateProbe<Readonly<Record<string, DrawnVisual>>>(
+          page,
+          "drawnVisuals",
+          elementDeclarations(registry),
+        );
         yield* finishAtTop(page);
         const initialReading = yield* evaluateProbe<GeometryReading>(
           page,

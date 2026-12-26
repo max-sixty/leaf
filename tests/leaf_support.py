@@ -414,20 +414,3 @@ def page_state(page_dir: Path) -> dict:
     """Read `page_dir`'s agent-facing state through `bin/leaf page state`."""
     completed = run_leaf("page", "state", page_dir)
     return json.loads(completed.stdout)
-
-
-def publish_listing(page_dir: Path) -> dict:
-    """Write `page-listings/<page-key>.json` from `bin/leaf page state` and the held
-    `server.lock` incarnation so `cmdPages` lists the page without starting a server."""
-    state = page_state(page_dir)
-    listing = {
-        "page": state["page"],
-        "server_id": (page_dir / "server.lock").read_text(encoding="utf-8"),
-        "url": "http://127.0.0.1:1/?t=fixture",
-        "title": state["title"],
-        "activity": state["activity"],
-    }
-    path = state_home() / "page-listings" / f"{page_key(page_dir)}.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_json(path, listing)
-    return listing

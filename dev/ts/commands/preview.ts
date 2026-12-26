@@ -36,12 +36,13 @@
  * local MCP server to a plain preview (`--devtools-port`, default 4774).
  */
 import { existsSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { Effect, Option, Schema } from "effect";
-import { Argument, CliError, Command, Flag } from "effect/cli";
+import { Effect, Option, Path, Schema } from "effect";
+import { Argument, type CliError, Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { readEnv } from "../../../server/platform/util.ts";
+import { expandHome } from "../../../server/storage/files.ts";
+import { userError } from "../lib/cli.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { DEFAULT_DEVTOOLS_PORT } from "./_preview/devtools.ts";
 import {
@@ -70,26 +71,22 @@ const DESCRIPTION = `Serve an example as a live page, or export it as one file.
 
 EXAMPLE is a public example or developer fixture, triage-board by default.`;
 
-const expandHome = (raw: string): string =>
-  raw === "~"
-    ? os.homedir()
-    : raw.startsWith("~/")
-      ? path.join(os.homedir(), raw.slice(2))
-      : raw;
-
-const userError = (message: string): CliError.UserError =>
-  new CliError.UserError({ cause: undefined, userMessage: message });
-
 const resolveCheckout = (
   rawRuntime: string,
-): Effect.Effect<readonly [runtime: string, launcher: string], CliError.UserError> => {
-  const runtime = safeRealPath(expandHome(rawRuntime));
-  const launcher = path.join(runtime, "bin", "leaf");
-  if (!isFile(launcher)) {
-    return Effect.fail(userError(`${runtime} has no bin/leaf launcher`));
-  }
-  return Effect.succeed([runtime, launcher] as const);
-};
+): Effect.Effect<
+  readonly [runtime: string, launcher: string],
+  CliError.UserError,
+  Path.Path
+> =>
+  Effect.gen(function* () {
+    const pathService = yield* Path.Path;
+    const runtime = safeRealPath(expandHome(rawRuntime, pathService));
+    const launcher = path.join(runtime, "bin", "leaf");
+    if (!isFile(launcher)) {
+      return yield* userError(`${runtime} has no bin/leaf launcher`);
+    }
+    return [runtime, launcher] as const;
+  });
 
 const resolveSource = (
   example: string | undefined,
@@ -97,19 +94,21 @@ const resolveSource = (
 ): Effect.Effect<
   string,
   CliError.UserError,
-  ChildProcessSpawner.ChildProcessSpawner
-> => {
-  if (source !== undefined) {
-    const selected = safeRealPath(expandHome(source));
-    if (!isFile(selected)) {
-      return Effect.fail(userError(`no authored source at ${selected}`));
+  ChildProcessSpawner.ChildProcessSpawner | Path.Path
+> =>
+  Effect.gen(function* () {
+    if (source !== undefined) {
+      const pathService = yield* Path.Path;
+      const selected = safeRealPath(expandHome(source, pathService));
+      if (!isFile(selected)) {
+        return yield* userError(`no authored source at ${selected}`);
+      }
+      return selected;
     }
-    return Effect.succeed(selected);
-  }
-  return namedSource(example ?? "triage-board").pipe(
-    Effect.mapError((err) => userError(err.message)),
-  );
-};
+    return yield* namedSource(example ?? "triage-board").pipe(
+      Effect.mapError((err) => userError(err.message)),
+    );
+  });
 
 /**
  * Run the preview in a foreign checkout (`runtime !== REPO_ROOT`) so the watcher

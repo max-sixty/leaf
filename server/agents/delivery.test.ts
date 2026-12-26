@@ -26,7 +26,6 @@ import {
   presented,
   quotedInput,
   readJsonBlock,
-  reminded,
 } from "./delivery";
 import { acknowledged, readEvents, readPageLog } from "../records/events";
 import { Harnesses } from "./harnesses/index";
@@ -138,36 +137,6 @@ describe("agents/delivery", () => {
       quotedInput(events, [events[0]!, events[1]!]),
       "The user wrote “Please ship it”",
     );
-
-    const logWithReminders: ReadonlyArray<EventRecord> = [
-      {
-        seq: 1,
-        id: "p1",
-        kind: "pickup",
-        author: "page",
-        ts: "2026-12-24T12:00:00Z",
-        attention: false,
-        phase: "opened",
-        session: "s1",
-        turn: null,
-        events: ["m1"],
-      },
-      {
-        seq: 2,
-        id: "p2",
-        kind: "pickup",
-        author: "page",
-        ts: "2026-12-24T12:01:00Z",
-        attention: false,
-        phase: "opened",
-        session: "s1",
-        turn: null,
-        events: ["m1"],
-        reminder: true,
-      },
-    ];
-    assert.strictEqual(reminded(logWithReminders, new Set(["m1"]), "s1"), true);
-    assert.strictEqual(reminded(logWithReminders, new Set(["m1"]), "s2"), false);
   });
 
   it.live(

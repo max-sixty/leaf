@@ -1,0 +1,59 @@
+name: Start a simulated iPhone
+description: >-
+  Leave an iPhone 17 on this Mac, with Safari and the phone's driver (agent-device, from an
+  installed node_modules) ready.
+inputs:
+  ios:
+    description: The iPhone's iOS, as in "27.2". Left out, the newest there is.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Set up the phone's driver
+      shell: bash
+      run: |
+        echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+        {
+          echo AGENT_DEVICE_PLATFORM=ios
+          echo AGENT_DEVICE_DAEMON_STARTUP_TIMEOUT_MS=900000
+          echo AGENT_DEVICE_DAEMON_IDLE_TIMEOUT_MS=0
+          echo AGENT_DEVICE_IOS_RUNNER_IDLE_STOP_MS=0
+        } >> "$GITHUB_ENV"
+
+    # GitHub's Macs keep a few of iOS's versions, and get a new Xcode before its iOS.
+    - name: Get the iOS
+      shell: bash
+      env:
+        IOS: ${{ inputs.ios }}
+      run: |
+        if [ -n "$IOS" ] && xcrun simctl list runtimes | grep -F "iOS $IOS (" > /dev/null; then exit; fi
+        newest=$(ls -d /Applications/Xcode_*.app | grep -vi beta | grep -E '_[0-9.]+\.app$' | sort -V | tail -1)
+        sudo xcode-select --switch "$newest"
+        xcodebuild -downloadPlatform iOS ${IOS:+-buildVersion "$IOS"}
+
+    - name: Start the iPhone
+      shell: bash
+      env:
+        IOS: ${{ inputs.ios }}
+      run: |
+        : "${IOS:=$(xcrun --sdk iphonesimulator --show-sdk-version)}"
+        echo "iOS $IOS"
+        phone=$(xcrun simctl create iPhone "iPhone 17" \
+          "com.apple.CoreSimulator.SimRuntime.iOS-${IOS/./-}")
+        # The first start of an iPhone, and then of its Safari, keeps some hundred
+        # processes busy. Meanwhile the driver gives up on a command after 15 seconds, the
+        # tunnel drops and a tap takes half a minute.
+        settled() {
+          until ((SECONDS > 1800)) || sysctl vm.loadavg | tee /dev/stderr | awk '{exit ($3 > 30)}'; do
+            sleep 10
+          done
+        }
+        # Any command starts the driver's daemon, which gives up where it can't come up
+        # within a minute, as on a Mac busy starting an iPhone, and then refuses each retry.
+        agent-device devices
+        xcrun simctl bootstatus "$phone" -b
+        until settled && agent-device prepare ios-runner --udid "$phone" --timeout 900000; do
+          ((SECONDS < 1800))
+        done
+        xcrun simctl openurl "$phone" https://leaf.page/
+        settled

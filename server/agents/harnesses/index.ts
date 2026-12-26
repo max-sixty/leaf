@@ -445,4 +445,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
 }
 
 export { questionsTitle, uncountedName } from "./claude-code";
-export { type HarnessInstance, type HarnessName, SCRUBBED_IDENTITY_OVERLAY };
+export {
+  ENVIRONMENT_SPECS,
+  type HarnessInstance,
+  type HarnessName,
+  SCRUBBED_IDENTITY_OVERLAY,
+};

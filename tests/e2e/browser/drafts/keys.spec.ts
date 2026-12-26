@@ -429,3 +429,66 @@ test(
     await expect(field("name")).toHaveValue("");
   },
 );
+
+test(
+  "undo and redo pressed outside a field leave typed words alone",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Lunch",
+        '<h1>Lunch</h1><lf-group id="q"><h2 id="h">Which lunch?</h2>' +
+          '<lf-options id="lunch"><lf-option id="soup">Soup</lf-option>' +
+          '<lf-option id="rice">Rice</lf-option></lf-options></lf-group>' +
+          '<textarea id="plain" aria-label="Plain"></textarea>' +
+          '<button id="own">Draw</button>',
+      ),
+    );
+    await openPage(page, served.url);
+    const press = (keys: string) => page.keyboard.press(`ControlOrMeta+${keys}`);
+    const answer = page.locator("#lunch leaf-text");
+    const plain = page.locator("#plain");
+    await answer.click();
+    await page.keyboard.type("Noodles");
+    await page.keyboard.press("Escape");
+    await expect(answer).not.toBeFocused();
+    for (const keys of ["z", "Shift+z", "y"]) await press(keys);
+    await rendered(page);
+    await expect(answer).toHaveJSProperty("value", "Noodles");
+
+    // A field of the author's, from no field and from a control that takes no words.
+    await plain.click();
+    await page.keyboard.type("Bread");
+    await page.keyboard.press("Escape");
+    await expect(plain).not.toBeFocused();
+    await press("z");
+    await page.locator("#own").focus();
+    await press("z");
+    await expect(page.locator("#own")).toBeFocused();
+    await expect(plain).toHaveValue("Bread");
+
+    // Inside a field its own undo and redo answer, outside one a redo doesn't.
+    await plain.click();
+    await press("z");
+    await expect(plain).toHaveValue("");
+    await page.locator("#own").focus();
+    await press("Shift+z");
+    await expect(page.locator("#own")).toBeFocused();
+    await expect(plain).toHaveValue("");
+    await plain.click();
+    await press("Shift+z");
+    await expect(plain).toHaveValue("Bread");
+
+    // A page's own listener still has the key, unprevented, wherever it stands.
+    await page.evaluate(() =>
+      window.addEventListener("keydown", (event) => {
+        if (event.key === "z" && !event.defaultPrevented)
+          document.querySelector("#own")!.textContent += " undone";
+      }),
+    );
+    await page.locator("#own").focus();
+    await press("z");
+    await expect(page.locator("#own")).toHaveText("Draw undone");
+    await expect(plain).toHaveValue("Bread");
+  },
+);

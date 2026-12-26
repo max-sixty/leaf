@@ -194,7 +194,7 @@ undo can't be withdrawn.
 `undo` names the event it withdraws, and both stay in the log. Every reading skips the
 withdrawn event, so the page shows what its remaining events and the revision's markup
 say. An action's undo therefore brings back the action before it at the same key
-("Admission").
+("Admission"), if a revision hasn't taken that one back ("Widget answers", rule 2).
 
 A withdrawn message disappears unless a task stands on the thread it opened, or a later
 message still in force, other than a progress line, replies to it. Then it keeps its
@@ -333,12 +333,14 @@ the user's decisions:
 2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
    element removes it from the decisions resting on it that were made on earlier
    revisions (`restatedReading`). A pick, which records a set, loses that member and
-   keeps the rest, the user's own words beside it (`$verbs.words`) included. Restating
-   the whole widget leaves the pick whole, along with whatever they have changed on it
-   since they last sent it (`unsent`), which the revision's author was never told of.
-   Any other decision resting on it stops applying. No decision the user had already
-   replaced comes back. An action from a tab still showing the old revision is read the
-   same way when it arrives. One that would stop applying at once is refused
+   keeps the rest, the user's own words beside it (`$verbs.words`) included. A pick that
+   loses every member and holds no such words stops applying, so what the revision marks
+   `selected` shows. One the user emptied themselves still stands. Restating the whole
+   widget leaves the pick whole, along with whatever they have changed on it since they
+   last sent it (`unsent`), which the revision's author was never told of. Any other
+   decision resting on it stops applying. No decision the user had already replaced
+   comes back. An action from a tab still showing the old revision is read the same way
+   when it arrives. One that would stop applying at once is refused
    (`staleDecisionError`), so the tab gives the user back what they did, and so is an
    edit of a widget's words that the live revision no longer holds.
 3. **A restating revision asks again.** The question of a widget that is restated, or

@@ -179,6 +179,16 @@ describe("agents/claims", () => {
           yield* claims.publish(pageB, takeB);
           assert.strictEqual((yield* claims.list("sess-b")).length, 1);
 
+          // An uncommitted discovery symlink alone does not grant ownership.
+          yield* fs.makeDirectory(home.sessionClaims("prepared-only"), {
+            recursive: true,
+          });
+          yield* fs.symlink(
+            pageA,
+            pathService.join(home.sessionClaims("prepared-only"), claimName),
+          );
+          assert.deepStrictEqual(yield* claims.held("prepared-only"), []);
+
           // A takeover moves the link, and removing the claim removes it.
           yield* claims.publish(
             pageA,

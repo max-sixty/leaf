@@ -108,19 +108,6 @@ def prefixed_visual_layer(*prefixes):
     return {"lf-test-visual": {**entry, "visual": {"prefixes": list(prefixes)}}}
 
 
-SHADOW_VISUAL_LAYER = {
-    "lf-test-shadow-visual": {
-        "description": "A clipped shadow-root visual used to exercise Leaf's package contract.",
-        "attributes": {"required": ["id"]},
-        "content": "empty",
-        "shadow": True,
-        "visual": {"prefixes": ["wid"]},
-        "example": '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>',
-    }
-}
-SHADOW_VISUAL_WIDGETS = {
-    "lf-test-shadow-visual.js": (WIDGET_FIXTURES / "shadow-visual.js").read_text()
-}
 # Every supported structural diagram whose authored ids reach a drawn box. State
 # machines carry nested boxes and ER entities carry attribute tables, while sequence
 # and class diagrams exercise source ids outside the flowchart renderer.

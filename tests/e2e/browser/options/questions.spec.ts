@@ -1,0 +1,356 @@
+/** What answers a question: its digits, its Done, the set a pick states, and a question
+ *  inside another's option. */
+import type { Page } from "playwright/test";
+import { textField, writeField } from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { QUESTION_PAGE, SETTLED_QUESTION_PAGE } from "../../harness/pages.ts";
+import { leafPage } from "../../harness/serve.ts";
+import {
+  compareWith,
+  openPage,
+  rendered,
+  roundTrip,
+  sending,
+  waitForRevision,
+} from "../../harness/waits.ts";
+import { expectQuestionsAnswered } from "../projection/helpers.ts";
+import { boxOf, expectKeyFaces } from "../widgets/helpers.ts";
+import { loggedActions, loggedValues, markCorner } from "./helpers.ts";
+
+test.use({ watchShifts: false });
+
+for (const [form, one, two] of [
+  ["rows", ">One", ">Two"],
+  ["cards", ' label="One">First choice.', ' label="Two">Second choice.'],
+] as const) {
+  test(`a question's options, field and Done own digits down one column (${form})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "standalone options",
+        '<button id="outside">Outside</button>' +
+          '<lf-group id="apply" label="Which apply?"><h1 id="apply-h">Which apply?</h1>' +
+          '<lf-options id="choices" multiple>' +
+          `<lf-option id="one"${one}</lf-option><lf-option id="two"${two}</lf-option>` +
+          "</lf-options></lf-group>",
+      ),
+    );
+    await openPage(page, served.url);
+    const group = page.locator("#choices");
+    const done = group.locator(".lf-done");
+    await page.locator("#outside").focus();
+    await page.keyboard.press("2");
+    await rendered(page);
+    await expect(page.locator("#two")).not.toHaveAttribute("selected");
+
+    const unhinted = await boxOf(done);
+    await page.keyboard.press("q");
+    await expect(page.locator("#apply")).toBeFocused();
+    const hints = group.locator(".lf-key-badge[data-lf-key-face]");
+    await expect(hints).toHaveCount(4);
+    // A locator lists the options' own roots and the group's by tree, so read down.
+    const down = () =>
+      hints.evaluateAll((badges) =>
+        badges
+          .map((badge) => {
+            const { x, y } = badge.getBoundingClientRect();
+            return { face: (badge as HTMLElement).dataset["lfKeyFace"], x, y };
+          })
+          .sort((a, b) => a.y - b.y),
+      );
+    expect((await down()).map((hint) => hint.face)).toEqual(["1", "2", "3", "4"]);
+    // Done's digit sits inside the button, out of flow.
+    expect(await boxOf(done)).toEqual(unhinted);
+    await expect(done).toHaveAttribute("aria-keyshortcuts", "4");
+
+    await page.keyboard.press("4");
+    await roundTrip(page);
+    await expect(done).toHaveAttribute("aria-pressed", "true");
+    await done.locator(".lf-key-badge").click();
+    await roundTrip(page);
+    await expect(done).toHaveAttribute("aria-pressed", "false");
+    const seats = await down();
+    expect(seats.map((hint) => hint.face)).toEqual(["1", "2", "3", "4"]);
+    const xs = seats.map((hint) => hint.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(1);
+
+    await page.keyboard.press("2");
+    await expect(page.locator("#two")).toHaveAttribute("selected", "");
+    await roundTrip(page);
+    const field = textField(group, { name: "Something else" });
+    await writeField(field, "1");
+    await expect(field).toHaveJSProperty("value", "1");
+    await expect(page.locator("#one")).not.toHaveAttribute("selected");
+  });
+}
+
+const NESTED_QUESTION_PAGE = leafPage(
+  "nested",
+  `<h1 id="h">Two jobs</h1>
+<lf-group id="outer-decision" label="Which jobs should we start?"><h2 id="outer-decision-h">Which jobs should we start?</h2>
+<lf-options id="outer" multiple>
+  <lf-option id="out-drill" label="The revocation drill"><strong>The revocation drill</strong> <p id="drill-p">Support wants it run at their own volume.</p>
+    <lf-group id="inner-decision" label="When should the drill run?">
+    <h3 id="inner-decision-h">When should the drill run?</h3>
+    <lf-options id="inner">
+      <lf-option id="in-now">This sprint</lf-option>
+      <lf-option id="in-next">Next sprint</lf-option>
+    </lf-options></lf-group>
+  </lf-option>
+  <lf-option id="out-keys" label="Key rotation"><strong>Key rotation</strong> <p id="keys-p">Cheap, and overdue since the split.</p>
+  </lf-option>
+</lf-options></lf-group>`,
+);
+
+test("a nested question keeps its own arity and commands", async ({ page, serve }) => {
+  await openPage(page, (await serve(NESTED_QUESTION_PAGE)).url);
+  expect(await markCorner(page.locator("#in-now .lf-pick"))).toBe(0.5);
+  for (const id of ["out-drill", "out-keys"]) {
+    expect(await markCorner(page.locator(`#${id} > .lf-pick`))).toBeLessThan(0.5);
+  }
+
+  await page.keyboard.press("q");
+  await expect(page.locator("#outer-decision")).toBeFocused();
+  const outer = page.locator("#out-drill > .lf-key-badge, #out-keys > .lf-key-badge");
+  await expectKeyFaces(outer, "1", "2");
+  await expect(outer.first()).toBeVisible();
+  await expect(page.locator("#inner lf-option > .lf-key-badge").first()).toBeHidden();
+  await page.keyboard.press("2");
+  await expect(page.locator("#out-keys")).toHaveAttribute("selected", "");
+  await expect(page.locator("#inner lf-option[selected]")).toHaveCount(0);
+});
+
+test("a group's Done key presses its own Done", async ({ page, serve }) => {
+  // The nested group draws its Done ahead of the outer group's.
+  const source = NESTED_QUESTION_PAGE.replace(
+    '<lf-options id="inner">',
+    '<lf-options id="inner" multiple>',
+  );
+  await openPage(page, (await serve(source)).url);
+  await page.keyboard.press("q");
+  await expect(page.locator("#outer-decision")).toBeFocused();
+  await page.keyboard.press("2");
+  await expect(page.locator("#out-keys")).toHaveAttribute("selected", "");
+  await roundTrip(page);
+  const own = page.locator("#outer > lf-options-done");
+  const key = await own.locator(".lf-key-badge").getAttribute("data-lf-key-face");
+  await page.keyboard.press(key!);
+  await roundTrip(page);
+  await expect(own.locator(".lf-done")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#inner .lf-done")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+});
+
+test("a nested question's pick is not part of its outer's record", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    NESTED_QUESTION_PAGE.replace(
+      '<lf-option id="out-drill"',
+      '<lf-option id="out-drill" selected',
+    ).replace('<lf-option id="in-now"', '<lf-option id="in-now" selected'),
+  );
+  // The log's choice is the markup's own, so nothing overrides the author.
+  await served.postEvent({
+    kind: "action",
+    revision: 1,
+    widget: "outer",
+    verb: "choose",
+    detail: { value: ["out-drill"] },
+    answered: false,
+  });
+  await openPage(page, served.url);
+  for (const group of ["#outer", "#inner"]) {
+    await expect(page.locator(group)).not.toHaveAttribute("data-lf-user-override", "1");
+  }
+  for (const option of ["#out-drill", "#in-now"]) {
+    await expect(page.locator(option)).toHaveAttribute("selected", "");
+  }
+});
+
+const jobsDone = (page: Page) => page.locator("#jobs .lf-done");
+
+test("a question taking several answers waits for Done", async ({ page, serve }) => {
+  await openPage(page, (await serve(QUESTION_PAGE)).url);
+  const done = jobsDone(page);
+  await expectQuestionsAnswered(page, "0/3");
+  await expect(page.locator("#jobs .lf-options-write + lf-options-done")).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#jobs lf-options-done")).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+
+  await page.locator("#job-mounts").click();
+  await page.locator("#job-camera").click();
+  await roundTrip(page);
+  await expectQuestionsAnswered(page, "0/3");
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await done.click();
+  await roundTrip(page);
+  await expectQuestionsAnswered(page, "1/3");
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+
+  await page.locator("#br-steel").click();
+  await roundTrip(page);
+  await expectQuestionsAnswered(page, "2/3");
+  await expect(page.locator("#bracket .lf-done")).toHaveCount(0);
+});
+
+test("an authored pick among several still waits for Done", async ({ page, serve }) => {
+  const source = QUESTION_PAGE.replace(
+    '<lf-option id="job-mounts"',
+    '<lf-option id="job-mounts" selected',
+  );
+  await openPage(page, (await serve(source)).url);
+  await expect(page.locator("#job-mounts")).toHaveAttribute("selected", "");
+  await expectQuestionsAnswered(page, "0/3");
+  await jobsDone(page).click();
+  await roundTrip(page);
+  await expectQuestionsAnswered(page, "1/3");
+});
+
+test("Done after a changed pick sends it, and one more press takes it back", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.url);
+  const done = jobsDone(page);
+  const mounts = page.locator("#job-mounts");
+  const camera = page.locator("#job-camera");
+
+  await sending(page, "the first pick", () => mounts.click());
+  await sending(page, "Done", () => done.click());
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await sending(page, "a second pick", () => camera.click());
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expectQuestionsAnswered(page, "0/3");
+  await sending(page, "Done again", () => done.click());
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await expectQuestionsAnswered(page, "1/3");
+  const events = await served.readEvents();
+  expect(events.filter((event) => event.kind === "undo")).toEqual([]);
+  expect(
+    (await loggedActions(served))
+      .filter((action) => action.verb === "answer")
+      .map((action) => [...action.detail.value].sort()),
+  ).toEqual([["job-mounts"], ["job-camera", "job-mounts"]]);
+
+  // Going back to the picks Done sent leaves nothing for it to send.
+  await sending(page, "the second pick dropped", () => camera.click());
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await sending(page, "the second pick again", () => camera.click());
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await expectQuestionsAnswered(page, "1/3");
+
+  await sending(page, "the answer taken back", () => done.click());
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expectQuestionsAnswered(page, "0/3");
+});
+
+test("Done can be taken back after an empty answer", async ({ page, serve }) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.url);
+  const done = jobsDone(page);
+  await done.focus();
+  for (const [key, pressed, answered] of [
+    ["Space", "true", "1/3"],
+    ["Enter", "false", "0/3"],
+  ] as const) {
+    await page.keyboard.press(key);
+    await roundTrip(page);
+    await expect(done).toHaveAttribute("aria-pressed", pressed);
+    await expect(done).toHaveAccessibleName("Done");
+    await expectQuestionsAnswered(page, answered);
+  }
+  const events = await served.readEvents();
+  const answers = events.filter((event) => event["verb"] === "answer");
+  expect(answers.map((event) => event["detail"])).toEqual([{ value: [], words: [] }]);
+  expect(
+    events.filter((event) => event.kind === "undo").map((event) => event["undoes"]),
+  ).toEqual([answers[0]!["id"]]);
+
+  await page.locator("#job-mounts").click();
+  await roundTrip(page);
+  await done.click();
+  await roundTrip(page);
+  await expectQuestionsAnswered(page, "1/3");
+  await expect(page.locator("#job-mounts")).toHaveAttribute("selected", "");
+});
+
+test("a pick states the whole set", async ({ page, serve }) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.url);
+  for (const [group, option, picked] of [
+    ["jobs", "job-mounts", ["job-mounts"]],
+    ["jobs", "job-camera", ["job-mounts", "job-camera"]],
+    ["jobs", "job-mounts", ["job-camera"]],
+    ["bracket", "br-steel", ["br-steel"]],
+    ["bracket", "br-cedar", ["br-cedar"]],
+    ["bracket", "br-cedar", []],
+  ] as const) {
+    await page.locator(`#${option}`).click();
+    await expect(page.locator(`#${group} lf-option[selected]`)).toHaveCount(
+      picked.length,
+    );
+    for (const id of picked) {
+      await expect(page.locator(`#${id}`)).toHaveAttribute("selected", "");
+    }
+  }
+  await roundTrip(page);
+  const actions = await loggedActions(served);
+  expect(actions.map(({ verb, widget }) => [verb, widget])).toEqual([
+    ...Array.from({ length: 3 }, () => ["choose", "jobs"]),
+    ...Array.from({ length: 3 }, () => ["choose", "bracket"]),
+  ]);
+  expect(await loggedValues(served)).toEqual([
+    ["job-mounts"],
+    ["job-mounts", "job-camera"],
+    ["job-camera"],
+    ["br-steel"],
+    ["br-cedar"],
+    [],
+  ]);
+  await expect(
+    page.locator('[data-lf-margin-for="bracket-decision"] .lf-margin-marker'),
+  ).toHaveAttribute("data-lf-kinds", "question");
+});
+
+test("a settled question withholds its options and field until it is opened", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(SETTLED_QUESTION_PAGE)).url);
+  const field = page.locator("#jobs .lf-options-write");
+  const heights = () =>
+    page
+      .locator("#jobs lf-option")
+      .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height));
+  await expect(field).toBeHidden();
+  expect(await heights()).toEqual([0, 0, 0]);
+  await page.locator("#jobs .lf-settled").click();
+  await expect(field).toBeVisible();
+  expect(Math.min(...(await heights()))).toBeGreaterThan(0);
+});
+
+test("an option's changed state offers no card", async ({ page, serve }) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.baseUrl);
+  await served.publish(
+    2,
+    QUESTION_PAGE.replace('id="job-mounts"', 'id="job-mounts" selected'),
+    "Choose the mounts option",
+  );
+  await waitForRevision(page, 2);
+  await compareWith(page);
+  await expect(page.locator("#job-mounts")).toHaveAttribute("data-lf-ins-block", "");
+  const change = page.locator(
+    '[data-lf-margin-for="job-mounts"] [data-lf-kinds~="change"]',
+  );
+  await expect(change).toHaveCount(1);
+  await expect(change).not.toHaveAttribute("aria-controls");
+});

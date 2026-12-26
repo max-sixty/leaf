@@ -1,10 +1,10 @@
 /** Start a simulated phone that an agent can look at and touch. */
-import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Console, Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { userError } from "../lib/cli.ts";
+import { runChecked, runProcess } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
 const REPO = "max-sixty/leaf";
@@ -63,13 +63,10 @@ const sshConfig = (host: string): string =>
   ProxyCommand cloudflared access tcp --hostname %h
 `;
 
-const run = (command: string, ...args: ReadonlyArray<string>): string =>
-  execFileSync(command, args, {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+const run = (command: string, ...args: ReadonlyArray<string>) =>
+  runChecked(command, args, { inheritStderr: true });
 const attempt = (command: string, ...args: ReadonlyArray<string>) =>
-  spawnSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  runProcess(command, args);
 
 export default Command.make(
   "phone",
@@ -89,9 +86,20 @@ export default Command.make(
       return yield* userError("needs cloudflared: brew install cloudflared");
     rmSync(DOOR, { recursive: true, force: true });
     mkdirSync(DOOR, { recursive: true });
-    run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", `${DOOR}/key`);
+    yield* run(
+      "ssh-keygen",
+      "-q",
+      "-t",
+      "ed25519",
+      "-N",
+      "",
+      "-C",
+      "",
+      "-f",
+      `${DOOR}/key`,
+    );
     const { workflow_run_id: id, html_url: url } = JSON.parse(
-      run(
+      yield* run(
         "gh",
         "api",
         `repos/${REPO}/actions/workflows/phone.yaml/dispatches`,
@@ -106,9 +114,9 @@ export default Command.make(
     const about = [String(id), "-R", REPO];
     // A machine can be an hour coming, and every session here shares one hourly allowance of
     // GitHub requests. So ask once a minute, and go on waiting where GitHub gives no answer.
-    while (attempt("ssh", "-F", SSH, "phone", "true").status !== 0) {
+    while ((yield* attempt("ssh", "-F", SSH, "phone", "true")).exitCode !== 0) {
       yield* Effect.sleep("1 minute");
-      const { stdout } = attempt(
+      const { stdout } = yield* attempt(
         "gh",
         "run",
         "view",
@@ -119,8 +127,8 @@ export default Command.make(
       if (stdout.trim() === "completed")
         return yield* userError(`the run ended first: ${url}`);
       if (
-        attempt("gh", "run", "download", ...about, "-n", "door", "-D", DOOR).status ===
-        0
+        (yield* attempt("gh", "run", "download", ...about, "-n", "door", "-D", DOOR))
+          .exitCode === 0
       )
         writeFileSync(
           SSH,

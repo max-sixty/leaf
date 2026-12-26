@@ -45,20 +45,20 @@ import {
   waitUntilReady,
 } from "../../../../server/render/probes.ts";
 import { StateHome } from "../../../../server/storage/state-home.ts";
-import { asUserError, userError } from "../../lib/cli.ts";
+import {
+  callInPage,
+  launchHeadlessShell,
+  openTab,
+  settle,
+  takeScreenshot,
+  type ViewportWindow,
+} from "../../lib/browser.ts";
+import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
 import { publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
+import { packageSelectionArgs, sourcePackages } from "../../lib/page-fixtures.ts";
 import { collectText, runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import { packageSelectionArgs, sourcePackages } from "./build.ts";
-import {
-  cleanEnvironment,
-  makeLeafRunner,
-  scopedHeadlessShell,
-  scopedTab,
-  screenshot,
-  settlePage,
-  tryAsync,
-} from "./common.ts";
+import { cleanEnvironment, makeLeafRunner } from "./common.ts";
 
 const DEMO_SOURCE = path.join(REPO_ROOT, "examples", "review-a-plan.html");
 const DEMO_STEP = "#plan-billing";
@@ -88,8 +88,8 @@ const CLAUDE_CODE_USAGE = {
   cache_creation_input_tokens: 0,
 };
 
-const WINDOW = { width: 456, height: 768 } as const;
-const CARD_WINDOW = { width: 1200, height: 630 } as const;
+const WINDOW: ViewportWindow = { size: [456, 768] };
+const CARD_WINDOW: ViewportWindow = { size: [1200, 630] };
 
 const revisedDemoSource = (original: string): string => {
   const pattern = new RegExp(
@@ -103,14 +103,11 @@ const revisedDemoSource = (original: string): string => {
   return original.replace(pattern, DEMO_REVISED);
 };
 
-const QUOTES_PATH = path.join(REPO_ROOT, "dev", "leaf_dev", "in_page", "quotes.js");
-const QUOTES_ROUTE = "/__lf_in_page/dev/leaf_dev/in_page/quotes.js";
-const routedQuotes = new WeakSet<Playwright.Page>();
+const QUOTES_MOD = "dev/leaf_dev/in_page/quotes.js";
 
 type DemoBrowserGlobal = typeof globalThis & {
   scrollBy(x: number, y: number): void;
   readonly document: {
-    readonly baseURI: string;
     querySelector(selector: string): { readonly content?: string } | null;
   };
   readonly CSS: {
@@ -126,25 +123,18 @@ const revisionEqualsFn = (expected: string): boolean =>
   )?.content === expected;
 
 const selectText = (page: Playwright.Page, selector: string, text: string) =>
-  tryAsync(async () => {
-    if (!routedQuotes.has(page)) {
-      await page.route(`**${QUOTES_ROUTE}`, (route) =>
-        route.fulfill({ path: QUOTES_PATH, contentType: "text/javascript" }),
-      );
-      routedQuotes.add(page);
-    }
-    const selected = await page.evaluate(
-      async ([route, sel, words]: readonly [string, string, string]) => {
-        const base = (globalThis as DemoBrowserGlobal).document.baseURI;
-        const mod = (await import(new URL(route, base).href)) as {
-          selectWords(s: string, w: string): string | null;
-        };
-        return mod.selectWords(sel, words);
-      },
-      [QUOTES_ROUTE, selector, text] as const,
+  Effect.gen(function* () {
+    const selected = yield* callInPage<string | null>(
+      page,
+      QUOTES_MOD,
+      "selectWords",
+      selector,
+      text,
     );
     if (selected !== text) {
-      throw new Error(`could not select ${JSON.stringify(text)} in ${selector}`);
+      return yield* userError(
+        `could not select ${JSON.stringify(text)} in ${selector}`,
+      );
     }
   });
 
@@ -448,7 +438,7 @@ const encodeGif = Effect.fn("site.demo.encodeGif")(function* (
 const timeCard = (browser: Playwright.Browser, still: Uint8Array, words: string) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const page = yield* scopedTab(browser, { ...WINDOW, scale: 2 });
+      const page = yield* openTab(browser, WINDOW, { scale: 2 });
       const b64 = Buffer.from(still).toString("base64");
       yield* tryAsync(() =>
         page.setContent(
@@ -463,7 +453,7 @@ const timeCard = (browser: Playwright.Browser, still: Uint8Array, words: string)
           <p>${words}</p>`,
         ),
       );
-      return yield* screenshot(page);
+      return yield* takeScreenshot(page);
     }),
   );
 
@@ -483,7 +473,7 @@ const recordDemoFrames = Effect.fn("site.demo.record")(function* (
     Effect.gen(function* () {
       const state = yield* fetchState(page, url);
       yield* waitUntilReady(page, state).pipe(Effect.mapError(asUserError));
-      frames.push([yield* screenshot(page), duration]);
+      frames.push([yield* takeScreenshot(page), duration]);
     });
 
   yield* waitForListening(page, url);
@@ -577,7 +567,7 @@ const recordDemoFrames = Effect.fn("site.demo.record")(function* (
 const shootCard = (browser: Playwright.Browser, url: string) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const page = yield* scopedTab(browser, CARD_WINDOW);
+      const page = yield* openTab(browser, CARD_WINDOW);
       yield* tryAsync(() => page.goto(url));
       const state = yield* waitForListening(page, url);
       const rev = renderedRevision(url, state);
@@ -591,14 +581,14 @@ const shootCard = (browser: Playwright.Browser, url: string) =>
           ".lf-margin-preview .lf-page-thread .lf-msg[data-lf-author=agent]",
         );
       });
-      yield* settlePage(page);
-      return yield* screenshot(page);
+      yield* settle(page);
+      return yield* takeScreenshot(page);
     }),
   );
 
 /** Record `demo.gif` and `session-card.png` and return their bytes. */
 export const captureDemo = Effect.fn("site.demo.captureDemo")(function* () {
-  const pkgArgs = packageSelectionArgs(sourcePackages(DEMO_SOURCE));
+  const pkgArgs = packageSelectionArgs(yield* sourcePackages(DEMO_SOURCE));
   const files = yield* FileSystem.FileSystem;
 
   return yield* Effect.scoped(
@@ -661,8 +651,8 @@ export const captureDemo = Effect.fn("site.demo.captureDemo")(function* () {
               ),
           );
 
-          const browser = yield* scopedHeadlessShell;
-          const page = yield* scopedTab(browser, { ...WINDOW, scale: 2 });
+          const browser = yield* launchHeadlessShell();
+          const page = yield* openTab(browser, WINDOW, { scale: 2 });
           yield* tryAsync(() => page.goto(started.url));
           const frames = yield* recordDemoFrames(
             browser,

@@ -106,6 +106,31 @@ def _declaration_reader(page: Page) -> Callable[[str], list[str]]:
     return read
 
 
+def resolve_states(
+    names: list[str], viewport: str | None, touch: bool | None
+) -> tuple[dict[str, Path], list[dict[str, Any]]]:
+    by_name = {s.name: s for s in STATES}
+    vp = parse_window(viewport) if viewport else None
+    for name in names:
+        if name not in by_name:
+            raise ValueError(f"unknown state {name!r}")
+    selected = [s for s in STATES if s.name in names] if names else list(STATES)
+    sources = {s.name: named_source(s.source) for s in selected}
+    resolved = [
+        {
+            "name": s.name,
+            "source": str(sources[s.name]),
+            "window": {
+                "width": (w := chosen_window(s.window, vp, touch)).size[0],
+                "height": w.size[1],
+                "touch": w.touch,
+            },
+        }
+        for s in selected
+    ]
+    return sources, resolved
+
+
 def main() -> None:
     proto = sys.stdout
     sys.stdout = sys.stderr
@@ -113,16 +138,7 @@ def main() -> None:
     by_name = {s.name: s for s in STATES}
 
     try:
-        viewport = parse_window(cfg["viewport"]) if cfg["viewport"] else None
-        for name in cfg["names"]:
-            if name not in by_name:
-                raise ValueError(f"unknown state {name!r}")
-        selected = (
-            [s for s in STATES if s.name in cfg["names"]]
-            if cfg["names"]
-            else list(STATES)
-        )
-        sources = {s.name: named_source(s.source) for s in selected}
+        sources, resolved = resolve_states(cfg["names"], cfg["viewport"], cfg["touch"])
         arms = choose_arms(cfg["base"], Path(cfg["scratch"]))
     except (click.ClickException, ValueError) as error:
         msg = (
@@ -133,18 +149,6 @@ def main() -> None:
         print(json.dumps({"error": msg}), file=proto, flush=True)
         return
 
-    resolved = [
-        {
-            "name": s.name,
-            "source": str(sources[s.name]),
-            "window": {
-                "width": (w := chosen_window(s.window, viewport, cfg["touch"])).size[0],
-                "height": w.size[1],
-                "touch": w.touch,
-            },
-        }
-        for s in selected
-    ]
     print(
         json.dumps(
             {

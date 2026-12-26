@@ -147,7 +147,7 @@ from leaf_dev.in_page import (
 )
 from leaf_dev.page_fixtures import (
     example_media,
-    leaf_in_process,
+    leaf_subprocess,
     prepare_page,
     read_fixture,
     record_run_context,
@@ -798,7 +798,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request, _bun_leaf_host):
             prepare_page(
                 target,
                 fixture,
-                leaf_in_process,
+                leaf_subprocess,
                 initialize=False,
                 seed_log=seed_log,
                 current_note="t",

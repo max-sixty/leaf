@@ -129,3 +129,33 @@ export function read(selector        , subject        , quote               ) {
     quote: words,
   };
 }
+
+/** Whether either a margin thread card or the panel's open thread view is shown. */
+export function openThread()          {
+  return Boolean(
+    document.querySelector(".lf-margin-preview:not([hidden])") ??
+    document.activeElement?.closest(".lf-fp-opened"),
+  );
+}
+
+/** Whether `words` appears in a visible message inside the open margin card transcript. */
+export function answerShown(words        )          {
+  const transcript = document.querySelector(".lf-margin-preview .lf-thread-transcript");
+  const message =
+    transcript &&
+    [...transcript.querySelectorAll(".lf-msg")].find((n) =>
+      (n.textContent ?? "").includes(words),
+    );
+  if (!transcript || !message?.checkVisibility()) return false;
+  const shown = transcript.getBoundingClientRect();
+  const box = message.getBoundingClientRect();
+  return box.top < shown.bottom && box.bottom > shown.top;
+}
+
+/** Scroll a margin marker into the upper third of the window if it is off-screen. */
+export function scrollMarkerIntoView(marker         )       {
+  const b = marker.getBoundingClientRect();
+  if (b.top < 0 || b.bottom > innerHeight) {
+    scrollBy(0, b.top - innerHeight / 3);
+  }
+}

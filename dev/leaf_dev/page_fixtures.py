@@ -20,15 +20,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 import click
-from click.testing import CliRunner
 
-from leaf.commands.cli import cli
-from leaf.source.revision_artifact import (
-    Resource,
-    capture_artifact,
-    capture_local_resource,
-)
-from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT, docs
 from leaf_dev.example_data import (
     DEVELOPER_GALLERIES,
@@ -49,8 +41,10 @@ from leaf_dev.page_io import (
     OBSERVATIONS_ARCHIVE_DIR,
     OBSERVATIONS_FILE,
     append_observations,
+    launcher,
     layer_packages,
     media_name,
+    run_server_bridge,
 )
 
 DEFAULT_PACKAGES = ROOT / "examples" / "layer.json"
@@ -271,14 +265,19 @@ class LeafRunner(Protocol):
     def __call__(self, *args: str, input_text: str | None = None) -> object: ...
 
 
-def leaf_in_process(*args: str, input_text: str | None = None) -> None:
-    """The `LeafRunner` that runs a command in this process, with its environment
-    and working directory, failing with the command's output."""
-    result = CliRunner().invoke(cli, list(args), input=input_text)
-    if result.exit_code:
-        raise click.ClickException(
-            f"leaf {' '.join(args)}: {result.output}"
-        ) from result.exception
+def leaf_subprocess(*args: str, input_text: str | None = None) -> None:
+    """The `LeafRunner` that runs this checkout's `bin/leaf` launcher with the
+    current environment and working directory, failing with its output."""
+    result = subprocess.run(
+        [str(launcher()), *args],
+        input=input_text,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        detail = (result.stderr or result.stdout).strip()
+        raise click.ClickException(f"leaf {' '.join(args)}: {detail}")
 
 
 def import_referenced_media(
@@ -287,15 +286,18 @@ def import_referenced_media(
     run_leaf: LeafRunner,
     *,
     source: Path,
+    runtime: Path = ROOT,
     assets: Path | None = None,
+    env: dict[str, str] | None = None,
 ) -> None:
     """Materialize authored media addresses from the source checkout's asset tree.
 
-    Revision capture discovers the inputs, including CSS and live samples; asset
-    filenames do not select page content. Local
-    media already copied into the page wins. A build may supply unpublished assets
-    explicitly, so draft markup is validated against its own bytes rather than the
-    ordinary pin. Unresolved references keep capture's ordinary refusal.
+    Revision capture's shared resource walk (`discoverCandidateMedia`) discovers the
+    inputs, including CSS, live samples, `page/` files, and `page/` `$modules`; asset
+    filenames do not select page content. Local media already copied into the page
+    wins. A build may supply unpublished assets explicitly, so draft markup is
+    validated against its own bytes rather than the ordinary pin. Unresolved
+    references keep capture's ordinary refusal.
     """
     checkout = assets_checkout(source)
     if assets is None and checkout is None:
@@ -315,31 +317,13 @@ def import_referenced_media(
             if candidate.is_file() and candidate.suffix.lower() in MEDIA_TYPES
         }
 
-    def read_resource(path: str) -> Resource:
-        if (
-            path.startswith(f"/{MEDIA_DIR}/")
-            and not (page / path.removeprefix("/")).is_file()
-            and (candidate := selected_media().get(path.removeprefix(f"/{MEDIA_DIR}/")))
+    for name in run_server_bridge(
+        runtime, "media-refs", str(page), input_data=documents, env=env
+    ):
+        if not (page / MEDIA_DIR / name).is_file() and (
+            candidate := selected_media().get(name)
         ):
             run_leaf("page", "media", str(page), str(candidate))
-        return capture_local_resource(page, path)
-
-    from leaf.source.layer import selected_vocabulary
-
-    # The arm preparing the page may speak another protocol, which this Leaf would
-    # refuse to serve; finding the media its documents name needs only a vocabulary,
-    # composed from the page's selection, which this Leaf reads at any protocol. Its
-    # `$layer` names the selection, whose files a document may name. A base arm from
-    # before pages composed their layer at read time vendored it.
-    if (packages := layer_packages(page)) is not None:
-        layer = {"packages": packages}
-        registry = {**selected_vocabulary(layer, page).registry, "$layer": layer}
-    else:
-        registry = json.loads((page / "registry.json").read_text(encoding="utf-8"))
-    for document in documents:
-        capture_artifact(
-            page, SourceDocument(document), registry, read_resource=read_resource
-        )
 
 
 def _seed_data(fixture: PageFixture, page: Path, run_leaf: LeafRunner) -> None:
@@ -379,44 +363,6 @@ def read_event_lines(path: Path) -> list[dict]:
     ]
 
 
-# Run by the page's own runtime, so its admission admits each event and writes the
-# ack: another Leaf refuses a page at a different protocol, and would
-# write the events in its own shape rather than the page's. Each event goes through
-# the door every writer uses, so the log holds what a real page's would: admission
-# refuses an event no writer could send and writes the fields it derives, such as an
-# action's meaning. With `stamped`, an event waits for the stamp of the revision it
-# names, as its writer did; otherwise the door refuses one naming a revision the page
-# lacks. With `acknowledge`, an ack acknowledges every event in the log. It prints
-# how many events it admitted.
-ADMIT = """
-import json
-import sys
-from pathlib import Path
-from leaf.agents.delivery import record_ack
-from leaf.records.event_contracts import append_admitted
-from leaf.log.event_log import EventRefused
-from leaf.base.files import list_revisions
-from leaf.records.transaction import PageTransaction
-
-page = Path(sys.argv[1])
-stamped, acknowledge = (flag == "1" for flag in sys.argv[2:])
-newest = list_revisions(page)[-1]
-admitted = 0
-with PageTransaction(page) as transaction:
-    for event in json.load(sys.stdin):
-        if stamped and event.get("revision", newest) > newest:
-            break
-        try:
-            append_admitted(transaction, event)
-        except EventRefused as error:
-            sys.exit(f"event {event.get('id')!r} refused: {error}")
-        admitted += 1
-    if acknowledge and transaction.events:
-        record_ack(transaction, transaction.events[-1]["seq"])
-print(admitted)
-"""
-
-
 def admit_events(
     runtime: Path,
     page: Path,
@@ -427,25 +373,24 @@ def admit_events(
     stamped: bool = False,
     acknowledge: bool = False,
 ) -> int:
-    """Append the leading `events` to `page` through `runtime`'s own door
-    (`ADMIT`) and return how many it admitted: all of them unless `stamped` holds
-    back those naming a revision not yet stamped. A refusal fails with the
-    admission's message, naming `log`, the file the events came from."""
-    result = subprocess.run(
-        [
-            *("uv", "run", "-q", "--no-dev", "--project", str(runtime)),
-            *("python", "-I", "-c", ADMIT, str(page)),
-            *("1" if flag else "0" for flag in (stamped, acknowledge)),
-        ],
-        input=json.dumps(events),
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
-    )
-    if result.returncode:
-        raise click.ClickException(f"admitting {log}: {result.stderr.strip()}")
-    return int(result.stdout)
+    """Append the leading `events` to `page` through `runtime`'s own Bun server door
+    and return how many it admitted: all of them unless `stamped` holds back those
+    naming a revision not yet stamped. A refusal fails with the admission's message,
+    naming `log`, the file the events came from."""
+    try:
+        return int(
+            run_server_bridge(
+                runtime,
+                "admit",
+                str(page),
+                "1" if stamped else "0",
+                "1" if acknowledge else "0",
+                input_data=events,
+                env=env,
+            )
+        )
+    except RuntimeError as error:
+        raise click.ClickException(f"admitting {log}: {error}") from error
 
 
 def prepare_page(
@@ -501,7 +446,9 @@ def prepare_page(
         list(markup.values()),
         run_leaf,
         source=fixture.source,
+        runtime=fixture.runtime,
         assets=assets,
+        env=fixture.env,
     )
     _seed_data(fixture, page, run_leaf)
     seed = seed_log and fixture.seed is not None

@@ -563,10 +563,11 @@ for (const [label, through] of [
     await page.keyboard.insertText(" words");
     await expect(box).toHaveJSProperty("value", "Kept early words");
     await page.keyboard.press("ControlOrMeta+z");
-    await expect(box).toHaveJSProperty("value", "Kept early");
+    await expect(box).toHaveJSProperty("value", "Kept");
+    await expect(shelf).toHaveCount(1);
     await page.keyboard.press("ControlOrMeta+z");
     await expect(shelf).toHaveCount(0);
-    await expect(box).toHaveJSProperty("value", "Kept early");
+    await expect(box).toHaveJSProperty("value", "Kept");
   });
 }
 

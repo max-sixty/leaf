@@ -8,8 +8,9 @@
 import path from "node:path";
 import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
-import { runDirectory, tryUser, userError } from "../../lib/cli.ts";
-import { mergeBase, REPO_ROOT } from "../../lib/repo.ts";
+import { runDirectory, userError } from "../../lib/cli.ts";
+import { mergeBase } from "../../lib/process.ts";
+import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   checkout,
   collect,
@@ -36,12 +37,10 @@ export const runBugback = Effect.fn(function* (
   root: string = REPO_ROOT,
 ) {
   const kept = [".", ...KEPT.map((p) => `:(exclude)${p}`)];
-  const base = yield* tryUser(() => mergeBase(root));
-  const changed = yield* tryUser(
-    () =>
-      git(root, "diff", "--name-only", base, "--", ...kept) +
-      git(root, "ls-files", "--others", "--exclude-standard", "--", ...kept),
-  );
+  const base = yield* mergeBase(root);
+  const changed =
+    (yield* git(root, "diff", "--name-only", base, "--", ...kept)) +
+    (yield* git(root, "ls-files", "--others", "--exclude-standard", "--", ...kept));
   if (!changed)
     return yield* userError(
       `the working tree changes nothing outside ${KEPT.join(", ")} since ${base.slice(0, 12)}`,
@@ -50,14 +49,12 @@ export const runBugback = Effect.fn(function* (
   const { outDir, scratch } = yield* runDirectory(root, "bugback");
   const candidate = path.join(scratch, "snapshot");
   const tree = path.join(scratch, "checkout");
-  yield* tryUser(() => {
-    snapshot(root, candidate);
-    checkout(root, candidate, tree);
-  });
+  yield* snapshot(root, candidate);
+  yield* checkout(root, candidate, tree);
   const out = (name: string) => path.join(outDir, name);
   const items = yield* collect(tree, selection, out("collect.log"));
   const control = yield* runSelection(tree, selection, items, out("control"));
-  yield* tryUser(() => git(tree, "restore", `--source=${base}`, "--", ...kept));
+  yield* git(tree, "restore", `--source=${base}`, "--", ...kept);
   const reverted = yield* runSelection(tree, selection, items, out("reverted"), [
     "--continue-on-collection-errors",
   ]);

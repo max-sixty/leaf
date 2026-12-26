@@ -7,6 +7,7 @@
  */
 import { Equal, Predicate } from "effect";
 import { authoredRank, byRank } from "../../browser/runtime/lib/rank";
+import { dataDocumentReadings, mergeDataDocumentReadings } from "../source/data";
 import type { LfElementRecord, SourceDocument } from "../source/html";
 import {
   EMPTY_SPOKEN,
@@ -15,11 +16,7 @@ import {
   enclosingOf,
   pagePassages,
 } from "../source/passages";
-import {
-  type SourceReading,
-  createSourceReading,
-  dataDocumentBindings,
-} from "../source/reading";
+import { type SourceReading, createSourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
   type RecordSpec,
@@ -846,8 +843,11 @@ export const replaced = (
   previous: PageReading,
   current: SourceReading,
 ): ReplacedRecord => {
-  const kept = dataDocumentBindings(current.document, current.registry);
-  const prevBindings = dataDocumentBindings(previous.document, previous.registry);
+  const bindingsOf = ({ document, registry }: PageReading | SourceReading) =>
+    mergeDataDocumentReadings(dataDocumentReadings(document, "index.html", registry))
+      .bindings;
+  const kept = bindingsOf(current);
+  const prevBindings = bindingsOf(previous);
   const droppedBindings: Record<string, string> = {};
   for (const source of [...prevBindings.keys()].sort()) {
     if (!kept.has(source)) droppedBindings[source] = prevBindings.get(source)!;

@@ -94,9 +94,9 @@ def test_the_render_check_reports_a_server_that_stops_answering(browser, serve):
     cannot tell from slowness: the gate stopping is loud, and the gate never stopping
     looks like a slow machine.
 
-    Stall the gate's own read of the registry, after the page has loaded. Only the stalled read's deadline is shortened, since
-    its answer never comes: the number is not the subject, the bound is. Every other
-    read and probe keeps the suite's deadline, so a slow machine still renders.
+    Stall the gate's own read of the registry, after the page has loaded. The deadline
+    is shortened, since the answer never comes, and it bounds loading the page too, so
+    it leaves a slow machine time to get that far.
     """
     url = serve(REPLY_HOST_PAGE)
     asked = threading.Event()
@@ -112,7 +112,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(browser, serve):
     with faulting_proxy(url, stall) as stalling:
         try:
             failures = render_revision(
-                browser, stalling, served_timeout_ms=1500
+                browser, stalling, served_timeout_ms=5_000
             ).findings
         finally:
             release.set()

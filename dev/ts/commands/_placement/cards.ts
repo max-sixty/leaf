@@ -12,34 +12,35 @@ import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { tryPlaywright, waitUntilReady } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
+import {
+  callInPage,
+  type Engine,
+  launchEngine,
+  loadPage,
+  openTab,
+  scrollSettled,
+  settle,
+  takeScreenshot,
+  type ViewportWindow,
+  waitForInPage,
+  WINDOWS,
+} from "../../lib/browser.ts";
 import { runDirectory, userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   armEntries,
   type Arms,
   baseFlag,
-  type BrowserDom,
   browserFlag,
-  callInPage,
   capitalize,
   captureOutcome,
   chooseArms,
-  type DomEl,
-  type Engine,
   galleryPage,
-  launchEngine,
-  loadPage,
   media,
   openPngEditor,
-  openTab,
-  scrollSettled,
   serveArmPage,
   type ServedArmPage,
-  settle,
   shot,
-  takeScreenshot,
-  type ViewportWindow,
-  WINDOWS,
 } from "./harness.ts";
 import type { Box } from "./pin-cases.ts";
 
@@ -711,28 +712,12 @@ export const cardsPage = (sections: string, arms: Arms, engine: Engine): string 
 // --- Browser journey execution ---
 
 const CARD_MOD = "dev/leaf_dev/in_page/card_placement.js";
-const scrollYFn = (): number => (globalThis as unknown as BrowserDom).scrollY;
-const openThreadFn = (): boolean => {
-  const doc = (globalThis as unknown as BrowserDom).document;
-  return Boolean(
-    doc.querySelector(".lf-margin-preview:not([hidden])") ??
-    doc.activeElement?.closest(".lf-fp-opened"),
-  );
-};
-const answerShownFn = (words: string): boolean => {
-  const transcript = (globalThis as unknown as BrowserDom).document.querySelector(
-    ".lf-margin-preview .lf-thread-transcript",
-  );
-  const message =
-    transcript &&
-    [...transcript.querySelectorAll(".lf-msg")].find((n) =>
-      (n.textContent ?? "").includes(words),
-    );
-  if (!transcript || !message?.checkVisibility()) return false;
-  const shown = transcript.getBoundingClientRect(),
-    box = message.getBoundingClientRect();
-  return box.top < shown.bottom && box.bottom > shown.top;
-};
+
+const readScrollY = (page: Playwright.Page) =>
+  tryPlaywright(() => page.evaluate<number>("scrollY"));
+
+const waitOpenThread = (page: Playwright.Page) =>
+  waitForInPage(page, CARD_MOD, "openThread");
 
 interface BoxCapture {
   readonly stage: "opened" | "typed";
@@ -771,38 +756,29 @@ const openByRoute = Effect.fn(function* (
   boxes: Array<BoxCapture>,
 ) {
   if (item.route === "q" || item.route === "q-near") {
-    return yield* tryPlaywright(async () => {
-      await page.locator("body").focus();
-      const before = await page.evaluate(scrollYFn);
-      await page.keyboard.press("q");
-      await page.waitForFunction(openThreadFn);
-      return before;
-    });
+    yield* tryPlaywright(() => page.locator("body").focus());
+    const before = yield* readScrollY(page);
+    yield* tryPlaywright(() => page.keyboard.press("q"));
+    yield* waitOpenThread(page);
+    return before;
   }
   if (item.route === "marker") {
     const marker = page.locator(
       `[data-lf-margin-for="${item.subject}"] .lf-margin-marker`,
     );
-    yield* tryPlaywright(() =>
-      win.touch
-        ? marker.scrollIntoViewIfNeeded()
-        : marker.evaluate(((m: DomEl) => {
-            const g = globalThis as unknown as BrowserDom;
-            const b = m.getBoundingClientRect();
-            if (b.top < 0 || b.bottom > g.innerHeight)
-              g.scrollBy(0, b.top - g.innerHeight / 3);
-          }) as never),
-    );
+    if (win.touch) {
+      yield* tryPlaywright(() => marker.scrollIntoViewIfNeeded());
+    } else {
+      yield* callInPage<void>(marker, CARD_MOD, "scrollMarkerIntoView");
+    }
     yield* settle(page);
-    return yield* tryPlaywright(async () => {
-      const before = await page.evaluate(scrollYFn);
-      await (win.touch ? marker.tap() : marker.click());
-      await page.waitForFunction(openThreadFn);
-      return before;
-    });
+    const before = yield* readScrollY(page);
+    yield* tryPlaywright(() => (win.touch ? marker.tap() : marker.click()));
+    yield* waitOpenThread(page);
+    return before;
   }
   if (item.route === "tap") {
-    const before = yield* tryPlaywright(() => page.evaluate(scrollYFn));
+    const before = yield* readScrollY(page);
     const first = yield* callInPage<{
       readonly left: number;
       readonly top: number;
@@ -812,8 +788,8 @@ const openByRoute = Effect.fn(function* (
       const x = first.left + 4,
         y = first.top + first.height / 2;
       await (win.touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
-      await page.waitForFunction(openThreadFn);
     });
+    yield* waitOpenThread(page);
     return before;
   }
   if (item.quote) {
@@ -860,12 +836,10 @@ const openByRoute = Effect.fn(function* (
     );
     boxes.push({ stage, reading, image: yield* takeScreenshot(page) });
   }
-  return yield* tryPlaywright(async () => {
-    const before = await page.evaluate(scrollYFn);
-    await page.keyboard.press("ControlOrMeta+Enter");
-    await page.waitForFunction(openThreadFn);
-    return before;
-  });
+  const before = yield* readScrollY(page);
+  yield* tryPlaywright(() => page.keyboard.press("ControlOrMeta+Enter"));
+  yield* waitOpenThread(page);
+  return before;
 });
 
 const runJourney = Effect.fn(function* (
@@ -900,26 +874,24 @@ const runJourney = Effect.fn(function* (
   const boxes: Array<BoxCapture> = [];
   const before = yield* openByRoute(page, item, win, boxes);
   yield* settle(page);
-  const opened = yield* tryPlaywright(async () => {
-    await page.mouse.move(0, 0);
-    return page.evaluate(scrollYFn);
-  });
+  yield* tryPlaywright(() => page.mouse.move(0, 0));
+  const opened = yield* readScrollY(page);
   if (item.arrives) {
     yield* answerReader(served, item.arrives, "--done");
     yield* caughtUp(page, served);
     const sample = item.arrives.slice(0, 40);
-    yield* tryPlaywright(async () => {
-      const news = page.locator(".lf-margin-preview [data-lf-news] >> visible=true");
-      await news
+    const news = page.locator(".lf-margin-preview [data-lf-news] >> visible=true");
+    yield* tryPlaywright(() =>
+      news
         .or(page.locator(".lf-margin-preview .lf-msg", { hasText: sample }))
         .first()
-        .waitFor();
-      if (!(await page.evaluate(answerShownFn, sample))) {
-        await news.first().click();
-        await page.waitForFunction(answerShownFn, sample);
-        await page.mouse.move(0, 0);
-      }
-    });
+        .waitFor(),
+    );
+    if (!(yield* callInPage<boolean>(page, CARD_MOD, "answerShown", sample))) {
+      yield* tryPlaywright(() => news.first().click());
+      yield* waitForInPage(page, CARD_MOD, "answerShown", sample);
+      yield* tryPlaywright(() => page.mouse.move(0, 0));
+    }
     yield* settle(page);
   }
   if (item.scroll) {

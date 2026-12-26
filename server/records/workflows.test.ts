@@ -1933,10 +1933,10 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
         const revCache = yield* RevisionCache;
 
         // 1. Admitted picks (`asking`: 1 fold, `settled`: 2 folds) via `acceptEvent` + `makeLivePageSource`.
-        for (const [group, expectedAttention] of [
-          ['<lf-options id="choice">', true],
-          ['<lf-options id="choice" settled>', false],
-        ] as const) {
+        for (const group of [
+          '<lf-options id="choice">',
+          '<lf-options id="choice" settled>',
+        ]) {
           const dir = yield* makePageDir(BASE_PAGE.replace(PAGE_GROUP, group));
           yield* stamp(dir);
           const source = yield* makeLivePageSource(dir);
@@ -1961,7 +1961,7 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
               });
               assert.strictEqual(status, 200);
               assert.isTrue(body.ok);
-              if (body.ok) assert.strictEqual(body.event.attention, expectedAttention);
+              if (body.ok) assert.isTrue(body.event.attention);
               // 1 widgetFacts call + 1 candidate after-fold (before-fold hit keptWork).
               assert.strictEqual(spy.mock.calls.length, 2);
 

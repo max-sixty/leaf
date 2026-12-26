@@ -47,6 +47,7 @@ import {
   kernelEventKinds,
   kernelEventOwnership,
   kindsDeclaring,
+  matchesWhen,
   stateDefinition,
   stateSpecs,
   verbWriter,
@@ -565,8 +566,10 @@ const answerMeaning = (
   const isPageDoc = event.meaning.scope === "page";
   const reading = isPageDoc ? readings.page(event.revision) : readings.thread;
   const asking = asks(record, readings.registry);
+  const asksUnlessTold = matchesWhen({}, awaits.when);
   const registered =
     asking ||
+    asksUnlessTold ||
     readings.work.questions.all.some(
       (item) => item.source.kind === "widget" && item.source.id === event.widget,
     );

@@ -4,7 +4,18 @@
     "plugins": [
       {
         "name": "@effect/language-service",
-        "diagnosticSeverity": { "nodeBuiltinImport": "off" }
+        "diagnosticSeverity": {
+          "unstableApiUsage": "off",
+          "experimentalApiUsage": "off",
+          "globalDate": "error",
+          "globalDateInEffect": "error",
+          "globalTimers": "error",
+          "globalTimersInEffect": "error",
+          "nodeBuiltinImport": "off",
+          "processEnv": "error",
+          "processEnvInEffect": "error",
+          "runEffectInsideEffect": "error"
+        }
       }
     ]
   },

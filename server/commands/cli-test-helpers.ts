@@ -1,6 +1,8 @@
 import { Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { leafServerSpawnSpec } from "../platform/detached";
 import { STDIN_PIPED_ENV } from "../platform/util";
+import { pluginRoot } from "../storage/files";
 
 const utf8Encoder = new TextEncoder();
 
@@ -80,15 +82,13 @@ export const runProcess = (
     return { exitCode, stdout, stderr };
   });
 
-const runMain = (
+const runMain = Effect.fnUntraced(function* (
   args: ReadonlyArray<string>,
   options?: Parameters<typeof runProcess>[2],
-) =>
-  getMainTs.pipe(
-    Effect.flatMap((mainTs) =>
-      runProcess(process.execPath, ["--no-install", mainTs, ...args], options),
-    ),
-  );
+) {
+  const leaf = leafServerSpawnSpec(yield* pluginRoot(), yield* Path.Path, args);
+  return yield* runProcess(leaf.command, leaf.args, options);
+});
 
 export const runMainCli = (
   args: ReadonlyArray<string>,

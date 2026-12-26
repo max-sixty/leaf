@@ -9,12 +9,17 @@ import {
   registerContribution,
 } from "/runtime/check-api.js";
 import { inlineText } from "/runtime/lib/inline.js";
-import { nameOf, readAtom, shadowStage } from "/runtime/widget-api.js";
+import { nameOf, readAtom, shadowStage, shownWindow } from "/runtime/widget-api.js";
 
 /** The page's title as its readers name it (panel/names.ts, `nameOf`), in plain
  *  text. */
 export function pageName(): string {
   return inlineText(nameOf(readAtom, document));
+}
+
+/** The height of the page the window shows. */
+export function heightShown(): number {
+  return shownWindow().height;
 }
 
 const rules = (sheet: CSSStyleSheet) =>

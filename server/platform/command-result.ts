@@ -91,7 +91,7 @@ export const CommandFlush = Context.Reference<
 });
 
 /**
- * Note that the running CLI command acted on `pageDir` (`observation_log.acting_on`).
+ * Note that the running CLI command acted on `pageDir`.
  * No-op outside `runLeafCommand` (e.g. inside `PageServer` requests).
  */
 export const actingOn = (pageDir: string): Effect.Effect<void> =>
@@ -159,7 +159,7 @@ interface AdviceCollectorState {
   readonly deliver?: AdviceDeliverer | undefined;
 }
 
-/** Advice findings collected during a `resultCommand` execution (`findings.note`). */
+/** Advice findings collected during a `resultCommand` execution. */
 const AdviceCollector = Context.Reference<Option.Option<Ref.Ref<AdviceCollectorState>>>(
   "leaf/server/platform/AdviceCollector",
   {
@@ -201,7 +201,7 @@ export const collectFindings = <A, E, R>(
 /**
  * Record advisory findings beside a `resultCommand`'s printed JSON object (in
  * its `findings` array), or emit each as a JSON line on stderr when outside a
- * `resultCommand` (`findings.note`). Deduplicates identical findings.
+ * `resultCommand`. Deduplicates identical findings.
  */
 export const noteFindings = (
   ...findings: ReadonlyArray<StructuredFinding>

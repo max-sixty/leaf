@@ -64,7 +64,11 @@ import { contributionEntry, KINDS } from "../../base/contribution-model.js";
 import { focused, onCurrentLocation } from "../../dom/focus.js";
 import { standsFor } from "../../dom/press.js";
 import { deepFocus, typesText } from "../../dom/focus-targets.js";
-import { floatingBox, bringBackSurfaceOf } from "../../readings/off-flow.js";
+import {
+  bringBackSurfaceOf,
+  floatingBox,
+  floatingLanding,
+} from "../../readings/off-flow.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { layoutPx, inlineStyle } from "../../lib/keeps.js";
 import { offerAttributes } from "../../lib/controls.js";
@@ -114,8 +118,15 @@ const StandBeacon = Mount.makeStream(
         let field                 = null;
         let pending = 0;
         standsFor(beacon, () => field);
+        // What moves the window over the box, as an on-screen keyboard does, can place
+        // the box again too.
         const schedule = () => {
-          pending ||= nextRender(stand);
+          pending ||= nextRender(() => {
+            pending = 0;
+            const landing = field && floatingLanding(field);
+            if (landing) void landing.then(stand);
+            else stand();
+          });
         };
         // The box crossing the window by a change of layout, with no scroll.
         const crossing = new IntersectionObserver(schedule);
@@ -140,8 +151,6 @@ const StandBeacon = Mount.makeStream(
         );
 
         function stand() {
-          cancelRender(pending);
-          pending = 0;
           const frame = field && floatingBox(field);
           const box = frame?.getBoundingClientRect();
           if (!frame || !box?.width || seenRect(frame, new Map()))

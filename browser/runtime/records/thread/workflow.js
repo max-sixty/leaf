@@ -1,24 +1,24 @@
 /* Compiled from workflow.ts by build/typescript.mjs; edit that file. */ /* Canonical browser reading of where work stands, in words.
 
-   Python says where every question, task and update's delivery (its
-   workflow) stands, in one vocabulary (`standing.py`): whose turn it is (`next_actor`),
-   `state` (waiting, running, stalled, later, on_hold, ended), the `reason` a state leaves out, and on an
-   update whether a turn has taken it in (`taken_in`). It names the record that speaks for
-   each thread (`leading`), the workflow each update's record stands by (`workflow`),
-   which thread each workflow stands in (`thread`) and the workflows strongest first
-   (`served_workflows`). The application publisher adds the unresolved local send after
-   the served ones (`local`); only a thread the user opened takes its leading record
-   from it. Every message, compact thread row and margin entry reads these values; none
-   decides again whose turn a thread is, whether work moves, or which workflow is
-   stronger. `strongestWorkflow` only places this tab's own sends against the served
-   order. A workflow's word is `workflowWord`, its last step's line `workflowStep`, and
-   its face on a control `progressFace`, on every surface; a thread's word is
-   `threadWord`'s (Resolved once settled, else `threadLeading`'s), which Threads states
-   as its status and the margin and Page Map as its line (`features/margin-model.js`,
-   `threadMarks`). Each word is said by the agent or by
-   Leaf (base/voice.js), and each word function takes `agent`, what the page calls its agent
-   (`semantic-state.agentAtom`), from its application-facing caller, so this model
-   stays free of application state. */
+   The server says where every question, task and update's delivery (its
+   workflow) stands, in one vocabulary (server/records/standing.ts): whose turn it is
+   (`next_actor`), `state` (waiting, running, stalled, later, on_hold, ended), the
+   `reason` a state leaves out, and on an update whether a turn has taken it in
+   (`taken_in`). It names the record that speaks for each thread (`leading`), the
+   workflow each update's record stands by (`workflow`), which thread each workflow
+   stands in (`thread`) and the workflows strongest first (`served_workflows`). The
+   application publisher adds the unresolved local send after the served ones (`local`);
+   only a thread the user opened takes its leading record from it. Every message,
+   compact thread row and margin entry reads these values; none decides again whose turn
+   a thread is, whether work moves, or which workflow is stronger. `strongestWorkflow`
+   only places this tab's own sends against the served order. A workflow's word is
+   `workflowWord`, its last step's line `workflowStep`, and its face on a control
+   `progressFace`, on every surface; a thread's word is `threadWord`'s (Resolved once
+   settled, else `threadLeading`'s), which Threads states as its status and the margin
+   and Page Map as its line (`features/margin-model.js`, `threadMarks`). Each word is
+   said by the agent or by Leaf (base/voice.js), and each word function takes `agent`,
+   what the page calls its agent (`semantic-state.agentAtom`), from its
+   application-facing caller, so this model stays free of application state. */
 import {
   ageSince,
   agentSays,

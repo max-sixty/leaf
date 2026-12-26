@@ -33,9 +33,11 @@ type TestServices =
   | Scope.Scope;
 
 /** Register a live test running a generator inside an isolated scoped temp directory. */
-export const inTempDir = <Eff extends Effect.Effect<unknown, unknown, TestServices>, A>(
+export const inTempDir = <A>(
   name: string,
-  body: (ctx: TempDirCtx) => Generator<Eff, A, never>,
+  body: (
+    ctx: TempDirCtx,
+  ) => Generator<Effect.Effect<unknown, unknown, TestServices>, A, never>,
 ) =>
   it.live(name, () =>
     Effect.gen(function* () {

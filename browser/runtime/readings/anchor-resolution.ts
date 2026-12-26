@@ -1277,11 +1277,13 @@ export function resolveAnchor(
   if (anchor.detached) return null;
   if (anchor.datum) {
     const source = elementOf(anchor);
+    // A key alone says what its item shows, whichever source supplies it.
+    const held = Boolean(anchor.identity) || anchor.value !== undefined;
     const datums = currentDatums(
       source,
       anchor.datum,
       anchor.identity ?? null,
-      anchor.source ?? null,
+      held ? (anchor.source ?? null) : null,
     );
     // The emitter's subject identity follows replacements. Other projected keys can
     // name a location within one value (such as a call in a tree), so those are held to

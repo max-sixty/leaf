@@ -199,6 +199,21 @@ const deliveryOwedUpdates = (
   return targets;
 };
 
+/**
+ * What this harness does with the agent's words, said after a delivery whose `handling`
+ * has it run a command for each.
+ */
+const POSTED_WORDS =
+  "leaf.page posts your words in the visitor's thread itself: the first line you write " +
+  "in `commentary` as the line that `handling` has you post before you work, and your " +
+  "final message as your answer. So don't run `leaf thread reply` for either, and make " +
+  "every edit that the answer speaks of first.";
+
+const owesWords = (payload: DeliveryPayload): boolean =>
+  payload.batches.some(({ events }) =>
+    events.some((event) => asRecord(event["answer"])?.["ref"] !== undefined),
+  );
+
 /** What the site says under the agent's first answer to a visitor. */
 const DEMO_LINE =
   "This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).";
@@ -212,10 +227,11 @@ const appServerTurnStartParams = (
   input: [],
   toolOutput: {
     name: "leaf_delivery",
-    output: inlineContext({
-      id: payload.id,
-      batches: payload.batches.map((batch) => ({ ...batch })),
-    }),
+    output:
+      inlineContext({
+        id: payload.id,
+        batches: payload.batches.map((batch) => ({ ...batch })),
+      }) + (owesWords(payload) ? `\n\n${POSTED_WORDS}` : ""),
   },
   turnTrigger: "leaf",
 });

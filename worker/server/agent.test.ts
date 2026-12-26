@@ -343,6 +343,9 @@ describe("worker/server/agent", () => {
               expect(
                 (seenTurnStart[0]!["toolOutput"] as Record<string, unknown>)["name"],
               ).toBe("leaf_delivery");
+              expect(
+                (seenTurnStart[0]!["toolOutput"] as Record<string, unknown>)["output"],
+              ).toContain("your final message as your answer");
 
               // Emit CROWDED + commentary progress BEFORE the real answer arrives.
               // Wait until `say` actually writes the commentary reply to

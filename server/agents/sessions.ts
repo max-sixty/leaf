@@ -332,8 +332,7 @@ export interface SessionsService {
   >;
   readonly notePointed: (
     sessionId: string,
-    turnId: string,
-    openedAt: DateTime.Utc,
+    expected: SessionLifecycle,
     pages: Readonly<Record<string, number>>,
     options?: { readonly deadline?: Duration.Input | undefined },
   ) => Effect.Effect<
@@ -955,14 +954,15 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const notePointed = Effect.fn("Sessions.notePointed")(function* (
         sessionId: string,
-        turnId: string,
-        openedAt: DateTime.Utc,
+        expected: SessionLifecycle,
         pages: Readonly<Record<string, number>>,
         options?: { readonly deadline?: Duration.Input | undefined },
       ): Effect.fn.Return<
         boolean,
         RecordCorruptError | PlatformError.PlatformError | FileLockError
       > {
+        if (expected.turn.kind !== "open") return false;
+        const { id: turnId, openedAt } = expected.turn;
         return yield* updateState(
           sessionId,
           (cur) =>

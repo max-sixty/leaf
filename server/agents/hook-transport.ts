@@ -505,9 +505,7 @@ export class HookTransport extends Context.Service<
         },
         deadline: Duration.Duration,
       ): Effect.Effect<boolean> => {
-        const turnId = turnIdOf(expected);
-        const openedAt = turnOpenedOf(expected);
-        if (turnId === null || openedAt === null) return Effect.succeed(false);
+        if (expected.turn.kind !== "open") return Effect.succeed(false);
         const pages: Record<string, number> = {};
         for (const batch of payload.batches) {
           const last = batch.events[batch.events.length - 1];
@@ -516,7 +514,7 @@ export class HookTransport extends Context.Service<
           pages[batch.page] = seq;
         }
         return sessions
-          .notePointed(sessionId, turnId, openedAt, pages, { deadline })
+          .notePointed(sessionId, expected, pages, { deadline })
           .pipe(Effect.orElseSucceed(() => false));
       };
 

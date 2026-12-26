@@ -173,7 +173,7 @@ describe("agents/sessions", () => {
           // Note pointed pages, then stepTurn: pointed.openedAt tracks renewed turn!
           if (adopted.turn.kind !== "open") assert.fail("expected open turn");
           assert.isTrue(
-            yield* sessions.notePointed("s1", adopted.turn.id, adopted.turn.openedAt, {
+            yield* sessions.notePointed("s1", adopted, {
               "/page-a": 10,
             }),
           );

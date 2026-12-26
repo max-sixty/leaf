@@ -342,7 +342,8 @@ async function aimAt(page: Page, x: number, y: number): Promise<void> {
 const commentAnchors = async (served: ServedPage) =>
   (await served.readEvents())
     .filter((e) => e.kind === "comment")
-    .map((e) => e["anchor"]);
+    .map((e) => e["anchor"] as { element: string; part?: string })
+    .map(({ element, part }) => ({ element, ...(part && { part }) }));
 
 const scrollChartCenter = (chart: Locator) =>
   chart.evaluate((el) => {

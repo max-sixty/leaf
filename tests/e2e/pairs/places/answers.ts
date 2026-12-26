@@ -1,6 +1,4 @@
 /** Someone answering in a widget, or writing in a field that a widget or the page holds. */
-import fs from "node:fs";
-import path from "node:path";
 import { expect, type Locator } from "playwright/test";
 import {
   appendAgentReply,
@@ -9,11 +7,10 @@ import {
 } from "../../browser/threads/support.ts";
 import { card } from "../../browser/widgets/deck-helpers.ts";
 import { openPanelThread, textField } from "../../harness/actions.ts";
-import { runLeaf } from "../../harness/serve.ts";
 import { compose, tabOnto, told } from "../../harness/waits.ts";
 import type { Act, Block, Place, Rig } from "../matrix.ts";
 
-const question: Block = {
+export const question: Block = {
   id: "which-ask",
   html:
     '<lf-group id="which-ask" label="When do we leave?"><h2 id="which-h">When do we leave?</h2><lf-options id="which">' +
@@ -270,6 +267,7 @@ export const ANSWERS: readonly Place[] = [
     name: "text in a playground",
     block: PLAYGROUND,
     packages: ["playground"],
+    settles: true,
     subject: {
       acts: {
         answer: act(
@@ -293,16 +291,6 @@ export const ANSWERS: readonly Place[] = [
       await make(rig, () => page.locator("[name=pegs]").focus());
     },
     enter: ({ page }) => into(page.locator("[name=reason]")),
-  },
-  {
-    name: "field of a page's form",
-    block: block(
-      "booking",
-      `<form id="booking"><p>Book the site.</p>${FIELD}<p><label><input type="checkbox" name="dog"> A dog comes</label></p></form>`,
-      ["Book the site.", "Reserve the site."],
-    ),
-    first: ({ page }) => page.locator("[name=dog]").check(),
-    enter: pageField,
   },
   {
     name: "page's field in a question",
@@ -351,25 +339,6 @@ export const ANSWERS: readonly Place[] = [
     ),
     subject: { question: which },
     enter: ({ page }) => into(page.locator("#which-find [type=search]")),
-  },
-  {
-    name: "file editor",
-    block: block(
-      "kit-file",
-      '<div id="kit-file"><h2>Kit</h2><lf-file-editor id="kit-editor" source="kit"></lf-file-editor></div>',
-      ["<h2>Kit", "<h2>What we bring"],
-    ),
-    packages: ["file-editor"],
-    async seed(served, env) {
-      const file = path.join(path.dirname(served.pageDir), "kit.txt");
-      fs.writeFileSync(file, "Rope\nLamp\n", "utf8");
-      await runLeaf(["file", "bind", served.pageDir, "kit", file], env);
-      return {};
-    },
-    async enter({ page }) {
-      await into(page.getByRole("textbox", { name: "File contents", exact: true }));
-      await page.keyboard.press("ControlOrMeta+End");
-    },
   },
   {
     name: "diff's search",

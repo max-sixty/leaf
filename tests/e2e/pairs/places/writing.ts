@@ -5,6 +5,7 @@ import { expect } from "playwright/test";
 import { runLeaf } from "../../harness/serve.ts";
 import { compose, pressDraftControl, told } from "../../harness/waits.ts";
 import type { Block, Place, Rig } from "../matrix.ts";
+import { byMethod, method } from "./input-method.ts";
 
 const LETTER = [
   "Dear Jim,",
@@ -50,7 +51,8 @@ function draft(
   const caret = stands.slice(0, at + 1).join("\n\n").length;
   return {
     name,
-    composes,
+    settles: true,
+    ...(composes && { only: "chromium" as const, type: byMethod }),
     block: letter(paragraphs),
     async seed(served) {
       const edit = edited
@@ -68,7 +70,9 @@ function draft(
         draft: "widget:edit:letter",
       };
     },
-    async enter({ page }) {
+    async enter(rig) {
+      const { page } = rig;
+      if (composes) await method(rig);
       await pressDraftControl(page, "edit", "letter");
       const field = page.locator("#letter leaf-text");
       await expect(field).toBeFocused();

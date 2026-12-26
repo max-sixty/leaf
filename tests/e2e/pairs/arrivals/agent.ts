@@ -40,7 +40,7 @@ export const AGENT: readonly Arrival[] = [
           blocks.findIndex(({ id }) => id === rig.place.block.id),
           1,
         );
-        blocks.splice(-3, 0, mine!);
+        blocks.splice(-10, 0, mine!);
         return blocks;
       }),
   },
@@ -109,6 +109,7 @@ export const AGENT: readonly Arrival[] = [
     name: "settles the question",
     from: "agent",
     fits: has("question"),
+    sets: ({ question }) => [question!.widget],
     land: (rig) => {
       const { widget, option } = rig.subject.question!;
       return own(rig, (block) => [
@@ -123,6 +124,7 @@ export const AGENT: readonly Arrival[] = [
     name: "restates the question",
     from: "agent",
     fits: has("question"),
+    sets: ({ question }) => [question!.widget],
     land: (rig) =>
       own(rig, (block) => [
         {

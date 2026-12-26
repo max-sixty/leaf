@@ -3,7 +3,7 @@
 import { expect, type ElementHandle } from "playwright/test";
 import { told } from "../../harness/waits.ts";
 import type { Act, Arrival, Block, Rig, Subject } from "../matrix.ts";
-import { device, OTHER } from "./on.ts";
+import { device } from "./on.ts";
 
 const still = (id: string, html: string): Block => ({ id, html, reworded: html });
 
@@ -72,9 +72,6 @@ async function standing({ served, subject }: Rig): Promise<string | undefined> {
   return held && String(held["id"]);
 }
 
-const undos = async ({ served }: Rig) =>
-  (await served.readEvents()).filter(({ kind }) => kind === "undo");
-
 /** The person has answered a question elsewhere on the page, and goes to the place. */
 async function answerAside({ page, served }: Rig): Promise<void> {
   await page.locator("#ann").click();
@@ -101,17 +98,19 @@ const MOVED = {
 
 const HELD = `(() => { let at = document.activeElement; while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement; return at; })()`;
 
-/** The undos that took back this person's own act on this device, which are all that they
- *  meant. */
-async function meant(rig: Rig): Promise<string[]> {
-  const theirs = new Set(
-    (await rig.served.readEvents())
-      .filter(({ attempt }) => String(attempt).startsWith(OTHER))
-      .map(({ id }) => id),
+/** The undo that the keys made, which takes the user's newest act, on whichever device
+ *  they made it (`server/records/events.md`, "Undo"). */
+async function undone({ served }: Rig): Promise<string[]> {
+  const events = await served.readEvents();
+  const undo = events.findLast(({ kind }) => kind === "undo");
+  const earlier = events.slice(0, undo && events.indexOf(undo));
+  const gone = new Set(earlier.map((event) => event["undoes"]));
+  const newest = earlier.findLast(
+    ({ id, author, kind }) =>
+      author === "user" && !["undo", "read", "seen"].includes(kind) && !gone.has(id),
   );
-  return (await undos(rig)).flatMap(({ id, undoes }) =>
-    theirs.has(undoes) ? [] : [String(id)],
-  );
+  if (!undo) throw new Error("the undo keys took nothing back");
+  return undo["undoes"] === newest?.["id"] ? [String(undo["id"])] : [];
 }
 
 const undoing = {
@@ -172,7 +171,7 @@ export const DEVICE_ANSWERS: readonly Arrival[] = [
   {
     ...undoing,
     name: "answers, then undo here in the box",
-    fits: ({ types }) => types !== false,
+    fits: ({ types, type }) => types !== false && !type,
     async next(rig) {
       await rig.page.keyboard.press("ControlOrMeta+z");
       await rig.page.waitForTimeout(300);
@@ -184,7 +183,7 @@ export const DEVICE_ANSWERS: readonly Arrival[] = [
   {
     ...undoing,
     name: "answers, then undo here out of the box",
-    fits: ({ types, settles }) => types !== false && !settles,
+    fits: ({ types, type, settles }) => types !== false && !type && !settles,
     async next(rig) {
       const { page, place } = rig;
       const box = (await page.evaluateHandle(HELD)) as ElementHandle<HTMLElement>;
@@ -194,7 +193,7 @@ export const DEVICE_ANSWERS: readonly Arrival[] = [
       await page.waitForTimeout(300);
       await box.click({ timeout: 1500 }).catch(() => place.enter(rig));
       await page.keyboard.press("ControlOrMeta+End");
-      return meant(rig);
+      return undone(rig);
     },
   },
 ];

@@ -646,12 +646,12 @@ class _BunLeafHost:
             if self._process.stdin is not None:
                 self._process.stdin.close()
         try:
-            self._process.wait(timeout=5)
+            self._process.wait(timeout=STATED_TIMEOUT)
         except subprocess.TimeoutExpired:
             with suppress(ProcessLookupError, PermissionError):
                 os.killpg(self._process.pid, signal.SIGTERM)
             with suppress(subprocess.TimeoutExpired):
-                self._process.wait(timeout=5)
+                self._process.wait(timeout=STATED_TIMEOUT)
         with suppress(OSError):
             self._replies.close()
         with suppress(OSError):

@@ -7,7 +7,6 @@ import {
   Context,
   Effect,
   FiberHandle,
-  HttpClient,
   Layer,
   Schedule,
   Schema,
@@ -215,7 +214,6 @@ export class InteractionLog extends Context.Service
     InteractionLog,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const http = yield* HttpClient.HttpClient;
       const { secret } = yield* UserInputs;
       // A document with no declared root has no server to record to: an interactive
       // export, or a file opened on its own.
@@ -281,7 +279,7 @@ export class InteractionLog extends Context.Service
             keepalive,
           },
           (response) => Effect.succeed({ status: response.status, ok: response.ok }),
-        ).pipe(Effect.provideService(HttpClient.HttpClient, http));
+        );
 
       const flushOnce = ()                               =>
         Effect.suspend(() => {

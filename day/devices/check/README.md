@@ -63,6 +63,33 @@ still to send, in 2 of those doubled ("old carpit", twice). On today's Leaf and 
 the field was empty each time. Picture: `same-moment-branch.jpg`. For the question
 with one answer, the notice is new on this branch.
 
+## 3 again, at 0d4054e32, with the same answer no longer counted as a change
+
+**The question with one answer is mended. Own words and then Done is worse: in 3 of 10 both
+devices were refused, so the question had no answer at all.** At dd6d91c7c, on today's Leaf
+and on the old one that never happened.
+
+| | One answer | "Not saved — Changed elsewhere" | Field empty on both |
+| --- | --- | --- | --- |
+| Together, question with one answer | 10 of 10, logged twice with the same words | none, 0 of 10 | 10 of 10 |
+| Together, own words then Done | **7 of 10; in 3 no answer** | **10 of 10**: on one device in 7, on both in 3 | 10 of 10 |
+| Phone sent it with no signal, laptop then sent the same, signal back; question with one answer | 3 of 3, logged twice with the same words | none, 0 of 3 | 3 of 3 |
+| The same, own words then Done | 3 of 3 | **on the phone, 3 of 3** | **0 of 3: the sent words stand again in the field on both** |
+| Must be refused: laptop picks another option while the phone, with no signal, sends its words | laptop's pick stands, 2 of 2 | on the phone, 2 of 2 | words kept, as they should be |
+| Must be refused: laptop ticks another extra while the phone, with no signal, presses Done | laptop's tick stands and nothing is answered, 2 of 2 | on the phone, 2 of 2 | words kept, as they should be |
+
+- **Both refused:** the words are ticked on both, both say "Not saved", and Done is unpressed.
+  Pressing Done once more answered it (1 of 1). All three were with WebKit as the phone.
+  Picture: `both-done-refused.jpg`.
+- **Cause:** Done sends two acts, `choose` with the words and `answer`. `staleDecisionError`
+  (`server/records/admission.ts:1150`) lets the other device's act pass only when its verb is
+  the same too, so an `answer` is still refused over the other's `choose` with equal content.
+  When both `choose` acts land before either `answer`, each refuses the other.
+- **The same steps today and on the old Leaf:** together, own words then Done, six more on
+  today's: one answer 6 of 6, "Not saved" on one device 6 of 6. The slower way, once each:
+  one answer on both; today's phone says "Not saved" and the old one's says nothing; the
+  field is empty on both. So the words left in the field are new on the branch.
+
 ## 4. One browser with two tabs
 
 | | Branch |

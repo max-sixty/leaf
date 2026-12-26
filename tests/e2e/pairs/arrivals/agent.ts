@@ -110,6 +110,7 @@ export const AGENT: readonly Arrival[] = [
     name: "settles the question",
     from: "agent",
     fits: has("question"),
+    sets: ({ question }) => [question!.widget],
     land: (rig) => {
       const { widget, option } = rig.subject.question!;
       return own(rig, (block) => [
@@ -124,6 +125,7 @@ export const AGENT: readonly Arrival[] = [
     name: "restates the question",
     from: "agent",
     fits: has("question"),
+    sets: ({ question }) => [question!.widget],
     land: (rig) =>
       own(rig, (block) => [
         {

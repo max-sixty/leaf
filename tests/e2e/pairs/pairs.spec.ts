@@ -19,6 +19,7 @@ const chosen = <T extends { readonly name: string }>(
   pattern?: string,
 ) => items.filter(({ name }) => !pattern || new RegExp(pattern).test(name));
 
+test.describe.configure({ mode: "parallel" });
 test.use({ watchShifts: false });
 test.afterEach(async () => {
   for (const stop of RESTARTED.splice(0)) await stop();

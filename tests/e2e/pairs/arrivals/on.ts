@@ -1,5 +1,6 @@
 /** What arrivals share: which places have what they act on, and how an act of the user's
  *  on another device reaches the page. */
+import { randomBytes } from "node:crypto";
 import type { Page } from "playwright/test";
 import { postUserEvent } from "../../harness/actions.ts";
 import { openPage } from "../../harness/waits.ts";
@@ -19,20 +20,28 @@ export const own = (rig: Rig, change: (block: Block) => Block[]) =>
     ),
   );
 
-/** Sends one of the user's events from another device, and returns its id. */
+/** Sends one of the user's events from another device, and returns its id. An action
+ *  carries what a browser's own does: whose it is, and the last event it had read, which
+ *  is the log's last unless `through` says otherwise. */
 export const device = async (
   { served }: Rig,
   event: Readonly<Record<string, unknown>>,
-): Promise<string[]> => [
-  (
-    await postUserEvent(served.baseUrl, {
-      ...(["action", "comment", "reply"].includes(String(event["kind"])) && {
-        revision: 1,
-      }),
-      ...event,
-    })
-  ).id,
-];
+  through?: number,
+): Promise<string[]> => {
+  const kind = String(event["kind"]);
+  const reading = kind === "action" && {
+    attempt: randomBytes(32).toString("hex"),
+    through_seq:
+      through ??
+      Math.max(0, ...(await served.readEvents()).map(({ seq }) => Number(seq))),
+  };
+  const made = {
+    ...(["action", "comment", "reply"].includes(kind) && { revision: 1 }),
+    ...reading,
+    ...event,
+  };
+  return [(await postUserEvent(served.baseUrl, made)).id];
+};
 
 /** Opens the page on another device, in a browser context of its own, and acts there. */
 export async function elsewhere(

@@ -81,7 +81,7 @@ export function twoFrames()                {
 export function blurActive()       {
   let at = document.activeElement;
   while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-  if (at instanceof HTMLElement) at.blur();
+  if (at instanceof HTMLElement || at instanceof SVGElement) at.blur();
 }
 
 /** Crop and annotate a base64 PNG in an offscreen 2D canvas, returning base64 PNG. */

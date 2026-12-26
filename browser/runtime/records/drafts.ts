@@ -403,7 +403,8 @@ export function joinedDraftPayload(
 }
 
 // Keep unsaved work unless this document is sending it, in which case the log
-// may already hold it. Only words and ink warrant a new generation. Metadata
+// may already hold it. The other words never held it, so a refusal gives it back beside
+// them (`Sending`'s `apart`). Only words and ink warrant a new generation. Metadata
 // such as the time each tab touched the draft must never start another write.
 function adopt(
   ctx: string,
@@ -413,15 +414,16 @@ function adopt(
   putAway?: DraftRecord,
 ) {
   const copy = draftCache.get(ctx);
-  if (
+  const unsaved =
     copy &&
     (copy.pending || copy.store !== store) &&
     copy.record !== putAway &&
     !copy.record.settled &&
-    !sending.has(copy.record.attempt) &&
     record &&
-    !record.settled
-  ) {
+    !record.settled;
+  const sent = unsaved && sending.get(copy.record.attempt);
+  if (sent) sending.set(copy.record.attempt, { ...sent, apart: true });
+  else if (unsaved) {
     const mine = copy.record;
     const retiredOpening = record.attempt === putAway?.attempt;
     const text = retiredOpening ? mine.text : bothWords(record.text, mine.text);
@@ -1133,7 +1135,8 @@ export const isRewrite = (ctx: string) => threadDraft(ctx)?.part === "rewrite";
 // generation, as another tab's send of it or a Cancel there does, takes it from here
 // (`adopt`, `heardWrite`). `apart` says whether words written in the draft after the
 // send are composed apart from these, as in a message's box, which the send empties,
-// rather than written over them, as a rewrite of a message is.
+// or on another device that never had them (`adopt`), rather than written over them, as
+// a rewrite of a message is.
 type Sending = { ctx: string; words: ActiveDraft; apart: boolean };
 const sending = new Map<string, Sending>();
 export const startSending = (sent: Sending) => {

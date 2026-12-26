@@ -1043,7 +1043,7 @@ describe("packages/fleet/scripts/start.ts", () => {
       assert.deepStrictEqual(yield* readExeArgvs(binDir, "claude"), []);
       const stubHtml = yield* fs.readFileString(path.join(pageDir, "index.html"));
       assert.include(stubHtml, "<lf-fleet");
-      assert.include(stubHtml, "<lf-leaf-icon");
+      assert.include(stubHtml, "<lf-icon");
       assert.deepStrictEqual(yield* readJsonl<ReadonlyArray<string>>(logPath), [
         ["page", "init", "--package", "ui", "--package", "fleet", pageDir],
         [

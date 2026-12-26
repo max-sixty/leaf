@@ -39,7 +39,7 @@
     min-height: var(--lf-aim-floor);
     pointer-events: auto;
   }
-  .lf-writing-beacon > .lf-margin-entry-icon {
+  .lf-writing-beacon > .lf-margin-entry-symbol {
     inline-size: 12px;
     block-size: 12px;
   }
@@ -64,7 +64,7 @@
   .lf-writing-beacon[data-lf-towards="up"]::before {
     top: 2px;
   }
-  .lf-writing-beacon[data-lf-towards="up"] > .lf-margin-entry-icon {
+  .lf-writing-beacon[data-lf-towards="up"] > .lf-margin-entry-symbol {
     translate: 0 2px;
   }
   .lf-writing-beacon[data-lf-towards="down"] {
@@ -76,7 +76,7 @@
     bottom: 2px;
     scale: 1 -1;
   }
-  .lf-writing-beacon[data-lf-towards="down"] > .lf-margin-entry-icon {
+  .lf-writing-beacon[data-lf-towards="down"] > .lf-margin-entry-symbol {
     translate: 0 -2px;
   }
   /* A pane's lane and the frames a sticky header cuts are stacking contexts of their own

@@ -708,7 +708,7 @@ test(
       await expect(live).not.toContainText("Draft");
     });
 
-    await test.step("on the folded Leaf icon, with several and the last one's passage gone", async () => {
+    await test.step("on the folded icon, with several and the last one's passage gone", async () => {
       await draft("#a", "Alpha can stay");
       await draft("#d", "Delta should say why");
       await revise(served, ['<p id="d">Delta reads one way.</p>', ""]);
@@ -791,7 +791,7 @@ test(
       await other.close();
     });
 
-    await test.step("on the folded Leaf icon, as a button within a finger's reach", async () => {
+    await test.step("on the folded icon, as a button within a finger's reach", async () => {
       await compose(page, "#a");
       await writeField(box, "Say why not");
       await page.evaluate(() => {
@@ -814,13 +814,13 @@ test(
       await expect(box).toHaveJSProperty("value", "Say why not");
     });
 
-    await test.step("which hands its focus to the Leaf icon as it leaves", async () => {
+    await test.step("which hands its focus to the icon as it leaves", async () => {
       await writeField(box, "Say who");
       await comeBack();
       const note = page.getByRole("button", { name: "Draft “Say who”" });
       await note.focus();
       await expect(note).toHaveCount(0);
-      await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+      await expect(page.locator(".lf-fp-icon")).toBeFocused();
     });
   },
 );

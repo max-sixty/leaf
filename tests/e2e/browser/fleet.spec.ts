@@ -148,7 +148,7 @@ test("the sidebar's head keeps its grouping on one line and drops a count with n
   serve,
 }) => {
   // With Leaf's icon in its corner, as `start.ts` makes Fleet, the head has least room.
-  const icon = '<lf-leaf-icon id="leaf-icon"></lf-leaf-icon>';
+  const icon = '<lf-icon id="icon"></lf-icon>';
   const served = await serve(
     leafPage("Fleet", `<lf-fleet id="fleet">${icon}</lf-fleet>`, {
       layout: "workspace",

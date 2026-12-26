@@ -7,19 +7,19 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import pytest
 from conftest import LEAF_COMMAND
+from faulting_proxy import faulting_proxy
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
     append_command,
+    fetch,
     install_payload,
-    state_json,
 )
-from leaf_support import read_events
-from model.test_reader import snapshot as reader_snapshot
+from leaf_support import page_key, page_state, read_events, run_leaf, state_home
 from model_folds import CELLS
 from PIL import Image, ImageStat
 from playwright.sync_api import expect
@@ -35,37 +35,39 @@ from render_cases_layout import (
 )
 from render_harness import (
     LONG_PAGE,
+    TOKEN,
+    evaluate_probe,
     example_media,
     leaf_page,
     open_page,
     render_revision,
+    rendered,
     reported_browser_errors,
     run_page_code,
     stamp_page,
     told,
+    wait_until_ready,
 )
 
-from leaf.base.state import page_key, state_home
-from leaf.pages.render_check import browser as browser_model
-from leaf.pages.render_check.command import PIN_VARIABLE
-from leaf.pages.validation.command import check_page
-from leaf.serving import reader
-from leaf.source import render_probes as render_probes_model
 from leaf_dev.example_data import named_source
 from leaf_dev.page_css import KEPT_IN_VIEW
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+# The variables that name a host's browser, and the one that pins the window a check
+# reads at.
+BROWSER_VARIABLES = ("LEAF_BROWSER_EXECUTABLE", "CHROME_PATH", "CHROME_BIN")
+PIN_VARIABLE = "LEAF_RENDER_VIEWPORT"
 
 
 def unnamed_browser():
     """This process's environment with every browser variable cleared, for a child
     whose subject is the launch a host that named none gets.
 
-    Unnaming means clearing all of them, not leaf's alone: `named_executable` reads
-    three, and empty is none in each. The GitHub runner image really does export
+    Unnaming means clearing all of them, not leaf's alone: Leaf reads three, and empty is none in each. The GitHub runner image really does export
     CHROME_BIN, so a test that cleared one and inherited the rest would run the named
     arm twice and never reach the channel it meant to check."""
-    return os.environ | dict.fromkeys(browser_model.VARIABLES, "")
+    return os.environ | dict.fromkeys(BROWSER_VARIABLES, "")
 
 
 def no_browser(report: dict) -> str:
@@ -74,6 +76,20 @@ def no_browser(report: dict) -> str:
         f["values"]["error"] for f in report["findings"] if f["code"] == "no-browser"
     ]
     return why
+
+
+def show_in(url, width, height, color_scheme="light"):
+    """Report a window as the browser the page at `url` was last read in."""
+    snapshot = {
+        "viewport": {"width": width, "height": height},
+        "color_scheme": color_scheme,
+        "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
+        " AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+    }
+    status, said = fetch(
+        urljoin(url, "/api/reader"), json.dumps(snapshot).encode(), token=TOKEN
+    )
+    assert status == 204, said
 
 
 def restate(page_dir, page, source, attributes, *, wait=True):
@@ -299,7 +315,7 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
             "turn": "turn-1",
         },
     )
-    questions = state_json(serve.page_dir)["work_lists"]["questions"]
+    questions = page_state(serve.page_dir)["work_lists"]["questions"]
     assert {"kind": "widget", "id": "ship"} in [item["subject"] for item in questions]
 
     ran = subprocess.run(
@@ -348,11 +364,8 @@ def test_a_render_check_reads_the_desktop_in_the_users_window(
     preferring the other; pinned, as the suite and evals pin it, it reads the fixed
     laptop window preferring light. The page takes the `reading` theme, which draws
     in either scheme."""
-    serve(LONG_PAGE)
+    show_in(serve(LONG_PAGE), 1000, 640, "dark")
     d = serve.page_dir
-    reader.observe_reader(
-        d, reader_snapshot(width=1000, height=640, color_scheme="dark")
-    )
 
     def desktop(**pin):
         ran = subprocess.run(
@@ -426,9 +439,8 @@ def test_a_desktop_at_the_widest_window_keeps_its_own_screens(
     between its header and footer, and a screenshot draws no scrollbar, so the desktop
     screen's label says how much of the body lies below what it shows; on a phone the
     workspace flows and the screens go down the page instead."""
-    serve(BOARD_WORKSPACE)
+    show_in(serve(BOARD_WORKSPACE), 1920, 900)
     d = serve.page_dir
-    reader.observe_reader(d, reader_snapshot(width=1920, height=900))
     monkeypatch.delenv(PIN_VARIABLE)
     ran = subprocess.run(
         [*LEAF_COMMAND, "page", "check", str(d), "--render"],
@@ -866,9 +878,6 @@ from render_harness import (
     consume_browser_errors,
 )
 
-from leaf.pages import hosting as hosting_model
-from leaf.serving import http as http_model
-
 
 @pytest.mark.shifts_unsurveyed
 def test_render_reads_widget_chrome_where_it_stands(
@@ -948,7 +957,7 @@ def test_render_reads_widget_chrome_where_it_stands(
     # Leaf's own modules (`test_page_fixture_renders`), not the gate's.
     assert [
         said
-        for said in render_probes_model.evaluate_probe(page, "wordsInFormControls")
+        for said in evaluate_probe(page, "wordsInFormControls")
         if said["at"] == "<lf-option id=c-lax>"
     ] == [
         {
@@ -1048,7 +1057,7 @@ def test_a_shot_compares_its_frames_with_a_direct_divider(browser, serve):
 
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     page.goto(url)
-    render_probes_model.wait_until_ready(page)
+    wait_until_ready(page)
     comparison = page.locator("lf-shot .lf-shotcomparison")
     handle = comparison.get_by_role("slider")
     handle_face = comparison.locator(".lf-shot-divider-handle")
@@ -1264,7 +1273,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(slider).to_be_focused()
     # Wait for the shot's Busy and async image decoding after recovery from refusal.
-    render_probes_model.rendered(page)
+    rendered(page)
     expect(shot.locator(".lf-shotframe img").first).to_have_js_property(
         "naturalWidth", 1200
     )
@@ -1334,8 +1343,6 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
 def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     browser, serve
 ):
-    from interact_support import running_http_server
-
     served = serve(
         FILM_PAGE.replace("</main>", '<img src="/page/missing-image.png"></main>'),
         page_files={
@@ -1350,26 +1357,16 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     )
     fail_helper = [True]
 
-    class FaultingEndpoint(http_model.PageEndpoint):
-        def _get(self):
-            path = urlsplit(self.path).path
-            if path.endswith("/page/missing-image.png"):
-                return self.not_found()
-            if fail_helper[0] and path.endswith("/page/helper.js"):
-                return self.not_found()
-            return super()._get()
+    def missing(request):
+        path = urlsplit(request.path).path
+        refused = path.endswith("/page/missing-image.png") or (
+            fail_helper[0] and path.endswith("/page/helper.js")
+        )
+        if refused:
+            request.send_error(404)
+        return refused
 
-    token = urlsplit(served).query.split("t=")[-1]
-    httpd = hosting_model.LeafHTTPServer(
-        ("127.0.0.1", 0),
-        http_model.page_endpoint(serve.page_dir, token, endpoint=FaultingEndpoint),
-    )
-    url = (
-        urlsplit(served)
-        ._replace(netloc=f"127.0.0.1:{httpd.server_address[1]}")
-        .geturl()
-    )
-    with running_http_server(httpd):
+    with faulting_proxy(served, missing) as url:
         failed = run_page_code(browser.unwatched, url)
         # The runtime's own report carries the error's stack; the check's refusal quotes
         # only the reason the page shows.
@@ -1463,7 +1460,8 @@ def test_a_page_that_asks_for_missing_files_gets_its_screens_and_hears_of_each_o
             </script>""",
         )
     )
-    report, _ = check_page(serve.page_dir, render=True)
+    ran = run_leaf("page", "check", serve.page_dir, "--render", check=False)
+    report = json.loads(ran.stdout)
     errors = [f for f in report["findings"] if f["severity"] == "error"]
     assert sorted(
         (f["code"], f["values"].get("url", "").rpartition("/")[2]) for f in errors
@@ -1495,7 +1493,8 @@ def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(serve, scri
             "lf-touch-only.js": (WIDGET_FIXTURES / "touch-refusing.js").read_text()
         },
     )
-    report, _ = check_page(serve.page_dir, render=True)
+    ran = run_leaf("page", "check", serve.page_dir, "--render", check=False)
+    report = json.loads(ran.stdout)
     assert report["status"] == 1, report
     *said, failure = [f for f in report["findings"] if f["severity"] == "error"]
     assert [f["code"] for f in said] == (["page-report"] if script else []), report

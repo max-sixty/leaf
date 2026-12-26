@@ -16,13 +16,12 @@ import {
   splitPreformatted,
   walkParse5Elements,
 } from "../records/markup-checks";
-import { type DrawnVisual, writeVisuals } from "../records/render-reading";
+import { writeVisuals } from "../records/render-reading";
 import { liveOtherPageOrigins } from "../render/check";
 import { readDrawnVisuals } from "../render/drawn-anchor";
 import {
   type FormattedRenderFinding,
   formatRenderFinding,
-  normalizeDrawnVisuals,
   renderFindingToSource,
 } from "../render/format-finding";
 import { startPageServer } from "../serving/page-server";
@@ -180,7 +179,7 @@ export const drawVisuals = Effect.fn("drawing.drawVisuals")(function* (
     revision,
     { url: "/" },
   );
-  const raw = yield* Effect.scoped(
+  const visuals = yield* Effect.scoped(
     Effect.gen(function* () {
       const preview = yield* startPageServer({
         mode: "preview",
@@ -198,8 +197,7 @@ export const drawVisuals = Effect.fn("drawing.drawVisuals")(function* (
       });
     }),
   );
-  if (raw === undefined) return {};
-  const visuals: Readonly<Record<string, DrawnVisual>> = normalizeDrawnVisuals(raw);
+  if (visuals === undefined) return {};
   yield* writeVisuals(
     canonicalDir,
     snapshot.candidate.artifact.digest,

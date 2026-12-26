@@ -123,6 +123,22 @@ def test_package_catalog_routes_every_optional_package_to_inspectable_content():
             assert (ROOT / href.removeprefix(source_prefix)).is_file()
 
 
+def test_every_link_to_the_repository_names_what_this_tree_holds():
+    """A page's link into Leaf's repository opens a file or folder that is there, so
+    code that moves takes its links along."""
+    prefix = re.compile(r"https://github\.com/max-sixty/leaf/(blob|tree)/main/([^#]*)")
+    linked = [
+        (kind, path)
+        for name in ("how-it-works", "internals", "extending", "using")
+        for href, _ in links(name)
+        for kind, path in prefix.findall(href)
+    ]
+    assert linked
+    for kind, path in linked:
+        there = ROOT / path
+        assert there.is_file() if kind == "blob" else there.is_dir(), path
+
+
 def test_extending_declarations_are_valid(tmp_path):
     """Extending prints the declaration of the example package `docs/verdict`, and its
     data example passes `leaf package check` as printed."""

@@ -1,9 +1,8 @@
 /**
- * Leaf's ONE live and preview Effect v4 `PageServer`.
- *
- * Mounts `PageRoutesLayer` (`routes.ts`), document/asset delivery (`assets.ts`),
- * and SSE news streaming (`sse.ts`) behind one immutable `HttpMiddleware` +
- * `HttpEffect.appendPreResponseHandler` shell on `BunHttpServer`.
+ * Leaf's ONE live and preview Effect v4 `PageServer`, plus the shared outer
+ * `HttpMiddleware`, route dispatcher, fault mapping, and Bun server lifecycle
+ * reused by the hosted website adapter (`worker/server/http.ts`) and
+ * publication snapshots (`worker/server/storage.ts`).
  */
 import { BunHttpPlatform, BunHttpServer } from "@effect/platform-bun";
 import {
@@ -15,22 +14,23 @@ import {
   Effect,
   FileSystem,
   Path,
-  type PlatformError,
   Predicate,
   Result,
   Scope,
 } from "effect";
 import {
   type Headers,
-  HttpEffect,
   HttpMiddleware,
   type HttpPlatform,
   HttpServerError,
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http";
-import { FileLock } from "../platform/file-lock";
+import type { Inference } from "../agents/inference/index";
+import type { Presence } from "../agents/presence";
+import type { FileLock } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
+import { elapsedMs, randomHex } from "../platform/util";
 import { readEvents } from "../records/events";
 import { appendObservations } from "../records/observations";
 import {
@@ -39,10 +39,15 @@ import {
   readLayerRecord,
 } from "../source/layer";
 import { checkLayer } from "../source/layer-sheets";
-import { RevisionCache, latestRevision, revisionEvents } from "../source/revisions";
+import {
+  type RevisionCache,
+  latestRevision,
+  revisionEvents,
+} from "../source/revisions";
 import { decodeUtf8Strict, safeUnquote } from "../source/urls";
 import { canonicalPath } from "../storage/files";
-import { StateHome } from "../storage/state-home";
+import { type StateHome, sha256Hex } from "../storage/state-home";
+import { resourceResponse } from "./assets";
 import {
   PageRequest,
   type PageRequestContext,
@@ -51,47 +56,47 @@ import {
   notFound,
   requestedViewRevision,
 } from "./context";
-import { CACHE_CONTROL } from "./delivery";
+import { CACHE_CONTROL, SAMPLE_POLICY, sampleCorsHeaders } from "./http-policy";
 import { noteServerFault, pageScope as computePageScope } from "./lifetime";
 import {
-  PageServices,
-  type PreviewRecord,
-  pageOrigin,
-  pageRoot as computePageRoot,
-} from "./service-record";
-import {
   type PageSource,
-  type PageSourceError,
   type SnapshotSourceInput,
   makeLivePageSource,
   makeSnapshotPageSource,
 } from "./page-source";
-import { Inference } from "../agents/inference/index";
-import { Presence } from "../agents/presence";
-import { randomHex } from "../platform/util";
 import { PageRoutesLayer, exactRouter } from "./routes";
-import { ServingRuntime, type ServingRuntimeService } from "./runtime";
-import { type SampleRegistry, makeSampleRegistry } from "./samples";
+import { ServingRuntime, type ServingResource } from "./runtime";
+import { makeSampleRegistry } from "./samples";
 import {
   ANOTHER_PAGE_MESSAGE,
   KEY_COOKIE_MAX_AGE_SECONDS,
   NO_KEY_MESSAGE,
-  SAMPLE_POLICY,
   STRICT_COOKIE_SUFFIX,
   checkKeyAuthorization,
   keyCookieName,
   keyCookieSpecs,
   noKeyHtml,
   resolveEffectiveOrigin,
-  sampleCorsHeaders,
   shouldCarryDeliveryHeaders,
 } from "./security";
-import { WakeNotifier } from "./services";
+import {
+  PageServices,
+  type PreviewRecord,
+  pageRoot as computePageRoot,
+  pageOrigin,
+} from "./service-record";
+import type { WakeNotifier } from "./services";
 
 const PAGE_ROOT_PREFIX_RE = /^\/[0-9a-f]{16}(?=\/|$)/;
 const SAMPLE_ROUTE_RE = /^\/api\/samples\/([a-f0-9]{32}(?:~[a-f0-9]{64})?)(\/.*)?$/;
 const SAMPLE_ROOTS_RE = /^(?:\/api\/samples\/[a-f0-9]{32}(?:~[a-f0-9]{64})?(?=\/|$))+/;
 const BESIDE_ROUTE_RE = /^\/api\/files\/[^/]+\/beside$/;
+const SUPPORTED_PAGE_METHODS: ReadonlySet<string> = new Set([
+  "GET",
+  "HEAD",
+  "OPTIONS",
+  "POST",
+]);
 
 export type PageRouteServices =
   | FileSystem.FileSystem
@@ -114,8 +119,14 @@ type SourceServices =
 
 export type PageRouterEffect = Effect.Effect<
   HttpServerResponse.HttpServerResponse,
-  HttpServerError.HttpServerError | PageSourceError,
+  unknown,
   PageRequest | HttpServerRequest.HttpServerRequest | Scope.Scope | PageRouteServices
+>;
+
+export type PageHttpApp = Effect.Effect<
+  HttpServerResponse.HttpServerResponse,
+  never,
+  HttpServerRequest.HttpServerRequest | HttpPlatform.HttpPlatform
 >;
 
 const compressNonLoopback = HttpMiddleware.compression({
@@ -124,8 +135,14 @@ const compressNonLoopback = HttpMiddleware.compression({
   levels: { gzip: 6 },
 });
 
+export const isSamplePath = (encodedPath: string): boolean =>
+  SAMPLE_ROUTE_RE.test(encodedPath);
+
+export const isSupportedPageMethod = (method: string): boolean =>
+  SUPPORTED_PAGE_METHODS.has(method);
+
 /** Whether a `< 400` response on `(method, path)` is housekeeping omitted from request observations. */
-export const isHousekeepingRoute = (method: string, address: string): boolean => {
+const isHousekeepingRoute = (method: string, address: string): boolean => {
   const path = address.replace(SAMPLE_ROOTS_RE, "") || "/";
   if (method === "POST") {
     return path === "/api/reader" || path === "/api/interaction";
@@ -152,7 +169,7 @@ export const isHousekeepingRoute = (method: string, address: string): boolean =>
   );
 };
 
-export const resolveNamedLayer = Effect.fnUntraced(function* (
+const resolveNamedLayer = Effect.fnUntraced(function* (
   source: PageSource,
   searchParams: URLSearchParams,
   headers: Headers.Headers,
@@ -176,6 +193,118 @@ export const resolveNamedLayer = Effect.fnUntraced(function* (
   return info?.identity;
 });
 
+/** Stamp default `Cache-Control`, `X-Content-Type-Options: nosniff`, and optional host headers. */
+export const stampStandardHeaders = (
+  response: HttpServerResponse.HttpServerResponse,
+  extraHeaders?: Readonly<Record<string, string>>,
+): HttpServerResponse.HttpServerResponse => {
+  let out = response;
+  if (out.headers["cache-control"] === undefined) {
+    out = HttpServerResponse.setHeader(out, "Cache-Control", CACHE_CONTROL);
+  }
+  out = HttpServerResponse.setHeader(out, "X-Content-Type-Options", "nosniff");
+  return extraHeaders !== undefined
+    ? HttpServerResponse.setHeaders(out, extraHeaders)
+    : out;
+};
+
+/**
+ * Shared outer `HttpMiddleware` stamping standard headers, delivery headers,
+ * host-specific headers/cookies, sample CORS/CSP, `HEAD` stripping (or optional
+ * `Leaf-Body-SHA256`), and server request observations.
+ */
+export const pageResponseMiddleware = (envelope: {
+  readonly serverId: string;
+  readonly runtimeIdentity?: string | undefined;
+  readonly staticHeaders?: Readonly<Record<string, string>> | undefined;
+  readonly path: string;
+  readonly isSample: boolean;
+  readonly released?: boolean | undefined;
+  readonly digestBody?: boolean | undefined;
+  readonly transformResponse?:
+    | ((
+        response: HttpServerResponse.HttpServerResponse,
+      ) => HttpServerResponse.HttpServerResponse)
+    | undefined;
+  readonly observePageDir: () => string | undefined;
+  readonly findingCodes: () => ReadonlyArray<string> | undefined;
+  readonly routeContext: Context.Context<PageRouteServices>;
+}) =>
+  HttpMiddleware.make((app) =>
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const startedMs = yield* Clock.currentTimeMillis;
+      let out = stampStandardHeaders(yield* app, envelope.staticHeaders);
+
+      if (
+        envelope.released ||
+        shouldCarryDeliveryHeaders(envelope.path) ||
+        out.status >= 500
+      ) {
+        out = HttpServerResponse.setHeaders(out, {
+          "Leaf-Server": envelope.serverId,
+          ...(envelope.runtimeIdentity !== undefined
+            ? { "Leaf-Runtime": envelope.runtimeIdentity }
+            : {}),
+        });
+      }
+
+      if (envelope.transformResponse !== undefined) {
+        out = envelope.transformResponse(out);
+      }
+
+      if (envelope.isSample) {
+        out = HttpServerResponse.setHeaders(out, sampleCorsHeaders(request.headers));
+        if (out.headers["content-security-policy"] === undefined) {
+          out = HttpServerResponse.setHeader(
+            out,
+            "Content-Security-Policy",
+            SAMPLE_POLICY,
+          );
+        }
+      }
+
+      if (request.method === "HEAD") {
+        out = HttpServerResponse.empty({
+          status: out.status,
+          headers: out.headers,
+          cookies: out.cookies,
+        });
+      } else if (
+        envelope.digestBody &&
+        out.body._tag === "Uint8Array" &&
+        out.body.body.byteLength > 0
+      ) {
+        out = HttpServerResponse.setHeader(
+          out,
+          "Leaf-Body-SHA256",
+          sha256Hex(out.body.body),
+        );
+      }
+
+      const pageDir = envelope.observePageDir();
+      const housekeeping =
+        Boolean(envelope.released) ||
+        isHousekeepingRoute(request.method, envelope.path);
+      if (pageDir !== undefined && !(housekeeping && out.status < 400)) {
+        const findingCodes = envelope.findingCodes();
+        yield* appendObservations(pageDir, [
+          {
+            source: "server",
+            type: "request",
+            method: request.method,
+            path: envelope.path,
+            status: out.status,
+            ...(findingCodes !== undefined ? { findingCodes } : {}),
+            durationMs: yield* elapsedMs(startedMs),
+          },
+        ]).pipe(Effect.provideContext(envelope.routeContext), Effect.ignore);
+      }
+
+      return out;
+    }),
+  );
+
 const isAfNoSupport = (error: HttpServerError.ServeError): boolean => {
   const cause = error.cause;
   return (
@@ -185,56 +314,36 @@ const isAfNoSupport = (error: HttpServerError.ServeError): boolean => {
   );
 };
 
-interface FaultedRequest {
-  readonly pageDir: string;
-  readonly writable: boolean;
-  readonly method: string;
-  readonly path: string;
-  readonly routeContext: Context.Context<PageRouteServices>;
-}
-
-const recordRequestFault = (
-  error: unknown,
-  info: FaultedRequest,
-): Effect.Effect<void> =>
-  Effect.logError(error).pipe(
-    Effect.andThen(
-      info.writable
-        ? noteServerFault(info.pageDir, "server_fault", error, null, {
-            method: info.method,
-            path: info.path,
-          }).pipe(Effect.provideContext(info.routeContext), Effect.asVoid)
-        : Effect.void,
-    ),
-  );
-
-const handleServerCause = (
-  cause: Cause.Cause<unknown>,
-  info: FaultedRequest,
-): Effect.Effect<HttpServerResponse.HttpServerResponse> => {
-  if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
-  const error = Cause.squash(cause);
-  return recordRequestFault(error, info).pipe(
-    Effect.andThen(jsonError(browserFault(error, info.pageDir), 500)),
-  );
-};
+/** Build a `Cause` handler preserving interrupts, reporting faults, and returning JSON 500. */
+export const makeFaultCauseHandler =
+  (
+    onFault: (error: unknown) => Effect.Effect<void>,
+    formatError: (error: unknown) => string,
+  ) =>
+  (
+    cause: Cause.Cause<unknown>,
+  ): Effect.Effect<HttpServerResponse.HttpServerResponse> => {
+    if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
+    const error = Cause.squash(cause);
+    return onFault(error).pipe(Effect.andThen(jsonError(formatError(error), 500)));
+  };
 
 /**
- * Shared `PageRoutesLayer` route dispatcher stamping `Leaf-Layer` when absent
- * and mapping `RouteNotFound` / faults cleanly.
+ * Shared `PageRoutesLayer` route dispatcher catching early `HttpServerResponse`
+ * rejections, stamping `Leaf-Layer` when absent, and mapping `RouteNotFound` /
+ * faults through `routeCtx.onFault` with `routeCtx.source.pageDir` stripped.
  */
 export const makePageRouteDispatcher =
   (
     app: PageRouterEffect,
     routeContext: Context.Context<PageRouteServices>,
-    onCause?: (
-      cause: Cause.Cause<unknown>,
-    ) => Effect.Effect<HttpServerResponse.HttpServerResponse>,
+    formatError: (error: unknown, pageDir: string) => string = browserFault,
   ): PageRequestContext["dispatch"] =>
   (routeCtx, routeReq) => {
     const routePath = safeUnquote(routeReq.url.split("?", 1)[0] ?? "/");
     return Effect.gen(function* () {
       const response = yield* app.pipe(
+        Effect.catchIf(HttpServerResponse.isHttpServerResponse, Effect.succeed),
         Effect.scoped,
         Effect.provideService(PageRequest, routeCtx),
         Effect.provideService(HttpServerRequest.HttpServerRequest, routeReq),
@@ -256,28 +365,27 @@ export const makePageRouteDispatcher =
       }
       return response;
     }).pipe(
-      Effect.catchReason("HttpServerError", "RouteNotFound", () => {
-        const closeConn =
-          routeReq.method === "POST" &&
-          (routeReq.headers["content-length"] !== undefined ||
-            routeReq.headers["transfer-encoding"] !== undefined);
-        return closeConn ? jsonError("not found", 404, true) : notFound;
-      }),
-      onCause !== undefined
-        ? Effect.catchCause(onCause)
-        : Effect.catchCause((cause) =>
-            handleServerCause(cause, {
-              pageDir: routeCtx.source.pageDir,
-              writable: routeCtx.source.writable,
-              method: routeReq.method,
-              path: routePath,
-              routeContext,
-            }),
-          ),
+      Effect.catchIf(
+        (err) =>
+          HttpServerError.isHttpServerError(err) && err.reason._tag === "RouteNotFound",
+        () => {
+          const closeConn =
+            routeReq.method === "POST" &&
+            (routeReq.headers["content-length"] !== undefined ||
+              routeReq.headers["transfer-encoding"] !== undefined);
+          return closeConn ? jsonError("not found", 404, true) : notFound;
+        },
+      ),
+      Effect.catchCause(
+        makeFaultCauseHandler(
+          routeCtx.onFault ?? ((err) => Effect.logError(err)),
+          (err) => formatError(err, routeCtx.source.pageDir),
+        ),
+      ),
     );
   };
 
-export const bindBunServer = (hostname: string, port: number) =>
+const bindBunServer = (hostname: string, port: number) =>
   BunHttpServer.make({
     hostname,
     port,
@@ -291,274 +399,46 @@ export const bindBunServer = (hostname: string, port: number) =>
     ),
   );
 
-type LocalPageServerMode = "live" | "preview";
-
-const pageMiddleware =
-  (options: {
-    readonly source: PageSource;
-    readonly mode: LocalPageServerMode;
-    readonly liveSamples: SampleRegistry;
-    readonly runtime: ServingRuntimeService;
-    readonly token: string;
-    readonly serverId: string;
-    readonly basePageRoot: string;
-    readonly pageScope: string;
-    readonly fallbackHost: string;
+/**
+ * Bind Bun's HTTP server on `hostname:port` and serve `app` inside the caller's
+ * `Scope`, falling back to `0.0.0.0` when `::` hits `EAFNOSUPPORT`.
+ *
+ * Registers a LIFO shutdown finalizer AFTER `server.serve` so open SSE streams
+ * end with clean EOF before sockets drain.
+ */
+export const serveBunHttpApp = Effect.fn("pageServer.serveBunHttpApp")(
+  function* (options: {
+    readonly hostname: string;
+    readonly port: number;
+    readonly app: PageHttpApp;
     readonly shutdownSignal: Deferred.Deferred<void>;
-    readonly routeContext: Context.Context<PageRouteServices>;
-  }) =>
-  (
-    app: PageRouterEffect,
-  ): Effect.Effect<
-    HttpServerResponse.HttpServerResponse,
-    never,
-    HttpServerRequest.HttpServerRequest | HttpPlatform.HttpPlatform
-  > =>
-    Effect.gen(function* () {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      const startedMs = yield* Clock.currentTimeMillis;
-      const effective = resolveEffectiveOrigin(request, options.fallbackHost);
+  }) {
+    const scope = yield* Scope.Scope;
+    let bindHost = options.hostname;
+    const server = yield* bindBunServer(options.hostname, options.port).pipe(
+      Effect.catchIf(
+        (err) => options.hostname === "::" && isAfNoSupport(err),
+        () => {
+          bindHost = "0.0.0.0";
+          return bindBunServer("0.0.0.0", options.port);
+        },
+      ),
+    );
+    const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
+    yield* server.serve(options.app).pipe(Effect.provide(BunHttpPlatform.layer));
+    // Register AFTER `server.serve` so LIFO teardown ends open SSE streams with a
+    // clean EOF before `bunServer.stop()` drains sockets.
+    yield* Scope.addFinalizer(
+      scope,
+      Deferred.succeed(options.shutdownSignal, undefined).pipe(Effect.ignore),
+    );
+    return { bindHost, port };
+  },
+);
 
-      const rawUrl = new URL(request.url, `${effective.scheme}://${effective.host}`);
-      const effectivePageRoot =
-        effective.forwardedPrefix.length > 0
-          ? `${effective.forwardedPrefix}${options.basePageRoot}`
-          : options.basePageRoot;
+// --- Local Live & Preview PageServer ---
 
-      const encodedPagePath = rawUrl.pathname.replace(PAGE_ROOT_PREFIX_RE, "") || "/";
-      const decodedPagePath = safeUnquote(encodedPagePath);
-      const method = request.method;
-      const opensTab =
-        (method === "GET" || method === "HEAD") &&
-        (request.headers["accept"] ?? "").includes("text/html");
-      const isSample = SAMPLE_ROUTE_RE.test(encodedPagePath);
-
-      const requiresKey = !isSample;
-      let authorized = true;
-      let setCookie = false;
-      let typed = false;
-      let keyed = false;
-      let redirectTo: string | undefined;
-
-      if (requiresKey) {
-        const addressed = `${rawUrl.pathname}/`.startsWith(`${options.basePageRoot}/`);
-        const sentByPage = (request.headers["referer"] ?? "").includes(
-          `${options.basePageRoot}/`,
-        );
-        const baseCookie = keyCookieName(options.token);
-        let countedCookie: string | null = baseCookie;
-        if (opensTab && !addressed && !sentByPage) {
-          const namesNoPage = encodedPagePath === rawUrl.pathname;
-          const byUser = (request.headers["sec-fetch-site"] ?? "none") === "none";
-          countedCookie =
-            namesNoPage && byUser ? `${baseCookie}${STRICT_COOKIE_SUFFIX}` : null;
-        }
-
-        const queryToken = rawUrl.searchParams.get("t") ?? "";
-        const auth = checkKeyAuthorization(
-          options.token,
-          queryToken,
-          request.cookies,
-          countedCookie,
-        );
-        authorized = auth.authorized;
-        if (authorized) {
-          typed = !auth.setCookie && countedCookie !== baseCookie;
-          setCookie = auth.setCookie || (method === "GET" && decodedPagePath === "/");
-          keyed = true;
-          if (opensTab && sentByPage && !addressed) {
-            redirectTo = `${effectivePageRoot}${encodedPagePath}${rawUrl.search}`;
-          }
-        }
-      }
-
-      const carryDelivery = shouldCarryDeliveryHeaders(decodedPagePath);
-      const housekeeping = isHousekeepingRoute(method, decodedPagePath);
-      let eventFindingCodes: ReadonlyArray<string> | undefined;
-
-      // Register response finalization BEFORE `compressNonLoopback` so FIFO
-      // pre-response hooks stamp headers, cookies, HEAD stripping, and request
-      // observations ahead of gzip body compression.
-      yield* HttpEffect.appendPreResponseHandler((_req, response) =>
-        Effect.gen(function* () {
-          let out = response;
-          if (out.headers["cache-control"] === undefined) {
-            out = HttpServerResponse.setHeader(out, "Cache-Control", CACHE_CONTROL);
-          }
-          out = HttpServerResponse.setHeader(out, "X-Content-Type-Options", "nosniff");
-          if (carryDelivery) {
-            out = HttpServerResponse.setHeaders(out, {
-              "Leaf-Layer": out.headers["leaf-layer"] ?? "",
-              "Leaf-Server": options.serverId,
-              "Leaf-Runtime": options.runtime.identity,
-            });
-          }
-          if (setCookie) {
-            for (const spec of keyCookieSpecs(
-              options.token,
-              request.headers,
-              effective.scheme,
-            )) {
-              out = HttpServerResponse.setCookieUnsafe(out, spec.name, spec.value, {
-                path: "/",
-                maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
-                httpOnly: true,
-                sameSite: spec.sameSite,
-                secure: spec.secure,
-                partitioned: spec.partitioned,
-              });
-            }
-          }
-          if (typed && out.headers["content-security-policy"] === undefined) {
-            out = HttpServerResponse.setHeader(
-              out,
-              "Content-Security-Policy",
-              "frame-ancestors 'none'",
-            );
-          }
-          if (isSample) {
-            out = HttpServerResponse.setHeaders(
-              out,
-              sampleCorsHeaders(request.headers),
-            );
-            if (out.headers["content-security-policy"] === undefined) {
-              out = HttpServerResponse.setHeader(
-                out,
-                "Content-Security-Policy",
-                SAMPLE_POLICY,
-              );
-            }
-          }
-          if (method === "HEAD") {
-            out = HttpServerResponse.empty({
-              status: out.status,
-              headers: out.headers,
-              cookies: out.cookies,
-            });
-          }
-
-          if (options.source.writable && !(housekeeping && out.status < 400)) {
-            const durationMs = Math.max(
-              0,
-              (yield* Clock.currentTimeMillis) - startedMs,
-            );
-            yield* appendObservations(options.source.pageDir, [
-              {
-                source: "server",
-                type: "request",
-                method,
-                path: decodedPagePath,
-                status: out.status,
-                ...(eventFindingCodes !== undefined
-                  ? { findingCodes: eventFindingCodes }
-                  : {}),
-                durationMs,
-              },
-            ]).pipe(Effect.provideContext(options.routeContext), Effect.ignore);
-          }
-
-          return out;
-        }),
-      );
-
-      const faulted: FaultedRequest = {
-        pageDir: options.source.pageDir,
-        writable: options.source.writable,
-        method,
-        path: decodedPagePath,
-        routeContext: options.routeContext,
-      };
-      const produceResponse = Effect.gen(function* () {
-        if (!authorized) {
-          const closeConn = method === "POST";
-          if (opensTab && !decodedPagePath.startsWith("/api/")) {
-            const pageServices = yield* PageServices.use(Effect.succeed).pipe(
-              Effect.provideContext(options.routeContext),
-            );
-            const service = yield* pageServices
-              .readService(options.source.pageDir)
-              .pipe(Effect.orElseSucceed(() => undefined));
-            const iconRes = options.runtime.source.get("/runtime/lib/icon-paths.js");
-            const iconText =
-              iconRes !== undefined
-                ? Result.getOrElse(decodeUtf8Strict(iconRes.data), () => "")
-                : undefined;
-            const html = noKeyHtml(
-              service !== undefined && service.serverId === options.serverId
-                ? {
-                    linkCommand: pageServices.linkCommand(service.host, service.port),
-                    iconPathsScript: iconText,
-                  }
-                : undefined,
-            );
-            return HttpServerResponse.text(html, {
-              status: 401,
-              contentType: "text/html; charset=utf-8",
-            });
-          }
-          return yield* jsonError(NO_KEY_MESSAGE, 401, closeConn);
-        }
-
-        if (redirectTo !== undefined) {
-          return HttpServerResponse.redirect(redirectTo, { status: 307 });
-        }
-
-        const namedScope = request.headers["leaf-page"];
-        if (
-          requiresKey &&
-          namedScope !== undefined &&
-          namedScope !== options.pageScope
-        ) {
-          return yield* jsonError(ANOTHER_PAGE_MESSAGE, 409, method === "POST");
-        }
-
-        if (
-          method !== "GET" &&
-          method !== "HEAD" &&
-          method !== "OPTIONS" &&
-          method !== "POST"
-        ) {
-          return yield* jsonError(`unsupported method ${method}`, 501, true);
-        }
-
-        const dispatch = makePageRouteDispatcher(app, options.routeContext);
-
-        const routedRequest = request.modify({
-          url: `${encodedPagePath}${rawUrl.search}`,
-        });
-        const ctx: PageRequestContext = {
-          source: options.source,
-          ownerSource: options.source,
-          liveSamples: options.liveSamples,
-          mode: options.mode,
-          pageRoot: effectivePageRoot,
-          ownerRoot: effectivePageRoot,
-          pageScope: options.pageScope,
-          isSample: false,
-          keyed,
-          release: null,
-          requestUrl: rawUrl,
-          runtime: options.runtime,
-          serverId: options.serverId,
-          token: options.token,
-          shutdownSignal: options.shutdownSignal,
-          noteEventFindings: (codes) => {
-            if (codes.length > 0) eventFindingCodes = codes;
-          },
-          onFault: (error) => recordRequestFault(error, faulted),
-          dispatch,
-        };
-
-        return yield* dispatch(ctx, routedRequest);
-      }).pipe(Effect.catchCause((cause) => handleServerCause(cause, faulted)));
-
-      if (!effective.peerIsLoopback) {
-        return yield* compressNonLoopback(produceResponse);
-      }
-      return yield* produceResponse;
-    });
-
-// --- Public PageServer API ---
+type LocalPageServerMode = "live" | "preview";
 
 export interface StartPageServerOptions {
   readonly mode?: LocalPageServerMode | undefined;
@@ -570,6 +450,8 @@ export interface StartPageServerOptions {
   readonly token?: string | undefined;
   readonly serverId?: string | undefined;
   readonly preview?: PreviewRecord | undefined;
+  readonly extraHead?: string | undefined;
+  readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
 }
 
 export interface PageServerHandle {
@@ -586,11 +468,7 @@ export interface PageServerHandle {
   readonly url: string;
   readonly cookieName: string;
   readonly source: PageSource;
-  readonly app: Effect.Effect<
-    HttpServerResponse.HttpServerResponse,
-    never,
-    HttpServerRequest.HttpServerRequest | HttpPlatform.HttpPlatform
-  >;
+  readonly app: PageHttpApp;
   readonly notifyChanged: Effect.Effect<void>;
   readonly shutdown: Effect.Effect<void>;
   readonly awaitShutdown: Effect.Effect<void>;
@@ -610,130 +488,272 @@ export const judgePage = Effect.fn("pageServer.judgePage")(function* (pageDir: s
 });
 
 /**
- * Start Leaf's ONE Effect-scoped `PageServer` in `"live"` or `"preview"` mode.
+ * Construct Leaf's in-process `PageServer` HTTP app inside the caller's `Scope`
+ * without binding a TCP socket (shared by `startPageServer` and in-process tests).
  */
-export const startPageServer = Effect.fn("pageServer.startPageServer")(function* (
+export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function* (
   options: StartPageServerOptions,
-): Effect.fn.Return<
-  PageServerHandle,
-  RefusedError | HttpServerError.ServeError | PlatformError.PlatformError,
-  | Scope.Scope
-  | ServingRuntime
-  | RevisionCache
-  | Presence
-  | WakeNotifier
-  | Inference
-  | FileSystem.FileSystem
-  | Path.Path
-  | FileLock
-  | StateHome
-  | PageServices
-> {
-  const scope = yield* Scope.Scope;
+) {
   const runtime = yield* ServingRuntime;
-  const services = Context.omit(Scope.Scope)(
+  const routeContext = Context.omit(Scope.Scope)(
     yield* Effect.context<SourceServices | PageRouteServices | Scope.Scope>(),
   );
-
   const mode: LocalPageServerMode =
     options.mode ?? (options.snapshot !== undefined ? "preview" : "live");
 
   let source: PageSource;
   let canonicalDir: string;
-
   if (mode === "preview") {
     if (options.snapshot === undefined) {
-      return yield* new RefusedError({
-        reason: "preview mode requires a snapshot",
-      });
+      return yield* new RefusedError({ reason: "preview mode requires a snapshot" });
     }
     canonicalDir = yield* canonicalPath(options.snapshot.pageDir);
-    source = makeSnapshotPageSource({
-      ...options.snapshot,
-      pageDir: canonicalDir,
-    });
+    source = makeSnapshotPageSource({ ...options.snapshot, pageDir: canonicalDir });
   } else {
     if (options.pageDir === undefined) {
-      return yield* new RefusedError({
-        reason: "live mode requires a pageDir",
-      });
+      return yield* new RefusedError({ reason: "live mode requires a pageDir" });
     }
     canonicalDir = yield* canonicalPath(options.pageDir);
     yield* judgePage(canonicalDir);
-    source = yield* makeLivePageSource(canonicalDir, {
-      preview: options.preview,
-    });
+    source = yield* makeLivePageSource(canonicalDir, { preview: options.preview });
   }
 
   const token = options.token ?? randomHex(16);
   const serverId = options.serverId ?? randomHex(16);
-  const requestedBindHost = options.bindHost ?? options.host ?? "127.0.0.1";
-  const advertisedHost = options.host ?? requestedBindHost;
-  const requestedPort = options.port ?? 0;
-  const rootPath = computePageRoot(canonicalDir, token);
-  const scopeName = computePageScope(canonicalDir);
-
+  const basePageRoot = computePageRoot(canonicalDir, token);
+  const pageScope = computePageScope(canonicalDir);
   const shutdownSignal = yield* Deferred.make<void>();
   const liveSamples = yield* makeSampleRegistry((childDir) =>
     makeLivePageSource(childDir, { producer: source.producer }).pipe(
-      Effect.provideContext(services),
+      Effect.provideContext(routeContext),
     ),
   );
-
-  let bindHost = requestedBindHost;
-  const server = yield* bindBunServer(requestedBindHost, requestedPort).pipe(
-    Effect.catchIf(
-      (err) => requestedBindHost === "::" && isAfNoSupport(err),
-      () => {
-        bindHost = "0.0.0.0";
-        return bindBunServer("0.0.0.0", requestedPort);
-      },
-    ),
-  );
-  const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
-  const origin = pageOrigin(advertisedHost, port);
-
   const routerEffect = yield* exactRouter(PageRoutesLayer);
-  const httpApp = pageMiddleware({
-    source,
-    mode,
-    liveSamples,
-    runtime,
-    token,
-    serverId,
-    basePageRoot: rootPath,
-    pageScope: scopeName,
-    fallbackHost: `${advertisedHost}:${port}`,
-    shutdownSignal,
-    routeContext: services,
-  })(routerEffect);
+  const dispatch = makePageRouteDispatcher(routerEffect, routeContext);
 
-  yield* server.serve(httpApp).pipe(Effect.provide(BunHttpPlatform.layer));
-  // Register shutdown signal AFTER BunHttpServer so LIFO finalization ends
-  // open SSE streams with a clean EOF before sockets close.
-  yield* Scope.addFinalizer(
-    scope,
-    Deferred.succeed(shutdownSignal, undefined).pipe(Effect.ignore),
-  );
+  const app: PageHttpApp = Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const effective = resolveEffectiveOrigin(request);
+    const rawUrl = new URL(request.url, `${effective.scheme}://${effective.host}`);
+    const effectivePageRoot =
+      effective.forwardedPrefix.length > 0
+        ? `${effective.forwardedPrefix}${basePageRoot}`
+        : basePageRoot;
+    const encodedPagePath = rawUrl.pathname.replace(PAGE_ROOT_PREFIX_RE, "") || "/";
+    const decodedPagePath = safeUnquote(encodedPagePath);
+    const method = request.method;
+    const opensTab =
+      (method === "GET" || method === "HEAD") &&
+      (request.headers["accept"] ?? "").includes("text/html");
+    const isSample = isSamplePath(encodedPagePath);
+    const requiresKey = !isSample;
 
-  const url = `${origin}${rootPath}/?t=${token}`;
+    let authorized = true;
+    let setCookie = false;
+    let typed = false;
+    let keyed = false;
+    let redirectTo: string | undefined;
+
+    if (requiresKey) {
+      const addressed = `${rawUrl.pathname}/`.startsWith(`${basePageRoot}/`);
+      const sentByPage = (request.headers["referer"] ?? "").includes(
+        `${basePageRoot}/`,
+      );
+      const baseCookie = keyCookieName(token);
+      let countedCookie: string | null = baseCookie;
+      if (opensTab && !addressed && !sentByPage) {
+        const namesNoPage = encodedPagePath === rawUrl.pathname;
+        const byUser = (request.headers["sec-fetch-site"] ?? "none") === "none";
+        countedCookie =
+          namesNoPage && byUser ? `${baseCookie}${STRICT_COOKIE_SUFFIX}` : null;
+      }
+      const auth = checkKeyAuthorization(
+        token,
+        rawUrl.searchParams.get("t") ?? "",
+        request.cookies,
+        countedCookie,
+      );
+      authorized = auth.authorized;
+      if (authorized) {
+        typed = !auth.setCookie && countedCookie !== baseCookie;
+        setCookie = auth.setCookie || (method === "GET" && decodedPagePath === "/");
+        keyed = true;
+        if (opensTab && sentByPage && !addressed) {
+          redirectTo = `${effectivePageRoot}${encodedPagePath}${rawUrl.search}`;
+        }
+      }
+    }
+
+    let eventFindingCodes: ReadonlyArray<string> | undefined;
+    const onFault = (error: unknown): Effect.Effect<void> =>
+      Effect.logError(error).pipe(
+        Effect.andThen(
+          source.writable
+            ? noteServerFault(source.pageDir, "server_fault", error, null, {
+                method,
+                path: decodedPagePath,
+              }).pipe(Effect.provideContext(routeContext), Effect.asVoid)
+            : Effect.void,
+        ),
+      );
+
+    const produceResponse = Effect.gen(function* () {
+      if (!authorized) {
+        if (opensTab && !decodedPagePath.startsWith("/api/")) {
+          const pageServices = yield* PageServices.use(Effect.succeed).pipe(
+            Effect.provideContext(routeContext),
+          );
+          const service = yield* pageServices
+            .readService(source.pageDir)
+            .pipe(Effect.orElseSucceed(() => undefined));
+          const iconRes = runtime.source.get("/runtime/lib/icon-paths.js");
+          const iconText =
+            iconRes !== undefined
+              ? Result.getOrElse(decodeUtf8Strict(iconRes.data), () => "")
+              : undefined;
+          const html = noKeyHtml(
+            service !== undefined && service.serverId === serverId
+              ? {
+                  linkCommand: pageServices.linkCommand(service.host, service.port),
+                  iconPathsScript: iconText,
+                }
+              : undefined,
+          );
+          return HttpServerResponse.text(html, {
+            status: 401,
+            contentType: "text/html; charset=utf-8",
+          });
+        }
+        return yield* jsonError(NO_KEY_MESSAGE, 401, method === "POST");
+      }
+
+      if (redirectTo !== undefined) {
+        return HttpServerResponse.redirect(redirectTo, { status: 307 });
+      }
+      const namedScope = request.headers["leaf-page"];
+      if (requiresKey && namedScope !== undefined && namedScope !== pageScope) {
+        return yield* jsonError(ANOTHER_PAGE_MESSAGE, 409, method === "POST");
+      }
+      if (!isSupportedPageMethod(method)) {
+        return yield* jsonError(`unsupported method ${method}`, 501, true);
+      }
+
+      const extra = options.extraResources?.get(decodedPagePath);
+      if ((method === "GET" || method === "HEAD") && extra !== undefined) {
+        return yield* resourceResponse(extra);
+      }
+
+      const ctx: PageRequestContext = {
+        source,
+        ownerSource: source,
+        liveSamples,
+        mode,
+        pageRoot: effectivePageRoot,
+        ownerRoot: effectivePageRoot,
+        pageScope,
+        isSample: false,
+        keyed,
+        release: null,
+        requestUrl: rawUrl,
+        runtime,
+        serverId,
+        token,
+        shutdownSignal,
+        noteEventFindings: (codes) => {
+          if (codes.length > 0) eventFindingCodes = codes;
+        },
+        ...(options.extraHead !== undefined ? { extraHead: options.extraHead } : {}),
+        onFault,
+        dispatch,
+      };
+      return yield* dispatch(
+        ctx,
+        request.modify({ url: `${encodedPagePath}${rawUrl.search}` }),
+      );
+    }).pipe(
+      Effect.catchCause(
+        makeFaultCauseHandler(onFault, (error) => browserFault(error, source.pageDir)),
+      ),
+    );
+
+    const finalized = pageResponseMiddleware({
+      serverId,
+      runtimeIdentity: runtime.identity,
+      path: decodedPagePath,
+      isSample,
+      transformResponse: (res) => {
+        let out = res;
+        if (setCookie) {
+          for (const spec of keyCookieSpecs(token, request.headers, effective.scheme)) {
+            out = HttpServerResponse.setCookieUnsafe(out, spec.name, spec.value, {
+              path: "/",
+              maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
+              httpOnly: true,
+              sameSite: spec.sameSite,
+              secure: spec.secure,
+              partitioned: spec.partitioned,
+            });
+          }
+        }
+        if (typed && out.headers["content-security-policy"] === undefined) {
+          out = HttpServerResponse.setHeader(
+            out,
+            "Content-Security-Policy",
+            "frame-ancestors 'none'",
+          );
+        }
+        return out;
+      },
+      observePageDir: () => (source.writable ? source.pageDir : undefined),
+      findingCodes: () => eventFindingCodes,
+      routeContext,
+    })(produceResponse);
+
+    // `compressNonLoopback` registers a pre-response handler that runs after
+    // `pageResponseMiddleware` stamps headers, cookies, and `HEAD` stripping.
+    return yield* effective.peerIsLoopback ? finalized : compressNonLoopback(finalized);
+  });
+
   return {
     mode,
     pageDir: canonicalDir,
-    host: advertisedHost,
-    bindHost,
-    port,
-    origin,
     token,
     serverId,
-    pageRoot: rootPath,
-    pageScope: scopeName,
-    url,
+    pageRoot: basePageRoot,
+    pageScope,
     cookieName: keyCookieName(token),
     source,
-    app: httpApp,
+    app,
+    shutdownSignal,
     notifyChanged: source.notifyChanged,
     shutdown: Deferred.succeed(shutdownSignal, undefined).pipe(Effect.asVoid),
     awaitShutdown: Deferred.await(shutdownSignal),
   };
+});
+
+/**
+ * Start Leaf's ONE Effect-scoped `PageServer` in `"live"` or `"preview"` mode.
+ */
+export const startPageServer = Effect.fn("pageServer.startPageServer")(function* (
+  options: StartPageServerOptions,
+) {
+  const requestedBindHost = options.bindHost ?? options.host ?? "127.0.0.1";
+  const advertisedHost = options.host ?? requestedBindHost;
+  const { shutdownSignal, ...handle } = yield* makePageHttpApp(options);
+  const bound = yield* serveBunHttpApp({
+    hostname: requestedBindHost,
+    port: options.port ?? 0,
+    app: handle.app,
+    shutdownSignal,
+  });
+
+  const origin = pageOrigin(advertisedHost, bound.port);
+  return {
+    ...handle,
+    host: advertisedHost,
+    bindHost: bound.bindHost,
+    port: bound.port,
+    origin,
+    url: `${origin}${handle.pageRoot}/?t=${handle.token}`,
+  } satisfies PageServerHandle;
 });

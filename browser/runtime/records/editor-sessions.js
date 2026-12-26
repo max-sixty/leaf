@@ -51,6 +51,7 @@ import {
   AtomRegistry,
   Context,
   Effect,
+  Equal,
   FiberMap,
   FiberSet,
   Layer,
@@ -153,14 +154,7 @@ const IDLE_SESSION                 = Object.freeze({
 export const sessionAtom = Atom.family((_key        ) =>
   Atom.make                (IDLE_SESSION).pipe(
     Atom.keepAlive,
-    Atom.withEquality(
-      (a                , b                ) =>
-        a.uploading === b.uploading &&
-        a.send === b.send &&
-        a.dictation.phase === b.dictation.phase &&
-        a.dictation.status === b.dictation.status &&
-        a.dictation.failure === b.dictation.failure,
-    ),
+    Atom.withEquality(Equal.equals),
   ),
 );
 

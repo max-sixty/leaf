@@ -191,14 +191,7 @@ export const heldThreadsAtom = Atom.family((widget        ) =>
         return (place && shownIn(get(placesAtom(key)), place)?.source) || thread;
       }),
     };
-  }).pipe(
-    Atom.withEquality(
-      (a                   , b                   ) =>
-        a.phase === b.phase &&
-        a.threads.length === b.threads.length &&
-        a.threads.every((thread, at) => thread === b.threads[at]),
-    ),
-  ),
+  }).pipe(Atom.withEquality(Equal.equals)),
 );
 
 /** Shows what the places of each thread a reader draws (`ReaderParts`) hold, its

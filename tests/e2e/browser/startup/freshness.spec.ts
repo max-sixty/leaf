@@ -43,7 +43,7 @@ const startupFreshness = inPage<typeof StartupFreshness>(
   "tests/in_page/startup_freshness.js",
 );
 const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
-const OFFLINE = /^(Lost the connection|Page offline)/;
+const OFFLINE = /^(Not up to date|Page offline)/;
 const TICK_MS = 2_000;
 
 const COUNT_ASKS = `

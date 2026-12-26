@@ -76,7 +76,6 @@ jobs:
           HostKey $PWD/host
           AuthorizedKeysFile $PWD/keys
           AuthenticationMethods publickey
-          StrictModes no
           ClientAliveInterval 15
           PidFile $PWD/pid
           Subsystem sftp internal-sftp

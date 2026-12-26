@@ -1,0 +1,49 @@
+{
+ "run": "server-first-3",
+ "handoff": 126.1,
+ "address_in_a_message": [],
+ "address_on_the_screen": 122.8,
+ "page_first_saved": 67.6,
+ "checks": [
+  {
+   "at": 67.1,
+   "seconds": 4.7,
+   "ran": [
+    "page check"
+   ],
+   "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/cpu-went-wrong; mkdir -p $P/page\ncat > $P/page/styles.css <<'E'\n:root{color-scheme:light dark;--lf-paper:light-dark(#fbfbf9,#17191b);--lf-ink:light-dark(#1d2226,#e6e8e8);--lf-accent:light-dark(#1f66b0,#79b2ee);\n--muted:light-dark(#5b646b,#a2abb1);--rule:light-dark(#d9dddd,#363b3f);--line:light-dark(#2a78d6,#3987e5);--range:light-dark(#c3d8ee,#2b4058);--band:light-dark(#f8e3c4,#46361d)}\nbody{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:16px/1.5 system-ui,sans-serif}\nmain{max-width:1080px;margin:0 auto;padding:28px 24px 96px}\nh1{font-size:1.75rem;line-height:1.2;margin:0 0 8px;letter-spacing:-.01em;text-wrap:balance}\nh2{font-size:1.15rem;margin:0 0 4px}\np{max-width:70ch;margin:0 0 12px}\nsection{margin-top:40px}\n.note{color:var(--muted);font-size:.9rem}\n.key{display:inline-block;width:.9em;height:.9em;background:var(--band);border:1px solid var(--rule);vertical-align:-.1em}\n.key.range{background:var(--range)}\ntable{border-collapse:collapse;font-variant-numeric:tabular-nums}\nth,td{text-align:left;padding:6px 20px 6px 0;border-bottom:1px solid var(--rule);vertical-align:top}\nth{font-weight:600;font-size:.9rem}\n.n{text-align:right}\n.hit{font-weight:700;background:var(--band)}\n.pair{display:flex;flex-wrap:wrap;gap:16px 56px}\nsummary{cursor:pointer;color:var(--lf-accent)}\ndetails[open] summary{margin-bottom:12px}\nE\ncat > /tmp/build.py <<'E'\nimport csv,json,sys,statistics as s,datetime as d\nR=[(d.datetime.fromisoformat(r['timestamp']),float(r['value'])) for r in csv.DictReader(open('~/A/work/cpu.csv'))]\nD=d.datetime;iso=lambda t:t.strftime('%Y-%m-%dT%H:%MZ')\nJ=lambda x:json.dumps(x,separators=(',',':'))\nzoom=[dict(t=iso(t),cpu=round(v,1)) for t,v in R if t>=D(2014,7,11,12)]\nH={}\nfor t,v in R:H.setdefault(t.replace(minute=0),[]).append(v)\nhours=[dict(t=iso(t),median=round(s.median(v),1),low=round(min(v),1),high=round(max(v),1)) for t,v in H.items()]\nY={}\nfor t,v in R:Y.setdefault(t.replace(hour=0,minute=0),[]).append(v)\ndays=[dict(t=iso(t),mean=round(s.mean(v),1)) for t,v in Y.items() if len(v)==288]\nB,C='2014-07-12T01:19Z','2014-07-14T19:59Z'\nband=f'Plot.rectY([{{a:\"{B}\",b:\"{C}\"}}],{{x1:\"a\",x2:\"b\",y1:0,y2:100,fill:\"var(--band)\",tip:false}})'\ndef chart(id,h,label,x,y,marks):\n    return f'<lf-chart id=\"{id}\" data-height=\"{h}\"><script type=\"text/plain\">{{ariaLabel:{J(label)},x:{x},y:{y},marks:[{\",\".join(marks)}]}}</script></lf-chart>'\nY100='{domain:[0,100],grid:true,ticks:5,label:\"CPU %\"}'\nlab=lambda t,text,anchor:f'Plot.text([{{x:\"{t}\",y:100}}],{{x:\"x\",y:\"y\",text:()=>{J(text)},textAnchor:\"{anchor}\",dy:-10,fill:\"var(--lf-ink)\",fontWeight:600}})'\nc1=chart('break-chart',340,'CPU every five minutes, 11 to 15 July: hourly spikes over a floor of 30, then a jumbled 58 from 01:19 on 12 July, then 12 from the evening of 14 July',\n '{type:\"utc\",label:null,ticks:width<600?\"day\":\"12 hours\"}',Y100,[band,\n f'Plot.ruleX([\"{B}\",\"{C}\"],{{stroke:\"var(--lf-ink)\",strokeWidth:1,tip:false}})',\n f'Plot.lineY({J(zoom)},{{x:\"t\",y:\"cpu\",stroke:\"var(--line)\",strokeWidth:1.25}})',\n lab(B,'12 Jul 01:19','start'),lab(C,'14 Jul 19:59','end')])\nc2=chart('history-chart',240,'Hourly median CPU over two months stays near 32 until 12 July; the hourly range regularly reaches 100',\n '{type:\"utc\",label:null,ticks:width<600?\"month\":\"week\"}',Y100,[band,\n f'Plot.areaY({J(hours)},{{x:\"t\",y1:\"low\",y2:\"high\",fill:\"var(--range)\",curve:\"step\",tip:false}})',\n f'Plot.lineY({J(hours)},{{x:\"t\",y:\"median\",stroke:\"var(--line)\",strokeWidth:1.5}})'])\nc3=chart('daily-chart',220,'Daily average CPU climbs from about 34 to 41 and drops back four times, the last on 24 June, then climbs to 40 and stays there until 12 July',\n '{type:\"utc\",label:null,ticks:width<600?\"month\":\"week\"}','{domain:[0,60],grid:true,ticks:4,label:\"daily average CPU %\"}',[\n f'Plot.lineY({J(days)},{{x:\"t\",y:\"mean\",stroke:\"var(--line)\",strokeWidth:2}})'])\ndef tab(id,cap,a,b,hit):\n    rows=''.join(f'<tr{\" class=hit\" if t==hit else \"\"}><td>{t:%H:%M}</td><td class=\"n\">{v:.1f}</td></tr>' for t,v in R if a<=t<=b)\n    return f'<table id=\"{id}\"><caption>{cap}</caption><thead><tr><th>Time</th><th>CPU %</th></tr></thead><tbody>{rows}</tbody></table>'\nt1=tab('rows-break','12 July',D(2014,7,12,0,44),D(2014,7,12,2,4),D(2014,7,12,1,19))\nt2=tab('rows-drop','14 July',D(2014,7,14,19,24),D(2014,7,14,20,54),D(2014,7,14,19,59))\nopen(sys.argv[1],'w').write(f'''<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>When CPU went wrong</title>\n<meta name=\"description\" content=\"The machine group's CPU left its normal pattern at 01:19 on 12 July 2014 and collapsed on the evening of 14 July.\">\n<link rel=\"stylesheet\" href=\"/page/styles.css\"></head><body><main>\n<h1 id=\"answer\">It went wrong at 01:19 on Saturday 12 July 2014</h1>\n<p>Every hour, CPU spiked for about ten minutes and fell back to around 30%. After the 01:09 spike on 12 July it didn\u2019t fall back. It ran at about 58% for nearly three days, then dropped at 19:59 on Monday 14 July and settled at about 12%, where the file ends.</p>\n<section id=\"break\"><h2>The break, reading by reading</h2>\n<p class=\"note\">Every five-minute reading from noon on 11 July. <span class=\"key\"></span> Shaded: the time CPU ran high.</p>\n{c1}\n<table id=\"phases\"><thead><tr><th>Period</th><th class=\"n\">Median CPU</th><th>Pattern</th></tr></thead><tbody>\n<tr id=\"phase-normal\"><td>Until 12 July 01:14</td><td class=\"n\">31.9%</td><td>Flat floor with short, regular spikes, often to 100%</td></tr>\n<tr id=\"phase-high\"><td>12 July 01:19 to 14 July 19:54</td><td class=\"n\">57.7%</td><td>Irregular, mostly between 35% and 75%</td></tr>\n<tr id=\"phase-low\"><td>From 14 July 22:14</td><td class=\"n\">12.4%</td><td>Flat again, with small hourly spikes to about 20%</td></tr>\n</tbody></table>\n<p class=\"note\">Between 19:59 and 22:14 on 14 July it was still unsettled, with one brief return to 56%.</p>\n<details id=\"readings\"><summary>Readings around both moments</summary><div class=\"pair\">{t1}{t2}</div></details>\n</section>\n<section id=\"history\"><h2>Nothing in the previous two months looks like it</h2>\n<p>Spikes to 100% were routine, so they aren\u2019t the sign of trouble; the level between them is. Before 12 July, the longest departure was about an hour and a half on the evening of 14 June, and it recovered.</p>\n<p class=\"note\">Line: median of each hour. <span class=\"key range\"></span> Lowest to highest reading in that hour. <span class=\"key\"></span> The time CPU ran high.</p>\n{c2}\n</section>\n<section id=\"before\"><h2>One thing to check from before the break</h2>\n<p>The daily average used to climb for nine to eleven days and then drop back, on 24 May, 4 June, 15 June and 24 June. After 24 June it climbed to about 40% and hadn\u2019t dropped back 17 days later. If something resets this group on that schedule, such as a deploy or a restart, check whether it stopped. The file can\u2019t show whether this is connected to the break.</p>\n{c3}\n</section>\n<section id=\"limits\"><h2>What this file can\u2019t tell you</h2>\n<p>It\u2019s one average for the whole group, so it doesn\u2019t show how many machines were affected or why. The low level after 14 July isn\u2019t a return to normal: it could be a fix, extra machines sharing the load, or work no longer arriving. Look at what changed in the group just before 01:19 on 12 July and just before 19:59 on 14 July.</p>\n<p class=\"note\">Source: <code>cpu.csv</code>, 18,050 readings from 14 May to 15 July 2014, none missing. The file gives no time zone, so times are as written in it.</p>\n</section></main></body></html>''')\nE\npython3 -I /tmp/build.py $P/index.html && leaf page check $P"
+  },
+  {
+   "at": 77.1,
+   "seconds": 15.2,
+   "ran": [
+    "page check --render"
+   ],
+   "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/cpu-went-wrong\nsed -i \"s/and hadn\u2019t dropped back 17 days later/and still hadn\u2019t dropped back by 12 July, 18 days later/\" /tmp/build.py; python3 -I /tmp/build.py $P/index.html\nleaf page check --help | head -40; leaf page check $P --render; ls -R ~/.local/state/leaf/screens"
+  },
+  {
+   "at": 104.0,
+   "seconds": 17.3,
+   "ran": [
+    "page check --render"
+   ],
+   "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/cpu-went-wrong\nsed -i \"s/domain:\\[0,60\\],grid:true,ticks:4/domain:[30,60],grid:true,ticks:4/; s/and then drop back, on 24 May/and then drop back: on 24 May/; s/^{c3}/<p class=\\\"note\\\">The scale starts at 30% so that the climbs show.<\\/p>\\n{c3}/; s/lab(C,'14 Jul 19:59','end')/lab(C,'14 Jul 19:59','end')/\" /tmp/build.py\npython3 -I /tmp/build.py $P/index.html && leaf page check $P --render | jq -c '.status,.findings' && leaf server start $P"
+  }
+ ],
+ "guide_tokens": 10448,
+ "guides": [
+  [
+   4,
+   5077,
+   "skill"
+  ],
+  [
+   9,
+   5371,
+   "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin"
+  ]
+ ],
+ "dollars_to_handoff": 0.69,
+ "words_last_message": 114,
+ "words_page": 482
+}

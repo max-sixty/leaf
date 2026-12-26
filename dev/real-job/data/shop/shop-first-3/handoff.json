@@ -1,0 +1,75 @@
+{
+ "run": "shop-first-3",
+ "handoff": 207.4,
+ "address_in_a_message": [],
+ "address_on_the_screen": 172.7,
+ "page_first_saved": 114.0,
+ "checks": [
+  {
+   "at": 107.4,
+   "seconds": 1.4,
+   "ran": [
+    "page check"
+   ],
+   "command": "P=~/.local/state/leaf/pages/state-losses; mkdir -p $P/page\ncat > /tmp/build.py <<'E'\nimport pandas as pd, json, sys, html\nP=sys.argv[1]\nd=pd.read_csv('~/A/work/orders.csv',dtype={'Postal Code':str})\no=d[d.Sales.notna()].copy(); ret=set(d[d['Row ID']=='Yes']['Order ID'])\no['list']=o.Sales/(1-o.Discount);o['cost']=o.Sales-o.Profit\nsp=o.groupby('State').Profit.sum();L=list(sp[sp<0].sort_values().index)\nx=o[o.State.isin(L)];w=o[~o.State.isin(L)]\ndef usd(v): return ('\u2212' if round(v)<0 else '')+f'${abs(v):,.0f}'\ndef k(v): return ('\u2212' if v<0 else '')+f'${abs(v)/1000:.1f}k'\nab={'Texas':'TX','Ohio':'OH','Pennsylvania':'PA','Illinois':'IL','North Carolina':'NC','Colorado':'CO','Tennessee':'TN','Arizona':'AZ','Florida':'FL','Oregon':'OR'}\nrows=[];net=[];tr=''\nfor s in L:\n  z=x[x.State==s];a=z[z.Discount<.3].Profit.sum();b=z[z.Discount>=.3].Profit.sum();n=z.Profit.sum()\n  rows+=[dict(state=s,band='20% off',profit=round(a)),dict(state=s,band='30% off or more',profit=round(b))]\n  net.append(dict(state=s,net=round(n),label=k(n)))\n  y=z.groupby(z['Order Date'].str[-4:]).Profit.sum()\n  tr+=f'<tr id=\"st-{ab[s].lower()}\"><th scope=\"row\">{s}</th><td>{usd(z.Sales.sum())}</td><td><b>{usd(n)}</b></td><td>{(1-z.Sales.sum()/z.list.sum())*100:.0f}%</td>'+''.join(f'<td>{usd(v)}</td>' for v in y)+f'<td>{usd(z.Profit.min())}</td></tr>\\n'\ncat=x.groupby('Sub-Category').Profit.sum().sort_values()\nbe=1-o.groupby('Sub-Category').cost.sum()/o.groupby('Sub-Category').list.sum()\nhm=''\nfor c in cat.index:\n  hm+=f'<tr id=\"p-{c.lower()}\"><th scope=\"row\">{c}</th><td class=\"be\">{be[c]*100:.0f}%</td>'\n  for s in L:\n    z=x[(x.State==s)&(x['Sub-Category']==c)]\n    if z.empty: hm+='<td class=\"none\">\u2013</td>';continue\n    assert z.Discount.nunique()==1\n    dd=z.Discount.iloc[0];p=z.Profit.sum()\n    hm+=f'<td class=\"{\"loss\" if p<0 else \"gain\"}\" title=\"{s}, {c}: {usd(p)}\">{dd*100:.0f}%</td>'\n  hm+=f'<td class=\"tot\">{usd(cat[c])}</td></tr>\\n'\nhi=x[x.Discount>=.3];lo=x[x.Discount<.3]\ncap=(x.list*(1-x.Discount.clip(upper=.2))-x.cost).sum()\ntop4=cat.iloc[:4].sum()\nprint(cat.iloc[:4],top4,cap,len(hi),hi.Profit.sum(),lo.Profit.sum())\nchart='''{\n  ariaLabel: \"Profit over four years in the ten losing states, split by discount. In every state, lines sold at 20% off made money and lines sold at 30% off or more lost more than that.\",\n  x: {domain: [-36000, 17000], grid: true, label: null, ticks: width < 520 ? [-30000, -15000, 0] : [-30000, -20000, -10000, 0, 10000], tickFormat: (v) => v === 0 ? \"$0\" : (v < 0 ? \"\u2212\" : \"\") + \"$\" + Math.abs(v) / 1000 + \"k\"},\n  y: {label: null, domain: %s},\n  color: {domain: [\"20%% off\", \"30%% off or more\"], range: [\"var(--gain)\", \"var(--loss)\"]},\n  marks: [\n    Plot.barX(%s, {x: \"profit\", y: \"state\", fill: \"band\", insetTop: 3, insetBottom: 3, title: (d) => d.state + \", \" + d.band + \"\\\\n\" + (d.profit < 0 ? \"\u2212$\" : \"$\") + Math.abs(d.profit).toLocaleString(\"en-US\")}),\n    Plot.ruleX([0], {stroke: \"var(--lf-ink)\"}),\n    Plot.text(%s, {x: 17000, y: \"state\", text: \"label\", textAnchor: \"end\", fontWeight: 700, fontSize: 13, fill: \"var(--lf-ink)\"}),\n  ],\n}'''%(json.dumps(L),json.dumps(rows),json.dumps(net,ensure_ascii=False))\npage=f'''<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Where we lose money</title>\n<meta name=\"description\" content=\"Ten states lost $98,247 over 2015\u20132018 because discounts there go below cost.\">\n<link rel=\"stylesheet\" href=\"/page/styles.css\"></head><body><main>\n<header id=\"answer\">\n<h1>We lose money in ten states because we discount below cost there</h1>\n<p class=\"lede\">Together they lost <b>{usd(-x.Profit.sum())}</b> on {usd(x.Sales.sum())} of sales from 2015 to 2018. The other 38 states and DC made {usd(w.Profit.sum())}.</p>\n</header>\n<section id=\"by-state\">\n<h2>Every one of the ten makes money at 20% off and loses it at 30% or more</h2>\n<p class=\"key\"><span><i class=\"g\"></i>Items sold at 20% off</span><span><i class=\"l\"></i>Items sold at 30% off or more</span><span class=\"net\">Right: net profit</span></p>\n<lf-chart id=\"state-chart\" data-height=\"400\"><script type=\"text/plain\">{chart}</script></lf-chart>\n<p class=\"note\">Profit by state, 2015\u20132018 total. Nothing in these states sold at less than 20% off.</p>\n</section>\n<section id=\"same-binder\">\n<h2>The same binder makes money in Washington and loses it in Texas</h2>\n<p>The Acco D-Ring Binder lists at $21.38 and costs us $10.90 everywhere. Only the discount differs.</p>\n<div class=\"lf-scroll\"><table id=\"binder\"><thead><tr><th>State</th><th>Discount</th><th>Customer pays</th><th>Our cost</th><th>Profit each</th></tr></thead><tbody>\n<tr><th scope=\"row\">Washington</th><td>20%</td><td>$17.10</td><td>$10.90</td><td class=\"gain\">$6.20</td></tr>\n<tr><th scope=\"row\">Ohio</th><td>70%</td><td>$6.41</td><td>$10.90</td><td class=\"loss\">\u2212$4.49</td></tr>\n<tr><th scope=\"row\">Texas</th><td>80%</td><td>$4.28</td><td>$10.90</td><td class=\"loss\">\u2212$6.63</td></tr>\n</tbody></table></div>\n<p>This holds across the catalogue: each product has one list price and one unit cost in every state. Overall, costs run at about 70% of list price in both groups of states. The average discount is 39% in the ten and 7% elsewhere.</p>\n</section>\n<section id=\"rates\">\n<h2>The discount is fixed by state and product type</h2>\n<p>In these ten states, every order for a given product type got the same discount, all four years. That looks like a price list, not salespeople\u2019s one-off deals. Binders, machines, tables and bookcases lost {usd(-top4)}, more than the whole net loss.</p>\n<p class=\"key\"><span><i class=\"l\"></i>Lost money</span><span><i class=\"g\"></i>Made money</span><span>\u201cBreak-even\u201d is the average discount at which the product type stops making money</span></p>\n<div class=\"lf-scroll\"><table id=\"rate-table\"><thead><tr><th>Product type</th><th>Break-even</th>{''.join(f'<th><abbr title=\"{s}\">{ab[s]}</abbr></th>' for s in L)}<th>Profit, ten states</th></tr></thead><tbody>\n{hm}</tbody></table></div>\n<p class=\"note\">Storage and supplies lose money even at 20% off, because they cost 84% and 95% of list price.</p>\n</section>\n<section id=\"cap\">\n<h2>Capping discounts at 20% would remove the loss even if some sales went with it</h2>\n<div class=\"lf-scroll\"><table id=\"cap-table\"><thead><tr><th>In the ten states, over the same four years</th><th>Profit</th></tr></thead><tbody>\n<tr><th scope=\"row\">What happened</th><td class=\"loss\">{usd(x.Profit.sum())}</td></tr>\n<tr><th scope=\"row\">Every item sold at 30% off or more is never sold</th><td class=\"gain\">{usd(lo.Profit.sum())}</td></tr>\n<tr><th scope=\"row\">Every item still sells, at no more than 20% off</th><td class=\"gain\">{usd(cap)}</td></tr>\n</tbody></table></div>\n<p>The last row is a best case, since some customers would buy less at higher prices. The middle row assumes they still buy the other items in the order. The file can\u2019t tell us how many would leave. It does show that deep discounts don\u2019t come with bigger purchases: customers buy about 3.8 units per item at any discount.</p>\n<p>Outside the ten, the same problem shows up in tables. New York sells them at 40% off and lost $4,536 on them.</p>\n</section>\n<section id=\"confidence\">\n<h2>What could change the picture</h2>\n<ul>\n<li id=\"c-florida\"><b>Florida and Oregon are close calls.</b> Florida lost under 4% of sales and made $244 in 2018. In Oregon, five items account for more than the whole loss.</li>\n<li id=\"c-ohio\"><b>One sale is a large part of Ohio\u2019s loss.</b> Five 3D printers sold at 70% off in November 2017 lost $6,600. Without them Ohio still lost $10,371.</li>\n<li id=\"c-returns\"><b>Returns aren\u2019t deducted.</b> The file marks 296 orders as returned but gives no refund amounts. Leaving those orders out gives the same ten states.</li>\n<li id=\"c-profit\"><b>Profit is the file\u2019s own column.</b> It doesn\u2019t say whether shipping or overhead is included. If they aren\u2019t, more states could be losing money.</li>\n</ul>\n<details id=\"numbers\"><summary>Each state by year</summary>\n<div class=\"lf-scroll\"><table id=\"state-table\"><thead><tr><th>State</th><th>Sales</th><th>Profit</th><th>Average discount</th><th>2015</th><th>2016</th><th>2017</th><th>2018</th><th>Worst single item</th></tr></thead><tbody>\n{tr}</tbody></table></div></details>\n<details id=\"method\"><summary>How I read the file</summary>\n<p><code>orders.csv</code> holds 9,994 order lines. Below them are two other tables, a list of four regional managers and the returned orders, which I left out of the totals. One Ohio line appears twice in order US-2015-150119 (\u2212$12), and I kept both. List price is sales divided by one minus the discount. Cost is sales minus profit. Average discounts are weighted by list price.</p></details>\n</section>\n</main></body></html>'''\nopen(P+'/index.html','w').write(page)\nE\ncat > $P/page/styles.css <<'E'\n:root{color-scheme:light dark;--lf-paper:light-dark(#fff,#191919);--lf-ink:light-dark(#191919,#efefef);--lf-accent:light-dark(#257de0,#338ced);\n--gain:light-dark(#257de0,#338ced);--loss:light-dark(#f47230,#e76624);--soft:light-dark(#5f5f5f,#a6a6a6);--rule:light-dark(#dedede,#3a3a3a);\n--gain-bg:light-dark(#e6f0fc,#1b2d42);--loss-bg:light-dark(#fddccb,#58301c)}\nbody{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:16px/1.5 system-ui,sans-serif}\nmain{max-width:880px;margin:0 auto;padding:32px 20px 96px}\nh1{font-size:clamp(1.6rem,4vw,2.1rem);line-height:1.15;margin:0 0 10px;letter-spacing:-.015em;text-wrap:balance}\nh2{font-size:1.2rem;line-height:1.3;margin:0 0 8px;text-wrap:balance}\nsection{margin-top:44px}#by-state{margin-top:24px}\np{margin:0 0 12px;max-width:68ch}.lede{font-size:1.1rem}\n.note,.key{color:var(--soft);font-size:.875rem}.note{margin-top:8px}\n.key{display:flex;flex-wrap:wrap;gap:4px 18px;max-width:none}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}\n.key .g{background:var(--gain)}.key .l{background:var(--loss)}.key .net{margin-left:auto}\n#rates .key .g{background:var(--gain-bg);outline:1px solid var(--gain)}#rates .key .l{background:var(--loss-bg);outline:1px solid var(--loss)}\ntable{border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums;margin:8px 0 14px}\nth,td{padding:6px 12px;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap}\nth:first-child{text-align:left;padding-left:0}thead th{color:var(--soft);font-weight:500;font-size:.8rem;vertical-align:bottom}\ntbody th{font-weight:500}td.loss{background:var(--loss-bg);font-weight:700}td.gain{background:var(--gain-bg)}\n#rate-table{width:100%}#rate-table td{padding:5px 8px;text-align:center}#rate-table thead th:not(:first-child){text-align:center;padding:6px 8px;white-space:normal}\n#rate-table td.loss,#rate-table td.gain{border:2px solid var(--lf-paper)}#rate-table td.tot{text-align:right}.none,.be{color:var(--soft)}\nabbr{text-decoration:none}#cap-table th[scope]{white-space:normal}\nul{padding-left:20px;max-width:68ch}li{margin-bottom:8px}\ndetails{margin-top:14px}summary{cursor:pointer;font-weight:600}\nE\npython3 /tmp/build.py $P && leaf page check $P"
+  },
+  {
+   "at": 112.8,
+   "seconds": 5.9,
+   "ran": [
+    "page check"
+   ],
+   "command": "P=~/.local/state/leaf/pages/state-losses\nsed -i 's/sold at 20% off made money and lines sold at 30% off/sold at 20%% off made money and lines sold at 30%% off/; s/customers buy about 3.8 units per item at any discount/the average is between 3.6 and 4.1 units per item at every discount level/' /tmp/build.py\npython3 /tmp/build.py $P >/dev/null && leaf page check $P"
+  },
+  {
+   "at": 151.3,
+   "seconds": 11.2,
+   "ran": [
+    "page check --render"
+   ],
+   "command": "P=~/.local/state/leaf/pages/state-losses; rm /tmp/*.png; leaf page check --render $P | jq '{status,findings,screens:.browser.screens}'"
+  },
+  {
+   "at": 176.6,
+   "seconds": 12.9,
+   "ran": [
+    "page check --render"
+   ],
+   "command": "P=~/.local/state/leaf/pages/state-losses\nsed -i 's/domain: \\[-36000, 17000\\]/domain: [-36000, width < 520 ? 27000 : 17000]/; s/{x: 17000, y/{x: width < 520 ? 27000 : 17000, y/' /tmp/build.py\ncat >> $P/page/styles.css <<'E'\n@media(max-width:520px){#binder,#cap-table{width:100%}#binder th,#binder td,#cap-table th,#cap-table td{padding:6px 5px;white-space:normal}#binder th:first-child,#cap-table th:first-child{padding-left:0}}\nE\npython3 /tmp/build.py $P >/dev/null; leaf page check --render $P | jq '{status,findings,d:.browser.screens.directory}'\ncd ~/.local/state/leaf/screens/state-losses-*; python3 -c \"\nfrom PIL import Image\nI=[Image.open(f'phone-390px-{i}.png') for i in (1,2,4)]\nn=Image.new('RGB',(1200,I[0].height),'white')\nfor j,i in enumerate(I): n.paste(i,(j*400,0))\nn.save('/tmp/ph.png')\"\nleaf page state $P | jq '.source'"
+  },
+  {
+   "at": 192.4,
+   "seconds": 11.9,
+   "ran": [
+    "page check --render"
+   ],
+   "command": "P=~/.local/state/leaf/pages/state-losses\nsed -i 's/#cap-table td{padding:6px 5px;white-space:normal}/#cap-table td{padding:6px 4px}#binder thead th,#cap-table th{white-space:normal}/' $P/page/styles.css\nleaf page check --render $P | jq -c '{status,findings}'; leaf page state $P | jq -c .source"
+  }
+ ],
+ "guide_tokens": 10659,
+ "guides": [
+  [
+   4,
+   5184,
+   "skill"
+  ],
+  [
+   9,
+   4333,
+   "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin"
+  ],
+  [
+   71,
+   10,
+   "cat > /tmp/c.py <<'E'\nimport pandas as pd, json\npd.set_option('display.width',240,'display.max_columns',30,'display.max_rows',300)\nd=pd.read_csv('~"
+  ],
+  [
+   71,
+   1132,
+   "P=~/.local/state/leaf/pages/state-losses; ls -la $P; leaf page reference $P | jq -c '.table,.[\"details\"],.[\".lf-lede\"],.[\".lf-scroll\"]'; leaf page reference $P "
+  ]
+ ],
+ "dollars_to_handoff": 1.13,
+ "words_last_message": 111,
+ "words_page": 774
+}

@@ -92,6 +92,12 @@ uv run --frozen python dev/real-job/run.py shop leaf --unasked --leaf <commit> -
 uv run --frozen python dev/real-job/data.py story .tmp/real-job/runs/shop-leaf-plain-1
 ```
 
+`--handoff NAME` runs the Leaf side alone with the whole request, nobody there, and a stop at
+the first handoff, to compare versions of Leaf on the first answer. `handoff.py measure` then
+says when the page could be opened, what was checked and read, and what it cost, and
+`handoff.py drawn` what the terminal showed and when. `data/answer-first.md` holds one such
+comparison.
+
 `data.py` also counts a run's words and seconds, lists its steps and copies its evidence.
 `data/README.md` holds what twelve such pairs showed.
 

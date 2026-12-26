@@ -49,7 +49,7 @@ func TestDecide(t *testing.T) {
 
 		// slashes the pattern asks for, beside dots
 		{"asked slashes and a dot", "/proxy/https%3A%2F%2F%*", "/proxy/https%3A%2F%2Fexample.com%2F%2e%2Fpic", true},
-		{"asked slashes and dots", "/proxy/https%3A%2F%2F%*", "/proxy/https%3A%2F%2Fexample.com/x/%2e%2e/pic", true},
+		{"asked slashes and dots", "/proxy/https%3A%2F%2F%*", "/proxy/https%3A%2F%2Fexample.com%2Fx%2F%2e%2e%2Fpic", true},
 
 		// what was right before
 		{"plain", "/adm%20panel/*", "/adm%20panel/tool.php", true},

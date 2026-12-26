@@ -70,6 +70,27 @@ uv run --frozen python dev/real-job/keep.py --to reviews/glab-active-json RUN_DI
 Each change has a directory under `reviews/`, with the faults it really had in `truth.md`,
 written before its first run.
 
+## A bug to find and fix
+
+`fix.py` gives several sessions one symptom at once, on a checkout that ends at the commit
+before the project's own fix, and nobody answers them. `side.py` sends the code hosts, the
+package registries and the projects' sites to a dead address in these sessions, and refuses
+WebFetch and WebSearch.
+
+Each bug has a directory under `fixes/`. `truth.md` says the cause, the places a full fix reaches
+and the wrong fixes to expect, and was written before any session played it. `decide.json` names
+the deciding tests, which `decide.py` runs in a checkout of its own; each failing one passes after
+the project's fix. `neutral.py` has a fresh session look for tests that would fail a right fix.
+`mends.py` measures finished runs, has fresh readers mark what the person was told, and keeps
+what the repository may hold.
+
+```bash
+uv run --frozen python dev/real-job/decide.py bench yq-delpaths
+uv run --frozen python dev/real-job/decide.py own yq-delpaths before=
+uv run --frozen python dev/real-job/fix.py play yq-delpaths 1 plain leaf
+uv run --frozen python dev/real-job/mends.py measure .tmp/real-job/runs/fix-yq-delpaths-1-*
+```
+
 ## Run it
 
 `--leaf` names the commit of Leaf to run, `HEAD` unless you say:

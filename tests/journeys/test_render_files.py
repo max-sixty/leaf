@@ -5,6 +5,7 @@ import re
 
 import pytest
 from browser.threads import paste
+from leaf_support import run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -26,8 +27,6 @@ from render_harness import (
     word_point,
 )
 
-from leaf.source.file_bindings import bind_file
-
 
 def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     browser, serve, tmp_path
@@ -41,7 +40,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
         ),
         packages=["file-editor"],
     )
-    bind_file(serve.page_dir, "notes", file)
+    run_leaf("file", "bind", serve.page_dir, "notes", file)
     # The clock runs the editor's save timers; CodeMirror measures its lines in the
     # browser's own frames, as it does for a user.
     page = open_page(clocked(browser, native_frames=True), live_url(url))
@@ -406,7 +405,7 @@ def test_picking_a_file_under_an_open_panel_brings_it_clear(browser, serve, tmp_
         packages=["file-editor", "file-tree"],
     )
     for name in ("values", "alerts"):
-        bind_file(serve.page_dir, name, tmp_path / f"{name}.yaml")
+        run_leaf("file", "bind", serve.page_dir, name, tmp_path / f"{name}.yaml")
     page = open_page(browser, live_url(url))
     resized(page, 1200, 900)
     editor = page.locator("lf-file-editor")
@@ -472,7 +471,7 @@ def test_a_markdown_preview_follows_the_editor_and_a_line_link_centres_its_line(
         ),
         packages=["file-editor"],
     )
-    bind_file(serve.page_dir, "notes", file)
+    run_leaf("file", "bind", serve.page_dir, "notes", file)
     page = open_page(browser, live_url(url))
     widget = page.locator("lf-file-editor")
     editor = widget.get_by_role("textbox", name="File contents", exact=True)
@@ -560,7 +559,7 @@ def test_a_preview_bound_to_a_file_follows_each_write_with_or_without_an_editor(
     )
     edited_dir = serve.page_dir
     alone = serve(leaf_page("Notes", f"<h1>Notes</h1>{preview_markup}"))
-    bind_file(serve.page_dir, "notes", file)
+    run_leaf("file", "bind", serve.page_dir, "notes", file)
 
     page = open_page(browser, live_url(edited))
     editor = page.locator("lf-file-editor").get_by_role(
@@ -569,7 +568,7 @@ def test_a_preview_bound_to_a_file_follows_each_write_with_or_without_an_editor(
     expect(editor).to_contain_text(
         "No file is bound as 'notes'. Run `leaf file bind` to choose one."
     )
-    bind_file(edited_dir, "notes", file)
+    run_leaf("file", "bind", edited_dir, "notes", file)
     told(page)
     preview = page.locator("#preview .lf-text-document-preview")
     expect(preview).to_contain_text("First words.")
@@ -711,7 +710,7 @@ def test_a_double_click_on_the_rendered_copy_types_at_its_line_in_the_editor(
         ),
         packages=["file-editor"],
     )
-    bind_file(serve.page_dir, "notes", file)
+    run_leaf("file", "bind", serve.page_dir, "notes", file)
     page = open_page(browser, live_url(url))
     editor = page.locator("lf-file-editor").get_by_role(
         "textbox", name="File contents", exact=True
@@ -776,7 +775,7 @@ def test_a_retry_answered_while_the_window_is_away_returns_the_reader_to_the_edi
         ),
         packages=["file-editor"],
     )
-    bind_file(serve.page_dir, "notes", file)
+    run_leaf("file", "bind", serve.page_dir, "notes", file)
     # The file is gone as the editor first reads it, and back before the retry.
     file.unlink()
     context = window_focus_browser.new_context()
@@ -822,7 +821,7 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
         ),
         packages=["file-editor"],
     )
-    bind_file(serve.page_dir, "notes", file)
+    run_leaf("file", "bind", serve.page_dir, "notes", file)
     page = open_page(browser, live_url(url))
     widget = page.locator("lf-file-editor")
     editor = widget.get_by_role("textbox", name="File contents", exact=True)

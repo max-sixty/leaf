@@ -1,5 +1,6 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import json
 import os
 import re
 from datetime import datetime, timedelta
@@ -26,9 +27,6 @@ from render_harness import (
     told,
 )
 
-from leaf.agents import delivery as delivery_model
-from leaf.base import sessions as sessions_model
-from leaf.records import transaction as transaction_model
 from leaf_dev.browser import ticked
 from leaf_dev.in_page import threads_in_panel
 
@@ -77,7 +75,7 @@ def thread_row_says(page, thread, resolved=False):
 
 
 def test_a_thread_says_what_the_agent_is_doing_about_it(
-    browser, serve, tmp_path, dead_pid
+    browser, serve, dead_pid, _bun_leaf_host
 ):
     """An exact message workflow says which user question the agent is working on,
     beside the icon's account of the page as a whole.
@@ -153,8 +151,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
         ),
     )
     # Durable delivery into the open turn advances the exact same row in place.
-    with transaction_model.PageTransaction(d) as transaction:
-        delivery_model.record_pickup(transaction, [comments[0]])
+    _bun_leaf_host.pick_up(d, held)
     told(page)
     expect(held_workflow).to_have_text("Delivered")
     expect(held_workflow).to_have_attribute("data-identity-probe", "kept")
@@ -165,10 +162,18 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     told(page)
     expect(held_workflow).to_have_text("Delivered")
 
-    sessions_model.close_session_turn("s")
+    def harness_says(event):
+        run_leaf(
+            "hook",
+            "--harness",
+            "claude-code",
+            input=json.dumps({"hook_event_name": event, "session_id": "s"}),
+        )
+
+    harness_says("Interrupt")
     told(page)
     expect(held_workflow).to_have_text("Stopped")
-    sessions_model.open_session_turn("s")
+    harness_says("TurnStart")
 
     def start(item, line):
         run_leaf("task", "status", d, item, "running", "--text", line)

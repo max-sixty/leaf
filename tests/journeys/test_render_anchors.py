@@ -47,12 +47,6 @@ from render_harness import (
 )
 
 from journeys import detached_threads, listed_threads
-from leaf.agents import delivery as delivery_model
-from leaf.records import transaction as transaction_model
-from leaf.source import anchor_capture as anchor_capture_model
-from leaf.source import passages as passages_model
-from leaf.source import structure as structure_model
-from leaf.source.vocabulary import read_page_registry
 from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 from leaf_dev.in_page import layout_passes, threads_in_panel
@@ -197,7 +191,7 @@ def selected_comment_marks_chosen_start(page, chosen):
 
 
 @pytest.mark.parametrize("source", PASSAGE_SOURCES, ids=lambda source: source.stem)
-def test_real_page_passages_can_be_quoted(browser, serve, source):
+def test_real_page_passages_can_be_quoted(browser, serve, source, _bun_leaf_host):
     """Passages in four unlike authored pages are quotable.
 
     A passage's shape is what has made selection and search come apart: its block,
@@ -230,18 +224,25 @@ def test_real_page_passages_can_be_quoted(browser, serve, source):
     result = render_anchors.drag_each_join(page)
     # Refusing a highlight needs evidence independent of browser resolution. A
     # regression that detaches prose the file's reading says once must fail this sweep.
-    passages = passages_model.page_passages(
-        structure_model.SourceDocument((serve.page_dir / "index.html").read_text()),
-        read_page_registry(serve.page_dir).registry,
-    )
+    page.close()
     for passage in result["nonexact"]:
         assert passage["quote"], passage
-        found = anchor_capture_model.copies(
-            passages, passage["quote"], passage["element"]
+        opened = json.loads(
+            _bun_leaf_host.run(
+                "thread",
+                "create",
+                serve.page_dir,
+                "--title",
+                "Quoted",
+                "--text",
+                "Quoted.",
+                f"--quote={passage['quote']}",
+                *([f"--element={passage['element']}"] if passage["element"] else []),
+            )
         )
-        assert len(found) != 1, (
-            f"{source.stem}: browser detached a passage the file says once: {passage}"
-        )
+        assert "unplaced-quote" in {
+            finding["code"] for finding in opened.get("findings", ())
+        }, f"{source.stem}: browser detached a passage the file says once: {passage}"
     assert result["attempted"] > 0, f"{source.stem}: the passage sweep found nothing"
     assert result["missed"] == [], (
         f"{len(result['missed'])} passages in {source.stem} quote text the page "
@@ -949,6 +950,10 @@ diff --git a/README.md b/README.md
             "element": "patch",
             "datum": new_key,
             "source": "review-patch",
+            "shown": {
+                "label": "app.py · new line 2",
+                "says": 'return f"tok:{request.token.id}"',
+            },
         },
         {
             "element": "patch",
@@ -957,6 +962,7 @@ diff --git a/README.md b/README.md
             "quote": "request.token.id",
             "prefix": 'return f"tok:{',
             "suffix": '}"',
+            "shown": {"label": "app.py · new line 2"},
         },
     ]
     second = open_panel_thread(page, comments[1]["id"])
@@ -990,7 +996,9 @@ diff --git a/README.md b/README.md
         )
 
 
-def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serve):
+def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(
+    browser, serve, _bun_leaf_host
+):
     """The diff owns only the row. Core's shared Thread view keeps replies,
     reactions, settlement, and resolved-thread rendering working inside it.
 
@@ -1047,8 +1055,7 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
     expect(panel_status).to_have_text(re.compile(r"^Queued for "))
     inline_status.evaluate("node => { node.dataset.identityProbe = 'inline'; }")
     panel_status.evaluate("node => { node.dataset.identityProbe = 'panel'; }")
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        delivery_model.record_pickup(transaction, [root])
+    _bun_leaf_host.pick_up(serve.page_dir, root["id"])
     told(page)
     expect(inline_status).to_have_text("Delivered")
     expect(panel_status).to_have_text("Delivered")

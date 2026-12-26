@@ -12,7 +12,7 @@
  * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
  *   `canonicalActivity`, `workLists`, `viewThreadLeading`, `progressEnds`, `goneElement`
  * - `facts.ts`: `widgetFacts` (`diffArrays` + `\x1c`–`\x1f` whitespace), `actionSummary`,
- *   `anchorContext`, `constructedContent`
+ *   `anchorContext`
  */
 import { Result } from "effect";
 import { describe, expect, test } from "vitest";
@@ -27,7 +27,6 @@ import {
   type ComposedRegistry,
   EMPTY_COMPOSED_REGISTRY,
   type RegistryObject,
-  elementDeclaration,
   stateDefinition,
 } from "../source/registry";
 import {
@@ -76,10 +75,7 @@ import {
   actionSummary,
   anchorContext,
   anchoredElement,
-  constructedContent,
   eventFacts,
-  eventOrigin,
-  inputReadings,
   widgetFacts,
 } from "./facts";
 import {
@@ -355,7 +351,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         session: "s",
       }),
     ];
-    const threads = buildThreads(events, new Map());
+    const threads = buildThreads(events, { within: new Map() });
     const sums = activeSummaries(events, threads).get("m1")!;
     expect(sums.map((s) => s.id)).toEqual(["s2", "s3"]);
   });
@@ -372,7 +368,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         ev({ seq: at + 1, revision: 1, ...record }),
       );
       const structure = threadStructure(events);
-      const threads = buildThreads(events, new Map(), structure);
+      const threads = buildThreads(events, { within: new Map() }, structure);
       const reading = threadMarkupReading(events, EMPTY_COMPOSED_REGISTRY, structure);
       return Object.fromEntries(unreadContent(events, threads, reading).get("c1")!);
     };
@@ -424,7 +420,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         text: "Single digit",
       }),
     ];
-    const threads = buildThreads(events, new Map());
+    const threads = buildThreads(events, { within: new Map() });
     expect([...threads.keys()]).toEqual(["abcdef01", "12345678", "00000001", "9"]);
     expect([...threadNames(events).keys()]).toEqual([
       "abcdef01",
@@ -470,7 +466,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         text: "Fixed!",
       }),
     ];
-    const threads = buildThreads(events, new Map());
+    const threads = buildThreads(events, { within: new Map() });
     const t = threads.get("c1")!;
     expect(progressCompletions(t).get("p1")?.id).toBe("a1");
     expect(settle(t).waiting).toHaveLength(0);
@@ -507,7 +503,7 @@ describe("a comment taken back after the agent posted a progress line", () => {
   });
   const undo = said("undo", "u1", 9, "user", { undoes: "c1" });
   const messages = (events: ReadonlyArray<EventRecord>) =>
-    buildThreads(events, new Map())
+    buildThreads(events, { within: new Map() })
       .get("c1")
       ?.msgs.map((message) => [message.id, message.withdrawn !== undefined]);
 
@@ -916,7 +912,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(viewed.log).toBe(work.log);
   });
 
-  test("widgetFacts computes paragraph diffs via diffArrays (including \\x1c-\\x1f whitespace), plus actionSummary, anchorContext, constructedContent", () => {
+  test("widgetFacts computes paragraph diffs via diffArrays (including \\x1c-\\x1f whitespace), plus actionSummary, anchorContext", () => {
     const doc = parseSourceDocument(
       `<main><section id="sec"><h2>Draft</h2><lf-draft id="d1" label="Memo"><pre>Paragraph one.\n\nParagraph two.\n\nParagraph three.</pre></lf-draft></section></main>`,
     );
@@ -959,39 +955,10 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     const directFacts = widgetFacts(ed1, reading, page.projection, 0);
     expect((directFacts["names"] as Record<string, string>)["d1"]).toBe("Memo");
     expect(actionSummary(ed1)).toEqual({ form: "edit" });
-    const threads = buildThreads(events, reading.within);
+    const threads = buildThreads(events, reading);
     expect(anchorContext(threads.get("c1")!)).toBeNull();
 
-    const constructed = constructedContent({
-      document: doc,
-      projection: page.projection,
-      spoken: reading.spoken,
-      registry: BOARD_AND_DRAFT_REG,
-      stored: { sources: {} },
-      pageDir: "/tmp/p",
-      files: {},
-      outcomes: new Map(),
-      retired: new Set(),
-      thread: "c1",
-    });
-    expect(Array.isArray(constructed)).toBe(true);
     expect(anchoredElement({ element: "d1" })).toBe("d1");
-    expect(eventOrigin(ed1)).toEqual({
-      kind: "action",
-      event: "ed1",
-      seq: 1,
-      author: "user",
-      revision: 1,
-    });
-    expect(
-      inputReadings(
-        doc.byId.get("d1")!.attrs,
-        elementDeclaration(BOARD_AND_DRAFT_REG, "lf-draft"),
-        { sources: {} },
-        "/tmp/p",
-        {},
-      ),
-    ).toEqual({});
   });
 
   test("revisions, source reading groups, UndoReading, and activity predicates", () => {

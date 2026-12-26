@@ -3,7 +3,7 @@
    Every case starts from the activity the server sends for a page a live session holds
    (`served.mjs`), changing only the fields the case is about, and reads it at the moment
    that reading was taken. Which activity a log and a claim come to is the server's
-   fold, held by `tests/model/test_activity.py`. */
+   fold, held by `server/agents/activity-contracts.test.ts`. */
 
 import assert from "node:assert/strict";
 import test from "node:test";

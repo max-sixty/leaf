@@ -79,7 +79,10 @@ const bytesResponse = Effect.fnUntraced(function* <E, R>(
   R | HttpServerRequest.HttpServerRequest
 > {
   const request = yield* HttpServerRequest.HttpServerRequest;
-  const range = requestedRange(request.headers["range"], total);
+  const range =
+    request.headers["if-range"] !== undefined
+      ? undefined
+      : requestedRange(request.headers["range"], total);
   if (range === "unsatisfiable") {
     return HttpServerResponse.empty({
       status: 416,

@@ -112,6 +112,7 @@ import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { inlineFromHtml, inlineText } from "/runtime/lib/inline.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
+import { sentenceUnits, textUnits } from "/runtime/lib/text-alignment.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import {
   markdownBodyFragment,
@@ -681,9 +682,7 @@ const keptEdit = (id: string, saved: string) => {
  *  the same words. Where `now` holds each paragraph `own` changed word for word, they
  *  stand where `now` moved them. */
 export function mergeEdits(was: string, own: string, now: string) {
-  const [base, edited, current] = [was, own, now].map((text) =>
-    text.split(PARAGRAPHS),
-  ) as [string[], string[], string[]];
+  const [base, edited, current] = [paragraphs(was), paragraphs(own), paragraphs(now)];
   const keptOnce = (paragraph: string) =>
     [base, current].every(
       (text) => text.filter((part) => part === paragraph).length === 1,
@@ -693,27 +692,30 @@ export function mergeEdits(was: string, own: string, now: string) {
     base.every((part, at) => part === edited[at] || keptOnce(part))
   )
     return current.map((part) => edited[base.indexOf(part)] ?? part).join("");
-  return mergeBy([PARAGRAPHS, SENTENCES, WORDS], was, own, now);
+  return mergeBy([paragraphs, sentences, words], was, own, now);
 }
 
-const PARAGRAPHS = /(\n\s*\n)/;
-const SENTENCES = /((?<=[.!?])\s+|\s*\n\s*)/;
-const WORDS = /(\s+)/;
-
-// The user can go on typing on another device where a save from this one was refused.
-const goesOn = (put: string[], longer: string[]) =>
-  longer.join("").trim().startsWith(put.join("").trim());
+type Split = (text: string) => string[];
+const paragraphs: Split = (text) => text.split(/(\n\s*\n)/);
+// The space after a sentence is a part of its own, so a sentence keeps its words where
+// another comes after it.
+const sentences: Split = (text) =>
+  [...sentenceUnits.segment(text)].flatMap(({ segment }) =>
+    segment.split(/(\s+)$/).filter(Boolean),
+  );
+const words: Split = (text) =>
+  [...textUnits.segment(text)].map(({ segment }) => segment);
 
 // The two edits of `was` together, part by part. A part both changed merges by its own
 // parts, down to the words of a sentence. Two rewrites of a sentence make no sense
 // interleaved, so one whose words both changed stays the user's.
 function mergeBy(
-  [split, ...finer]: RegExp[],
+  [split, ...finer]: Split[],
   was: string,
   own: string,
   now: string,
 ): string {
-  const base = was.split(split!);
+  const base = split!(was);
   const editsIn = (text: string[]) => {
     const edits: { from: number; to: number; put: string[] }[] = [];
     let at = 0;
@@ -727,20 +729,23 @@ function mergeBy(
     }
     return edits;
   };
-  const mine = editsIn(own.split(split!));
+  const mine = editsIn(split!(own));
   const edits = [...mine];
-  for (const edit of editsIn(now.split(split!))) {
+  for (const edit of editsIn(split!(now))) {
     const { from, to, put } = edit;
     const same = mine.find((at) => at.from === from && at.to === to);
     if (!same && mine.every((at) => at.to <= from || to <= at.from)) edits.push(edit);
     else if (same?.put.join() === put.join()) continue;
-    else if (same && from === to && goesOn(put, same.put)) continue;
-    else if (same && from === to && goesOn(same.put, put)) same.put = put;
     else if (!finer.length) return own;
     else if (same)
       same.put =
         from === to
-          ? [...same.put, ...put]
+          ? // Each part goes with the space beside it, and one both added stands once.
+            same.put.concat(
+              put.filter(
+                (part, at) => !same.put.includes(part.trim() ? part : put[at ^ 1]!),
+              ),
+            )
           : [
               mergeBy(
                 finer,

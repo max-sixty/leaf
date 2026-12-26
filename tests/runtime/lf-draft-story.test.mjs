@@ -393,10 +393,10 @@ test("a save keeps the words the user changed and takes the agent's other change
       change("a board.", "a board. Come and see it. Ask Mel."),
     ],
     [
-      "the user's sentence, gone on with on another device",
-      change("a board.", "a board. Come and"),
-      change("a board.", "a board. Come and see it."),
-      change("a board.", "a board. Come and see it."),
+      "a paragraph each, one starting as the other does",
+      `${was}\n\nMel`,
+      `${was}\n\nMelanie brings the cake.`,
+      `${was}\n\nMel\n\nMelanie brings the cake.`,
     ],
     [
       "one word the same way, and another word",
@@ -418,6 +418,14 @@ test("a save keeps the words the user changed and takes the agent's other change
     ],
   ])
     assert.equal(mergeEdits(was, own, now), merged, name);
+});
+
+test("a save merges a paragraph written without spaces", () => {
+  const [was, own, now] = ["学費は184ポンドです。小切手も使えます。", "よろしく。", "201"];
+  assert.equal(
+    mergeEdits(was, was + own, was.replace("184", now)),
+    was.replace("184", now) + own,
+  );
 });
 
 test("a save puts the user's words where the agent moved their paragraph", () => {

@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#17212b">
+<title>Soil order for the raised beds</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--ink:#17212b;--soft:#4a5663;--line:#c5ced6;--ground:#eaeff3;--card:#fff;--blue:#0a4c8b;--pale:#e2eefa;--ok:#0b5a39;--over:#a01b1b;--soil:#5b4030;--compost:#2f2a26;--wood:#d3ab72;--pad:16px}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:1.0625rem/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}
+h2{font-size:1.25rem;line-height:1.2;margin-bottom:4px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.soft{color:var(--soft);font-size:.9375rem}
+[hidden]{display:none!important}
+
+.bar{position:sticky;top:0;z-index:5;background:var(--ok);color:#fff;padding:10px var(--pad) 12px}
+.bar.over{background:var(--over)}
+.bar>div{max-width:1008px;margin:auto}
+.bar .top{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+.total{font-size:2.25rem;line-height:1.05;font-weight:700;letter-spacing:-.02em}
+.status{font-weight:700;font-size:1.125rem}
+.bags{margin-top:4px}
+@media(max-height:430px){.bar{position:static}}
+
+main{max-width:1040px;margin:auto;padding:14px 12px 40px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.col{display:grid;gap:14px;align-content:start;min-width:0}
+section,details{background:var(--card);border-radius:8px;padding:var(--pad);min-width:0}
+h1{font-size:1rem;font-weight:600;padding:2px 4px 0}
+h1 span{font-weight:400;color:var(--soft)}
+@media(min-width:860px){main{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}h1{grid-column:1/-1}}
+
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.seg button{min-height:52px;border:2px solid var(--line);border-radius:6px;background:#fff;font-weight:600;padding:6px}
+.seg button small{display:block;font-weight:400;font-size:.875rem}
+.seg [aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+
+.opts{margin:12px calc(var(--pad)*-1) calc(var(--pad)*-1);list-style:none}
+.opts button{width:100%;display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 10px;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:12px var(--pad)}
+.opts li:last-child button{border-radius:0 0 8px 8px}
+.opts [aria-pressed=true]{background:var(--pale)}
+.dot{width:20px;height:20px;border:2px solid var(--soft);border-radius:50%;margin-top:2px;background:#fff}
+[aria-pressed=true]>.dot{border:6px solid var(--blue)}
+.opts b{font-weight:600}
+.opts .price{text-align:right;font-weight:700}
+.opts .sub{grid-column:2;font-size:.9375rem;color:var(--soft)}
+.opts .all{grid-column:2/-1}
+.opts .vs{text-align:right;font-size:.9375rem;font-weight:600;color:var(--ok)}
+.opts .vs.over{color:var(--over)}
+
+.ctl{padding:14px 0;border-top:1px solid var(--line)}
+.ctl:first-of-type{border:0;padding-top:8px}
+.ctl:last-child{padding-bottom:0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.row .name{font-weight:600;min-width:0}
+.row .name small{display:block;font-weight:400;color:var(--soft);font-size:.9375rem}
+.step{display:flex;align-items:center;flex:none}
+.step button{width:50px;height:50px;border:2px solid var(--blue);border-radius:6px;background:#fff;color:var(--blue);font-size:1.6rem;line-height:1;font-weight:600;padding:0}
+.step button:active{background:var(--pale)}
+.step button[aria-disabled=true]{border-color:var(--line);color:#8794a0;cursor:default}
+.step output{width:70px;text-align:center;font-weight:700;font-size:1.1875rem}
+.hint{margin-top:8px;font-size:.9375rem}
+.ctl .seg{margin-top:10px}
+.cross{display:block;width:100%;height:auto;margin-top:12px}
+.cross text{font:600 13px system-ui,sans-serif;fill:var(--ink)}
+
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-top:1px solid var(--line)}
+.line:first-of-type{border:0}
+.line dt{font-weight:600}
+.line dd.m{font-weight:600;text-align:right}
+.line dd.d{grid-column:1/-1;font-size:.9375rem;color:var(--soft)}
+.sum{border-top:2px solid var(--ink);font-size:1.1875rem;padding-bottom:0}
+.sacks{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1;margin:6px 0 4px}
+.sack{width:44px;height:44px;border:2px solid var(--ink);border-radius:3px 3px 6px 6px;position:relative;overflow:hidden;background:#fff}
+.sack i{position:absolute;left:0;right:0;bottom:0;background:var(--soil)}
+.sack.c i{background:var(--compost)}
+.home li{list-style:none;padding:10px 0;border-top:1px solid var(--line)}
+.home li:first-child{border:0}.home li:last-child{padding-bottom:0}
+
+summary{font-weight:700;font-size:1.125rem;min-height:32px;cursor:pointer}
+.f{display:grid;grid-template-columns:minmax(0,1fr) 108px;gap:4px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.f input{width:100%;height:48px;border:2px solid var(--soft);border-radius:6px;padding:0 10px;text-align:right;background:#fff;font-size:1.0625rem}
+.f input[aria-invalid=true]{border-color:var(--over)}
+.err{grid-column:1/-1;color:var(--over);font-size:.9375rem;font-weight:600}
+.reset{width:100%;min-height:50px;margin-top:10px;border:2px solid var(--blue);border-radius:6px;background:#fff;color:var(--blue);font-weight:600}
+</style>
+</head>
+<body>
+<div class="bar" id="bar"><div role="status">
+  <div class="top"><span class="total num" id="total"></span><span class="status num" id="status"></span></div>
+  <p class="bags num" id="bags"></p>
+</div></div>
+<main>
+<h1>Soil for the raised beds <span>Sat 9 Jan, yard shuts at 12</span></h1>
+<div class="col">
+<section>
+  <h2>Measure this before you go</h2>
+  <p>You said 40cm deep, but two 15cm boards make 30cm. I’ve gone with 30.</p>
+  <div class="seg" role="group" aria-label="Depth of the beds, inside">
+    <button data-wall="30"></button><button data-wall="40"></button>
+  </div>
+</section>
+<section>
+  <h2 id="optsH"></h2>
+  <p class="soft">Each is one change from your plan. Tap to try it.</p>
+  <ul class="opts" id="opts"></ul>
+</section>
+<section>
+  <h2>Fiddle with it</h2>
+  <div class="ctl">
+    <div class="row"><div class="name">Long bed<small>3.6 × 0.6m</small></div></div>
+    <div class="seg" role="group" aria-label="Long bed"><button data-long="1">Fill now</button><button data-long="0">Leave till spring</button></div>
+    <p class="hint num" id="hLong"></p>
+  </div>
+  <div class="ctl"><div class="row"><div class="name">Big beds to fill<small>2.4 × 1.2m each</small></div><div class="step" data-step="big" data-name="big beds"></div></div></div>
+  <div class="ctl">
+    <div class="row"><div class="name">Soil depth<small id="gap"></small></div><div class="step" data-step="depth" data-name="soil depth"></div></div>
+    <svg class="cross" id="cross" viewBox="0 0 320 96" role="img" aria-label=""></svg>
+    <p class="hint num" id="hDepth"></p>
+  </div>
+  <div class="ctl">
+    <div class="row"><div class="name">Topsoil<small>parts out of 10</small></div><div class="step" data-step="top" data-name="topsoil parts"></div></div>
+    <div class="row" style="margin-top:10px"><div class="name">Sharp sand<small>parts out of 10</small></div><div class="step" data-step="sand" data-name="sand parts"></div></div>
+    <p class="hint num" id="hMix"></p>
+  </div>
+  <div class="ctl"><div class="row"><div class="name">Your own compost<small id="ownL"></small></div><div class="step" data-step="barrows" data-name="barrows of your own compost"></div></div></div>
+</section>
+</div>
+<div class="col">
+<section>
+  <h2>What to order</h2>
+  <p class="soft num" id="vol"></p>
+  <dl id="order"></dl>
+</section>
+<section class="home"><h2>Getting it home</h2><ul id="home"></ul></section>
+<details>
+  <summary>Prices and sizes</summary>
+  <p class="soft" style="margin:4px 0 10px">Change any the yard tells you are different.</p>
+  <div id="figs"></div>
+  <button class="reset" id="reset">Put everything back to the start</button>
+</details>
+</div>
+</main>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+// key: [label, default, must be above zero, whole number]
+var FIG={
+ topP:['Topsoil, £ a bulk bag',52],comP:['Compost, £ a bulk bag',61],bag:['Bulk bag, litres',700,1],
+ sandP:['Sharp sand, £ a bag',3.2],sandL:['Sharp sand, litres a bag',16,1],sandK:['Sharp sand, kilos a bag',25,1],
+ del:['Delivery, £ a trip',35],lorry:['Bulk bags on the lorry',4,1,1],barrow:['Your barrow, litres',85],
+ topK:['Topsoil bulk bag, kilos',900,1],trailer:['Trailer limit, kilos',500,1],budget:['Your limit, £',300]};
+var KEY='raised-bed-soil-1';
+function fresh(){var s={big:3,long:true,wall:30,gap:5,top:6,sand:1,barrows:6,fig:{}};for(var k in FIG)s.fig[k]=FIG[k][1];return s}
+function okFig(k,v){return typeof v==='number'&&isFinite(v)&&v<=100000&&(FIG[k][2]?v>0:v>=0)&&(!FIG[k][3]||v%1===0)}
+var S=fresh();
+try{
+ var o=JSON.parse(localStorage.getItem(KEY));
+ if(o){
+  var lim={big:[0,3],gap:[0,30],top:[0,10],sand:[0,10],barrows:[0,30]};
+  for(var k in lim)if(Number.isInteger(o[k])&&o[k]>=lim[k][0]&&o[k]<=lim[k][1])S[k]=o[k];
+  if(o.wall===40)S.wall=40; S.long=o.long!==false; S.gap=Math.min(S.gap,S.wall-10);
+  if(S.top+S.sand>10){S.top=6;S.sand=1}
+  for(k in FIG)if(o.fig&&okFig(k,o.fig[k]))S.fig[k]=o.fig[k];
+ }
+}catch(e){}
+
+var up=function(x){return Math.max(0,Math.ceil(x-1e-7))};
+function gbp(n){return '£'+(Math.round(n*100)/100).toFixed(2)}
+function n(c,one,many){return c+' '+(c===1?one:many||one+'s')}
+function mod(s,ch){return Object.assign({},s,ch)}
+// price a list of needs (litres) against what is already to hand
+function buy(need,have,f){
+ var r={t:up((need.t-have.t)/f.bag),c:up((need.c-have.c)/f.bag),s:up((need.s-have.s)/f.sandL)};
+ r.bulk=r.t+r.c;r.trips=up(r.bulk/f.lorry);
+ r.cost=Math.round((r.t*f.topP+r.c*f.comP+r.s*f.sandP+r.trips*f.del)*100)/100;
+ r.left={t:have.t+r.t*f.bag-need.t,c:have.c+r.c*f.bag-need.c,s:have.s+r.s*f.sandL-need.s};
+ return r;
+}
+function needs(area,s){var v=area*(s.wall-s.gap)*10;return{v:v,t:v*s.top/10,s:v*s.sand/10,c:v*(10-s.top-s.sand)/10}}
+var ALL=3*2.88+2.16;
+function calc(s){
+ var area=s.big*2.88+(s.long?2.16:0),need=needs(area,s);
+ var r=buy(need,{t:0,c:s.barrows*s.fig.barrow,s:0},s.fig);
+ r.need=need;r.later=ALL-area>.001?buy(needs(ALL-area,s),r.left,s.fig):null;
+ return r;
+}
+function bagText(r){return r.t+' topsoil, '+r.c+' compost, '+r.s+' sand'}
+function vs(cost,b){var d=Math.round((b-cost)*100)/100;return d===0?'Bang on '+money(b):gbp(Math.abs(d))+(d>0?' under':' over')}
+function money(x){return x%1?gbp(x):'£'+x}
+
+function options(){
+ var base=mod(S,{big:3,long:true,gap:5,top:6,sand:1}),b0=calc(base),B=S.fig.budget;
+ function good(r){return r.cost<b0.cost&&r.cost<B&&(b0.cost>=B||r.bulk<b0.bulk)}
+ function find(list){
+  for(var i=0;i<list.length;i++)if(good(calc(list[i])))return list[i];
+  for(i=0;i<list.length;i++)if(calc(list[i]).cost<b0.cost&&calc(list[i]).bulk<b0.bulk)return list[i];
+  return list[0];
+ }
+ var d=[],t=[],g;
+ for(g=6;g<=base.wall-10;g++)d.push(mod(base,{gap:g}));
+ for(g=5;g>=3;g--)t.push(mod(base,{top:g}));
+ d=find(d);t=find(t);
+ var sp=calc(mod(base,{long:false}));
+ return [
+  {s:base,name:'Your plan',sub:'All beds, '+(base.wall-5)+'cm, 6:3:1'},
+  {s:t,name:(6-t.top===1?'One part':(6-t.top)+' parts')+' less topsoil',sub:'More compost, '+t.top+':'+(9-t.top)+':1'},
+  {s:d,name:'Fill to '+(d.wall-d.gap)+'cm',sub:d.gap+'cm short of the top'},
+  {s:mod(base,{long:false}),name:'Long bed in spring',sub:'Then about '+money(Math.round(sp.later.cost))+' in spring'}];
+}
+var CH=['big','long','gap','top','sand'];
+function same(a,b){return CH.every(function(k){return a[k]===b[k]})}
+
+// build the fixed bits once, so focus survives every redraw
+var optB=[0,1,2,3].map(function(i){
+ var li=document.createElement('li'),b=document.createElement('button');
+ b.innerHTML='<span class="dot"></span><b></b><span class="price num"></span><span class="sub num"></span><span class="vs num"></span><span class="sub all num"></span>';
+ b.onclick=function(){var o=options()[i].s;CH.forEach(function(k){S[k]=o[k]});draw()};
+ li.appendChild(b);$('opts').appendChild(li);return b});
+var STEP={
+ big:{get:function(){return S.big},set:function(v){S.big=v},min:0,max:function(){return 3}},
+ depth:{get:function(){return S.wall-S.gap},set:function(v){S.gap=S.wall-v},min:10,max:function(){return S.wall},u:'cm'},
+ top:{get:function(){return S.top},set:function(v){S.top=v},min:0,max:function(){return 10-S.sand}},
+ sand:{get:function(){return S.sand},set:function(v){S.sand=v},min:0,max:function(){return 10-S.top}},
+ barrows:{get:function(){return S.barrows},set:function(v){S.barrows=v},min:0,max:function(){return 30}}};
+document.querySelectorAll('[data-step]').forEach(function(el){
+ var c=STEP[el.dataset.step],nm=el.dataset.name;
+ function mk(d){var b=document.createElement('button');b.textContent=d<0?'−':'+';b.setAttribute('aria-label',(d<0?'Less: ':'More: ')+nm);
+  b.onclick=function(){var v=c.get()+d;if(v>=c.min&&v<=c.max()){c.set(v);draw()}};return b}
+ c.a=mk(-1);c.o=document.createElement('output');c.o.className='num';c.b=mk(1);el.append(c.a,c.o,c.b)});
+document.querySelectorAll('[data-wall]').forEach(function(b){b.onclick=function(){S.wall=+b.dataset.wall;S.gap=Math.min(S.gap,S.wall-10);draw()}});
+document.querySelectorAll('[data-long]').forEach(function(b){b.onclick=function(){S.long=b.dataset.long==='1';draw()}});
+var INP={};
+Object.keys(FIG).forEach(function(k){
+ var d=document.createElement('div');d.className='f';
+ d.innerHTML='<label for="f-'+k+'"></label><input id="f-'+k+'" inputmode="decimal" autocomplete="off" aria-describedby="e-'+k+'"><span class="err" id="e-'+k+'" hidden></span>';
+ d.firstChild.textContent=FIG[k][0];$('figs').appendChild(d);
+ var i=INP[k]=d.children[1],e=d.children[2];i.value=S.fig[k];
+ function check(){var raw=i.value.trim().replace(/^£/,''),v=raw===''?NaN:Number(raw),ok=okFig(k,v);
+  i.setAttribute('aria-invalid',!ok);e.hidden=ok;
+  if(ok)S.fig[k]=v;else e.textContent='Needs '+(FIG[k][3]?'a whole number':'a number')+(FIG[k][2]?' above 0':'')+'. Still using '+S.fig[k]+'.';
+  draw()}
+ i.oninput=check;i._check=check});
+$('reset').onclick=function(){S=fresh();for(var k in INP){INP[k].value=S.fig[k];INP[k]._check()}draw()};
+
+function sacks(count,used,cls){var h='';for(var i=0;i<Math.min(count,12);i++)h+='<span class="sack '+cls+'"><i style="height:'+Math.round(Math.max(0,Math.min(1,used-i))*100)+'%"></i></span>';return h?'<dd class="sacks" aria-hidden="true">'+h+'</dd>':''}
+function line(name,m,vis,det,cls){return '<div class="line '+(cls||'')+'"><dt>'+name+'</dt><dd class="m num">'+m+'</dd>'+(vis||'')+(det?'<dd class="d num">'+det+'</dd>':'')+'</div>'}
+var L=function(x){return Math.round(x).toLocaleString('en-GB')+' litres'};
+
+function draw(){
+ var f=S.fig,r=calc(S),dep=S.wall-S.gap,over=r.cost>f.budget,com=10-S.top-S.sand;
+ $('total').textContent=gbp(r.cost);$('status').textContent=vs(r.cost,f.budget)+(r.cost===f.budget?'':' '+money(f.budget)).replace(/^ /,' ');
+ $('bar').className='bar'+(over?' over':'');
+ $('bags').textContent=r.need.v?bagText(r)+(r.trips?', '+n(r.trips,'delivery','deliveries'):''):'No beds to fill';
+ document.querySelectorAll('[data-wall]').forEach(function(b){var w=+b.dataset.wall;
+  b.setAttribute('aria-pressed',S.wall===w);
+  b.innerHTML=w+'cm<small class="num">'+gbp(calc(mod(S,{wall:w,gap:Math.min(S.gap,w-10)})).cost)+'</small>'});
+ document.querySelectorAll('[data-long]').forEach(function(b){b.setAttribute('aria-pressed',S.long===(b.dataset.long==='1'))});
+ var os=options();
+ $('optsH').textContent=calc(os[0].s).cost>=f.budget?'Ways to get under '+money(f.budget):'What each change does';
+ os.forEach(function(o,i){var b=optB[i],c=calc(o.s),k=b.children;
+  k[1].textContent=o.name;k[2].textContent=gbp(c.cost);k[3].textContent=o.sub;k[5].textContent=bagText(c);
+  k[4].textContent=vs(c.cost,f.budget);k[4].className='vs num'+(c.cost>f.budget?' over':'');
+  b.setAttribute('aria-pressed',same(S,o.s))});
+ for(var key in STEP){var c=STEP[key],v=c.get();c.o.textContent=v+(c.u||'');c.a.setAttribute('aria-disabled',v<=c.min);c.b.setAttribute('aria-disabled',v>=c.max())}
+
+ // spring
+ var h;
+ if(r.later){var now=calc(mod(S,{big:3,long:true})).cost,tot=r.later.cost+r.cost,df=Math.round((tot-now)*100)/100;
+  h='What you leave costs about '+gbp(r.later.cost)+' to fill later, using up your leftovers first. That’s '+gbp(tot)+' altogether, '+(df>0?gbp(df)+' more than':df<0?gbp(-df)+' less than':'the same as')+' doing it all now.'}
+ else{var x=calc(mod(S,{long:false}));h='Leaving it makes today '+gbp(x.cost)+', then about '+gbp(x.later.cost)+' in spring.'}
+ $('hLong').textContent=h;
+
+ // depth
+ $('gap').textContent=S.gap?S.gap+'cm short of the top':'right to the top';
+ h='';for(var g=S.gap+1;g<=S.wall-10;g++){x=calc(mod(S,{gap:g}));if(x.bulk<r.bulk){h='Next bulk bag drops off at '+(S.wall-g)+'cm: '+gbp(x.cost)+'.';break}}
+ $('hDepth').textContent=h||(r.bulk?'Going shallower won’t save another bulk bag.':'');
+ var H=80,T=8,y=T+H*S.gap/S.wall,bd=H/2;
+ $('cross').setAttribute('aria-label','Side view of a bed: '+S.wall+'cm of boards, soil '+dep+'cm deep');
+ $('cross').innerHTML='<rect x="14" y="'+y+'" width="200" height="'+(T+H-y)+'" fill="#5b4030"/>'+[0,1].map(function(i){return [2,214].map(function(X){return '<rect x="'+X+'" y="'+(T+i*bd+.75)+'" width="12" height="'+(bd-1.5)+'" fill="#d3ab72" stroke="#7a5a2c"/>'}).join('')}).join('')+
+  '<text x="114" y="'+(T+H-10)+'" text-anchor="middle" style="fill:#fff">'+dep+'cm soil</text><path d="M236 '+T+'h6v'+H+'h-6" fill="none" stroke="#17212b" stroke-width="1.5"/><text x="250" y="'+(T+H/2+5)+'">'+S.wall+'cm</text>';
+
+ // mix
+ h='Mix is '+S.top+' topsoil, '+com+' compost, '+S.sand+' sand. Compost makes up the rest.';
+ if(S.top>0){x=calc(mod(S,{top:S.top-1}));h+=' One part less topsoil: '+gbp(x.cost)+'.'}
+ if(com>=4)h+=' More compost means it sinks more as it rots down.';
+ $('hMix').textContent=h;
+ var own=S.barrows*f.barrow;$('ownL').textContent=n(S.barrows,'barrow')+', '+L(own);
+
+ // order
+ $('vol').textContent='Fills '+(r.need.v/1000).toFixed(2)+' cubic metres. The boxes show how much of each bulk bag you’d use.';
+ var cn=Math.max(0,r.need.c-own);
+ $('order').innerHTML=
+  line(n(r.t,'bulk bag')+' of topsoil',gbp(r.t*f.topP),sacks(r.t,r.need.t/f.bag,''),'Need '+L(r.need.t)+(r.t?', '+L(r.left.t)+' spare':''))+
+  line(n(r.c,'bulk bag')+' of compost',gbp(r.c*f.comP),sacks(r.c,cn/f.bag,'c'),'Need '+L(r.need.c)+', '+(cn>0?L(Math.min(own,r.need.c))+' of it yours'+', '+L(r.left.c)+' spare':'and your own covers it'))+
+  line(n(r.s,'bag')+' of sharp sand',gbp(r.s*f.sandP),'','Need '+L(r.need.s)+(r.s?', '+f.sandK+' kilos a bag':''))+
+  line(r.trips?n(r.trips,'delivery','deliveries'):'No delivery',gbp(r.trips*f.del),'',r.bulk?n(r.bulk,'bulk bag')+', lorry takes '+f.lorry:'')+
+  line('Total',gbp(r.cost),'','','sum');
+
+ var li=[],kg=Math.round(r.s*f.sandK);
+ if(r.trips>1){var ex=r.bulk-(r.trips-1)*f.lorry;
+  li.push('<b>'+r.trips+' lorry trips.</b> The last one carries only '+n(ex,'bag')+'. Lose '+(ex===1?'that bag':'those')+' and you save '+gbp(f.del)+' delivery as well.'+(r.c>=ex?' Or ask what a bulk bag of compost weighs, as your trailer might take it.':''))}
+ li.push(f.topK>f.trailer?'<b>Don’t tow topsoil.</b> A bulk bag is about '+f.topK+' kilos and your trailer is OK for '+f.trailer+'. Have it delivered.':'<b>Topsoil on the trailer:</b> a bulk bag is about '+f.topK+' kilos, inside your '+f.trailer+' limit, one at a time.');
+ if(r.s){var tr=Math.ceil(r.s/Math.max(1,Math.floor(f.trailer/f.sandK)));
+  li.push('<b>The sand weighs '+kg+' kilos.</b> '+(kg>200?'That’s a lot for a car in one go, so check its load limit and split it, or use the trailer'+(tr>1?' in '+tr+' trips.':'.'):'Check your car’s load limit before loading it all at once.'))}
+ li.push('New soil sinks after it’s watered in. Nothing extra is allowed for that, only the spare shown above.');
+ $('home').innerHTML=li.map(function(t){return '<li>'+t+'</li>'}).join('');
+ try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+}
+draw();
+})();
+</script>
+</body>
+</html>

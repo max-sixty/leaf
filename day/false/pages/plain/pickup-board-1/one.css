@@ -1,0 +1,37 @@
+/* Deli-ticket: one yellow ticket, type you can read from the oven. */
+:root { --ink: #17140a; --yellow: #ffce2e; --line: #d9d6cc; }
+body { font-family: Archivo, sans-serif; background: #fff; }
+#screen { display: grid; grid-template-columns: minmax(0, 1fr) 472px; }
+.big { background: var(--yellow); padding: 18px 28px 24px; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.top { display: flex; align-items: center; gap: 18px; min-height: 56px; }
+.top .time { font-size: 52px; font-weight: 700; line-height: 1; }
+.next { background: var(--ink); color: #fff; font-size: 28px; font-weight: 750; padding: 8px 16px; border-radius: 6px; }
+.top button { margin-left: auto; height: 56px; padding: 0 18px; border: 3px solid var(--ink); border-radius: 8px; font-size: 20px; font-weight: 700; }
+h1 { font-size: min(168px, 20vh); line-height: 1.02; font-weight: 850; font-stretch: 68%; letter-spacing: -.01em; margin-top: 4px; white-space: nowrap; }
+.twin { margin-top: 14px; font-size: 24px; font-weight: 650; }
+.what { flex: 1; min-height: 0; padding-top: 14px; font-size: min(60px, 7.2vh); line-height: 1.15; font-stretch: 88%; font-weight: 500; }
+.what b { font-weight: 850; }
+.what mark { background: var(--ink); color: var(--yellow); }
+.buttons { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.buttons > * { height: min(128px, 16vh); border-radius: 12px; font-size: 28px; font-weight: 750; font-stretch: 90%; display: flex; align-items: center; justify-content: center; gap: 12px; background: #fff; }
+.buttons p.money { background: none; }
+.box i { width: 46px; height: 46px; border: 4px solid var(--ink); border-radius: 8px; display: grid; place-items: center; font-size: 34px; flex: none; }
+.box[aria-pressed=true] i { background: var(--ink); color: #fff; }
+.buttons .owes { background: var(--owe); color: #fff; }
+.buttons .hand { background: var(--ink); color: #fff; }
+
+.queue { list-style: none; padding: 0; display: flex; flex-direction: column; min-height: 0; }
+.queue li { flex: 1 1 0; min-height: 0; max-height: 92px; border-bottom: 1px solid var(--line); }
+.queue button { width: 100%; height: 100%; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 0 14px; }
+.queue button:focus-visible { outline-offset: -4px; }
+.queue [aria-current] { background: var(--yellow); }
+.queue .time { font-size: 20px; font-weight: 600; }
+.who { font-size: 15.5px; line-height: 1.15; font-stretch: 90%; }
+.who b { display: block; font-size: 21px; font-stretch: 100%; }
+.who mark { padding: 0 .2em; white-space: nowrap; }
+.who b + span b { display: inline; font-size: inherit; }
+.state { font-size: 16px; font-weight: 700; display: grid; justify-items: end; gap: 3px; font-stretch: 90%; }
+.waiting { font-weight: 450; }
+.state .owes { color: var(--owe); }
+.queue [aria-current] .owes { color: #98091f; }
+.boxed { display: flex; gap: 5px; align-items: center; }

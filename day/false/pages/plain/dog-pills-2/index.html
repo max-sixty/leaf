@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#dcea55">
+<title>Looking after Otto</title>
+<style>
+:root{
+  color-scheme:light;
+  --ink:#1c2433; --soft:#4b5566; --line:#cfd5dd; --ball:#dcea55; --ground:#fff; --alarm:#a11d1d;
+  --box:#1d5ba6; --box-t:#e3edf9; --tub:#a84a08; --tub-t:#fdeadb; --liq:#1a7048; --liq-t:#def2e7;
+}
+*{box-sizing:border-box}
+html{font-size:119%;-webkit-text-size-adjust:100%;scroll-padding-bottom:6rem}
+body{margin:0;background:var(--ground);color:var(--ink);font:1rem/1.42 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.js body{padding-bottom:6rem}
+.wrap{max-width:33rem;margin:0 auto;padding:0 1rem}
+h1,h2,h3,p,ul,dl,dd{margin:0}
+[hidden]{display:none!important}
+a{color:inherit}
+:focus-visible{outline:4px solid var(--box);outline-offset:3px}
+
+header{background:var(--ball);padding:.8rem 0 .95rem}
+h1{font-size:1rem;font-weight:600}
+#date{font-size:1.85rem;line-height:1.12;font-weight:800;letter-spacing:-.02em;margin-top:.3rem;text-wrap:balance}
+nav{display:flex;gap:.6rem;margin-top:.8rem}
+nav button,#back{font:inherit;font-weight:650;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:.6rem;min-height:2.6rem;padding:.3rem .8rem;cursor:pointer}
+nav button{flex:1}
+nav button:disabled{visibility:hidden}
+
+#where{background:var(--ink);color:#fff;padding:.75rem 0}
+#where .wrap{display:flex;gap:.8rem;align-items:center;justify-content:space-between}
+#back{border-color:#fff;flex:none}
+
+#notes{list-style:none;padding:0}
+#notes li{border:2px solid var(--ink);border-radius:.6rem;padding:.7rem .85rem;margin-top:1rem}
+#hint{color:var(--soft);margin-top:1rem}
+
+.slot{margin-top:1.5rem}
+.slot h2{font-size:1.3rem;line-height:1.2;font-weight:800;padding-bottom:.45rem;border-bottom:3px solid var(--ink)}
+.slot h2 span{font-weight:500;font-size:1.05rem}
+.row{display:grid;grid-template-columns:3rem 1fr 2.1rem;gap:.8rem;align-items:center;padding:.75rem 0;border-bottom:1px solid var(--line);cursor:pointer}
+.row.plain{grid-template-columns:1fr 2.1rem}
+.row b,.med h3{font-size:1.15rem;line-height:1.25;font-weight:750;display:block}
+.row em{font-style:normal;font-weight:700;display:block}
+.pic{width:3rem;height:3rem;border-radius:.6rem;display:block;padding:.25rem}
+.box{color:var(--box)} .tub{color:var(--tub)} .liq{color:var(--liq)}
+.pic.box{background:var(--box-t)} .pic.tub{background:var(--tub-t)} .pic.liq{background:var(--liq-t)}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;width:2.1rem;height:2.1rem;margin:0;border:3px solid var(--ink);border-radius:50%;background:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+input:checked{background:var(--ink)}
+input:checked::after{content:"";width:.5rem;height:.95rem;border:solid var(--ball);border-width:0 .23rem .23rem 0;transform:translateY(-.1rem) rotate(45deg)}
+.row:has(input:checked){background:linear-gradient(90deg,transparent,#f3f8c8 30%)}
+.readonly input{display:none}
+.walks{display:flex;justify-content:space-between;max-width:17rem;padding:.9rem 0 .3rem}
+.walks label{display:grid;justify-items:center;gap:.2rem;min-width:3rem;cursor:pointer}
+.appt{background:var(--ball);border-radius:.6rem;padding:.9rem 1rem;margin-top:1.5rem}
+.appt h2{font-size:1.3rem;line-height:1.2;font-weight:800}
+.appt p{margin-top:.3rem}
+.sore{margin-top:1.5rem;display:grid;grid-template-columns:3rem 1fr;gap:.8rem;align-items:start}
+.sore b{font-size:1.15rem;line-height:1.25;display:block}
+
+section.ref{margin-top:2.8rem}
+.ref>h2{font-size:1.45rem;line-height:1.15;font-weight:800;letter-spacing:-.01em;margin-bottom:.5rem}
+.ref ul{padding-left:1.15rem}
+.ref li{margin-top:.45rem}
+.ring>h2{color:var(--alarm)}
+.nums{margin-top:1rem;border-top:1px solid var(--line)}
+.nums a{display:block;padding:.7rem 0;border-bottom:1px solid var(--line);text-decoration:none}
+.nums strong{display:block;font-size:1.15rem;text-decoration:underline;text-underline-offset:.2em;white-space:nowrap}
+.med{display:grid;grid-template-columns:3rem 1fr;gap:.8rem;padding:1rem 0;border-top:1px solid var(--line)}
+.med p{margin-top:.3rem}
+footer{height:2rem}
+
+#call{position:fixed;inset:auto 0 0;background:#fff;border-top:1px solid var(--line);padding:.55rem 0 calc(.55rem + env(safe-area-inset-bottom))}
+#call a{display:flex;flex-direction:column;justify-content:center;text-align:center;background:var(--alarm);color:#fff;border-radius:.6rem;text-decoration:none;min-height:3.2rem;line-height:1.25;padding:.35rem}
+#call b{font-size:1.1rem}
+html:not(.js) #call,html:not(.js) .needs-js{display:none}
+@media print{#call,nav,#where{display:none!important}}
+</style>
+<script>document.documentElement.className='js'</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-box" viewBox="0 0 48 48"><path d="M5 15 12 7h24l7 8v26H5z" fill="#fff" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M5 15h38M24 7v8" stroke="currentColor" stroke-width="3"/><circle cx="24" cy="28" r="7" fill="currentColor"/><path d="M19 28h10" stroke="#fff" stroke-width="2"/></symbol>
+  <symbol id="i-tub" viewBox="0 0 48 48"><rect x="11" y="15" width="26" height="28" rx="4" fill="#fff" stroke="currentColor" stroke-width="3"/><rect x="8" y="5" width="32" height="10" rx="2.5" fill="currentColor"/><path d="M11 24h26v11H11z" fill="currentColor"/></symbol>
+  <symbol id="i-liq" viewBox="0 0 48 48"><path d="M16 4h16M24 4v11" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M12 13h24" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M16 13h16v23H16z" fill="#fff" stroke="currentColor" stroke-width="3"/><path d="M17 22h14v13H17zM21.5 36h5v9h-5z" fill="currentColor"/><path d="M32 22h8" stroke="currentColor" stroke-width="3"/></symbol>
+</svg>
+
+<header><div class="wrap">
+  <h1>Looking after Otto</h1>
+  <div class="needs-js">
+    <h2 id="date" aria-live="polite"></h2>
+    <nav aria-label="Choose a day"><button id="prev" type="button"></button><button id="next" type="button"></button></nav>
+  </div>
+</div></header>
+<div id="where" hidden><div class="wrap"><span id="wheretext"></span><button id="back" type="button">Go to today</button></div></div>
+
+<main class="wrap">
+  <div id="day" class="needs-js"></div>
+
+  <section class="ref ring">
+    <h2>Ring the vets if</h2>
+    <ul>
+      <li>his leg is <strong>red, hot or weeping</strong></li>
+      <li>he’s <strong>sick or gets the runs</strong>. Don’t give any more Meloxicam liquid</li>
+      <li>he misses a dose or spits one out, or you’re not sure about a medicine</li>
+    </ul>
+    <div class="nums">
+      <a href="tel:01632960118"><span>Monday to Saturday, 8am to 7pm</span><strong>01632 960118</strong></a>
+      <a href="tel:01632960954"><span>Nights and Sundays</span><strong>01632 960954</strong></a>
+    </div>
+  </section>
+
+  <section class="ref">
+    <h2>Every day</h2>
+    <ul>
+      <li><strong>Cone on all the time</strong>, at night too, until his stitches are out on Friday 15th</li>
+      <li><strong>No stairs and no sofa</strong></li>
+      <li><strong>Four walks a day</strong>, 5 minutes each, always on the lead</li>
+      <li><strong>Look at his leg</strong> morning and night</li>
+      <li><strong>Tablets go in cheese.</strong> He hides them in his cheek otherwise</li>
+    </ul>
+  </section>
+
+  <section class="ref">
+    <h2>Stitches out</h2>
+    <p>Otto needs to be at the vets on <strong>Friday 15 January at 10.20am</strong>.</p>
+  </section>
+
+  <section class="ref">
+    <h2>Which medicine is which</h2>
+    <div class="med"><svg class="pic box" aria-hidden="true"><use href="#i-box"/></svg><div>
+      <h3>Clavaseptin 250mg</h3><p>Antibiotic tablets, in a box.</p>
+      <p>1 tablet twice a day, with breakfast and with tea, in cheese.</p>
+      <p><strong>Last one: breakfast on Friday 15th.</strong> One box of 14 won’t reach that far, so he needs a second box from Tuesday 12th.</p></div></div>
+    <div class="med"><svg class="pic liq" aria-hidden="true"><use href="#i-liq"/></svg><div>
+      <h3>Meloxicam</h3><p>Painkiller. The liquid, with a syringe.</p>
+      <p>Once a day with breakfast. Fill the syringe up to the 24kg line.</p>
+      <p><strong>Last one: breakfast on Tuesday 12th.</strong> Stop sooner if he’s sick or gets the runs, and ring the vets.</p></div></div>
+    <div class="med"><svg class="pic tub" aria-hidden="true"><use href="#i-tub"/></svg><div>
+      <h3>Gabapentin 100mg</h3><p>Painkiller, in a tub.</p>
+      <p>1 every 8 hours, in cheese, at 7am, 3pm and 11pm.</p>
+      <p><strong>Last regular one: 11pm on Sunday 10th.</strong> After that, 1 only if he seems sore, and always 8 hours after the one before.</p></div></div>
+  </section>
+  <footer></footer>
+</main>
+
+<div id="call"><div class="wrap"><a id="calllink" href="tel:01632960118"><b>Ring the vets</b><span id="callnum">01632 960118</span></a></div></div>
+
+<script>
+(function(){
+  // Suggested times. "Which medicine is which" above also mentions the Gabapentin ones.
+  var T={breakfast:'7am',afternoon:'3pm',tea:'7pm',late:'11pm'};
+  var FIRST=8, LAST=17; // January 2027
+  var KEY='otto-ticks-2027';
+  var W=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  var $=function(id){return document.getElementById(id)};
+  var ticks={}; try{ticks=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+
+  // Today as a day of January 2027; below 8 before the stay, above 17 after it.
+  function today(){var n=new Date();return Math.round((Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())-Date.UTC(2026,11,31))/864e5)}
+  function clamp(d){return Math.min(LAST,Math.max(FIRST,d))}
+  function wd(d){return W[new Date(2027,0,d).getDay()]}
+
+  var NOTES={
+    8:'Before we go, check with us which of today’s medicines he’s already had.',
+    10:'Last day of regular <strong>Gabapentin</strong>. From tomorrow it’s only if he seems sore.',
+    11:'<strong>Gabapentin</strong> has changed. From today it’s only if he seems sore.',
+    12:'The first box of <strong>Clavaseptin</strong> runs out today. Carry on with the second box. If there isn’t one, ring the vets today for more.',
+    13:'<strong>Meloxicam</strong> is finished. No more liquid.',
+    14:'Tomorrow he’s at the vets at <strong>10.20am</strong> to have his stitches out.',
+    16:'His regular medicines are all finished. Keep the walks short, and no stairs or sofa, unless the vets told you different yesterday.',
+    17:'We’re back today.'
+  };
+
+  function row(d,id,name,how,pic,last){
+    var k=d+'-'+id;
+    return '<label class="row'+(pic?'':' plain')+'">'+(pic?'<svg class="pic '+pic+'" aria-hidden="true"><use href="#i-'+pic+'"/></svg>':'')+
+      '<span><b>'+name+'</b>'+how+(last?'<em>'+last+'</em>':'')+'</span><input type="checkbox" data-k="'+k+'"'+(ticks[k]?' checked':'')+'></label>';
+  }
+  function slot(title,sub,rows){return rows.length?'<div class="slot"><h2>'+title+(sub?' <span>'+sub+'</span>':'')+'</h2>'+rows.join('')+'</div>':''}
+
+  function html(d){
+    var clav=function(id){return row(d,id,'Clavaseptin','1 tablet from the box, in cheese','box',d===15?'This is the last one':'')};
+    var gab=function(id,last){return row(d,id,'Gabapentin','1 from the tub, in cheese','tub',last)};
+    var leg=function(id){return row(d,id,'Look at his leg','If it’s red, hot or weeping, ring the vets')};
+    var am=[],pm=[],h='';
+    if(d<=15)am.push(clav('clav-am'));
+    if(d<=12)am.push(row(d,'melox','Meloxicam','Liquid, up to the 24kg line on the syringe. Not if he’s been sick or has the runs: ring the vets','liq',d===12?'This is the last one':''));
+    if(d<=10)am.push(gab('gab-am'));
+    am.push(leg('leg-am'));
+    if(d<=14)pm.push(clav('clav-pm'));
+    pm.push(leg('leg-pm'));
+
+    if(NOTES[d])h+='<ul id="notes"><li>'+NOTES[d]+'</li></ul>';
+    h+=slot(d<=15?T.breakfast:'Morning',d<=15?'with his breakfast':'',am);
+    if(d===15)h+='<div class="appt"><h2>10.20am at the vets</h2><p>Stitches out. The cone stays on until they are.</p></div>';
+    if(d<=10)h+=slot(T.afternoon,'',[gab('gab-mid')]);
+    h+=slot(d<=14?T.tea:'Night',d<=14?'with his tea':'',pm);
+    if(d<=10)h+=slot(T.late,'',[gab('gab-late',d===10?'This is the last regular one':'')]);
+    if(d>10)h+='<div class="sore"><svg class="pic tub" aria-hidden="true"><use href="#i-tub"/></svg><div><b>Only if he seems sore: Gabapentin</b>1 from the tub, in cheese. Leave at least 8 hours after the one before.</div></div>';
+    var w='';
+    for(var i=1;i<=4;i++){var k=d+'-walk'+i;w+='<label><input type="checkbox" data-k="'+k+'" aria-label="Walk '+i+'"'+(ticks[k]?' checked':'')+'></label>'}
+    h+='<div class="slot"><h2>4 walks <span>through the day</span></h2><p style="padding-top:.7rem">5 minutes each, on the lead.</p><div class="walks">'+w+'</div></div>';
+    return h;
+  }
+
+  var now=today(), shown=clamp(now);
+  function render(){
+    var before=now<FIRST, after=now>LAST, isToday=shown===now;
+    $('date').textContent=(isToday?'Today, ':'')+wd(shown)+' '+shown+' January';
+    var p=$('prev'),n=$('next');
+    p.disabled=shown===FIRST; n.disabled=shown===LAST;
+    p.textContent='‹ '+wd(shown-1).slice(0,3)+' '+(shown-1);
+    n.textContent=wd(shown+1).slice(0,3)+' '+(shown+1)+' ›';
+    $('where').hidden=isToday||after;
+    $('back').hidden=before;
+    $('wheretext').textContent=before?'Otto comes to you on Friday 8 January. Until then you can try the circles, but they won’t be kept.':'This isn’t today. Today is '+wd(now)+'.';
+    var future=!before&&shown>now;
+    $('day').className='needs-js'+(future?' readonly':'');
+    $('day').innerHTML=(future||after?'':'<p id="hint">Tap a circle when it’s done, so you can check later. Tap again to undo.</p>')+html(shown);
+  }
+  function go(d){shown=clamp(d);render();window.scrollTo(0,0)}
+  $('prev').onclick=function(){go(shown-1)};
+  $('next').onclick=function(){go(shown+1)};
+  $('back').onclick=function(){go(now)};
+  $('day').addEventListener('change',function(e){
+    var k=e.target.getAttribute('data-k'); if(!k)return;
+    if(e.target.checked)ticks[k]=1; else delete ticks[k];
+    if(now>=FIRST)try{localStorage.setItem(KEY,JSON.stringify(ticks))}catch(x){}
+  });
+
+  // Keeps the day and the phone number right if the page is left open.
+  function tick(){
+    var t=today(); if(t!==now){if(now<FIRST&&t>=FIRST)ticks={};now=t;shown=clamp(t);render()}
+    var n=new Date(),open=n.getDay()!==0&&n.getHours()>=8&&n.getHours()<19;
+    $('calllink').href='tel:'+(open?'01632960118':'01632960954');
+    $('callnum').textContent=open?'01632 960118':'Out of hours, 01632 960954';
+  }
+  render();tick();setInterval(tick,20000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)tick()});
+  window.addEventListener('pageshow',tick);
+})();
+</script>
+</body>
+</html>

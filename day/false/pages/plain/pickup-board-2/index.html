@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saturday orders: three ways the iPad could look</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="intro">
+  <h1>Saturday orders: three ways the iPad could look</h1>
+  <p>All three hold the same 12 orders and all three work, so tap them. Tick something in one and the other two change with it.</p>
+  <p class="turn">On a phone? Turn it sideways to read the screens.</p>
+</header>
+
+<nav class="bar" aria-label="Compare the screens">
+  <button class="back" type="button" data-back>All three</button>
+  <div class="jump">
+    <a href="#a">A <span>The sheet</span></a>
+    <a href="#b">B <span>One at a time</span></a>
+    <a href="#c">C <span>Two sides</span></a>
+  </div>
+  <fieldset class="moments">
+    <legend>Pretend it’s</legend>
+    <label><input type="radio" name="m" value="0"><span>07.50</span></label>
+    <label><input type="radio" name="m" value="1" checked><span>08.35</span></label>
+    <label><input type="radio" name="m" value="2"><span>10.05</span></label>
+  </fieldset>
+</nav>
+
+<main>
+  <section class="option" id="a" aria-labelledby="ha">
+    <div class="about">
+      <h2 id="ha">A. The sheet</h2>
+      <p>Your paper list, but it can’t get lost. The whole morning stays put, with three boxes to tick for each order.</p>
+      <p><b>Good:</b> you see everything at once. <b>Less good:</b> the smallest boxes to hit with floury fingers, and past 12 orders you’d scroll.</p>
+      <a class="open" href="#full-a">Open A full screen</a>
+    </div>
+    <div class="ipad"><div class="fit"><div class="screen sa" data-screen="a"></div></div></div>
+  </section>
+  <section class="option" id="b" aria-labelledby="hb">
+    <div class="about">
+      <h2 id="hb">B. One at a time</h2>
+      <p>The next order fills the screen and one big button says what to do. Yellow is box it, red is take the money, green is hand it over.</p>
+      <p><b>Good:</b> readable from the ovens, hardest to get wrong. <b>Less good:</b> the other orders are small, down the side.</p>
+      <a class="open" href="#full-b">Open B full screen</a>
+    </div>
+    <div class="ipad"><div class="fit"><div class="screen sb" data-screen="b"></div></div></div>
+  </section>
+  <section class="option" id="c" aria-labelledby="hc">
+    <div class="about">
+      <h2 id="hc">C. Two sides</h2>
+      <p>Still to box on the left, boxed and waiting on the right. Tap a ticket and it moves across.</p>
+      <p><b>Good:</b> one of you boxes while the other serves. <b>Less good:</b> tickets move about, so you look for a name rather than a place.</p>
+      <a class="open" href="#full-c">Open C full screen</a>
+    </div>
+    <div class="ipad"><div class="fit"><div class="screen sc" data-screen="c"></div></div></div>
+  </section>
+</main>
+<footer class="end">The orders, times and prices are yours. Which ones are already boxed or collected at 08.35 and 10.05 is made up, so you can see a busy moment.</footer>
+<div class="sr" aria-live="polite" id="live"></div>
+<script src="app.js"></script>
+</body>
+</html>

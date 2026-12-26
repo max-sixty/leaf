@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three ideas for the Saturday orders screen</title>
+<link rel="stylesheet" href="index.css">
+</head>
+<body>
+<header>
+  <h1>Three ideas for your Saturday orders screen</h1>
+  <p>Each one has this Saturday’s orders in it and it works, so tap things. Nothing you tap is saved.</p>
+  <p id="when">Show them <a href="?at=rush">in the rush, 08.40</a> <a href="?at=open">at opening, 08.00</a></p>
+  <p class="pretend">In the rush view, who has been boxed and handed over is made up, so you can see a busy moment.</p>
+</header>
+<main>
+  <section>
+    <div class="words"><h2>1. The list</h2>
+      <p>Closest to your paper. The whole morning is there at once, with the next order bigger at the top. Tick when it’s boxed, tap the red when they pay.</p></div>
+    <div class="ipad"><iframe data-page="list.html" title="Idea 1, the list, working"></iframe></div>
+    <div class="after"><p><b>Good for</b> finding anyone fast when they turn up out of order.</p><p><b>The catch</b> it has the smallest writing and buttons of the three.</p><a data-page="list.html">Open full screen</a></div>
+  </section>
+  <section>
+    <div class="words"><h2>2. One at a time</h2>
+      <p>The next order fills most of the screen, with three huge buttons. Everyone else queues down the side. Tap a name to bring it up.</p></div>
+    <div class="ipad"><iframe data-page="one.html" title="Idea 2, one at a time, working"></iframe></div>
+    <div class="after"><p><b>Good for</b> floury fingers, and reading from across the room.</p><p><b>The catch</b> if someone else comes in first, it takes an extra tap to get to them.</p><a data-page="one.html">Open full screen</a></div>
+  </section>
+  <section>
+    <div class="words"><h2>3. Two sides</h2>
+      <p>Pink still needs boxing, green is boxed and waiting. Tap a card and it moves across. Tap it again when they come in.</p></div>
+    <div class="ipad"><iframe data-page="shelves.html" title="Idea 3, two sides, working"></iframe></div>
+    <div class="after"><p><b>Good for</b> one person boxing while another serves.</p><p><b>The catch</b> cards move about, so you look in two places for a name.</p><a data-page="shelves.html">Open full screen</a></div>
+  </section>
+</main>
+<script>
+  const at = new URLSearchParams(location.search).get('at') === 'open' ? 'open' : 'rush';
+  document.querySelector(`#when a[href="?at=${at}"]`).setAttribute('aria-current', 'true');
+  document.querySelectorAll('[data-page]').forEach(el => { el[el.tagName === 'A' ? 'href' : 'src'] = `${el.dataset.page}?at=${at}`; });
+  // Each preview is a real 1180 x 820 iPad screen, shrunk to fit.
+  const fit = new ResizeObserver(list => list.forEach(({ target, contentRect }) =>
+    target.style.setProperty('--scale', contentRect.width / 1180)));
+  document.querySelectorAll('.ipad').forEach(el => fit.observe(el));
+</script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caves trip: what to charge</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <p class="trip">Caves trip, Saturday 13 March 2027. 26 cubs, 5 grown-ups.</p>
+    <h1>Charge £33 a cub</h1>
+    <p class="lead">That covers everything with 60p to spare, as long as two grown-ups go by car, because the coach is too small. £20 a cub would leave you £337.40 short.</p>
+  </div>
+</header>
+<main class="wrap">
+
+<section>
+  <h2>Sort the coach before you tell parents</h2>
+  <p>There are 31 of you and the coach has 29 seats.</p>
+  <figure>
+    <div class="ride" aria-hidden="true">
+      <div class="coach" id="coach"></div>
+      <div class="left"><i class="a"></i><i class="a"></i></div>
+    </div>
+    <figcaption><span><i class="c"></i> 26 cubs</span><span><i class="a"></i> 5 grown-ups: 3 on the coach, 2 without a seat</span></figcaption>
+  </figure>
+  <p><strong>Simplest fix:</strong> two grown-ups drive and the price stays at £33. Petrol and parking aren’t in the sum, so check they’re happy to cover their own.</p>
+  <p><strong>If you’d rather all go together:</strong> get a price for a bigger coach before Friday and try it in the checker below. Every extra £26 on the coach adds £1 a cub.</p>
+  <p>The £465 price is only held until 10 January.</p>
+</section>
+
+<section>
+  <h2>The full sum, for Graham</h2>
+  <table>
+    <thead><tr><th scope="col">Cost</th><th scope="col">Working</th><th scope="col">Amount</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Coach</th><td>there and back</td><td>£465.00</td></tr>
+      <tr><th scope="row">Caves, cubs</th><td>26 × £11.50</td><td>£299.00</td></tr>
+      <tr><th scope="row">Caves, grown-ups</th><td>3 × £15.00 (26 cubs gets 2 of the 5 in free)</td><td>£45.00</td></tr>
+      <tr><th scope="row">Hard hats</th><td>31 × £1.50</td><td>£46.50</td></tr>
+      <tr><th scope="row">Packed lunches</th><td>31 × £2.80</td><td>£86.80</td></tr>
+      <tr><th scope="row">Badges</th><td>26 × £1.35</td><td>£35.10</td></tr>
+    </tbody>
+    <tbody>
+      <tr class="sum"><th scope="row">Total cost</th><td></td><td>£977.40</td></tr>
+      <tr><th scope="row">Bag packing money</th><td></td><td>−£120.00</td></tr>
+      <tr class="sum"><th scope="row">Parents need to cover</th><td>£857.40 ÷ 26 = £32.98 each, rounded up to £33</td><td>£857.40</td></tr>
+    </tbody>
+    <tbody>
+      <tr><th scope="row">Parents pay</th><td>26 × £33.00</td><td>£858.00</td></tr>
+      <tr class="sum"><th scope="row">Left over</th><td></td><td>£0.60</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>If someone drops out</h2>
+  <p>£33 has no slack. If one cub drops out and you refund them, you’re £15.25 short. Either say the money can’t be refunded, or charge £35: that leaves £52.60 spare, enough to cover two refunds. Whatever isn’t used can go back in the pack’s funds.</p>
+</section>
+
+<section>
+  <h2>Check a different price or coach</h2>
+  <form id="calc">
+    <label>Cubs <input id="cubs" type="number" min="1" max="200" step="1" value="26" required></label>
+    <label>Grown-ups <input id="adults" type="number" min="0" max="50" step="1" value="5" required></label>
+    <label>Coach (£) <input id="coachp" type="number" min="0" max="9999" step="0.01" value="465" required></label>
+    <label>Charge per cub (£) <input id="price" type="number" min="0" max="999" step="0.01" value="33" required></label>
+  </form>
+  <p id="result" role="status">£33 a cub leaves £0.60 over. It’s the lowest whole-pound price that covers the trip.</p>
+  <p class="small">Counts everything in the sum above, with £120 of bag packing money taken off. The parents’ messages below use the charge you put here.</p>
+</section>
+
+<section>
+  <h2>Messages to send</h2>
+  <h3>First, to the mums you told £20</h3>
+  <div class="msg"><p id="m1">Hi, sorry, I told you £20 for the caves trip before I’d added everything up. The right price is <span class="p">£33</span> per cub. I’m sending the details to everyone, but wanted you to hear it from me first.</p>
+  <button type="button" data-copy="m1">Copy message</button></div>
+  <h3>Then, to all the parents</h3>
+  <div class="msg"><p id="m2">Caves trip, Saturday 13 March 2027
+
+The price is <span class="p">£33</span> per cub. That covers the coach there and back, entry to the caves, a hard hat, a packed lunch and a badge. We’ve put £120 from the bag packing towards it to keep the price down.</p>
+  <button type="button" data-copy="m2">Copy message</button></div>
+  <p>Add how to pay, the date you need it by, and whether it can be refunded.</p>
+</section>
+</main>
+<script src="script.js"></script>
+</body>
+</html>

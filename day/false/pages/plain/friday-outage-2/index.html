@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout failed for 31 minutes on Friday 11 December</title>
+<link rel="stylesheet" href="style.css">
+<script src="copy.js" defer></script>
+</head>
+<body>
+<main>
+<h1>Checkout failed for 31&nbsp;minutes on Friday</h1>
+
+<p class="lede">On Friday 11 December, from 2:07pm to 2:38pm, about 7 in 10 card payments on our checkout failed. An update we released broke them, and undoing it fixed them. PayPal worked throughout.</p>
+
+<p>Nobody was charged for an order that failed, and customers’ carts were saved. But 212 people hit the error, and 81 of them hadn’t come back to buy by the time we counted that afternoon.</p>
+
+<figure>
+  <div class="plot">
+    <div class="ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <p class="row"><strong>Card payments failing</strong> <span>31 minutes, 2:07 to 2:38pm</span></p>
+    <div class="track"><div class="bar outage"></div></div>
+    <p class="row"><strong>Nothing on our status page</strong> <span>51 minutes, 2:07 to 2:58pm</span></p>
+    <div class="track"><div class="bar silence"></div></div>
+  </div>
+  <div class="axis" aria-hidden="true"><span>2pm</span><span>2:30</span><span>3pm</span><span>3:30</span><span>4pm</span></div>
+  <figcaption>Friday afternoon, drawn across two hours. All times on this page are office time.</figcaption>
+</figure>
+
+<h2>Were we down for two hours?</h2>
+<p>No, but it’s easy to see how it looked longer than it was. Our public status page said nothing until 2:58pm, 20 minutes after the fix. Until then, customers had no way to learn from it that we had a problem, or that it was over.</p>
+
+<h2>Did we lose everyone’s orders?</h2>
+<p>No. The card step failed before any money was taken, so those orders never went through, and the carts are kept for 7 days. Of the 212 people who hit the error, 131 came back and bought the same day.</p>
+<p>The other 81 hadn’t by about 3:40pm on Friday, and we may have lost some of those sales. Priyanka is due to email them on Monday 14 December with a link to their cart.</p>
+
+<section class="reply" aria-labelledby="reply-h">
+  <h2 id="reply-h">If a customer asks you about it</h2>
+  <blockquote id="reply">Many card payments on our checkout failed for about half an hour on Friday 11 December, and we’re sorry. It was our mistake and it was fixed that afternoon. You weren’t charged for any order that failed. If you were checking out at the time, we’re keeping your cart for 7 days from that Friday, so you can pick up where you left off.</blockquote>
+  <button type="button" id="copy" hidden>Copy this reply</button>
+  <span id="copied" role="status"></span>
+</section>
+
+<h2>What went wrong</h2>
+<p>The update changed how we send card details to be checked, and it put the postcode in the wrong place. Cards with a postcode on file were refused. Cards without one went through.</p>
+<p>We do test updates before they go live. But our test card has no postcode on file, so the test passed.</p>
+<p>We could also have been quicker. An automatic alert went off at 2:09pm, and it was 2:18pm before someone was looking into it. The status page took longer still because nobody dealing with the problem had the login.</p>
+
+<h2>What we’re changing</h2>
+<dl>
+  <div><dt>Test with cards that have postcodes</dt><dd>So this fault gets caught before customers see it. Lena planned to add them on Friday 11 December.</dd></div>
+  <div><dt>Make a bad update stop itself</dt><dd>If checkout errors jump after a release, the release will stop without waiting for a person to notice. Lena is due to finish this by Friday 18 December.</dd></div>
+  <div><dt>Update the status page sooner</dt><dd>Three more people now have the login. This one is done.</dd></div>
+</dl>
+</main>
+</body>
+</html>

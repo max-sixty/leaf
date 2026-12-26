@@ -1,0 +1,81 @@
+:root{--ink:#1c2b2a;--soft:#52625f;--line:#cfd9d6;--off:#eef2f1;--work:#24564f;--wait:#fff;--water:#cfe5f5;--waterink:#124a70;--visit:#f7c948;--key:#b3321f;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:1rem/1.5 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:40px 28px 56px}
+h1,h2,p,ul{margin:0}
+h1{font-size:clamp(1.8rem,4.6vw,2.9rem);line-height:1.12;letter-spacing:-.02em;max-width:20ch;text-wrap:balance}
+h2{font-size:1.15rem;line-height:1.3;margin-bottom:8px}
+.lead{font-size:1.15rem;max-width:62ch;margin-top:16px}
+.lead strong{color:var(--key)}
+ul{padding:0;list-style:none}
+.answers{display:grid;grid-template-columns:1.1fr 1fr 1.1fr;gap:32px;margin:32px 0 40px}
+.answers>div:not(.water){padding-top:16px}
+.answers li{padding:2px 0}
+.answers li span,.note{color:var(--soft)}
+.water{background:var(--water);color:var(--waterink);padding:16px 20px 20px;border-radius:6px}
+.big{font-size:1.5rem;font-weight:700;line-height:1.2;margin-bottom:8px}
+
+.week{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,.75fr));grid-template-rows:28px minmax(30px,auto) auto auto 4px;row-gap:3px;border-top:1px solid var(--line)}
+.head{display:grid;grid-template-rows:auto;border:0;font-size:.85rem;color:var(--soft)}
+.head span{padding:0 6px 2px}
+.day{grid-row:1/-1;border-left:1px solid var(--line);padding:3px 6px;font-size:.85rem;min-width:0}
+.day:nth-child(7){border-right:1px solid var(--line)}
+.week:last-child{border-bottom:1px solid var(--line)}
+.off{background:var(--off);color:var(--soft)}
+.n{font-weight:700;white-space:nowrap}
+.hol{display:block;font-size:.8rem;line-height:1.2;margin-top:6px}
+.today .n{background:var(--ink);color:#fff;border-radius:3px;padding:1px 5px}
+.bar{grid-row:2;margin:0 3px;padding:4px 7px;border-radius:4px;font-size:.85rem;line-height:1.25;font-weight:600;min-width:0;z-index:1}
+.bar.work{background:var(--work);color:#fff}
+.bar.wait{background:var(--wait);border:1px dashed var(--soft);padding:3px 6px;font-weight:400}
+.bar.key{background:var(--key);color:#fff}
+.bar.visit{grid-row:3;background:var(--visit)}
+.bar.wateroff{grid-row:4;background:var(--water);color:var(--waterink);font-weight:400;padding-block:1px}
+.bar.before{margin-left:0;border-top-left-radius:0;border-bottom-left-radius:0;border-left:0}
+.bar.after{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0;border-right:0}
+
+.lower{display:grid;grid-template-columns:1.15fr 1fr;gap:48px;margin-top:40px}
+table{border-collapse:collapse;width:100%}
+thead th{font-size:.85rem;font-weight:400;color:var(--soft);padding-bottom:4px}
+th,td{text-align:left;vertical-align:top}
+tbody th,tbody td{border-top:1px solid var(--line);padding:7px 0}
+tbody th{font-weight:400;padding-right:20px;width:14.5rem}
+tbody th span+span{margin-top:4px}
+tbody th span,td span{display:block}
+td span{color:var(--soft);font-size:.95rem;line-height:1.4}
+tr.wait b{font-weight:400}
+tr.key b,tr.key th{color:var(--key);font-weight:700}
+td em{font-style:normal;font-size:.85rem;font-weight:700;background:var(--ink);color:#fff;border-radius:3px;padding:1px 6px;margin-right:6px}
+.note{margin-top:12px;font-size:.95rem}
+.asks li{margin-bottom:10px}
+.asks h2:not(:first-child){margin-top:28px}
+
+@media(max-width:760px){
+ main{padding:24px 14px 40px}
+ .answers,.lower{grid-template-columns:minmax(0,1fr);gap:20px}
+ .answers>div:not(.water){padding-top:0}
+ .lower{gap:36px}
+ .bar,.hol{font-size:.75rem}
+ .week{grid-template-columns:repeat(5,minmax(0,1fr)) repeat(2,minmax(0,.6fr))}
+ .bar{padding:4px 2px;margin:0 1px;letter-spacing:-.025em}
+ .bar.wait{padding:3px 2px}
+ .day,.head span{padding-inline:3px}
+ tbody th{width:9.2rem;padding-right:12px}
+}
+@page{size:A4;margin:9mm}
+@media print{
+ *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ html{font-size:9px}
+ body{line-height:1.38}
+ main{max-width:none;padding:0}
+ h1{font-size:2.4rem;max-width:none}
+ .answers{grid-template-columns:1.1fr 1fr 1.1fr;gap:20px;margin:16px 0}
+ .lower{grid-template-columns:1.15fr 1fr;gap:28px;margin-top:18px}
+ .week:not(.head){grid-template-rows:15px minmax(18px,auto) auto auto 1px;row-gap:1px}
+ .bar{padding-block:3px}
+ .asks li{margin-bottom:6px}
+ .asks h2:not(:first-child){margin-top:14px}
+ .note{margin-top:6px}
+ tbody th{width:15rem;padding-right:8px}
+ tbody th,tbody td{padding:2.5px 0}
+}

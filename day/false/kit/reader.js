@@ -20,7 +20,7 @@
   const label = (e) => flat(e.getAttribute("aria-label") || (e.getAttribute("aria-labelledby") ?? "").split(" ").map((i) => i && e.getRootNode().getElementById?.(i)?.textContent).join(" ").trim() || (e.labels?.[0] && e.labels[0].innerText) || e.title || e.placeholder || "").slice(0, 90);
   const kind = (e) => e.getAttribute("role") ?? ({ A: "link", BUTTON: "button", SELECT: "menu", TEXTAREA: "text box", SUMMARY: "opener" }[e.tagName] ?? (e.tagName === "INPUT" ? { checkbox: "checkbox", radio: "radio", range: "slider", submit: "button", button: "button" }[e.type] ?? `${e.type} box` : "text box"));
   const lines = [], controls = [], count = new Map(), els = [];
-  let cur = null, gap = true;
+  let cur = null, gap = true, end = null;
   const block = (e) => { while (e && /^(inline|contents)/.test(getComputedStyle(e).display) && !/^inline-(flex|block|grid)/.test(getComputedStyle(e).display)) e = up(e); return e; };
   const row = (e) => { for (let n = e; n; n = up(n)) if (n.matches?.("tr,[role=row]")) return n; return null; };
   const cell = (e) => { for (let n = e; n; n = up(n)) if (n.matches?.("td,th,[role=cell],[role=gridcell]")) return n; return null; };
@@ -32,6 +32,8 @@
     const q = e.getBoundingClientRect(); if (q.height) { cur.top = q.top; cur.bottom = q.bottom; }
   };
   const near = (line, e) => { const q = e.getBoundingClientRect(); return line.b === block(e) || (line.top < q.bottom && q.top < line.bottom && Math.min(line.bottom, q.bottom) - Math.max(line.top, q.top) > 6); };
+  const sets = [];
+  const groups = (e) => { const g = e.closest("[role=radiogroup]") ?? e.parentElement; if (!sets.includes(g)) sets.push(g); return sets.indexOf(g); };
   const control = (e) => {
     const input = e.matches("input[type=radio],input[type=checkbox]");
     const there = !clipped(e) && e.checkVisibility({ visibilityProperty: true }); // a page may draw its own box over a real one it makes see-through
@@ -55,7 +57,7 @@
     const key = `${base}|${nth}`;
     const n = (numbers[key] ??= Object.keys(numbers).length + 1);
     els.push([n, e]);
-    controls.push({ n, key, kind: k, name: name.slice(0, 120), value: value.slice(0, 2000), state: state.join(","), tag: e.tagName.toLowerCase(), type: e.type ?? "", min: e.min ?? "", max: e.max ?? "", step: e.step ?? "", options: e.tagName === "SELECT" ? [...e.options].map((o) => flat(o.textContent)) : null, group: e.type === "radio" ? e.name : "" });
+    controls.push({ n, key, kind: k, name: name.slice(0, 120), value: value.slice(0, 2000), state: state.join(","), tag: e.tagName.toLowerCase(), type: e.type ?? "", min: e.min ?? "", max: e.max ?? "", step: e.step ?? "", options: e.tagName === "SELECT" ? [...e.options].map((o) => flat(o.textContent)) : null, group: e.type === "radio" ? e.name : e.getAttribute("role") === "radio" ? "g" + groups(e) : "" });
     const words = own && !/TEXTAREA|SELECT|INPUT/.test(e.tagName) && !e.isContentEditable;
     put(`[${n} ${k}${state.length ? ", " + state.join(", ") : ""}${!words && name ? `, "${name}"` : ""}${/ box$|menu|slider|textbox/.test(k) ? `: ${JSON.stringify(value.slice(0, 1500))}` : ""}]${e.tagName === "SELECT" ? ` (offers: ${[...e.options].map((o) => flat(o.textContent)).join(" / ").slice(0, 400)})` : ""}`, e, true, false);
   };
@@ -72,7 +74,10 @@
     range.selectNodeContents(n);
     const r = range.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return;
-    const tight = !gap && !/^\s/.test(raw);
+    // Two words set apart by space on the page and not by a space in its source are still two words.
+    const at = [...range.getClientRects()], apart = end && p !== end.p && at[0] && (Math.abs(at[0].top - end.r.top) > 6 || at[0].left - end.r.right > 1.5);
+    const tight = !gap && !/^\s/.test(raw) && !apart;
+    end = at.length ? { p, r: at.at(-1) } : null;
     gap = /\s$/.test(raw);
     put(flat(raw), p, p.namespaceURI?.endsWith("svg") && false, tight);
   };

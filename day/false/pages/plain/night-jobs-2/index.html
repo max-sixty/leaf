@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night job planner</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Night job planner</h1>
+      <p id="verdict" role="status"></p>
+      <p id="margin"></p>
+    </div>
+    <div class="presets">
+      <div class="seg" id="presets" role="group" aria-label="Start times to load"></div>
+      <button id="undo" type="button" disabled>Undo</button>
+    </div>
+  </header>
+
+  <div id="nights" role="group" aria-label="Night to show"></div>
+
+  <section id="chart" aria-label="Jobs through the night">
+    <div class="row axis">
+      <span class="name">Job</span><span class="start">Start, UTC</span>
+      <div class="track" id="axis"></div>
+    </div>
+    <div id="rows"></div>
+    <div class="row load">
+      <span class="name">Big jobs at once</span><span class="start"></span>
+      <div class="track" id="load"></div>
+    </div>
+    <ul class="legend">
+      <li><i class="k-big"></i>big job</li>
+      <li><i class="k-light"></i>light job</li>
+      <li><i class="k-was"></i>where it is in your crontab now</li>
+      <li><i class="k-crowd"></i>more than 2 big jobs</li>
+      <li class="hint">Drag a bar, or type a start time. Same start times on all nights.</li>
+    </ul>
+  </section>
+
+  <div class="under">
+    <section>
+      <h2 id="ptitle"></h2>
+      <ul id="problems"></ul>
+    </section>
+    <section class="controls">
+      <h2>Test a slow night</h2>
+      <label for="stretch">Every job takes <output id="stretchout" for="stretch"></output></label>
+      <input id="stretch" type="range" min="0" max="50" step="5" value="0">
+      <h2>Date for archive_year</h2>
+      <div class="date">
+        <label>Day <select id="day"></select></label>
+        <label>Month <select id="month"></select></label>
+      </div>
+      <p id="dateinfo"></p>
+    </section>
+  </div>
+
+  <section id="cron">
+    <div class="cronhead">
+      <h2>Crontab for this plan</h2>
+      <button id="copy" type="button">Copy crontab lines</button>
+    </div>
+    <p id="croninfo"></p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Crontab lines">
+      <table>
+        <thead><tr><th>New line</th><th>Runs, UTC</th><th>Now in your crontab</th></tr></thead>
+        <tbody id="lines"></tbody>
+      </table>
+    </div>
+    <p class="note">Cron does not wait: it starts <code>report_email</code> at its time even when <code>sales_rollup</code> is still running. To make it wait for real, put both commands on one line: <code>sales_rollup &amp;&amp; report_email</code>.</p>
+  </section>
+</main>
+<script src="schedule.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

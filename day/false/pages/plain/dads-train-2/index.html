@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="format-detection" content="telephone=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
+<title>Dad’s trains to York, Saturday 20 February</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ffd500'/%3E%3Cpath d='M7 16h17M17 8l8 8-8 8' fill='none' stroke='%23111827' stroke-width='4'/%3E%3C/svg%3E">
+<style>
+:root { --ink:#111827; --yellow:#ffd500; --line:#111827; --soft:#eef0f3; }
+* { box-sizing:border-box; }
+html { font-size:125%; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+body { margin:0; background:#fff; color:var(--ink); font:1rem/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif; padding-bottom:6.5rem; }
+main { max-width:32rem; margin:0 auto; }
+h1,h2,h3,p,ul,ol,dl,dd { margin:0; padding:0; }
+h1,h2,h3 { line-height:1.15; text-wrap:balance; }
+.panel { padding:1.2rem 1rem 1.8rem; }
+.panel > * + * { margin-top:1rem; }
+h1 { font-size:1.2rem; }
+.date { font-size:2.1rem; font-weight:700; line-height:1.08; letter-spacing:-.02em; margin-top:.3rem; }
+.fix { border:3px solid var(--ink); padding:.8rem .85rem; }
+.fix p + p { margin-top:.7rem; }
+.plan { list-style:none; border-top:2px solid var(--line); }
+.plan a { display:grid; grid-template-columns:4rem 1fr; align-items:baseline; padding:.6rem 0; border-bottom:1px solid #9aa1ad; color:inherit; text-decoration:none; }
+.plan b { font-size:1.2rem; font-variant-numeric:tabular-nums; }
+.plan span span { text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.2em; }
+.head { background:var(--yellow); margin:0 -1rem; padding:.9rem 1rem 1rem; }
+.step { padding-top:0; }
+.time { font-size:2.9rem; font-weight:700; line-height:1; letter-spacing:-.03em; font-variant-numeric:tabular-nums; margin-top:.35rem; }
+.time small { font-size:1.1rem; letter-spacing:0; font-weight:400; }
+.next { font-size:2.3rem; margin-bottom:.5rem; }
+h2 { font-size:1.35rem; }
+h3 { font-size:1.1rem; margin-bottom:.35rem; }
+.seat { display:grid; grid-template-columns:1fr 1.5fr; border:2px solid var(--line); }
+.seat div { padding:.5rem .8rem .6rem; }
+.seat div + div { border-left:2px solid var(--line); }
+.seat dd { font-size:1.9rem; font-weight:700; line-height:1.1; }
+.seat small { font-size:1rem; font-weight:400; }
+.do { padding-left:1.15rem; }
+.do li + li { margin-top:.5rem; }
+.if { background:var(--soft); padding:.8rem .85rem; }
+.if p + p { margin-top:.6rem; }
+.nw { white-space:nowrap; }
+.call { position:fixed; z-index:2; inset:auto 0 0; margin:0 !important; background:#fff; border-top:2px solid var(--line); padding:.5rem max(.6rem, calc((100vw - 32rem)/2 + 1rem)) calc(.5rem + env(safe-area-inset-bottom)); display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+.call a { background:var(--ink); color:#fff; text-decoration:none; text-align:center; padding:.5rem .2rem; line-height:1.25; border-radius:.3rem; }
+.call b { display:block; font-size:1.1rem; }
+.call span { font-size:.85rem; white-space:nowrap; }
+a:focus-visible { outline:4px solid #1d5fd1; outline-offset:2px; }
+@media screen and (max-height:26rem) { .call { position:static; margin-top:1rem !important; padding-inline:0; border:0; } body { padding-bottom:0; } }
+
+/* One A4 sheet. Folded in half twice, each quarter is one part of the day. */
+@page { size:A4 portrait; margin:8mm; }
+@media print {
+  html { font-size:12pt; }
+  body { padding:0; line-height:1.27; }
+  main { max-width:none; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:134mm 134mm; gap:11mm 12mm; }
+  .panel { padding:0; min-width:0; break-inside:avoid; }
+  .panel > * + * { margin-top:2.3mm; }
+  .pack { columns:2; }
+  .pack li + li { margin-top:0; }
+  .date { font-size:1.75rem; margin-top:1mm; }
+  .head { margin:0; padding:0 0 2mm; background:none; border-bottom:1.2mm solid var(--ink); }
+  .time { font-size:2.3rem; margin-top:1mm; }
+  .nexth { float:left; margin:1.6mm 3mm 0 0; }
+  .next { font-size:1.6rem; margin:0 0 .5mm; }
+  .seat div { display:flex; gap:2.5mm; align-items:baseline; }
+  h1,h2 { font-size:1.15rem; }
+  h3 { font-size:1rem; margin-bottom:.5mm; }
+  .fix { padding:2mm 2.5mm; border-width:2px; }
+  .fix p + p, .if p + p { margin-top:1.2mm; }
+  .plan a { padding:1mm 0; grid-template-columns:3.6rem 1fr; }
+  .plan b { font-size:1.05rem; }
+  .plan span span { text-decoration:none; }
+  .seat div { padding:1mm 2.5mm; }
+  .seat dd { font-size:1.45rem; }
+  .do li + li { margin-top:1mm; }
+  .if { background:none; border-left:1mm solid var(--ink); padding:0 0 0 2.5mm; }
+  .call { position:static; margin-top:2.6mm !important; padding:0; border:0; gap:3mm; }
+  .call a { background:none; color:var(--ink); border:0; padding:0; text-align:left; }
+  .call b { font-size:1rem; }
+  .call span { font-size:1.05rem; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="panel">
+    <div>
+      <h1>Dad’s trains to York</h1>
+      <p class="date">Saturday 20&nbsp;February</p>
+    </div>
+    <div class="fix">
+      <p><strong>It’s Saturday, not Friday.</strong> I told you Friday the 19th and that was wrong. Your tickets are for Saturday the 20th.</p>
+      <p><strong>Bring your lunch with you.</strong> I said there’d be time to eat at Birmingham, but it’s only 11 minutes. Eat on the train.</p>
+    </div>
+    <p>Two trains, one change. Someone from the station will meet you for the change and take you across.</p>
+    <ul class="plan">
+      <li><a href="#exeter"><b>10:23</b> <span><span>Get on at Exeter St&nbsp;Davids</span></span></a></li>
+      <li><a href="#birmingham"><b>12:52</b> <span><span>Change at Birmingham New&nbsp;Street</span></span></a></li>
+      <li><a href="#birmingham"><b>13:03</b> <span><span>Second train leaves</span></span></a></li>
+      <li><a href="#york"><b>15:14</b> <span><span>Get off at York</span></span></a></li>
+    </ul>
+    <nav class="call" aria-label="Phone numbers">
+      <a href="tel:+447700900417"><b>Ring me</b><span>07700 900417</span></a>
+      <a href="tel:+447700900862"><b>Ring Rob</b><span>07700 900862</span></a>
+    </nav>
+  </header>
+
+  <section class="panel step" id="exeter">
+    <div class="head">
+      <h2>1. Get on at Exeter St&nbsp;Davids</h2>
+      <p class="time">10:23</p>
+    </div>
+    <dl class="seat">
+      <div><dt>Coach</dt><dd>C</dd></div>
+      <div><dt>Seat</dt><dd>41 <small>window</small></dd></div>
+    </dl>
+    <div>
+      <h3>Before you leave home</h3>
+      <ul class="do pack">
+        <li>Tickets</li>
+        <li><strong>Senior Railcard.</strong> You must have it on you.</li>
+        <li>Your lunch and a drink</li>
+        <li>Phone, and your suitcase</li>
+      </ul>
+    </div>
+    <div>
+      <h3>At the station</h3>
+      <ul class="do">
+        <li>Find the 10:23 on the departure board. It shows the platform.</li>
+        <li>Take the lift if you need to cross over.</li>
+        <li>Your ticket is only for the 10:23. If anything goes wrong with it, ask the staff and ring me before you get on another.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>On the train</h3>
+      <p>Stay in coach C. That’s where you’ll be met. From about 12:40, get your coat on and your case ready.</p>
+    </div>
+  </section>
+
+  <section class="panel step" id="birmingham">
+    <div class="head">
+      <h2>2. Change at Birmingham New&nbsp;Street</h2>
+      <p class="time">12:52 <small>arrive</small></p>
+    </div>
+    <p><strong>Someone will meet you at the door of coach&nbsp;C</strong> and take you to your next train. Tell them you need lifts, not stairs.</p>
+    <div>
+      <h3 class="nexth">Your next train</h3>
+      <p class="time next">13:03 <small>leaves</small></p>
+      <p>It says <strong>Newcastle</strong> on it. That’s right, it stops at York.</p>
+    </div>
+    <dl class="seat">
+      <div><dt>Coach</dt><dd>F</dd></div>
+      <div><dt>Seat</dt><dd>12 <small>aisle</small></dd></div>
+    </dl>
+    <div class="if">
+      <h3>If nobody’s at the door</h3>
+      <p>Get off with your case and ask any of the station staff. Say: “I’ve got help booked, reference <strong class="nw">4471902</strong>, for the 13:03 to Newcastle.”</p>
+    </div>
+    <div class="if">
+      <h3>If your first train is late</h3>
+      <p>Don’t rush. If it makes you miss the 13:03, you can get the next one on the same ticket. <strong>Ask the staff first</strong> and they’ll tell you which train. Then ring me.</p>
+    </div>
+  </section>
+
+  <section class="panel step" id="york">
+    <div class="head">
+      <h2>3. Get off at York</h2>
+      <p class="time">15:14 <small>arrive</small></p>
+    </div>
+    <ul class="do">
+      <li>The train carries on to Newcastle, so <strong>listen out for York</strong>. From about 15:00, get your coat on and your case ready.</li>
+      <li>Follow the signs to the way out. Take the lift if you need to cross over.</li>
+      <li><strong>I’ll be by the ticket gates.</strong></li>
+    </ul>
+    <div class="if">
+      <h3>If you can’t see me</h3>
+      <p>Stay by the ticket gates and ring me on <span class="nw">07700 900417</span>. If I don’t answer, ring Rob on <span class="nw">07700 900862</span>.</p>
+    </div>
+  </section>
+</main>
+<script>
+// Keeps a copy on the phone so the page still opens with no signal on the train.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+</script>
+</body>
+</html>

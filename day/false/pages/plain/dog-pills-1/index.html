@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffd34d">
+<title>Looking after Otto</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 22 26 7l4 7v12H2z' fill='%23ffd34d' stroke='%23231f3a' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <symbol id="i-box" viewBox="0 0 48 48"><path d="M5 15 15 7h28v26l-10 8H5z"/><path d="M5 15h28v26M33 15l10-8"/><path d="M11 24h16M11 31h10"/></symbol>
+  <symbol id="i-tub" viewBox="0 0 48 48"><path d="M11 6h26v9H11z"/><path d="M13 15h22v23a4 4 0 0 1-4 4H17a4 4 0 0 1-4-4z"/><path d="M13 23h22M13 34h22"/></symbol>
+  <symbol id="i-liquid" viewBox="0 0 48 48"><path d="M17 13h14v24H17zM20 37h8v3h-4v6M24 13V4M17 4h14M13 13h22"/><path d="M17 20h5M17 25h5M17 30h5"/></symbol>
+  <symbol id="i-leg" viewBox="0 0 48 48"><path d="M4 24s7-13 20-13 20 13 20 13-7 13-20 13S4 24 4 24z"/><circle cx="24" cy="24" r="6"/></symbol>
+  <symbol id="i-vet" viewBox="0 0 48 48"><path d="M7 10h34v31H7zM7 19h34M16 5v9M32 5v9M24 24v12M18 30h12"/></symbol>
+</svg>
+
+<header>
+  <h1>Looking after Otto</h1>
+  <p>Friday 8 to Sunday 17 January</p>
+</header>
+
+<main>
+  <section id="day" aria-labelledby="day-title">
+    <button type="button" id="back" hidden>Back to today</button>
+    <p id="day-label"></p>
+    <h2 id="day-title" tabindex="-1">Day by day</h2>
+    <div id="notes"></div>
+    <div id="plan"><noscript><p>The day-by-day list needs JavaScript turned on. Everything he has is also set out below.</p></noscript></div>
+    <nav aria-label="Choose a day">
+      <h3>See another day</h3>
+      <div id="days"></div>
+    </nav>
+  </section>
+
+  <section class="ring" id="ring" aria-labelledby="ring-title">
+    <h2 id="ring-title">When to ring the vets</h2>
+    <ul>
+      <li><strong>His leg is red, hot or weeping.</strong></li>
+      <li><strong>He’s sick or gets the runs.</strong> Stop the liquid as well.</li>
+    </ul>
+    <a class="call" href="tel:01632960118" id="call-day"><span>Monday to Saturday, 8am to 7pm</span><b>01632 960118</b></a>
+    <a class="call" href="tel:01632960954" id="call-night"><span>Nights and Sundays</span><b>01632 960954</b></a>
+  </section>
+
+  <section aria-labelledby="which-title">
+    <h2 id="which-title">Which one is which</h2>
+    <p class="cheese">Tablets have to go in cheese. He hides them in his cheek, so check they’ve really gone down.</p>
+
+    <article class="med box">
+      <svg aria-hidden="true"><use href="#i-box"/></svg>
+      <h3>The box <span>Clavaseptin 250mg</span></h3>
+      <p>His antibiotic. <strong>1 with breakfast and 1 with tea.</strong></p>
+      <p>Last one is breakfast on Friday 15 January.</p>
+      <p class="aside">The box of 14 won’t last that long. It runs out around Tuesday 12. If there isn’t a second lot with his things, ring the vets on Monday 11 and ask for enough to finish the course.</p>
+    </article>
+
+    <article class="med tub">
+      <svg aria-hidden="true"><use href="#i-tub"/></svg>
+      <h3>The tub <span>Gabapentin 100mg</span></h3>
+      <p>For pain. <strong>1 every 8 hours: 7am, 3pm and 11pm</strong>, up to and including Sunday 10 January.</p>
+      <p>From Monday 11, only if he seems sore. Still 1 at a time, with 8 hours between them. There’ll be some left over.</p>
+    </article>
+
+    <article class="med liquid">
+      <svg aria-hidden="true"><use href="#i-liquid"/></svg>
+      <h3>The liquid <span>Meloxicam</span></h3>
+      <p>For pain and swelling. <strong>Once a day with breakfast.</strong> Fill the syringe up to the 24kg line.</p>
+      <p>Last one is Tuesday 12 January.</p>
+      <p class="aside">If he’s sick or gets the runs, stop giving it and ring the vets.</p>
+    </article>
+  </section>
+
+  <section aria-labelledby="every-title">
+    <h2 id="every-title">Every day</h2>
+    <dl>
+      <div><dt>Walks</dt><dd>4 a day, 5 minutes each, always on the lead.</dd></div>
+      <div><dt>Cone</dt><dd>On all the time, including at night, until his stitches are out.</dd></div>
+      <div><dt>Leg</dt><dd>Look at it morning and night. If it’s red, hot or weeping, ring the vets.</dd></div>
+      <div><dt>Not allowed</dt><dd>No stairs and no sofa.</dd></div>
+    </dl>
+  </section>
+
+  <section class="appt" aria-labelledby="appt-title">
+    <h2 id="appt-title">Stitches out</h2>
+    <p class="when">Friday 15 January, 10.20am</p>
+    <p>At the vets. The cone stays on until they’ve been taken out.</p>
+  </section>
+</main>
+
+<a class="bar" id="bar" href="tel:01632960118"><b>Ring the vets</b><span id="bar-info">01632 960118, Mon to Sat 8 to 7</span></a>
+<script src="app.js"></script>
+</body>
+</html>

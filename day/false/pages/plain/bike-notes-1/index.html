@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What to do with the January week</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"></head><body>
+<header><div class="w">
+<h1>Text people when their bike is ready. Leave the app for now.</h1>
+<p class="lead">Half the customers asked in December, 6 out of 12, had trouble knowing when to collect. They rang, turned up too early, or missed the call. One person said they might like an app, and that was for the reminders.</p>
+<p>The booking itself works. People did it in a minute, on the bus, at 3 in the morning. The trouble starts after they’ve booked.</p>
+</div></header>
+<main class="w">
+<section><h2>The January week, in order</h2>
+<ol class="plan">
+<li><a href="#ready">Tell people when to come</a><span>A ready date in the confirmation email, and a text when the bike is done.</span><em>6 people</em></li>
+<li><a href="#names">Say what each service is</a><span>Plain descriptions instead of “level 2” and “silver”.</span><em>3 people</em></li>
+<li><a href="#twice">Let people book two bikes at once</a><span>Only if the first two are finished and working.</span><em>2 people</em></li>
+</ol>
+<p>If only the first one gets done, the week was still well spent.</p></section>
+
+<section id="ready"><h2>1. Tell people when to come</h2>
+<p>These customers made five phone calls between them to ask about a bike. Dev the courier came in twice for bikes that weren’t done, and Mr Osei got the day wrong.</p>
+<ul class="notes"><li><span class="d">2 Dec</span><span>Woman, blue Dawes. booking fine, took a minute. <mark>Rang twice after to ask was it ready</mark>. "I just want to know when to come"</span></li><li><span class="d">5 Dec</span><span>Courier (Dev?). Came down on his lunch, <mark>bike wasn't done, lost half a day's work</mark>. <mark>Wants a text when it's done</mark></span></li><li><span class="d">8 Dec</span><span>Fran, tandem. <mark>Rang to see if ready</mark>, I was out the back, didn't hear. Came anyway. It was ready luckily</span></li><li><span class="d">11 Dec</span><span>Dev the courier again, different bike. Same again, <mark>turned up, not ready. "just text me mate"</mark></span></li><li><span class="d">12 Dec</span><span>Older chap, Brompton. Booked fine. <mark>Wife rang to check when. Then he rang.</mark></span></li><li><span class="d">15 Dec</span><span>Nurse, nights. Books at 3 in the morning, likes that she can. Would like an app maybe, for the reminders. <mark>Slept through my call to say it was done</mark></span></li><li><span class="d">19 Dec</span><span>Mr Osei. Came at 4, I'd said Friday, he thought Thursday. <mark>Nothing in the email about when it'd be ready</mark></span></li></ul>
+<h3>What to build</h3>
+<div class="build"><div><p><strong>In the confirmation email:</strong> the day the bike should be ready.</p>
+<blockquote>We expect your bike to be ready on Friday 15 January. We’ll text you when it’s done, so please wait for that before you come in.</blockquote></div>
+<div><p><strong>When the bike is done:</strong> the shop presses one button on the booking and this goes out.</p>
+<blockquote>Your Dawes is ready to collect. We’re open until [closing time] today. [Shop name]</blockquote></div></div>
+<p class="small">Example wording, to be changed as you like. If a job runs late, the shop should be able to text a new date the same way.</p></section>
+
+<section id="names"><h2>2. Say what each service is</h2>
+<p>One customer picked the wrong service and had to come back. Another had no idea what he’d booked.</p>
+<ul class="notes"><li><span class="d">2 Dec</span><span>Lad with the fixie. Did it on his phone on the bus, liked it. <mark>Didn't know what a "level 2 service" was</mark> so picked the cheapest, needed the big one, <mark>came back</mark></span></li><li><span class="d">9 Dec</span><span>Student, Trek. Wanted to pay when booking. <mark>Service names confusing</mark>, "is silver better than level 2?"</span></li><li><span class="d">17 Dec</span><span>Lad, BMX. <mark>No idea what service he booked</mark>. I just did the brakes</span></li></ul>
+<h3>What to build</h3>
+<p>Under each service, one line saying what gets done to the bike and who it suits. Add a “Not sure, please take a look” choice, so nobody has to guess. The shop writes the words; putting them in should be a small job.</p></section>
+
+<section id="twice"><h2>3. Let people book two bikes at once</h2>
+<p>Both of these customers got through it, so it’s a nuisance and can wait behind the other two.</p>
+<ul class="notes"><li><span class="d">5 Dec</span><span>Mum + 2 kids bikes. <mark>Could only book one bike at a time so did it all twice</mark>, typed the address twice</span></li><li><span class="d">16 Dec</span><span>Triathlon woman. Two bikes, <mark>had to go through it twice</mark>. Otherwise good</span></li></ul>
+<h3>What to build</h3>
+<p>An “add another bike” button that keeps the name and address already typed in.</p></section>
+
+<section id="app"><h2>Why not an app?</h2>
+<p>Two people mentioned one. These are both of them:</p>
+<ul class="notes"><li><span class="d">15 Dec</span><span>Nurse, nights. Books at 3 in the morning, likes that she can. <mark>Would like an app maybe, for the reminders</mark>. Slept through my call to say it was done</span></li><li><span class="d">3 Dec</span><span>Mr Hollis. Doesn't do online. Rang. <mark>Wouldn't use an app either</mark> he says</span></li></ul>
+<p>The nurse wants reminders, and a text does that. It’s waiting when they wake up, and there’s nothing to install. A text also reaches everyone else who gives a mobile number, including people who bring a bike in once a year.</p>
+<p>An app would probably use up the whole week, and it would still need the ready date and the “it’s done” button behind it. Building those first loses nothing if an app comes later.</p></section>
+
+<section><h2>Sort out before the week starts</h2>
+<p>The notes don’t answer these.</p>
+<ul class="plain">
+<li><strong>Mobile numbers.</strong> Does the booking form ask for one? If not, that’s the first change.</li>
+<li><strong>Who sets the ready date?</strong> Either the shop fills it in for each job, or the form works it out from the service. The shop setting it is simpler and less likely to be wrong.</li>
+<li><strong>Cost of texts.</strong> Sending them from a website normally means a paid service that charges per text. Pick one and check the price.</li>
+<li><strong>People who ring to book.</strong> Mr Hollis won’t go online. Can the shop add his booking, so he’s on the same list?</li>
+</ul></section>
+
+<section><h2>How to tell if it worked</h2>
+<p>For three weeks after it goes live, put a mark in the notebook each time someone rings to ask if their bike is ready, or turns up when it isn’t. If that’s dropped to almost nothing, it worked. If people are still asking for an app after that, talk about it again.</p></section>
+
+<section id="all"><h2>Every note, as written</h2>
+<p>All 13 notes, 2 to 19 December, from 12 people (Dev was asked twice). “I” is the shop owner. The yellow highlighting was added for this page.</p>
+<div class="f" role="group" aria-label="Show notes about"><button type="button" data-f="all" aria-pressed="true">All notes <b>13</b></button><button type="button" data-f="ready" aria-pressed="false">When is it ready? <b>7</b></button><button type="button" data-f="names" aria-pressed="false">Service names <b>3</b></button><button type="button" data-f="twice" aria-pressed="false">Two bikes <b>2</b></button><button type="button" data-f="app" aria-pressed="false">Mentions an app <b>2</b></button><button type="button" data-f="fine" aria-pressed="false">Booking went well <b>5</b></button></div>
+<ul class="notes" id="list"><li data-t="ready fine"><span class="d">2 Dec</span><span>Woman, blue Dawes. booking fine, took a minute. <mark>Rang twice after to ask was it ready</mark>. "I just want to know when to come"</span></li><li data-t="names fine"><span class="d">2 Dec</span><span>Lad with the fixie. Did it on his phone on the bus, liked it. <mark>Didn't know what a "level 2 service" was</mark> so picked the cheapest, needed the big one, <mark>came back</mark></span></li><li data-t="app"><span class="d">3 Dec</span><span>Mr Hollis. Doesn't do online. Rang. <mark>Wouldn't use an app either</mark> he says</span></li><li data-t="ready"><span class="d">5 Dec</span><span>Courier (Dev?). Came down on his lunch, <mark>bike wasn't done, lost half a day's work</mark>. <mark>Wants a text when it's done</mark></span></li><li data-t="twice"><span class="d">5 Dec</span><span>Mum + 2 kids bikes. <mark>Could only book one bike at a time so did it all twice</mark>, typed the address twice</span></li><li data-t="ready"><span class="d">8 Dec</span><span>Fran, tandem. <mark>Rang to see if ready</mark>, I was out the back, didn't hear. Came anyway. It was ready luckily</span></li><li data-t="names"><span class="d">9 Dec</span><span>Student, Trek. Wanted to pay when booking. <mark>Service names confusing</mark>, "is silver better than level 2?"</span></li><li data-t="ready"><span class="d">11 Dec</span><span>Dev the courier again, different bike. Same again, <mark>turned up, not ready. "just text me mate"</mark></span></li><li data-t="ready fine"><span class="d">12 Dec</span><span>Older chap, Brompton. Booked fine. <mark>Wife rang to check when. Then he rang.</mark></span></li><li data-t="ready app fine"><span class="d">15 Dec</span><span>Nurse, nights. Books at 3 in the morning, likes that she can. <mark>Would like an app maybe, for the reminders</mark>. <mark>Slept through my call to say it was done</mark></span></li><li data-t="twice fine"><span class="d">16 Dec</span><span>Triathlon woman. Two bikes, <mark>had to go through it twice</mark>. Otherwise good</span></li><li data-t="names"><span class="d">17 Dec</span><span>Lad, BMX. <mark>No idea what service he booked</mark>. I just did the brakes</span></li><li data-t="ready"><span class="d">19 Dec</span><span>Mr Osei. Came at 4, I'd said Friday, he thought Thursday. <mark>Nothing in the email about when it'd be ready</mark></span></li></ul>
+<p class="small">One person, the student with the Trek, also wanted to pay when booking. It’s a small group, all asked in the shop, so anyone who gave up on the booking page and went elsewhere isn’t here.</p></section>
+</main><script src="script.js"></script></body></html>

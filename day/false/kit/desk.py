@@ -214,8 +214,10 @@ def sweep(desk: Desk, most=60):
         if c["kind"] == "opener" or c["kind"] == "link" or (c["kind"] == "button" and re.search(r"^(print|download)\b", c["name"], re.I)):
             continue
         typed = c["options"] is not None or c["tag"] in ("input", "textarea", "div", "span", "p") and c["type"] not in ("checkbox", "radio", "button", "submit") and c["kind"] not in ("button", "tab", "radio", "option", "checkbox", "switch", "menuitem", "link")
-        if c["kind"] == "radio" and "on" in c["state"].split(","):
-            continue
+        if c["kind"] == "radio" and c["group"]:  # one choice of several is one control: two of its other values
+            others = [o["n"] for o in base["controls"] if o["group"] == c["group"] and o["kind"] == "radio" and "on" not in o["state"].split(",")]
+            if c["n"] not in (others[:1] + others[-1:]):
+                continue
         tries = other_values(c) if typed else [None] if c["kind"] in ("radio", "tab", "checkbox", "option", "switch") else [None, None]
         if not tries:
             left_out.append(c["n"])

@@ -1,0 +1,30 @@
+/* Order-pad: white paper, blue biro, yellow highlighter. */
+:root { --ink: #16276b; --line: #b9c3e6; }
+body { font-family: Archivo, sans-serif; background: #fff; }
+#bar { border-bottom: 3px solid var(--ink); }
+#screen { display: flex; flex-direction: column; }
+ol { list-style: none; padding: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.row { display: grid; grid-template-columns: 84px 206px minmax(0, 1fr) 132px 152px 122px; align-items: center; column-gap: 12px; padding: 0 20px; }
+.head { height: 32px; font-size: 16px; font-weight: 600; flex: none; }
+li.row { flex: 1 1 0; min-height: 0; max-height: 84px; border-top: 1px solid var(--line); font-size: 22px; }
+li:last-child { border-bottom: 1px solid var(--line); }
+small { display: block; font-size: 15px; font-weight: 500; line-height: 1.15; }
+.time { font-weight: 600; }
+.name { font-size: 1.05em; font-weight: 750; line-height: 1.05; }
+.row button { height: calc(100% - 8px); max-height: 60px; border-radius: 8px; }
+.box { display: flex; align-items: center; gap: 10px; font-size: 20px; }
+.box i { width: 34px; height: 34px; border: 3px solid var(--ink); border-radius: 6px; display: grid; place-items: center; font-size: 26px; flex: none; background: #fff; }
+.box[aria-pressed=true] { font-weight: 750; }
+.box[aria-pressed=true] i { background: var(--ink); color: #fff; }
+.money { font-size: 20px; padding: 0 8px; white-space: nowrap; text-align: center; }
+.owes { background: var(--owe); color: #fff; font-weight: 750; }
+.hand { border: 2px solid var(--ink); font-size: 19px; font-weight: 700; text-align: center; }
+.next.row { flex-grow: 1.75; max-height: 130px; background: #dde5ff; font-size: 28px; }
+.next .time small { font-size: 18px; font-weight: 750; }
+.next .name small { font-size: 16px; }
+.next button { max-height: 72px; }
+.next .hand { background: var(--ink); color: #fff; }
+.what { font-size: .96em; }
+.what mark { font-size: 17px; white-space: nowrap; padding: .1em .3em; }
+/* Less height once Safari's own bars are showing. */
+@media (max-height: 760px) { .next.row { flex-grow: 1.4; } .row button { height: calc(100% - 4px); } .head { height: 26px; } }

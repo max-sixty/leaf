@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night job times</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <div class="verdict" aria-live="polite">
+      <h1 id="verdict"></h1>
+      <p id="detail"></p>
+    </div>
+    <div class="actions">
+      <button id="loadNow">Load today's crontab</button>
+      <button id="loadSug">Load suggested times</button>
+      <button id="undo">Undo</button>
+    </div>
+  </header>
+
+  <section aria-label="Timeline">
+    <div class="tools">
+      <p>Drag a bar, or type a start time. All times are UTC.</p>
+      <label class="slow">Every job runs longer by
+        <input type="range" id="slow" min="0" max="50" step="1" value="0"><output id="slowOut" for="slow">0%</output>
+      </label>
+    </div>
+    <ul class="key">
+      <li><i class="k big"></i>big job</li>
+      <li><i class="k small"></i>small job</li>
+      <li><i class="k ghost"></i>time in today's crontab</li>
+      <li><i class="k over"></i>more than two big jobs together</li>
+    </ul>
+    <div class="chart" id="chart">
+      <div class="overlay" id="overlay" aria-hidden="true"></div>
+      <div class="axis" id="axis" aria-hidden="true"></div>
+      <div id="rows"></div>
+      <h2 class="loadhead">Big jobs running at once</h2>
+      <div id="strips"></div>
+    </div>
+    <p class="readout" id="readout"></p>
+    <p class="err" id="err" role="alert"></p>
+  </section>
+
+  <div class="lower">
+    <section>
+      <h2>Your rules</h2>
+      <div class="scroll"><table id="checks"></table></div>
+      <p class="tol" id="tol"></p>
+    </section>
+    <section>
+      <div class="cronhead"><h2>New crontab lines</h2><button id="copy">Copy lines</button></div>
+      <pre id="cron" tabindex="0" aria-label="Crontab lines"></pre>
+      <ul id="notes" class="notes"></ul>
+    </section>
+  </div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

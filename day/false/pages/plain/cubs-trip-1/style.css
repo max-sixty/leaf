@@ -1,0 +1,49 @@
+:root{--ink:#17241f;--green:#0d4a35;--gold:#f5c518;--rule:#c5d0ca;--soft:#edf3ef;--mute:#4c5c55}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#fff;font:1.0625rem/1.55 "Avenir Next",Avenir,"Segoe UI","Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:46rem;margin:0 auto;padding:0 1.25rem}
+header{background:var(--green);color:#fff;padding:2.25rem 0 2.5rem}
+.trip{margin:0}
+h1{font-size:clamp(2.5rem,9vw,4.5rem);line-height:1.05;letter-spacing:-.025em;margin:.5rem 0 1rem;color:var(--gold);text-wrap:balance}
+.lead{font-size:1.25rem;line-height:1.45;margin:0;max-width:36rem}
+main{padding-bottom:4rem!important}
+section{margin-top:2.75rem}
+h2{font-size:1.5rem;line-height:1.2;margin:0 0 .75rem;color:var(--green);text-wrap:balance}
+h3{font-size:1.0625rem;margin:1.5rem 0 .5rem}
+p{margin:0 0 .75rem;max-width:40rem}
+.small{color:var(--mute);font-size:.9375rem}
+figure{margin:1.25rem 0}
+.ride{display:flex;align-items:center;gap:1.25rem}
+.coach{display:grid;grid-template-rows:repeat(4,1fr);grid-auto-flow:column;gap:.375rem;padding:.75rem;border:3px solid var(--green);border-radius:.6rem 1.5rem 1.5rem .6rem}
+.left{display:grid;gap:.375rem}
+figure i{display:inline-block;width:1.375rem;height:1.375rem;border-radius:.3rem .3rem .15rem .15rem;border:2px solid var(--green)}
+i.c{background:var(--green)}
+i.a{background:var(--gold)}
+figcaption{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;margin-top:.75rem;font-size:.9375rem}
+figcaption i{width:.9rem;height:.9rem;vertical-align:-.1em;margin-right:.25rem}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;vertical-align:top;padding:.5rem .75rem .5rem 0;font-weight:400}
+thead th{font-size:.9375rem;color:var(--mute)}
+tr>:last-child{text-align:right;padding-right:0;white-space:nowrap}
+td:nth-child(2){color:var(--mute)}
+tbody tr{border-top:1px solid var(--rule)}
+tbody tr:first-child{border-top:2px solid var(--green)}
+.sum th,.sum td:last-child{font-weight:700}
+form{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;align-items:end;margin:1rem 0}
+label{font-size:.9375rem}
+input{display:block;width:100%;margin-top:.25rem;padding:.55rem .6rem;font:inherit;font-size:1.0625rem;color:inherit;background:#fff;border:1px solid #6b7d75;border-radius:.3rem}
+input:invalid{border:2px solid #a3261b}
+#result{font-size:1.1875rem;font-weight:600;padding:.8rem 1rem;background:var(--soft);max-width:none;border-radius:.3rem}
+#result.short{background:#fbe9e6;color:#83190f}
+.msg{background:var(--soft);padding:1rem 1.125rem;border-radius:.3rem;margin-bottom:1rem}
+.msg p{white-space:pre-line}
+button{font:inherit;font-weight:600;color:#fff;background:var(--green);border:0;border-radius:.3rem;padding:.6rem 1rem;cursor:pointer}
+button:hover{background:#07301f}
+:focus-visible{outline:3px solid #b98a00;outline-offset:2px}
+@media(max-width:560px){
+ form{grid-template-columns:1fr 1fr}
+ .ride{gap:.6rem}.coach{padding:.5rem;gap:.25rem}.left{gap:.25rem}
+ .ride i{width:1.2rem;height:1.2rem}
+ th,td{padding-right:.5rem}
+}
+@media print{header{background:none;color:#000;padding:0}h1{color:#000}button{display:none}section{break-inside:avoid}figure i{print-color-adjust:exact;-webkit-print-color-adjust:exact}}

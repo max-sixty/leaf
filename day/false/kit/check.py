@@ -73,7 +73,7 @@ def one_sweep(which, code):
         print("FAILED", code, type(error).__name__, str(error)[:300], flush=True)
 
 
-def told(rows, limit=46000):
+def told(rows, limit=30000):
     """The sweep in words: what each setting changed."""
     out = []
     for r in rows:

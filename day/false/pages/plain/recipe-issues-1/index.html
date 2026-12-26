@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Larderbook 2.6: pick the weekend</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Pick your 2.6 weekend</h1>
+  <p>You can't do the Windows issues, and some others are too big, stuck or duplicates. That leaves 26 of the 36, still about 60 hours of work for 12 hours of weekend. Start with the backup, then pick whatever you like until the bar is full. Click a title to read the issue.</p>
+</header>
+
+<section class="bar" aria-label="Hours used">
+  <div class="bar-in">
+    <div class="days">
+      <div class="day sat"><span>Saturday</span><div class="track" id="sat"></div></div>
+      <div class="day sun"><span>Sunday a.m.</span><div class="track" id="sun"></div></div>
+    </div>
+    <p id="left" role="status"></p>
+    <a href="#list" id="jump">Your list</a>
+  </div>
+</section>
+
+<div class="cols">
+  <main>
+    <section class="lead">
+      <h2>Do this first</h2>
+      <ul class="rows" id="lead"></ul>
+    </section>
+    <div id="groups"></div>
+    <section class="out">
+      <h2>One of these is the whole weekend</h2>
+      <p class="sub">The six you marked L. Pick one and there's no room for anything else, not even the backup.</p>
+      <ul class="rows" id="large"></ul>
+    </section>
+    <section class="out">
+      <h2>Can't be done this weekend</h2>
+      <ul class="rows" id="stuck"></ul>
+    </section>
+  </main>
+  <aside id="list" tabindex="-1" aria-labelledby="list-h">
+    <h2 id="list-h">Your list</h2>
+    <p id="empty">Nothing yet. What you add shows up here, in the order you'll do it.</p>
+    <ol id="picks"></ol>
+    <div id="foot" hidden>
+      <p class="hint">Hours are your old guesses. Change any that look wrong now.</p>
+      <button type="button" id="copy">Copy the list</button>
+      <span id="copied" role="status"></span>
+      <textarea id="plain" aria-label="Your list as text" readonly hidden></textarea>
+    </div>
+  </aside>
+</div>
+<script src="issues.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

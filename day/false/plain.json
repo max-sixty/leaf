@@ -1,0 +1,209 @@
+{
+ "cabin-split-1": {
+  "sample": "sample-1z0p_gug",
+  "dollars": 0.7,
+  "author_seconds": 167,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "cabin-split-2": {
+  "sample": "sample-_7xqi4lj",
+  "dollars": 0.777,
+  "author_seconds": 185,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "dads-train-1": {
+  "sample": "sample-osb7n300",
+  "dollars": 0.437,
+  "author_seconds": 97,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "dads-train-2": {
+  "sample": "sample-d64qc7zf",
+  "dollars": 0.521,
+  "author_seconds": 118,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "dog-pills-1": {
+  "sample": "sample-54z2qof9",
+  "dollars": 0.628,
+  "author_seconds": 136,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "dog-pills-2": {
+  "sample": "sample-fb1oguoo",
+  "dollars": 0.674,
+  "author_seconds": 155,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "raised-beds-1": {
+  "sample": "sample-wx1x6k1q",
+  "dollars": 0.821,
+  "author_seconds": 228,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "raised-beds-2": {
+  "sample": "sample-jfdtwmkz",
+  "dollars": 0.718,
+  "author_seconds": 174,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "bike-notes-1": {
+  "sample": "sample-l7getyck",
+  "dollars": 0.322,
+  "author_seconds": 76,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "cubs-trip-1": {
+  "sample": "sample-3hvmnn6i",
+  "dollars": 0.352,
+  "author_seconds": 81,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "bike-notes-2": {
+  "sample": "sample-keidoh80",
+  "dollars": 0.409,
+  "author_seconds": 91,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "cubs-trip-2": {
+  "sample": "sample-w2dnf2h2",
+  "dollars": 0.485,
+  "author_seconds": 102,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "friday-outage-1": {
+  "sample": "sample-uvs_nz54",
+  "dollars": 0.309,
+  "author_seconds": 67,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "friday-outage-2": {
+  "sample": "sample-oez26u1i",
+  "dollars": 0.355,
+  "author_seconds": 65,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "deposit-1": {
+  "sample": "sample-epjudf2k",
+  "dollars": 0.522,
+  "author_seconds": 130,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "deposit-2": {
+  "sample": "sample-pkl0bwms",
+  "dollars": 0.715,
+  "author_seconds": 198,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "kitchen-dates-1": {
+  "sample": "sample-d3ut74qu",
+  "dollars": 0.626,
+  "author_seconds": 123,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "kitchen-dates-2": {
+  "sample": "sample-ro_xec0n",
+  "dollars": 0.583,
+  "author_seconds": 122,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "night-jobs-1": {
+  "sample": "sample-2rkrcv0w",
+  "dollars": 0.949,
+  "author_seconds": 209,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "night-jobs-2": {
+  "sample": "sample-9zj3y020",
+  "dollars": 1.058,
+  "author_seconds": 248,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "pickup-board-1": {
+  "sample": "sample-u6nlam61",
+  "dollars": 1.195,
+  "author_seconds": 319,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "recipe-issues-1": {
+  "sample": "sample-ltwxdsia",
+  "dollars": 0.734,
+  "author_seconds": 197,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ },
+ "pickup-board-2": {
+  "sample": "sample-5q5idbcn",
+  "dollars": 1.403,
+  "author_seconds": 330,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  }
+ }
+}

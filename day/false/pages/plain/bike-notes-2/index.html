@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>January on the booking site</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="wrap top">
+  <div>
+    <h1>Text people when their bike is ready</h1>
+    <p class="lead">That’s the job for your week in January. Of the 13 notes taken in the shop this December, 7 are about not knowing when to come. One person would maybe like an app, and wanted it for the reminders.</p>
+  </div>
+  <figure>
+    <p class="bubble">Hi Fran, your tandem is ready to collect.</p>
+    <figcaption>Something like this, sent when the shop marks a bike as done.</figcaption>
+  </figure>
+</header>
+
+<main>
+<section class="wrap" aria-labelledby="said">
+  <div class="head">
+    <div>
+      <h2 id="said">What people said</h2>
+      <p>All 13 notes, word for word, from 12 people (Dev the courier is in twice). Each is filed once, under its main problem. The highlighting was added afterwards.</p>
+    </div>
+    <div class="switch" role="group" aria-label="Arrange the notes" hidden>
+      <button type="button" data-view="grouped" aria-pressed="true">By problem</button>
+      <button type="button" data-view="dated" aria-pressed="false">By date</button>
+    </div>
+  </div>
+
+  <div id="grouped">
+    <section class="group main" data-name="When is it ready?">
+      <div class="label"><h3><b>7</b> When is it ready?</h3>
+      <p>Between them, five phone calls to chase a bike and two wasted trips by the same courier.</p></div>
+      <ul>
+        <li><time>2 Dec</time><p>Woman, blue Dawes. booking fine, took a minute. <mark>Rang twice after to ask was it ready. "I just want to know when to come"</mark></p></li>
+        <li><time>5 Dec</time><p>Courier (Dev?). Came down on his lunch, <mark>bike wasn't done, lost half a day's work. Wants a text when it's done</mark></p></li>
+        <li><time>8 Dec</time><p>Fran, tandem. <mark>Rang to see if ready</mark>, I was out the back, didn't hear. Came anyway. It was ready luckily</p></li>
+        <li><time>11 Dec</time><p>Dev the courier again, different bike. Same again, <mark>turned up, not ready. "just text me mate"</mark></p></li>
+        <li><time>12 Dec</time><p>Older chap, Brompton. Booked fine. <mark>Wife rang to check when. Then he rang.</mark></p></li>
+        <li><time>15 Dec</time><p>Nurse, nights. Books at 3 in the morning, likes that she can. Would like an app maybe, for the reminders. <mark>Slept through my call to say it was done</mark></p></li>
+        <li><time>19 Dec</time><p>Mr Osei. Came at 4, I'd said Friday, he thought Thursday. <mark>Nothing in the email about when it'd be ready</mark></p></li>
+      </ul>
+    </section>
+    <section class="group" data-name="Which service do I pick?">
+      <div class="label"><h3><b>3</b> Which service do I pick?</h3>
+      <p>One picked the wrong one and had to come back.</p></div>
+      <ul>
+        <li><time>2 Dec</time><p>Lad with the fixie. Did it on his phone on the bus, liked it. <mark>Didn't know what a "level 2 service" was so picked the cheapest, needed the big one, came back</mark></p></li>
+        <li><time>9 Dec</time><p>Student, Trek. Wanted to pay when booking. <mark>Service names confusing, "is silver better than level 2?"</mark></p></li>
+        <li><time>17 Dec</time><p>Lad, BMX. <mark>No idea what service he booked.</mark> I just did the brakes</p></li>
+      </ul>
+    </section>
+    <section class="group" data-name="More than one bike">
+      <div class="label"><h3><b>2</b> More than one bike</h3>
+      <p>A nuisance, but both got booked in.</p></div>
+      <ul>
+        <li><time>5 Dec</time><p>Mum + 2 kids bikes. <mark>Could only book one bike at a time so did it all twice, typed the address twice</mark></p></li>
+        <li><time>16 Dec</time><p>Triathlon woman. <mark>Two bikes, had to go through it twice.</mark> Otherwise good</p></li>
+      </ul>
+    </section>
+    <section class="group" data-name="Doesn’t book online">
+      <div class="label"><h3><b>1</b> Doesn’t book online</h3></div>
+      <ul>
+        <li><time>3 Dec</time><p>Mr Hollis. <mark>Doesn't do online.</mark> Rang. Wouldn't use an app either he says</p></li>
+      </ul>
+    </section>
+  </div>
+  <ul id="dated" hidden></ul>
+</section>
+
+<section class="wrap split" aria-labelledby="app">
+  <h2 id="app">Why not an app?</h2>
+  <div>
+    <p>Two of the 12 mention one. The nurse would like it “maybe, for the reminders”. Mr Hollis wouldn’t use it. Dev asked for a text, twice.</p>
+    <p>A text does the reminding with nothing to install. And an app couldn’t tell anyone their bike was ready until the shop had a way to mark it ready, so that part has to come first either way. If you still want to build an app later, it will need the work you do this week.</p>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="week">
+  <div class="wrap split">
+    <h2 id="week">What to do with the week</h2>
+    <div>
+      <ol>
+        <li><h3>Add a “Ready” button to each booking</h3>
+          <p>The shop presses it when the bike is done, and the customer gets a text. It has to be quick to press on a phone with oily hands, or it won’t get pressed.</p></li>
+        <li><h3>Put the day in the confirmation email</h3>
+          <p>“It should be ready on Friday. We’ll text you when it’s done, so please wait for that before you set out.” That covers Mr Osei’s mix-up, and stops Dev coming down early.</p></li>
+        <li><h3>If there’s time left, rename the services</h3>
+          <p>Drop “silver” and “level 2”. Say what gets done to the bike and who it suits. The shop writes the words and you put them in.</p></li>
+      </ol>
+      <h3>Leave for another time</h3>
+      <p>Booking two bikes at once (2 people), paying when you book (1 person) and the app. Don’t rebuild the booking itself: five people said it was fine or that they liked it.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap split" aria-labelledby="first">
+  <h2 id="first">Sort out before you start</h2>
+  <div>
+    <ul class="plain">
+      <li><strong>Mobile numbers.</strong> Does the booking form ask for one? If not, that’s the first thing to add. People who ring up, like Mr Hollis, need a way in too.</li>
+      <li><strong>Sending the texts.</strong> You’ll need a texting service, and it will charge per message. Check the price and get the account set up before the week begins.</li>
+      <li><strong>Who sets the day.</strong> Either the shop types it in for each job, or the site works it out from the service booked. Agree which.</li>
+    </ul>
+    <p>To see if it worked, tally the “is it ready?” calls for a week before and a week after.</p>
+    <p class="quiet">These are 12 people who were already in the shop. Anyone who gave up on the site and went elsewhere isn’t in the notes.</p>
+  </div>
+</section>
+</main>
+<script src="script.js"></script>
+</body>
+</html>

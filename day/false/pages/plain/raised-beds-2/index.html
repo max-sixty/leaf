@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soil for the raised beds</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--bg:#e9eeec;--card:#fff;--ink:#14201c;--mute:#4b5a54;--line:#bfcac5;--act:#174ea6;--actbg:#e3ecfb;
+--top:#7a4a2b;--comp:#33452a;--sand:#d8a532;--ok:#17653a;--bad:#a3261b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,p{margin:0}
+h1{font-size:1.25rem;line-height:1.25}
+h2{font-size:1.15rem;line-height:1.3;margin-bottom:.5rem}
+.wrap{max-width:1040px;margin:auto;padding:0 16px}
+html{scroll-padding-top:130px}
+header.wrap{padding-top:14px;padding-bottom:12px}
+.mute{color:var(--mute);font-size:.94rem}
+.bar{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff}
+.bar .wrap{padding-top:9px;padding-bottom:10px}
+.money{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#total{font-size:2.1rem;font-weight:750;line-height:1.1;letter-spacing:-.02em}
+#status{font-weight:700;padding:4px 10px;border-radius:6px;background:var(--ok);text-align:right}
+#status.over{background:#c23a2c}
+#bags{font-weight:600;margin-top:4px}
+#diff{color:#c6d3cd;font-size:.92rem}
+main.wrap{display:grid;gap:14px;padding-top:14px;padding-bottom:40px}
+main>div{display:grid;gap:14px;align-content:start;min-width:0}
+section,details{background:var(--card);border-radius:10px;padding:16px}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+.pick{border:2px solid var(--line);background:#fff;border-radius:8px;text-align:left}
+.pick:hover{border-color:var(--act)}
+.pick[aria-pressed=true]{border-color:var(--act);background:var(--actbg)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.two .pick{padding:8px 12px}
+.pick b,.pick small{display:block}
+.pick small{font-size:.9rem;color:var(--mute)}
+.opts{display:grid;gap:8px;margin-top:10px}
+.opt{display:grid;grid-template-columns:1fr auto;gap:0 12px;padding:10px 12px;width:100%}
+.opt .p{font-weight:750;text-align:right;color:var(--ok)}
+.opt .p.over{color:var(--bad)}
+.opt small{grid-column:1/-1}
+.plan{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:270px;margin:10px auto}
+.bed{border:4px solid #a9855c;border-radius:4px;background:var(--top);color:#fff;aspect-ratio:1/1.75;padding:4px;text-align:center}
+.bed.long{grid-column:1/-1;aspect-ratio:auto;height:54px}
+.bed b,.bed span{display:block;line-height:1.3}
+.bed span{font-size:.88rem}
+.bed[aria-pressed=false]{background:#fff;color:var(--mute);border-style:dashed}
+.step{display:flex;align-items:center;gap:8px}
+.step button{width:50px;height:50px;flex:none;font-size:1.6rem;line-height:1;border:2px solid var(--act);color:var(--act);background:#fff;border-radius:8px;font-weight:600}
+.step button:hover{background:var(--actbg)}
+.step button:disabled{border-color:var(--line);color:#81908a;background:#fff;cursor:default}
+input[type=range]{flex:1;min-width:0;height:44px;accent-color:var(--act);margin:0}
+.side{display:flex;gap:16px;align-items:center;margin-bottom:8px}
+.box{position:relative;width:112px;height:88px;flex:none;border:solid #a9855c;border-width:0 9px;background:linear-gradient(#a9855c,#a9855c) 0 0/0 0}
+.fill{position:absolute;left:0;right:0;bottom:0;background:var(--top)}
+.join{position:absolute;left:-9px;right:-9px;top:50%;height:2px;background:linear-gradient(90deg,#4f3a22 9px,transparent 9px calc(100% - 9px),#4f3a22 calc(100% - 9px))}
+.big{font-size:1.5rem;font-weight:750;line-height:1.2}
+.mixbar{display:flex;height:24px;border-radius:5px;overflow:hidden;margin:4px 0 6px}
+.mixbar i{display:block}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0}
+.row .n{min-width:2.2em;text-align:center;font-weight:750;font-size:1.25rem}
+.dot{display:inline-block;width:.75em;height:.75em;border-radius:2px;margin-right:.45em}
+.line{padding:12px 0;border-top:1px solid var(--line)}
+.line:first-of-type{border-top:0;padding-top:2px}
+.lh{display:flex;justify-content:space-between;gap:12px;font-weight:700}
+.glyphs{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 5px}
+.glyphs:empty{display:none}
+.g{width:38px;height:36px;border:2px solid var(--ink);border-radius:3px 3px 6px 6px;position:relative;overflow:hidden;background:#fff}
+.g i{position:absolute;left:0;right:0;bottom:0}
+.sum{border-top:2px solid var(--ink);font-size:1.15rem}
+.spring{background:#fbf3dd;border-radius:8px;padding:12px;margin-top:4px}
+.link{border:2px solid var(--act);color:var(--act);background:#fff;border-radius:8px;min-height:46px;padding:6px 14px;font-weight:600;width:100%;margin-top:10px}
+.link:hover{background:var(--actbg)}
+summary{font-weight:700;font-size:1.1rem;cursor:pointer;min-height:32px}
+.f{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 0}
+.f input{font:inherit;width:96px;height:46px;border:2px solid var(--line);border-radius:8px;padding:0 10px;text-align:right;background:#fff;color:var(--ink);flex:none}
+.f input[aria-invalid=true]{border-color:var(--bad);background:#fdeceb}
+[hidden]{display:none!important}
+@media(min-width:860px){main.wrap{grid-template-columns:1.1fr 1fr;align-items:start;gap:18px}.bar .wrap{display:grid;grid-template-columns:auto 1fr;column-gap:32px;align-items:center}#bags{margin:0}.money{grid-row:span 2}}
+</style>
+</head>
+<body>
+<header class="wrap"><h1>Soil for the raised beds</h1><p class="mute">Sat 9 Jan. The yard shuts at 12.</p></header>
+<div class="bar"><div class="wrap">
+  <div class="money"><output id="total"></output><span id="status" role="status"></span></div>
+  <p id="bags"></p><p id="diff"></p>
+</div></div>
+<main class="wrap">
+<div>
+<section>
+  <h2>How high are the beds really?</h2>
+  <p>Two 15cm boards make 30cm, but you said 40cm. This starts at 30cm. Put a tape on one before Saturday, because it changes the whole order.</p>
+  <div class="two">
+    <button class="pick" data-h="30"><b>30cm high</b><small id="h30"></small></button>
+    <button class="pick" data-h="40"><b>40cm high</b><small id="h40"></small></button>
+  </div>
+</section>
+<section>
+  <h2 id="opth"></h2>
+  <p class="mute">Tap one to load it, then adjust it below.</p>
+  <div class="opts" id="opts"></div>
+</section>
+<section>
+  <h2>Which beds now?</h2>
+  <p class="mute">Tap a bed to leave it till later.</p>
+  <div class="plan" id="plan"></div>
+</section>
+<section>
+  <h2 id="dl">How deep to fill</h2>
+  <div class="side"><div class="box" aria-hidden="true"><div class="fill" id="fill"></div><div class="join"></div></div>
+  <div><p class="big" id="dv"></p><p class="mute" id="gap"></p></div></div>
+  <div class="step"><button id="dm" aria-label="1cm shallower">−</button><input type="range" id="depth" min="10" step="1" aria-labelledby="dl"><button id="dp" aria-label="1cm deeper">+</button></div>
+  <p class="mute" id="deepest"></p>
+</section>
+<section>
+  <h2>The mix, in 10 parts</h2>
+  <div class="mixbar" aria-hidden="true"><i id="mt" style="background:var(--top)"></i><i id="mc" style="background:var(--comp)"></i><i id="ms" style="background:var(--sand)"></i></div>
+  <div class="row"><span><i class="dot" style="background:var(--top)"></i>Topsoil</span><span class="step"><button id="tm" aria-label="Less topsoil">−</button><span class="n" id="tn"></span><button id="tp" aria-label="More topsoil">+</button></span></div>
+  <div class="row"><span><i class="dot" style="background:var(--sand)"></i>Sharp sand</span><span class="step"><button id="sm" aria-label="Less sand">−</button><span class="n" id="sn"></span><button id="sp" aria-label="More sand">+</button></span></div>
+  <div class="row"><span><i class="dot" style="background:var(--comp)"></i>Compost makes up the rest</span><span class="n" id="cn" style="margin-right:58px"></span></div>
+  <p class="mute">Beds with more compost sink more as it rots, so expect to top them up sooner.</p>
+</section>
+</div>
+<div>
+<section>
+  <h2>What to order</h2>
+  <p class="mute" id="vol" style="margin-bottom:10px"></p>
+  <div class="line"><div class="lh"><span id="ot"></span><span id="otp"></span></div><div class="glyphs" id="gt" aria-hidden="true"></div><p class="mute" id="on"></p></div>
+  <div class="line"><div class="lh"><span id="oc"></span><span id="ocp"></span></div><div class="glyphs" id="gc" aria-hidden="true"></div><p class="mute" id="ocn"></p></div>
+  <div class="line"><div class="lh"><span id="os"></span><span id="osp"></span></div><p class="mute" id="osn"></p></div>
+  <div class="line"><div class="lh"><span id="od"></span><span id="odp"></span></div><p class="mute" id="odn"></p></div>
+  <div class="line sum"><div class="lh"><span>All in</span><span id="osum"></span></div></div>
+  <div class="spring" id="spring" hidden></div>
+  <button class="link" id="reset">Back to the full plan</button>
+</section>
+<details>
+  <summary>Prices and sizes</summary>
+  <p class="mute" style="margin:6px 0">Change these if the yard tells you something different. Ask if the prices include VAT. I’ve assumed they do.</p>
+  <div id="fields"></div>
+  <button class="link" id="facts">Put these back as they were</button>
+</details>
+</div>
+</main>
+<script>
+(function(){
+'use strict';
+var $=function(i){return document.getElementById(i)};
+var BEDS=[{n:'Bed 1',a:2.88},{n:'Bed 2',a:2.88},{n:'Bed 3',a:2.88},{n:'Long bed',a:2.16}];
+// key, label, default, minimum, whole number only
+var F=[['budget','Budget, £',300,1],['tp','Topsoil, £ a bulk bag',52,0],['cp','Compost, £ a bulk bag',61,0],['bag','Bulk bag, cubic metres',.7,.05],
+['sp','Sharp sand, £ a bag',3.2,0],['sl','Sharp sand, litres a bag',16,1],['dp','Delivery, £ a go',35,0],['lorry','Bulk bags per lorry',4,1,1],
+['bar','Barrows of your own compost',6,0],['bl','Litres in a barrow',85,1]];
+var KEY='raised-bed-soil-1';
+function defFacts(){var o={};F.forEach(function(f){o[f[0]]=f[2]});return o}
+function full(h){return{beds:[true,true,true,true],depth:h-5,t:6,s:1}}
+var st={h:30,plan:full(30),facts:defFacts()};
+try{var sv=JSON.parse(localStorage.getItem(KEY));if(sv&&sv.plan&&sv.facts&&sv.plan.beds.length===4)st=sv}catch(e){}
+
+var up=function(x){return Math.max(0,Math.ceil(x-1e-9))};
+var gbp=function(p){return '£'+(p%100?(p/100).toFixed(2):(p/100).toLocaleString('en-GB'))};
+var lit=function(l){return Math.round(l).toLocaleString('en-GB')+' litres'};
+var pl=function(n,w){return n+' '+w+(n===1?'':'s')};
+function price(t,c,s){ // litres still to buy -> bags and pence
+  var f=st.facts,v=f.bag*1000,r={t:up(t/v),c:up(c/v),s:up(s/f.sl)};
+  r.trips=up((r.t+r.c)/f.lorry);
+  r.tp=Math.round(r.t*f.tp*100);r.cp=Math.round(r.c*f.cp*100);r.sp=Math.round(r.s*f.sp*100);r.dp=Math.round(r.trips*f.dp*100);
+  r.total=r.tp+r.cp+r.sp+r.dp;return r}
+function need(p,all){var a=0;BEDS.forEach(function(b,i){if(all||p.beds[i])a+=b.a});
+  var v=a*p.depth*10;return{v:v,a:a,t:v*p.t/10,c:v*(10-p.t-p.s)/10,s:v*p.s/10}}
+function calc(p){
+  var f=st.facts,n=need(p),own=f.bar*f.bl,r=price(n.t,n.c-own,n.s);
+  r.n=n;r.own=own;
+  if(p.beds.indexOf(false)>=0){var a=need(p,true),v=f.bag*1000;
+    r.later=price(a.t-r.t*v,a.c-own-r.c*v,a.s-r.s*f.sl)}
+  return r}
+var B=function(){return Math.round(st.facts.budget*100)};
+function clone(p){return JSON.parse(JSON.stringify(p))}
+function deepest(p,max){var q=clone(p);for(var d=max;d>=10;d--){q.depth=d;if(calc(q).total<B())return d}return null}
+function summary(r){return r.t+' topsoil, '+r.c+' compost, '+r.s+' sand, '+(r.trips===1?'1 delivery':r.trips+' deliveries')}
+function options(){
+  var base=full(st.h),a=clone(base),b=clone(base),c=clone(base);
+  a.beds[3]=false;
+  var d=deepest(base,st.h);if(d===null||d>=base.depth)d=base.depth-4;b.depth=d;
+  c.t=5;
+  return[['Full plan',base],['Leave the long bed till spring',a],['Fill to '+d+'cm, not '+base.depth+'cm',b],['Swap 1 part topsoil for compost',c]]}
+
+// build once, so focus is never lost while fiddling
+var optEls=[0,1,2,3].map(function(i){var b=document.createElement('button');b.className='pick opt';
+  b.innerHTML='<b></b><span class="p"></span><small></small>';b.onclick=function(){st.plan=options()[i][1];draw()};$('opts').append(b);return b});
+var bedEls=BEDS.map(function(x,i){var b=document.createElement('button');b.className='bed'+(i===3?' long':'');
+  b.innerHTML='<b>'+x.n+'</b><span></span>';b.onclick=function(){st.plan.beds[i]=!st.plan.beds[i];draw()};$('plan').append(b);return b});
+var inputs=F.map(function(f){var l=document.createElement('label'),s=document.createElement('span'),n=document.createElement('input');
+  l.className='f';s.textContent=f[1];n.type='text';n.inputMode=f[4]?'numeric':'decimal';
+  n.oninput=function(){var t=n.value.trim().replace(',','.'),v=Number(t),ok=t!==''&&isFinite(v)&&v>=f[3]&&v<=10000&&(!f[4]||v%1===0);
+    n.setAttribute('aria-invalid',!ok);if(ok){st.facts[f[0]]=v;draw()}};
+  n.onblur=function(){n.value=st.facts[f[0]];n.setAttribute('aria-invalid',false)};
+  l.append(s,n);$('fields').append(l);return n});
+function fillInputs(){F.forEach(function(f,i){inputs[i].value=st.facts[f[0]];inputs[i].setAttribute('aria-invalid',false)})}
+function glyphs(el,n,used,col){el.innerHTML='';if(n>12)return;for(var i=0;i<n;i++){var g=document.createElement('span'),k=document.createElement('i');g.className='g';
+  k.style.cssText='height:'+Math.max(0,Math.min(1,used-i))*100+'%;background:'+col;g.append(k);el.append(g)}}
+function set(i,t){$(i).textContent=t}
+
+function draw(){
+  var p=st.plan,f=st.facts,r=calc(p),n=r.n,bud=B(),v=f.bag*1000,h0=st.h;
+  set('total',gbp(r.total));
+  var o=r.total-bud;set('status',o>0?gbp(o)+' over '+gbp(bud):o===0?'Bang on '+gbp(bud):gbp(-o)+' under '+gbp(bud));
+  $('status').className=o>=0?'over':'';
+  set('bags',n.v?summary(r):'No beds picked');
+  var base=calc(full(st.h)).total,d=r.total-base,same=JSON.stringify(p)===JSON.stringify(full(st.h));
+  set('diff',same?'This is the full plan':d===0?'Same price as the full plan':gbp(Math.abs(d))+(d<0?' less':' more')+' than the full plan');
+  [30,40].forEach(function(h){st.h=h;set('h'+h,'Full plan '+gbp(calc(full(h)).total));st.h=h0;
+    document.querySelector('[data-h="'+h+'"]').setAttribute('aria-pressed',h===h0)});
+  var over=base-bud;
+  set('opth','The full plan is '+(over>0?gbp(over)+' over '+gbp(bud):over===0?'bang on '+gbp(bud):gbp(-over)+' under '+gbp(bud)));
+  options().forEach(function(x,i){var q=calc(x[1]),e=optEls[i];e.children[0].textContent=x[0];e.children[1].textContent=gbp(q.total);
+    e.children[1].className='p'+(q.total>=bud?' over':'');
+    e.children[2].textContent=summary(q)+(q.later?'. Then about '+gbp(q.later.total)+' in spring':'');
+    e.setAttribute('aria-pressed',JSON.stringify(x[1])===JSON.stringify(p))});
+  bedEls.forEach(function(b,i){b.setAttribute('aria-pressed',p.beds[i]);b.children[1].textContent=p.beds[i]?lit(BEDS[i].a*p.depth*10):'Later'});
+  $('depth').max=st.h;$('depth').value=p.depth;$('depth').setAttribute('aria-valuetext',p.depth+' centimetres');
+  $('fill').style.height=p.depth/st.h*100+'%';
+  set('dv',p.depth+'cm of soil');set('gap',st.h===p.depth?'Level with the top':(st.h-p.depth)+'cm short of the top');
+  $('dm').disabled=p.depth<=10;$('dp').disabled=p.depth>=st.h;
+  var dm=n.v?deepest(p,st.h):null;
+  set('deepest',!n.v?'':dm===null?'Even at 10cm these beds and this mix don’t come in under '+gbp(bud)+'.':'With these beds and this mix, you can go to '+dm+'cm and stay under '+gbp(bud)+'.');
+  var c=10-p.t-p.s;set('tn',p.t);set('sn',p.s);set('cn',c);
+  $('mt').style.width=p.t*10+'%';$('mc').style.width=c*10+'%';$('ms').style.width=p.s*10+'%';
+  $('tm').disabled=p.t<1;$('tp').disabled=c<1;$('sm').disabled=p.s<=0;$('sp').disabled=c<.5||p.s>=3;
+  set('vol',!n.v?'No beds picked':n.a.toFixed(2).replace(/0$/,'')+' square metres × '+p.depth+'cm = '+lit(n.v)+' of mix');
+  set('ot',pl(r.t,'bulk bag')+' of topsoil');set('otp',gbp(r.tp));glyphs($('gt'),r.t,n.t/v,'var(--top)');
+  set('on','Need '+lit(n.t)+(r.t?', '+lit(r.t*v-n.t)+' spare':''));
+  var buy=Math.max(0,n.c-r.own);
+  set('oc',pl(r.c,'bulk bag')+' of compost');set('ocp',gbp(r.cp));glyphs($('gc'),r.c,buy/v,'var(--comp)');
+  set('ocn','Need '+lit(n.c)+'. '+(buy>0?'Your own covers '+lit(r.own)+', so '+lit(buy)+' to buy and '+lit(r.c*v-buy)+' spare':'Your own '+lit(r.own)+' covers it'));
+  set('os',pl(r.s,'bag')+' of sharp sand');set('osp',gbp(r.sp));
+  var kg=r.s*25;set('osn','Need '+lit(n.s)+(r.s?'. That’s '+kg.toLocaleString('en-GB')+' kilos'+(kg>200?(kg<=500?', a lot for one run in a car. Split it, or take the trailer':', too much for one run, even with the trailer'):' to fetch'):''));
+  var bb=r.t+r.c;set('od',r.trips===1?'1 delivery':r.trips+' deliveries');set('odp',gbp(r.dp));
+  set('odn',bb?pl(bb,'bulk bag')+', '+f.lorry+' to a lorry.'+(r.t?' A topsoil bag is about 900 kilos and your trailer takes 500, so don’t plan on towing it':''):'No bulk bags to bring');
+  set('osum',gbp(r.total));
+  var sp=$('spring');sp.hidden=!r.later;
+  if(r.later){var L=r.later,tot=r.total+L.total,all=clone(p);all.beds=[true,true,true,true];var x=tot-calc(all).total;
+    sp.textContent='Still to pay when you do the rest: '+(L.total?'about '+gbp(L.total)+' ('+summary(L)+') at these prices, if you keep the spare.':'nothing, if you keep the spare.')+
+    ' Both orders come to '+gbp(tot)+', '+(x>0?gbp(x)+' more than':x<0?gbp(-x)+' less than':'the same as')+' filling every bed now.'}
+  $('reset').hidden=same;
+  try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}
+}
+document.querySelectorAll('[data-h]').forEach(function(b){b.onclick=function(){var h=+b.dataset.h,g=st.h-st.plan.depth;st.h=h;st.plan.depth=Math.max(10,h-g);draw()}});
+function on(i,fn){$(i).onclick=function(){fn(st.plan);draw()}}
+on('dm',function(p){p.depth--});on('dp',function(p){p.depth++});
+on('tm',function(p){p.t--});on('tp',function(p){p.t++});on('sm',function(p){p.s-=.5});on('sp',function(p){p.s+=.5});
+$('depth').oninput=function(){st.plan.depth=+this.value;draw()};
+$('reset').onclick=function(){st.plan=full(st.h);draw();$('opts').firstChild.focus()};
+$('facts').onclick=function(){st.facts=defFacts();fillInputs();draw()};
+fillInputs();draw();
+})();
+</script>
+</body>
+</html>

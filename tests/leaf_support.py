@@ -402,9 +402,3 @@ def page_state(page_dir: Path) -> dict:
     """Read `page_dir`'s agent-facing state through `bin/leaf page state`."""
     completed = run_leaf("page", "state", page_dir)
     return json.loads(completed.stdout)
-
-
-def thread_state(page_dir: Path, thread: str) -> dict:
-    """How `bin/leaf page state` sums up one thread."""
-    completed = run_leaf("page", "state", page_dir, thread)
-    return json.loads(completed.stdout)["thread"]

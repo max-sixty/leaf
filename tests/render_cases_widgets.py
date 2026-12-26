@@ -68,11 +68,6 @@ GENERIC_VISUAL_LAYER: dict[str, dict] = {
 }
 
 
-def visual_widgets(tag="lf-test-visual"):
-    """Serve the visual fixture as `tag`, so several tags can stand on one page."""
-    return {f"{tag}.js": (WIDGET_FIXTURES / "visual-fixture.js").read_text()}
-
-
 # Every supported structural diagram whose authored ids reach a drawn box. State
 # machines carry nested boxes and ER entities carry attribute tables, while sequence
 # and class diagrams exercise source ids outside the flowchart renderer.

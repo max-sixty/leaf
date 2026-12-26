@@ -50,7 +50,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache, wraps
 from pathlib import Path
-from socket import gethostname
 from types import SimpleNamespace
 from typing import Protocol, cast
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
@@ -238,23 +237,6 @@ def wait_for_revision(page, revision: int) -> None:
     # The marker answers which source is installed; the reading answers whether that
     # source and the server state that selected it became one complete browser view.
     told(page)
-
-
-def with_deck_keys(source: str) -> str:
-    """`source` with a slide deck's shortcut code on the document, as a page's inline
-    script adds it. Leaf runs a page's scripts once it has drawn the page
-    (records/leaf-root.js, `runHeadScripts`), so the deck's listener stands after Leaf's.
-    It records each key it hears in `window.deckHeard`, and prevents it, as a deck that
-    asks nothing of the key does."""
-    script = """<script>
-window.deckHeard = [];
-document.addEventListener('keydown', (event) => {
-  window.deckHeard.push(event.key);
-  event.preventDefault();
-});
-</script>
-"""
-    return source.replace("</head>", f"{script}</head>", 1)
 
 
 # A widget whose module the page's presentation waits for. A page that holds it stands
@@ -1301,76 +1283,6 @@ def comment_note(page, holder):
     return page.locator(".lf-mark-note").nth(index)
 
 
-@contextmanager
-def _accessibility(page):
-    """Read nodes of the browser's accessibility tree, by selector, Playwright locator
-    (which reaches into shadow trees) or backend node: what a screen reader is given,
-    not the DOM attributes that asked for it."""
-    cdp = devtools(page)
-
-    def ax(selector=None, *, locator=None, subtree=False, **at):
-        if selector is not None:
-            root = cdp.send("DOM.getDocument")["root"]["nodeId"]
-            at = cdp.send("DOM.querySelector", {"nodeId": root, "selector": selector})
-        if locator is not None:
-            locator.evaluate("(node) => { window.__lfAccessibleNode = node; }")
-            held = cdp.send(
-                "Runtime.evaluate",
-                {
-                    "expression": """(() => {
-                      const node = window.__lfAccessibleNode;
-                      delete window.__lfAccessibleNode;
-                      return node;
-                    })()"""
-                },
-            )
-            at = {"objectId": held["result"]["objectId"]}
-        node = cdp.send(
-            "Accessibility.getPartialAXTree", {**at, "fetchRelatives": False}
-        )["nodes"][0]
-        if not subtree:
-            return node
-        nodes = {
-            n["nodeId"]: n for n in cdp.send("Accessibility.getFullAXTree")["nodes"]
-        }
-
-        def read(node):
-            children = [
-                reading
-                for child in node.get("childIds", [])
-                if child in nodes
-                for reading in read(nodes[child])
-            ]
-            if node.get("ignored"):
-                return children
-            return [
-                {
-                    "role": node["role"]["value"],
-                    "name": node.get("name", {}).get("value", ""),
-                    "value": node.get("value", {}).get("value", ""),
-                    "children": children,
-                }
-            ]
-
-        return read({**nodes[node["nodeId"]], "ignored": False})[0]
-
-    try:
-        yield ax
-    finally:
-        cdp.detach()
-
-
-def accessible_tree(locator):
-    """What a screen reader is given at and under the element `locator` names: the node
-    the browser's accessibility tree holds for it, as `role`, `name`, `value` and
-    `children`, each child read the same way, with each node the browser ignores
-    replaced by its children. A role locator can't stand in for it, since Playwright's
-    own reading misses `aria-hidden` on a shadow ancestor of slotted content, and reads
-    no value."""
-    with _accessibility(locator.page) as ax:
-        return ax(locator=locator, subtree=True)
-
-
 # The other direction of the same trip. Nothing a test writes into the page directory
 # announces itself — a declared status, a changed wait lease, an appended event all reach
 # the page when it next reads — so an assertion made straight after the write is waiting
@@ -1490,32 +1402,9 @@ def hide_and_show(page):
     }}""")
 
 
-def preferred_rest(page):
-    """The reader's choice of where the panel rests, from the host's cookie, or None
-    where the reader has made none."""
-    return page.evaluate(
-        """() => {
-          const kept = document.cookie.split("; ")
-            .find((cookie) => cookie.startsWith("lf-chrome-rest="));
-          return kept && JSON.parse(decodeURIComponent(kept.slice("lf-chrome-rest=".length)));
-        }"""
-    )
-
-
 # A tab names the reading it holds in `Leaf-Held-Basis`, and the server answers it
 # with a `Tail`, a patch against that reading (`served_state/tail.py`). A test that
 # reads or rewrites the reading itself drops the header, so the server answers whole.
-def fetch_whole_state(route, **fetch):
-    """Fetch this state read, or this event with the state its answer carries, as a
-    whole reading; return the response and its body. `fetch` overrides the request
-    as `Route.fetch` takes it."""
-    headers = {
-        name: value
-        for name, value in route.request.headers.items()
-        if name != "leaf-held-basis"
-    }
-    response = route.fetch(headers=headers, **fetch)
-    return response, response.json()
 
 
 # A tab a test holds stale is stale only while nothing reaches it: a state read brings
@@ -2429,15 +2318,6 @@ def panel_field(page):
     return page.locator(".lf-fp-field leaf-text")
 
 
-def field_press(page):
-    """The press the panel field's end offers while the field says its words at rest
-    (records/comment-field.js, `restPress`), the moment's own: a notice's, such as a
-    Resolve's Next thread, a mode's Close, or the page's own, Open latest or Next
-    question (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and
-    the key that makes it the `kbd` after it."""
-    return page.locator(".lf-fp-field .lf-compose-press")
-
-
 def mode_exit(page):
     """The ✕ in the panel's row, before the icon, that ends the mode standing, such
     as Draw mode or Select mode, named by its `aria-label`, beside the mode chip that
@@ -2815,30 +2695,6 @@ def open_page(
         upgraded=upgraded,
     )
     return page
-
-
-def over_plain_http(browser, local_url):
-    """A context reading `local_url` by this machine's name over plain HTTP, as another
-    machine reads a page `leaf --host` serves, and the URL to open in it. Such a page is
-    no secure context, so it has no Clipboard API; the context may read the clipboard
-    back from `local_url`, which is one.
-
-    The browser lower-cases a URL's host, so the route rewrites that spelling to
-    loopback; the machine's name needn't resolve there, as on CI's macOS runner."""
-    host = gethostname().lower()
-    context = allow_clipboard(browser.new_context())
-
-    def fetch_from_loopback(route):
-        try:
-            response = route.fetch(url=route.request.url.replace(host, "127.0.0.1"))
-        except PlaywrightError:
-            # The server stops before the context closes, and the page may still ask.
-            refuse(route)
-        else:
-            route.fulfill(response=response)
-
-    context.route(f"http://{host}:**/*", fetch_from_loopback)
-    return context, local_url.replace("127.0.0.1", host)
 
 
 def page_path(url):
@@ -3746,11 +3602,6 @@ def preview_parts(target, route="pointer"):
     return [part for part in parts if part]
 
 
-def preview_text(target):
-    """The words `target`'s tooltip shows a resting pointer, run together."""
-    return "".join(preview_parts(target))
-
-
 def resized(page, width, height):
     """Resize and wait for the page's listeners and rendering update.
 
@@ -3874,20 +3725,6 @@ def select_words(page, passage):
         }"""
     )
     locator.click(click_count=3, position={"x": x, "y": y})
-
-
-# The browser's speech recognizer, replaced at its boundary as tests/runtime's
-# dictation tests replace it: each instance records whether it was aborted, and a
-# test hears words through its `onresult`.
-FAKE_RECOGNITION = """
-window.lfRecognizers = [];
-window.SpeechRecognition = class {
-  constructor() { this.aborted = false; window.lfRecognizers.push(this); }
-  start() { setTimeout(() => this.onstart?.()); }
-  stop() { setTimeout(() => this.onend?.()); }
-  abort() { this.aborted = true; }
-};
-"""
 
 
 def word_point(locator, word):

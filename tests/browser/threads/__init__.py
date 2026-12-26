@@ -2,7 +2,6 @@
 views, with the helpers and page constants their modules share."""
 
 import base64
-import json
 import re
 import shutil
 
@@ -11,7 +10,7 @@ from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
 )
-from leaf_support import run_leaf, set_data
+from leaf_support import set_data
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -109,25 +108,6 @@ def open_panel_thread(page, thread_id, *, touch=False):
     # The row travels to the thread's passage, as every route to a thread does.
     scroll_settled(page)
     return view
-
-
-# Named from the command's own answer: a page open on this directory appends a
-# bookkeeping `read` of its own, so the log's tail is not reliably this summary.
-def summarize_thread(page_dir, first, last, text, *, label=None):
-    """Admit one agent summary through the public command door."""
-    result = run_leaf(
-        "thread",
-        "summarize",
-        page_dir,
-        "--from",
-        first,
-        "--through",
-        last,
-        "--text",
-        text,
-        *(["--label", label] if label is not None else []),
-    )
-    return json.loads(result.stdout)
 
 
 def append_agent_reply(page_dir, parent, text, markup=None, *, responds=None):

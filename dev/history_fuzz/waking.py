@@ -46,6 +46,9 @@ class Claude:
         self.h = History(root / "w", {"session": True, "pi": False, "kills": 0})
         self.w = self.h.w
         self.page = self.w.page
+        # A session may hold two pages, whose servers and logs are each their own.
+        self.pages = [self.page, self.w.root / "second"][: setup.get("pages", 1)]
+        self.urls = {}
         self.really: Counter = Counter()
         self.log = []
         self.began = time.monotonic()
@@ -128,14 +131,14 @@ class Claude:
             hold(not stack, "command-crashed", repr(ran))
             if then:
                 then(ran)
-        for pid, read, text in [*self.posts]:
+        for pid, read, text, page in [*self.posts]:
             done, _ = os.waitpid(pid, os.WNOHANG)
             if done:
-                self.posts.remove((pid, read, text))
+                self.posts.remove((pid, read, text, page))
                 with open(read) as f:
                     said = json.loads(f.read() or "null")
                 hold(said and said["ok"], "ordinary-gesture-refused", [text, said])
-                self.sent[said["id"]] = {"text": text, "at": said["at"], "idle": not self.busy}
+                self.sent[said["id"]] = {"text": text, "at": said["at"], "idle": not self.busy, "page": page}
                 self.say("sent", said["id"], text)
         now = time.monotonic()
         for due in [*self.due]:
@@ -178,12 +181,15 @@ class Claude:
         self.count += 1
         command = {"kind": "comment", "revision": 1, "text": text, "viewing": ["g-opt"],
                    "attempt": f"attempt-{self.count:012d}"}
+        page = self.pages[self.count % len(self.pages)]
         if isinstance(text, dict):
+            page = self.sent[text["undoes"]]["page"]
             command, text = {**text, "attempt": command["attempt"]}, json.dumps(text)
         sys.stdout.flush()
         pid = os.fork()
         if not pid:
             said = None
+            self.w.url = self.urls[page]
             try:
                 until = time.monotonic() + 45
                 while time.monotonic() < until:
@@ -200,7 +206,7 @@ class Claude:
             finally:
                 os._exit(0)
         os.close(write)
-        self.posts.append((pid, read, text))
+        self.posts.append((pid, read, text, page))
 
     def comment(self, after=0.0):
         self.said = getattr(self, "said", 0) + 1
@@ -432,7 +438,7 @@ class Claude:
         else:
             self.command("task", "create", self.page, "page", "--title", "Sort")
             # Its own task would be a reminder of its own.
-            tasks = [e["id"] for e in self.events() if e["kind"] == "task" and e["author"] == "agent"]
+            tasks = [e["id"] for e in self.events(self.page) if e["kind"] == "task" and e["author"] == "agent"]
             self.command("task", "status", self.page, tasks[-1], "done", "--text", "Sorted")
         if self.waiting or self.ran_leaf:
             self.batch(prompt)
@@ -441,8 +447,16 @@ class Claude:
         self.ran_leaf = False
         self.module("PostToolBatch", prompt)
 
-    def events(self):
-        raw = (self.page / "events.jsonl").read_bytes()
+    def server_of(self, page):
+        return next((pid for pid, line in self.w.processes() if f" _serve {page} " in line), None)
+
+    def serve(self, page):
+        ran = self.command("server", "start", page, *(["--alongside"] if page != self.page else []))
+        hold(ran.code == 0, "server-starts", repr(ran))
+        self.urls[page] = ran.json["url"]
+
+    def events(self, page=None):
+        raw = b"".join((p / "events.jsonl").read_bytes() + b"\n" for p in ([page] if page else self.pages))
         found = []
         for line in raw.split(b"\n"):
             try:
@@ -464,7 +478,7 @@ class Claude:
             self.refs.pop(i, None)
 
     def waits(self):
-        ran = self.command("wait", self.page)
+        ran = self.command("wait")
         if ran.code:
             self.say("wait", ran.code, ran.err[:200])
             return
@@ -579,13 +593,13 @@ class Claude:
         # What the last session heard and didn't answer is this one's to hear.
         answered = {e.get("answers") or e.get("parent") for e in self.events() if e["kind"] == "reply"}
         self.unsure |= {i for i in self.sent if i not in answered}
-        ran = self.command("page", "claim", self.page)
-        hold(ran.code == 0, "agent-command-lands", repr(ran))
+        for page in self.pages:
+            ran = self.command("page", "claim", page, *(["--alongside"] if page != self.page else []))
+            hold(ran.code == 0, "agent-command-lands", repr(ran))
         self.taken_at = time.monotonic()
         self.unsure |= {i for i in self.sent if i not in answered}
-        ran = self.command("server", "start", self.page)
-        hold(ran.code == 0, "server-starts", repr(ran))
-        self.w.url = ran.json["url"]
+        for page in self.pages:
+            self.serve(page)
         self.follow()
         self.batch(prompt)
         left = [s["text"] for i, s in self.sent.items() if s["at"] < self.taken_at and self.wants(i) and not self.heard[i]]
@@ -604,7 +618,8 @@ class Claude:
 
     def step_kill_server(self, p):
         """The page's server dies, and a comment waits for the next."""
-        pid = self.w.server_pid()
+        page = p.of(self.pages)
+        pid = self.server_of(page)
         if pid:
             self.say("SERVER KILLED")
             os.kill(pid, signal.SIGKILL)
@@ -612,9 +627,9 @@ class Claude:
             self.really["server killed"] += 1
         self.comment(p.below(20) / 10)
         self.drain(p, 7)
-        if not self.w.server_pid():
+        if not self.server_of(page):
             self.say("NO SERVER YET")
-            ok = self.pump(until=lambda: bool(self.w.server_pid()) or self.queue, most=45)
+            ok = self.pump(until=lambda: bool(self.server_of(page)) or self.queue, most=45)
             hold(ok, "a-page-stays-served", self.w.processes())
         self.drain(p, 3)
 
@@ -665,6 +680,15 @@ class Claude:
         self.open_session()
         self.h.serve()
         self.layer = self.h.layer()
+        self.urls[self.page] = self.w.url
+        for page in self.pages[1:]:
+            ran = w.leaf("page", "init", page)
+            hold(ran.code == 0, "page-init", repr(ran))
+            for name, data in self.h.source.files().items():
+                (page / name).parent.mkdir(parents=True, exist_ok=True)
+                (page / name).write_bytes(data)
+            self.serve(page)
+            self.really["a second page held"] += 1
         self.follow()
         self.turn(Pick([0]))
         for name, numbers in steps:
@@ -718,13 +742,14 @@ class Claude:
             if self.wants(i):
                 self.delays.append(round(late, 2))
                 hold(late < SOON or not self.setup["prompt"], "a-comment-waits-long", [sent, late])
-        state = self.w.leaf("page", "state", self.page)
-        hold(state.code == 0, "command-exit", repr(state))
-        said = {a["id"] for a in state.json["activity"]["answers"]}
         answered = {e.get("answers") or e.get("parent") for e in log.values() if e["kind"] == "reply"}
-        wrong = [i for i in said if i in answered]
-        hold(not wrong, "page-state-asks-again-for-an-answer", [wrong, state.json["activity"]])
-        hold(self.w.server_pid(), "a-page-stays-served", "at the end")
+        for page in self.pages:
+            state = self.w.leaf("page", "state", page)
+            hold(state.code == 0, "command-exit", repr(state))
+            said = {a["id"] for a in state.json["activity"]["answers"]}
+            wrong = [i for i in said if i in answered]
+            hold(not wrong, "page-state-asks-again-for-an-answer", [wrong, state.json["activity"]])
+            hold(self.server_of(page), "a-page-stays-served", f"{page.name} at the end")
 
 
 STEPS = {"turn": 3, "at_end": 8, "two": 8, "idle": 5, "interrupt": 5, "resume": 5,
@@ -736,7 +761,7 @@ def generate(seed):
     rng = random.Random(seed)
     return {
         "seed": seed,
-        "setup": {"forgets": rng.choice([0, 0, 0, 25]), "prompt": True},
+        "setup": {"forgets": rng.choice([0, 0, 0, 25]), "prompt": True, "pages": 1 + (rng.random() < 0.4)},
         "steps": [[rng.choices(list(STEPS), list(STEPS.values()))[0],
                    [rng.randrange(10**6) for _ in range(40)]] for _ in range(rng.randint(3, 7))],
     }

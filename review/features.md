@@ -5,8 +5,8 @@ finished in a file that had been busy. Lines are code without comments or blank 
 `.ts` and `.css` outside `tests/`. Together they take out 1,097 lines and put in 487: **610
 fewer**. Tests lose 87 lines and gain 26.
 
-Each commit passed `tsc`, `check:e2e`, `effect-census --check` and the staged pre-commit
-hooks. "Side by side" is `leaf-dev probe --base --journey`, which ran the same presses on
+Each commit passed `tsc` and the staged pre-commit hooks. `check:e2e` ran on row 4, the first
+made, and on the last commit; `effect-census --check` on those two and row 7. "Side by side" is `leaf-dev probe --base --journey`, which ran the same presses on
 `main` and with every cut in, and compared what came back.
 
 After the last cut, `leaf-dev bench --read count` on the `threads` and `document` pages at three

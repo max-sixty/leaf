@@ -387,9 +387,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           expect(page1.thread.about?.["name"]).toBe("Decision");
           expect(page1.content).toHaveLength(2);
           expect(page1.history.next_after).not.toBeNull();
-          expect(
-            (page1.content[1]?.["content"] as ReadonlyArray<unknown>).length,
-          ).toBeGreaterThan(0);
 
           const page2 = (yield* cmdPageState(pageDir, ids.tOpen, {
             after: page1.history.next_after!,

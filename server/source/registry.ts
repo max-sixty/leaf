@@ -1128,9 +1128,6 @@ export const stateSpecs = (
         ([, spec]) => writer === undefined || verbWriter(spec) === writer,
       );
 
-export const recorded = (spec: Pick<VerbSpec, "record">): RecordSpec | null =>
-  spec.record ?? null;
-
 export const decides = (spec: Pick<VerbSpec, "decides">): boolean =>
   spec.decides === true;
 

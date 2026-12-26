@@ -12,7 +12,7 @@
  * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
  *   `canonicalActivity`, `workLists`, `viewThreadLeading`, `progressEnds`, `goneElement`
  * - `facts.ts`: `widgetFacts` (`diffArrays` + `\x1c`–`\x1f` whitespace), `actionSummary`,
- *   `anchorContext`, `constructedContent`
+ *   `anchorContext`
  */
 import { Result } from "effect";
 import { describe, expect, test } from "vitest";
@@ -27,7 +27,6 @@ import {
   type ComposedRegistry,
   EMPTY_COMPOSED_REGISTRY,
   type RegistryObject,
-  elementDeclaration,
   stateDefinition,
 } from "../source/registry";
 import {
@@ -76,10 +75,7 @@ import {
   actionSummary,
   anchorContext,
   anchoredElement,
-  constructedContent,
   eventFacts,
-  eventOrigin,
-  inputReadings,
   widgetFacts,
 } from "./facts";
 import {
@@ -916,7 +912,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(viewed.log).toBe(work.log);
   });
 
-  test("widgetFacts computes paragraph diffs via diffArrays (including \\x1c-\\x1f whitespace), plus actionSummary, anchorContext, constructedContent", () => {
+  test("widgetFacts computes paragraph diffs via diffArrays (including \\x1c-\\x1f whitespace), plus actionSummary, anchorContext", () => {
     const doc = parseSourceDocument(
       `<main><section id="sec"><h2>Draft</h2><lf-draft id="d1" label="Memo"><pre>Paragraph one.\n\nParagraph two.\n\nParagraph three.</pre></lf-draft></section></main>`,
     );
@@ -962,36 +958,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     const threads = buildThreads(events, reading.within);
     expect(anchorContext(threads.get("c1")!)).toBeNull();
 
-    const constructed = constructedContent({
-      document: doc,
-      projection: page.projection,
-      spoken: reading.spoken,
-      registry: BOARD_AND_DRAFT_REG,
-      stored: { sources: {} },
-      pageDir: "/tmp/p",
-      files: {},
-      outcomes: new Map(),
-      retired: new Set(),
-      thread: "c1",
-    });
-    expect(Array.isArray(constructed)).toBe(true);
     expect(anchoredElement({ element: "d1" })).toBe("d1");
-    expect(eventOrigin(ed1)).toEqual({
-      kind: "action",
-      event: "ed1",
-      seq: 1,
-      author: "user",
-      revision: 1,
-    });
-    expect(
-      inputReadings(
-        doc.byId.get("d1")!.attrs,
-        elementDeclaration(BOARD_AND_DRAFT_REG, "lf-draft"),
-        { sources: {} },
-        "/tmp/p",
-        {},
-      ),
-    ).toEqual({});
   });
 
   test("revisions, source reading groups, UndoReading, and activity predicates", () => {

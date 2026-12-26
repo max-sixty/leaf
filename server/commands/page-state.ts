@@ -49,7 +49,7 @@ import {
 import { makeCheckFinding } from "../records/findings";
 import type { EventRecord } from "../records/events";
 import { unacknowledged } from "../records/events";
-import { anchorContext, constructedContent, eventFacts } from "../records/facts";
+import { anchorContext, eventFacts } from "../records/facts";
 import type { EventRefusedError } from "../records/findings";
 import { pageDataBindingInventory } from "../records/page-data";
 import {
@@ -58,7 +58,6 @@ import {
   type StateProjection,
   canonicalReports,
   foldedPositions,
-  retirementOutcomes,
 } from "../records/projection";
 import { viewedAt } from "../records/reader";
 import {
@@ -76,21 +75,10 @@ import {
 } from "../records/threads";
 import { requireLayerRecord } from "../records/source-checks";
 import type { DuplicateEventIdError } from "../records/transaction";
-import {
-  type StoredData,
-  dataErrors,
-  dataRefused,
-  readData,
-  sourceFilePath,
-} from "../source/data";
-import {
-  type GrantedFileEntry,
-  boundPaths,
-  grantedFiles,
-} from "../source/file-bindings";
+import { type StoredData, dataErrors, dataRefused, readData } from "../source/data";
+import { type GrantedFileEntry, grantedFiles } from "../source/file-bindings";
 import type { LfElementRecord } from "../source/html";
 import { type LayerRecord, readPageCandidate } from "../source/layer";
-import { pagePassages } from "../source/passages";
 import {
   type ComposedRegistry,
   elementDeclaration,
@@ -307,16 +295,11 @@ const ThreadMessageSchema = Schema.StructWithRest(
       event: Schema.String,
       seq: Schema.Int,
     }),
-    edit: Schema.Struct({
-      kind: Schema.Literal("thread"),
-      thread: Schema.String,
-    }),
-    content: Schema.Array(Schema.Union([Schema.String, AnyRecord])),
   }),
   [Schema.Record(Schema.String, Schema.Unknown)],
 ).annotate({
   identifier: "ThreadMessage",
-  description: "thread message event with rendered widget content",
+  description: "thread message event, with the text and markup it was sent with",
 });
 
 const OwedAnswerSchema = Schema.Struct({
@@ -440,10 +423,6 @@ const ThreadPageStateSchema = Schema.Struct({
     after: Schema.Int,
     limit: Schema.Int,
     next_after: Schema.NullOr(Schema.Int),
-  }),
-  content_source: Schema.Struct({
-    kind: Schema.Literal("thread"),
-    thread: Schema.String,
   }),
   content: Schema.Array(ThreadMessageSchema),
   elements: Schema.Array(PageElementSchema),
@@ -1092,12 +1071,7 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
   target: string,
   after: number,
   limit: number,
-): Effect.fn.Return<
-  ThreadPageState,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const pathService = yield* Path.Path;
+): Effect.fn.Return<ThreadPageState, RefusedError> {
   const selected = ctx.threadsList.find((t) => t.id === threadId);
   if (selected === undefined || ctx.activeLoaded === null || ctx.registry === null) {
     return yield* new RefusedError({
@@ -1124,17 +1098,13 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
     next_after: matching.length > limit ? shown[shown.length - 1]!.seq : null,
   };
 
-  const outcomes = retirementOutcomes(threadReading.projection.actions);
   const messageFacts = eventFacts(durable, shown);
-  const grantedObj = Object.fromEntries(yield* boundPaths(ctx.pageDir));
 
   const content: Array<typeof ThreadMessageSchema.Type> = [];
   for (const event of shown) {
     const msg: Record<string, unknown> = {
       message: event.id,
       source: { kind: "message", event: event.id, seq: event.seq },
-      edit: { kind: "thread", thread: threadId },
-      content: [],
     };
     for (const key of MESSAGE_COPY_KEYS) {
       if (Object.hasOwn(event, key) && event[key] !== undefined) {
@@ -1143,29 +1113,6 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
     }
     Object.assign(msg, messageFacts.get(event.id) ?? {});
 
-    const fragment = threadReading.structure.fragments.get(event.id);
-    if (fragment !== undefined) {
-      const passages = pagePassages(fragment, ctx.registry, {
-        decided: outcomes,
-      });
-      const retired = new Set<string>([
-        ...passages.retired.keys(),
-        ...passages.gone.keys(),
-      ]);
-      msg["content"] = constructedContent({
-        document: fragment,
-        projection: threadReading.projection,
-        spoken: threadReading.spoken,
-        registry: ctx.registry,
-        stored: ctx.storedData,
-        pageDir: ctx.pageDir,
-        files: grantedObj,
-        outcomes,
-        retired,
-        thread: threadId,
-        sourceFilePath: (source) => sourceFilePath(ctx.pageDir, source, pathService),
-      });
-    }
     content.push(msg as typeof ThreadMessageSchema.Type);
   }
 
@@ -1176,7 +1123,6 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
     page: ctx.pageDir,
     thread: selectedThread,
     history,
-    content_source: { kind: "thread", thread: threadId },
     content,
     elements: ctx.elements.filter((el) => el.thread === threadId),
     state: ctx.stateEntries.filter((r) => r.thread === threadId),

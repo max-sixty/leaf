@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Catch-up, 21 December</title>
+<meta name="description" content="Notes and actions from the Fernhill Plants catch-up on Monday 21 December 2026.">
+<link rel="stylesheet" href="/page/styles.css">
+</head>
+<body>
+<main>
+<h1>Monday catch-up: notes and actions</h1>
+<p class="meta">Fernhill Plants, 21 December 2026. Colin, Priya, Tom, Bea and Nadia.</p>
+<p id="summary">Valentine’s orders will close at <strong>5pm on Wednesday 10 February</strong>, for delivery on Friday 12 February. We’re also buying better medium boxes and dropping the photo check on most Valentine’s refunds. The delivery charge stays at £4.95 for now.</p>
+
+<section id="actions">
+<h2>Who’s doing what</h2>
+<table id="actions-table">
+<thead><tr><th scope="col">Who</th><th scope="col">What</th><th scope="col" class="when">By when</th></tr></thead>
+<tbody>
+<tr id="a-trade" class="unowned"><th scope="row">No one yet</th><td>Phone the trade customers (about 11 ordered last February, including the garden centres and the Otley florist) to tell them about the earlier Valentine’s cutoff. They’ll be expecting to order on Thursday for Saturday.</td><td>No date set</td></tr>
+<tr id="a-boxes"><th scope="row">Tom</th><td>Order 1,500 medium boxes from Hallam. Colin has approved it.</td><td>Thu 7 January, when the price runs out</td></tr>
+<tr id="a-banner"><th scope="row">Nadia</th><td>Put the Valentine’s cutoff on the website banner and write the January newsletter copy. Send Bea the wording so her emails match.</td><td>Fri 8 January; newsletter goes out Mon 11 January</td></tr>
+<tr id="a-refunds"><th scope="row">Bea</th><td>Run the no-photo refunds in Valentine’s week, then tell everyone how it went.</td><td>8–14 February, then report back</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="decisions">
+<h2>What we decided</h2>
+
+<div id="d-cutoff">
+<h3>Valentine’s orders close at 5pm on Wednesday 10 February</h3>
+<p>Everything goes on the 2pm van on Thursday 11 February and arrives on Friday 12 February. This replaces the Thursday noon cutoff we agreed earlier in the meeting: the courier isn’t guaranteeing Saturday delivery that weekend, and two hours isn’t enough to pack the last day’s orders.</p>
+<p>We’ll lose some late orders, as about a fifth came in on the Thursday last year. But 114 of roughly 920 orders were late or missing that week, and we’d rather lose orders than let people down.</p>
+</div>
+
+<div id="d-boxes">
+<h3>New medium boxes from Hallam</h3>
+<p>The current insert lets the pot move and the stem snap. Hallam’s box has a collar that holds the pot. It costs 71p against 62p now, about £135 more across 1,500. Ordered by 7 January, they should arrive around 21 January.</p>
+<p>About 400 old boxes are left and should be used up by the end of January. Tom will keep any that remain for plastic-pot orders. Small and large boxes stay as they are.</p>
+</div>
+
+<div id="d-refunds">
+<h3>Valentine’s refunds up to £40 need no photo</h3>
+<p>If a customer says an order due 8–14 February arrived dead or late, we refund it the same day. Over £40, we still ask for a photo. After that week we go back to photos for everything, and look at how it went.</p>
+</div>
+</section>
+
+<section id="open">
+<h2>Not decided yet</h2>
+
+<div id="o-delivery">
+<h3>Delivery charge: back to it at the end of February</h3>
+<p>Priya would like £5.95, because the courier’s average price rises from £5.60 to £6.10 a parcel on 1 January, which leaves us about £1.15 short on each order. Nadia is worried it would put off new customers before Valentine’s, and suggested free delivery over £40 with plants up a pound instead.</p>
+</div>
+
+<div id="o-packer">
+<h3>Extra packer for Valentine’s: see how January goes</h3>
+<p>Tom would like someone for the weekend before and the week itself, perhaps five or six days. Jo’s brother is a possibility. Colin isn’t against it.</p>
+</div>
+
+<div id="o-plant">
+<h3>Lead plant for Valentine’s: have a think</h3>
+<p>Red anthuriums (we have a lot coming) or string of hearts (the name suits, but it tangles in transit and hasn’t been tried in the new box).</p>
+</div>
+</section>
+
+<section id="next">
+<h2>Christmas and the next meeting</h2>
+<p>The last collection was Wednesday 23 December, and nothing goes out until Monday 4 January. Tom and Marek are sharing the watering.</p>
+<p>Next catch-up: <strong>Tuesday 5 January, 10am</strong>.</p>
+</section>
+</main>
+</body>
+</html>

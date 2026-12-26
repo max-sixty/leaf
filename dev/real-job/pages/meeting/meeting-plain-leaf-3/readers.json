@@ -1,0 +1,110 @@
+[
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "The task column is squeezed to one or two words a line while the date column sits mostly empty. The first job alone runs for more than a screen, and the four jobs take nearly three screens. The part I asked for most is tiring to read and can't be taken in at a glance.",
+    "page": "right",
+    "where": "The 'Who's doing what' table, especially the 'No one yet' row about phoning trade customers"
+   },
+   {
+    "what": "The task column gets the most width, so each job reads as normal short phrases with the name and date beside it. All four jobs, including the one marked 'Nobody yet', fit in about a screen and a half, so each person can find theirs quickly.",
+    "page": "left",
+    "where": "The 'Who's doing what' table under the opening paragraph"
+   },
+   {
+    "what": "It notices that nobody took on the trade customer calls, explains why, and asks me who to put down and by when, with a reply box. That is useful to me before sending. But the floating leaf button and comment marker sit on top of the notes and cover some words, so it feels like a working draft and less like something ready to send round.",
+    "page": "right",
+    "where": "The leaf button with a '1' at the bottom right, and the 'Who phones the trade customers?' panel it opens"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "The task column is squeezed to one or two words a line, beside a mostly empty date column. The first job alone runs for more than a screen, and the four jobs take about three screens of scrolling. The part I asked for most is the hardest to read.",
+    "page": "left",
+    "where": "The 'Who's doing what' table near the top, especially the first row, 'No one yet / Phone the trade customers'"
+   },
+   {
+    "what": "The table gives the task text the most room, so each person's job and date read together at a glance. Three named people come first, and the unassigned job is still plainly marked 'Nobody yet, No date set'. I could send this round as it is.",
+    "page": "right",
+    "where": "The 'Who's doing what' table, rows Nadia, Tom, Bea and Nobody yet"
+   },
+   {
+    "what": "It spots that nobody took the trade customer calls, puts that first in red, and asks me who should do it and by when, with a place to reply. That is really useful before sending. But the floating leaf button and comment marker sit on top of the notes, cover some words, and make it feel like a working draft rather than something finished to send round.",
+    "page": "left",
+    "where": "The comment icon on the first table row and the leaf button at bottom right, which opens the thread 'Who phones the trade customers?'"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "The task column is squeezed to one or two words a line, while the date column beside it is mostly empty. The first job runs for more than a screen, and I had to scroll about two and a half screens to see four people's jobs. This is the part I asked for, and it is tiring to read on a phone.",
+    "page": "right",
+    "where": "The 'Who's doing what' table near the top, especially the first row, 'No one yet / Phone the trade customers'"
+   },
+   {
+    "what": "The task column gets the most room, so each job reads as short, normal lines. Names are in bold and dates sit alongside. Nadia, Tom and Bea can each find their job quickly, and the unowned job is still listed as 'Nobody yet'. It could be sent round as it is.",
+    "page": "left",
+    "where": "The 'Who's doing what' table, just under the opening paragraph"
+   },
+   {
+    "what": "It noticed that nobody took on phoning the trade customers. It put that first in red and asked me who should do it and by when, with a reply box that accepted my answer. That is a real help before sending. But the reply was only queued and the row did not change while I watched, and the floating button covers some text as you read.",
+    "page": "right",
+    "where": "The red 'No one yet' row and the 'Who phones the trade customers?' thread, opened from the leaf button at bottom right"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "The task column is squeezed to one or two words a line, so the first job runs for more than a whole screen beside blank space. I had to scroll about two and a half screens to see four people's jobs, which is the part I asked for.",
+    "page": "left",
+    "where": "The 'Who's doing what' table near the top, especially the 'No one yet' row about phoning trade customers"
+   },
+   {
+    "what": "The columns are sensibly proportioned, so each job reads as normal short lines with its name and date alongside. Named people come first and the unclaimed job is still plainly marked 'Nobody yet / No date set'. I can take in who does what quickly and send it as it is.",
+    "page": "right",
+    "where": "The 'Who's doing what' table, rows Nadia, Tom, Bea and Nobody yet"
+   },
+   {
+    "what": "It noticed nobody took the trade customer calls, put that first in red, and asked me who should do it and by when, with a place to reply. That is really helpful before sending. But the floating leaf button and comment marker also sit over the notes and cover words, so it feels less like a finished thing to send round.",
+    "page": "left",
+    "where": "The comment icon on the first table row and the leaf button at bottom right, which opens the 'Who phones the trade customers?' thread"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

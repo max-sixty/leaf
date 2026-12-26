@@ -1,0 +1,22 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#fbfcf8, #151a16);
+  --lf-ink: light-dark(#1f2a22, #e4eae2);
+  --lf-accent: light-dark(#2c6a45, #8cc9a0);
+  --soft: light-dark(#59655c, #a3aea4);
+  --rule: light-dark(#d5dcd3, #364038);
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 1rem/1.5 var(--lf-sans); }
+main { max-width: 44rem; margin: 0 auto; padding: 2.25rem 1.25rem 6rem; }
+h1 { font-size: 1.75rem; line-height: 1.2; margin: 0; }
+h2 { font-size: 1.2rem; margin: 2.25rem 0 .5rem; }
+h3 { font-size: 1rem; margin: 1.25rem 0 .15rem; }
+p { margin: .25rem 0; }
+.meta { color: var(--soft); margin-bottom: 1rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: .55rem 1rem .55rem 0; border-top: 1px solid var(--rule); }
+thead th { border-top: 0; color: var(--soft); font-size: .875rem; font-weight: 400; padding-bottom: .3rem; }
+tbody th { white-space: nowrap; }
+td:last-child { padding-right: 0; }
+.when { width: 9.5rem; }
+.unowned th { color: light-dark(#a63a1e, #f09a7c); }

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monday catch-up notes, 21 December 2026</title>
+<style>
+  body { margin: 0; background: #fff; color: #222; font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 42rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 .3rem; }
+  h2 { font-size: 1.2rem; margin: 2.2rem 0 .6rem; color: #23573a; }
+  h3 { font-size: 1rem; margin: 1.3rem 0 .2rem; }
+  p { margin: 0 0 .7rem; }
+  .meta { color: #595959; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; vertical-align: top; padding: .6rem .8rem .6rem 0; border-bottom: 1px solid #d5d5d5; }
+  th { font-size: .9rem; color: #595959; font-weight: 600; }
+  td:first-child { font-weight: 600; }
+  td:last-child { padding-right: 0; }
+  ul { margin: 0; padding-left: 1.2rem; }
+  li { margin-bottom: .5rem; }
+  @media print { body { font-size: 11pt; } main { padding: 0; max-width: none; } tr, li { break-inside: avoid; } h2, h3 { break-after: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Fernhill Plants: Monday catch-up</h1>
+<p class="meta">Monday 21 December 2026. Colin, Priya, Tom, Bea and Nadia.</p>
+
+<p>Last orders for Valentine's are <strong>5pm on Wednesday 10 February</strong>, for delivery on Friday 12 February. This replaces the Thursday noon cutoff we agreed earlier in the meeting.</p>
+
+<h2>Who's doing what</h2>
+<table>
+  <thead><tr><th scope="col">Who</th><th scope="col">What</th><th scope="col">By when</th></tr></thead>
+  <tbody>
+    <tr><td>Nadia</td><td>Put the Valentine's cutoff banner on the website and write the January newsletter copy. Give Bea a copy so her emails say the same thing.</td><td>Fri 8 January (newsletter goes out Mon 11 January)</td></tr>
+    <tr><td>Tom</td><td>Order 1,500 medium boxes from Hallam. Colin has approved it.</td><td>Thu 7 January, when the price runs out</td></tr>
+    <tr><td>Bea</td><td>Run no-photo refunds for Valentine's week, then tell us how it went.</td><td>Orders due 8–14 February; report back afterwards</td></tr>
+    <tr><td>Nobody yet</td><td>Tell the trade customers about the new cutoff, by phone as well as email. About 11 of them ordered last February, including the garden centres and the florist in Otley.</td><td>No date set</td></tr>
+  </tbody>
+</table>
+
+<h2>What we decided</h2>
+
+<h3>Valentine's orders</h3>
+<p>The courier isn't guaranteeing Saturday delivery on 13 February. It does guarantee Friday delivery for anything collected on Thursday, so every order has to be on the 2pm van on Thursday 11 February. Closing at noon that day would leave two hours to pack, which isn't enough. We tell customers their order arrives on Friday 12 February, not Saturday.</p>
+<p>We'll lose some late orders (about a fifth came in on the Thursday last year), so we'll publicise the cutoff earlier.</p>
+
+<h3>New medium boxes</h3>
+<p>We're switching to Hallam's one-piece box, which holds the pot in place. It costs 71p each, up from 62p, or about £135 more across 1,500. If Tom orders on 7 January they should arrive around 21 January. Small and large boxes stay as they are.</p>
+<p>About 400 old mediums are left and should be used up by the end of January. Any still here after that are kept for plastic-pot orders.</p>
+
+<h3>Dead or late plants</h3>
+<p>For orders due to arrive 8–14 February, we refund the same day without asking for a photo, up to £40. Over £40 we still ask for one. After that week we go back to photos for everything.</p>
+
+<h3>Delivery charge</h3>
+<p>It stays at £4.95 for now, and we look at it again at the end of February. Priya would like £5.95, because the courier goes up from £5.60 to about £6.10 a parcel on 1 January and we'll lose about £1.15 on each order. Nadia is worried about putting off new customers before Valentine's, and suggested free delivery over £40 with plants up £1.</p>
+
+<h2>Still open</h2>
+<ul>
+  <li><strong>Extra packer for Valentine's.</strong> Tom would like someone for the weekend before and the week itself, perhaps five or six days: a temp or Jo's brother. Colin wants to see how January goes first.</li>
+  <li><strong>Lead plant.</strong> Red anthuriums (Tom has a lot coming) or string of hearts (Nadia's preference, but it tangles in transit and hasn't been tried in the new box).</li>
+</ul>
+
+<h2>Dates</h2>
+<ul>
+  <li><strong>Christmas:</strong> the last collection was Wednesday 23 December. Nothing goes out until Monday 4 January. Tom and Marek are sharing the watering.</li>
+  <li><strong>Next catch-up:</strong> Tuesday 5 January, 10am.</li>
+</ul>
+</main>
+</body>
+</html>

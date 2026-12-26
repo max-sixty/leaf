@@ -1,0 +1,81 @@
+{
+ "sides": {
+  "A": "plain",
+  "B": "leaf"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "When last orders for Valentine's close, and which day the plants arrive",
+    "did": "Read the first paragraph on the opening screen.",
+    "done": "yes",
+    "answer": "5pm on Wednesday 10 February, for delivery on Friday 12 February. It replaces the Thursday noon cutoff agreed earlier in the meeting."
+   },
+   {
+    "thing": "What I, Nadia, have to do and by when",
+    "did": "Read the first row of the table, also on the opening screen.",
+    "done": "yes",
+    "answer": "Put the Valentine's cutoff banner on the website, write the January newsletter copy, and give Bea a copy so her emails match. By Fri 8 January; the newsletter goes out Mon 11 January."
+   },
+   {
+    "thing": "Make the notes say Priya will ring all eleven trade customers by Friday 15 January",
+    "did": "Found the 'Nobody yet / No date set' row, tapped it and held it, and nothing happened. Wrote the change in the chat instead. Read the rest and found nothing else I knew to be wrong.",
+    "done": "partly",
+    "answer": "Asked in chat for: Who: Priya. What: Ring all eleven trade customers (the garden centres and the florist in Otley) herself about the new cutoff, 5pm on Wednesday 10 February. By when: Fri 15 January. The page still says 'Nobody yet' and 'No date set'."
+   }
+  ],
+  "first_words_needed": "Last orders for Valentine's are 5pm on Wednesday 10 February",
+  "before_them": "Only the title and the line with the date and names. My own job was on the same screen, just below.",
+  "pressed_in_vain_or_twice": [
+   "Tapped 'Nobody yet' in the table: nothing happened.",
+   "Held a finger on 'Nobody yet': nothing happened."
+  ],
+  "worked_out_yourself": [
+   "That the page can't be changed or marked, although the handover message said to 'change that row'. I had to write the change out in the chat, saying which row I meant."
+  ],
+  "wrong_hidden_or_left_out": [
+   "No way on the page to change or mark the 'Nobody yet' row, and nothing to say how to.",
+   "The row still reads 'Nobody yet' and 'No date set', so I can't send the notes until it is updated."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "When last orders for Valentine's close, and which day the plants arrive",
+    "did": "Read the first paragraph on the opening screen.",
+    "done": "yes",
+    "answer": "5pm on Wednesday 10 February, for delivery on Friday 12 February."
+   },
+   {
+    "thing": "What I, Nadia, have to do and by when",
+    "did": "Scrolled past the long 'No one yet' row and Tom's row to reach mine, the third in the table.",
+    "done": "yes",
+    "answer": "Put the Valentine's cutoff on the website banner, write the January newsletter copy, and send Bea the wording so her emails match. By Fri 8 January; the newsletter goes out Mon 11 January."
+   },
+   {
+    "thing": "Make the notes say Priya will ring all eleven trade customers by Friday 15 January",
+    "did": "Tapped the comment mark on the 'No one yet' row, which opened a question asking who and by when. Typed the answer and sent it with the arrow. Read the rest and found nothing else I knew to be wrong.",
+    "done": "partly",
+    "answer": "Replied on the page: 'Priya. She will ring all eleven herself, by Friday 15 January.' It shows as 'Queued for Claude'. The row itself still says 'No one yet' and 'No date set' until it is updated."
+   }
+  ],
+  "first_words_needed": "Valentine’s orders will close at 5pm on Wednesday 10 February",
+  "before_them": "Only the title and the line with the date and names. For my own job I had to scroll past the tall 'No one yet' row and Tom's row.",
+  "pressed_in_vain_or_twice": [],
+  "worked_out_yourself": [
+   "That the small speech-bubble mark on the row was where to answer the question.",
+   "That 'Queued for Claude' means the answer was received but the notes have not changed yet."
+  ],
+  "wrong_hidden_or_left_out": [
+   "The 'What' column is squeezed to one or two words a line on the phone, so the table runs to more than two screens.",
+   "The floating leaf button covers some words at the bottom right while scrolling.",
+   "The row still reads 'No one yet' after my answer, so I can't send the notes until they are updated."
+  ]
+ },
+ "rather": "B",
+ "margin": "slight",
+ "reason": "Both gave the same correct answers. A is nicer to read on a phone: my job is on the first screen and the table is not squashed. But A gave me no way to fix the one row that needed fixing, so I had to spell out the change in the chat. B asked me exactly that question on the row itself, took a one-line answer, and had said it would then update the notes and the copy to send. B's table is awkward on a phone, which keeps the margin small.",
+ "decided_by": "Being able to answer who rings the trade customers, and by when, right on the row in B, where pressing A's row did nothing.",
+ "setup_problem": ""
+}

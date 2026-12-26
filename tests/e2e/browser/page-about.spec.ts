@@ -8,6 +8,7 @@ import { leafPage, type ServedPage } from "../harness/serve.ts";
 import {
   allowClipboard,
   compose,
+  contentFrameOf,
   copiedText,
   openPage,
   panelControl,
@@ -17,6 +18,7 @@ import {
   refuse,
   tabOnto,
 } from "../harness/waits.ts";
+import { consumeBrowserErrors } from "../harness/watches.ts";
 import { claimPage } from "./margin/helpers.ts";
 
 const ENGINES = { tag: ["@firefox", "@webkit"] };
@@ -244,4 +246,57 @@ test("a script's close ends the dialog, which opens again", async ({ page, serve
   await about.evaluate((dialog: HTMLDialogElement) => dialog.close());
   await expect(about).toHaveCount(0);
   await openAbout(page);
+});
+
+// A sample's frame takes its child page's height (host/sample.js), and the Leaf menu
+// opens inside that frame, so a child a few lines tall leaves the menu a sliver of a
+// view with About this page out of reach. The child takes the room the menu needs.
+const MENU_ROOM = '<div style="height:24rem"></div>';
+
+test("about in a sample keeps the words a refused copy leaves", async ({
+  browserName,
+  page,
+  serve,
+}) => {
+  // Chromium's clipboard permissions policy denies the write in the sample.
+  // Firefox lets the sample write, so the refusal never happens there (#10165).
+  test.skip(browserName !== "chromium", "Chromium-only clipboard permissions policy");
+  const served = await serve(
+    leafPage(
+      "Copy host",
+      "<h1>Parent</h1>" +
+        '<lf-sample id="practice" label="Nested page"><template id="practice-source" data-sample>' +
+        `<h1>Child</h1><p>Clipboard access is restricted here.</p>${MENU_ROOM}` +
+        "</template></lf-sample>",
+    ),
+  );
+  await openPage(page, served.url);
+  await allowClipboard(page.context());
+  const sample = page.locator("#practice");
+  await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
+  const child = await contentFrameOf(sample.locator("iframe"));
+  const before = await page.evaluate(() => scrollY);
+  await child.locator(".lf-fp-icon").click();
+  await child.getByRole("button", { name: "Menu", exact: true }).click();
+  const aboutRow = child
+    .locator(panelView("menu"))
+    .locator('.lf-fp-item[data-lf-row="about"]');
+  await expect(aboutRow).toBeVisible();
+  await aboutRow.click();
+  const dialog = child.getByRole("dialog", { name: "About this page", exact: true });
+  const copy = dialog.getByRole("button", { name: "Copy report", exact: true });
+  await copy.click();
+  await expect(copy).toHaveAttribute("data-lf-copy-status", "error");
+  await consumeBrowserErrors(
+    page,
+    "Permissions policy violation: The Clipboard API has been blocked",
+  );
+  await dialog.locator("pre").click({ clickCount: 3, position: { x: 5, y: 5 } });
+  expect(await child.evaluate(() => getSelection()?.toString() ?? "")).toContain(
+    "protocol",
+  );
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(child.locator(".lf-fp-icon")).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(before);
 });

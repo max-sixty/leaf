@@ -30,7 +30,7 @@ claimed as passing.
 
 ## Run what the change needs
 
-Run `wt setup` before testing. Run one Python test by node id or `-k` with `-n0`, Node
+Run `wt setup` before testing. Run one Python test by node id or `-k` with `-n0`,
 runtime tests with `pnpm run test:runtime [file]`, and TypeScript Playwright tests with
 `pnpm run test:e2e --project=browser|journeys|browser-firefox|firefox-main|webkit-main [file]`.
 
@@ -108,8 +108,8 @@ its tests or what the gates run.
 Put a new test in the module whose docstring names the behavior it protects, starting
 one where none does.
 
-- One runtime module's own decision is a Node test in `tests/runtime/` (`dom.mjs`,
-  `tests/served.mjs`); a result that depends on a primitive Node and Chrome implement
+- One runtime module's own decision is a Bun test in `tests/runtime/` (`dom.mjs`,
+  `tests/served.mjs`); a result that depends on a primitive Bun and Chrome implement
   differently, such as `Intl.Segmenter`, is tested in the browser.
 - Where the product already answers a question, use its answer (`root_overflow`,
   `stored_draft`, `bin/leaf page events`); read the page through its public entries

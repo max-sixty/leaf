@@ -5,7 +5,16 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Deferred, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import {
+  ConfigProvider,
+  DateTime,
+  Deferred,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Path,
+} from "effect";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
@@ -22,6 +31,7 @@ import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { WakeNotifier } from "../serving/services";
 import { FILE_BINDINGS_FILE, canonicalPath, fileStamp } from "../storage/files";
+import { shapedPath } from "../storage/records";
 import { sha256Hex, stateHomeRoot } from "../storage/state-home";
 import { readData, readSource, writeData } from "./data";
 import {
@@ -39,6 +49,7 @@ import {
   readBound,
   readFile,
   saveFile,
+  unbindFile,
 } from "./file-bindings";
 import { parseSourceDocument } from "./html";
 import { readPageCandidate } from "./layer";
@@ -1305,5 +1316,58 @@ describe("source/file-bindings — live HTTP door & sources", () => {
         assert.strictEqual(yield* observedFile(dir), `${yield* fileStamp(dir)}:1`);
         assert.match(yield* observedFile(empty), /^F:0:\d+:\d+:\d+:\d+(?:\.\d+)?:1$/);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "ignores file-binding grants of another record shape and removes them on withdrawal",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } = yield* makeTempPage(
+          "leaf-file-shapes-",
+          { init: false },
+        );
+        const stateHome = pathService.join(root, "state");
+        const first = pathService.join(root, "first.md");
+        const second = pathService.join(root, "second.md");
+        yield* fs.writeFileString(first, "first\n");
+        yield* fs.writeFileString(second, "second\n");
+
+        const otherPage = shapedPath(
+          pathService.join(pageDir, FILE_BINDINGS_FILE),
+          999,
+          pathService,
+        );
+        const payload = JSON.stringify({
+          format: `leaf-${FILE_BINDINGS_RECORD.kind}/999`,
+          bindings: { first },
+        });
+        yield* fs.writeFileString(otherPage, payload);
+
+        yield* Effect.gen(function* () {
+          const hostPath = yield* hostBindingsPath(pageDir);
+          const otherHost = shapedPath(hostPath, 999, pathService);
+          yield* fs.makeDirectory(pathService.dirname(otherHost), { recursive: true });
+          yield* fs.writeFileString(otherHost, payload);
+
+          assert.deepStrictEqual(yield* boundPaths(pageDir), new Map());
+          yield* bindFile(pageDir, "second", second);
+          assert.deepStrictEqual([...(yield* boundPaths(pageDir)).keys()], ["second"]);
+          assert.strictEqual(yield* fs.readFileString(otherPage), payload);
+          assert.strictEqual(yield* fs.readFileString(otherHost), payload);
+
+          yield* unbindFile(pageDir, "second");
+          assert.isFalse(yield* fs.exists(otherPage));
+          assert.isFalse(yield* fs.exists(otherHost));
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              FileLock.layer,
+              ConfigProvider.layer(
+                ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome }),
+              ),
+            ),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
   );
 });

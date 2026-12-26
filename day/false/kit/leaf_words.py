@@ -2,16 +2,23 @@
 leaf_words.py PAGES OUT [PAGE...]. Beside the words it keeps what the log then holds, so each can be checked."""
 import importlib.util
 import json
+import re
+import shutil
+import subprocess
 import sys
-import time
+import tempfile
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
+import desk  # noqa: E402
 from desk import CHROME, Desk  # noqa: E402
 
 from leaf_dev import ROOT  # noqa: E402
+from leaf_dev.arms import environment  # noqa: E402
+from leaf_dev.serving import ServedPage  # noqa: E402
 
 DRAWN = """(chrome) => { const out = [], seen = new Set();
   const vis = (e) => e.checkVisibility({opacityProperty: true, visibilityProperty: true});
@@ -26,6 +33,26 @@ DRAWN = """(chrome) => { const out = [], seen = new Set();
   walk(document.body, false); return [document.title, ...out]; }"""
 
 
+@contextmanager
+def served(pages, arm, *, plain):
+    """Pages under Leaf's own server, which `leaf wait` needs: under a developer's stand-in server it stops at once, and the page then says "Away"."""
+    leaf = str(arm / "bin/leaf")
+    with tempfile.TemporaryDirectory(prefix="served-") as scratch:
+        env, copies = environment(XDG_STATE_HOME=f"{scratch}/state"), []
+        try:
+            for page in pages:
+                copy = shutil.copytree(page, Path(scratch) / "pages" / page.name)
+                told = subprocess.run([leaf, "server", "start", "--host", "127.0.0.1", "--lifetime", "persistent", str(copy)], env=env, capture_output=True, text=True, check=True, timeout=120).stdout
+                copies.append(ServedPage(copy, re.search(r"http://[^\s\"]+", told)[0], arm, Path(scratch) / "state"))
+            yield copies
+        finally:
+            for copy in copies:
+                subprocess.run([leaf, "server", "stop", str(copy.directory)], env=env, capture_output=True, timeout=60)
+
+
+desk.live_copies = served
+
+
 def one(job):
     source, out, name = job
     spec = importlib.util.spec_from_file_location("visit", ROOT / "day/seconds/kit/visit.py")
@@ -34,9 +61,9 @@ def one(job):
     shots = out / "pictures"
     shots.mkdir(parents=True, exist_ok=True)
     kept = {}
-    with Desk(source / name, False, name.rsplit("-", 1)[0], chrome=True) as desk, visit.attended(desk.copy):
-        view = desk.view
-        log = lambda: [json.loads(l) for l in (desk.copy.directory / "events.jsonl").read_text().splitlines()]
+    with Desk(source / name, False, name.rsplit("-", 1)[0], chrome=True) as at, visit.attended(at.copy):
+        view = at.view
+        log = lambda: [json.loads(l) for l in (at.copy.directory / "events.jsonl").read_text().splitlines()]
 
         def keep(step, picture=True):
             kept[step] = {"words": view.evaluate(DRAWN, CHROME), "log": [{k: e.get(k) for k in ("kind", "author", "text", "value", "widget", "verb") if e.get(k) is not None} for e in log()[-4:]], "events": len(log())}
@@ -45,7 +72,7 @@ def one(job):
 
         keep("before a session waits", picture=False)
         for _ in range(60):  # the stand-in session takes a moment to start waiting
-            if "Away" not in " ".join(w for w in view.evaluate(DRAWN, CHROME) if "Threads" in w):
+            if "awaits" in " ".join(w for w in view.evaluate(DRAWN, CHROME) if "Threads" in w):
                 break
             view.wait_for_timeout(500)
         keep("at rest")
@@ -57,9 +84,9 @@ def one(job):
             keep("just after an answer")
             view.wait_for_timeout(4000)
             keep("after an answer")
-        icon = view.query_selector("lf-leaf-icon")
+        icon = [b for b in view.query_selector_all("button.lf-fp-leaf") if b.is_visible()]
         if icon:
-            icon.click()
+            icon[-1].click()
             view.wait_for_timeout(900)
             keep("panel open")
         view.keyboard.press("Escape")
@@ -94,7 +121,7 @@ if __name__ == "__main__":
     out.mkdir(parents=True, exist_ok=True)
     (ROOT / ".tmp/seconds").mkdir(parents=True, exist_ok=True)
     names = sys.argv[3:] or sorted(p.name for p in source.iterdir())
-    with ProcessPoolExecutor(1) as pool:
+    with ProcessPoolExecutor(2) as pool:
         for job in [pool.submit(one, (source, out, n)) for n in names]:
             try:
                 job.result()

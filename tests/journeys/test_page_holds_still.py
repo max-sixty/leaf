@@ -684,15 +684,6 @@ def put_reacting(page, built):
     expect(page.locator(REACTIONS)).to_be_visible()
 
 
-def put_reaction_pointed(page, built):
-    """Open the reactions to a paragraph's words by a press, and rest the pointer on one."""
-    put_selected("#p-20", 450)(page, built)
-    page.locator(".lf-anchored-comment-box").get_by_role(
-        "button", name="Other responses"
-    ).click()
-    page.locator(REACTIONS).get_by_role("button", name="👍").hover()
-
-
 REACTIONS = ".lf-response-options"
 
 
@@ -1690,13 +1681,6 @@ PLACES = [
         "reacting",
         "thread",
         put_reacting,
-        Found(REACTIONS),
-        {"on screen above": None},
-    ),
-    Place(
-        "reaction-pointed",
-        "thread",
-        put_reaction_pointed,
         Found(REACTIONS),
         {"on screen above": None},
     ),

@@ -204,12 +204,8 @@ const floatingHolder = (node: Element) =>
 // null where none does.
 export const floatingBox = (node: Element) => floatingHolder(node)?.box() ?? null;
 
-// What in the page that surface is about, or null where it is about nothing drawn there,
-// or where `other` isn't on it too.
-export const subjectOf = (node: Element, other = node) => {
-  const holder = floatingHolder(node);
-  return holder && under(other, holder.surface) ? holder.subject() : null;
-};
+// What in the page that surface is about, or null where it is about nothing drawn there.
+export const subjectOf = (node: Element) => floatingHolder(node)?.subject() ?? null;
 
 // The placement about to stand the surface floating over the page that holds `node`, or
 // null where it stands.

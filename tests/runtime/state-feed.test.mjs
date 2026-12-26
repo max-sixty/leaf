@@ -72,7 +72,7 @@ async function firstReading(t, { load = {}, headers = {}, release = undefined })
   });
   document.head.append(carried);
   t.mock.method(performance, "getEntriesByType", () => [load]);
-  t.mock.method(globalThis, "fetch", async () =>
+  serve(t, async () =>
     Response.json(servedState({ reading: "asked" })),
   );
   const context = documentContextFor(document);
@@ -160,6 +160,16 @@ function newsServer(current) {
   };
 }
 
+// Answers the page's requests with `answer`. The interaction log posts on a clock of its
+// own, so its batches are taken here: one refused would set a timer among the feed's.
+function serve(t, answer) {
+  t.mock.method(globalThis, "fetch", async (url, init) =>
+    new URL(url).pathname === "/api/interaction"
+      ? new Response(null, { status: 204 })
+      : answer(url, init),
+  );
+}
+
 // Each timer the feed sets, which a test runs by hand: the latest set for at most
 // `delay` and more than a second less.
 function heldTimers(t) {
@@ -233,13 +243,12 @@ test("a return stays interrupted until its refreshed reading is actually present
       let news = "initial";
       const server = newsServer(() => news);
       let reads = 0;
-      t.mock.method(globalThis, "fetch", async (url, init) => {
+      serve(t, async (url, init) => {
         const path = new URL(url).pathname;
         if (path === "/api/news") return server.open(url, init);
         // The diagnostic stream may flush while this reading is held. Its POST,
         // and a reported presentation fault, are not state reads.
-        if (path === "/api/interaction") return new Response(null, { status: 204 });
-        if (path === "/api/event") return Response.json({ ok: true });
+            if (path === "/api/event") return Response.json({ ok: true });
         assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
         reads += 1;
         if (mode === "offline" && reads === 2) throw new Error("network absent");
@@ -331,7 +340,7 @@ test("a return the news found current while a read was out closes on the clock",
   let news = "initial";
   const server = newsServer(() => news);
   const answer = Promise.withResolvers();
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
@@ -389,7 +398,7 @@ test("a hidden page asks for state every half minute, and a shown one leaves tha
   let news = "initial";
   const server = newsServer(() => news);
   let reads = 0;
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
@@ -445,7 +454,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
   const look = () => server.say(news);
   const answers = [];
   let answering = null;
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
@@ -578,10 +587,9 @@ test("a read and a send wait while the news stream stands and end when the strea
   });
   heldTimers(t);
   const server = newsServer(() => "initial");
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
     assert.match(path, /^\/api\/(state|event)$/, `unexpected feed request: ${url}`);
     // A server still working on the answer, which only the page can end.
     return new Promise((_, reject) =>
@@ -629,7 +637,7 @@ test("a matching response completes from its held data after a newer admission",
   applicationState.acceptData(held, ++taken);
   const response = Promise.withResolvers();
   const earlier = state("initial-response");
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     assert.equal(new Headers(init.headers).get("Leaf-Data-Version"), "initial");
     return response.promise;
   });
@@ -648,7 +656,7 @@ test("a read keeps the data it named when the answer leaves its sources out", as
     sources: { builds: { contract: "c", value: "green" } },
   };
   applicationState.acceptData(held, ++taken);
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     assert.equal(new URL(url).pathname, "/api/state");
     assert.equal(new Headers(init.headers).get("Leaf-Data-Version"), "v1");
     return Response.json({ ...state("unmoved"), data: { version: "v1" } });
@@ -659,7 +667,7 @@ test("a read keeps the data it named when the answer leaves its sources out", as
 
 test("a live server's error is its fault, while a gateway with nothing behind it is no answer", async (t) => {
   let answer;
-  t.mock.method(globalThis, "fetch", async () => answer);
+  serve(t, async () => answer);
   answer = Response.json({ error: "projection failed" }, { status: 500 });
   assert.deepEqual(await read(), {
     state: null,
@@ -684,7 +692,7 @@ test("a state body lost in transit is no answer, while malformed JSON remains a 
       },
     }),
   );
-  t.mock.method(globalThis, "fetch", async () => answer);
+  serve(t, async () => answer);
   assert.deepEqual(await read(), {
     state: null,
     fault: null,
@@ -840,7 +848,7 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   const stateSignals = [];
   let stallState = true;
   const server = newsServer(() => "initial");
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
@@ -910,7 +918,7 @@ test("a hold's end reads the page at once, in place of a read still out", async 
   /** @type {AbortSignal[]} */
   const reads = [];
   const server = newsServer(() => "initial");
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     if (new URL(url).pathname === "/api/news") return server.open(url, init);
     reads.push(init.signal);
     if (reads.length > 1) return Response.json(state("latest"));
@@ -973,7 +981,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
   };
   heldTimers(t);
   const server = newsServer(() => "initial");
-  t.mock.method(globalThis, "fetch", async (url, init) => {
+  serve(t, async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/api/news") return server.open(url, init);
     // The read a lost stream asks for.

@@ -10,7 +10,7 @@
    an entry in a package can share chunks with a runtime entry. No test selects
    packages, so the composition here is every bundled one. */
 
-import { existsSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -27,6 +27,17 @@ export const ROOTS = [
 
 const composed = /^\/(runtime|vendor|widgets)\//;
 
+// Every file under the roots, by its served path and as itself. A test's modules ask after
+// several hundred, and a look on disk for each, in every root, would take longer than
+// running them.
+const FILES = new Map();
+const ON_DISK = new Set();
+for (const root of ROOTS)
+  for (const file of readdirSync(root, { recursive: true })) {
+    FILES.set(`/${file}`, `${root}/${file}`);
+    ON_DISK.add(`${root}/${file}`);
+  }
+
 // The absolute file path, or undefined for an import outside the composition.
 export function served(specifier, parentURL) {
   if (specifier.startsWith("./") || specifier.startsWith("../")) {
@@ -38,8 +49,7 @@ export function served(specifier, parentURL) {
     if (!composed.test(from)) return;
     specifier = posix.resolve(posix.dirname(from), specifier);
   }
-  if (composed.test(specifier))
-    return ROOTS.map((root) => root + specifier).findLast(existsSync);
+  if (composed.test(specifier)) return FILES.get(specifier);
 }
 
 // A runtime or package module's `.ts` source when one exists beside its compiled `.js`.
@@ -48,5 +58,5 @@ export function typescriptSource(file) {
   const root = ROOTS.find((base) => file.startsWith(`${base}/`));
   if (!root || file.startsWith(`${root}/vendor/`)) return file;
   const source = `${file.slice(0, -3)}.ts`;
-  return existsSync(source) ? source : file;
+  return ON_DISK.has(source) ? source : file;
 }

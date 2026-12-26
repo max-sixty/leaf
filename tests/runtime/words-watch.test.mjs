@@ -4,7 +4,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 import { JSDOM } from "jsdom";
+import undici from "undici";
 import { watchWords } from "../words_watch.js";
+
+// jsdom asks undici for this as it makes a document. The undici in Bun 1.4.5 has none, and
+// no document here fetches.
+undici.interceptors.decompress ??= () => (dispatch) => dispatch;
 
 // The watch's source, which each case runs in its document's own realm, handed what it
 // reads of the runtime (in_page/watch_runtime.ts): no field here takes an edit of its
@@ -47,7 +52,7 @@ test("a form named host cannot trap the words watch's ancestry climb", () => {
     field.value = "Keep this draft";
     listeners.get("input")({ isTrusted: true, composedPath: () => [field] });
     // A script execution deadline makes an ancestry cycle fail instead of hanging
-    // the Node worker. It is only a hang bound, never a performance assertion.
+    // the worker. It is only a hang bound, never a performance assertion.
     vm.runInContext("runFrame()", context, { timeout: 1000 });
     assert.equal(findings.length, 0);
     // A native disclosure close cannot redeem words hidden somewhere outside it;

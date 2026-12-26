@@ -6,8 +6,12 @@
    happy-dom supplies the document object model itself — nodes, trees, selectors,
    ranges, and the geometry types — in this process.
 
-   Node resolves the runtime's imports through the same composed paths as a served
-   page (`tests/served-paths.mjs`), but for Effect UI: a test loads the package the
+   Bun's test runner preloads this module (`.config/bunfig.runtime.toml`) in the fresh
+   global object it gives each test file, so no file meets another's page. A process
+   compiles a module once for all the files it runs.
+
+   The runtime's imports resolve through the same composed paths as a served page
+   (`tests/served-paths.mjs`), but for Effect UI: a test loads the package the
    vendored bundle is built from (`build/entries/effect-ui/entry.mjs`) without the
    bundle's `production` condition, so Effect UI's development checks run in tests and
    a widget and `effect/ui/testing` share one copy of it, as an app's components and
@@ -19,14 +23,19 @@
    This is not Chrome, and which readings may be asked of it is `tests/AGENTS.md`'s,
    under "Put each assertion at the boundary that owns it". */
 
-import { Buffer } from "node:buffer";
-import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { file, plugin } from "bun";
+import { mock } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { applyEdits, effectUiAdaptations } from "../../build/vendor.mjs";
 import { served, typescriptSource } from "../served-paths.mjs";
+import assert from "./assert.mjs";
 
+// happy-dom's timers run the callbacks due together back to back, where a browser runs
+// each task's microtasks before the next task, as the platform's own timers do.
+const { setTimeout, clearTimeout, setInterval, clearInterval } = globalThis;
 GlobalRegistrator.register({ url: "https://leaf.test/" });
+Object.assign(globalThis, { setTimeout, clearTimeout, setInterval, clearInterval });
 // happy-dom says a script drives it, and Leaf counts nothing such a browser shows as read
 // (transport/person-reading.js). A test drives the page as its user does.
 Object.defineProperty(window.Navigator.prototype, "webdriver", {
@@ -243,10 +252,28 @@ window.visualViewport ??= viewport;
 window.navigation ??= Object.assign(new window.EventTarget(), {
   currentEntry: { key: "only", url: location.href, getState: () => undefined },
 });
-// Nor does it answer `reportError`, which every engine ships and the runtime calls where
+// Asked for the focus of a shadow tree that doesn't hold it, happy-dom throws as it climbs
+// past the document, or past an element that left the page with the focus. An engine
+// answers null, and CodeMirror asks from a timer after its box is gone.
+const { get: focusIn } = Object.getOwnPropertyDescriptor(
+  ShadowRoot.prototype,
+  "activeElement",
+);
+Object.defineProperty(ShadowRoot.prototype, "activeElement", {
+  configurable: true,
+  get() {
+    try {
+      return focusIn.call(this);
+    } catch {
+      return null;
+    }
+  },
+});
+// Nor does happy-dom answer `reportError`, which every engine ships and the runtime calls where
 // one reader's failure must not stop the rest. As in a browser, it fires a cancelable
 // `error` event at the window, and the console shows an error no listener cancelled.
-globalThis.reportError ??= (error) => {
+// Bun's own fails the test that is running.
+globalThis.reportError = (error) => {
   const message = error instanceof Error ? error.message : String(error);
   const event = new window.ErrorEvent("error", { error, message, cancelable: true });
   if (window.dispatchEvent(event)) console.error(error);
@@ -323,86 +350,66 @@ window.getComputedStyle = (element, pseudo) => {
 // A box's transforms compute to their initial values where nothing declares them, which
 // a scroll's axes read (dom/element-axes.js) to carry a glide's travel to the window.
 const UNTRANSFORMED = { rotate: "none", scale: "none", transform: "none", zoom: "1" };
-// A test's comparisons go through `assert.mjs`, which writes a node as its opening tag.
-const ASSERT = new URL("./assert.mjs", import.meta.url).href;
 // The bundle a page serves, however a module spells its path, and what a test loads
 // in its place.
 const BUNDLE = served("/vendor/effect-ui.js");
-const EFFECT_UI = new URL("../../build/entries/effect-ui/entry.mjs", import.meta.url)
-  .href;
+const EFFECT_UI = fileURLToPath(
+  new URL("../../build/entries/effect-ui/entry.mjs", import.meta.url),
+);
 
-// Replace `url`'s `.js` path with its `.ts` source when one exists under `ROOTS`,
-// preserving any `?query` or `#hash`.
-function withTypescriptSource(url) {
-  if (!url.startsWith("file:")) return null;
-  const parsed = new URL(url);
-  const target = fileURLToPath(parsed);
-  const source = typescriptSource(target);
-  if (source === target) return null;
-  const mapped = pathToFileURL(source);
-  mapped.search = parsed.search;
-  mapped.hash = parsed.hash;
-  return mapped.href;
-}
-
+// `/widgets/<tag>.js` as a test registered it (test-widgets.mjs), by tag. Bun keeps a
+// module by its path, so each registration has a path of its own.
 const TEST_WIDGETS = Symbol.for("leaf.testWidgets");
 globalThis[TEST_WIDGETS] ??= new Map();
-const effectAdapts = effectUiAdaptations();
 
-registerHooks({
-  resolve(specifier, context, next) {
-    if (specifier === "node:assert/strict" && context.parentURL !== ASSERT)
-      return { url: ASSERT, shortCircuit: true };
-    const testWidget = /^\/widgets\/([a-z0-9-]+)\.js(?:\?.*)?$/.exec(specifier);
-    if (testWidget && globalThis[TEST_WIDGETS].has(testWidget[1])) {
-      const tag = testWidget[1];
-      const entry = globalThis[TEST_WIDGETS].get(tag);
-      const source =
-        typeof entry === "string"
-          ? entry
-          : `export default globalThis[Symbol.for("leaf.testWidgets")].get(${JSON.stringify(tag)});`;
+// The file a specifier written in a test, the runtime or a package names, its `.ts`
+// source where it has one.
+function sourceOf(specifier, importer) {
+  const parent = pathToFileURL(importer).href;
+  const file =
+    served(specifier, parent) ??
+    // A new `.ts` module works even before its `.js` is compiled.
+    (specifier.endsWith(".js")
+      ? served(`${specifier.slice(0, -3)}.ts`, parent)
+      : undefined) ??
+    (specifier.startsWith(".")
+      ? fileURLToPath(new URL(specifier, parent))
+      : undefined);
+  return file === BUNDLE ? EFFECT_UI : file && typescriptSource(file);
+}
+
+// A test's comparisons go through `assert.mjs`, which writes a node as its opening tag. A
+// plugin is never asked for one of Bun's own modules.
+mock.module("node:assert/strict", () => ({ default: assert, ...assert }));
+
+plugin({
+  name: "leaf-served-page",
+  setup(build) {
+    build.onResolve({ filter: /^(?:\/(?:runtime|vendor|widgets)|\.\.?)\// }, (asked) => {
+      if (asked.importer.includes("/node_modules/")) return;
+      const [specifier, query] = asked.path.split("?");
+      const tag = /^\/widgets\/([a-z0-9-]+)\.js$/.exec(specifier)?.[1];
+      const registered = globalThis[TEST_WIDGETS].get(tag);
+      if (registered)
+        return { path: `${tag}/${registered.registration}`, namespace: "test-widget" };
+      const path = sourceOf(specifier, asked.importer);
+      return path && { path: query ? `${path}?${query}` : path };
+    });
+    build.onLoad({ filter: /./, namespace: "test-widget" }, ({ path }) => {
+      const tag = path.split("/")[0];
+      const { source } = globalThis[TEST_WIDGETS].get(tag);
       return {
-        url: `data:text/javascript,${encodeURIComponent(source)}`,
-        shortCircuit: true,
+        loader: "js",
+        contents:
+          source ??
+          `export default globalThis[Symbol.for("leaf.testWidgets")].get(${JSON.stringify(tag)}).component;`,
       };
-    }
-    // An unanswered one falls through, so it reads as the module Node could not find
-    // rather than as a missing file at a path the layer would never have served it at.
-    const file =
-      served(specifier, context.parentURL) ??
-      (specifier.endsWith(".js")
-        ? served(`${specifier.slice(0, -3)}.ts`, context.parentURL)
-        : undefined);
-    if (file)
-      return {
-        url: file === BUNDLE ? EFFECT_UI : pathToFileURL(typescriptSource(file)).href,
-        shortCircuit: true,
-      };
-    // Relative imports from tests into `browser/` or `packages/` resolve to `.ts` before
-    // `next()` checks disk, so a new `.ts` module works even before its `.js` is compiled.
-    if (
-      (specifier.startsWith("./") || specifier.startsWith("../")) &&
-      context.parentURL?.startsWith("file:")
-    ) {
-      const mapped = withTypescriptSource(new URL(specifier, context.parentURL).href);
-      if (mapped) return { url: mapped, shortCircuit: true };
-    }
-    const resolved = next(specifier, context);
-    const mapped = withTypescriptSource(resolved.url);
-    if (mapped) return { url: mapped, shortCircuit: true };
-    return resolved;
-  },
-  load(url, context, next) {
-    const loaded = next(url, context);
-    if (!url.startsWith("file:") || !url.includes("/node_modules/")) return loaded;
-    const at = fileURLToPath(url);
-    const match = effectAdapts.find(({ file }) => file.test(at));
-    if (!match || loaded.source === undefined) return loaded;
-    const text =
-      typeof loaded.source === "string"
-        ? loaded.source
-        : Buffer.from(loaded.source).toString("utf8");
-    return { ...loaded, source: applyEdits(text, match) };
+    });
+    for (const edit of effectUiAdaptations())
+      build.onLoad({ filter: edit.file }, async ({ path }) => ({
+        loader: "js",
+        contents: applyEdits(await file(path).text(), edit),
+      }));
   },
 });
 

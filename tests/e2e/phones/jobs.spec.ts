@@ -12,6 +12,7 @@ import {
   covers,
   expect,
   inSight,
+  type Look,
   near,
   type Part,
   type Person,
@@ -93,20 +94,13 @@ async function reply(person: Person, served: ServedPage, words: string) {
 }
 
 /** Have the agent answer in the open thread, first saying that it's at work. */
-async function answer(
-  person: Person,
-  served: ServedPage,
-  to: Parameters<ServedPage["postReply"]>[0],
-) {
+async function answer(served: ServedPage, to: Parameters<ServedPage["postReply"]>[0]) {
   await served.postReply(to, "Reading the plan", { ephemeral: true });
   await served.postReply(to, `It closes on Sunday. ${LONG}`);
-  await person.finds(
-    "The answer stays out of sight, perhaps under “New reply”",
-    (now) =>
-      (now.text["the last message"] ?? "").includes("It closes on Sunday.") &&
-      begins(now.boxes["the last message"], now, now.boxes["the reply box"]?.[1]),
-  );
 }
+const answered = (now: Look) =>
+  (now.text["the last message"] ?? "").includes("It closes on Sunday.") &&
+  begins(now.boxes["the last message"], now, now.boxes["the reply box"]?.[1]);
 
 test("comment on a word near the top of a page, and on one lower down", async ({
   person,
@@ -144,9 +138,13 @@ test("reply in a long thread, and read the answer", async ({ person }) => {
   await person.open("Long thread", served);
   await person.scrollTo("the words lower down");
   await reply(person, served, "and after");
-  await answer(person, served, {
+  await answer(served, {
     responds: (await served.readEvents()).at(-1)!["id"] as string,
   });
+  await person.finds(
+    "The answer stays out of sight, perhaps under “New reply”",
+    answered,
+  );
 });
 
 test("pick an option in a thread, and read the answer", async ({ person }) => {
@@ -180,7 +178,14 @@ test("pick an option in a thread, and read the answer", async ({ person }) => {
   await person.finds("Picking left the page somewhere else", ({ boxes }) =>
     near(boxes["the words lower down"], before.boxes["the words lower down"]),
   );
-  await answer(person, served, { parent: "opening" });
+  await answer(served, { parent: "opening" });
+  // The thread keeps the question in sight, with New reply where the answer has no room.
+  await person.until(
+    "showed that an answer came",
+    (now) => "New reply" in now.boxes || answered(now),
+  );
+  if ("New reply" in (await person.look()).boxes) await person.press("New reply");
+  await person.finds("The answer stays out of sight", answered);
 });
 
 test("edit a draft, and put the keyboard away", async ({ person }) => {

@@ -30,6 +30,7 @@ const PARTS = {
     '.lf-anchored-comment-box button:is([aria-label="Send"], [aria-label="Comment"])',
   "the last message":
     '.lf-fp-view[data-lf-route="thread"] .lf-thread-transcript > .lf-msg:last-of-type',
+  "New reply": ".lf-new-reply",
   "the thread's Close": '.lf-floating-panel button[aria-label="Close"]',
   "the reply box": '.lf-fp-field leaf-text[name="reply"]',
   "the reply's Send": '.lf-floating-panel button[aria-label="Send"]',

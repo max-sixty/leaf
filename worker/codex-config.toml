@@ -21,8 +21,13 @@ exclude = ["OPENAI_API_KEY"]
 [plugins."leaf@leaf".mcp_servers.leaf]
 enabled = false
 
-# The site posts a turn's last message as its answer once the turn is over, and then asks
-# again for any update still unanswered (`settle` in `server/agent.ts`), so Leaf's Stop
-# hook would ask for the answer before it is posted.
+# Of Leaf's hooks (`hooks/codex.json`), the one after a tool call has work here: it passes
+# on a comment sent while the turn runs. The one at a session's start has an agent reread
+# Leaf's instructions, which every request here carries. Once a turn is over, the site
+# posts its last message as the answer and asks again for any update still unanswered
+# (`settle` in `server/agent.ts`), so the Stop hook would ask for the answer too early.
+[hooks.state."leaf@leaf:hooks/codex.json:session_start:0:0"]
+enabled = false
+
 [hooks.state."leaf@leaf:hooks/codex.json:stop:0:0"]
 enabled = false

@@ -1552,7 +1552,7 @@ def preferred_rest(page):
 
 
 # A tab names the reading it holds in `Leaf-Held-Basis`, and the server answers it
-# with a `Tail`, a patch against that reading (`served_state/tail.py`). A test that
+# with a `Tail`, a patch against that reading (`server/serving/tail.ts`). A test that
 # reads or rewrites the reading itself drops the header, so the server answers whole.
 def fetch_whole_state(route, **fetch):
     """Fetch this state read, or this event with the state its answer carries, as a

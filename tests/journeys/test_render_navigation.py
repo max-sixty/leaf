@@ -216,7 +216,7 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
         "This revision incorporates both answers"
     )
     # The revision settles both questions; the question inventory retains answers
-    # after an authored revision settles their sources (`questions.py`).
+    # after an authored revision settles their sources (`server/records/questions.ts`).
     expect_questions_answered(page, "2/2")
 
     actions = [

@@ -6,7 +6,7 @@
  * pointer never acts on part of one: its pointer events, the mouse events its release
  * brings, and the second press of a double click, which does nothing but let what the
  * first began finish. So does a later press on something of Leaf's that the first drew or
- * uncovered, whoever took the first. The claim ends with its press, and a press the
+ * uncovered, or on a toggle of Leaf's, whoever took the first. The claim ends with its press, and a press the
  * browser takes away, as when the window loses focus, ends the stroke or the area drawn
  * with it. Mouse events with no press before them are asked about as that press would have
  * been. A keyboard's activation of a control is no part of a press and always passes:
@@ -88,12 +88,20 @@ const take = (event: Event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
 };
-// What a press falls on. All of the page is one place, since a press may move a page on to
-// its next slide or redraw what it fell on, and the next is meant for what stands there.
+// What a press falls on: a control Leaf drew, in its chrome or in a widget, or the rest of
+// either. The page's own content is one place, since a press may move a page on to its next
+// slide or redraw what it fell on, and the next is meant for what stands there.
 const placeOf = (event: Event) => {
   const at = eventSource(event);
-  return inChrome(at) ? (closestAcross(at, PRESSES) ?? "chrome") : "page";
+  const press = closestAcross(at, PRESSES);
+  if (inChrome(at)) return press ?? "chrome";
+  return press?.hasAttribute("data-lf-offer") ? press : "page";
 };
+// The second press of a double one would undo the first. A menu's button may be pressed
+// too, as a filter's is while it hides rows, and what its press turns on is the menu.
+const toggles = (on: Element | string) =>
+  on instanceof Element &&
+  on.matches("[aria-pressed]:not([popovertarget]), [aria-checked]");
 // A control its first press drew afresh is the same one by its key (records/carry.js), so
 // a second press on Next steps again. One that runs a command, as Resolve does, would
 // act on the thread that came into its place.
@@ -223,7 +231,7 @@ export const pointerClaimLayer = Layer.effect(
         press &&
         !claim &&
         event.detail > 1 &&
-        (lastClaimed || !samePlace(first, on)) &&
+        (lastClaimed || !samePlace(first, on) || toggles(on)) &&
         (begins || event.type === "mousedown")
       ) {
         claim = press.claim = SPENT;

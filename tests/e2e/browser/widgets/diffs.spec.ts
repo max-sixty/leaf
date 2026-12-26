@@ -3465,3 +3465,61 @@ test("comments on code open with their starts beside the line numbers", async ({
     expect(start!).toBeGreaterThanOrEqual(numbers!);
   }
 });
+
+test("a comment on a call says so once its capture no longer has the call", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Calls",
+      '<h1 id="title">Calls</h1><lf-call-diff id="calls" source="calls" for="patch"></lf-call-diff>' +
+        '<lf-diff id="patch"><pre>\ndiff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-old\n+new\n</pre></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  const show = (...calls: readonly string[]) =>
+    served.setData("calls", {
+      mode: "diff",
+      from: "a",
+      to: "b",
+      trees: [
+        {
+          entry: "main",
+          tree: {
+            key: "main",
+            label: "main()",
+            status: "same",
+            children: calls.map((label) => ({
+              key: label,
+              label,
+              status: "added",
+              children: [],
+            })),
+          },
+        },
+      ],
+    });
+  await show("charge()", "refund()");
+  await openPage(page, served.url);
+
+  await page
+    .locator("#calls .lf-call-line", { hasText: "refund()" })
+    .click({ modifiers: ["Alt"] });
+  const draft = page.locator(".lf-response-control");
+  await writeField(draft, "Is this one needed?");
+  await sending(page, "the comment on a call", () =>
+    draft.press("ControlOrMeta+Enter"),
+  );
+  const comment = (await served.readEvents()).find((e) => e.kind === "comment")!;
+  const status = (await openPanelThread(page, String(comment["id"]))).locator(
+    ".lf-anchor-status",
+  );
+  await expect(status).toHaveCount(0);
+
+  await show("charge()");
+  await expect(page.locator("#calls")).not.toContainText("refund()");
+  await expect(status).toHaveText("Earlier data");
+  await show("charge()", "refund()");
+  await expect(status).toHaveCount(0);
+});

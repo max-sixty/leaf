@@ -1,6 +1,6 @@
 /** The open thread between its card and the floating panel, as its passage stops showing
  *  and shows again: where it is drawn, and what the user in it keeps hold of. */
-import type { Browser, Locator, Page } from "playwright/test";
+import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import { openPanelThread, PANEL_THREAD, panelField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
@@ -106,6 +106,28 @@ test("the wheel over the panel's thread goes on to the page from its ends", asyn
   await expect.poll(tops).toEqual([0, 200]);
   await wheelOver(long);
   await expect.poll(tops).toEqual([200, 200]);
+});
+
+test("a finger's swipe over the panel's thread leaves the page where it is", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const thread = appendComment(served, "Which job comes first?");
+  const page = await openNewPage(browser, served.url, devices["Pixel 7"]);
+  await openPanelThread(page, thread);
+  await panelSettled(page, true, "thread");
+  const box = (await page.locator(".lf-fp-view").boundingBox())!;
+  const phone = await page.context().newCDPSession(page);
+  await phone.send("Input.synthesizeScrollGesture", {
+    x: box.x + 80,
+    y: box.y + box.height / 2,
+    yDistance: -260,
+    gestureSourceType: "touch",
+  });
+  await scrollSettled(page);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.close();
 });
 
 test("a passage showing again leaves the reply being typed in the panel", async ({

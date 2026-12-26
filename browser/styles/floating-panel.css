@@ -2440,6 +2440,11 @@
       --lf-fp-aim: var(--lf-aim-floor);
       --lf-fp-press: var(--lf-line);
     }
+    /* On a phone an open view covers most of the page, so a swipe past its end would
+       move the page out of the user's sight. */
+    .lf-fp-view {
+      overscroll-behavior: contain;
+    }
   }
   /* ---------- anchored to a page-owned `<lf-icon>` seat ---------- */
   /* The active `<lf-icon>` owns the seat's outer box (`idioms.css`,

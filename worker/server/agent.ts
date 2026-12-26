@@ -46,6 +46,7 @@ import {
 import { Harnesses, type HarnessInstance } from "../../server/agents/harnesses/index";
 import { Inference } from "../../server/agents/inference/index";
 import { CODEX_MODEL, isCodexRateLimited } from "../../server/agents/inference/types";
+import { formatUnanswered } from "../../server/agents/page-ops";
 import { Presence } from "../../server/agents/presence";
 import type { PageClaim, SessionLifecycle } from "../../server/agents/schemas";
 import {
@@ -62,7 +63,7 @@ import {
 } from "../../server/agents/thread-titles";
 import { FileLock, type FileLockError } from "../../server/platform/file-lock";
 import { Leases, type ServerChangingError } from "../../server/platform/leases";
-import { RefusedError } from "../../server/platform/refusals";
+import { RefusedError, errorMessage } from "../../server/platform/refusals";
 import { elapsedMs, findExecutable, readEnv } from "../../server/platform/util";
 import type {
   WebSocketConnection,
@@ -189,6 +190,22 @@ const readPageSource = Effect.fn("agent.readPageSource")(function* (pageDir: str
   return yield* fs.readFileString(pathService.join(pageDir, "index.html"));
 });
 
+/** Run `post`, on the element that the thread's words were in where an edit has rewritten them. */
+const placed = <A, E, R>(
+  post: (place: { readonly element?: string }) => Effect.Effect<A, E, R>,
+) =>
+  post({}).pipe(
+    Effect.catch((error) => {
+      const element =
+        error instanceof RefusedError
+          ? error.findings?.find(({ code }) => code === "rewritten-anchor")?.values[
+              "element"
+            ]
+          : undefined;
+      return typeof element === "string" ? post({ element }) : Effect.fail(error);
+    }),
+  );
+
 interface OwedUpdateTarget {
   readonly page: string;
   readonly responds: string;
@@ -230,16 +247,19 @@ const owesWords = (payload: DeliveryPayload): boolean =>
 const DEMO_LINE =
   "This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).";
 
+/** Start a turn on `payload`, or on what an earlier turn on it left unanswered (`owed`). */
 const appServerTurnStartParams = (
   threadId: string,
   payload: DeliveryPayload,
+  owed?: string,
 ): Readonly<Record<string, unknown>> => ({
   threadId,
-  clientUserMessageId: payload.id,
+  clientUserMessageId: owed === undefined ? payload.id : `${payload.id}-owed`,
   input: [],
   toolOutput: {
     name: "leaf_delivery",
     output:
+      owed ??
       inlineContext({
         id: payload.id,
         batches: payload.batches.map((batch) => ({ ...batch })),
@@ -503,12 +523,13 @@ const startAppServerDelivery = Effect.fn("agent.startAppServerDelivery")(functio
   ) => Effect.Effect<Readonly<Record<string, unknown>>, AppServerRpcError>,
   threadId: string,
   payload: DeliveryPayload,
+  owed?: string,
 ) {
   const sessions = yield* Sessions;
   const expected = yield* sessions.readLifecycle(threadId);
   const started = yield* send(
     "turn/start",
-    appServerTurnStartParams(threadId, payload),
+    appServerTurnStartParams(threadId, payload, owed),
   ).pipe(
     Effect.mapError(
       (err) =>
@@ -844,6 +865,59 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         }
       });
 
+    /**
+     * Post `said`, a turn's last message, as the answer where one message waits for it.
+     * Return what to tell the agent of an update that still has no answer.
+     */
+    const settle = (
+      pageDir: string,
+      sessionId: string,
+      said: string | undefined,
+    ): Effect.Effect<string | null> =>
+      Effect.gen(function* () {
+        const owed = withPageTransaction(pageDir, {}, (tx) =>
+          presence.readWork(pageDir, tx.events),
+        ).pipe(
+          Effect.map(({ work }) =>
+            work.answers.filter((item) => item.delivery_session === sessionId),
+          ),
+        );
+        const told: Array<string> = [];
+        const [ref, ...others] = (yield* owed).flatMap(({ answer }) =>
+          answer.kind === "reply" && answer.ref !== undefined ? [answer.ref] : [],
+        );
+        if (said !== undefined && others.length > 0) {
+          told.push(
+            "Your last message is in no thread, since nothing says which of them it " +
+              "answers. Say in each what it said there.",
+          );
+        } else if (said !== undefined && ref !== undefined) {
+          yield* placed((place) =>
+            thread.postAnswer(ref, {
+              text: said,
+              done: true,
+              ...place,
+              identity: { agent: WEBSITE_AGENT, session: sessionId },
+            }),
+          ).pipe(
+            Effect.catch((error) =>
+              Effect.sync(() =>
+                told.push(
+                  `Your last message wasn't posted as the answer: ${errorMessage(error)}. ` +
+                    "Mend that, then end on the whole answer again.",
+                ),
+              ),
+            ),
+          );
+        }
+        const left = yield* owed;
+        if (left.length === 0) return null;
+        return [`${formatUnanswered(left, pageDir)}.`, ...told].join(" ");
+      }).pipe(
+        withDeps,
+        Effect.orElseSucceed(() => null),
+      );
+
     /** Say once on the visitor's page, under the first answer in words, that it is a demo. */
     const sayDemo = (pageDir: string, sessionId: string): Effect.Effect<void> =>
       Effect.gen(function* () {
@@ -860,13 +934,16 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         if (first === undefined || replies.some(({ text }) => text === DEMO_LINE)) {
           return;
         }
-        yield* thread.postReply(
-          pageDir,
-          { parent: first.id },
-          {
-            text: DEMO_LINE,
-            identity: { agent: WEBSITE_AGENT, session: sessionId },
-          },
+        yield* placed((place) =>
+          thread.postReply(
+            pageDir,
+            { parent: first.id },
+            {
+              text: DEMO_LINE,
+              ...place,
+              identity: { agent: WEBSITE_AGENT, session: sessionId },
+            },
+          ),
         );
       }).pipe(withDeps, Effect.ignore);
 
@@ -906,10 +983,9 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         threadId,
         delivery,
         eventIds,
-        turnId,
         generation,
-        buffered,
       } = params;
+      let { turnId } = params;
       const fields = agentEventFields(eventIds);
       const record = (event: string, extra?: Readonly<Record<string, unknown>>) =>
         recordTurn(pageDir, fields, turnId, event, extra);
@@ -920,9 +996,10 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         let firstNotification = false;
         let crowded = false;
         let announced = false;
-        // Codex doesn't mark every opening line as `commentary`, so an unmarked message is
-        // one once the turn goes on after it. Leaf's Stop posts the message it ends on.
-        let unmarked: string | undefined;
+        // Codex doesn't mark every opening line as `commentary`, nor every answer as one, so
+        // the message that the turn ends on is its answer, and one that it goes on after is
+        // an opening line.
+        let last: string | undefined;
         const sayFirst = (line: string): Effect.Effect<void> => {
           if (announced) return Effect.void;
           announced = true;
@@ -1003,8 +1080,8 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                   itemType: item["type"],
                   itemAtMs: at,
                 });
-                if (unmarked !== undefined) yield* sayFirst(unmarked);
-                unmarked = undefined;
+                if (last !== undefined) yield* sayFirst(last);
+                last = undefined;
                 return;
               }
               const at =
@@ -1024,7 +1101,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               const text = item["type"] === "agentMessage" ? item["text"] : undefined;
               if (typeof text !== "string" || text.trim() === "") return;
               if (item["phase"] === "commentary") yield* sayFirst(text);
-              else unmarked = text;
+              last = text;
             }
           });
 
@@ -1042,12 +1119,30 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
             });
           }
           yield* record("turn_delivery_bound", { deliveryId: delivery.id });
-          return yield* followTurn(conn, threadId, {
-            turnId,
-            buffered,
-            silence,
-            onNotification: observe,
-          });
+          const follow = (buffered: ReadonlyArray<JsonRpcMessage>) =>
+            followTurn(conn, threadId, {
+              turnId,
+              buffered,
+              silence,
+              onNotification: observe,
+            });
+          let ended = yield* follow(params.buffered);
+          for (let again = false; ended["status"] === "completed"; again = true) {
+            const owed = yield* settle(pageDir, threadId, last);
+            if (owed === null || again) break;
+            yield* record("turn_left_unanswered");
+            const pending: Array<JsonRpcMessage> = [];
+            const next = yield* startAppServerDelivery(
+              (method, sent) => sendRpc(conn, method, sent, pending),
+              threadId,
+              delivery,
+              owed,
+            ).pipe(withDeps);
+            turnId = next.turnId;
+            last = undefined;
+            ended = yield* follow(pending);
+          }
+          return ended;
         }).pipe(Effect.ensuring(closeConn), Effect.result);
 
         let terminal: Readonly<Record<string, unknown>>;

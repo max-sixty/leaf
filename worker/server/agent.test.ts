@@ -472,6 +472,164 @@ describe("worker/server/agent", () => {
     },
   );
 
+  it("posts a turn's last message as its answer, and asks once more for an update that still has none", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-agent-last-",
+          });
+          const pageDir = pathService.join(root, "page");
+          const source = pathService.join(pageDir, "index.html");
+          const layer = makeIsolatedWebsiteLayer({
+            stateRoot: pathService.join(root, "state"),
+          });
+
+          yield* Effect.gen(function* () {
+            yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+            // What each turn ends on, and what it was started with.
+            const ends: Array<{ readonly text?: string; readonly phase?: string }> = [];
+            const told: Array<string> = [];
+            let started = 0;
+            const mockServer = yield* startMockUnixAppServer(
+              pathService.join(root, "app-server.sock"),
+              (msg, sock) => {
+                const id = msg["id"];
+                const params = (msg["params"] ?? {}) as Readonly<
+                  Record<string, unknown>
+                >;
+                if (msg["method"] === "initialize") {
+                  sock.send({ id, result: { ok: true } });
+                } else if (
+                  // Naming the threads is another session's work.
+                  String(params["baseInstructions"]).includes("titles for discussion")
+                ) {
+                  sock.send({ id, error: { code: -32000, message: "no titles here" } });
+                } else if (msg["method"] === "thread/start") {
+                  sock.send({ id, result: { thread: { id: "thread-last" } } });
+                } else if (msg["method"] === "thread/resume") {
+                  sock.send({
+                    id,
+                    result: { thread: { id: "thread-last", status: { type: "idle" } } },
+                  });
+                } else if (msg["method"] === "turn/start") {
+                  if (params["threadId"] !== "thread-last") return;
+                  const output = params["toolOutput"] as { readonly output: string };
+                  told.push(output.output);
+                  const turnId = `turn-${(started += 1)}`;
+                  const { text, phase } = ends.shift() ?? {};
+                  sock.send({ id, result: { turn: { id: turnId } } });
+                  if (text !== undefined) {
+                    sock.send({
+                      method: "item/completed",
+                      params: {
+                        threadId: "thread-last",
+                        turnId,
+                        item: { id: "last", type: "agentMessage", phase, text },
+                      },
+                    });
+                  }
+                  sock.send({
+                    method: "turn/completed",
+                    params: {
+                      threadId: "thread-last",
+                      turn: { id: turnId, status: "completed" },
+                    },
+                  });
+                }
+              },
+            );
+            const harness = yield* makeWebsiteCodexHarness({
+              siteRoot: root,
+              spawnServer: () =>
+                Effect.succeed({
+                  endpoint: mockServer.endpoint,
+                  pid: process.pid,
+                  isRunning: Effect.succeed(true),
+                }),
+            });
+            /** Comment, end each turn as `next` says, and return the new replies and what was told. */
+            const turn = Effect.fnUntraced(function* (
+              asked: ReadonlyArray<string>,
+              ...next: typeof ends
+            ) {
+              const before = (yield* readEvents(pageDir)).length;
+              told.length = 0;
+              ends.push(...next);
+              const comments: Array<string> = [];
+              for (const text of asked) {
+                const quote = "Ship the hosted Effect website server.";
+                const anchor = { element: "p1", quote };
+                comments.push((yield* appendUserComment(pageDir, text, { anchor })).id);
+              }
+              // The agent rewrites the words that they are on.
+              yield* fs.writeFileString(
+                source,
+                BASIC_PAGE_HTML.replace("Ship the hosted", `${asked[0]} The hosted`),
+              );
+              yield* harness.attach(pageDir, comments[0]!);
+              yield* harness.awaitFollowers;
+              const said = (yield* readEvents(pageDir))
+                .slice(before)
+                .filter((e) => e.kind === "reply" && e.ephemeral !== true)
+                .map((e) => [
+                  e.failure ?? e.text,
+                  e.responds === undefined ? null : comments.indexOf(e.responds),
+                ]);
+              expect(ends).toEqual([]);
+              return { said, told: told.slice(1) };
+            });
+            // The first answer has the demo's line under it, and a later one hasn't.
+            const demo =
+              "This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).";
+            expect(
+              yield* turn(["Why?"], { text: "To see it.", phase: "final_answer" }),
+            ).toEqual({
+              said: [
+                ["To see it.", 0],
+                [demo, null],
+              ],
+              told: [],
+            });
+            // Codex marks some answers as commentary.
+            expect(
+              yield* turn(["When?"], { text: "On Monday.", phase: "commentary" }),
+            ).toEqual({ said: [["On Monday.", 0]], told: [] });
+
+            // What Leaf refuses goes back to the agent with the reason.
+            const refused = yield* turn(
+              ["Where is it?"],
+              { text: "In a <section>." },
+              { text: "In a section." },
+            );
+            expect(refused.said).toEqual([["In a section.", 0]]);
+            expect(refused.told[0]).toContain("1 user update with no answer");
+            expect(refused.told[0]).toContain("wasn't posted as the answer: ");
+
+            // So does a turn that ends without words, and one message for two threads. Each
+            // is asked for once more.
+            const silent = yield* turn(["And now?"], {}, { text: "Now it is." });
+            expect(silent.said).toEqual([["Now it is.", 0]]);
+            const both = yield* turn(
+              ["Which day?", "Which city?"],
+              { text: "Monday, in Rome." },
+              { text: "Monday, in Rome." },
+            );
+            expect(both.told).toHaveLength(1);
+            expect(both.told[0]).toContain("2 user updates with no answer");
+            expect(both.told[0]).toContain("Your last message is in no thread");
+            expect(both.said).toEqual([
+              ["turn_failed", 0],
+              ["turn_failed", 1],
+            ]);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
   it("writes turn_failed on unanswered turn, dropped stream, silence timeout, and harness close", async () => {
     await Effect.runPromise(
       Effect.scoped(

@@ -330,7 +330,7 @@ describe("agents/session-lifecycle contracts", () => {
         );
       }
 
-      // 3. Hosted embedded thread: keeps page on unload, holds turn to answer two messages across reload, names harness after passed generation.
+      // 3. Hosted embedded thread: keeps page on unload, holds turn to answer across reload, names harness after passed generation.
       const hostedPage = yield* makePage(dir, "hosted");
       yield* inClaude(st, undefined, function* () {
         const c = yield* Claims;
@@ -352,20 +352,18 @@ describe("agents/session-lifecycle contracts", () => {
 
         const turn = (yield* s.promptTurn("hosted-thread", "next"))!;
         yield* withActivatedPage(hostedPage, () => Effect.void);
-        for (const asked of ["why?", "and when?"]) {
-          yield* receiveEvent(
-            hostedPage,
-            "hosted-thread",
-            yield* addComment(hostedPage, asked),
-          );
-        }
+        yield* receiveEvent(
+          hostedPage,
+          "hosted-thread",
+          yield* addComment(hostedPage, "why?"),
+        );
         const openedAt =
           turn.turn.kind === "open" ? turn.turn.openedAt : yield* DateTime.now;
         yield* s.endHarnessInstance("hosted-thread", { endedAt: openedAt });
         const stop = yield* hook("codex", "Stop", "hosted-thread", {
           turn_id: "next",
         });
-        assert.include(stop.join("\n"), "2 acknowledged user updates with no answer");
+        assert.include(stop.join("\n"), "1 acknowledged user update with no answer");
 
         yield* s.ensure("hosted-thread", { kind: "app-server", pid: process.ppid });
         const stale = yield* c.read(hostedPage);

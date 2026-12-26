@@ -48,7 +48,6 @@ export const CLAUDE_CODE_SPEC: HarnessSpec = {
   updatesInPlace: false,
   adapter: false,
   stopContinues: false,
-  postsFinalMessage: false,
   hookContextBytes: 9_990,
   inference: "claude-completion",
   sandboxBridge: true,

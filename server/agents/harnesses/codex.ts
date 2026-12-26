@@ -46,7 +46,6 @@ export const CODEX_SPEC: HarnessSpec = {
   updatesInPlace: true,
   adapter: true,
   stopContinues: true,
-  postsFinalMessage: false,
   hookContextBytes: 10_000,
   inference: "app-server",
   sandboxBridge: false,

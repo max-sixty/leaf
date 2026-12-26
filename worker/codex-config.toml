@@ -20,3 +20,9 @@ exclude = ["OPENAI_API_KEY"]
 # session would otherwise start Leaf's MCP server (`server/agents/mcp.ts`).
 [plugins."leaf@leaf".mcp_servers.leaf]
 enabled = false
+
+# The site posts a turn's last message as its answer once the turn is over, and then asks
+# again for any update still unanswered (`settle` in `server/agent.ts`), so Leaf's Stop
+# hook would ask for the answer before it is posted.
+[hooks.state."leaf@leaf:hooks/codex.json:stop:0:0"]
+enabled = false

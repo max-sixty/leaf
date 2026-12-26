@@ -63,7 +63,6 @@ export const ANTIGRAVITY_SPEC: HarnessSpec = {
   updatesInPlace: true,
   adapter: false,
   stopContinues: true,
-  postsFinalMessage: false,
   hookContextBytes: 48_000,
   inference: "antigravity",
   sandboxBridge: false,

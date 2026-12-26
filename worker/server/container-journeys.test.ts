@@ -675,14 +675,6 @@ describe("worker/server/container-journeys", () => {
         `${providerHeader}base_url = "${model.url}"\n`,
       ),
     );
-    // The image installs Leaf as a plugin, which registers these.
-    const hooks = yield* fs.readFileString(
-      pathService.join(rootDir, "hooks/codex.json"),
-    );
-    yield* fs.writeFileString(
-      pathService.join(codexHome, "hooks.json"),
-      hooks.replaceAll("$PLUGIN_ROOT", rootDir),
-    );
 
     const container = yield* containers.start("real", {
       CODEX_HOME: codexHome,

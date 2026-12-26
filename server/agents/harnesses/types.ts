@@ -57,7 +57,6 @@ const HookPayloadSchema = Schema.StructWithRest(
     source: Schema.optional(Schema.NullOr(Schema.String)),
     ended_at: Schema.optional(Schema.NullOr(Schema.Finite)),
     stop_hook_active: Schema.optional(Schema.NullOr(Schema.Boolean)),
-    last_assistant_message: Schema.optional(Schema.NullOr(Schema.String)),
     prompt: Schema.optional(Schema.NullOr(Schema.String)),
     // Antigravity camelCase fields (normalized to canonical snake_case)
     hookEventName: Schema.optional(Schema.NullOr(Schema.String)),
@@ -99,8 +98,6 @@ export interface HarnessSpec {
   readonly updatesInPlace: boolean;
   readonly adapter: boolean;
   readonly stopContinues: boolean;
-  /** Whether Stop posts a turn's final message as its answer (`final-message.ts`). */
-  readonly postsFinalMessage: boolean;
   readonly hookContextBytes: number | null;
   readonly inference: InferenceTransport | null;
   readonly sandboxBridge: boolean;

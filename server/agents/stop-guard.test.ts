@@ -344,7 +344,7 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   yield* taskDone(pStart, pageTaskId);
   yield* cmdClose(pStart);
 
-  // 4. Thread widget move + user reply share one start & reply.
+  // 4. Thread widget move + user reply share one start & reply; hosted turn ends over own start.
   const pShare = yield* initPage(path.join(dir, "share"), BASE_PAGE);
   yield* claimSession(pShare, { id: "s1", harness: "pi" });
   const threadAsked = yield* appendEvent(pShare, {
@@ -383,6 +383,30 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   assert.notInclude(againReason, "your start");
   yield* claims.remove(pShare);
   yield* lease.release;
+
+  for (const started of ["update", "task"] as const) {
+    const pHost = yield* initPage(path.join(dir, `host-${started}`), BASE_PAGE);
+    const sidH = `s-host-${started}`;
+    yield* claimSession(pHost, {
+      id: sidH,
+      harness: "embedded",
+      appServerPid: process.pid,
+    });
+    if (started === "update") {
+      const c = yield* appendComment(pHost, "sketch?");
+      yield* receiveLatest(pHost, sidH);
+      yield* startItem(pHost, c.id, "sketching", sidH, "Claude");
+    } else {
+      const t = yield* appendEvent(pHost, {
+        kind: "task",
+        author: "agent",
+        subject: { kind: "page" },
+        title: "Land the fix",
+      });
+      yield* startItem(pHost, t.id, "Landing it", sidH, "Claude");
+    }
+    assert.strictEqual(yield* hook("codex", "Stop", sidH), "");
+  }
 });
 
 const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
@@ -952,7 +976,7 @@ describe("agents/stop-guard", () => {
   );
 
   it.live(
-    "comments, follow-ups, reactions (--no-reply), started moves, thread moves+messages, and resolves",
+    "comments, follow-ups, reactions (--no-reply), started moves, thread moves+messages, resolves, and hosted starts",
     () =>
       withAgentEnv(
         { prefix: "leaf-stop-turns-", harness: "pi", sid: "s1" },

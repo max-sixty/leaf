@@ -15,7 +15,6 @@ export const PI_SPEC: HarnessSpec = {
   updatesInPlace: true,
   adapter: false,
   stopContinues: true,
-  postsFinalMessage: false,
   hookContextBytes: null,
   inference: "pi-completion",
   sandboxBridge: false,

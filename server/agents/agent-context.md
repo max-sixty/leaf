@@ -23,8 +23,7 @@ keeps a turn going.
   (`session-changes.ts`).
 - **Stop** (`Stop`, `agent_before_settle`), except on Claude Code, where it only closes
   the turn: why the turn goes on (`remedies` again), with new input where no watch
-  follows the turn, and on leaf.page why the turn's last message wasn't posted as its
-  answer (`final-message.ts`).
+  follows the turn.
 - **A session's start** (`SessionStart`): after a compaction, what to read again and the
   user's `instructions` from `~/.config/leaf/config.toml`, if the session holds a page
   (`reloadSkill` in `hooks.ts`). In a session that a conversation was moved to, the
@@ -36,7 +35,9 @@ keeps a turn going.
   the last turn left owed, each quoting the user whole (`wake.ts`).
 - **A turn on Codex**: a pointer through `codex queue` (`deliveryPointerXml` in
   `delivery.ts`), or, from the website's host, the whole delivery as a tool output, with
-  what the site does with the agent's words (`POSTED_WORDS` in `worker/server/agent.ts`).
+  what the site does with the agent's words. Where that turn leaves an update unanswered,
+  the host starts one more, to say so (`POSTED_WORDS` and `settle` in
+  `worker/server/agent.ts`).
 - **A new conversation on leaf.page**: what differs there from a page at home
   (`worker/hosted-agent.md`), the skill's files for answering on an existing page, and
   the page's source (`SKILL_FILES` in `worker/server/agent.ts`). The site's pages also

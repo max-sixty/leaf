@@ -46,7 +46,6 @@ import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
 import { Delivery, type DeliveryWriteError } from "./delivery";
-import { postFinalMessage } from "./final-message";
 import { lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import {
@@ -389,32 +388,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             yield* provide(noteSessionMove(sid, payload.cwd));
           }
 
-          const notes = unserved.map(({ text }) => text);
-          const said =
-            event === "Stop" ? payload.last_assistant_message?.trim() : undefined;
-          if (said) {
-            for (const { claim, session } of held) {
-              const holder = harnesses.fromClaim(claim, session);
-              if (
-                holder === null ||
-                !harnesses.specFor(holder.name).postsFinalMessage
-              ) {
-                continue;
-              }
-              const unposted = yield* provide(
-                postFinalMessage(holder, claim.page, said),
-              );
-              if (unposted !== null) notes.push(unposted);
-            }
-          }
-
           const ended = yield* hookTransport.carryTurn(
             hooked,
             event,
             sid,
             payload,
             expected,
-            { startedMs, notes, emit },
+            { startedMs, unserved, emit },
           );
           if (ended) {
             yield* sessions.closeTurn(sid, {

@@ -23,8 +23,6 @@ import { type SourceFinding, errorMessage } from "../platform/refusals";
 import {
   type CanonicalActivity,
   type ServedAnswer,
-  type WorkState,
-  blockingAnswers,
   dueOwnTasks as dueOwnTasksOf,
   turnAnswers,
 } from "../records/activity";
@@ -141,7 +139,7 @@ export interface HookTransportService {
     expected: SessionLifecycle | null,
     options: {
       readonly startedMs: number;
-      readonly notes: ReadonlyArray<string>;
+      readonly unserved: ReadonlyArray<SourceFinding>;
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
     },
   ) => Effect.Effect<boolean, LockedRecordError>;
@@ -202,15 +200,6 @@ export class HookTransport extends Context.Service<
       const pageServices = yield* PageServices;
       const presence = yield* Presence;
       const delivery = yield* Delivery;
-
-      /**
-       * The answers that a turn of `harness` mustn't end without. Where Leaf posts the final
-       * message, it has by now, so an update still waiting has no answer coming, started or not.
-       */
-      const owedAtStop = (harness: HarnessInstance, work: WorkState) =>
-        harnesses.specFor(harness.name).postsFinalMessage
-          ? blockingAnswers(work)
-          : turnAnswers(work);
 
       const newInput: HookTransportService["newInput"] = Effect.fn(
         "HookTransport.newInput",
@@ -310,7 +299,7 @@ export class HookTransport extends Context.Service<
               const listening = work.presence.listening;
               const watched = yield* harnesses.watcherLive(harness, listening);
               const redelivered = new Set(pending.map((e) => e.id));
-              const owed = owedAtStop(harness, work).filter(
+              const owed = turnAnswers(work).filter(
                 (item) => !redelivered.has(item.input),
               );
               const batch =
@@ -468,9 +457,7 @@ export class HookTransport extends Context.Service<
                       return;
                     }
                     const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-                    const stillOwed = new Set(
-                      owedAtStop(plan.harness, work).map((a) => a.input),
-                    );
+                    const stillOwed = new Set(turnAnswers(work).map((a) => a.input));
                     const stillDue = new Set(dueOwnTasksOf(work).map((t) => t.id));
                     const byId = new Map(txn.events.map((e) => [e.id, e]));
                     const eventsToRemind: Array<EventRecord> = [];
@@ -719,7 +706,7 @@ export class HookTransport extends Context.Service<
 
         const reminding = boundary ? [] : plans;
         const reasons: Array<readonly [string, string | null]> = [
-          ...options.notes.map((line) => [line, null] as const),
+          ...options.unserved.map((f) => [f.text, null] as const),
           ...(boundary ? [] : unreadable.map((line) => [line, null] as const)),
           ...(yield* remedies(reminding, batches)),
         ];

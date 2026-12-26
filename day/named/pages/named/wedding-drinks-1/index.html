@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Wedding drinks</title>
+<meta name="description" content="Bring your own drinks or take the venue package? Change the numbers and see.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<lf-playground id="drinks" label="Wedding drinks calculator">
+<form id="calc">
+<header id="top">
+  <h1>Wedding drinks, Saturday 22 May 2027</h1>
+  <p id="verdict" role="status"></p>
+</header>
+
+<div id="totals">
+  <div id="total-byo"><span>Bring your own</span><b id="byo-n"></b><small id="byo-s"></small></div>
+  <div id="total-pkg"><span>Venue package</span><b id="pkg-n"></b><small id="pkg-s"></small></div>
+</div>
+
+<div id="controls">
+  <section id="people">
+    <h2>The day</h2>
+    <div class="ctl" id="ctl-drinkers"><label for="drinkers">Drinkers</label><b id="drinkers-out"></b><input type="range" id="drinkers" name="drinkers" min="0" max="120" step="1" value="69"></div>
+    <div class="ctl" id="ctl-sober"><label for="sober">Adults not drinking</label><b id="sober-out"></b><input type="range" id="sober" name="sober" min="0" max="40" step="1" value="6"></div>
+    <div class="ctl" id="ctl-hours"><label for="hours">Hours</label><b id="hours-out"></b><input type="range" id="hours" name="hours" min="1" max="10" step="0.5" value="7"></div>
+    <div class="ctl" id="ctl-first"><label for="first">Drinks each, first hour</label><b id="first-out"></b><input type="range" id="first" name="first" min="0" max="4" step="0.1" value="2"></div>
+    <div class="ctl" id="ctl-after"><label for="after">Drinks each, every hour after</label><b id="after-out"></b><input type="range" id="after" name="after" min="0" max="3" step="0.1" value="1"></div>
+  </section>
+  <section id="split">
+    <h2>The split</h2>
+    <div class="ctl" id="ctl-winepct"><label for="winepct"><i class="sw wine"></i>Wine</label><b id="winepct-out"></b><input type="range" id="winepct" name="winepct" min="0" max="100" step="1" value="50"></div>
+    <div class="ctl" id="ctl-beerpct"><label for="beerpct"><i class="sw beer"></i>Beer</label><b id="beerpct-out"></b><input type="range" id="beerpct" name="beerpct" min="0" max="100" step="1" value="35"></div>
+    <div class="ctl" id="ctl-fizzpct"><label for="fizzpct"><i class="sw fizz"></i>Fizz</label><b id="fizzpct-out"></b><input type="range" id="fizzpct" name="fizzpct" min="0" max="100" step="1" value="15"></div>
+    <p class="hint">Always adds up to 100%. More wine or fizz means less beer, and more beer means less wine.</p>
+  </section>
+  <section id="prices">
+    <h2>Prices per bottle</h2>
+    <div class="nums">
+    <div class="num" id="ctl-wine"><label for="wine">Wine</label><span class="box"><i>£</i><input type="number" inputmode="decimal" id="wine" name="wine" min="0" step="0.05" value="7.50"></span></div>
+    <div class="num" id="ctl-fizz"><label for="fizz">Fizz</label><span class="box"><i>£</i><input type="number" inputmode="decimal" id="fizz" name="fizz" min="0" step="0.05" value="9.00"></span></div>
+    <div class="num" id="ctl-beer"><label for="beer">Beer</label><span class="box"><i>£</i><input type="number" inputmode="decimal" id="beer" name="beer" min="0" step="0.05" value="1.30"></span></div>
+    <div class="num" id="ctl-cork"><label for="cork">Corkage</label><span class="box"><i>£</i><input type="number" inputmode="decimal" id="cork" name="cork" min="0" step="0.05" value="4.00"></span></div>
+    </div>
+    <details id="others"><summary>Budget, package and glasses</summary>
+    <div class="nums">
+    <div class="num" id="ctl-budget"><label for="budget">Budget</label><span class="box"><i>£</i><input type="number" inputmode="decimal" id="budget" name="budget" min="0" step="10" value="1000"></span></div>
+    <div class="num" id="ctl-pkg"><label for="pkg">Package a head</label><span class="box"><i>£</i><input type="number" inputmode="decimal" id="pkg" name="pkg" min="0" step="0.5" value="19.00"></span></div>
+    <div class="num" id="ctl-soft"><label for="soft">Soft drinks</label><span class="box"><i>£</i><input type="number" inputmode="decimal" id="soft" name="soft" min="0" step="5" value="60"></span></div>
+    <div class="num" id="ctl-wineg"><label for="wineg">Glasses per wine</label><span class="box"><input type="number" inputmode="decimal" id="wineg" name="wineg" min="0" step="0.5" value="5"></span></div>
+    <div class="num" id="ctl-fizzg"><label for="fizzg">Glasses per fizz</label><span class="box"><input type="number" inputmode="decimal" id="fizzg" name="fizzg" min="0" step="0.5" value="6"></span></div>
+    </div></details>
+  </section>
+  <button type="reset" class="reset">Back to our numbers</button>
+</div>
+
+<div id="results">
+  <section id="compare">
+    <h2 class="vh">Cost against the budget</h2>
+    <div id="bars"></div>
+    <p id="slack"></p>
+  </section>
+
+  <section id="levers">
+    <h2 id="levers-h"></h2>
+    <p id="levers-p"></p>
+    <div id="lever-list"></div>
+  </section>
+
+  <section id="dee">
+    <h2 id="dee-h"></h2>
+    <div class="deeask"><label for="deeb">Bottles of wine Dee would buy</label><span class="box"><input type="number" inputmode="numeric" id="deeb" name="deeb" min="0" step="1" value="40"></span></div>
+    <div id="strip"></div>
+    <p id="dee-p"></p>
+  </section>
+
+  <section id="shopping">
+    <h2>What you’d be buying</h2>
+    <table id="shop"><thead><tr><th>Drink<th>Servings<th>Bottles<th>Price<th>Corkage<th>Total</tr></thead><tbody id="shop-b"></tbody></table>
+    <p class="hint">Bottles are rounded up to whole ones, with no spares for breakages or heavy pours.</p>
+  </section>
+
+  <section id="check">
+    <h2>Worth checking</h2>
+    <ul>
+      <li id="check-you"><strong>Are you and Dee in the 84?</strong> If not, add 2 to the drinkers, or to the adults not drinking.</li>
+      <li id="check-pkg"><strong>What does the package pour?</strong> Ask if it covers the whole reception or stops at a set number of drinks each. This page assumes it covers everyone all night.</li>
+      <li id="check-cork"><strong>Is corkage on bottles opened, or bottles brought?</strong> If it’s only opened ones, spares are cheap to bring, especially from a shop that takes back unopened bottles.</li>
+    </ul>
+  </section>
+</div>
+</form>
+</lf-playground>
+</main>
+</body>
+</html>

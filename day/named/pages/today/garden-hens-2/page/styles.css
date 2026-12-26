@@ -1,0 +1,74 @@
+:root{color-scheme:light dark;
+--lf-paper:light-dark(#f4f7f3,#161c19);--lf-ink:light-dark(#1b2b24,#e6ede8);--lf-accent:light-dark(#1f6b4c,#7cc9a3);
+--lf-sans:"Gill Sans","Gill Sans Nova","Gill Sans MT",Cabin,Calibri,"Trebuchet MS",sans-serif;
+--soft:light-dark(#53645b,#a3b3aa);--line:light-dark(#cdd8d0,#35413b);--panel:light-dark(#e4ece5,#202925);--field:light-dark(#fff,#121715);
+--yolk:light-dark(#b85f00,#f0a63c);--other:light-dark(#74857b,#82938a)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:1.0625rem/1.5 var(--lf-sans)}
+main{max-width:73rem;margin:0 auto;padding:1.5rem 1.5rem 6rem}
+main h1{font-size:1.25rem;font-weight:600;margin:0 0 .75rem;color:var(--soft)}
+main h2{font-size:1.3rem;line-height:1.25;margin:0 0 .5rem}
+main p{margin:0}
+.layout{display:grid;grid-template-columns:19.5rem minmax(0,1fr);grid-template-rows:auto 1fr;gap:1.25rem 2.75rem}
+#figures{grid-row:1/3;align-self:start;background:var(--panel);border-radius:.75rem;padding:1.1rem 1.1rem 1rem;display:grid;gap:.7rem}
+#figures h2{margin:0}
+.answer{grid-column:2;min-height:9.6rem}
+.answer strong{display:block;font-size:clamp(1.9rem,4vw,2.9rem);line-height:1.1;letter-spacing:-.015em;margin-bottom:.5rem;text-wrap:balance}
+.answer p{max-width:44rem}
+.answer p+p{margin-top:.35rem}
+.results{grid-column:2;display:grid;gap:2.5rem;min-width:0}
+.results section{min-width:0}
+.claims{display:grid;grid-template-columns:1fr 1fr;gap:2rem;border-block:1px solid var(--line);padding:1rem}
+.claims{padding-inline:0}
+.claims h2{font-size:1.05rem;font-weight:400;color:var(--soft);margin:0}
+.claims b{display:block;font-size:1.3rem;line-height:1.3;margin:.15rem 0}
+.claims article{min-height:9.5rem}
+.field label{display:block;line-height:1.25;margin-bottom:.25rem;font-size:1rem}
+.stepper{display:flex;gap:.35rem}
+.stepper .box{flex:1;min-width:0;display:flex;align-items:center;background:var(--field);border:1px solid var(--other);border-radius:.4rem;padding-left:.6rem}
+.stepper .box:focus-within{outline:2px solid var(--lf-accent);outline-offset:1px}
+.stepper input{flex:1;min-width:0;width:100%;border:0;background:none;color:inherit;font:600 1.1rem var(--lf-sans);padding:.35rem .3rem;outline:0;appearance:textfield;-moz-appearance:textfield;font-variant-numeric:tabular-nums}
+.stepper input::-webkit-inner-spin-button{appearance:none;margin:0}
+.stepper .step{width:2.6rem;min-height:2.5rem;border:1px solid var(--other);border-radius:.4rem;background:transparent;color:inherit;font:1.3rem/1 var(--lf-sans);cursor:pointer}
+.stepper .step:hover{background:var(--field)}
+.bad{color:light-dark(#a12a1c,#ff9d8c);font-size:.95rem}
+.switch{display:flex;gap:.6rem;align-items:center;line-height:1.25;padding-bottom:.7rem;border-bottom:1px solid var(--line);cursor:pointer}
+.switch input{width:1.4rem;height:1.4rem;flex:none;accent-color:var(--lf-accent);margin:0}
+main summary{cursor:pointer;padding:.3rem 0;color:var(--lf-accent)}
+#other-figures[open]{display:block}
+#other-figures .field{margin-top:.7rem}
+#figures .reset{justify-self:start;font:1rem var(--lf-sans);color:inherit;background:none;border:1px solid var(--other);border-radius:.4rem;padding:.4rem .8rem;cursor:pointer}
+main table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+main th,main td{text-align:right;padding:.5rem .75rem;border-bottom:1px solid var(--line);vertical-align:bottom}
+main th:first-child{text-align:left;padding-left:0}
+main thead th{font-weight:400;color:var(--soft);line-height:1.25;font-size:1rem}
+main td:last-child,main th:last-child{padding-right:0}
+main tr.mine>*{font-weight:700}
+main tr.mine th:first-child::after{content:" (yours)";font-weight:400;color:var(--soft)}
+main tr.total>*{font-weight:700;border-top:2px solid var(--lf-ink);border-bottom:0}
+.advice{max-width:44rem;min-height:4.6rem;margin-bottom:.75rem!important}
+.note{color:var(--soft)}
+.readout{margin-top:.6rem!important;min-height:1.6em;font-variant-numeric:tabular-nums}
+.readout b{color:var(--yolk)}
+#chart{height:300px}
+#chart svg{display:block;overflow:visible;touch-action:pan-y}
+#chart text{fill:var(--soft);font:15px var(--lf-sans)}
+#chart text.mine{fill:var(--lf-ink);font-weight:700}
+#chart .grid{stroke:var(--line)}#chart .zero{stroke:var(--lf-ink);stroke-width:1.5}
+#chart path{fill:none;stroke:var(--other);stroke-width:1.75}
+#chart path.mine{stroke:var(--yolk);stroke-width:3}
+#chart .cursor{stroke:var(--soft)}
+#chart circle{fill:var(--yolk);stroke:var(--lf-paper);stroke-width:2}
+.month{display:flex;gap:1rem;align-items:center;margin:.5rem 0}
+.month span{white-space:nowrap}.month input{flex:1;min-width:0;accent-color:var(--lf-accent)}
+#assumptions ul{margin:0;padding-left:1.2rem;max-width:44rem}#assumptions li{margin:.3rem 0}
+@media(max-width:52rem){
+main{padding:1rem 1rem 6rem}
+.layout{display:block}
+.answer{min-height:0;margin-bottom:1.25rem;display:contents}
+.answer strong{position:sticky;top:0;z-index:2;background:var(--lf-paper);padding:.5rem 0;margin:0;font-size:1.6rem}
+.results{margin-top:1.75rem}.answer p:last-child{margin-bottom:1.25rem}
+}
+@media(max-width:34rem){.claims{grid-template-columns:1fr;gap:1.25rem}.claims article{min-height:0}
+main th,main td{padding:.45rem .4rem}main thead th{font-size:.95rem}}
+.readout :is(b,span){white-space:nowrap}

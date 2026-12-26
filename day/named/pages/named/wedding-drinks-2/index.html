@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Wedding drinks</title>
+<meta name="description" content="Bring your own drinks or take the venue's package? Sat 22 May 2027, 84 guests, £1,000 budget.">
+<style>
+:root{
+  color-scheme:light dark;
+  --lf-paper:light-dark(#edf2ee,#101a17); --lf-ink:light-dark(#14302a,#e4ede8); --lf-accent:light-dark(#1f6b57,#7cc9b0);
+  --card:light-dark(#fff,#17231f); --soft:light-dark(#50665f,#a3b6ae); --rule:light-dark(#cfdad4,#32433d);
+  --wine:light-dark(#a3284f,#d4557c); --beer:light-dark(#d08a00,#c08410); --fizz:light-dark(#2f86b5,#3a8fc0);
+  --cork:light-dark(#6d7b76,#8c9a95); --softd:light-dark(#b3c0ba,#55655f);
+  --bad:light-dark(#a02718,#ff9d8a); --good:light-dark(#17684a,#7fd3ae);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:16px/1.45 Seravek,"Gill Sans Nova",Ubuntu,Calibri,"Segoe UI",system-ui,sans-serif}
+main{max-width:76rem;margin:0 auto;padding:1.25rem 1.5rem 5rem}
+h1,h2,h3,p{margin:0}
+.top{display:flex;flex-wrap:wrap;gap:.2rem 1.25rem;align-items:baseline;margin-bottom:1rem}
+.top h1{font-size:1.15rem;font-weight:700}
+.top p,.note{color:var(--soft)}
+.note{font-size:.9rem}
+lf-playground{display:block}
+.grid{display:grid;grid-template-columns:20rem minmax(0,1fr);gap:1.25rem 2rem;align-items:start}
+.controls{grid-column:1;grid-row:1/span 9;position:sticky;top:calc(var(--lf-top,0px) + 1rem);max-height:calc(100dvh - var(--lf-top,0px) - 2rem);overflow:auto;background:var(--card);border-radius:12px;padding:1rem 1.1rem}
+.main{grid-column:2;min-width:0}
+.controls h2{font-size:1rem;margin:.9rem 0 .35rem}
+.controls h2:first-child{margin-top:0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:.6rem;margin-bottom:.4rem}
+.row input[type=range]{grid-column:1/-1;width:100%;margin:.1rem 0 0;height:1.3rem;appearance:none;background:transparent;cursor:pointer}
+.row input[type=range]::-webkit-slider-runnable-track{height:.4rem;border-radius:.2rem;background:linear-gradient(90deg,var(--c,var(--lf-accent)) var(--p,50%),var(--rule) var(--p,50%))}
+.row input[type=range]::-moz-range-track{height:.4rem;border-radius:.2rem;background:linear-gradient(90deg,var(--c,var(--lf-accent)) var(--p,50%),var(--rule) var(--p,50%))}
+.row input[type=range]::-webkit-slider-thumb{appearance:none;width:1.15rem;height:1.15rem;margin-top:-.375rem;border-radius:50%;border:2px solid var(--card);background:var(--c,var(--lf-accent))}
+.row input[type=range]::-moz-range-thumb{width:.9rem;height:.9rem;border-radius:50%;border:2px solid var(--card);background:var(--c,var(--lf-accent))}
+#c-split .row{grid-template-columns:3.9rem minmax(0,1fr) auto}
+#c-split .row input[type=range]{grid-column:2;grid-row:1;margin:0}
+#c-split .num{grid-column:3;grid-row:1}
+#c-split .num input{width:3.6rem}
+#c-price{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}
+#c-price .row{display:block;margin:0}
+#c-price .num{display:flex}
+#c-price .unit{display:none}
+#c-price .num input{width:100%;min-width:0}
+.num{display:inline-flex;align-items:center;gap:.2rem;color:var(--soft)}
+.num input{width:4.6rem;font:inherit;font-variant-numeric:tabular-nums;text-align:right;color:var(--lf-ink);background:var(--lf-paper);border:1px solid var(--rule);border-radius:6px;padding:.2rem .3rem}
+.num input:invalid{border-color:var(--bad)}
+.unit{min-width:.9rem}
+.key{display:inline-block;width:.75rem;height:.75rem;border-radius:3px;background:var(--c);margin-right:.45rem;vertical-align:-.05em}
+.controls details{margin-top:.6rem;border-top:1px solid var(--rule);padding-top:.5rem}
+.controls summary{cursor:pointer;font-weight:600;margin-bottom:.4rem}
+.btn{font:inherit;font-weight:600;font-size:.92rem;color:var(--lf-accent);background:transparent;border:1px solid var(--lf-accent);border-radius:7px;padding:.3rem .7rem;cursor:pointer}
+.btn[aria-pressed=true]{background:var(--lf-accent);color:var(--card)}
+.controls .btn{width:100%;margin-top:.6rem}
+:is(.btn,input,summary):focus-visible{outline:2px solid var(--lf-accent);outline-offset:2px}
+#verdict-line{font-size:clamp(1.6rem,3vw,2.35rem);line-height:1.12;letter-spacing:-.01em;text-wrap:balance}
+#verdict-sub{font-size:1.1rem;margin:.4rem 0 1.1rem;max-width:46rem;min-height:1.45em}
+.over{color:var(--bad);font-weight:700}.under{color:var(--good);font-weight:700}
+.plot{position:relative;padding-top:1.5rem}
+.opt{margin-bottom:.8rem}
+.opt-h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 1rem;margin-bottom:.2rem}
+.opt-h b{font-size:1.2rem;font-variant-numeric:tabular-nums}
+.bar{display:flex;gap:2px;height:1.9rem;position:relative}
+.seg{height:100%;min-width:0;background:var(--c);flex:none}
+.bar .line{position:absolute;top:-.25rem;bottom:-.25rem;width:0;border-left:2px dashed var(--lf-ink);outline:1px solid var(--lf-paper)}
+.seg.last{border-radius:0 4px 4px 0}
+.limit{position:absolute;top:0;width:0;pointer-events:none}
+.limit span{position:absolute;top:0;right:-.4rem;white-space:nowrap;font-size:.9rem;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:.1rem 1.1rem;font-size:.92rem;margin-top:.3rem;font-variant-numeric:tabular-nums}
+section.block{margin-top:1.1rem;padding-top:1.1rem;border-top:1px solid var(--rule)}
+.block h2{font-size:1.3rem;line-height:1.2;margin-bottom:.25rem}
+#levers{list-style:none;margin:.5rem 0 0;padding:0}
+#levers li{display:grid;grid-template-columns:minmax(0,1fr) 6rem 6.6rem;gap:.1rem .8rem;align-items:center;padding:.45rem 0;border-top:1px solid var(--rule)}
+#levers li:first-child{border-top:0}
+#levers .amt{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+#levers small{display:block;color:var(--soft);font-size:.9rem}
+#levers .no{font-size:.88rem;color:var(--soft);text-align:center}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:.4rem .5rem;text-align:right;border-bottom:1px solid var(--rule)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+thead th{font-size:.88rem;color:var(--soft);font-weight:600;vertical-align:bottom}
+tbody th{font-weight:600}
+tfoot th,tfoot td{font-weight:700;border-bottom:0}
+.dee-in{display:flex;flex-wrap:wrap;gap:.3rem .6rem;align-items:center;margin:.5rem 0}
+.night{position:relative;height:1.6rem;margin:.7rem 0 1.4rem;border-radius:0 4px 4px 0;background:repeating-linear-gradient(135deg,var(--softd) 0 2px,transparent 2px 8px)}
+.night i{display:block;height:100%;background:var(--wine)}
+.night span{position:absolute;top:100%;font-size:.88rem;color:var(--soft)}
+.night .b{right:0}
+.block ul.plain{margin:.4rem 0 0;padding-left:1.1rem;max-width:44rem}
+.plain li{margin-bottom:.3rem}
+#mini{display:none;min-width:0}
+@media(max-width:58rem){
+  main{padding:1rem 1rem 6rem}
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .controls,.main{grid-column:1;grid-row:auto}
+  .controls{position:static;max-height:none}
+  #mini{display:flex;justify-content:space-between;gap:.2rem 1rem;flex-wrap:wrap;position:sticky;top:var(--lf-top,0px);z-index:2;background:var(--lf-ink);color:var(--lf-paper);margin:0 -1rem;padding:.45rem 1rem;font-size:.95rem;font-variant-numeric:tabular-nums}
+  #verdict-sub{min-height:2.9em}
+  .row input[type=range]{height:2rem}
+  .num input{font-size:16px;padding:.4rem .3rem}
+}
+@media(max-width:34rem){
+  #levers li{grid-template-columns:minmax(0,1fr) auto}
+  #levers li>div:first-child{grid-column:1/-1}
+  #levers .amt{text-align:left}
+  .hide-s{display:none}
+  th,td{padding:.4rem .25rem}
+}
+</style>
+</head>
+<body>
+<main>
+<header class="top"><h1>Wedding drinks: bring our own, or the venue's package?</h1><p>Sat 22 May 2027, from 4pm. 84 guests, 9 of them kids.</p></header>
+<lf-playground id="drinks" label="Wedding drinks calculator">
+<form id="f" autocomplete="off">
+<div class="grid">
+
+<section class="main" id="verdict">
+  <h2 id="verdict-line" role="status"></h2>
+  <p id="verdict-sub"></p>
+  <div class="plot" id="plot">
+    <div class="opt" id="opt-own">
+      <div class="opt-h"><span>Bring your own</span><span id="own-total"></span></div>
+      <div class="bar" id="own-bar" aria-hidden="true"></div>
+      <div class="legend" id="own-legend"></div>
+    </div>
+    <div class="opt" id="opt-package">
+      <div class="opt-h"><span id="pkg-name"></span><span id="pkg-total"></span></div>
+      <div class="bar" id="pkg-bar" aria-hidden="true"></div>
+    </div>
+    <div class="limit" id="limit" aria-hidden="true"></div>
+  </div>
+  <p class="note" id="breakeven"></p>
+</section>
+
+<div id="mini" aria-hidden="true"></div>
+
+<section class="controls" id="controls" aria-label="Your numbers">
+  <h2>The party</h2>
+  <div id="c-party"></div>
+  <h2>What they drink</h2>
+  <div id="c-split"></div>
+  <h2>Price a bottle</h2>
+  <div id="c-price"></div>
+  <details id="more"><summary>Everything else</summary><div id="c-more"></div></details>
+  <button type="reset" class="btn" id="reset">Back to our numbers</button>
+</section>
+
+<section class="main block" id="changes">
+  <h2 id="levers-h"></h2>
+  <p class="note" id="levers-p"></p>
+  <ul id="levers"></ul>
+</section>
+
+<section class="main block" id="dee">
+  <h2 id="dee-h"></h2>
+  <div class="dee-in"><label for="dee-n">Dee's guess at wine</label><span class="num"><input type="number" id="dee-n" name="dee" value="40" min="0" max="500" step="1" inputmode="numeric" required> bottles</span></div>
+  <div class="night" id="night" aria-hidden="true"></div>
+  <p id="dee-p"></p>
+</section>
+
+<section class="main block" id="shopping">
+  <h2>What you'd buy</h2>
+  <p class="note" id="shop-p"></p>
+  <table id="shop-table">
+    <thead><tr><th>Drink</th><th>Glasses</th><th>Bottles</th><th class="hide-s">To buy</th><th class="hide-s">Corkage</th><th>Cost</th><th>Per drink</th></tr></thead>
+    <tbody id="shop-b"></tbody><tfoot id="shop-f"></tfoot>
+  </table>
+</section>
+
+<section class="main block" id="check">
+  <h2>Worth checking first</h2>
+  <ul class="plain">
+    <li id="ask-package"><b>Ask the venue</b> whether the package is unlimited for the whole reception or a set number of drinks each. This page assumes it covers everyone all night.</li>
+    <li id="ask-extras"><b>Ask the venue</b> whether glasses, ice, chilling and someone to pour are free if you bring your own. None of that is in these sums.</li>
+    <li id="no-spares"><b>There are no spares here.</b> Bottles are rounded up to the next whole one and that's it. If the shop does sale or return, get extra that way.</li>
+  </ul>
+</section>
+</div>
+</form>
+</lf-playground>
+</main>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+// name, label, start, min, max, step, before, after, slider?, colour
+const FIELDS = {
+ party:[["drinkers","Drinkers",69,1,150,1,"","",1],["hours","Hours",7,1,10,.5,"","",1],
+  ["first","Drinks each, first hour",2,0,5,.25,"","",1],["later","Drinks an hour after that",1,0,4,.05,"","",1]],
+ split:[["wine","Wine",50,0,100,1,"","%",1,"wine"],["beer","Beer",35,0,100,1,"","%",1,"beer"],["fizz","Fizz",15,0,100,1,"","%",1,"fizz"]],
+ price:[["wineP","Wine",7.5,0,60,.05,"£","",0,"wine"],["beerP","Beer",1.3,0,15,.05,"£","",0,"beer"],["fizzP","Fizz",9,0,100,.05,"£","",0,"fizz"]],
+ more:[["budget","Budget",1000,0,20000,10,"£",""],["cork","Corkage, a bottle of wine or fizz",4,0,40,.1,"£",""],["pkg","Package, per adult",19,0,200,.5,"£",""],
+  ["dry","Adults not drinking",6,0,100,1,"",""],["softs","Soft drinks",60,0,2000,5,"£",""],["wineG","Glasses in a wine bottle",5,1,12,1,"",""],["fizzG","Glasses in a fizz bottle",6,1,12,1,"",""]]
+};
+const SHARES=["wine","beer","fizz"], last={dee:40}, limits={dee:[0,500]};
+for (const [g,list] of Object.entries(FIELDS)) $("c-"+g).innerHTML = list.map(([n,l,v,min,max,step,pre,post,slide,c])=>{
+  last[n]=v; limits[n]=[min,max];
+  const val = pre && v%1 ? v.toFixed(2) : v, a=`min="${min}" max="${max}" step="${step}"`;
+  return `<div class="row" id="row-${n}"${c?` style="--c:var(--${c})"`:""}><label for="in-${n}">${c?'<i class="key"></i>':""}${l}</label><span class="num">${pre}<input type="number" id="in-${n}" name="${n}" value="${val}" ${a} inputmode="decimal" required><span class="unit">${post}</span></span>${slide?`<input type="range" data-for="${n}" value="${v}" ${a} aria-label="${l}, slider">`:""}</div>`;}).join("");
+$("row-hours").insertAdjacentHTML("beforeend",'<span class="note" id="until" style="grid-column:1/-1"></span>');
+
+const inp = n => $("f").elements[n];
+function read(){
+  const s={};
+  for (const n in limits){ const el=inp(n), x=el.valueAsNumber;
+    if (Number.isFinite(x)) last[n]=Math.min(limits[n][1],Math.max(limits[n][0],x));
+    s[n]=last[n]; }
+  return s;
+}
+const up = x => Math.ceil(x-1e-9);
+const each = s => s.first*Math.min(s.hours,1)+s.later*Math.max(s.hours-1,0);
+function calc(s, per=each(s), wineBottles){
+  const sum=(s.wine+s.beer+s.fizz)||1, drinks=s.drinkers*per, g={}, b={}, buy={};
+  for (const k of SHARES) g[k]=drinks*s[k]/sum;
+  b.wine=wineBottles??up(g.wine/s.wineG); b.fizz=up(g.fizz/s.fizzG); b.beer=up(g.beer);
+  for (const k of SHARES) buy[k]=b[k]*s[k+"P"];
+  const cork=(b.wine+b.fizz)*s.cork, total=buy.wine+buy.beer+buy.fizz+cork+s.softs;
+  return {per,drinks,g,b,buy,cork,total:Math.round(total*100)/100,adults:s.drinkers+s.dry,pkg:Math.round((s.drinkers+s.dry)*s.pkg*100)/100};
+}
+const money = x => { const r=Math.round(x*100)/100; return "£"+r.toLocaleString("en-GB",{minimumFractionDigits:r%1?2:0,maximumFractionDigits:2}); };
+const m2 = x => "£"+x.toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
+const n0 = x => Math.round(x).toLocaleString("en-GB");
+const dec = x => String(Math.round(x*100)/100);
+const plural=(n,w)=>`${n0(n)} ${w}${Math.round(n)===1?"":"s"}`;
+function clock(h){ let m=Math.round(h*12)*5+16*60; m%=1440; const H=Math.floor(m/60), M=m%60;
+  if(!M&&H===0) return "midnight"; return `${H%12||12}${M?"."+String(M).padStart(2,"0"):""}${H<12?"am":"pm"}`; }
+const gap=(t,b)=> t>b ? `<span class="over">${money(t-b)} over</span>` : t<b ? `<span class="under">${money(b-t)} under</span>` : `<span class="under">bang on budget</span>`;
+
+/* Each change moves one thing, in small steps, until the bill fits the budget. */
+function levers(s){
+  const T=(1e-9), steps=(from,to,d)=>{const a=[];for(let i=1;;i++){const v=Math.round((Math.floor(from/d+T)-i+(from/d%1>1e-6&&from/d%1<1-1e-6?1:0))*d*100)/100;if(v<to-T)break;a.push(v);}return a;};
+  const D=[
+   {id:"cork",vals:s.cork>0?steps(s.cork,0,.1):[],set:v=>({cork:v}),t:v=>v?`Get corkage down to ${money(v)} a bottle`:"Get corkage waived",n:"Nobody drinks any less. It's one email to the venue."},
+   {id:"swap",vals:s.wine>0?steps(s.wine,0,1):[],set:v=>({wine:v,beer:100-s.fizz-v}),t:v=>`Swap wine for beer: ${v}% wine, ${100-s.fizz-v}% beer`,n:"Beer has no corkage. You'd need enough people who fancy it."},
+   {id:"price",vals:s.wineP>0&&s.wine>0?steps(s.wineP,Math.min(3,s.wineP),.05):[],set:v=>({wineP:v}),t:v=>`Buy wine at ${money(v)} a bottle`,n:`Instead of ${money(s.wineP)}. Same amount, cheaper bottle.`},
+   {id:"fizz",vals:s.fizz>0?[0]:[],set:()=>({fizz:0,beer:100-s.wine}),t:()=>"Skip the fizz, have beer instead",n:"No bubbles for the toast."},
+   {id:"later",vals:s.later>0&&s.hours>1?steps(s.later,0,.05):[],set:v=>({later:v}),t:v=>`Plan on ${dec(v)} drinks an hour after the first`,n:`Instead of ${dec(s.later)}. That's a guess about your guests; if it's wrong, you run out.`},
+   {id:"hours",vals:s.hours>1?steps(s.hours,1,.5):[],set:v=>({hours:v}),t:v=>`Stop at ${clock(v)} instead of ${clock(s.hours)}`,n:"Applies to the drinks. The party can carry on."},
+   {id:"drinkers",vals:steps(s.drinkers,1,1),set:v=>({drinkers:v}),t:v=>`Have ${v} drinkers, ${s.drinkers-v} fewer`,n:"If some can't come, or turn out not to drink."},
+  ];
+  return D.filter(d=>d.vals.length).map(d=>{
+    let v=d.vals.at(-1), ok=false;
+    for(const x of d.vals) if(calc({...s,...d.set(x)}).total<=s.budget){v=x;ok=true;break;}
+    const patch=d.set(v); return {id:d.id,ok,patch,title:d.t(v),note:d.n,total:calc({...s,...patch}).total};
+  }).sort((a,b)=>b.ok-a.ok);
+}
+
+let trial=null, busy=false, base=null;   // trial: {id, from}; base: split at the start of an edit
+function draw(){
+  const s=read(); if(trial&&Object.keys(s).some(n=>s[n]!==trial.to[n])) trial=null; // edited since
+  const c=calc(s), own=c.total, pkg=c.pkg, best=Math.min(own,pkg);
+  document.querySelectorAll("#controls [data-for]").forEach(r=>{ if(r!==document.activeElement||+r.value!==s[r.dataset.for]) r.value=s[r.dataset.for]; r.style.setProperty('--p',(r.value-r.min)/(r.max-r.min)*100+'%'); });
+  for(const n of ["wineP","beerP","fizzP","cork","pkg"]){const el=inp(n);if(el!==document.activeElement&&el.valueAsNumber===s[n]&&el.value!==show(n,s[n])) el.value=show(n,s[n]);}
+  $("until").textContent=`4pm to ${clock(s.hours)}`;
+
+  $("verdict-line").textContent = own===pkg ? "It's a dead heat" : own<pkg ? `Bring your own. It's ${money(pkg-own)} cheaper` : `Take the package. It's ${money(own-pkg)} cheaper`;
+  $("verdict-sub").innerHTML = best>s.budget
+    ? `Still ${money(best-s.budget)} over your ${money(s.budget)}${Math.max(own,pkg)>best?`, and ${own<pkg?"the package":"bringing your own"} is ${money(Math.max(own,pkg)-s.budget)} over`:""}. Ways to fix that are below.`
+    : own<=s.budget&&pkg<=s.budget ? `Both fit your ${money(s.budget)}. The cheaper one leaves ${money(s.budget-best)} spare.`
+    : `That leaves ${money(s.budget-best)} of your ${money(s.budget)}. ${own<pkg?"The package":"Bringing your own"} would be ${money(Math.max(own,pkg)-s.budget)} over.`;
+
+  const top=Math.max(1500,Math.ceil(Math.max(own,pkg,s.budget)/500)*500), line=`<div class="line" style="left:${s.budget/top*100}%"></div>`, w=x=>`width:calc(${x/top*100}% - 2px)`;
+  const segs=[["Wine",c.buy.wine,"wine"],["Beer",c.buy.beer,"beer"],["Fizz",c.buy.fizz,"fizz"],["Corkage",c.cork,"cork"],["Soft drinks",s.softs,"softd"]];
+  $("own-total").innerHTML=`<b>${money(own)}</b> &nbsp;${gap(own,s.budget)}`;
+  $("own-bar").innerHTML=segs.filter(x=>x[1]>0).map(([l,v,k])=>`<div class="seg" id="seg-${k}" title="${l}: ${money(v)}" style="--c:var(--${k});${w(v)}"></div>`).join("")+line;
+  $("own-legend").innerHTML=segs.map(([l,v,k])=>`<span id="cost-${k}"><i class="key" style="--c:var(--${k})"></i>${l} ${money(v)}</span>`).join("");
+  $("pkg-name").textContent=`Venue package, ${plural(c.adults,"adult")} at ${money(s.pkg)}`;
+  $("pkg-total").innerHTML=`<b>${money(pkg)}</b> &nbsp;${gap(pkg,s.budget)}`;
+  $("pkg-bar").innerHTML=`<div class="seg last" title="Package: ${money(pkg)}" style="--c:var(--lf-accent);${w(pkg)}"></div>`+line;
+  $("limit").style.left=s.budget/top*100+"%"; $("limit").innerHTML=`<span${s.budget/top<.3?' style="right:auto;left:0"':""}>Budget ${money(s.budget)}</span>`;
+  $("mini").innerHTML=`<span>Own <b>${money(own)}</b>, ${own>s.budget?money(own-s.budget)+" over":money(s.budget-own)+" under"}</span><span>Package <b>${money(pkg)}</b></span>`;
+
+  let be=null; for(let p=0;p<=400;p++) if(calc(s,p/10).total>=pkg){be=p/10;break;}
+  $("breakeven").textContent=(be===0?"With these prices the package wins however little people drink."
+    :be===null?"With these prices bringing your own wins however much people drink."
+    :`The package is the better deal from about ${be} drinks per drinker. You're planning for ${dec(c.per)}.`)
+    +(pkg>s.budget&&c.adults?` To fit your budget it would have to be ${money(Math.floor(s.budget/c.adults*100)/100)} a head.`:"");
+
+  // changes: worked out from the numbers before a "Try it", so the list holds still
+  const from=trial?trial.from:s, fc=calc(from), L=levers(from), fits=fc.total<=from.budget;
+  if(fits){
+    const spare=from.budget-fc.total, per=from.wineP+from.cork;
+    $("levers-h").textContent="You're under budget bringing your own";
+    $("levers-p").textContent=`You have ${money(spare)} spare`+(per>0&&spare>=per?`, enough for ${plural(Math.floor(spare/per),"extra bottle")} of wine with corkage.`:".");
+    $("levers").innerHTML="";
+  } else {
+    const ok=L.filter(l=>l.ok).length;
+    $("levers-h").textContent=`How to get under ${money(from.budget)} bringing your own`;
+    $("levers-p").textContent=`You need to lose ${money(fc.total-from.budget)}. `+(ok?"Any one of these does it alone, unless marked. Or mix smaller changes using the numbers.":"No single change does it, so you'd need to mix a few using the numbers.");
+    const f=document.activeElement?.dataset?.lever;
+    $("levers").innerHTML=L.map(l=>{const on=trial?.id===l.id;return `<li id="change-${l.id}"><div><b>${l.title}</b><small>${l.note}${l.ok?"":" Not enough by itself."}</small></div><span class="amt">${money(l.total)}</span><button type="button" class="btn" id="try-${l.id}" data-lever="${l.id}" aria-pressed="${on}" aria-label="${on?"Undo":"Try"}: ${l.title}">${on?"Undo":"Try it"}</button></li>`}).join("");
+    if(f) $("try-"+f)?.focus({preventScroll:true});
+  }
+
+  // Dee
+  const sum=(s.wine+s.beer+s.fizz)||1, ws=s.wine/sum, have=s.dee*s.wineG, need=c.b.wine, short=c.g.wine-have;
+  let t=s.hours;
+  if(short>1e-9){ const p=have/(s.drinkers*ws), h1=s.first*Math.min(s.hours,1); t=p<=h1&&s.first>0?p/s.first:1+(p-s.first)/s.later; }
+  const with40=calc(s,c.per,s.dee).total;
+  $("dee-h").textContent= short>1e-9 ? `Dee's ${plural(s.dee,"bottle")} of wine won't be enough` : s.dee===need ? `Dee's ${plural(s.dee,"bottle")} of wine is just enough` : `Dee's right, ${plural(s.dee,"bottle")} of wine is plenty`;
+  $("night").innerHTML=`<i style="width:${t/s.hours*100}%"></i><span>4pm</span>`+(short>1e-9&&t/s.hours>.18&&t/s.hours<.8?`<span style="left:${t/s.hours*100}%;transform:translateX(-50%);white-space:nowrap">wine gone, ${clock(t)}</span>`:"")+`<span class="b">${clock(s.hours)}</span>`;
+  $("dee-p").innerHTML= short>1e-9
+    ? `You'd need <b>${need}</b>. ${plural(s.dee,"bottle")} ${s.dee===1?"is":"are"} ${n0(have)} glasses and you're planning on ${n0(c.g.wine)}, so the wine runs out at about <b>${clock(t)}</b>. Buying only ${n0(s.dee)} makes the bill ${money(with40)}, which is ${with40<=s.budget?"under budget, but only because you're":"still over budget, and you're"} ${plural(Math.max(1,short),"glass").replace("glasss","glasses")} short. ${n0(s.dee)} would do if wine were ${Math.floor(have/c.drinks*100)}% of what people drink, not ${dec(ws*100)}%.`
+    : `You need ${need}, so that leaves ${plural(s.dee-need,"bottle")} over. Buying ${n0(s.dee)} makes the bill ${money(with40)}, which is ${with40<=s.budget?"within":"over"} budget.`;
+
+  // shopping
+  $("shop-p").textContent=`${plural(s.drinkers,"drinker")} having ${dec(c.per)} each makes ${plural(c.drinks,"drink")}.`;
+  const row=(k,l,ck,pd)=>`<tr id="buy-${k}"><th scope="row"><i class="key" style="--c:var(--${k})"></i>${l}</th><td>${n0(c.g[k])}</td><td><b>${n0(c.b[k])}</b></td><td class="hide-s">${m2(c.buy[k])}</td><td class="hide-s">${m2(ck)}</td><td>${m2(c.buy[k]+ck)}</td><td>${m2(pd)}</td></tr>`;
+  $("shop-b").innerHTML=row("wine","Wine",c.b.wine*s.cork,(s.wineP+s.cork)/s.wineG)+row("beer","Beer",0,s.beerP)+row("fizz","Fizz",c.b.fizz*s.cork,(s.fizzP+s.cork)/s.fizzG)
+    +`<tr id="buy-softs"><th scope="row"><i class="key" style="--c:var(--softd)"></i>Soft drinks</th><td></td><td></td><td class="hide-s">${m2(s.softs)}</td><td class="hide-s"></td><td>${m2(s.softs)}</td><td></td></tr>`;
+  $("shop-f").innerHTML=`<tr id="buy-total"><th scope="row">Total</th><td>${n0(c.drinks)}</td><td></td><td class="hide-s">${m2(own-c.cork)}</td><td class="hide-s">${m2(c.cork)}</td><td>${m2(own)}</td><td></td></tr>`;
+}
+
+const show=(n,v)=>["wineP","beerP","fizzP","cork","pkg"].includes(n)&&v%1?v.toFixed(2):String(v);
+function put(patch){
+  busy=true;
+  for(const n in patch) inp(n).value=show(n,patch[n]);
+  for(const n in patch) inp(n).dispatchEvent(new Event("input",{bubbles:true}));
+  busy=false; draw();
+}
+const split=()=>{const s=read();return {wine:s.wine,beer:s.beer,fizz:s.fizz};};
+base=split();
+// The split always adds to 100: the other two give or take in proportion to where they stood.
+function balance(k){
+  const v=Math.round(read()[k]), [a,b]=SHARES.filter(x=>x!==k), rest=100-v, was=base[a]+base[b];
+  const A=was?Math.round(rest*base[a]/was):Math.round(rest/2);
+  return {[a]:A,[b]:rest-A};
+}
+const mine=t=>t instanceof Element&&t.closest("#f");
+document.addEventListener("input",e=>{
+  if(!mine(e.target)) return;
+  if(busy){ return; }
+  const r=e.target.dataset.for, k=r||e.target.name;
+  if(!k){draw();return;}
+  if(r) inp(r).value=show(r,+e.target.value);
+  if(SHARES.includes(k)&&(r||e.isTrusted)) put({...(r?{[r]:+e.target.value}:{}),...balance(k)});
+  else if(r) put({[r]:+e.target.value});
+  else draw();
+},true);
+document.addEventListener("change",e=>{
+  if(!mine(e.target)||!e.target.name) {base=split();return;}
+  const n=e.target.name, v=read()[n];           // an empty or out-of-range box goes back to a usable number
+  if(e.isTrusted&&e.target.valueAsNumber!==v) put({[n]:v,...(SHARES.includes(n)?balance(n):{})});
+  base=split();
+},true);
+document.addEventListener("click",e=>{
+  const b=mine(e.target)&&e.target.closest("[data-lever]"); if(!b) return;
+  const id=b.dataset.lever, from=trial?trial.from:read();
+  const patch=levers(from).find(l=>l.id===id).patch, off=trial?.id===id, cur=read(), next=off?from:{...from,...patch}, diff={};
+  for(const n in next) if(next[n]!==cur[n]) diff[n]=next[n];
+  trial=off?null:{id,from,to:next}; put(diff); base=split();
+});
+document.addEventListener("reset",e=>{ if(mine(e.target)) setTimeout(()=>{trial=null;draw();base=split();}); });
+document.addEventListener("lf-page-interface",()=>{draw();base=split();});
+draw();
+for(const ms of [50,400,1200]) setTimeout(draw,ms); // tidy £7.5 to £7.50 once Leaf has filled the fields in
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Will the hens pay?</title>
+<meta name="description" content="Change the figures for keeping hens and see which month, if any, you would be straight.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<h1>Will the hens pay?</h1>
+<lf-playground id="hens-sums" label="The figures for the hens">
+<div class="sums">
+  <p id="answer" role="status"></p>
+  <div id="why"></div>
+
+  <form id="figures">
+    <fieldset>
+      <legend>Your figures</legend>
+      <div class="field" id="f-hens"><label for="hens">Hens</label><span class="step"><input id="hens" name="hens" type="number" inputmode="numeric" min="1" max="50" step="1" value="6"></span><small>£22 each</small></div>
+      <div class="field" id="f-summer"><label for="summer">Eggs per hen a week, summer</label><span class="step"><input id="summer" name="summer" type="number" inputmode="decimal" min="0" max="7" step="any" data-step="0.5" value="5"></span><small>April to September</small></div>
+      <div class="field" id="f-winter"><label for="winter">Eggs per hen a week, winter</label><span class="step"><input id="winter" name="winter" type="number" inputmode="decimal" min="0" max="7" step="any" data-step="0.5" value="2"></span><small>October to March</small></div>
+      <div class="field" id="f-gate"><label for="gate">Gate price for six, £</label><span class="step"><input id="gate" name="gate" type="text" autocomplete="off" inputmode="decimal" data-min="0" data-max="20" data-step="0.1" data-dp="2" value="1.80"></span><small></small></div>
+      <div class="field" id="f-eat"><label for="eat">Eggs you eat a week</label><span class="step"><input id="eat" name="eat" type="number" inputmode="decimal" min="0" max="100" step="any" data-step="1" value="10"></span><small></small></div>
+      <div class="field" id="f-sack"><label for="sack">Feed, 20 kg sack, £</label><span class="step"><input id="sack" name="sack" type="text" autocomplete="off" inputmode="decimal" data-min="0" data-max="100" data-step="0.5" data-dp="2" value="14.50"></span><small></small></div>
+      <label class="tick" id="f-count"><input id="count" name="count" type="checkbox" checked><span>Count the eggs you eat as a saving<small></small></span></label>
+    </fieldset>
+    <details id="others">
+      <summary>The other figures</summary>
+      <div class="field" id="f-coop"><label for="coop">Coop and run, £</label><span class="step"><input id="coop" name="coop" type="number" inputmode="decimal" min="0" max="5000" step="any" data-step="10" value="340"></span><small></small></div>
+      <div class="field" id="f-hen"><label for="hen">Each hen, £</label><span class="step"><input id="hen" name="hen" type="number" inputmode="decimal" min="0" max="500" step="any" data-step="1" value="22"></span><small></small></div>
+      <div class="field" id="f-shop"><label for="shop">Shop price for six, £</label><span class="step"><input id="shop" name="shop" type="text" autocomplete="off" inputmode="decimal" data-min="0" data-max="20" data-step="0.05" data-dp="2" value="1.65"></span><small></small></div>
+      <div class="field" id="f-grams"><label for="grams">Feed per hen a day, g</label><span class="step"><input id="grams" name="grams" type="number" inputmode="decimal" min="0" max="500" step="any" data-step="5" value="120"></span><small></small></div>
+      <div class="field" id="f-bedding"><label for="bedding">Bedding and bits a month, £</label><span class="step"><input id="bedding" name="bedding" type="number" inputmode="decimal" min="0" max="200" step="any" data-step="1" value="6"></span><small></small></div>
+    </details>
+    <button type="reset" class="reset">Back to the original figures</button>
+  </form>
+
+  <div class="rest">
+    <section id="compare">
+      <h2>Four, six or eight?</h2>
+      <p id="compare-says"></p>
+      <div class="lf-scroll"><table id="compare-table">
+        <thead><tr><th scope="col">Hens</th><th scope="col">Straight in</th><th scope="col">To start</th><th scope="col">Eggs to sell a week, summer / winter</th><th scope="col">Back by 30 Sept 2027</th><th scope="col">First full year, after running costs</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </section>
+
+    <section id="over-time">
+      <h2>Money still to get back, over ten years</h2>
+      <p class="note">Each line starts at what you laid out. You are straight when it reaches the £0 line. It climbs in summer and slips in winter. Each year is marked at April.</p>
+      <div id="chart"></div>
+    </section>
+
+    <section id="ledger">
+      <h2>The first year, month by month</h2>
+      <p id="ledger-says" class="note"></p>
+      <div class="lf-scroll"><table id="ledger-table">
+        <thead><tr><th scope="col">Month</th><th scope="col">Eggs laid</th><th scope="col">Eggs to sell</th><th scope="col">Gate money</th><th scope="col">Saved on shop eggs</th><th scope="col">Feed</th><th scope="col">Bedding</th><th scope="col">Month’s result</th><th scope="col">Still to get back</th></tr></thead>
+        <tbody></tbody><tfoot></tfoot>
+      </table></div>
+    </section>
+
+    <section id="supposes">
+      <h2>What these sums suppose</h2>
+      <ul>
+        <li id="s-age">The same hens lay just as well every year. Hens generally lay fewer eggs as they age, and some will need replacing, so any date years ahead is on the hopeful side.</li>
+        <li id="s-sell">Every egg you don’t eat is sold, at the full price.</li>
+        <li id="s-start">They lay at the summer rate from 1 April 2027, the day they arrive.</li>
+        <li id="s-short">If the hens lay fewer eggs than you eat, you buy the difference, as you do now. No eggs are kept over from one month to the next.</li>
+        <li id="s-out">Vet’s bills, egg boxes, repairs and your time are not counted, nor is anything you’d get for selling the coop.</li>
+      </ul>
+    </section>
+  </div>
+</div>
+</lf-playground>
+</main>
+</body>
+</html>

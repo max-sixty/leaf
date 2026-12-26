@@ -1,0 +1,108 @@
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#f6f7f5, #171a1b); --card: light-dark(#fff, #202526); --ink: light-dark(#1d2628, #e6eae8);
+  --soft: light-dark(#566164, #a3adae); --line: light-dark(#d5dad7, #394143);
+  --draft: light-dark(#cfe0ec, #28475c); --revise: light-dark(#f3dfa9, #5d4a16); --job: light-dark(#e6cdea, #573560);
+  --late: light-dark(#ac2b17, #ff9c86); --good: light-dark(#1d6a43, #82cfa3); --accent: light-dark(#1e5f86, #86c3e6);
+  --lf-paper: var(--paper); --lf-ink: var(--ink); --lf-accent: var(--accent);
+  --lf-sans: "Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.45 var(--lf-sans); }
+main { max-width: 1320px; margin: 0 auto; padding: 22px 28px 90px; box-sizing: border-box; }
+main h1 { font: 600 28px/1.15 Charter, "Iowan Old Style", Palatino, Georgia, serif; margin: 0 0 10px; letter-spacing: -.01em; }
+main h2 { font: 600 16px/1.3 var(--lf-sans); margin: 0 0 8px; }
+main p { margin: 0; }
+.lede { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+#plan { display: grid; grid-template-columns: 220px minmax(0, 1fr) 372px; gap: 32px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); align-items: start; }
+.hint { color: var(--soft); font-size: 13px; }
+
+.controls { display: grid; gap: 14px; }
+.controls h2 { margin: 0; }
+.field { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; align-items: center; }
+.field input[type=range] { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); }
+.field.date { grid-template-columns: 1fr; }
+.field input[type=number], .field input[type=date] { font: inherit; font-variant-numeric: tabular-nums; color: inherit; background: var(--card); border: 1px solid light-dark(#87928f, #6c7779); border-radius: 5px; padding: 4px 6px; box-sizing: border-box; }
+.field input[type=number] { width: 74px; }
+.tick { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.tick input, .pick input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); flex: none; }
+.controls .hint { margin-top: -6px; }
+.controls .reset { font: inherit; justify-self: start; padding: 5px 10px; color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 5px; cursor: pointer; }
+
+.cases { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.case { display: grid; align-content: start; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.case:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pick { display: flex; gap: 8px; align-items: center; }
+.finish { font: 600 25px/1.2 Charter, "Iowan Old Style", Palatino, Georgia, serif; margin-top: 8px; }
+main .late { color: var(--good); font-weight: 600; }
+main .is-late .late { color: var(--late); }
+.more { font-size: 13px; color: var(--soft); }
+#no-gain, #yes-gain { min-height: 2.9em; }
+.money { color: var(--ink); margin-top: 6px; }
+#difference { margin: 10px 0 20px; min-height: 2.9em; }
+#difference.warn { color: var(--late); }
+
+#gives h2 { margin-bottom: 2px; }
+#gives-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 8px; }
+#gives-table th { text-align: left; font-weight: 600; font-size: 13px; padding: 6px 8px 6px 0; }
+#gives-table thead th + th { padding-left: 9px; }
+#gives-table th:first-child { width: 25%; }
+#gives-table tbody tr { border-top: 1px solid var(--line); }
+#gives-table tbody th { vertical-align: top; padding-top: 11px; }
+#gives-table td { padding: 4px 0; vertical-align: top; }
+#gives-table .give { display: grid; width: 100%; font: 13px/1.35 var(--lf-sans); color: inherit; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; padding: 5px 8px; cursor: pointer; }
+#gives-table .give b { font-size: 15px; }
+#gives-table .give:hover { background: var(--card); border-color: var(--line); }
+#gives-table .give[aria-pressed=true] { background: var(--card); border-color: var(--accent); }
+.pace { color: var(--soft); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; margin-bottom: 8px; }
+.legend span { display: inline-flex; gap: 5px; align-items: center; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; }
+.dow, #days-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) 20px; gap: 3px; }
+.dow { font-size: 12px; color: var(--soft); margin-bottom: 3px; }
+.dow span { padding-left: 6px; }
+.dow span:last-child { padding: 0; text-align: center; }
+#days-grid .day { display: flex; flex-direction: column; justify-content: center; height: 37px; box-sizing: border-box; min-width: 0; padding: 0 4px; font: 11px/1.25 var(--lf-sans); text-align: left; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 4px; }
+#days-grid .day[hidden] { display: none; }
+#days-grid button.day { cursor: pointer; }
+#days-grid button.day:hover { border-color: var(--ink); }
+#days-grid .n { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#days-grid [data-kind=draft], .legend [data-kind=draft] { background: var(--draft); border-color: transparent; }
+#days-grid [data-kind=revise], .legend [data-kind=revise] { background: var(--revise); border-color: transparent; }
+#days-grid [data-kind=job], .legend [data-kind=job] { background: var(--job); border-color: transparent; }
+#days-grid [data-kind=off] { border-style: dashed; border-color: var(--soft); color: var(--soft); }
+#days-grid [data-kind=rest], #days-grid [data-kind=free] { color: var(--soft); }
+#days-grid [data-kind=sunday] { border-color: transparent; color: var(--soft); padding: 0; align-items: center; font-size: 11px; }
+#days-grid .over .n { color: var(--late); }
+#days-grid .due { border: 2px solid var(--late); }
+#days-grid .end { background: var(--ink); color: var(--paper); }
+#days-grid .end .n { color: inherit; }
+#days-grid .end .w, #days-grid .due .w { font-weight: 700; }
+main :is(button, input, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+#counting { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--line); }
+#counting ul { margin: 0; padding-left: 18px; max-width: 78ch; }
+#counting li { margin: 5px 0; }
+
+@media (max-width: 1140px) {
+  #plan { grid-template-columns: 220px minmax(0, 1fr); }
+  .calendar { grid-column: 2; }
+}
+@media (max-width: 720px) {
+  main { padding: 16px 16px 90px; }
+  .lede { grid-template-columns: 1fr; gap: 10px; }
+  #plan { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+  /* The two answers stay in view while the settings below them change. */
+  .answers { display: contents; }
+  #answers-h { order: 0; }
+  .cases { order: 1; position: sticky; top: var(--lf-top, 0px); z-index: 2; background: var(--paper); padding: 6px 0; gap: 8px; }
+  .case { padding: 8px 10px; }
+  .finish { font-size: 19px; margin-top: 3px; }
+  main .case .late { font-size: 13px; }
+  .case .more { display: none; }
+  .case .money { display: block; margin-top: 2px; }
+  #difference { order: 2; }
+  .controls { order: 3; margin-bottom: 26px; }
+  #gives { order: 4; margin-bottom: 26px; }
+  .calendar { order: 5; }
+}

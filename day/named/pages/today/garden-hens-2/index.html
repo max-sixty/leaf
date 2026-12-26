@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Will the hens pay?</title>
+<meta name="description" content="What month the coop and hens would have paid for themselves, with figures you can alter.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<lf-playground id="hens-sum">
+<h1 id="title">Will the hens pay for themselves?</h1>
+<div class="layout">
+<div class="answer" id="answer" aria-live="polite"></div>
+<form id="figures" aria-label="Your figures">
+<h2 id="figures-title">Your figures</h2>
+<label class="switch" id="field-saving"><input type="checkbox" id="saving" name="saving" checked> <span>Count the eggs you eat as a saving</span></label>
+<div class="field" id="field-hens">
+  <label for="hens">Number of hens</label>
+  <div class="stepper"><button type="button" class="step" data-for="hens" data-by="-1" aria-label="Less: Number of hens">−</button><span class="box"><input id="hens" name="hens" type="number" inputmode="decimal" min="1" max="50" step="1" value="6" required></span><button type="button" class="step" data-for="hens" data-by="1" aria-label="More: Number of hens">+</button></div>
+  <p class="bad" id="bad-hens" hidden></p>
+</div>
+<div class="field" id="field-summer">
+  <label for="summer">Eggs per hen a week, April to September</label>
+  <div class="stepper"><button type="button" class="step" data-for="summer" data-by="-0.5" aria-label="Less: Eggs per hen a week, April to September">−</button><span class="box"><input id="summer" name="summer" type="number" inputmode="decimal" min="0" max="7" step="0.5" value="5" required></span><button type="button" class="step" data-for="summer" data-by="0.5" aria-label="More: Eggs per hen a week, April to September">+</button></div>
+  <p class="bad" id="bad-summer" hidden></p>
+</div>
+<div class="field" id="field-winter">
+  <label for="winter">Eggs per hen a week, October to March</label>
+  <div class="stepper"><button type="button" class="step" data-for="winter" data-by="-0.5" aria-label="Less: Eggs per hen a week, October to March">−</button><span class="box"><input id="winter" name="winter" type="number" inputmode="decimal" min="0" max="7" step="0.5" value="2" required></span><button type="button" class="step" data-for="winter" data-by="0.5" aria-label="More: Eggs per hen a week, October to March">+</button></div>
+  <p class="bad" id="bad-winter" hidden></p>
+</div>
+<div class="field" id="field-gate">
+  <label for="gate">Price at the gate, for six</label>
+  <div class="stepper"><button type="button" class="step" data-for="gate" data-by="-0.05" aria-label="Less: Price at the gate, for six">−</button><span class="box"><span>£</span><input id="gate" name="gate" type="number" inputmode="decimal" min="0" max="20" step="0.05" value="1.80" required></span><button type="button" class="step" data-for="gate" data-by="0.05" aria-label="More: Price at the gate, for six">+</button></div>
+  <p class="bad" id="bad-gate" hidden></p>
+</div>
+<div class="field" id="field-eat">
+  <label for="eat">Eggs you eat a week</label>
+  <div class="stepper"><button type="button" class="step" data-for="eat" data-by="-1" aria-label="Less: Eggs you eat a week">−</button><span class="box"><input id="eat" name="eat" type="number" inputmode="decimal" min="0" max="200" step="1" value="10" required></span><button type="button" class="step" data-for="eat" data-by="1" aria-label="More: Eggs you eat a week">+</button></div>
+  <p class="bad" id="bad-eat" hidden></p>
+</div>
+<div class="field" id="field-feed">
+  <label for="feed">Feed, for a 20 kg sack</label>
+  <div class="stepper"><button type="button" class="step" data-for="feed" data-by="-0.5" aria-label="Less: Feed, for a 20 kg sack">−</button><span class="box"><span>£</span><input id="feed" name="feed" type="number" inputmode="decimal" min="0" max="100" step="0.5" value="14.50" required></span><button type="button" class="step" data-for="feed" data-by="0.5" aria-label="More: Feed, for a 20 kg sack">+</button></div>
+  <p class="bad" id="bad-feed" hidden></p>
+</div>
+<details id="other-figures"><summary>The other figures</summary>
+<div class="field" id="field-shop">
+  <label for="shop">What you pay for six eggs now</label>
+  <div class="stepper"><button type="button" class="step" data-for="shop" data-by="-0.05" aria-label="Less: What you pay for six eggs now">−</button><span class="box"><span>£</span><input id="shop" name="shop" type="number" inputmode="decimal" min="0" max="20" step="0.05" value="1.65" required></span><button type="button" class="step" data-for="shop" data-by="0.05" aria-label="More: What you pay for six eggs now">+</button></div>
+  <p class="bad" id="bad-shop" hidden></p>
+</div>
+<div class="field" id="field-coop">
+  <label for="coop">Coop and run</label>
+  <div class="stepper"><button type="button" class="step" data-for="coop" data-by="-10" aria-label="Less: Coop and run">−</button><span class="box"><span>£</span><input id="coop" name="coop" type="number" inputmode="decimal" min="0" max="5000" step="10" value="340" required></span><button type="button" class="step" data-for="coop" data-by="10" aria-label="More: Coop and run">+</button></div>
+  <p class="bad" id="bad-coop" hidden></p>
+</div>
+<div class="field" id="field-hen">
+  <label for="hen">Each hen</label>
+  <div class="stepper"><button type="button" class="step" data-for="hen" data-by="-1" aria-label="Less: Each hen">−</button><span class="box"><span>£</span><input id="hen" name="hen" type="number" inputmode="decimal" min="0" max="500" step="1" value="22" required></span><button type="button" class="step" data-for="hen" data-by="1" aria-label="More: Each hen">+</button></div>
+  <p class="bad" id="bad-hen" hidden></p>
+</div>
+<div class="field" id="field-grams">
+  <label for="grams">Feed per hen a day, in grams</label>
+  <div class="stepper"><button type="button" class="step" data-for="grams" data-by="-5" aria-label="Less: Feed per hen a day, in grams">−</button><span class="box"><input id="grams" name="grams" type="number" inputmode="decimal" min="0" max="500" step="5" value="120" required></span><button type="button" class="step" data-for="grams" data-by="5" aria-label="More: Feed per hen a day, in grams">+</button></div>
+  <p class="bad" id="bad-grams" hidden></p>
+</div>
+<div class="field" id="field-bedding">
+  <label for="bedding">Bedding and bits a month</label>
+  <div class="stepper"><button type="button" class="step" data-for="bedding" data-by="-0.5" aria-label="Less: Bedding and bits a month">−</button><span class="box"><span>£</span><input id="bedding" name="bedding" type="number" inputmode="decimal" min="0" max="200" step="0.5" value="6" required></span><button type="button" class="step" data-for="bedding" data-by="0.5" aria-label="More: Bedding and bits a month">+</button></div>
+  <p class="bad" id="bad-bedding" hidden></p>
+</div>
+</details>
+<button type="reset" class="reset">Put your figures back</button>
+</form>
+<div class="results">
+<section id="claims" class="claims" aria-label="What each of you said"></section>
+<section id="flocks"><h2>Four, six or eight?</h2>
+<p id="flock-advice" class="advice"></p>
+<div class="lf-scroll"><table id="flock-table"><thead><tr><th scope="col">Hens</th><th scope="col">Cost to start</th><th scope="col">First year, left over</th><th scope="col">Boxes of six to sell, weekly in summer</th><th scope="col">Straight by</th></tr></thead><tbody id="flock-rows"></tbody></table></div>
+</section>
+<section id="balance"><h2>How far up or down you would be</h2>
+<p class="note">Everything brought in so far, less everything spent, at the end of each month for ten years.</p>
+<p id="readout" class="readout"></p>
+<div id="chart"></div>
+<label class="month"><span>Look at a month</span><input type="range" id="month" min="0" max="119" value="5" form=""></label>
+<details id="balance-table"><summary>The same as a table</summary><div class="lf-scroll"><table><thead id="year-head"></thead><tbody id="year-rows"></tbody></table></div></details>
+</section>
+<section id="working"><h2>Where the money goes in a week</h2>
+<div class="lf-scroll"><table id="week-table"><thead><tr><th scope="col" id="week-hens"></th><th scope="col">April to September</th><th scope="col">October to March</th></tr></thead><tbody id="week-rows"></tbody></table></div>
+</section>
+<section id="assumptions"><h2>What the sums take for granted</h2>
+<ul>
+<li id="a-sell">Every egg you don’t eat is sold, all year round. An egg left unsold brings in nothing.</li>
+<li id="a-age">The hens lay the breeder’s numbers every year and none dies. In practice hens lay less as they get older.</li>
+<li id="a-fixed">The coop and the bedding cost the same for four hens or eight. Check that the coop is big enough for eight.</li>
+<li id="a-short">When the hens lay fewer eggs than you eat, you buy the rest as you do now.</li>
+<li id="a-feed">Feed is charged as it is eaten, not when you buy the sack, and prices stay as they are.</li>
+</ul></section>
+</div></div>
+</lf-playground>
+</main>
+</body>
+</html>

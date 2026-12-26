@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Novel and brochure</title>
+<meta name="description" content="Test the novel's schedule with and without the brochure: finish dates, late deductions and what has to give.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<header id="finding">
+  <h1>Should you say yes to the brochure?</h1>
+  <div class="lede">
+    <p id="finding-late"><strong>The novel is already late without it.</strong> On the plan you described, drafting takes 31 working days and revising another 11. With 15–19 February off, you have 35 before the deadline. So you’d finish on Tuesday 9 March, or on Monday 15 March with the brochure.</p>
+    <p id="finding-advice"><strong>I’d say yes if the publisher will take the novel on 15 March.</strong> If they won’t move, yes still leaves you £667.60 better off after the extra deduction. But to do both and deliver by 26 February, you’d have to work 15–19 February and six of the seven Saturdays before then.</p>
+  </div>
+</header>
+
+<lf-playground id="planner" label="Schedule planner">
+<form id="plan">
+  <section class="controls" id="settings" aria-labelledby="settings-h">
+    <h2 id="settings-h">Your plan</h2>
+    <div class="field" id="set-draft">
+      <label for="draft">Drafting, words a day</label>
+      <input type="number" id="draft-n" min="500" max="4000" step="10" value="1800" aria-label="Drafting, words a day, typed">
+      <input type="range" id="draft" name="draft" min="500" max="4000" step="10" value="1800">
+    </div>
+    <div class="field" id="set-revise">
+      <label for="revise">Revising, words a day</label>
+      <input type="number" id="revise-n" min="2000" max="12000" step="100" value="6000" aria-label="Revising, words a day, typed">
+      <input type="range" id="revise" name="revise" min="2000" max="12000" step="100" value="6000">
+    </div>
+    <label class="tick" id="set-saturdays"><input type="checkbox" id="saturdays" name="saturdays"> Work Saturdays</label>
+    <label class="tick" id="set-week"><input type="checkbox" id="week-off" checked> Take 15–19 February off</label>
+    <p class="hint">For any other day, press it in the calendar to take it off or work it.</p>
+    <div class="field date" id="set-due">
+      <label for="due">Novel delivery date</label>
+      <input type="date" id="due" name="due" min="2027-01-04" max="2027-12-31" value="2027-02-26" required>
+    </div>
+    <input type="hidden" id="days" name="days" value='{"off":["2027-02-15","2027-02-16","2027-02-17","2027-02-18","2027-02-19"],"on":[]}'>
+    <button type="reset" class="reset">Back to your original plan</button>
+  </section>
+
+  <section class="answers" id="answers" aria-labelledby="answers-h">
+    <h2 id="answers-h">When you’d finish the novel</h2>
+    <div class="cases" id="cases">
+      <label class="case" id="case-no">
+        <span class="pick"><input type="radio" name="brochure" value="no" aria-labelledby="case-no-t"> <b id="case-no-t">No brochure</b></span>
+        <span class="finish" id="no-finish"></span>
+        <span class="late" id="no-late"></span>
+        <span class="more" id="no-gain"></span>
+        <span class="more money" id="no-money"></span>
+      </label>
+      <label class="case" id="case-yes">
+        <span class="pick"><input type="radio" name="brochure" value="yes" checked aria-labelledby="case-yes-t"> <b id="case-yes-t">With brochure</b></span>
+        <span class="finish" id="yes-finish"></span>
+        <span class="late" id="yes-late"></span>
+        <span class="more" id="yes-gain"></span>
+        <span class="more money" id="yes-money"></span>
+      </label>
+    </div>
+    <p id="difference" aria-live="polite"></p>
+
+    <div id="gives">
+      <h2 id="gives-h">What could give</h2>
+      <p class="hint" id="gives-note"></p>
+      <table id="gives-table" aria-labelledby="gives-h">
+        <thead><tr><th scope="col">Days you work</th><th scope="col">No brochure</th><th scope="col">With brochure</th></tr></thead>
+        <tbody id="gives-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="calendar" id="calendar" aria-labelledby="calendar-h">
+    <h2 id="calendar-h"></h2>
+    <p class="legend" id="legend"></p>
+    <div class="dow" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>S</span></div>
+    <div id="days-grid" role="group" aria-labelledby="calendar-h"></div>
+  </section>
+</form>
+</lf-playground>
+
+<section id="counting">
+  <h2>How this counts your days</h2>
+  <ul>
+    <li id="count-whole"><strong>Whole days only.</strong> The brochure’s 3½ days take four, and revising starts the working day after the draft ends. If you’d carry straight on instead, your original plan finishes a working day sooner: Monday 8 March, or Friday 12 March with the brochure. That Friday would save you £102.40.</li>
+    <li id="count-first"><strong>The brochure goes first,</strong> from Monday 4 January. Doing it later in January gives the novel the same finish date.</li>
+    <li id="count-deduction"><strong>Each week late, or part of one, costs £102.40,</strong> which is 2% of £5,120. I’ve assumed there is no upper limit, so check the contract.</li>
+    <li id="count-sat"><strong>“Work Saturdays” includes 13 and 20 February,</strong> either side of your week off. Press either one in the calendar to keep it free.</li>
+    <li id="count-slack"><strong>Nothing is set aside for illness or slow days.</strong> A finish on the delivery date has no room for either.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>

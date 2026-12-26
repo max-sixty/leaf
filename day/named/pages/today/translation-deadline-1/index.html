@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Brochure or not?</title>
+<meta name="description" content="Test a novel translation schedule: what day it finishes with and without the brochure, and what has to give.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+  <header id="finding">
+    <h1>The novel runs late even without the brochure</h1>
+    <div class="lede">
+      <p id="why-late">On the figures you gave me, the 54,500 words left take 31 days to draft, and revising all 64,000 takes 11 more. That is 42 working days. With half-term off, you have 35 up to 26 February.</p>
+      <p id="advice"><strong>I’d say yes to the brochure and ask the publisher now for Friday 19 March.</strong> You’d finish on Monday 15 March, with four working days in hand. If the date can’t move, saying yes and being late still leaves you £667.60 better off than saying no. To be on time as well, you’d give up Saturdays and either half-term or your usual pace.</p>
+    </div>
+  </header>
+
+  <lf-playground id="schedule" label="Try the schedule">
+    <form id="plan" autocomplete="off">
+      <section id="outcomes" aria-label="When the novel finishes">
+        <label class="card" id="case-no">
+          <span class="pick"><input type="radio" name="brochure" value="no"> Say no to the brochure</span>
+          <span class="date" id="no-date"></span>
+          <span class="late" id="no-late"></span>
+          <span class="need" id="no-need"></span>
+          <span class="paid" id="no-paid"></span>
+        </label>
+        <label class="card" id="case-yes">
+          <span class="pick"><input type="radio" name="brochure" value="yes" checked> Say yes to the brochure</span>
+          <span class="date" id="yes-date"></span>
+          <span class="late" id="yes-late"></span>
+          <span class="need" id="yes-need"></span>
+          <span class="paid" id="yes-paid"></span>
+        </label>
+        <p id="verdict" role="status"></p>
+      </section>
+
+      <section id="settings" aria-label="Settings">
+        <div class="field" id="set-draft">
+          <label for="draft">Draft words a day</label>
+          <input type="number" id="draft" name="draft" value="1800" min="500" max="6000" step="any" required>
+          <input type="range" data-for="draft" aria-label="Drafting speed" value="1800" min="1000" max="3500" step="50">
+        </div>
+        <div class="field" id="set-revise">
+          <label for="revise">Revise words a day</label>
+          <input type="number" id="revise" name="revise" value="6000" min="1000" max="20000" step="any" required>
+          <input type="range" data-for="revise" aria-label="Revising speed" value="6000" min="3000" max="12000" step="250">
+        </div>
+        <div class="field" id="set-due">
+          <label for="due">Novel due</label>
+          <input type="date" id="due" name="due" value="2027-02-26" min="2027-01-04" max="2027-12-31" required>
+        </div>
+        <div class="field ticks" id="set-days">
+          <label><input type="checkbox" name="saturdays"> Work Saturdays</label>
+          <label><input type="checkbox" id="halfterm" checked> Take half-term off, 15–19 Feb</label>
+          <p class="hint">For any other day off, press it in the calendar.</p>
+          <input type="hidden" name="off" id="off" value="2027-02-15,2027-02-16,2027-02-17,2027-02-18,2027-02-19">
+        </div>
+        <button type="button" id="restore" class="plain">Back to your figures</button>
+        <p id="problem" role="alert"></p>
+      </section>
+
+      <section id="calendar">
+        <div class="bar">
+          <h2 id="cal-title"></h2>
+          <ul class="legend" aria-label="Key">
+            <li><i class="draft"></i>Draft</li><li><i class="revise"></i>Revise</li><li><i class="brochure"></i>Brochure</li><li><i class="off"></i>Day off</li><li><i class="late"></i>After the due date</li>
+          </ul>
+        </div>
+        <div class="lf-scroll"><div id="cal"></div></div>
+        <p class="hint" id="cal-note"></p>
+      </section>
+
+      <section id="gives">
+        <h2>What has to give</h2>
+        <p class="sub">At your current speeds and due date. Press a result to load it into the calendar.</p>
+        <table id="ways">
+          <thead><tr><th scope="col">Your weeks</th><th scope="col">Say no</th><th scope="col">Say yes</th></tr></thead>
+          <tbody id="ways-body"></tbody>
+        </table>
+      </section>
+    </form>
+  </lf-playground>
+
+  <section id="counting">
+    <h2>How the days are counted</h2>
+    <ul>
+      <li id="count-parts">A part-used day counts as a whole one, and revising starts the working day after the draft ends. On your figures the last drafting day is only 500 words. If you started revising that same afternoon, you’d finish a working day sooner: Monday 8 March without the brochure, or Friday 12 March with it. The 12th is exactly two weeks late, so the brochure would then add nothing to the deduction.</li>
+      <li id="count-brochure">The brochure’s 7,000 words at 2,000 a day take four whole days. The calendar puts them first, but any four working days up to 29 January give the same finish for the novel.</li>
+      <li id="count-fee">You deliver on the day you finish. Each week late, or part of one, takes £102.40 off the £5,120.</li>
+      <li id="count-slack">No days are set aside for illness, queries from the publisher or a slow chapter.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

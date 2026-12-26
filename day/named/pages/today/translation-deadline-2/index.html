@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Novel and brochure</title>
+<meta name="description" content="Test drafting speed, days off, Saturdays and a £770 brochure against the novel's delivery date.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<header id="finding">
+  <h1>The novel runs late even without the brochure</h1>
+  <p>On the plan you described, there are 35 working days before 26 February once half-term is out. The rest of the draft takes 31 and the revision takes 11, so you’d finish on <strong>Tuesday 9 March</strong>. The brochure takes four more days and moves that to <strong>Monday 15 March</strong>.</p>
+  <p id="advice"><strong>I’d say yes only if the publisher first agrees to 15 March or later.</strong> If they won’t move, keeping 26 February with the brochure takes every Saturday and the half-term week. Without it, Saturdays alone get you there, with no day to spare. On pay alone, yes leaves you £667.60 better off even after the deductions.</p>
+</header>
+
+<lf-playground id="schedule" label="Schedule">
+<form id="plan" autocomplete="off">
+  <section id="results" aria-label="When you’d finish in each case"></section>
+
+  <section id="settings" aria-label="Your plan">
+    <h2>Your plan</h2>
+    <fieldset id="set-brochure">
+      <legend>The brochure</legend>
+      <label><input type="radio" name="brochure" value="no" checked> Say no</label>
+      <label><input type="radio" name="brochure" value="yes"> Say yes</label>
+    </fieldset>
+    <label class="field" id="set-draft"><span>Drafting <output id="draft-out" for="draft"></output></span>
+      <input type="range" id="draft" name="draft" min="800" max="4000" step="50" value="1800"></label>
+    <label class="field" id="set-revise"><span>Revising <output id="revise-out" for="revise"></output></span>
+      <input type="range" id="revise" name="revise" min="2000" max="12000" step="100" value="6000"></label>
+    <label class="field" id="set-due"><span>Delivery date</span>
+      <input type="date" id="due" name="due" min="2027-01-04" max="2027-12-31" value="2027-02-26" required aria-describedby="due-note">
+      <small id="due-note"></small></label>
+    <fieldset id="set-days">
+      <legend>Working days</legend>
+      <label><input type="checkbox" id="saturdays" name="saturdays"> Work Saturdays</label>
+      <label><input type="checkbox" id="halfterm" form=""> Take off 15 to 19 February</label>
+      <small>For any other day off, press it in the <a href="#calendar">calendar</a>.</small>
+      <input type="hidden" id="off" name="off" value="[&quot;2027-02-15&quot;,&quot;2027-02-16&quot;,&quot;2027-02-17&quot;,&quot;2027-02-18&quot;,&quot;2027-02-19&quot;]">
+    </fieldset>
+    <label id="set-sameday"><input type="checkbox" id="sameday" name="sameday"> Start revising on the day the draft ends, if there’s time left in it</label>
+    <button type="button" id="restart" class="act">Back to the plan I described</button>
+  </section>
+
+  <section id="gives">
+    <h2>What could give</h2>
+    <p>What each change would do to your plan as it’s set now.</p>
+    <div id="gives-table"></div>
+  </section>
+
+  <section id="calendar">
+    <h2>Day by day <span id="calendar-case"></span></h2>
+    <p>Press a day to take it off, or to put it back.</p>
+    <div id="days"></div>
+  </section>
+</form>
+</lf-playground>
+
+<details id="method">
+  <summary>How the days are counted</summary>
+  <ul>
+    <li>Work starts on Monday 4 January, with 9,500 of 64,000 words drafted.</li>
+    <li>The brochure’s 7,000 words at 2,000 a day take three and a half days. You said the novel stops on brochure days, so it uses four whole days.</li>
+    <li>The calendar puts the brochure first. Doing it later in January gives the same finish date for the novel.</li>
+    <li>Revision starts on the next working day after the draft ends, unless you tick the box. In the plan you described, the draft’s last day has only 500 words in it. Using the rest of that day to revise brings the brochure plan in on Friday 12 March, exactly two weeks late, and saves £102.40.</li>
+    <li>Finishing on the delivery date is on time. After that, each week or part of a week takes £102.40, which is 2% of £5,120.</li>
+    <li>Nothing is set aside for illness or slow days. Bank holidays count as working days unless you take them off, such as Good Friday on 26 March. Pay is before tax.</li>
+  </ul>
+</details>
+</main>
+<div id="strip" aria-hidden="true"></div>
+</body>
+</html>

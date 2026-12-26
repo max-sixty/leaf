@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Wedding drinks sums</title>
+<meta name="description" content="Bring your own drinks or take the venue package? Change the numbers and see the cost against the budget.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<header id="top">
+  <h1>Bring your own drinks, or take the package?</h1>
+  <p>Saturday 22 May 2027, from 4pm. 84 guests: 75 adults and 9 kids.</p>
+</header>
+
+<lf-playground id="drinks" label="Wedding drinks calculator">
+<div class="phonebar" id="phonebar" aria-hidden="true"></div>
+<div class="board">
+
+  <section id="answer" aria-label="The answer">
+    <h2 id="verdict" aria-live="polite"></h2>
+    <p id="verdict-more"></p>
+    <figure id="cost-bars">
+      <div class="scale">
+        <div class="budget" id="budget-line"><span id="budget-label"></span></div>
+        <div class="row"><p><b>Bring your own</b> <span id="own-total"></span></p><div class="bar" id="own-bar" role="img"></div></div>
+        <div class="row"><p><b>Venue package</b> <span id="pack-total"></span></p><div class="bar" id="pack-bar" role="img"></div></div>
+      </div>
+      <figcaption id="own-key"></figcaption>
+    </figure>
+  </section>
+
+  <form id="numbers" class="controls" aria-label="Your numbers">
+    <div class="formhead"><h2>Your numbers</h2><button type="reset" class="plain">Reset</button></div>
+
+    <label class="slide"><span>Drinkers</span><output id="o-drinkers"></output><input type="range" name="drinkers" min="10" max="120" step="1" value="69"></label>
+    <label class="slide"><span>Hours of drinking</span><output id="o-hours"></output><input type="range" name="hours" min="1" max="10" step="0.5" value="7"></label>
+    <label class="slide"><span>Drinks each, first hour</span><output id="o-first"></output><input type="range" name="first" min="0" max="4" step="0.25" value="2"></label>
+    <label class="slide"><span>Drinks each, every hour after</span><output id="o-later"></output><input type="range" name="later" min="0" max="3" step="0.05" value="1"></label>
+
+    <fieldset class="split">
+      <legend>What they drink</legend>
+      <div class="mix" id="mix" aria-hidden="true"><i class="wine"></i><i class="beer"></i><i class="fizz"></i></div>
+      <label class="slide wine"><span>Wine</span><output id="o-wine"></output><input type="range" name="wine" min="0" max="100" step="1" value="50"></label>
+      <label class="slide beer"><span>Beer</span><output id="o-beer"></output><input type="range" name="beer" min="0" max="100" step="1" value="35"></label>
+      <label class="slide fizz"><span>Fizz</span><output id="o-fizz"></output><input type="range" name="fizz" min="0" max="100" step="1" value="15"></label>
+      <p class="hint">Always adds up to 100%. Wine and beer swap with each other; more fizz comes out of the wine.</p>
+    </fieldset>
+
+    <fieldset class="prices">
+      <legend>Price per bottle, £</legend>
+      <label>Wine<input type="number" name="wprice" min="0" max="200" step="0.01" value="7.50" required inputmode="decimal"></label>
+      <label>Beer<input type="number" name="bprice" min="0" max="200" step="0.01" value="1.30" required inputmode="decimal"></label>
+      <label>Fizz<input type="number" name="fprice" min="0" max="200" step="0.01" value="9.00" required inputmode="decimal"></label>
+    </fieldset>
+    <p class="hint bad" id="bad" role="status"></p>
+
+    <details id="more-numbers">
+      <summary>Budget, venue charges and the rest</summary>
+      <div class="prices two">
+        <label>Budget, £<input type="number" name="budget" min="0" max="100000" step="0.01" value="1000" required inputmode="decimal"></label>
+        <label>Corkage a bottle, £<input type="number" name="corkage" min="0" max="100" step="0.01" value="4.00" required inputmode="decimal"></label>
+        <label>Package a head, £<input type="number" name="package" min="0" max="500" step="0.01" value="19.00" required inputmode="decimal"></label>
+        <label>Adults paid for in package<input type="number" name="adults" min="1" max="500" step="1" value="75" required inputmode="numeric"></label>
+        <label>Soft drinks, £<input type="number" name="soft" min="0" max="5000" step="0.01" value="60" required inputmode="decimal"></label>
+        <label>Dee’s wine bottles<input type="number" name="dee" min="0" max="1000" step="1" value="40" required inputmode="numeric"></label>
+        <label>Glasses in a wine bottle<input type="number" name="wpour" min="1" max="12" step="0.5" value="5" required inputmode="decimal"></label>
+        <label>Glasses in a fizz bottle<input type="number" name="fpour" min="1" max="12" step="0.5" value="6" required inputmode="decimal"></label>
+      </div>
+    </details>
+  </form>
+
+  <div class="rest">
+    <section id="under-budget">
+      <h2 id="levers-title"></h2>
+      <p id="levers-lede"></p>
+      <ul id="levers"></ul>
+    </section>
+
+    <section id="dee">
+      <h2 id="dee-title"></h2>
+      <p id="dee-text"></p>
+      <div id="rack" role="img"></div>
+      <p class="rackkey" id="rack-key"></p>
+      <p id="dee-right"></p>
+    </section>
+
+    <section id="shopping">
+      <h2>What you’d buy</h2>
+      <p id="shopping-lede"></p>
+      <div class="lf-scroll"><table>
+        <thead><tr><th>Drink</th><th>Glasses</th><th>Bottles</th><th>Price</th><th>Corkage</th><th>Cost</th></tr></thead>
+        <tbody id="shopping-rows"></tbody>
+      </table></div>
+    </section>
+
+    <section id="ask">
+      <h2>Ask the venue before you buy</h2>
+      <ul>
+        <li id="ask-corkage"><b>Is corkage on bottles opened, or bottles brought in?</b> If it’s only opened ones, spares cost you nothing extra.</li>
+        <li id="ask-package"><b>What does the package limit?</b> It could cover the full seven hours or a set number of drinks. I’ve assumed it covers everyone all night.</li>
+      </ul>
+      <p>For your own drinks, look for a shop that takes back unopened bottles. Then you can buy enough and return what’s left.</p>
+    </section>
+  </div>
+</div>
+</lf-playground>
+</main>
+</body>
+</html>

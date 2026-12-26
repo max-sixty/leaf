@@ -1,0 +1,162 @@
+{
+ "today/nursery-days-1": {
+  "sample": "sample-n4d12txc",
+  "dollars": 1.006,
+  "author_seconds": 194,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "named/nursery-days-1": {
+  "sample": "sample-6ppyty2q",
+  "dollars": 1.009,
+  "author_seconds": 205,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "today/garden-hens-1": {
+  "sample": "sample-pq683btg",
+  "dollars": 1.169,
+  "author_seconds": 257,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "named/garden-hens-1": {
+  "sample": "sample-6gqauwpe",
+  "dollars": 1.279,
+  "author_seconds": 257,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "today/garden-hens-2": {
+  "sample": "sample-qpxz9psc",
+  "dollars": 1.219,
+  "author_seconds": 265,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "named/garden-hens-2": {
+  "sample": "sample-2nsg42bi",
+  "dollars": 1.295,
+  "author_seconds": 319,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "today/nursery-days-2": {
+  "sample": "sample-928vpqxm",
+  "dollars": 1.093,
+  "author_seconds": 222,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "named/nursery-days-2": {
+  "sample": "sample-m7hr7g0r",
+  "dollars": 1.08,
+  "author_seconds": 237,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "named/wedding-drinks-1": {
+  "sample": "sample-ughpusl_",
+  "dollars": 1.365,
+  "author_seconds": 292,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "today/wedding-drinks-1": {
+  "sample": "sample-wcs7x5_5",
+  "dollars": 1.517,
+  "author_seconds": 351,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "today/wedding-drinks-2": {
+  "sample": "sample-xkghqqqn",
+  "dollars": 1.458,
+  "author_seconds": 374,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "named/wedding-drinks-2": {
+  "sample": "sample-qbuwbgvk",
+  "dollars": 1.489,
+  "author_seconds": 335,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "named/translation-deadline-1": {
+  "sample": "sample-tmksqjrb",
+  "dollars": 1.162,
+  "author_seconds": 239,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "today/translation-deadline-1": {
+  "sample": "sample-p7si2n8l",
+  "dollars": 1.219,
+  "author_seconds": 279,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "named/translation-deadline-2": {
+  "sample": "sample-36yg9yhf",
+  "dollars": 1.346,
+  "author_seconds": 305,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ },
+ "today/translation-deadline-2": {
+  "sample": "sample-cchrek6k",
+  "dollars": 1.309,
+  "author_seconds": 324,
+  "checks": {
+   "completed": true,
+   "page-valid": true
+  },
+  "read the guide": true
+ }
+}

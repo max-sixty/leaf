@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>3, 4 or 5 days?</title>
+<meta name="description" content="What 3, 4 or 5 days at work leaves each month after nursery and travel.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<lf-playground id="days-explorer" label="3, 4 or 5 days">
+<form id="sums" autocomplete="off">
+
+<header id="answer">
+  <h1>3, 4 or 5 days from 1 March?</h1>
+  <p class="verdict" id="verdict" aria-live="polite"></p>
+  <p class="worth" id="worth"></p>
+</header>
+
+<section id="try" class="try" aria-label="Things to try">
+  <label class="mum" id="mum-setting">
+    <input type="checkbox" name="mum" id="mum" role="switch" checked>
+    <span><b>Mum does one day a week</b><small>Turn off for her operation. You then pay for that nursery day.</small></span>
+  </label>
+  <label class="rise" id="rise-setting">
+    <span><b>Nursery rise from 1 September</b><output id="rise-out" for="rise"></output></span>
+    <input type="range" name="rise" id="rise" min="0" max="20" step="0.5" value="6">
+  </label>
+</section>
+
+<section id="compare" class="compare">
+  <div class="compare-head">
+    <h2>Left each month after nursery and travel</h2>
+    <p class="key"><span class="k now"></span>March to August <span class="k sep"></span>From September</p>
+  </div>
+  <div class="axis" aria-hidden="true"><span class="scale"><span id="axis-label"></span></span></div>
+  <fieldset>
+    <legend>Pick a number of days to see its sums</legend>
+    <label class="row" id="row-3"><input type="radio" name="days" id="days-3" value="3" checked><span class="name">3 days</span><span class="plot" id="plot-3"></span></label>
+    <label class="row" id="row-4"><input type="radio" name="days" id="days-4" value="4"><span class="name">4 days</span><span class="plot" id="plot-4"></span></label>
+    <label class="row" id="row-5"><input type="radio" name="days" id="days-5" value="5"><span class="name">5 days</span><span class="plot" id="plot-5"></span></label>
+  </fieldset>
+</section>
+
+<div class="pair">
+  <section id="chosen">
+    <h2 id="chosen-title"></h2>
+    <table>
+      <thead><tr><th scope="col">A month</th><th scope="col">Mar to Aug</th><th scope="col">From Sept</th></tr></thead>
+      <tbody id="chosen-body"></tbody>
+    </table>
+  </section>
+  <section id="fifth">
+    <h2>What the 5th day adds to 4 days</h2>
+    <table>
+      <thead><tr><th scope="col">A month</th><th scope="col">Mar to Aug</th><th scope="col">From Sept</th></tr></thead>
+      <tbody id="fifth-body"></tbody>
+    </table>
+    <p id="fifth-note" class="note"></p>
+  </section>
+</div>
+
+<section id="without-mum">
+  <h2>While your mum can’t help</h2>
+  <p id="without-mum-text"></p>
+</section>
+
+<section id="numbers">
+  <div class="numbers-head"><h2>Change the numbers</h2><button type="reset" class="reset">Reset</button></div>
+  <div class="fields">
+    <fieldset><legend>Take-home pay a month</legend>
+      <label>3 days <span class="box">£<input type="number" name="pay3" id="pay3" min="0" max="20000" step="any" value="1354" required></span></label>
+      <label>4 days <span class="box">£<input type="number" name="pay4" id="pay4" min="0" max="20000" step="any" value="1708" required></span></label>
+      <label>5 days <span class="box">£<input type="number" name="pay5" id="pay5" min="0" max="20000" step="any" value="2061" required></span></label>
+    </fieldset>
+    <fieldset><legend>Nursery</legend>
+      <label>Cost a day <span class="box">£<input type="number" name="fee" id="fee" min="0" max="500" step="any" value="68" required></span></label>
+      <label>Weeks a year <span class="box"><input type="number" name="feeweeks" id="feeweeks" min="0" max="52" step="any" value="51" required></span></label>
+    </fieldset>
+    <fieldset><legend>Getting to work</legend>
+      <label>Cost a day <span class="box">£<input type="number" name="fare" id="fare" min="0" max="500" step="any" value="9.40" required></span></label>
+      <label>Weeks a year <span class="box"><input type="number" name="workweeks" id="workweeks" min="1" max="52" step="any" value="46" required></span></label>
+    </fieldset>
+    <fieldset><legend>Bills</legend>
+      <label>Needed a month <span class="box">£<input type="number" name="bills" id="bills" min="0" max="20000" step="any" value="500" required></span></label>
+    </fieldset>
+  </div>
+  <p id="field-error" class="error" role="status"></p>
+</section>
+
+<section id="check">
+  <h2>Worth checking before 8 January</h2>
+  <ul>
+    <li id="check-rate"><b>Is it the same daily price however many days you book?</b> Government help is often a set number of hours a week, so an extra day can cost more than the others. <span id="rate-limit"></span></li>
+    <li id="check-place"><b>Can nursery add a day at short notice?</b> Without your mum you’d need one more day than usual, and they may not have the space.</li>
+    <li id="check-pension"><b>How much pension goes with the 5th day?</b> More days normally means more paid into your pension. That isn’t in your take-home pay, so it isn’t counted here.</li>
+  </ul>
+  <p class="note">Nursery is spread over 12 equal payments, and travel is averaged over the year. Your pay is kept the same all year. Amounts are rounded to the nearest pound.</p>
+</section>
+
+</form>
+</lf-playground>
+</main>
+</body>
+</html>

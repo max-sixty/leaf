@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Wedding drinks</title>
+<meta name="description" content="Bring your own or take the venue's package: a drinks calculator for 22 May 2027.">
+<link rel="stylesheet" href="/page/styles.css">
+<script src="/page/app.js" defer></script>
+</head>
+<body>
+<main>
+<lf-playground id="drinks" label="Wedding drinks calculator">
+<header id="top"><h1>Wedding drinks</h1><p>Saturday 22 May 2027, from 4pm. 84 guests, 9 of them kids.</p></header>
+<div class="layout">
+<section id="verdict" aria-live="polite"></section>
+<div id="strip" aria-hidden="true"></div>
+<form id="nums" autocomplete="off">
+<fieldset id="set-people"><legend>Who and how long</legend>
+<div class="row" id="row-drinkers"><label for="f-drinkers">Drinkers</label>
+<input type="range" form="" data-for="drinkers" min="1" max="120" step="1" value="69" aria-label="Drinkers, slider">
+<span class="box"><input type="number" inputmode="decimal" id="f-drinkers" name="drinkers" min="1" max="300" step="1" value="69"><span class="unit"></span></span></div>
+<div class="row" id="row-hours"><label for="f-hours">Hours</label>
+<input type="range" form="" data-for="hours" min="1" max="12" step="0.5" value="7" aria-label="Hours, slider">
+<span class="box"><input type="number" inputmode="decimal" id="f-hours" name="hours" min="1" max="12" step="0.5" value="7"><span class="unit">hrs</span></span></div>
+<div class="row" id="row-first"><label for="f-first">Drinks each, first hour</label>
+<input type="range" form="" data-for="first" min="0" max="4" step="0.1" value="2" aria-label="Drinks each, first hour, slider">
+<span class="box"><input type="number" inputmode="decimal" id="f-first" name="first" min="0" max="6" step="0.1" value="2"><span class="unit"></span></span></div>
+<div class="row" id="row-later"><label for="f-later">Drinks each, every hour after</label>
+<input type="range" form="" data-for="later" min="0" max="3" step="0.1" value="1" aria-label="Drinks each, every hour after, slider">
+<span class="box"><input type="number" inputmode="decimal" id="f-later" name="later" min="0" max="5" step="0.1" value="1"><span class="unit"></span></span></div>
+</fieldset>
+<fieldset id="set-split"><legend>The split</legend>
+<div class="row" id="row-wine"><label for="f-wine">Wine</label>
+<input type="range" form="" data-for="wine" min="0" max="100" step="1" value="50" aria-label="Wine, slider">
+<span class="box"><input type="number" inputmode="decimal" id="f-wine" name="wine" min="0" max="100" step="1" value="50"><span class="unit">%</span></span></div>
+<div class="row" id="row-beer"><label for="f-beer">Beer</label>
+<input type="range" form="" data-for="beer" min="0" max="100" step="1" value="35" aria-label="Beer, slider">
+<span class="box"><input type="number" inputmode="decimal" id="f-beer" name="beer" min="0" max="100" step="1" value="35"><span class="unit">%</span></span></div>
+<div class="row" id="row-fizz"><label for="f-fizz">Fizz</label>
+<input type="range" form="" data-for="fizz" min="0" max="100" step="1" value="15" aria-label="Fizz, slider">
+<span class="box"><input type="number" inputmode="decimal" id="f-fizz" name="fizz" min="0" max="100" step="1" value="15"><span class="unit">%</span></span></div>
+<p class="hint">Always adds up to 100%. Wine and beer trade with each other; fizz trades with beer.</p>
+</fieldset>
+<fieldset id="set-prices"><legend>Price a bottle</legend><div class="cells">
+<div class="cell" id="row-winePrice"><label for="f-winePrice">Wine</label><span class="box"><span class="unit">£</span><input type="number" inputmode="decimal" id="f-winePrice" name="winePrice" min="0" max="100" step="0.01" value="7.50"></span></div>
+<div class="cell" id="row-beerPrice"><label for="f-beerPrice">Beer</label><span class="box"><span class="unit">£</span><input type="number" inputmode="decimal" id="f-beerPrice" name="beerPrice" min="0" max="50" step="0.01" value="1.30"></span></div>
+<div class="cell" id="row-fizzPrice"><label for="f-fizzPrice">Fizz</label><span class="box"><span class="unit">£</span><input type="number" inputmode="decimal" id="f-fizzPrice" name="fizzPrice" min="0" max="100" step="0.01" value="9.00"></span></div>
+</div></fieldset>
+<details id="set-other"><summary>Corkage, package, budget and the rest</summary><div class="cells">
+<div class="cell" id="row-budget"><label for="f-budget">Budget</label><span class="box"><span class="unit">£</span><input type="number" inputmode="decimal" id="f-budget" name="budget" min="0" max="20000" step="1" value="1000"></span></div>
+<div class="cell" id="row-corkage"><label for="f-corkage">Corkage a bottle</label><span class="box"><span class="unit">£</span><input type="number" inputmode="decimal" id="f-corkage" name="corkage" min="0" max="50" step="0.01" value="4.00"></span></div>
+<div class="cell" id="row-soft"><label for="f-soft">Soft drinks</label><span class="box"><span class="unit">£</span><input type="number" inputmode="decimal" id="f-soft" name="soft" min="0" max="5000" step="1" value="60"></span></div>
+<div class="cell" id="row-package"><label for="f-package">Package a head</label><span class="box"><span class="unit">£</span><input type="number" inputmode="decimal" id="f-package" name="package" min="0" max="200" step="0.01" value="19.00"></span></div>
+<div class="cell" id="row-sober"><label for="f-sober">Adults not drinking</label><span class="box"><input type="number" inputmode="numeric" id="f-sober" name="sober" min="0" max="300" step="1" value="6"></span></div>
+<div class="cell" id="row-wineGlasses"><label for="f-wineGlasses">Glasses per wine</label><span class="box"><input type="number" inputmode="numeric" id="f-wineGlasses" name="wineGlasses" min="1" max="12" step="1" value="5"></span></div>
+<div class="cell" id="row-fizzGlasses"><label for="f-fizzGlasses">Glasses per fizz</label><span class="box"><input type="number" inputmode="numeric" id="f-fizzGlasses" name="fizzGlasses" min="1" max="12" step="1" value="6"></span></div>
+</div></details>
+<p id="problem" role="status"></p>
+<button type="reset" class="act">Back to your numbers</button>
+</form>
+<div class="results">
+<section id="compare" aria-label="The two options side by side"><div id="bars"></div></section>
+<section id="levers"><h2 id="levers-title"></h2><p id="levers-intro"></p><div id="lever-rows"></div></section>
+<section id="package-wins"><h2>When would the package win?</h2><p id="tipping"></p></section>
+<section id="shopping"><h2>What you'd buy</h2><div id="shop-table"></div>
+<p class="hint">Bottles are rounded up to whole ones. There are no spares in here beyond that.</p></section>
+<section id="dee"><h2>Is Dee's <span class="box inline"><input type="number" inputmode="numeric" form="nums" name="dee" id="f-dee" aria-label="Bottles of wine Dee has in mind" min="0" max="300" step="1" value="40"></span> bottles of wine enough?</h2>
+<div id="dee-out"></div></section>
+<section id="ask"><h2>Ask the venue before you decide</h2><ul>
+<li id="ask-corkage">Is corkage charged on every bottle you bring, or only the ones opened? These sums charge it on every bottle you buy.</li>
+<li id="ask-package">Does the package run for the whole reception, and is there a limit on drinks? These sums assume it covers everything.</li>
+<li id="ask-extras">If you bring your own, are glasses, ice, chilling and someone to serve included? Nothing here allows for them.</li>
+</ul></section>
+</div></div>
+</lf-playground>
+</main>
+</body></html>

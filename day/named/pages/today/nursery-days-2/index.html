@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>3, 4 or 5 days?</title>
+<meta name="description" content="What is left of your pay each month after nursery and travel, on 3, 4 or 5 days a week.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<header id="top">
+  <h1>3, 4 or 5 days a week?</h1>
+  <p>What’s left of your pay each month after nursery and travel, from Monday 1 March 2027. Tell your manager by Friday 8 January.</p>
+</header>
+
+<lf-playground id="pay-tool" label="Try different days and costs">
+<form autocomplete="off">
+  <div class="results">
+    <section id="answer" aria-label="The answer">
+      <div id="answer-mum"><h2 id="v-mum"></h2><p id="v-mum-why"></p></div>
+      <div id="answer-no-mum"><h2 id="v-alone"></h2><p id="v-alone-why"></p></div>
+      <div id="answer-fifth"><h2 id="v-fifth"></h2><p id="v-fifth-why"></p></div>
+    </section>
+
+    <fieldset id="days">
+      <legend>Left each month, <span id="days-mum"></span></legend>
+      <p class="axis" aria-hidden="true"><span id="axis-need"></span></p>
+      <label class="day" id="day-3"><input type="radio" name="days" value="3" checked><b>3 days</b><span class="bars" id="bars-3"></span></label>
+      <label class="day" id="day-4"><input type="radio" name="days" value="4"><b>4 days</b><span class="bars" id="bars-4"></span></label>
+      <label class="day" id="day-5"><input type="radio" name="days" value="5"><b>5 days</b><span class="bars" id="bars-5"></span></label>
+    </fieldset>
+
+    <div class="pair">
+      <section id="breakdown">
+        <h2 id="breakdown-title"></h2>
+        <table>
+          <thead><tr><th scope="col">A month</th><th scope="col">March to August</th><th scope="col">From September</th></tr></thead>
+          <tbody id="breakdown-rows"></tbody>
+        </table>
+      </section>
+      <section id="extra-days">
+        <h2>What each extra day brings in</h2>
+        <table>
+          <thead><tr><th scope="col">A month</th><th scope="col">4th day</th><th scope="col">5th day</th></tr></thead>
+          <tbody id="extra-rows"></tbody>
+        </table>
+        <p id="extra-note"></p>
+      </section>
+    </div>
+
+    <section id="mum-stops">
+      <h2>If your mum has to stop for her operation</h2>
+      <p id="stop-short"></p>
+      <p id="stop-spare"></p>
+    </section>
+
+    <section id="check">
+      <h2>Check before 8 January</h2>
+      <ul>
+        <li id="check-rate"><strong>Ask the nursery what 3, 4 and 5 days would each cost.</strong> I’ve used the same daily fee for all three. If your government help is a fixed number of hours, it may not stretch to a 5th day, and that day would then cost more. <span id="check-limit"></span></li>
+        <li id="check-place"><strong>Ask if they could take Rafi for an extra day at short notice.</strong> You’d need that place while your mum recovers.</li>
+        <li id="check-pension"><strong>Pension isn’t counted here.</strong> If your contributions are a share of your pay, more days also put more into your pension. HR can tell you how much.</li>
+      </ul>
+    </section>
+  </div>
+
+  <div class="controls">
+    <fieldset id="try">
+      <legend>Try it</legend>
+      <label class="switch" id="mum-switch"><span>Mum’s day with Rafi</span><input type="checkbox" role="switch" name="mum" checked></label>
+      <div id="rise-control">
+        <label for="rise">Nursery rise, 1 Sept <output for="rise" id="rise-out"></output></label>
+        <input type="range" id="rise" name="rise" min="0" max="20" step="0.5" value="6">
+        <small id="rise-hint"></small>
+      </div>
+    </fieldset>
+    <fieldset id="numbers">
+      <legend>Change the numbers</legend>
+      <label for="pay3">Take-home, 3 days <span class="money"><input type="number" id="pay3" name="pay3" value="1354" min="0" step="any" required></span></label>
+      <label for="pay4">Take-home, 4 days <span class="money"><input type="number" id="pay4" name="pay4" value="1708" min="0" step="any" required></span></label>
+      <label for="pay5">Take-home, 5 days <span class="money"><input type="number" id="pay5" name="pay5" value="2061" min="0" step="any" required></span></label>
+      <label for="fee">Nursery, a day <span class="money"><input type="number" id="fee" name="fee" value="68" min="0" step="any" required></span></label>
+      <label for="feeweeks">Weeks charged a year <span><input type="number" id="feeweeks" name="feeweeks" value="51" min="1" max="52" step="any" required></span></label>
+      <label for="travel">Travel, a day <span class="money"><input type="number" id="travel" name="travel" value="9.40" min="0" step="any" required></span></label>
+      <label for="workweeks">Weeks in work a year <span><input type="number" id="workweeks" name="workweeks" value="46" min="0" max="52" step="any" required></span></label>
+      <label for="need">Needed for bills <span class="money"><input type="number" id="need" name="need" value="500" min="0" step="any" required></span></label>
+      <p id="bad" role="status"></p>
+      <button type="reset" class="reset">Back to your numbers</button>
+    </fieldset>
+  </div>
+</form>
+</lf-playground>
+</main>
+</body>
+</html>

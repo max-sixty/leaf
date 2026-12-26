@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>3, 4 or 5 days?</title>
+<meta name="description" content="Compare what 3, 4 or 5 days a week leaves after nursery and travel, with and without Mum's day.">
+<link rel="stylesheet" href="/page/styles.css">
+<script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<lf-playground id="days-explorer" label="3, 4 or 5 days a week">
+<form id="sums" autocomplete="off">
+
+  <header id="answer">
+    <h1>3, 4 or 5 days a week from 1 March?</h1>
+    <p id="verdict" aria-live="polite"></p>
+    <p id="verdict-fifth"></p>
+    <p id="verdict-other"></p>
+  </header>
+
+  <section id="what-if" aria-label="What if">
+    <fieldset id="mum-setting">
+      <legend>Your mum’s free day</legend>
+      <div class="switch">
+        <label><input type="radio" name="mum" value="on" checked><span>Helping</span></label>
+        <label><input type="radio" name="mum" value="off"><span>Not helping</span></label>
+      </div>
+    </fieldset>
+    <div id="rise-setting">
+      <label for="rise">Nursery rise on 1 September</label>
+      <div class="slide"><input type="range" id="rise" name="rise" min="0" max="20" step="0.5" value="6"><b id="rise-shown"></b></div>
+      <p class="hint" id="rise-effect"></p>
+    </div>
+  </section>
+
+  <div id="results">
+    <section id="compare">
+      <h2>Left each month after nursery and travel</h2>
+      <p class="key"><span class="k now">March to August</span><span class="k sep">From September</span><span class="k under">Below what you need</span></p>
+      <div id="plot" role="radiogroup" aria-label="Days a week">
+        <div class="axis" aria-hidden="true"><i></i><div><span id="need-label"></span></div><i></i></div>
+        <label class="row" id="days-3"><span class="pick"><input type="radio" name="days" value="3" checked> 3 days</span><span class="bars" id="bars-3"></span><span class="vals" id="vals-3"></span></label>
+        <label class="row" id="days-4"><span class="pick"><input type="radio" name="days" value="4"> 4 days</span><span class="bars" id="bars-4"></span><span class="vals" id="vals-4"></span></label>
+        <label class="row" id="days-5"><span class="pick"><input type="radio" name="days" value="5"> 5 days</span><span class="bars" id="bars-5"></span><span class="vals" id="vals-5"></span></label>
+      </div>
+    </section>
+
+    <section id="breakdown">
+      <h2 id="breakdown-title"></h2>
+      <table>
+        <thead><tr><th scope="col">Each month</th><th scope="col">Mar to Aug</th><th scope="col">From Sept</th></tr></thead>
+        <tbody id="breakdown-rows"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <section id="numbers">
+    <h2>Your numbers</h2>
+    <p id="mini" aria-hidden="true"></p>
+    <div class="fields">
+      <label><span>Nursery, a day</span><span class="in">£<input type="number" inputmode="decimal" name="nursery" value="68" min="0" step="any" required></span></label>
+      <label><span>Weeks nursery charges for</span><span class="in"><input type="number" inputmode="decimal" name="nweeks" value="51" min="0" max="52" step="any" required></span></label>
+      <label><span>Getting to work, a day</span><span class="in">£<input type="number" inputmode="decimal" name="travel" value="9.40" min="0" step="any" required></span></label>
+      <label><span>Weeks you’re at work</span><span class="in"><input type="number" inputmode="decimal" name="wweeks" value="46" min="0" max="52" step="any" required></span></label>
+      <label><span>Least you need left, a month</span><span class="in">£<input type="number" inputmode="decimal" name="need" value="500" min="0" step="any" required></span></label>
+    </div>
+    <h3>Monthly take-home from HR</h3>
+    <div class="fields">
+      <label><span>3 days</span><span class="in">£<input type="number" inputmode="decimal" name="pay3" value="1354" min="0" step="any" required></span></label>
+      <label><span>4 days</span><span class="in">£<input type="number" inputmode="decimal" name="pay4" value="1708" min="0" step="any" required></span></label>
+      <label><span>5 days</span><span class="in">£<input type="number" inputmode="decimal" name="pay5" value="2061" min="0" step="any" required></span></label>
+    </div>
+    <p id="problem" role="status"></p>
+    <button type="reset" class="reset">Back to the starting numbers</button>
+  </section>
+
+  <div id="more">
+    <section id="fifth-day">
+      <h2 id="fifth-title"></h2>
+      <table>
+        <thead><tr><th scope="col">Going from 4 days to 5, a month</th><th scope="col">Mar to Aug</th><th scope="col">From Sept</th></tr></thead>
+        <tbody id="fifth-rows"></tbody>
+      </table>
+      <p id="fifth-note"></p>
+    </section>
+
+    <section id="mum-stops">
+      <h2>If your mum has to stop</h2>
+      <p id="stop-gap"></p>
+      <p id="stop-five"></p>
+      <p id="stop-save"></p>
+    </section>
+
+    <section id="before-8-january">
+      <h2>Check before Friday 8 January</h2>
+      <ul>
+        <li id="check-price"><b>Nursery’s monthly price for 3, 4 and 5 days, and for one day fewer of each.</b> This page charges the same amount for every day. If the government help is a fixed number of hours, the price per day may change with the days you book, and the options are close enough for that to matter.</li>
+        <li id="check-cover"><b>Whether nursery could add a day at short notice</b> when your mum has her operation, and how much notice they need if she can come back.</li>
+        <li id="check-change"><b>Whether work would let you change your days later.</b></li>
+        <li id="check-pension"><b>Pension.</b> More days normally means more going into your pension too. That isn’t in these take-home figures, so HR can tell you how much it would be.</li>
+      </ul>
+    </section>
+  </div>
+</form>
+</lf-playground>
+</main>
+</body>
+</html>

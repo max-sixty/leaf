@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>3, 4 or 5 days?</title>
+<meta name="description" content="What 3, 4 or 5 days at work leaves each month after nursery and travel.">
+<style>
+:root{
+  color-scheme:light dark;
+  --lf-paper:light-dark(#f6f8f7,#151b1c);
+  --lf-ink:light-dark(#17302f,#e4ecea);
+  --lf-accent:light-dark(#0f6b66,#6cc7bf);
+  --soft:light-dark(#50645f,#a3b5b1);
+  --rule:light-dark(#cfdad6,#344244);
+  --track:light-dark(#e5ece9,#222c2d);
+  --pick:light-dark(#fff,#1e2829);
+  --enough:light-dark(#1c7f78,#4fada5);
+  --short:light-dark(#b4501f,#e58a58);
+  --travel:light-dark(#7f938e,#71847f);
+  --nursery:light-dark(#a9bab5,#4b5d5a);
+  --lf-sans:"Avenir Next",Avenir,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+body{margin:0;background:var(--lf-paper);color:var(--lf-ink);font:1rem/1.5 var(--lf-sans)}
+main{max-width:67rem;margin:0 auto;padding:1.75rem 1.5rem 6rem}
+main h1{font-size:1rem;font-weight:600;color:var(--soft);margin:0 0 .35rem}
+main h2{font-size:1.3rem;line-height:1.25;margin:0 0 .6rem}
+main p{max-width:42rem;margin:0 0 .75rem}
+#answer p{font-size:clamp(1.3rem,1rem + 1.3vw,1.75rem);line-height:1.28;font-weight:600;max-width:50rem;margin:0 0 .5rem;text-wrap:pretty}
+#answer .second{font-size:1.075rem;line-height:1.5;font-weight:400;max-width:none}
+.sw{display:flex;flex-wrap:wrap;gap:.75rem 3rem;align-items:center;border-block:1px solid var(--rule);padding:.7rem 0;margin:1.1rem 0 1.25rem}
+.sw label{display:flex;align-items:center;gap:.7rem;min-height:2.5rem;cursor:pointer}
+.sw input[type=checkbox]{appearance:none;width:2.9rem;height:1.65rem;border-radius:1rem;background:var(--travel);position:relative;margin:0;flex:none;cursor:pointer}
+.sw input[type=checkbox]::after{content:"";position:absolute;top:.2rem;left:.2rem;width:1.25rem;height:1.25rem;border-radius:50%;background:#fff;transition:transform .15s}
+.sw input[type=checkbox]:checked{background:var(--enough)}
+.sw input[type=checkbox]:checked::after{transform:translateX(1.25rem)}
+.sw input[type=range]{width:13rem;accent-color:var(--lf-accent)}
+#rise-out{display:inline-block;min-width:3.4rem;font-weight:600;font-variant-numeric:tabular-nums}
+main input:focus-visible{outline:3px solid var(--lf-accent);outline-offset:2px}
+.look{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:2.5rem;align-items:start}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+legend{padding:0}
+.days legend{font-size:1.3rem;font-weight:700;line-height:1.25;margin-bottom:.5rem}
+.day{display:grid;grid-template-columns:5.6rem minmax(0,1fr);gap:.5rem;align-items:center;padding:.65rem .75rem;border:1px solid transparent;border-radius:.5rem;cursor:pointer}
+.day:hover{background:var(--track)}
+.day:has(:checked){background:var(--pick);border-color:var(--lf-accent)}
+.day .nm{display:flex;align-items:center;gap:.5rem;font-weight:600;white-space:nowrap}
+.day input{margin:0;width:1.1rem;height:1.1rem;accent-color:var(--lf-accent)}
+.bar{display:grid;grid-template-columns:4.8rem minmax(0,1fr) 3.4rem;gap:.6rem;align-items:center;font-size:.9rem;line-height:1.75rem}
+.bar .when{color:var(--soft)}
+.track{position:relative;height:1rem;background:var(--track)}
+.day:hover .track{background:var(--rule)}
+.fill{position:absolute;inset-block:0;background:var(--enough)}
+.is-short .fill{background:var(--short)}
+.need{position:absolute;inset-block:-.38rem;width:2px;background:var(--lf-ink)}
+.bar .val{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.is-short .val{color:var(--short)}
+.key{font-size:.9rem;color:var(--soft);margin:.5rem .75rem 0!important}
+.key i{display:inline-block;width:2px;height:1em;background:var(--lf-ink);vertical-align:-.15em;margin-right:.3rem}
+.key b{font-weight:600;color:var(--short)}
+#sum{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#sum th,#sum td{padding:.45rem 0;text-align:right;border-bottom:1px solid var(--rule);font-weight:400}
+#sum th:first-child{text-align:left}
+#sum thead th{font-size:.9rem;color:var(--soft);vertical-align:bottom}
+#sum thead th+th{padding-left:1rem}
+#sum .tot>*{font-weight:700;font-size:1.15rem;border-bottom:0;border-top:2px solid var(--lf-ink)}
+#sum .gap>*{border:0;padding-top:0}
+#sum .short{color:var(--short);font-weight:600}
+.block{margin-top:2.75rem}
+.strip{display:grid;grid-template-columns:8.5rem minmax(0,1fr) 8.5rem;gap:.75rem;align-items:center;margin:.5rem 0}
+.strip .segs{display:flex;height:2.5rem;gap:2px}
+.strip .segs span{display:flex;align-items:center;overflow:hidden;white-space:nowrap;box-sizing:border-box;min-width:0}
+.segs .n{background:var(--nursery);padding-left:.6rem;color:light-dark(#17302f,#fff)}
+.segs .t{background:var(--travel)}
+.segs .k{background:var(--enough)}
+.strip .end{font-weight:700;font-variant-numeric:tabular-nums}
+.strip.is-short .end{color:var(--short)}
+.legend{display:flex;flex-wrap:wrap;gap:.2rem 1.4rem;font-size:.9rem;color:var(--soft);padding:0;margin:.25rem 0 1rem;list-style:none}
+.legend i{display:inline-block;width:.8rem;height:.8rem;margin-right:.4rem;vertical-align:-.05rem}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:2.5rem}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem 1.5rem;align-items:end}
+.nums label{font-size:.95rem;line-height:1.3}
+.nums input{display:block;box-sizing:border-box;width:100%;margin-top:.3rem;padding:.5rem .6rem;font:inherit;font-size:1rem;color:inherit;background:var(--pick);border:1px solid var(--travel);border-radius:.35rem;font-variant-numeric:tabular-nums}
+.nums input:invalid{border-color:var(--short)}
+#num-note{color:var(--short);min-height:1.5rem;margin:.6rem 0}
+main .action{font:inherit;color:var(--lf-ink);background:transparent;border:1px solid var(--travel);border-radius:.35rem;padding:.5rem .9rem;cursor:pointer}
+main .action:hover{background:var(--track)}
+@media(max-width:52rem){
+  .look,.two{grid-template-columns:minmax(0,1fr);gap:2rem}
+  .nums{grid-template-columns:1fr 1fr}
+}
+@media(max-width:34rem){
+  main{padding:1.1rem 1rem 5rem}
+  #answer .second{min-height:4.5em}
+  .sw{gap:.25rem 1rem}
+  .sw .rise{flex-wrap:wrap;row-gap:0}
+  .sw input[type=range]{width:100%}
+  .day{grid-template-columns:minmax(0,1fr);gap:.1rem;padding:.5rem .6rem}
+  .strip{grid-template-columns:1fr auto;gap:.2rem .5rem}
+  .strip .segs{grid-row:2;grid-column:1/-1}
+}
+@media(prefers-reduced-motion:reduce){.sw input[type=checkbox]::after{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<lf-playground id="days-tool" label="3, 4 or 5 days">
+<form id="days-form">
+  <header id="answer">
+    <h1>Going back on 1 March: 3, 4 or 5 days?</h1>
+    <p id="answer-days"></p>
+    <p id="answer-fifth" class="second"></p>
+  </header>
+
+  <div class="sw">
+    <label id="mum-switch"><input type="checkbox" id="mum" name="mum" role="switch" checked> Mum looks after Rafi one day a week</label>
+    <label id="rise-slider" class="rise"><span>Nursery fees go up in September by <output id="rise-out"></output></span>
+      <input type="range" id="rise" name="rise" min="0" max="20" step="0.5" value="6"></label>
+  </div>
+
+  <div class="look">
+    <fieldset class="days" id="compare">
+      <legend>Left each month after nursery and travel</legend>
+      <label class="day" id="row-3"><span class="nm"><input type="radio" id="d3" name="days" value="3" checked> 3 days</span><span id="bars-3"></span></label>
+      <label class="day" id="row-4"><span class="nm"><input type="radio" id="d4" name="days" value="4"> 4 days</span><span id="bars-4"></span></label>
+      <label class="day" id="row-5"><span class="nm"><input type="radio" id="d5" name="days" value="5"> 5 days</span><span id="bars-5"></span></label>
+      <p class="key"><i></i><span id="need-key"></span></p>
+    </fieldset>
+    <section id="breakdown">
+      <h2 id="sum-title"></h2>
+      <table id="sum" aria-labelledby="sum-title">
+        <thead><tr><th scope="col">A month</th><th scope="col">March to August</th><th scope="col">From September</th></tr></thead>
+        <tbody id="sum-body"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <section class="block" id="fifth">
+    <h2>Where the 5th day’s pay goes</h2>
+    <p id="fifth-lead"></p>
+    <div id="strips"></div>
+    <ul class="legend"><li><i style="background:var(--nursery)"></i>Nursery</li><li><i style="background:var(--travel)"></i>Travel</li><li><i style="background:var(--enough)"></i>Left for you</li></ul>
+    <p id="fifth-more"></p>
+  </section>
+
+  <div class="two block">
+    <section id="operation">
+      <h2>When your mum has her operation</h2>
+      <p id="op-cost"></p>
+      <p id="op-five"></p>
+      <p>Ask the nursery if you could add a day at short notice, and drop it again when she’s better.</p>
+    </section>
+    <section id="checks">
+      <h2>Check before you tell work</h2>
+      <p><strong>Is the £68 the same for any number of days?</strong> Government help is often capped at a set number of hours or amount of money, so the price per day can change with how many days Rafi does. Ask the nursery for the monthly bill at 2, 3, 4 and 5 days.</p>
+      <p><strong>How much pension would you give up?</strong> These figures are your pay after pension, so they don’t show that more days usually build a bigger one. HR can tell you.</p>
+    </section>
+  </div>
+
+  <section class="block" id="numbers">
+    <h2>Change the numbers</h2>
+    <div class="nums">
+      <label>Take-home a month, 3 days (£)<input type="number" id="pay3" name="pay3" min="0" step="any" value="1354" required></label>
+      <label>Take-home a month, 4 days (£)<input type="number" id="pay4" name="pay4" min="0" step="any" value="1708" required></label>
+      <label>Take-home a month, 5 days (£)<input type="number" id="pay5" name="pay5" min="0" step="any" value="2061" required></label>
+      <label>Needed for bills a month (£)<input type="number" id="need" name="need" min="0" step="any" value="500" required></label>
+      <label>Nursery a day, until September (£)<input type="number" id="fee" name="fee" min="0" step="any" value="68" required></label>
+      <label>Weeks a year nursery charges<input type="number" id="feeweeks" name="feeweeks" min="0" max="52" step="any" value="51" required></label>
+      <label>Travel a day (£)<input type="number" id="fare" name="fare" min="0" step="any" value="9.40" required></label>
+      <label>Weeks a year you’re at work<input type="number" id="workweeks" name="workweeks" min="1" max="52" step="any" value="46" required></label>
+    </div>
+    <p id="num-note" role="status"></p>
+    <button type="reset" class="action">Reset everything</button>
+    <p style="margin-top:1rem;color:var(--soft)">Nursery and travel are the yearly cost split over 12 months. The September rise goes on the nursery day price only. Amounts are shown to the nearest pound.</p>
+  </section>
+</form>
+</lf-playground>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const DAYS = [3, 4, 5], FIELDS = ["pay3","pay4","pay5","need","fee","feeweeks","fare","workweeks"];
+  const gbp = n => (Math.round(n) < 0 ? "−" : "") + "£" + Math.abs(Math.round(n)).toLocaleString("en-GB");
+  const size = n => Math.abs(n) < 1 ? "under £1" : gbp(Math.abs(n));
+  const vs = n => Math.abs(n) < 0.005 ? "exactly enough" : size(n) + (n < 0 ? " short" : " spare");
+  const pct = n => +n.toFixed(1) + "%";
+
+  function draw() {
+    if (!$("days-form")) return;
+    const v = {}, bad = [];
+    for (const f of FIELDS) {
+      const el = $(f), ok = el.value !== "" && el.validity.valid;
+      v[f] = +(ok ? el.value : el.defaultValue);
+      if (!ok) bad.push(`“${el.parentElement.firstChild.textContent.trim()}”`);
+    }
+    $("num-note").textContent = bad.length ? `Using your original number for ${bad.join(" and ")} until that box has a number that works.` : "";
+    const mum = $("mum").checked, rise = +$("rise").value, up = 1 + rise / 100;
+    const day = +document.querySelector("#days-form [name=days]:checked").value;
+    const feeDay = v.fee * v.feeweeks / 12, fareDay = v.fare * v.workweeks / 12;
+    const calc = (d, m, r) => {
+      const n = (d - (m ? 1 : 0)) * feeDay * r, t = d * fareDay;
+      return { pay: v["pay" + d], n, t, left: v["pay" + d] - n - t };
+    };
+    const left = (d, m, r) => calc(d, m, r).left;
+    const ok = x => x >= v.need - 0.005;
+    const need = gbp(v.need), noRise = rise === 0;
+
+    $("rise-out").textContent = pct(rise);
+
+    // The answer covers both cases, so it doesn't depend on the switch
+    const say = m => {
+      const early = DAYS.find(d => ok(left(d, m, 1)));
+      const all = DAYS.find(d => ok(left(d, m, 1)) && ok(left(d, m, up)));
+      const who = m ? "While your mum helps" : "Without her";
+      if (all) return `${who}, you can manage on ${all} days` + (early < all ? ` (${early} only works until September).` : ".");
+      if (early) return `${who}, ${early} days is enough until September, but after that none of the three leaves ${need}.`;
+      return `${who}, none of the three leaves the ${need} you need.`;
+    };
+    $("answer-days").textContent = say(true) === say(false).replace("Without her", "While your mum helps") && say(false).includes("manage")
+      ? say(false).replace("Without her", "With or without your mum") : say(true) + " " + say(false);
+    const extra = v.pay5 - v.pay4;
+    const kept = r => extra - feeDay * r - fareDay;
+    const k1 = kept(1), k2 = kept(up);
+    const worth = k => k < 0 ? `costs you ${size(k)} a month` : `is worth ${size(k)} a month`;
+    const then = noRise ? "" : k2 < 0 ? `, and after a ${pct(rise)} fee rise in September it would cost you ${size(k2)} a month`
+      : `, and ${size(k2)} after a ${pct(rise)} fee rise in September`;
+    $("answer-fifth").textContent = `After nursery and travel, the 5th day ${worth(k1)}${then}.`;
+
+    // Fixed scale while days, mum and the rise are switched
+    const ends = DAYS.flatMap(d => [left(d, true, 1), left(d, false, 1.2)]);
+    const lo = Math.min(0, ...ends), hi = Math.max(v.need * 1.1, 1, ...ends), at = x => (x - lo) / (hi - lo) * 100;
+    for (const d of DAYS) {
+      $("bars-" + d).innerHTML = [["To Aug", 1, "a"], ["From Sept", up, "b"]].map(([w, r, k]) => {
+        const x = left(d, mum, r), a = at(Math.min(0, x)), b = at(Math.max(0, x));
+        return `<span class="bar ${ok(x) ? "" : "is-short"}" id="bar-${d}-${k}"><span class="when">${w}</span><span class="track"><span class="fill" style="left:${a}%;width:${b - a}%"></span><span class="need" style="left:${at(v.need)}%"></span></span><span class="val">${gbp(x)}</span></span>`;
+      }).join("");
+    }
+    $("need-key").innerHTML = `The ${need} you need for bills. <b>Orange</b> falls short of it.`;
+
+    const a = calc(day, mum, 1), b = calc(day, mum, up), nd = day - (mum ? 1 : 0);
+    $("sum-title").textContent = `${day} days, ${mum ? "with" : "without"} your mum`;
+    const row = (id, h, x, y, c = "") => `<tr id="${id}" class="${c}"><th scope="row">${h}</th><td>${x}</td><td>${y}</td></tr>`;
+    const gap = x => `<span class="${ok(x) ? "" : "short"}">${vs(x - v.need)}</span>`;
+    $("sum-body").innerHTML =
+      row("sum-pay", "Take-home pay", gbp(a.pay), gbp(b.pay)) +
+      row("sum-nursery", `Nursery, ${nd} days`, gbp(-a.n), gbp(-b.n)) +
+      row("sum-travel", `Travel, ${day} days`, gbp(-a.t), gbp(-b.t)) +
+      row("sum-left", "Left", gbp(a.left), gbp(b.left), "tot") +
+      row("sum-gap", `Against ${need}`, gap(a.left), gap(b.left), "gap");
+
+    $("fifth-lead").textContent = `Going from 4 days to 5 brings in ${gbp(extra)} more pay a month. It also means one more nursery day and one more day’s travel, whether or not your mum helps.`;
+    const full = Math.max(extra, feeDay * up + fareDay, feeDay + fareDay, 1);
+    $("strips").innerHTML = [["To August", 1, k1, "a"], ["From September", up, k2, "b"]].map(([w, r, k, i]) =>
+      `<div class="strip ${k < 0 ? "is-short" : ""}" id="strip-${i}"><span>${w}</span><span class="segs"><span class="n" style="width:${feeDay * r / full * 100}%">${gbp(feeDay * r)} nursery</span><span class="t" style="width:${fareDay / full * 100}%" title="Travel ${gbp(fareDay)}"></span><span class="k" style="width:${Math.max(0, k) / full * 100}%"></span></span><span class="end">${k < 0 ? size(k) + " worse off" : size(k) + " left"}</span></div>`).join("");
+    const two = r => left(5, mum, r) - left(3, mum, r), amt = n => n < 0 ? `${size(n)} a month less` : `${size(n)} a month more`;
+    const even = feeDay > 0 ? ((extra - fareDay) / feeDay - 1) * 100 : -1;
+    const perDay = k => (k < 0 ? "lose" : "keep") + " £" + Math.abs(k * 12 / v.workweeks).toFixed(2);
+    $("fifth-more").textContent = `Travel is ${gbp(fareDay)} a month of that. For each extra day you go in, you’d ${perDay(k1)}${noRise ? "" : `, then ${perDay(k2)} from September`}. ` +
+      `Working 5 days rather than 3 leaves you ${amt(two(1))}${noRise ? "" : `, then ${amt(two(up))}`}.` +
+      (even > 0 ? ` If fees go up by more than ${pct(even)}, the 5th day costs you money.` : "");
+
+    const g = (d, m, r) => vs(left(d, m, r) - v.need);
+    const pair = (d, m) => g(d, m, 1) + (noRise ? "" : `, then ${g(d, m, up)} from September`);
+    $("op-cost").textContent = `If she can’t do her day, you pay for one more nursery day: ${gbp(feeDay)} a month${noRise ? "" : `, or ${gbp(feeDay * up)} from September`}. On ${day} days, a month with her leaves you ${pair(day, true)}. A month without her leaves you ${pair(day, false)}.`;
+    const other = day === 5 ? 3 : 5;
+    $("op-five").textContent = `On ${other} days, a month without her would leave you ${pair(other, false)}.`;
+  }
+
+  document.body.addEventListener("input", e => { if (e.target.closest?.("#days-form")) draw(); });
+  document.body.addEventListener("reset", e => { if (e.target.id === "days-form") setTimeout(draw); });
+  document.addEventListener("lf-page-interface", draw);
+  draw();
+})();
+</script>
+</body>
+</html>

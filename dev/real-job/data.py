@@ -136,7 +136,9 @@ def keep(run: Path) -> None:
         terminal(run, label, ended - start + 1, pictures / f"{kind}-first-terminal.png")
         terminal(run, label, last, pictures / f"{kind}-end-terminal.png")
         windows = [
-            w["picture"] for w in lines(run / "windows.jsonl") if w["label"] == label
+            w["picture"]
+            for w in lines(run / "windows.jsonl")
+            if w["label"] == label and "picture" in w
         ]
         if windows:
             for name, picture in (("first", windows[0]), ("end", windows[-1])):

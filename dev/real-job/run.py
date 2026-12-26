@@ -22,6 +22,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 import yaml
+from tools import WORDS
 
 from leaf_dev import ROOT
 from leaf_dev.arms import JUDGE_MODELS, arm_commit, build_arm, environment
@@ -308,7 +309,8 @@ def lay_out(side: Path, name: str, job: dict) -> None:
 
 def first_answer(side: "Side", asked: str) -> None:
     """Ask one session and stop once its first turn is over, with nobody there. A page it
-    made is pictured as it then stands, in a window the size of a person's."""
+    made is opened then in a window the size of a person's, and what the window shows is
+    kept as `tools.py` keeps a person's."""
     path = side.desk / "in" / "request.json"
     path.write_text(json.dumps({"say": asked}))
     idle, worked, limit = None, False, time.monotonic() + 2400
@@ -329,6 +331,13 @@ def first_answer(side: "Side", asked: str) -> None:
             tab.goto(found[0])
             tab.wait_for_timeout(3000)
             tab.screenshot(path=str(side.out / "page.png"))
+            window = json.loads(tab.evaluate(WORDS))
+            with (side.out.parent / "windows.jsonl").open("a") as log:
+                log.write(
+                    json.dumps({"label": side.label, "at": time.time(), **window})
+                    + "\n"
+                )
+            tab.screenshot(path=str(side.out / "page-whole.png"), full_page=True)
             words = tab.evaluate("document.body.innerText")
             (side.out / "page-left.txt").write_text(words)
 
@@ -457,10 +466,16 @@ def main() -> int:
         action="store_true",
         help="a data job, `leaf` alone: the request without its last words, and nobody",
     )
+    parser.add_argument(
+        "--handoff",
+        metavar="NAME",
+        help="a data job, `leaf` alone: the whole request, nobody, and a stop at the first "
+        "handoff; NAME, one word, stands for the version of Leaf in the run's name",
+    )
     args = parser.parse_args()
     for stop in STOP_SIGNALS:
         signal.signal(stop, terminated)
-    way = "unasked" if args.unasked else args.order
+    way = "unasked" if args.unasked else args.handoff or args.order
     out = SCRATCH / "runs" / f"{args.job}-{way}-{args.run}"
     if out.exists():
         parser.error(f"{out} holds an earlier run; name another with --run")
@@ -473,8 +488,11 @@ def main() -> int:
     # was drawn, and one request for both sides.
     review = job if job.get("kind") in ("review", "data") else None
     data = job.get("kind") == "data"
-    if args.unasked != (data and args.order == "leaf"):
-        parser.error("--unasked goes with a data job's `leaf`, and that with it")
+    alone = args.unasked or bool(args.handoff)
+    if alone != (data and args.order == "leaf"):
+        parser.error(
+            "--unasked or --handoff goes with a data job's `leaf`, and that with it"
+        )
     # A change's checkouts keep one place, so what `$CACHE` holds built for them stays
     # good, and only one review of a change runs at a time.
     root = Path(f"/tmp/work-{args.job.split('-')[0]}")
@@ -506,8 +524,8 @@ def main() -> int:
                 args=(root / label, out / label / "page-files", stop_watching),
             ))  # fmt: skip
             watchers[-1].start()
-        if args.unasked:
-            first_answer(sides[0], asked)
+        if alone:
+            first_answer(sides[0], asked if args.unasked else f"{asked} Use Leaf.")
             return 0
         person.mkdir(parents=True)
         child_home(person).mkdir(mode=0o700)

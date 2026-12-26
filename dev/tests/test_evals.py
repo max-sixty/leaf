@@ -19,6 +19,8 @@ import click
 import psutil
 import pytest
 from click.testing import CliRunner
+from interact_support import append_event
+from leaf_support import run_leaf
 
 from leaf_dev import arms, serving, sessions
 from leaf_dev.commands.eval import run as module
@@ -3262,19 +3264,17 @@ def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
     page_dir, tmp_path
 ):
     """`comment_answer` returns edited reply text and handles `no_reply` and emoji."""
-    from interact_support import append_command, stamp_version
-
     from leaf_dev import ROOT, arrangement_eval, eval_pages
 
-    stamp_version(page_dir)
+    run_leaf("page", "stamp", page_dir, "--text", "stamped")
     sample = tmp_path / "sample"
     sample.mkdir()
     run = eval_pages.Run("document", ROOT, sample, tmp_path / "shots")
 
-    asked = append_command(
+    asked = append_event(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Scope?"}
     )
-    reply = append_command(
+    reply = append_event(
         page_dir,
         {
             "kind": "reply",
@@ -3286,7 +3286,7 @@ def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
             "text": "blank  text",
         },
     )
-    append_command(
+    append_event(
         page_dir,
         {
             "kind": "edit",
@@ -3302,10 +3302,10 @@ def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
         "Scope?\n`finance-ops pages`"
     )
 
-    quiet = append_command(
+    quiet = append_event(
         page_dir, {"kind": "comment", "author": "user", "revision": 1, "text": "Thanks"}
     )
-    append_command(
+    append_event(
         page_dir,
         {
             "kind": "reply",
@@ -3319,11 +3319,11 @@ def test_arrangement_comment_answer_reads_folded_and_wordless_replies(
     run.record("comment", {"event": quiet["id"]})
     assert arrangement_eval.comment_answer(run, "ignored", page_dir) == ""
 
-    reacted = append_command(
+    reacted = append_event(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Looks good"},
     )
-    append_command(
+    append_event(
         page_dir,
         {
             "kind": "reply",
@@ -3350,11 +3350,9 @@ def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
     page_dir, tmp_path, monkeypatch
 ):
     """A Leaf reply edited after phase 3 reaches the brief; HTML keeps phase 3's chat."""
-    from interact_support import append_command, stamp_version
-
     from leaf_dev import ROOT, arrangement_eval
 
-    stamp_version(page_dir)
+    run_leaf("page", "stamp", page_dir, "--text", "stamped")
 
     def fake_author(run, _cwd):
         (run.directory / "stream.jsonl").write_text(
@@ -3382,12 +3380,12 @@ def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
         shutil.copytree(page_dir, source)
         for phase in (1, 2):
             shutil.copytree(source, run.directory / f"page-phase{phase}")
-        asked = append_command(
+        asked = append_event(
             source,
             {"kind": "comment", "author": "user", "revision": 1, "text": "Scope?"},
         )
         run.record("comment", {"event": asked["id"]})
-        reply = append_command(
+        reply = append_event(
             source,
             {
                 "kind": "reply",
@@ -3400,7 +3398,7 @@ def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
             },
         )
         shutil.copytree(source, run.directory / "page-phase3")
-        append_command(
+        append_event(
             source,
             {
                 "kind": "edit",
@@ -3440,11 +3438,9 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
     """`delivery_eval` reads folded edited text and handles `no_reply` and emoji."""
     from contextlib import contextmanager
 
-    from interact_support import append_command, stamp_version
-
     from leaf_dev import ROOT, delivery_eval
 
-    stamp_version(page_dir)
+    run_leaf("page", "stamp", page_dir, "--text", "stamped")
     work = tmp_path / "work"
     work.mkdir()
     scratch_dir = tmp_path / "scratch"
@@ -3482,7 +3478,7 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
 
     def fake_post(_self, payload):
         nonlocal count
-        comment = append_command(
+        comment = append_event(
             page,
             {
                 "kind": "comment",
@@ -3493,7 +3489,7 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
         )
         fields, edited = answers[count]
         count += 1
-        reply = append_command(
+        reply = append_event(
             page,
             {
                 "kind": "reply",
@@ -3505,7 +3501,7 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
             },
         )
         if edited is not None:
-            append_command(
+            append_event(
                 page,
                 {
                     "kind": "edit",

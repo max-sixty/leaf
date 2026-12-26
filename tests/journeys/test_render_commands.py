@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import urllib.request
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -15,8 +16,6 @@ from faulting_proxy import faulting_proxy
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
-    append_command,
-    fetch,
     install_payload,
 )
 from leaf_support import page_key, page_state, read_events, run_leaf, state_home
@@ -86,10 +85,13 @@ def show_in(url, width, height, color_scheme="light"):
         "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
         " AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
     }
-    status, said = fetch(
-        urljoin(url, "/api/reader"), json.dumps(snapshot).encode(), token=TOKEN
+    request = urllib.request.Request(
+        urljoin(url, f"/api/reader?t={TOKEN}"),
+        json.dumps(snapshot).encode(),
+        {"Content-Type": "application/json"},
     )
-    assert status == 204, said
+    with urllib.request.urlopen(request) as answer:
+        assert answer.status == 204
 
 
 def restate(page_dir, page, source, attributes, *, wait=True):
@@ -290,8 +292,7 @@ def test_a_passing_render_check_saves_the_screens_the_author_reads(
     )
     # The first question is answered, and the host gave up on picking the answer up, which
     # hands the move back: the walk's first stop is that widget, ahead of every question.
-    moved = append_command(
-        serve.page_dir,
+    moved = serve.post_event(
         {
             "kind": "action",
             "author": "user",

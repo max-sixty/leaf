@@ -8,7 +8,6 @@ from browser.threads import open_panel_thread
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
-    append_command,
     trial_family,
 )
 from leaf_support import read_events
@@ -98,8 +97,7 @@ def test_a_settled_holder_in_a_reply_joins_the_panel_wearing_its_mark(
             ),
         },
     )
-    append_command(
-        serve.page_dir,
+    serve.post_event(
         {
             "kind": "action",
             "author": "user",
@@ -142,8 +140,7 @@ def test_withdrawing_a_custom_settlement_clears_the_layers_mark(
         '<lf-trial id="th-cache">', '<lf-trial id="th-cache" decision="open">'
     )
     url = serve(page_html, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
-    decision = append_command(
-        serve.page_dir,
+    decision = serve.post_event(
         {
             "kind": "action",
             "author": "user",

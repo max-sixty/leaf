@@ -116,6 +116,22 @@ export default defineConfig<LeafTestOptions>({
       grep: /@webkit/,
       use: { browserName: "webkit" },
     },
+    // Every arrival against everything a person can be in the middle of
+    // (`tests/e2e/pairs/`), which nothing starts by itself.
+    {
+      name: "pairs",
+      testMatch: /e2e\/pairs\/.*\.spec\.ts/,
+      use: {
+        browserName: "chromium",
+        ...(chromiumLaunchOptions ? { launchOptions: chromiumLaunchOptions } : {}),
+      },
+    },
+    { name: "pairs-firefox", testMatch: /e2e\/pairs\/.*\.spec\.ts/, use: firefoxUse },
+    {
+      name: "pairs-webkit",
+      testMatch: /e2e\/pairs\/.*\.spec\.ts/,
+      use: { browserName: "webkit" },
+    },
     {
       name: "browser-firefox",
       testMatch: /browser\/.*\.spec\.ts/,

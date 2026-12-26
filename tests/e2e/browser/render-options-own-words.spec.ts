@@ -407,6 +407,34 @@ test(
   },
 );
 
+for (const [leave, keys] of [
+  ["Escape", ["Backspace", "z", "Space", "Enter"]],
+  // Tab goes on to Add, which Space and Enter press.
+  ["Tab", ["Backspace", "z"]],
+] as const) {
+  test(
+    `keys pressed after leaving the field with ${leave} leave its words alone`,
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      await openQ(page, serve);
+      const { field } = optGroup(page, "jobs");
+      await field.click();
+      await writeField(field, "Oil the gate");
+      for (const _ of "gate") await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press(leave);
+      await expect(field).not.toBeFocused();
+      for (const key of keys) await page.keyboard.press(key);
+      await rendered(page);
+      expect(await field.evaluate((el: HTMLInputElement) => el.value)).toBe(
+        "Oil the gate",
+      );
+      await field.focus();
+      await page.keyboard.insertText("old ");
+      await expect(field).toHaveJSProperty("value", "Oil the old gate");
+    },
+  );
+}
+
 test("Done takes along the words left in the field", async ({ page, serve }) => {
   const served = await openQ(page, serve);
   const { group, field, own } = optGroup(page, "jobs");

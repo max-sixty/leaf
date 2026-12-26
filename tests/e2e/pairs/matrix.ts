@@ -66,6 +66,8 @@ export interface Place {
   readonly subject?: Subject;
   /** Puts the person there, in an empty box. */
   enter(rig: Rig): Promise<void>;
+  /** Whether the box writes what they type in lower case itself, as Trees' search does. */
+  readonly lowercases?: boolean;
   /** Whether a mouse button is down here, so that nothing else can be done by hand. */
   readonly pressed?: boolean;
   /** What a place without typing does once the arrival has landed, saying what went wrong. */
@@ -269,8 +271,9 @@ export async function play(
   const stands = await topOf(page, READING);
   await picture(rig, arrival, "landed");
 
-  const typed = BEFORE + AFTER;
-  const rest = words === "begun" ? AFTER : typed;
+  const written = (text: string) => (place.lowercases ? text.toLowerCase() : text);
+  const typed = written(BEFORE + AFTER);
+  const rest = words === "begun" ? written(AFTER) : typed;
   let ran = "";
   let astray = "";
   let wrong: string[] = [];
@@ -334,7 +337,8 @@ export async function play(
       ? "kept"
       : everywhere.some(holds)
         ? "left"
-        : (words === "empty" || everywhere.some((text) => text.includes(BEFORE))) &&
+        : (words === "empty" ||
+              everywhere.some((text) => text.includes(written(BEFORE)))) &&
             everywhere.some((text) => text.includes(rest.trim()))
           ? "split"
           : "lost";

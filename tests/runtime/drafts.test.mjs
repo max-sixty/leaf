@@ -225,6 +225,34 @@ test("words joined from both copies keep this document's payload, else the other
   });
 });
 
+test("a widget's draft joined from two copies keeps what either says beside its words", async () => {
+  const ctx = "widget:launch:fleet";
+  writtenElsewhere(ctx, "Theirs.", { repo: "leaf", branch: "theirs" });
+  const joined = told(ctx);
+  saveDraft(ctx, "Mine.", { model: "small", branch: "mine" });
+  assert.deepEqual(await joined, {
+    value: "Theirs.\n\nMine.",
+    payload: { repo: "leaf", model: "small", branch: "mine" },
+  });
+
+  // The other copy already holds these words, but not what stands beside them.
+  writtenElsewhere(`${ctx} held`, "Fit the bracket. Then the cable.", { over: "a" });
+  const held = told(`${ctx} held`);
+  saveDraft(`${ctx} held`, "Fit the bracket.", { over: "a", typed: true });
+  const kept = {
+    value: "Fit the bracket. Then the cable.",
+    payload: { over: "a", typed: true },
+  };
+  assert.deepEqual(await held, kept);
+  assert.deepEqual(server.get(`${ctx} held`)?.payload, kept.payload);
+
+  // Words given back to a box the user has begun.
+  saveDraft(`${ctx} back`, "Begun since.", { over: "b" });
+  giveBackWords(`${ctx} back`, "Refused.", { over: "a", typed: true });
+  assert.deepEqual(loadDraft(`${ctx} back`)?.payload, { over: "b", typed: true });
+  await writesSettled();
+});
+
 test("an ink edit and a text edit survive either write order, including removing ink", async () => {
   for (const [before, after] of [
     [null, ink],

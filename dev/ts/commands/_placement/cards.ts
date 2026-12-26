@@ -7,14 +7,14 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { Console, Effect } from "effect";
+import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { tryPlaywright, waitUntilReady } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
 import {
-  callInPage,
   type Engine,
+  inPage,
   launchEngine,
   loadPage,
   openTab,
@@ -22,10 +22,10 @@ import {
   settle,
   takeScreenshot,
   type ViewportWindow,
-  waitForInPage,
   WINDOWS,
 } from "../../lib/browser.ts";
 import { runDirectory, userError } from "../../lib/cli.ts";
+import type * as CardPlacementMod from "../../../leaf_dev/in_page/card_placement.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   armEntries,
@@ -711,13 +711,15 @@ export const cardsPage = (sections: string, arms: Arms, engine: Engine): string 
 
 // --- Browser journey execution ---
 
-const CARD_MOD = "dev/leaf_dev/in_page/card_placement.js";
+const cardPlacement = inPage<typeof CardPlacementMod>(
+  "dev/leaf_dev/in_page/card_placement.js",
+);
 
 const readScrollY = (page: Playwright.Page) =>
   tryPlaywright(() => page.evaluate<number>("scrollY"));
 
 const waitOpenThread = (page: Playwright.Page) =>
-  waitForInPage(page, CARD_MOD, "openThread");
+  cardPlacement.waitFor("openThread", page);
 
 interface BoxCapture {
   readonly stage: "opened" | "typed";
@@ -769,7 +771,7 @@ const openByRoute = Effect.fn(function* (
     if (win.touch) {
       yield* tryPlaywright(() => marker.scrollIntoViewIfNeeded());
     } else {
-      yield* callInPage<void>(marker, CARD_MOD, "scrollMarkerIntoView");
+      yield* cardPlacement.call("scrollMarkerIntoView", marker);
     }
     yield* settle(page);
     const before = yield* readScrollY(page);
@@ -779,11 +781,16 @@ const openByRoute = Effect.fn(function* (
   }
   if (item.route === "tap") {
     const before = yield* readScrollY(page);
-    const first = yield* callInPage<{
+    const first = (yield* cardPlacement.call(
+      "firstRect",
+      page,
+      item.subject,
+      item.quote,
+    )) as {
       readonly left: number;
       readonly top: number;
       readonly height: number;
-    }>(page, CARD_MOD, "firstRect", item.subject, item.quote);
+    };
     yield* tryPlaywright(async () => {
       const x = first.left + 4,
         y = first.top + first.height / 2;
@@ -793,7 +800,7 @@ const openByRoute = Effect.fn(function* (
     return before;
   }
   if (item.quote) {
-    yield* callInPage<void>(page, CARD_MOD, "selectQuote", item.subject, item.quote);
+    yield* cardPlacement.call("selectQuote", page, item.subject, item.quote);
     yield* tryPlaywright(() => page.keyboard.press("c"));
   } else {
     yield* tryPlaywright(() =>
@@ -826,14 +833,13 @@ const openByRoute = Effect.fn(function* (
       await page.mouse.move(0, 0);
     });
     yield* settle(page);
-    const reading = yield* callInPage<CardPlacementReading>(
-      page,
-      CARD_MOD,
+    const reading = (yield* cardPlacement.call(
       "read",
+      page,
       ".lf-anchored-comment-box",
       item.subject,
       item.quote,
-    );
+    )) as unknown as CardPlacementReading;
     boxes.push({ stage, reading, image: yield* takeScreenshot(page) });
   }
   const before = yield* readScrollY(page);
@@ -867,7 +873,7 @@ const runJourney = Effect.fn(function* (
     yield* caughtUp(page, served);
   }
   if (item.route !== "q") {
-    yield* callInPage<void>(page, CARD_MOD, "centre", item.subject, item.quote);
+    yield* cardPlacement.call("centre", page, item.subject, item.quote);
     yield* scrollSettled(page);
     yield* settle(page);
   }
@@ -887,9 +893,9 @@ const runJourney = Effect.fn(function* (
         .first()
         .waitFor(),
     );
-    if (!(yield* callInPage<boolean>(page, CARD_MOD, "answerShown", sample))) {
+    if (!(yield* cardPlacement.call("answerShown", page, sample))) {
       yield* tryPlaywright(() => news.first().click());
-      yield* waitForInPage(page, CARD_MOD, "answerShown", sample);
+      yield* cardPlacement.waitFor("answerShown", page, [sample]);
       yield* tryPlaywright(() => page.mouse.move(0, 0));
     }
     yield* settle(page);
@@ -935,7 +941,7 @@ export const cardsCommand = Command.make(
         fs.writeFileSync(path.join(outDir, `fixture-${item.layout}.html`), html);
       }
     }
-    const arms = yield* chooseArms(base, scratch);
+    const arms = yield* chooseArms(Option.getOrUndefined(base), scratch);
     const browser = yield* launchEngine(engine);
     const editPng = yield* openPngEditor(browser);
     const tiles = new Map<ViewportWindow, Array<string>>();
@@ -1019,14 +1025,13 @@ export const cardsCommand = Command.make(
               doing = "settle";
               yield* settle(page);
               doing = "read";
-              const reading = yield* callInPage<CardPlacementReading>(
-                page,
-                CARD_MOD,
+              const reading = (yield* cardPlacement.call(
                 "read",
+                page,
                 ".lf-margin-preview",
                 item.subject,
                 item.quote,
-              );
+              )) as unknown as CardPlacementReading;
               return { ran, reading, shotBytes: yield* takeScreenshot(page) };
             }),
           ),

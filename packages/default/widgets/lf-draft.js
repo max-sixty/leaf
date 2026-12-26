@@ -653,7 +653,8 @@ export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, ()
 
 // The unsent edit the draft store holds, with the words it began from (`over`), which an
 // undo names too. Words an undo took back aren't one until the user asks for them by
-// Resume writing (`takeUpEdit`): only then, or once typed, are they `typed`.
+// Resume writing (`takeUpEdit`): only then, or once typed or joined to words another
+// device typed, are they `typed`.
 const unsentEdit = (id        ) => {
   const kept = draft(id, "edit").read();
   const beside = kept?.payload                                               ;

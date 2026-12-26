@@ -51,20 +51,20 @@ def test_recorded_web_journey_keeps_evidence_on_success_and_failure(tmp_path, ou
     (tmp_path / "index.html").write_text(
         "<button onclick=\"this.textContent='Done'\">Start</button><input>"
     )
-    journey = tmp_path / "journey.py"
+    journey = tmp_path / "journey.ts"
     journey.write_text(
-        "from playwright.sync_api import expect\n"
-        "def run(page):\n"
-        "    page.get_by_role('button', name='Start').click()\n"
-        "    page.locator('input').fill('A saved journey')\n"
-        "    page.keyboard.press('ArrowLeft')\n"
-        "    expect(page.locator('input')).to_have_value('A saved journey')\n"
-        + ("    page.close()\n" if outcome == "closed-page" else "")
+        "export async function run(page, expect) {\n"
+        "  await page.getByRole('button', { name: 'Start' }).click();\n"
+        "  await page.locator('input').fill('A saved journey');\n"
+        "  await page.keyboard.press('ArrowLeft');\n"
+        "  await expect(page.locator('input')).toHaveValue('A saved journey');\n"
+        + ("  await page.close();\n" if outcome == "closed-page" else "")
         + (
-            "    assert False\n"
+            "  throw Object.assign(new Error(), { name: 'AssertionError' });\n"
             if fails
-            else "    return page.locator('input').input_value()\n"
+            else "  return page.locator('input').inputValue();\n"
         )
+        + "}\n"
     )
     output = tmp_path / "capture"
     if outcome == "closed-page":

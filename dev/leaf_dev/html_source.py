@@ -1,5 +1,5 @@
 """Thin `turbohtml` wrapper for HTML source parsing, offset splicing, and raw-HTML
-message checks in `leaf_dev`, with zero `src/leaf/` imports."""
+message checks in `leaf_dev`."""
 
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ class SourceDocument:
 def _markdown_html():
     from markdown_it import MarkdownIt
 
-    parser = MarkdownIt("gfm-like", {"html": True, "breaks": True})
+    parser = MarkdownIt("gfm-like", {"html": True, "breaks": True, "linkify": False})
     parser.disable("lheading")
     parser.block.ruler.at("code", lambda state, start, end, silent: False)
     return parser

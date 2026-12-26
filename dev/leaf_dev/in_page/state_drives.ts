@@ -1,5 +1,5 @@
 /* The in-page halves of the inputs that bring a tab to one of `leaf-dev stills`' states
-   (states.py, `State.drive`). */
+   (`dev/ts/lib/states/`, `State.drive`). */
 import { failSoft } from "/runtime/lib/failure.js";
 import { draft } from "/runtime/widget-api.js";
 import { layoutChanged } from "./layout_passes.js";

@@ -55,10 +55,7 @@ from leaf_dev.page_io import (
     RENDER_VIEWPORT_VAR,
 )
 
-# The uv project names this package's `pyproject.toml` as a workspace member, so uv
-# needs that file to read the lock. The package itself stays out: the launcher never
-# installs the dev group. A ref from before the package has no such file. The root
-# `package.json` makes the payload a Pi package. Shared with
+# The root `package.json` makes the payload a Pi package. Shared with
 # `dev/ts/commands/_site/distribution.ts` and `dev/ts/commands/_journey/shared.ts`.
 PAYLOAD: tuple[str, ...] = tuple(
     json.loads((ROOT / "dev" / "distribution-payload.json").read_text(encoding="utf-8"))
@@ -389,20 +386,13 @@ def arm_commit(ref: str | None) -> str:
 
 def build_arm(ref: str | None, dest: Path, *, paths: Iterable[str] = PAYLOAD) -> str:
     """Extract `paths` at `ref`, or as the working tree has it when `ref` is None,
-    into `dest`, replacing any earlier arm there, verify its launcher, and provision
-    its Python environment where remaining eval callers import `leaf.*`; return the
+    into `dest`, replacing any earlier arm there, and verify its launcher; return the
     commit, HEAD's for the working tree, resolved before anything is copied so a ref
     or HEAD that moves during the build doesn't relabel it."""
     commit = arm_commit(ref)
     extract_payload(dest, None if ref is None else commit, paths=paths)
     with tempfile.TemporaryDirectory() as state:
         run_leaf(dest, Path(state), "--root", check=True)
-    if (dest / "pyproject.toml").is_file() and (dest / "uv.lock").is_file():
-        subprocess.run(
-            ["uv", "sync", "--project", str(dest), "--frozen", "--no-dev", "--quiet"],
-            env=environment(),
-            check=True,
-        )
     return commit
 
 

@@ -11,7 +11,6 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -79,6 +78,7 @@ import { WakeNotifier } from "../../../../server/serving/services.ts";
 import { LAYER_FILE, layerRoots } from "../../../../server/source/layer.ts";
 import { PACKAGES_DIR } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
+import { armCommit, extractCommittedArm } from "../../lib/arms.ts";
 import { asUserError, evidenceDirectory, tryUser, userError } from "../../lib/cli.ts";
 import {
   copyMedia,
@@ -98,7 +98,7 @@ import {
   safeRealPath,
   sourcePackages,
 } from "../../lib/page-fixtures.ts";
-import { mergeBase, runChecked, runProcess } from "../../lib/process.ts";
+import { mergeBase, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { type DevToolsOverlay, startDevTools } from "./devtools.ts";
 import {
@@ -892,70 +892,6 @@ export const exportPreview = (
     }),
   );
 
-const extractCommittedArm = (
-  ref: string,
-  scratch: string,
-): Effect.Effect<
-  string,
-  CliError.UserError,
-  FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> =>
-  Effect.gen(function* () {
-    const armsDir = path.join(scratch, "arms");
-    mkdirSync(armsDir, { recursive: true });
-    const dest = mkdtempSync(path.join(armsDir, "arm-"));
-    const fs = yield* FileSystem.FileSystem;
-    // Run `--worktree-attributes` with the empty `dest` as cwd so `.gitattributes`'s
-    // `export-ignore` on `/dev/**` does not strip the arm's developer tooling.
-    const gitDir = (yield* runChecked("git", [
-      "-C",
-      REPO_ROOT,
-      "rev-parse",
-      "--absolute-git-dir",
-    ])).trim();
-    yield* Effect.scoped(
-      Effect.gen(function* () {
-        const tarDir = yield* fs
-          .makeTempDirectoryScoped({ directory: scratch, prefix: ".tar-" })
-          .pipe(Effect.mapError(asUserError));
-        const archive = path.join(tarDir, "arm.tar");
-        yield* runChecked(
-          "git",
-          [
-            `--git-dir=${gitDir}`,
-            "archive",
-            "--worktree-attributes",
-            `--output=${archive}`,
-            ref,
-          ],
-          { cwd: dest },
-        );
-        yield* runChecked("tar", ["-xf", archive, "-C", dest]);
-      }),
-    );
-    return dest;
-  });
-
-const resolveCommit = (
-  ref: string,
-): Effect.Effect<string, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
-  Effect.gen(function* () {
-    const { stdout, exitCode } = yield* runProcess("git", [
-      "-C",
-      REPO_ROOT,
-      "rev-parse",
-      "--verify",
-      "-q",
-      `${ref}^{commit}`,
-    ]);
-    if (exitCode !== 0) {
-      return yield* userError(
-        `no commit '${ref}'; without REF, put --base after any arguments`,
-      );
-    }
-    return stdout.trim();
-  });
-
 /** Serve the base checkout's preview beside this working tree's (`--base`). */
 export const serveVersions = (
   source: string,
@@ -975,7 +911,7 @@ export const serveVersions = (
       return yield* userError("--authored needs a source inside this checkout");
     }
     const baseRef = base || (yield* mergeBase());
-    const baseCommit = yield* resolveCommit(baseRef);
+    const baseCommit = yield* armCommit(baseRef);
     yield* compileTypescript(REPO_ROOT);
     const dir = yield* evidenceDirectory(path.join(REPO_ROOT, ".tmp", "preview-base"));
     const baseDir = yield* extractCommittedArm(baseCommit, dir);

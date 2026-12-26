@@ -10,11 +10,13 @@ import { FileLock } from "../../../server/platform/file-lock.ts";
 import {
   ASSETS_LOCK,
   cloneAssets,
+  pinnedAssets,
   publishAssets,
   rawPrefix,
   stageAssets,
 } from "./leaf-assets.ts";
 import { runChecked } from "./process.ts";
+import { REPO_ROOT } from "./repo.ts";
 
 const TestLayer = Layer.merge(BunServices.layer, FileLock.layer);
 const encoder = new TextEncoder();
@@ -328,5 +330,29 @@ describe("leaf-assets publication", () => {
         expect(yield* git(["rev-parse", "HEAD"], remote)).toBe(revision);
       }).pipe(Effect.provide(TestLayer)),
     );
+  });
+
+  it("holds every image the README draws from the pinned assets", async () => {
+    const { repository, revision } = JSON.parse(
+      fs.readFileSync(path.join(REPO_ROOT, ASSETS_LOCK), "utf8"),
+    ) as { readonly repository: string; readonly revision: string };
+    const prefix = `${rawPrefix(repository)}${revision}/`;
+    const paths = fs
+      .readFileSync(path.join(REPO_ROOT, "README.md"), "utf8")
+      .split(prefix)
+      .slice(1)
+      .map((rest) => rest.split(/["\s)]/, 1)[0]!);
+    expect(paths.length).toBeGreaterThan(0);
+    const assets = await Effect.runPromise(
+      pinnedAssets(REPO_ROOT).pipe(Effect.provide(TestLayer)),
+    );
+    expect(
+      paths.filter(
+        (assetPath) =>
+          !fs
+            .statSync(path.join(assets, assetPath), { throwIfNoEntry: false })
+            ?.isFile(),
+      ),
+    ).toEqual([]);
   });
 });

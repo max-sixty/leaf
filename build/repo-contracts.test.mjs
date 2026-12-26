@@ -1,4 +1,4 @@
-/** Plugin manifest safety, browser owner-index exports, and Markdown section citations. */
+/** Plugin manifest safety, browser owner-index exports, README asset pin, and Markdown section citations. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
@@ -147,6 +147,21 @@ test("each owner in the question index is exported by its module", () => {
     [],
     `the question index names owners its modules don't export: ${JSON.stringify(missing)}`,
   );
+});
+
+test("the README draws its images from the pinned asset revision", () => {
+  const { repository, revision } = JSON.parse(
+    readFileSync(join(ROOT, ".config/leaf-assets.json"), "utf8"),
+  );
+  const prefix = `https://raw.githubusercontent.com/${repository}/`;
+  const [, ...refs] = readFileSync(join(ROOT, "README.md"), "utf8").split(prefix);
+  assert.ok(refs.length > 0, "the README draws no image from the asset repository");
+  for (const ref of refs) {
+    assert.ok(
+      ref.startsWith(`${revision}/`),
+      `README asset URL not pinned to ${revision}: ${ref.slice(0, 60)}`,
+    );
+  }
 });
 
 test("every cited section is in the file it names", () => {

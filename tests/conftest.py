@@ -333,7 +333,6 @@ TESTS = Path(__file__).parent
 TIERS = {
     "model": None,
     "process": None,
-    "smoke": None,
     "browser": "main",
     "journeys": "nightly",
 }
@@ -707,8 +706,7 @@ def _chromium(_playwright):
 
     With no channel named, Playwright uses its separate headless shell rather than
     installed Chrome's platform-window path. Session scope gives xdist one browser
-    per worker that requests it; the broad selection's smoke requests one, and the complete
-    run can occupy all eight.
+    per worker that requests it; the complete run can occupy all eight.
 
     Chromium resamples a finger's scroll to the frame, extrapolating where the finger
     will be from when its moves arrived. A test's moves arrive when the host gets to

@@ -60,6 +60,7 @@ import {
   setCaret,
   storedDraftText,
 } from "./helpers.ts";
+import { caretTruthfulProbe, draftBoxes, draftBoxParityDiffs } from "./probes.ts";
 
 test.use({ watchShifts: false });
 
@@ -86,10 +87,6 @@ type RectTuple = readonly [number, number, number, number];
 interface DrawnSnapshot {
   readonly height: number;
   readonly boxes: Readonly<Record<string, RectTuple>>;
-}
-interface DraftBoxGeometry {
-  readonly height: number;
-  readonly boxes: readonly (readonly [string, number, number, number])[];
 }
 
 const escapeHtml = (s: string) =>
@@ -265,84 +262,6 @@ function draftAsDrawn(
   );
 }
 
-function draftBoxes(draft: Locator): Promise<DraftBoxGeometry> {
-  return draft.evaluate((el) => {
-    const box = el.getBoundingClientRect();
-    const editor = el.querySelector("leaf-text");
-    const root = editor
-      ? (window as DraftWindow).marginEditorRoots?.get(editor)
-      : el.querySelector(".lf-draft-body");
-    if (!root) throw new Error("missing draft root");
-    const boxes = [
-      ...root.querySelectorAll(editor ? ".lf-md-quote, .lf-md-item" : "blockquote, li"),
-    ].map((node) => {
-      const r = node.getBoundingClientRect();
-      const kind =
-        node.tagName === "BLOCKQUOTE" || node.classList.contains("lf-md-quote")
-          ? "quote"
-          : "item";
-      const gapPad =
-        !editor && node.tagName === "LI"
-          ? Number.parseFloat(getComputedStyle(node).paddingTop) || 0
-          : 0;
-      return [
-        kind,
-        r.left - box.left,
-        r.right - box.left,
-        r.top + gapPad - box.top,
-      ] as const;
-    });
-    return { height: box.height, boxes };
-  });
-}
-
-async function caretTruthfulProbe(page: Page, draft: Locator): Promise<string | null> {
-  const before = await draftDrawing.call("caretProbe", draft, { phase: "before" });
-  if (!before || "skipped" in before || before.lineFrom === undefined) return null;
-  await page.keyboard.type("Z");
-  await rendered(page);
-  const after = await draftDrawing.call("caretProbe", draft, {
-    phase: "after",
-    lineFrom: before.lineFrom,
-    col: before.col,
-  });
-  await page.keyboard.press("ControlOrMeta+z");
-  await rendered(page);
-  const restored = await fieldValue(draft.locator("leaf-text"));
-  if (!after || after.rect === undefined)
-    return "caret probe after-phase returned null";
-  if (restored !== before.value) {
-    return `caret probe Undo failed: before=${JSON.stringify(before.value)}, after=${JSON.stringify(after.value)}, restored=${JSON.stringify(restored)}`;
-  }
-  if (after.decos !== before.decos || !after.rect) return null;
-  const rect = after.rect;
-  const inBand = (c: { top: number; bottom: number }) =>
-    rect.top >= c.top - 2 && rect.bottom <= c.bottom + 2;
-  const inCaretBand = inBand(before);
-  if (
-    before.nextRow &&
-    inBand(before.nextRow) &&
-    Math.abs(rect.left - before.nextRow.left) <= 1.5
-  )
-    return null;
-  const plain =
-    after.value ===
-    `${before.value.slice(0, before.head)}Z${before.value.slice(before.head)}`;
-  const kernDelta =
-    plain && before.prevWidth !== null && after.prevWidth !== null
-      ? after.prevWidth - before.prevWidth
-      : 0;
-  if (inCaretBand || before.blankLine || before.roomRight > 30) {
-    if (Math.abs(rect.left - (before.left + kernDelta)) > 1.5) {
-      return `caret lied horizontally: caret left=${before.left.toFixed(1)}px vs typed 'Z' left=${rect.left.toFixed(1)}px (value=${JSON.stringify(before.value)} @${before.head})`;
-    }
-    if (plain && !inCaretBand) {
-      return `caret lied vertically: caret band=[${before.top.toFixed(1)},${before.bottom.toFixed(1)}] vs typed 'Z' band=[${rect.top.toFixed(1)},${rect.bottom.toFixed(1)}] (value=${JSON.stringify(before.value)} @${before.head})`;
-    }
-  }
-  return null;
-}
-
 type DrawnGlyphsResult = Awaited<ReturnType<typeof DraftDrawing.drawnGlyphs>>;
 
 function movedGlyphs(
@@ -385,48 +304,6 @@ function movedGlyphs(
     }
   }
   return moved;
-}
-
-function draftBoxParityDiffs(
-  savedGeo: DraftBoxGeometry,
-  openedGeo: DraftBoxGeometry,
-  opts?: { readonly checkHeight?: boolean },
-): string[] {
-  const tol = 1.5;
-  const diffs: string[] = [];
-  if (
-    (opts?.checkHeight ?? true) &&
-    Math.abs(openedGeo.height - savedGeo.height) > tol
-  ) {
-    diffs.push(
-      `height saved=${savedGeo.height.toFixed(1)} opened=${openedGeo.height.toFixed(1)}`,
-    );
-  }
-  if (savedGeo.boxes.length !== openedGeo.boxes.length) {
-    diffs.push(
-      `box count saved=${savedGeo.boxes.length} opened=${openedGeo.boxes.length}`,
-    );
-    return diffs;
-  }
-  for (let i = 0; i < savedGeo.boxes.length; i += 1) {
-    const s = savedGeo.boxes[i]!;
-    const o = openedGeo.boxes[i]!;
-    if (s[0] !== o[0]) {
-      diffs.push(`box[${i}] kind saved=${s[0]} opened=${o[0]}`);
-      continue;
-    }
-    for (const [axis, sv, ov] of [
-      ["left", s[1], o[1]],
-      ["right", s[2], o[2]],
-      ["top", s[3], o[3]],
-    ] as const) {
-      if (Math.abs(ov - sv) > tol)
-        diffs.push(
-          `box[${i}] ${s[0]} ${axis} saved=${sv.toFixed(1)} opened=${ov.toFixed(1)}`,
-        );
-    }
-  }
-  return diffs;
 }
 
 const actionValues = async (served: ServedPage) =>

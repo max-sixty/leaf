@@ -61,12 +61,6 @@ def specification(root: Path = ROOT) -> tuple[str, str]:
     return locked["repository"], locked["revision"]
 
 
-def raw_prefix(repository: str) -> str:
-    """Where GitHub serves the repository's files, followed by a revision and a path:
-    the URL a README image takes, since GitHub renders a README without a build."""
-    return f"https://raw.githubusercontent.com/{repository}/"
-
-
 def _download(repository: str, revision: str, target: Path) -> None:
     """Fetch the pinned commit over Git and rename its files to `target` once all are
     written, so a tree at `target` is complete.

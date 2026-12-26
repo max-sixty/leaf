@@ -205,9 +205,11 @@ const deliveryOwedUpdates = (
 const POSTED_WORDS =
   "leaf.page posts your words in the visitor's thread itself: the first line you write " +
   "in `commentary` as the line that `handling` has you post before you work, and your " +
-  "final message as your answer. So don't run `leaf thread reply` for either, and make " +
-  "every edit that the answer speaks of first. Where two or more of the visitor's " +
-  "messages wait, answer each in its own thread with `leaf thread reply` instead.";
+  "final message as your answer. Posting the answer checks the page you saved, as " +
+  "`leaf thread reply` does, and ends their update. So make every edit that the answer " +
+  "speaks of, then write it, without running `leaf thread reply`, `leaf page check` or " +
+  "`leaf task status` for it. Where two or more of the visitor's messages wait, answer " +
+  "each in its own thread with `leaf thread reply` instead.";
 
 const owesWords = (payload: DeliveryPayload): boolean =>
   payload.batches.some(({ events }) =>

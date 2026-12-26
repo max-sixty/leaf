@@ -7,6 +7,7 @@
  * these small files + verify `server.lock` without ever folding another page.
  */
 import {
+  Cause,
   Clock,
   Duration,
   Effect,
@@ -310,13 +311,16 @@ export const startListingPublisher = Effect.fn(
     let lastError: string | null = null;
     let fileChanged = true;
     while (true) {
-      const result = yield* runRefresh(fileChanged).pipe(Effect.result);
+      const result = yield* runRefresh(fileChanged).pipe(
+        Effect.sandbox, // a defect too leaves the listing running
+        Effect.result,
+      );
       if (result._tag === "Failure") {
         failures += 1;
         lastError = yield* noteServerFault(
           canonicalDir,
           "page_listing_publication_failed",
-          result.failure,
+          Cause.squash(result.failure),
           lastError,
           { failures },
         );

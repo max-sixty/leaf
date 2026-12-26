@@ -93,7 +93,7 @@ import {
   threadMarkupReading,
   translatedRanks,
 } from "./projection";
-import { discussedBy, heldBy } from "./questions";
+import { discussedBy, heldBy, threadQuestionReadings } from "./questions";
 import {
   type WorkRecord,
   answered,
@@ -118,6 +118,7 @@ import {
   waitsOnStep,
 } from "./tasks-workflows";
 import {
+  InForce,
   UndoReading,
   activeSummaries,
   buildThreads,
@@ -1490,6 +1491,52 @@ describe("pageWork", () => {
   });
 });
 
+describe("a question answered unit by unit", () => {
+  test("keeps the answer on a unit named __proto__", () => {
+    const registry: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      "lf-checklist": {
+        content: "empty",
+        attributes: { type: "object", properties: { id: { type: "string" } } },
+        awaits: { value: "check" },
+        verbs: {
+          check: {
+            unit: "step",
+            detail: {
+              type: "object",
+              properties: { step: { type: "string" }, ok: { type: "boolean" } },
+              required: ["step", "ok"],
+              additionalProperties: false,
+            },
+          },
+        },
+      },
+    };
+    const reading = createSourceReading(
+      parseSourceDocument('<main><lf-checklist id="chk"></lf-checklist></main>'),
+      registry,
+    );
+    const detail = { step: "__proto__", ok: true };
+    const check = {
+      kind: "action",
+      id: "a1",
+      author: "user",
+      revision: 1,
+      widget: "chk",
+      verb: "check",
+      detail,
+      answered: true,
+      attempt: "attempt-000000000001",
+    };
+    const view = createMemoryPageView({ revisions: new Map([[1, reading]]) });
+    const admitted = Result.getOrThrow(admitEvents(view, [], [check], { now: NOW }));
+    const [question] = pageWork(admitted, reading, 1).questions.all;
+    expect(Object.entries(question?.answer?.value ?? {})).toEqual([
+      ["__proto__", detail],
+    ]);
+  });
+});
+
 describe("questions a thread holds", () => {
   const within = new Map([
     ["tabs", ["tabs"]],
@@ -1559,5 +1606,59 @@ describe("questions a thread holds", () => {
   test("a thread on something around the question leaves it with the user", () => {
     expect(discussedBy([choice], within)({ element: "case" })).toEqual([choice]);
     expect(discussedBy([choice], within)({ element: "tabs" })).toEqual([]);
+  });
+});
+
+describe("what an undo or a later message leaves standing", () => {
+  const base = { ts: NOW, author: "user", revision: 1 };
+  const pick = (id: string, seq: number) =>
+    ev({
+      ...base,
+      kind: "action",
+      id,
+      seq,
+      widget: "o1",
+      verb: "choose",
+      detail: { value: [] },
+      meaning: { scope: "page", unit: "o1", depends: ["o1"], answer: "c1" },
+    });
+  const undo = (undoes: string, seq: number) =>
+    ev({ ...base, kind: "undo", id: `u-${undoes}`, seq, undoes });
+  const comment = ev({ ...base, kind: "comment", id: "c1", seq: 1, text: "Which?" });
+  const reply = (id: string, seq: number, more: Record<string, unknown> = {}) =>
+    ev({ ...base, kind: "reply", id, seq, parent: "c1", text: id, ...more });
+
+  test("undoing the newest pick uncovers the newest still standing", () => {
+    const walk = new InForce(new Map());
+    for (const event of [pick("a1", 1), pick("a2", 2), pick("a3", 3), undo("a2", 4)]) {
+      walk.step(event);
+    }
+    expect(walk.step(undo("a3", 5)).map(({ after }) => after?.id)).toEqual(["a1"]);
+  });
+
+  test("an answer an undo restores takes its own place in the thread", () => {
+    const events = [
+      comment,
+      pick("a1", 2),
+      reply("r1", 3),
+      pick("a2", 4),
+      undo("a2", 5),
+    ];
+    const thread = buildThreads(events, new Map()).get("c1")!;
+    expect(thread.resolved).toBeNull();
+    expect(thread.closings.map(({ id }) => id)).toEqual(["a1"]);
+  });
+
+  test("the user's first words after a question answer it", () => {
+    const asks = { author: "agent", agent: "Codex", question: true };
+    const events = [comment, reply("q", 2, asks), reply("r1", 3), reply("r2", 4)];
+    const structure = threadStructure(events);
+    const [question] = threadQuestionReadings(
+      events,
+      EMPTY_COMPOSED_REGISTRY,
+      buildThreads(events, new Map(), structure),
+      threadMarkupReading(events, EMPTY_COMPOSED_REGISTRY, structure),
+    );
+    expect(question!.answer?.event?.id).toBe("r1");
   });
 });

@@ -79,27 +79,52 @@ export const isTurnClosed = (
   record.turn.kind === "closed" &&
   (turnId === undefined || record.turn.id === turnId);
 
+/** How long a wake may take to open its turn before the session may be woken again. */
+export const SUCCESSOR_SECONDS = 5;
+
+/** When the session was last woken, where no turn of its has opened since. */
+const wakeWithoutTurn = (
+  session: SessionLifecycle | null,
+  state: SessionState | null | undefined,
+): DateTime.Utc | undefined => {
+  const wake = state?.lastWake;
+  if (wake === undefined) return undefined;
+  const opened =
+    session === null || session.turn.kind === "unstarted"
+      ? null
+      : session.turn.openedAt;
+  return opened !== null && DateTime.isGreaterThan(opened, wake.at)
+    ? undefined
+    : wake.at;
+};
+
+/**
+ * Whether a wake went out in the last few seconds and may still open its turn. It gets
+ * no longer: Claude Code can hold the message for the user to allow, and nothing says so.
+ */
+export const wakeOpening = (
+  session: SessionLifecycle | null,
+  state: SessionState | null | undefined,
+  now: DateTime.Utc,
+): boolean => {
+  const at = wakeWithoutTurn(session, state);
+  return (
+    at !== undefined &&
+    DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) < SUCCESSOR_SECONDS * 1000
+  );
+};
+
 /** Timestamp of the session's last unanswered wake when the harness is idle again. */
 export const unansweredWake = (
   session: SessionLifecycle,
   state: SessionState | null | undefined,
   live: LiveTurn | null,
 ): string | undefined => {
-  const wake = state?.lastWake;
-  if (wake === undefined || live === null || live.state !== "idle") return undefined;
+  const at = wakeWithoutTurn(session, state);
+  if (at === undefined || live === null || live.state !== "idle") return undefined;
   const liveSince = parseAwareInstant(live.since);
-  if (Option.isNone(liveSince)) return undefined;
-  const opened =
-    session.turn.kind === "open"
-      ? session.turn.openedAt
-      : session.turn.kind === "closed"
-        ? session.turn.openedAt
-        : null;
-  if (opened !== null && DateTime.isGreaterThan(opened, wake.at)) {
-    return undefined;
-  }
-  return DateTime.isGreaterThan(liveSince.value, wake.at)
-    ? DateTime.formatIso(wake.at)
+  return Option.isSome(liveSince) && DateTime.isGreaterThan(liveSince.value, at)
+    ? DateTime.formatIso(at)
     : undefined;
 };
 

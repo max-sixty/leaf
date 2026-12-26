@@ -7,6 +7,7 @@
  * these small files + verify `server.lock` without ever folding another page.
  */
 import {
+  Cause,
   Clock,
   Duration,
   Effect,
@@ -115,17 +116,12 @@ export const questionRows = (
 export const unreadThreadHeaders = (
   threads: ReadonlyArray<ServedThread>,
 ): ReadonlyArray<PageListingUnreadThread> =>
-  unreadOpenThreads(threads).map((thread) => {
-    const unreadIds = Object.keys(thread.unread);
-    return {
-      id: thread.id,
-      title:
-        thread.title !== null && thread.title.length > 0
-          ? collapse(thread.title)
-          : null,
-      last_unread: unreadIds[unreadIds.length - 1]!,
-    };
-  });
+  unreadOpenThreads(threads).map((thread) => ({
+    id: thread.id,
+    title:
+      thread.title !== null && thread.title.length > 0 ? collapse(thread.title) : null,
+    last_unread: thread.msgs.findLast(({ id }) => Object.hasOwn(thread.unread, id))!.id,
+  }));
 
 export const pageListingPath = Effect.fnUntraced(function* (
   pageDir: string,
@@ -310,13 +306,16 @@ export const startListingPublisher = Effect.fn(
     let lastError: string | null = null;
     let fileChanged = true;
     while (true) {
-      const result = yield* runRefresh(fileChanged).pipe(Effect.result);
+      const result = yield* runRefresh(fileChanged).pipe(
+        Effect.sandbox, // a defect too leaves the listing running
+        Effect.result,
+      );
       if (result._tag === "Failure") {
         failures += 1;
         lastError = yield* noteServerFault(
           canonicalDir,
           "page_listing_publication_failed",
-          result.failure,
+          Cause.squash(result.failure),
           lastError,
           { failures },
         );

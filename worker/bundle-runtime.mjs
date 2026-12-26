@@ -8,6 +8,7 @@
  * The compiler supplies static edges; each document selects its widget entries.
  */
 
+import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -119,6 +120,17 @@ async function preloadDocuments(pageRoot, layers) {
   }
 }
 
+const compressed = new Map();
+
+/** `path` compressed, once for each distinct content: Brotli's highest quality takes
+ * seconds for a revision's files, and most revisions hold the same ones. */
+async function compressFile(path) {
+  const body = await readFile(path);
+  const digest = createHash("sha256").update(body).digest("hex");
+  if (!compressed.has(digest)) compressed.set(digest, compress(body));
+  return compressed.get(digest);
+}
+
 /** Write what a revision's documents ask for as they open, compressed as far as Brotli
  * goes, where the Worker finds it (`worker/src/index.ts`, `compressedAsset`). An edge
  * compresses as it answers, and stops short of that. */
@@ -127,7 +139,7 @@ async function compressStartup(assets, { layerRoot, startup }) {
     [...startup].map(async (name) => {
       const target = join(assets, "_leaf", "br", relative(assets, layerRoot), name);
       await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, await compress(await readFile(join(layerRoot, name))));
+      await writeFile(target, await compressFile(join(layerRoot, name)));
     }),
   );
 }

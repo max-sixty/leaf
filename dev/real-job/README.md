@@ -127,6 +127,11 @@ uv run --frozen python dev/real-job/page.py row .tmp/real-job/runs/letter-*
 uv run --frozen python dev/real-job/page.py spent
 ```
 
+The rig uses this branch's own `leaf_dev`, which `main` has since moved to TypeScript, so a
+branch that starts from `main` and merges this one can't import it. Run it in a checkout of this
+branch: `git worktree add --detach ../leaf-rig origin/claude/first-pages-rig`, with `leaf-dev
+setup` there and your job's directory linked into its `dev/real-job/pages/`.
+
 The order in a run's name says whose page the person uses first. Its first run builds Leaf once,
 so let one run start before you start a second. `all` is `open`, `readers`, `person`, `claims`
 and `keep`, each of which can be run alone, and a part that has finished isn't done again unless

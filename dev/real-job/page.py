@@ -21,6 +21,7 @@ in a run's `hand.json`.
 """
 
 import contextlib
+import fcntl
 import json
 import os
 import re
@@ -116,7 +117,7 @@ def copy(run: Path, label: str):
     """Serve a copy of one side's page, and give its address."""
     place = Path(tempfile.mkdtemp(prefix="site-"))
     page = page_of(run, label).relative_to(run / label / "as-left")
-    held, server = None, None
+    held, server, waits = None, None, []
     try:
         site = place / "side"
         shutil.copytree(run / label / "as-left", site, symlinks=True)
@@ -124,12 +125,17 @@ def copy(run: Path, label: str):
             yield f"file://{site / page}", site
             return
         root = (site / "root.txt").read_text()
-        # The session stands as it did at the handoff, held by a process that does nothing.
+        # The session stands as it did at the handoff: a process that does nothing holds it,
+        # and this one holds the watch that Claude Code keeps while it waits for the person.
+        # Without the watch the page says "Away".
         held = subprocess.Popen(["sleep", "infinity"])
         for record in (site / "home/.local/state/leaf/sessions").glob("*.lifecycle"):
             stood = json.loads(record.read_text())
             stood |= {"endedAt": None, "owner": {"kind": "pid", "pid": held.pid}}
             record.write_text(json.dumps(stood))
+        for record in (site / "home/.local/state/leaf/sessions").glob("*.wait"):
+            waits.append(record.open("rb"))
+            fcntl.flock(waits[-1], fcntl.LOCK_EX | fcntl.LOCK_NB)
         leaf = SCRATCH / "payloads" / (run / "leaf.txt").read_text().strip()
         said = place / "server.txt"
         with said.open("w") as out:
@@ -155,6 +161,8 @@ def copy(run: Path, label: str):
         if held:
             held.kill()
             held.wait()
+        for wait in waits:
+            wait.close()
         shutil.rmtree(place, ignore_errors=True)
 
 

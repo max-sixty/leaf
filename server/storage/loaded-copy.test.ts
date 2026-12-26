@@ -6,6 +6,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, FileSystem, Path } from "effect";
 import { runProcess } from "../commands/cli-test-helpers";
+import { SESSIONLESS_ENV } from "../records/contract-test-helpers";
 import { pluginRoot } from "./files";
 
 const runLeafJson = Effect.fnUntraced(function* (
@@ -32,12 +33,8 @@ describe("storage/loaded-copy", () => {
         yield* fs.makeDirectory(copy);
 
         const env: Record<string, string | undefined> = {
+          ...SESSIONLESS_ENV,
           XDG_STATE_HOME: pathService.join(dir, "state"),
-          CLAUDE_CODE_SESSION_ID: undefined,
-          CODEX_THREAD_ID: undefined,
-          PI_SESSION_ID: undefined,
-          ANTIGRAVITY_CONVERSATION_ID: undefined,
-          LEAF_SESSION_ID: undefined,
         };
 
         // Copy tracked plugin files (`bin`, `browser`, `packages`, `server`) into an

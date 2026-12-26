@@ -168,7 +168,7 @@ const formAction = (
 });
 
 describe("records/restatement (pure-fold widget answers across versions)", () => {
-  test("a rewritten option leaves a single choice unpicked, and undo restores prior pick while still asking", () => {
+  test("a rewritten option clears a single choice and its prior pick, leaving undo empty", () => {
     const documents = { 1: group(), 2: group("abc", { restated: ["b"] }) };
     const events = [
       picked(["a"], { answered: true }),
@@ -176,17 +176,15 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       rewrote(["b"]),
     ];
     const state = reading(documents, events);
-    expect(standing(state, CHOOSE)).toEqual([]);
+    expect(standing(state, CHOOSE)).toBeNull();
     expect(asks(state)).toBe(true);
-
-    const head = state.views["2"]!.undo[0]!;
-    expect([head.event.id, head.newest]).toEqual(["e2", true]);
+    expect(state.views["2"]!.undo).toEqual([]);
 
     const undone = reading(documents, [
       ...events,
       { kind: "undo", undoes: "e2", answered: true },
     ]);
-    expect(standing(undone, CHOOSE)).toEqual(["a"]);
+    expect(standing(undone, CHOOSE)).toBeNull();
     expect(asks(undone)).toBe(true);
   });
 
@@ -309,9 +307,9 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       picked(["b"], { answered: false }),
       rewrote(["b"]),
     ]);
-    expect(standing(state, CHOOSE)).toEqual([]);
+    expect(standing(state, CHOOSE)).toBeNull();
     expect(asks(state)).toBe(true);
-    expect(state.views["2"]!.undo.slice(0, 1).map((e) => e.event.id)).toEqual(["e3"]);
+    expect(state.views["2"]!.undo).toEqual([]);
   });
 
   test("a pick changed after Done leaves the question answered", () => {
@@ -428,14 +426,14 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     expect(standing(lateState, CHOOSE)).toEqual(["c"]);
     expect(asks(lateState)).toBe(true);
 
-    // Asked a second time, the question is open whichever earlier pick an undo takes back.
+    // Asked a second time, restating b clears the earlier pick too rather than restoring a.
     const twiceState = reading({ ...documents, 3: group("abc", { restated: ["b"] }) }, [
       ...askedAgain,
       pickB,
       rewrote(["b"], { revision: 3, version: 2 }),
       undo("e3"),
     ]);
-    expect(standing(twiceState, CHOOSE, 3)).toEqual(["a"]);
+    expect(standing(twiceState, CHOOSE, 3)).toBeNull();
     expect(asks(twiceState, 3)).toBe(true);
   });
 

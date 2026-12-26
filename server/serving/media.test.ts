@@ -13,7 +13,7 @@ import { cmdStamp } from "../records/stamping";
 import { sha256Hex } from "../storage/state-home";
 import { cmdMedia } from "./media";
 import { startPageServer } from "./page-server";
-import { SIMPLE_PAGE, makePageRunner } from "./test-helpers";
+import { SIMPLE_PAGE, makePageRunner } from "../records/contract-test-helpers";
 
 const encoder = new TextEncoder();
 

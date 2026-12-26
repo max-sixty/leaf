@@ -13,9 +13,9 @@ import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import {
   SIMPLE_PAGE,
-  makeAgentsTestLayer,
   makePageRunner,
-} from "../serving/test-helpers";
+  makeTestAgentsLayer,
+} from "../records/contract-test-helpers";
 import { FILE_BINDINGS_RECORD, bindFile } from "../source/file-bindings";
 import {
   manifestPath,
@@ -29,7 +29,7 @@ import {
   resolvePageDir,
 } from "../storage/files";
 
-const inPage = makePageRunner({ layer: makeAgentsTestLayer });
+const inPage = makePageRunner({ layer: makeTestAgentsLayer });
 
 const cliEnv = (stateHome: string): Record<string, string | undefined> => ({
   XDG_STATE_HOME: stateHome,

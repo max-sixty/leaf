@@ -10,7 +10,7 @@ import { beforeAll, expect, test } from "vitest";
 import { Presence } from "../agents/presence";
 import { Thread } from "../agents/thread";
 import { startPageServer } from "../serving/page-server";
-import { makePageRunner } from "../serving/test-helpers";
+import { makePageRunner } from "./contract-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import { enclosingIds, enclosingOf } from "../source/passages";
@@ -844,8 +844,8 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
     );
     expect([late.get("stale"), late.get("again")]).toEqual([["c1"], ["c2"]]);
 
-    // A version retracting only the superseding action restores the prior answer.
-    const restored = threadMemberships(
+    // A version retracting the superseding action clears the prior answer too (#11775).
+    const retracted = threadMemberships(
       seqEvents([
         ...comments,
         decide("accept", "accept", "c1"),
@@ -856,7 +856,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
       new Map(),
       new Map([["sug-note", ["sug-a", "sug-note"]]]),
     );
-    expect([restored.get("reject"), restored.get("v2")]).toEqual([["c1"], ["c1"]]);
+    expect([retracted.get("reject"), retracted.get("v2")]).toEqual([["c1"], []]);
 
     // Undoing an already-superseded answer moves no winner, affecting only its own thread.
     const behind = threadMemberships(

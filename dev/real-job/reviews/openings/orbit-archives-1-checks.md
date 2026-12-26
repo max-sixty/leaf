@@ -2,8 +2,6 @@ The session ended 940 s after the request (idle), played beside none and checks.
 
 ### The terminal shows the page's address, 180 s
 
-
-
 ### In the chat, 180 s
 
 The review page is open; the verdict will follow there: http://127.0.0.1:46583/…/?t=…

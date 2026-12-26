@@ -37,18 +37,21 @@ index 4b7697cd..e5ced389 100644
 @@ -267,39 +272,35 @@ export class DefaultNodeExecutor implements NodeExecutor, Executor {
 this.#disposables.add(this.#actionExecutor);
 this.#secretRedactor = secretRedactor;
+
 - this.#setSocketConnectionDetails(gitlabApiService, lsFetch);
-+ this.#setSocketConnectionDetails(gitlabApiService, lsFetch, configService);
-this.#disposables.add(
-configService.onConfigChange((config) => {
-this.#setSslConfig(config);
-this.#setTelemetry(config);
-+ this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
-}),
-);
-this.#setSslConfig(configService.get());
-this.#setTelemetry(configService.get());
-}
+
+* this.#setSocketConnectionDetails(gitlabApiService, lsFetch, configService);
+  this.#disposables.add(
+  configService.onConfigChange((config) => {
+  this.#setSslConfig(config);
+  this.#setTelemetry(config);
+* this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
+  }),
+  );
+  this.#setSslConfig(configService.get());
+  this.#setTelemetry(configService.get());
+  }
+
 - #setSocketConnectionDetails(gitlabApiService: GitLabApiService, lsFetch: LsFetch) {
 - if (gitlabApiService.instanceInfo && gitlabApiService.tokenInfo) {
 - const gitlabInstanceUrl = gitlabApiService.instanceInfo.instanceUrl;
@@ -59,54 +62,57 @@ this.#setTelemetry(configService.get());
 - ...webSocketOptions,
 - };
 - }
-+ #setSocketConnectionDetails(
-+ gitlabApiService: GitLabApiService,
-+ lsFetch: LsFetch,
-+ configService: ConfigService,
-+ ) {
-+ this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, configService.get());
-gitlabApiService.onApiReconfigured((data) => {
-if (data.isInValidState) {
+
+* #setSocketConnectionDetails(
+* gitlabApiService: GitLabApiService,
+* lsFetch: LsFetch,
+* configService: ConfigService,
+* ) {
+* this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, configService.get());
+  gitlabApiService.onApiReconfigured((data) => {
+  if (data.isInValidState) {
+
 - const gitlabInstanceUrl = data.instanceInfo.instanceUrl;
 - token: data.tokenInfo.token,
-+ this.#socketConnectionDetails = this.#buildSocketConnectionDetails(
-+ data.instanceInfo.instanceUrl,
-+ data.tokenInfo.token,
-+ lsFetch,
-+ configService.get(),
-+ );
-} else {
-this.#socketConnectionDetails = undefined;
-Runs on every settings change, including after the details were cleared on purpose.
-The fix I tried
-Refresh the details only if the session still has some. The reconnect stopped, and all the existing executor tests passed, including the one that switches to direct mode.
-@@ -278,7 +278,9 @@
+
+* this.#socketConnectionDetails = this.#buildSocketConnectionDetails(
+* data.instanceInfo.instanceUrl,
+* data.tokenInfo.token,
+* lsFetch,
+* configService.get(),
+* );
+  } else {
+  this.#socketConnectionDetails = undefined;
+  Runs on every settings change, including after the details were cleared on purpose.
+  The fix I tried
+  Refresh the details only if the session still has some. The reconnect stopped, and all the existing executor tests passed, including the one that switches to direct mode.
+  @@ -278,7 +278,9 @@
+
 - this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
-+ if (this.#socketConnectionDetails) {
-+ }
-Limits. It needs a cached workflow token, which chat sessions share until it expires. I reproduced a rejected token, not a sign-out. On main, a new session opened in this state already connects to A. The fix leaves that older bug alone.
-Smaller points, none blocking
-Direct mode loses custom certificates on one path nobody uses yet. fetchBase(…, direct) rejected a server whose CA was configured, and also ignored “ignore certificate errors”. The direct dispatcher passes requestTls, which undici's plain Agent does not read; it needs connect. No caller passes direct mode to fetchBase. The same option is on main, where MCP servers over HTTPS use this path when there is no proxy. fetch.ts
-The setting covers more, and less, than “Duo traffic”. In the language server it applies to every GitLab API call, including token checks. MCP servers and telemetry still use the proxy, and the Duo CLI's REST calls would ignore it, though the CLI has no way to set it today. The comment on the setting should say so. config_service.ts
-Client authors can't find it. docs/supported_messages.md lists the settings a client can send, and this one is missing.
-The same two helpers are copied into three classes. #getLsFetchOptions and #getLsFetchOptionsArgs could be one shared function.
-What I checked
-Unit tests
-6,845 passed, 7 skipped, none failed
-Types, ESLint, Prettier
-Clean; the last two on the changed files
-Real proxy and TLS server
-HTTP, HTTPS and WebSocket: inherit went through the proxy, direct did not. Custom CA and ignored certificate errors worked in both.
-CLI unit tests
-All 92 test files passed
-Not run
-The integration suite, which needs live GitLab and tinyproxy; CLI end-to-end tests; a real editor
-Compared 455962df with main at c36254e6; main has not moved since the branch started. The commits cite !3462, the merge request, and #2490, its issue; I read neither.
-The whole patch
+
+* if (this.#socketConnectionDetails) {
+* }
+  Limits. It needs a cached workflow token, which chat sessions share until it expires. I reproduced a rejected token, not a sign-out. On main, a new session opened in this state already connects to A. The fix leaves that older bug alone.
+  Smaller points, none blocking
+  Direct mode loses custom certificates on one path nobody uses yet. fetchBase(…, direct) rejected a server whose CA was configured, and also ignored “ignore certificate errors”. The direct dispatcher passes requestTls, which undici's plain Agent does not read; it needs connect. No caller passes direct mode to fetchBase. The same option is on main, where MCP servers over HTTPS use this path when there is no proxy. fetch.ts
+  The setting covers more, and less, than “Duo traffic”. In the language server it applies to every GitLab API call, including token checks. MCP servers and telemetry still use the proxy, and the Duo CLI's REST calls would ignore it, though the CLI has no way to set it today. The comment on the setting should say so. config_service.ts
+  Client authors can't find it. docs/supported_messages.md lists the settings a client can send, and this one is missing.
+  The same two helpers are copied into three classes. #getLsFetchOptions and #getLsFetchOptionsArgs could be one shared function.
+  What I checked
+  Unit tests
+  6,845 passed, 7 skipped, none failed
+  Types, ESLint, Prettier
+  Clean; the last two on the changed files
+  Real proxy and TLS server
+  HTTP, HTTPS and WebSocket: inherit went through the proxy, direct did not. Custom CA and ignored certificate errors worked in both.
+  CLI unit tests
+  All 92 test files passed
+  Not run
+  The integration suite, which needs live GitLab and tinyproxy; CLI end-to-end tests; a real editor
+  Compared 455962df with main at c36254e6; main has not moved since the branch started. The commits cite !3462, the merge request, and #2490, its issue; I read neither.
+  The whole patch
 
 ### The terminal shows the page's address, 412 s
-
-
 
 ### In the chat, 416 s
 

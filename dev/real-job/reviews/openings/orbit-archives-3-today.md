@@ -18,8 +18,6 @@ The binary archive is left out.
 
 ### The terminal shows the page's address, 43 s
 
-
-
 ### In the chat, 132 s
 
 Splitting the remaining checks so they run side by side, and reusing the existing build cache instead of compiling dependencies again.
@@ -116,8 +114,6 @@ What the branch does
 When the dispatcher starts, it stores a copy of the ontology for its schema version in NATS before migrating, then migrates from that copy. A stored version can't be changed. The copy is also committed under config/ontology-archives/, and the server build fails if it differs from the sources.
 
 ### On the page, the words new in this version, 1027 s
-
-
 
 ### In the chat, 1031 s
 

@@ -27,8 +27,6 @@ Start with publishing, dispatcher startup, the bump and check commands, and the 
 
 ### The terminal shows the page's address, 60 s
 
-
-
 ### In the chat, 61 s
 
 The diff is up, with no verdict yet: http://127.0.0.1:33615/…/?t=…
@@ -52,139 +50,141 @@ The NATS test confirms the second problem: an edited archive under the same vers
 
 Two problems confirmed, verdict after the last checks
 Lint, the server build check and the remaining unit tests are still running.
+
 1. Small ontology edits have no working command
-You raise partition_count for CI jobs from 5 to 8. That setting only changes how the first load is split up, so the design doc says it needs no schema bump. I made that edit in a scratch clone and ran the project's commands:
-Command
-What it said
-ledger check (CI)
-“ontology archive is stale. Run mise schema:bump”
-mise schema:bump
-“no ontology drift detected”, and refuses
-mise schema:snapshot
-Succeeds, but leaves the old archive in place
-ledger check again
-Still stale
-A comment added to the same file is stuck the same way. So is an edit to the storage snapshot view's SQL, although schema:snapshot exists for that kind of change. The cause is two different rules: the bump ignores edits that don't affect stored data, and the archive check compares every byte.
-This is routine work here. On 2 September, commits 094b4a63 and f953b1f5 added and removed an unversioned table without a bump. Both would now be blocked.
-One command does get through: mise schema:bump --scope none --note "…". It makes a new schema version, and the migration then clones every table. The error messages don't mention it, and the design doc still says these edits need no bump (docs/design-documents/schema_management.md, lines 49–55).
+   You raise partition_count for CI jobs from 5 to 8. That setting only changes how the first load is split up, so the design doc says it needs no schema bump. I made that edit in a scratch clone and ran the project's commands:
+   Command
+   What it said
+   ledger check (CI)
+   “ontology archive is stale. Run mise schema:bump”
+   mise schema:bump
+   “no ontology drift detected”, and refuses
+   mise schema:snapshot
+   Succeeds, but leaves the old archive in place
+   ledger check again
+   Still stale
+   A comment added to the same file is stuck the same way. So is an edit to the storage snapshot view's SQL, although schema:snapshot exists for that kind of change. The cause is two different rules: the bump ignores edits that don't affect stored data, and the archive check compares every byte.
+   This is routine work here. On 2 September, commits 094b4a63 and f953b1f5 added and removed an unversioned table without a bump. Both would now be blocked.
+   One command does get through: mise schema:bump --scope none --note "…". It makes a new schema version, and the migration then clones every table. The error messages don't mention it, and the design doc still says these edits need no bump (docs/design-documents/schema_management.md, lines 49–55).
 2. The obvious way round it passes CI, then stops the dispatcher from starting
-Someone stuck there deletes v96.tar.gz and runs mise schema:snapshot, which the missing-archive error recommends. That writes a new v96 with different contents, and the ledger check passes, even when compared with main.
-If v96 has already been deployed, NATS holds the first copy. The dispatcher finds a different one under the same number and exits before the migration step. It will do so on every restart. Queries are still served, but no new indexing work is scheduled until a release with a new version or the original archive goes out.
-I published the committed archive to a real NATS 2.11 server, then the rewritten one: “ontology archive v96 conflicts with the published archive; use a new schema version”. The stored copy was unchanged. That publishing step returns its error straight out of dispatcher startup; I read that in the code and did not boot a whole dispatcher.
-diff --git a/crates/xtask/src/migration_ledger.rs b/crates/xtask/src/migration_ledger.rs
-index 7d94ace4..0697897c 100644
---- a/crates/xtask/src/migration_ledger.rs
-+++ b/crates/xtask/src/migration_ledger.rs
-@@ -173,6 +174,21 @@ pub fn check(base: Option) -> Result {
-migrations::verify_snapshot(&ontology, &current, &committed, &ledger, schema_version)
-.map_err(|e| anyhow!(e))?;
-+ let archive_path = OntologyArchive::path(&config_dir(), schema_version);
-+ let archive_bytes = fs::read(&archive_path).with_context(|| {
-+ format!(
-+ "reading {}. Run `mise schema:snapshot` to recreate a missing archive.",
-+ archive_path.display()
-+ )
-+ })?;
-+
-+ let archive = OntologyArchive::from_bytes(schema_version, &archive_bytes)?;
-+ let current_sources = migrations::embedded_sources();
-+ if !archive.matches_sources(&current_sources) {
-+ bail!("ontology archive is stale. {REMEDIATION}");
-+ }
-if let Some(base) = base {
-check_under_declaration(&ontology, &committed, &ledger, schema_version, &base)?;
-}
-@@ -385,6 +420,12 @@ pub fn snapshot() -> Result {
-format_set(&changed_tables),
-);
-+ let version = orbit_versions::VERSIONS.schema;
-+ let archive_path = OntologyArchive::path(&config_dir(), version);
-+ if !archive_path.exists() {
-+ OntologyArchive::from_sources(version, &migrations::embedded_sources())?
-+ .write_atomic(&archive_path)?;
-fs::write(fingerprint_path(), current.render()).context("writing fingerprint snapshot")?;
-println!(
-"regenerated fingerprint snapshot at {}",
-diff --git a/crates/orbit-migrations/src/catalog.rs b/crates/orbit-migrations/src/catalog.rs
-new file mode 100644
-index 00000000..2fdda393
---- /dev/null
-+++ b/crates/orbit-migrations/src/catalog.rs
-@@ -0,0 +1,83 @@
-+use std::sync::Arc;
-+use bytes::Bytes;
-+use nats_client::{KvBucketConfig, KvPutOptions, KvPutResult, NatsClient};
-+use ontology::Ontology;
-+use ontology::archive::{ArchiveError, OntologyArchive};
-+const ONTOLOGY_ARCHIVES_BUCKET: &str = "orbit_ontology_archives";
-+#[derive(Debug, thiserror::Error)]
-+pub enum CatalogError {
-+ #[error(transparent)]
-+ Nats(#[from] nats_client::NatsError),
-+ Archive(#[from] ArchiveError),
-+ #[error(
-+ "ontology archive v{0} is missing; seed the catalog from the exact deployed release before upgrading"
-+ )]
-+ Missing(u32),
-+ #[error("ontology archive v{0} conflicts with the published archive; use a new schema version")]
-+ Conflict(u32),
-+ "ontology archive contains {size} bytes, exceeding NATS payload limit {limit}; archive publication aborted"
-+ TooLarge { size: usize, limit: usize },
-+ #[error("unexpected revision mismatch publishing ontology archive")]
-+ RevisionMismatch,
-+}
-+#[derive(Clone)]
-+pub struct OntologyCatalog {
-+ client: Arc,
-+impl OntologyCatalog {
-+ pub async fn open(client: Arc) -> Result {
-+ client
-+ .ensure_kv_bucket_exists(ONTOLOGY_ARCHIVES_BUCKET, KvBucketConfig::default())
-+ .await?;
-+ Ok(Self { client })
-+ pub async fn publish(&self, archive: &OntologyArchive) -> Result {
-+ let ontology = archive.load_ontology()?;
-+ let limit = self.client.nats_client().max_payload();
-+ if archive.bytes().len() > limit {
-+ return Err(CatalogError::TooLarge {
-+ size: archive.bytes().len(),
-+ limit,
-+ });
-+ let version = archive.schema_version();
-+ let result = self
-+ .client
-+ .kv_put(
-+ ONTOLOGY_ARCHIVES_BUCKET,
-+ &version.to_string(),
-+ Bytes::copy_from_slice(archive.bytes()),
-+ KvPutOptions::create_only(),
-+ match result {
-+ KvPutResult::Success(_) => Ok(ontology),
-+ KvPutResult::AlreadyExists => {
-+ let stored = self.load(version).await?;
-+ if stored.bytes() != archive.bytes() {
-+ return Err(CatalogError::Conflict(version));
-+ Ok(ontology)
-+ KvPutResult::RevisionMismatch => Err(CatalogError::RevisionMismatch),
-+ pub async fn load(&self, version: u32) -> Result {
-+ let entry = self
-+ .kv_get(ONTOLOGY_ARCHIVES_BUCKET, &version.to_string())
-+ .await?
-+ .ok_or(CatalogError::Missing(version))?;
-+ Ok(OntologyArchive::from_bytes(version, &entry.value)?)
-Compares the archive with the working tree only. It never asks whether the target branch already has a different archive for this version.
-Skips a stale archive, and rewrites one that was deleted.
-Ends dispatcher startup.
-What a fix needs
-The author has to pick one rule and apply it everywhere:
-Every ontology edit gets a new version. The bump command accepts these edits without extra flags, the messages and design doc say so, and each comment edit costs a table clone. This is the smaller change.
-Edits that don't affect stored data keep their version. schema:snapshot refreshes the archive, and publishing accepts a copy that differs only in those edits. The saved copy is then no longer the exact release.
-Under the first rule, CI should also reject a changed archive for a version the target branch already has. That closes finding 2.
-Smaller points
-The dispatcher now unpacks the archive into a temporary directory at startup, so it needs a writable /tmp. The Helm chart isn't in this repository, so I couldn't check. Confirm this before deploying.
-The project rules ask for new domain terms in CONTEXT.md. “Ontology archive” isn't there.
-Fails: small ontology edits have no working command
-Works: repeated and simultaneous publishing of the same archive succeeds, and a different one is refused
+   Someone stuck there deletes v96.tar.gz and runs mise schema:snapshot, which the missing-archive error recommends. That writes a new v96 with different contents, and the ledger check passes, even when compared with main.
+   If v96 has already been deployed, NATS holds the first copy. The dispatcher finds a different one under the same number and exits before the migration step. It will do so on every restart. Queries are still served, but no new indexing work is scheduled until a release with a new version or the original archive goes out.
+   I published the committed archive to a real NATS 2.11 server, then the rewritten one: “ontology archive v96 conflicts with the published archive; use a new schema version”. The stored copy was unchanged. That publishing step returns its error straight out of dispatcher startup; I read that in the code and did not boot a whole dispatcher.
+   diff --git a/crates/xtask/src/migration_ledger.rs b/crates/xtask/src/migration_ledger.rs
+   index 7d94ace4..0697897c 100644
+   --- a/crates/xtask/src/migration_ledger.rs
+   +++ b/crates/xtask/src/migration_ledger.rs
+   @@ -173,6 +174,21 @@ pub fn check(base: Option) -> Result {
+   migrations::verify_snapshot(&ontology, &current, &committed, &ledger, schema_version)
+   .map_err(|e| anyhow!(e))?;
+
+- let archive_path = OntologyArchive::path(&config_dir(), schema_version);
+- let archive_bytes = fs::read(&archive_path).with_context(|| {
+- format!(
+- "reading {}. Run `mise schema:snapshot` to recreate a missing archive.",
+- archive_path.display()
+- )
+- })?;
+-
+- let archive = OntologyArchive::from_bytes(schema_version, &archive_bytes)?;
+- let current_sources = migrations::embedded_sources();
+- if !archive.matches_sources(&current_sources) {
+- bail!("ontology archive is stale. {REMEDIATION}");
+- }
+  if let Some(base) = base {
+  check_under_declaration(&ontology, &committed, &ledger, schema_version, &base)?;
+  }
+  @@ -385,6 +420,12 @@ pub fn snapshot() -> Result {
+  format_set(&changed_tables),
+  );
+- let version = orbit_versions::VERSIONS.schema;
+- let archive_path = OntologyArchive::path(&config_dir(), version);
+- if !archive_path.exists() {
+- OntologyArchive::from_sources(version, &migrations::embedded_sources())?
+- .write_atomic(&archive_path)?;
+  fs::write(fingerprint_path(), current.render()).context("writing fingerprint snapshot")?;
+  println!(
+  "regenerated fingerprint snapshot at {}",
+  diff --git a/crates/orbit-migrations/src/catalog.rs b/crates/orbit-migrations/src/catalog.rs
+  new file mode 100644
+  index 00000000..2fdda393
+  --- /dev/null
+  +++ b/crates/orbit-migrations/src/catalog.rs
+  @@ -0,0 +1,83 @@
+  +use std::sync::Arc;
+  +use bytes::Bytes;
+  +use nats_client::{KvBucketConfig, KvPutOptions, KvPutResult, NatsClient};
+  +use ontology::Ontology;
+  +use ontology::archive::{ArchiveError, OntologyArchive};
+  +const ONTOLOGY_ARCHIVES_BUCKET: &str = "orbit_ontology_archives";
+  +#[derive(Debug, thiserror::Error)]
+  +pub enum CatalogError {
+- #[error(transparent)]
+- Nats(#[from] nats_client::NatsError),
+- Archive(#[from] ArchiveError),
+- #[error(
+- "ontology archive v{0} is missing; seed the catalog from the exact deployed release before upgrading"
+- )]
+- Missing(u32),
+- #[error("ontology archive v{0} conflicts with the published archive; use a new schema version")]
+- Conflict(u32),
+- "ontology archive contains {size} bytes, exceeding NATS payload limit {limit}; archive publication aborted"
+- TooLarge { size: usize, limit: usize },
+- #[error("unexpected revision mismatch publishing ontology archive")]
+- RevisionMismatch,
+  +}
+  +#[derive(Clone)]
+  +pub struct OntologyCatalog {
+- client: Arc,
+  +impl OntologyCatalog {
+- pub async fn open(client: Arc) -> Result {
+- client
+- .ensure_kv_bucket_exists(ONTOLOGY_ARCHIVES_BUCKET, KvBucketConfig::default())
+- .await?;
+- Ok(Self { client })
+- pub async fn publish(&self, archive: &OntologyArchive) -> Result {
+- let ontology = archive.load_ontology()?;
+- let limit = self.client.nats_client().max_payload();
+- if archive.bytes().len() > limit {
+- return Err(CatalogError::TooLarge {
+- size: archive.bytes().len(),
+- limit,
+- });
+- let version = archive.schema_version();
+- let result = self
+- .client
+- .kv_put(
+- ONTOLOGY_ARCHIVES_BUCKET,
+- &version.to_string(),
+- Bytes::copy_from_slice(archive.bytes()),
+- KvPutOptions::create_only(),
+- match result {
+- KvPutResult::Success(_) => Ok(ontology),
+- KvPutResult::AlreadyExists => {
+- let stored = self.load(version).await?;
+- if stored.bytes() != archive.bytes() {
+- return Err(CatalogError::Conflict(version));
+- Ok(ontology)
+- KvPutResult::RevisionMismatch => Err(CatalogError::RevisionMismatch),
+- pub async fn load(&self, version: u32) -> Result {
+- let entry = self
+- .kv_get(ONTOLOGY_ARCHIVES_BUCKET, &version.to_string())
+- .await?
+- .ok_or(CatalogError::Missing(version))?;
+- Ok(OntologyArchive::from_bytes(version, &entry.value)?)
+  Compares the archive with the working tree only. It never asks whether the target branch already has a different archive for this version.
+  Skips a stale archive, and rewrites one that was deleted.
+  Ends dispatcher startup.
+  What a fix needs
+  The author has to pick one rule and apply it everywhere:
+  Every ontology edit gets a new version. The bump command accepts these edits without extra flags, the messages and design doc say so, and each comment edit costs a table clone. This is the smaller change.
+  Edits that don't affect stored data keep their version. schema:snapshot refreshes the archive, and publishing accepts a copy that differs only in those edits. The saved copy is then no longer the exact release.
+  Under the first rule, CI should also reject a changed archive for a version the target branch already has. That closes finding 2.
+  Smaller points
+  The dispatcher now unpacks the archive into a temporary directory at startup, so it needs a writable /tmp. The Helm chart isn't in this repository, so I couldn't check. Confirm this before deploying.
+  The project rules ask for new domain terms in CONTEXT.md. “Ontology archive” isn't there.
+  Fails: small ontology edits have no working command
+  Works: repeated and simultaneous publishing of the same archive succeeds, and a different one is refused
 
 ### In the chat, 506 s
 

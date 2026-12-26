@@ -25,8 +25,6 @@ Leaves out Cargo.lock and the binary archive.
 
 ### The terminal shows the page's address, 280 s
 
-
-
 ### In the chat, 290 s
 
 Review page is up, checks still running: http://127.0.0.1:33751/…/?t=…

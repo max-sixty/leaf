@@ -20,9 +20,9 @@ The CLI run failed for an unrelated reason: a bundler-injected version constant 
 
 I ran `duo run` from source under Bun, against an unreachable server:
 
-| | Setting on (`=0`) | Setting off (`=1`) |
-|---|---|---|
-| **main** | gets as far as the API connection | gets as far as the API connection |
+|                 | Setting on (`=0`)                                         | Setting off (`=1`)                |
+| --------------- | --------------------------------------------------------- | --------------------------------- |
+| **main**        | gets as far as the API connection                         | gets as far as the API connection |
 | **this branch** | `TypeError: oldDirectDispatcher?.close is not a function` | gets as far as the API connection |
 
 - **Who is affected:** anyone who changes TLS options under Bun, even if they never use direct mode. Node is fine.
@@ -45,11 +45,13 @@ I ran `duo run` from source under Bun, against an unreachable server:
 **4. Some traffic still uses the proxy in direct mode.** Remote MCP servers, telemetry and git remote lookups don't pass the setting. That may be intentional, but the config comment says "Duo traffic", so confirm the scope, especially for MCP.
 
 **5. Smaller points**
+
 - `duo.proxy.mode` isn't validated, so a typo like `"Direct"` silently keeps using the proxy.
 - The new setting has no documentation.
 - The same options helper is copied into three classes.
 
 ## What I checked
+
 - **Passed:** 403 unit tests in the affected areas, 57 CLI tests, ESLint on the changed files, and the build and type-check.
 - **Not run:** the full test suite, and the CLI network tests, which need a real GitLab token. Run `test:network-e2e:bun` after the fix, but add a case for this crash if it doesn't already cover `NODE_TLS_REJECT_UNAUTHORIZED=0`.
 

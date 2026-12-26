@@ -31,8 +31,6 @@ Start with packages/lib_fetch/src/node/fetch.ts, which chooses the route, then n
 
 ### The terminal shows the page's address, 79 s
 
-
-
 ### In the chat, 89 s
 
 The interim page is up: http://127.0.0.1:33137/…/?t=…

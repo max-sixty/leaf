@@ -15,8 +15,6 @@ The change
 
 ### The terminal shows the page's address, 64 s
 
-
-
 ### In the chat, 65 s
 
 Diff and progress are going up at http://127.0.0.1:38321/…/?t=…. No verdict yet: I'm testing ontology edits without a schema bump.
@@ -65,40 +63,41 @@ index 7d94ace4..0697897c 100644
 --- a/crates/xtask/src/migration_ledger.rs
 +++ b/crates/xtask/src/migration_ledger.rs
 @@ -387,0 +423,6 @@
-+ let version = orbit_versions::VERSIONS.schema;
-+ let archive_path = OntologyArchive::path(&config_dir(), version);
-+ if !archive_path.exists() {
-+ OntologyArchive::from_sources(version, &migrations::embedded_sources())?
-+ .write_atomic(&archive_path)?;
-+ }
-diff --git a/crates/orbit-server/build.rs b/crates/orbit-server/build.rs
-index 57566718..6bbbed38 100644
---- a/crates/orbit-server/build.rs
-+++ b/crates/orbit-server/build.rs
-@@ -10,0 +27,7 @@
-+ .unwrap_or_else(|error| panic!("{error}"));
-+ let current_sources = ontology::migrations::embedded_sources();
-+ assert!(
-+ archive.matches_sources(&current_sources),
-+ "ontology archive is stale; run `mise schema:bump`"
-+ );
-+ println!(
-diff --git a/crates/orbit-migrations/src/catalog.rs b/crates/orbit-migrations/src/catalog.rs
-new file mode 100644
-index 00000000..2fdda393
---- /dev/null
-+++ b/crates/orbit-migrations/src/catalog.rs
-@@ -0,0 +62,9 @@
-+ match result {
-+ KvPutResult::Success(_) => Ok(ontology),
-+ KvPutResult::AlreadyExists => {
-+ let stored = self.load(version).await?;
-+ if stored.bytes() != archive.bytes() {
-+ return Err(CatalogError::Conflict(version));
-+ Ok(ontology)
-An edited ontology keeps its old archive here, silently.
-This names a command that refuses to run for these edits.
-A same-version archive with any changed byte stops the dispatcher here.
+
+- let version = orbit_versions::VERSIONS.schema;
+- let archive_path = OntologyArchive::path(&config_dir(), version);
+- if !archive_path.exists() {
+- OntologyArchive::from_sources(version, &migrations::embedded_sources())?
+- .write_atomic(&archive_path)?;
+- }
+  diff --git a/crates/orbit-server/build.rs b/crates/orbit-server/build.rs
+  index 57566718..6bbbed38 100644
+  --- a/crates/orbit-server/build.rs
+  +++ b/crates/orbit-server/build.rs
+  @@ -10,0 +27,7 @@
+- .unwrap_or_else(|error| panic!("{error}"));
+- let current_sources = ontology::migrations::embedded_sources();
+- assert!(
+- archive.matches_sources(&current_sources),
+- "ontology archive is stale; run `mise schema:bump`"
+- );
+- println!(
+  diff --git a/crates/orbit-migrations/src/catalog.rs b/crates/orbit-migrations/src/catalog.rs
+  new file mode 100644
+  index 00000000..2fdda393
+  --- /dev/null
+  +++ b/crates/orbit-migrations/src/catalog.rs
+  @@ -0,0 +62,9 @@
+- match result {
+- KvPutResult::Success(_) => Ok(ontology),
+- KvPutResult::AlreadyExists => {
+- let stored = self.load(version).await?;
+- if stored.bytes() != archive.bytes() {
+- return Err(CatalogError::Conflict(version));
+- Ok(ontology)
+  An edited ontology keeps its old archive here, silently.
+  This names a command that refuses to run for these edits.
+  A same-version archive with any changed byte stops the dispatcher here.
 
 ### In the chat, 673 s
 

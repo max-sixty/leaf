@@ -79,8 +79,6 @@ Not run
 
 ### The terminal shows the page's address, 891 s
 
-
-
 ### On the page, the words new in this version, 955 s
 
 Clippy on the changed crates, orbit-server build with its archive check, and compiling the integration tests

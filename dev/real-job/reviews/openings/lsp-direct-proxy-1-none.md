@@ -72,8 +72,6 @@ Three commits, main...455962df, 13 files, +638 −107.
 
 ### The terminal shows the page's address, 416 s
 
-
-
 ### In the chat, 417 s
 
 The review page is up. I'm just waiting on an uncached rebuild to confirm one claim on it, that the build passes.

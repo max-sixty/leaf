@@ -24,7 +24,9 @@ GUIDES = re.compile(
     r"skills/leaf(?!/packages)|(?:cat|sed|head|jq)[^|;&]*(?:authoring-|conversation-loop|handoff\.md|page-\w+\.md|SOUL\.md)"
     r"|leaf package list|leaf page (?:reference|init)|ref\.json"
 )
-SOURCE = re.compile(r"(?:pages/|\$P\b|\$\{?PAGE|\$\{?D\}?/index)[^\n]*index\.html|build\.py|styles\.css")
+SOURCE = re.compile(
+    r"(?:pages/|\$P\b|\$\{?PAGE|\$\{?D\}?/index)[^\n]*index\.html|build\.py|styles\.css"
+)
 LEAF = re.compile(r"\bleaf (?:page|server|task|data|thread|package|state)\b")
 RAN = re.compile(
     r"mise exec -- (?:bun|bunx|npx|node|node_modules/\.bin/\w+)(?! --version)\b"
@@ -36,7 +38,7 @@ NAMES = {0: "system", 1: "guides", 2: "review", 3: "page", 4: "leaf", 5: "pictur
 
 def row(part: dict) -> int:
     said = json.dumps(part["input"])
-    if part["name"] == "Skill" or GUIDES.search(said) and not SOURCE.search(said):
+    if part["name"] == "Skill" or (GUIDES.search(said) and not SOURCE.search(said)):
         return 1
     if part["name"] == "Read" and "/screens/" in said:
         return 5

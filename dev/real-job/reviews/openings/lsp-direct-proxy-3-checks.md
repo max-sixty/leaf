@@ -45,18 +45,21 @@ index 4b7697cd..e5ced389 100644
 @@ -267,39 +272,35 @@ export class DefaultNodeExecutor implements NodeExecutor, Executor {
 this.#disposables.add(this.#actionExecutor);
 this.#secretRedactor = secretRedactor;
+
 - this.#setSocketConnectionDetails(gitlabApiService, lsFetch);
-+ this.#setSocketConnectionDetails(gitlabApiService, lsFetch, configService);
-this.#disposables.add(
-configService.onConfigChange((config) => {
-this.#setSslConfig(config);
-this.#setTelemetry(config);
-+ this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
-}),
-);
-this.#setSslConfig(configService.get());
-this.#setTelemetry(configService.get());
-}
+
+* this.#setSocketConnectionDetails(gitlabApiService, lsFetch, configService);
+  this.#disposables.add(
+  configService.onConfigChange((config) => {
+  this.#setSslConfig(config);
+  this.#setTelemetry(config);
+* this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
+  }),
+  );
+  this.#setSslConfig(configService.get());
+  this.#setTelemetry(configService.get());
+  }
+
 - #setSocketConnectionDetails(gitlabApiService: GitLabApiService, lsFetch: LsFetch) {
 - if (gitlabApiService.instanceInfo && gitlabApiService.tokenInfo) {
 - const gitlabInstanceUrl = gitlabApiService.instanceInfo.instanceUrl;
@@ -67,100 +70,103 @@ this.#setTelemetry(configService.get());
 - ...webSocketOptions,
 - };
 - }
-+ #setSocketConnectionDetails(
-+ gitlabApiService: GitLabApiService,
-+ lsFetch: LsFetch,
-+ configService: ConfigService,
-+ ) {
-+ this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, configService.get());
-gitlabApiService.onApiReconfigured((data) => {
-if (data.isInValidState) {
+
+* #setSocketConnectionDetails(
+* gitlabApiService: GitLabApiService,
+* lsFetch: LsFetch,
+* configService: ConfigService,
+* ) {
+* this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, configService.get());
+  gitlabApiService.onApiReconfigured((data) => {
+  if (data.isInValidState) {
+
 - const gitlabInstanceUrl = data.instanceInfo.instanceUrl;
 - token: data.tokenInfo.token,
-+ this.#socketConnectionDetails = this.#buildSocketConnectionDetails(
-+ data.instanceInfo.instanceUrl,
-+ data.tokenInfo.token,
-+ lsFetch,
-+ configService.get(),
-+ );
-} else {
-this.#socketConnectionDetails = undefined;
-@@ -307,6 +308,51 @@ export class DefaultNodeExecutor implements NodeExecutor, Executor {
-+ #updateSocketConnectionDetails(
-+ config: ClientConfig,
-+ if (gitlabApiService.instanceInfo && gitlabApiService.tokenInfo) {
-+ const gitlabInstanceUrl = gitlabApiService.instanceInfo.instanceUrl;
-+ gitlabInstanceUrl,
-+ gitlabApiService.tokenInfo.token,
-+ config,
-+ } else {
-+ this.#socketConnectionDetails = undefined;
-+ }
-+
-+ #buildSocketConnectionDetails(
-+ gitlabInstanceUrl: URL,
-+ token: string,
-+ ): WebSocketConnectionConfig {
-+ const webSocketOptions = lsFetch.getWebSocketOptions(
-+ ...this.#getLsFetchOptionsArgs(config),
-+ return {
-+ token,
-+ ...webSocketOptions,
-+ };
-+ #getLsFetchOptions(config: ClientConfig): LsFetchOptions | undefined {
-+ const proxyResolutionMode = getDuoProxyMode(config.duo);
-+ return proxyResolutionMode === 'direct' ? { proxyResolutionMode } : undefined;
-+ #getLsFetchOptionsArgs(config: ClientConfig): [LsFetchOptions] | [] {
-+ const fetchOptions = this.#getLsFetchOptions(config);
-+ return fetchOptions ? [fetchOptions] : [];
-#setSslConfig({ httpAgentOptions, ignoreCertificateErrors }: ClientConfig) {
-this.#sslConfig = {
-httpAgentOptions,
-New: runs on every settings change, including after sign-out.
-Both values survive sign-out, so this check passes.
-What I tested. I ran the real config service, API client, fetch layer and executor against a local stand-in for GitLab, on both main and the branch. The step that fetches a workflow token was stubbed. In the real code, a chat's workflow token is cached until shortly before it expires, so that step can still succeed after sign-out. I have not tested whether the editor's sign-in check blocks the chat first.
-The guard
-Refresh the details only when there are some. A new sign-in still builds them with the current proxy mode. With this in a scratch copy, the old token stayed cleared and the existing executor tests passed.
-index e5ced389..96d6a2cf 100644
-@@ -278,7 +278,9 @@ export class DefaultNodeExecutor implements NodeExecutor, Executor {
+
+* this.#socketConnectionDetails = this.#buildSocketConnectionDetails(
+* data.instanceInfo.instanceUrl,
+* data.tokenInfo.token,
+* lsFetch,
+* configService.get(),
+* );
+  } else {
+  this.#socketConnectionDetails = undefined;
+  @@ -307,6 +308,51 @@ export class DefaultNodeExecutor implements NodeExecutor, Executor {
+* #updateSocketConnectionDetails(
+* config: ClientConfig,
+* if (gitlabApiService.instanceInfo && gitlabApiService.tokenInfo) {
+* const gitlabInstanceUrl = gitlabApiService.instanceInfo.instanceUrl;
+* gitlabInstanceUrl,
+* gitlabApiService.tokenInfo.token,
+* config,
+* } else {
+* this.#socketConnectionDetails = undefined;
+* }
+*
+* #buildSocketConnectionDetails(
+* gitlabInstanceUrl: URL,
+* token: string,
+* ): WebSocketConnectionConfig {
+* const webSocketOptions = lsFetch.getWebSocketOptions(
+* ...this.#getLsFetchOptionsArgs(config),
+* return {
+* token,
+* ...webSocketOptions,
+* };
+* #getLsFetchOptions(config: ClientConfig): LsFetchOptions | undefined {
+* const proxyResolutionMode = getDuoProxyMode(config.duo);
+* return proxyResolutionMode === 'direct' ? { proxyResolutionMode } : undefined;
+* #getLsFetchOptionsArgs(config: ClientConfig): [LsFetchOptions] | [] {
+* const fetchOptions = this.#getLsFetchOptions(config);
+* return fetchOptions ? [fetchOptions] : [];
+  #setSslConfig({ httpAgentOptions, ignoreCertificateErrors }: ClientConfig) {
+  this.#sslConfig = {
+  httpAgentOptions,
+  New: runs on every settings change, including after sign-out.
+  Both values survive sign-out, so this check passes.
+  What I tested. I ran the real config service, API client, fetch layer and executor against a local stand-in for GitLab, on both main and the branch. The step that fetches a workflow token was stubbed. In the real code, a chat's workflow token is cached until shortly before it expires, so that step can still succeed after sign-out. I have not tested whether the editor's sign-in check blocks the chat first.
+  The guard
+  Refresh the details only when there are some. A new sign-in still builds them with the current proxy mode. With this in a scratch copy, the old token stayed cleared and the existing executor tests passed.
+  index e5ced389..96d6a2cf 100644
+  @@ -278,7 +278,9 @@ export class DefaultNodeExecutor implements NodeExecutor, Executor {
+
 - this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
-+ if (this.#socketConnectionDetails) {
-What direct mode covers
-Someone sets duo.proxy.mode to direct because their editor's proxy is meant for other tools. These connections then skip the proxy. The default, inherit, still uses it.
-Traffic
-In direct mode
-How I know
-GitLab REST calls and sign-in checks
-Direct
-Ran through a local proxy, which saw none of them
-WebSocket connections
-Ran the fetch layer's options in a real connection. Unit tests cover both callers, workflows and ActionCable
-GraphQL and direct code suggestions
-Read the code; unit tests cover it
-Telemetry, MCP servers, public Git remote lookups
-Still proxied
-Read the code; these calls never pass the mode
-Custom certificate authorities and “ignore certificate errors” both worked on direct REST calls.
-Smaller points that need not block the merge
-One unused path ignores certificate settings. fetchBase in direct mode rejected a server that my custom certificate authority should have allowed. Only MCP calls fetchBase, and it never asks for direct mode, so nobody hits this today. The cause is that the direct dispatcher is given requestTls, an option undici's plain Agent does not read. main builds its no-proxy dispatcher the same way.
-The setting is undocumented. The branch adds no documentation, so users won't learn that telemetry and MCP stay on the proxy.
-The Duo CLI would apply the mode only partly. Its workflow socket would go direct while its REST client stayed on the proxy. I found no way to set the mode from the CLI today.
-Checks
-Tests in the six changed test files
-303 passed
-Type-check, ESLint and Prettier on the changed files
-Passed
-Full unit suite
-No failures from this branch. 6,842 passed. Three more failed only because my session sets AI_AGENT, and passed once I unset it
-Duo CLI tests
-All 92 test files passed
-Integration and end-to-end suites
-Not run
-The whole change
+
+* if (this.#socketConnectionDetails) {
+  What direct mode covers
+  Someone sets duo.proxy.mode to direct because their editor's proxy is meant for other tools. These connections then skip the proxy. The default, inherit, still uses it.
+  Traffic
+  In direct mode
+  How I know
+  GitLab REST calls and sign-in checks
+  Direct
+  Ran through a local proxy, which saw none of them
+  WebSocket connections
+  Ran the fetch layer's options in a real connection. Unit tests cover both callers, workflows and ActionCable
+  GraphQL and direct code suggestions
+  Read the code; unit tests cover it
+  Telemetry, MCP servers, public Git remote lookups
+  Still proxied
+  Read the code; these calls never pass the mode
+  Custom certificate authorities and “ignore certificate errors” both worked on direct REST calls.
+  Smaller points that need not block the merge
+  One unused path ignores certificate settings. fetchBase in direct mode rejected a server that my custom certificate authority should have allowed. Only MCP calls fetchBase, and it never asks for direct mode, so nobody hits this today. The cause is that the direct dispatcher is given requestTls, an option undici's plain Agent does not read. main builds its no-proxy dispatcher the same way.
+  The setting is undocumented. The branch adds no documentation, so users won't learn that telemetry and MCP stay on the proxy.
+  The Duo CLI would apply the mode only partly. Its workflow socket would go direct while its REST client stayed on the proxy. I found no way to set the mode from the CLI today.
+  Checks
+  Tests in the six changed test files
+  303 passed
+  Type-check, ESLint and Prettier on the changed files
+  Passed
+  Full unit suite
+  No failures from this branch. 6,842 passed. Three more failed only because my session sets AI_AGENT, and passed once I unset it
+  Duo CLI tests
+  All 92 test files passed
+  Integration and end-to-end suites
+  Not run
+  The whole change
 
 ### The terminal shows the page's address, 339 s
-
-
 
 ### In the chat, 342 s
 

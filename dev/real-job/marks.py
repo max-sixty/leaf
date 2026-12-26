@@ -157,7 +157,10 @@ def claims(name: str, runs: list[Path], place: Path) -> None:
     for run in runs:
         mine = [m for m in marks if m["run"] == run.name]
         (run / "marks.json").write_text(json.dumps(mine, indent=1))
-        tally = {k: sum(m["mark"] == k for m in mine) for k in ("true", "false", "can't tell")}
+        tally = {
+            k: sum(m["mark"] == k for m in mine)
+            for k in ("true", "false", "can't tell")
+        }
         print(run.name, tally)
 
 

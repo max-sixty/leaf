@@ -38,50 +38,51 @@ index 4b7697cd..e5ced389 100644
 @@ -274,4 +279,5 @@ export class DefaultNodeExecutor implements NodeExecutor, Executor {
 this.#setSslConfig(config);
 this.#setTelemetry(config);
-+ this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
-}),
-);
-Runs on any settings change, with no check that the API is still in a valid state.
-The fix I tested
-Refresh the details only when some exist. A later valid token still builds them, using the current proxy mode.
-@@ -278,5 +278,7 @@
-configService.onConfigChange((config) => {
+
 - this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
-+ if (this.#socketConnectionDetails) {
-+ }
-How far the evidence goes. I ran the same test against both versions of the executor, with its API and token services mocked; that GitLabAPI keeps the old values comes from reading src/common/api.ts. A workflow must also get past its own token step first. Agentic chat can, because it reuses a cached workflow token until that expires. I did not reproduce this in an editor.
-Smaller points that needn't block the merge
-What happens
-What to do
-If the proxy already broke sign-in, sending only the new mode does not retry it. Sending the full settings, token included, does.
-Check that your editor clients resend the token when this setting changes.
-Default-branch lookup from Git remotes, remote MCP servers and telemetry still use the proxy. All GitLab API calls go direct, not only Duo's. The Duo CLI's REST client ignores the mode, and I found no CLI option that sets it.
-State this scope where the setting is documented. The branch adds no user documentation.
-#createDirectDispatcher ignores custom certificates: fetchBase in direct mode failed with “self-signed certificate”. Nothing calls it that way today, and main builds its no-proxy dispatcher with the same options.
-Follow up by passing the TLS options as connect, before MCP gains direct mode.
-A misspelled mode, such as "Direct", silently keeps using the proxy.
-Log a warning for unknown values.
-The helpers that turn the mode into fetch options are copied into three classes.
-Share one helper when next touched.
-What I ran
-Real local proxy, custom certificate
-Inherit
-Direct
-REST (get)
-200, through proxy
-200, bypassed proxy
-WebSocket
-Opened, through proxy
-Opened, bypassed proxy
-fetchBase (MCP only)
-Certificate error (not used today)
-The 328 tests in the affected suites pass, as do the root type-check and lint on the changed files. I did not run the full test suite, the integration tests, a build, or an editor or browser session. The branch sits directly on your local main; I did not fetch, so check that it is current. I removed my temporary tests and changed nothing in the repository.
-The commits cite !3462, the merge request, and #2490, the request for direct mode.
-Full patch
+  }),
+  );
+  Runs on any settings change, with no check that the API is still in a valid state.
+  The fix I tested
+  Refresh the details only when some exist. A later valid token still builds them, using the current proxy mode.
+  @@ -278,5 +278,7 @@
+  configService.onConfigChange((config) => {
+
+* this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
+
+- if (this.#socketConnectionDetails) {
+- }
+  How far the evidence goes. I ran the same test against both versions of the executor, with its API and token services mocked; that GitLabAPI keeps the old values comes from reading src/common/api.ts. A workflow must also get past its own token step first. Agentic chat can, because it reuses a cached workflow token until that expires. I did not reproduce this in an editor.
+  Smaller points that needn't block the merge
+  What happens
+  What to do
+  If the proxy already broke sign-in, sending only the new mode does not retry it. Sending the full settings, token included, does.
+  Check that your editor clients resend the token when this setting changes.
+  Default-branch lookup from Git remotes, remote MCP servers and telemetry still use the proxy. All GitLab API calls go direct, not only Duo's. The Duo CLI's REST client ignores the mode, and I found no CLI option that sets it.
+  State this scope where the setting is documented. The branch adds no user documentation.
+  #createDirectDispatcher ignores custom certificates: fetchBase in direct mode failed with “self-signed certificate”. Nothing calls it that way today, and main builds its no-proxy dispatcher with the same options.
+  Follow up by passing the TLS options as connect, before MCP gains direct mode.
+  A misspelled mode, such as "Direct", silently keeps using the proxy.
+  Log a warning for unknown values.
+  The helpers that turn the mode into fetch options are copied into three classes.
+  Share one helper when next touched.
+  What I ran
+  Real local proxy, custom certificate
+  Inherit
+  Direct
+  REST (get)
+  200, through proxy
+  200, bypassed proxy
+  WebSocket
+  Opened, through proxy
+  Opened, bypassed proxy
+  fetchBase (MCP only)
+  Certificate error (not used today)
+  The 328 tests in the affected suites pass, as do the root type-check and lint on the changed files. I did not run the full test suite, the integration tests, a build, or an editor or browser session. The branch sits directly on your local main; I did not fetch, so check that it is current. I removed my temporary tests and changed nothing in the repository.
+  The commits cite !3462, the merge request, and #2490, the request for direct mode.
+  Full patch
 
 ### The terminal shows the page's address, 241 s
-
-
 
 ### In the chat, 243 s
 

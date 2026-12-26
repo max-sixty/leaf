@@ -20,8 +20,6 @@ The change
 
 ### The terminal shows the page's address, 67 s
 
-
-
 ### In the chat, 76 s
 
 The change is up to read while I test it: http://127.0.0.1:45335/…/?t=…
@@ -62,54 +60,58 @@ index 4b7697cd..e5ced389 100644
 @@ -267,13 +272,14 @@
 this.#disposables.add(this.#actionExecutor);
 this.#secretRedactor = secretRedactor;
+
 - this.#setSocketConnectionDetails(gitlabApiService, lsFetch);
-+ this.#setSocketConnectionDetails(gitlabApiService, lsFetch, configService);
-this.#disposables.add(
-configService.onConfigChange((config) => {
-this.#setSslConfig(config);
-this.#setTelemetry(config);
-+ this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
-}),
-);
-this.#setSslConfig(configService.get());
-this.#setTelemetry(configService.get());
-Runs for every settings change, and restores details that sign-out had just cleared.
-The last row is an older gap that main already has. This branch doesn't cause it, and the fix below doesn't close it; clearing the token in the API client would.
-Two limits on this result. It needs the chat's workflow token to still be cached, which it is until it expires. I also didn't test in an editor, which may hide the chat once signed out.
-The fix I tried
-With this, the existing workflow executor tests still pass, including both new direct-mode ones.
-@@ -278,7 +278,10 @@
+
+* this.#setSocketConnectionDetails(gitlabApiService, lsFetch, configService);
+  this.#disposables.add(
+  configService.onConfigChange((config) => {
+  this.#setSslConfig(config);
+  this.#setTelemetry(config);
+* this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
+  }),
+  );
+  this.#setSslConfig(configService.get());
+  this.#setTelemetry(configService.get());
+  Runs for every settings change, and restores details that sign-out had just cleared.
+  The last row is an older gap that main already has. This branch doesn't cause it, and the fix below doesn't close it; clearing the token in the API client would.
+  Two limits on this result. It needs the chat's workflow token to still be cached, which it is until it expires. I also didn't test in an editor, which may hide the chat once signed out.
+  The fix I tried
+  With this, the existing workflow executor tests still pass, including both new direct-mode ones.
+  @@ -278,7 +278,10 @@
+
 - this.#updateSocketConnectionDetails(gitlabApiService, lsFetch, config);
-+ // Undefined means signed out or not configured yet: wait for onApiReconfigured.
-+ if (this.#socketConnectionDetails) {
-+ }
-The bypass works for the traffic it covers
-I sent real requests through a local proxy to a local HTTPS server that uses a custom certificate:
-Traffic
-inherit
-direct
-REST request
-through proxy, works
-straight to server, works
-WebSocket
-Native fetch (fetchBase)
-certificate rejected
-The certificate failure affects nobody yet: only MCP connections use fetchBase, and they never ask for direct mode. It does contradict the new option's promise to preserve custom certificates. fetch.ts:425 passes them as requestTls, which undici's plain Agent ignores; it reads connect. main has the same fault when no proxy is set. It can be a follow-up.
-Requests already in flight finish normally when certificate settings change and the old connection pool is closed.
-Smaller points, none blocking
-The setting is undocumented. docs/supported_messages.md lists what editors can send, and duo.proxy.mode is missing, so no editor team would find it there.
-“Duo traffic” is looser than it sounds. Direct mode covers every GitLab API call the language server makes. Telemetry, MCP servers and Git remote lookups still use the proxy. The documentation should say so.
-Checks
-Six touched test files
-303 tests pass
-Type-check and lint on changed files
-pass
-Wider unit suites, CLI type-check
-running
-Not run
-integration tests, the full build, and anything in a real editor
-The whole change
-3 commits, 13 files, against main. The new setting, duo.proxy.mode, defaults to inherit, which keeps using the proxy; direct skips it.
+
+* // Undefined means signed out or not configured yet: wait for onApiReconfigured.
+* if (this.#socketConnectionDetails) {
+* }
+  The bypass works for the traffic it covers
+  I sent real requests through a local proxy to a local HTTPS server that uses a custom certificate:
+  Traffic
+  inherit
+  direct
+  REST request
+  through proxy, works
+  straight to server, works
+  WebSocket
+  Native fetch (fetchBase)
+  certificate rejected
+  The certificate failure affects nobody yet: only MCP connections use fetchBase, and they never ask for direct mode. It does contradict the new option's promise to preserve custom certificates. fetch.ts:425 passes them as requestTls, which undici's plain Agent ignores; it reads connect. main has the same fault when no proxy is set. It can be a follow-up.
+  Requests already in flight finish normally when certificate settings change and the old connection pool is closed.
+  Smaller points, none blocking
+  The setting is undocumented. docs/supported_messages.md lists what editors can send, and duo.proxy.mode is missing, so no editor team would find it there.
+  “Duo traffic” is looser than it sounds. Direct mode covers every GitLab API call the language server makes. Telemetry, MCP servers and Git remote lookups still use the proxy. The documentation should say so.
+  Checks
+  Six touched test files
+  303 tests pass
+  Type-check and lint on changed files
+  pass
+  Wider unit suites, CLI type-check
+  running
+  Not run
+  integration tests, the full build, and anything in a real editor
+  The whole change
+  3 commits, 13 files, against main. The new setting, duo.proxy.mode, defaults to inherit, which keeps using the proxy; direct skips it.
 
 ### In the chat, 269 s
 

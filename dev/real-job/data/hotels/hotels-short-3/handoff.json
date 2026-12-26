@@ -30,37 +30,42 @@
    "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/hotel-cancellations\npython3 -I - <<'E'\ns=open('/tmp/build.py').read()\ndef r(a,b):\n    global s; assert s.count(a)==1,a; s=s.replace(a,b)\nr(\"while smaller online agents selling the same hotels lose about one booking in seven.\",\"while two smaller online agents, one at each hotel, lose about one booking in seven.\")\nr('<li id=\"limit-duplicates\">','<li id=\"limit-agents\">Agents 7 and 241 are the best of the larger online agents, not typical ones. Agents 8 and 83 at the City Hotel lose 31%, and agents 242 and 314 at the Resort lose 33% and 21%. All are still below agents 9 (42%) and 240 (39%).</li>\\n<li id=\"limit-duplicates\">')\nopen('/tmp/build.py','w').write(s)\nE\npython3 -I /tmp/build.py $P/index.html; leaf page check $P | jq -c '.status,.findings'; leaf server start $P"
   }
  ],
- "guide_tokens": 17402,
+ "guide_tokens": 25619,
  "guides": [
   [
    4,
-   5151,
+   5287,
    "skill"
   ],
   [
    18,
-   4144,
+   4231,
    "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin"
   ],
   [
    18,
-   1744,
+   3023,
    "cd ~/A/plugin/skills/leaf; cat references/authoring-questions.md; export PATH=$PATH:~/A/plugin/bin; leaf package list | jq -r "
   ],
   [
    55,
-   2128,
+   2630,
    "cd ~/A/work; cat > /tmp/b.py <<'E'\nimport pandas as pd, numpy as np\nd=pd.read_csv('hotels.csv',keep_default_na=False,na_values=['NULL','NA']);c"
   ],
   [
-   80,
-   9,
-   "cd ~/A/work; cat > /tmp/c.py <<'E'\nimport pandas as pd, numpy as np\nexec(open('/tmp/b.py').read().split(\"print(d.arr.min()\")[0])\no=d[d.seg=='OT"
+   55,
+   3756,
+   "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/hotel-cancellations; leaf page init $P; leaf page reference $P > /tmp/ref.json; j"
   ],
   [
    80,
-   4227,
+   4766,
    "cd ~/A/plugin/skills/leaf; sed -n 120,400p references/page-layout.md; cat references/page-checkpoints.md | head -80; jq -r '.[\"$public-styling\""
+  ],
+  [
+   102,
+   1926,
+   "cd ~/A/work; cat > /tmp/d.py <<'E'\nimport pandas as pd, numpy as np\nexec(open('/tmp/b.py').read().split(\"print(d.arr.min()\")[0])\nB=[-1,7,30,90,"
   ]
  ],
  "dollars_to_handoff": 1.13,

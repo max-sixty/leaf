@@ -30,26 +30,26 @@
    "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/cpu-incident\nsed -i 's/about 12% after it/about 13% after it/; s/dropped to about 12%/dropped to about 13%/; s/then about 12 percent\"/then about 13 percent\"/; s/and 12 percent after/and 13 percent after/' /tmp/build.py\npython3 -I /tmp/build.py $P >/dev/null; grep -o 'about 1[0-9]%' $P/index.html; leaf page check $P | jq -c '{status,findings}' && leaf server start $P"
   }
  ],
- "guide_tokens": 14547,
+ "guide_tokens": 18825,
  "guides": [
   [
    4,
-   5161,
+   5298,
    "skill"
   ],
   [
    9,
-   4801,
+   6288,
    "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; ls ../../bin; export PATH=$PATH:~/A/plugin/bin; leaf pack"
   ],
   [
    24,
-   2240,
+   2470,
    "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/cpu-incident; leaf page init $P; leaf page reference $P > /tmp/ref.json; jq -r '."
   ],
   [
    48,
-   2344,
+   4769,
    "for k in table details .lf-lede .lf-scroll '$public-styling'; do echo \"== $k\"; jq -c --arg k \"$k\" '.[$k]' /tmp/ref.json; done; cat ~/A/plugin/s"
   ]
  ],

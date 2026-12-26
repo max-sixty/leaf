@@ -13,8 +13,8 @@ draws a long message sent before a tool call as a shorter one, so the transcript
 say what a person could read.
 
 A guide's tokens are worked out: what a model call held more than the one before it, less
-that call's own output, shared by characters among what came back in between. A line is
-Leaf's if Leaf's own files hold it.
+that call's own output, shared by characters among what came back in between. Words are
+Leaf's where six in a row are in Leaf's own files.
 """
 
 import json
@@ -66,16 +66,22 @@ def drawn(run: Path, label: str) -> Iterator[tuple[float, str]]:
                     yield when, said
 
 
+def runs_of(text: str) -> list[tuple[str, ...]]:
+    """Every six words in a row, however the text was wrapped or quoted."""
+    said = re.sub(r"\\+[ntu\"]|[\"'|]", " ", text).split()
+    return list(zip(*(said[n:] for n in range(6)), strict=False))
+
+
 @cache
-def guide_lines(leaf: str) -> frozenset[str]:
+def guides_of(leaf: str) -> frozenset[tuple[str, ...]]:
     root = SCRATCH / "payloads" / leaf
     return frozenset(
-        line.strip()
-        for part in ("skills/leaf", "packages", "browser")
+        six
+        for part in ("skills/leaf", "packages", "browser", "src", "server")
         for path in (root / part).rglob("*")
-        if path.suffix in (".md", ".json", ".css", ".ts", ".html", ".yaml")
-        for line in path.read_text(errors="ignore").splitlines()
-        if len(line.strip()) > 14
+        if path.suffix in (".md", ".json", ".css", ".ts", ".html", ".yaml", ".py")
+        and "vendor" not in path.parts
+        for six in runs_of(path.read_text(errors="ignore"))
     )
 
 
@@ -85,12 +91,10 @@ def text_of(content: object) -> str:
     return "\n".join(part.get("text", "") for part in content or [])
 
 
-def share(text: str, known: frozenset[str]) -> int:
-    return sum(
-        len(line)
-        for line in text.splitlines()
-        if re.sub(r"^\s*\d+[→\t]", "", line).strip() in known
-    )
+def share(text: str, known: frozenset[tuple[str, ...]]) -> int:
+    """The characters of `text` that Leaf's own files hold."""
+    found = runs_of(text)
+    return round(len(text) * sum(six in known for six in found) / max(1, len(found)))
 
 
 def measure(run: Path) -> dict:
@@ -105,7 +109,7 @@ def measure(run: Path) -> dict:
         ),
         float("inf"),
     )
-    known = guide_lines((run / "leaf.txt").read_text().strip())
+    known = guides_of((run / "leaf.txt").read_text().strip())
     asked, checks, came, reads = {}, [], [], []
     before, guide, last = 0, 0.0, None
     (path,) = (side / "claude").glob("*.jsonl")
@@ -135,13 +139,13 @@ def measure(run: Path) -> dict:
                 if came and before and when < saved:
                     new = max(0, holds - before)
                     total = sum(size for size, _, _ in came) or 1
-                    for _size, leafs, name in came:
-                        if leafs:
-                            guide += new * leafs / total
+                    for _size, ours, name in came:
+                        if ours:
+                            guide += new * ours / total
                             reads.append(
                                 [
                                     round(when - start),
-                                    round(new * leafs / total),
+                                    round(new * ours / total),
                                     name[:160],
                                 ]
                             )

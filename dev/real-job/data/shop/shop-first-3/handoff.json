@@ -46,26 +46,26 @@
    "command": "P=~/.local/state/leaf/pages/state-losses\nsed -i 's/#cap-table td{padding:6px 5px;white-space:normal}/#cap-table td{padding:6px 4px}#binder thead th,#cap-table th{white-space:normal}/' $P/page/styles.css\nleaf page check --render $P | jq -c '{status,findings}'; leaf page state $P | jq -c .source"
   }
  ],
- "guide_tokens": 10659,
+ "guide_tokens": 15516,
  "guides": [
   [
    4,
-   5184,
+   5321,
    "skill"
   ],
   [
    9,
-   4333,
+   4424,
    "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin"
   ],
   [
-   71,
-   10,
-   "cat > /tmp/c.py <<'E'\nimport pandas as pd, json\npd.set_option('display.width',240,'display.max_columns',30,'display.max_rows',300)\nd=pd.read_csv('~"
+   42,
+   3435,
+   "sed -n '9990,10000p;10790,10801p' ~/A/work/orders.csv; P=~/.local/state/leaf/pages/state-losses; leaf package list | jq -r '.packages[] | \"\\(.n"
   ],
   [
    71,
-   1132,
+   2336,
    "P=~/.local/state/leaf/pages/state-losses; ls -la $P; leaf page reference $P | jq -c '.table,.[\"details\"],.[\".lf-lede\"],.[\".lf-scroll\"]'; leaf page reference $P "
   ]
  ],

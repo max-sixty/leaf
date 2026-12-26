@@ -22,26 +22,31 @@
    "command": "export PATH=~/A/plugin/bin:$PATH; P=~/.local/state/leaf/pages/gate-40-test\ncd $P && sed -i 's/max-width:40rem/max-width:30rem/;s/margin:1rem 0 1.25rem/margin:.5rem 0 .75rem/;s/h1{font-size:1.75rem/h1{font-size:1.55rem/;s/padding:1.75rem 1.25rem/padding:1.1rem 1.25rem/;s/margin:2.25rem 0 .5rem/margin:1.75rem 0 .4rem/;s/text-wrap:balance//' page/styles.css\ncat >> page/styles.css <<'E'\n#gate-q h2{margin-top:.75rem}\np a{color:var(--lf-accent)}\n.plot g text{paint-order:stroke;stroke:var(--lf-paper);stroke-width:5px}\nE\nleaf page check $P | tee /tmp/c.json; cp \"$(jq -r '.browser.screens|.directory+\"/\"+.views[0].files[0]' /tmp/c.json)\" /tmp/s.png"
   }
  ],
- "guide_tokens": 12981,
+ "guide_tokens": 19373,
  "guides": [
   [
    4,
-   4990,
+   5122,
    "skill"
   ],
   [
    16,
-   4448,
+   4531,
    "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md"
   ],
   [
    16,
-   1872,
+   3255,
    "cd ~/A/plugin/skills/leaf; cat references/authoring-questions.md; which leaf; ls ../../bin; (leaf package list || ../../bin/leaf package list) "
   ],
   [
+   24,
+   3522,
+   "jq -c '.[\"$instructions\"], .[\"lf-options\"], .[\"lf-option\"], .[\"lf-group\"], .[\"$public-styling\"]' /tmp/ref.json | cut -c1-14000"
+  ],
+  [
    32,
-   1671,
+   2942,
    "cat ~/A/plugin/skills/leaf/references/authoring-evidence.md; jq -c '.[\"svg.lf-drawing\"],.[\"table\"],.[\"details\"]' /tmp/ref.json"
   ]
  ],

@@ -22,17 +22,27 @@
    "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/engineering-pay; leaf page check --help | tail -25; leaf page check --render $P | head -c 5000; find ~/.local/state/leaf/screens -name '*.png'"
   }
  ],
- "guide_tokens": 10113,
+ "guide_tokens": 13555,
  "guides": [
   [
    4,
-   5794,
+   5948,
    "skill"
   ],
   [
    15,
-   4319,
+   4410,
    "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin"
+  ],
+  [
+   15,
+   1516,
+   "cd ~/A/plugin; PATH=$PATH:$PWD/bin; leaf package list | jq -r '.packages[] | \"\\(.name): \\(.description)\"'; leaf --help | head -40; grep -rln \"l"
+  ],
+  [
+   28,
+   1681,
+   "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/engineering-pay; leaf page init $P; ls $P\nleaf page reference $P > ~"
   ]
  ],
  "dollars_to_handoff": 0.6,

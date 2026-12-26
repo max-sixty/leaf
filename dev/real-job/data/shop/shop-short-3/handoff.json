@@ -30,31 +30,36 @@
    "command": "cd ~/A/plugin/skills/leaf; export PATH=$PATH:$PWD/../../bin; P=~/.local/state/leaf/pages/state-losses\nsed -i 's/domain: \\[-36000, 17000\\]/domain: [-36000, width < 560 ? 28000 : 17000]/; s/{x: 16500, y: \"state\"/{x: width < 560 ? 27500 : 16500, y: \"state\"/' /tmp/gen.py\necho '@media (max-width:480px){th,td{padding:.35rem .3rem}table{font-size:.8rem}#example-table thead th,#cap-table thead th{white-space:normal}}' >> $P/page/styles.css\npython3 /tmp/gen.py > $P/index.html; leaf page check $P --render > /tmp/chk.json; jq -c '.status,.findings' /tmp/chk.json\nD=$(jq -r .browser.screens.directory /tmp/chk.json); cd /tmp/s; python3 -c \"\nfrom PIL import Image\nf=[Image.open('$D/phone-390px-%d.png'%i) for i in (1,2,4,5)]\no=Image.new('RGB',(1560,844))\nfor n,i in enumerate(f): o.paste(i,(n*390,0))\no.save('/tmp/s/p.png')\"\nleaf server start $P"
   }
  ],
- "guide_tokens": 16322,
+ "guide_tokens": 20914,
  "guides": [
   [
    5,
-   5143,
+   5279,
    "skill"
   ],
   [
    11,
-   4229,
+   4318,
    "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin"
   ],
   [
+   11,
+   1348,
+   "cd ~/A/plugin/skills/leaf; export PATH=$PATH:$PWD/../../bin; leaf package list | jq -r '.packages[] | \"\\(.name): \\(.description)\"'; wc -c refer"
+  ],
+  [
    34,
-   2114,
+   3845,
    "cd ~/A/plugin/skills/leaf; export PATH=$PATH:$PWD/../../bin; P=~/.local/state/leaf/pages/state-losses; leaf page init $P; leaf page reference $"
   ],
   [
    58,
-   1775,
+   2464,
    "cat > /tmp/c.py <<'E'\nimport pandas as pd\npd.set_option('display.width',250,'display.max_columns',60,'display.max_rows',300,'display.max_colwidth',60)\nd=pd.read"
   ],
   [
    72,
-   3061,
+   3660,
    "cat > /tmp/d.py <<'E'\nimport pandas as pd\nd=pd.read_pickle('/tmp/d.pkl')\nd['deep']=d.Discount>.2001\nprint(d.groupby('L').Quantity.mean(), d[d.L].groupby('deep')"
   ]
  ],

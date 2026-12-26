@@ -30,21 +30,31 @@
    "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/engineering-pay\nsed -i 's/ticks: width < 520 ? 4 : 6/ticks: width < 520 ? [50000, 100000] : 6/' /tmp/build-pay/build.py\npython3 -I /tmp/build-pay/build.py ~/A/work/degrees.csv $P/index.html && leaf page check --render $P | jq -c .findings && leaf server start $P"
   }
  ],
- "guide_tokens": 12137,
+ "guide_tokens": 15316,
  "guides": [
   [
    4,
-   5844,
+   5998,
    "skill"
   ],
   [
    18,
-   4616,
+   4702,
    "cd ~/A/plugin/skills/leaf; cat SOUL.md; cat references/page-authoring.md"
   ],
   [
+   18,
+   1357,
+   "cd ~/A/work; export PATH=$PATH:~/A/plugin/bin; which leaf; leaf package list | jq -r '.packages[] | \"\\(.name): \\(.description)"
+  ],
+  [
    29,
-   1677,
+   1549,
+   "P=~/.local/state/leaf/pages/engineering-pay; mkdir -p $(dirname $P); export PATH=$PATH:~/A/plugin/bin; leaf page init $P; leaf page reference $"
+  ],
+  [
+   29,
+   1710,
    "cat ~/A/plugin/skills/leaf/references/authoring-evidence.md"
   ]
  ],

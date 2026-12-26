@@ -30,17 +30,22 @@
    "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/cpu-went-wrong\nsed -i \"s/domain:\\[0,60\\],grid:true,ticks:4/domain:[30,60],grid:true,ticks:4/; s/and then drop back, on 24 May/and then drop back: on 24 May/; s/^{c3}/<p class=\\\"note\\\">The scale starts at 30% so that the climbs show.<\\/p>\\n{c3}/; s/lab(C,'14 Jul 19:59','end')/lab(C,'14 Jul 19:59','end')/\" /tmp/build.py\npython3 -I /tmp/build.py $P/index.html && leaf page check $P --render | jq -c '.status,.findings' && leaf server start $P"
   }
  ],
- "guide_tokens": 10448,
+ "guide_tokens": 13037,
  "guides": [
   [
    4,
-   5077,
+   5211,
    "skill"
   ],
   [
    9,
-   5371,
+   5484,
    "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin"
+  ],
+  [
+   29,
+   2342,
+   "cd ~/A/plugin/skills/leaf; export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/cpu-went-wrong; leaf page init $P; le"
   ]
  ],
  "dollars_to_handoff": 0.69,

@@ -30,26 +30,31 @@
    "command": "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/hotel-cancellations\ngrep -c '2015-10-21$' ~/A/work/hotels.csv; grep 'Non Refund.*Canceled,2015-10-21' ~/A/work/hotels.csv | wc -l\nsed -i 's/<th>Share of its bookings</<th>Cancellation rate</; s/{days: \"91\u2013180\", pct: 44.5, t: \"Online agents\"}/{days: \"31\u201360\", pct: 39.7, t: \"Online agents\"}/; s/dy: -16, dx: -14/dy: -16/' $P/index.html\necho '.soft{margin-top:10px}' >> $P/page/styles.css\nleaf page check $P | jq -c '.status,.findings,.browser.screens.directory'; leaf server start $P; rm -rf /tmp/leafcopy"
   }
  ],
- "guide_tokens": 12490,
+ "guide_tokens": 19902,
  "guides": [
   [
    5,
-   5201,
+   5338,
    "skill"
   ],
   [
    18,
-   4211,
+   4300,
    "cd ~/A/plugin/skills/leaf; cat SOUL.md references/page-authoring.md; which leaf; ls ../../bin"
   ],
   [
    18,
-   1772,
+   3071,
    "cd ~/A/plugin/skills/leaf; cat references/authoring-questions.md; export PATH=$PATH:~/A/plugin/bin; leaf package list | jq -r "
   ],
   [
+   51,
+   3569,
+   "export PATH=$PATH:~/A/plugin/bin; P=~/.local/state/leaf/pages/hotel-cancellations; mkdir -p ~/.local/state/leaf/pages; leaf page init $P; leaf "
+  ],
+  [
    67,
-   1306,
+   3624,
    "cat > /tmp/c.py <<'E'\nexec(open('/tmp/b.py').read().split(\"c=d[d.is_canceled==1]\")[0])\nd['lb']=pd.cut(d.lead_time,[-1,7,30,60,90,180,999])\nf=d[d.seg.isin(['Onli"
   ]
  ],

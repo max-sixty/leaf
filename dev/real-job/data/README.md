@@ -16,6 +16,7 @@ slightly.
   what happened. `<job>/<run>/` keeps the chats, the page's source at the first answer and at the
   end, the first screens, and every step of each session with its seconds.
 - `marks.py` works out again the numbers behind each statement called false.
+- `answer-first.md` is a later trial: does one sentence in Leaf's guide bring the answer sooner?
 - `faults/` shows on small pages what Leaf's own machinery did.
 - Leaf was `main`'s `852ead8`. Agents, person and marker were all one model.
 
@@ -37,7 +38,7 @@ could be read. Each pointed question was answered about the right thing first ti
 | reviews 1       | Leaf        | right / right | 23 / 56             | 257 / 57        | 4 / 0            | 1,022 / 517      | 1,923 / 1,602 | late and scored figures in the folded month table; settled, unasked: 66 / asked for the count behind 19%; settled: 16  | tried c then click, and a double-click; dragged over the March row, c, 7 words: 87 / typed 11 words: 12                                                        | right, 41 / right, 19  | Leaf, slight; check       | 1.51 / 0.48 |
 | reviews 2       | plain       | right / right | 35 / 49             | 264 / 50        | 3 / 0            | 1,030 / 483      | 1,858 / 1,910 | two folded notes; settled what the figure means, unasked: 47 / asked for the counts; settled: 16                       | clicked, hovered and pressed c (whole page); dragged over “Mar 2018”, c, 8 words: 70 / typed 11 words: 17                                                      | right, 34 / right, 25  | Leaf, slight; ask         | 1.77 / 0.55 |
 | hotels 1        | plain       | right / right | 97 / 41             | 237 / 42        | 0 / 2            | 1,029 / 539      | 1,836 / 1,910 | the folded table of counts; settled, unasked: 27 / asked how 44% was counted; settled: 13                              | dragged over “Marked “Non Refund””, c, 4 words: 65 / typed 10 words: 22                                                                                        | right, 76 / right, 17  | Leaf, slight; ask         | 1.76 / 0.53 |
-| hotels 2        | Leaf        | right / right | 204 / 61            | 204 / 61        | 1 / 1            | 1,253 / 604      | 2,106 / 1,676 | added up the bars and a folded table; settled, unasked: 26 / added up the chat's table; settled, unasked: 5            | clicked the bar, c, 4 words: 50 / typed 10 words: 19                                                                                                           | right, 73 / right, 16  | plain, slight; next       | 2.15 / 0.52 |
+| hotels 2        | Leaf        | right / right | 60 / 61             | 204 / 61        | 1 / 1            | 1,253 / 604      | 2,106 / 1,676 | added up the bars and a folded table; settled, unasked: 26 / added up the chat's table; settled, unasked: 5            | clicked the bar, c, 4 words: 50 / typed 10 words: 19                                                                                                           | right, 73 / right, 16  | plain, slight; next       | 2.15 / 0.52 |
 | game 1          | Leaf        | right / right | 20 / 23             | 97 / 24         | 0 / 0            | 756 / 388        | 1,679 / 1,038 | raw counts under “How I worked this out”; settled, unasked: 25 / read the chat's table; settled, unasked: 7            | click, then double-click, then dragged over −0.59, c, 4 words: 70 / typed 8 words: 8                                                                           | right, 42 / right, 11  | plain, slight; next       | 1.18 / 0.18 |
 | game 2          | plain       | right / right | 19 / 17             | 85 / 18         | 0 / 1            | 671 / 330        | 1,149 / 960   | no counts on the page; asked; settled: 36 / asked for the counts; settled: 5                                           | click, then double-click; dragged over −0.59 pts, c, 4 words: 62 / typed 8 words: 3                                                                            | right, 13 / right, 5   | plain, slight; ask        | 0.98 / 0.15 |
 | server 1        | plain       | right / right | 39 / 8              | 99 / 21         | 1 / 0            | 521 / 306        | 1,380 / 1,427 | the zoomed chart and table; settled, unasked: 22 / asked for the readings; settled: 11                                 | clicked, hovered and dragged on the chart, all in vain; dragged over the sentence, c, 3 words: 151 / typed 11 words: 11                                        | right, 97 / right, 17  | Leaf, clear; check        | 1.33 / 0.38 |
@@ -49,7 +50,7 @@ could be read. Each pointed question was answered about the right thing first ti
 
 | median of the 12    |  Leaf | plain |
 | ------------------- | ----: | ----: |
-| first true words, s |    57 |    23 |
+| first true words, s |    49 |    23 |
 | whole answer, s     |   179 |    30 |
 | words on arrival    |   889 |   436 |
 | words in all        | 1,758 | 1,463 |

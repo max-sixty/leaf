@@ -1,0 +1,13 @@
+   2.7 ● Skill(leaf:leaf)
+  17.2 ● Profiling the data by month, delivery and state
+  30.6 ● The dip lines up with late deliveries. I'll test that properly (size, place, stage, recovery) while I look up Leaf's chart tools.
+  30.6 ● Running 1 shell command…
+  76.5 ● Skill(dataviz)
+  89.9 ● Computing headline figures and weekly chart data
+ 106.8 ● The cause is clear, and so is a wrinkle in August. Now I'll write the page.
+ 158.9 ● Building the page and checking it in a browser
+ 163.7 ● Screenshotting a copy of the page at desktop and phone widths
+ 171.0 ● Finding an available Playwright install
+ 177.1 ● Screenshotting the page copy at two widths
+ 202.6 ● Both widths read well. One small fix (the 3.52 label crowds its axis), then I'll recheck and serve it.
+ 214.9 ● The dip came from late deliveries, and that delay is over. The full story is here: http://127.0.0.1:41147/…/?t=…

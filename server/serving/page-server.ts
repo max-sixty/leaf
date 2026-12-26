@@ -58,12 +58,7 @@ import {
 } from "./context";
 import { CACHE_CONTROL, SAMPLE_POLICY, sampleCorsHeaders } from "./http-policy";
 import { noteServerFault, pageScope as computePageScope } from "./lifetime";
-import {
-  type PageSource,
-  type SnapshotSourceInput,
-  makeLivePageSource,
-  makeSnapshotPageSource,
-} from "./page-source";
+import { type PageSource, makeLivePageSource } from "./page-source";
 import { PageRoutesLayer, exactRouter } from "./routes";
 import { ServingRuntime, type ServingResource } from "./runtime";
 import { makeSampleRegistry } from "./samples";
@@ -443,7 +438,7 @@ type LocalPageServerMode = "live" | "preview";
 export interface StartPageServerOptions {
   readonly mode?: LocalPageServerMode | undefined;
   readonly pageDir?: string | undefined;
-  readonly snapshot?: SnapshotSourceInput | undefined;
+  readonly snapshot?: PageSource | undefined;
   readonly host?: string | undefined;
   readonly bindHost?: string | undefined;
   readonly port?: number | undefined;
@@ -507,8 +502,8 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     if (options.snapshot === undefined) {
       return yield* new RefusedError({ reason: "preview mode requires a snapshot" });
     }
-    canonicalDir = yield* canonicalPath(options.snapshot.pageDir);
-    source = makeSnapshotPageSource({ ...options.snapshot, pageDir: canonicalDir });
+    source = options.snapshot;
+    canonicalDir = source.pageDir;
   } else {
     if (options.pageDir === undefined) {
       return yield* new RefusedError({ reason: "live mode requires a pageDir" });

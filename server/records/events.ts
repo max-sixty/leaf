@@ -105,9 +105,8 @@ export const acknowledged = (events: ReadonlyArray<EventRecord>): number => {
 };
 
 /**
- * Attention-marked events past `cursor`, less what the
- * user has taken back since: an event they undid, whose undo says so, and an edit of a
- * message they deleted.
+ * Attention-marked events past `cursor`, less those the user has undone since, whose
+ * undo says so.
  */
 export const unacknowledged = (
   events: ReadonlyArray<EventRecord>,
@@ -118,10 +117,7 @@ export const unacknowledged = (
   );
   const undone = new Set<string>();
   for (const event of pending) if (event.kind === "undo") undone.add(event.undoes);
-  return pending.filter(
-    (event) =>
-      !undone.has(event.id) && !(event.kind === "edit" && undone.has(event.message)),
-  );
+  return pending.filter((event) => !undone.has(event.id));
 };
 
 export class LogGoneError extends Schema.TaggedError<

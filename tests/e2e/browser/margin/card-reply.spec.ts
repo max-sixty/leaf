@@ -2447,6 +2447,9 @@ test(
       expectNear(now.fromEnd, full.fromEnd, 0.5, { full, now });
     }
     if (browserName === "chromium") {
+      // A route turns off the browser's cache, and Chromium 161 then fetches a picture
+      // it already shows again for the tile that takes its place.
+      await page.unrouteAll();
       await pasteImage(
         editor,
         fs.readFileSync(path.join(exampleMediaDir(), "051bee487bfb5d13.png")),
@@ -3655,11 +3658,15 @@ test("an edit landing as a card's last turn grows shows at its end", async ({
   page,
   serve,
 }) => {
-  const served = await serve(LONG_THREAD_PAGE, { events: LONG_THREAD });
+  const name = "051bee487bfb5d13.png";
+  const served = await serve(LONG_THREAD_PAGE, {
+    events: LONG_THREAD,
+    files: { [`media/${name}`]: fs.readFileSync(path.join(exampleMediaDir(), name)) },
+  });
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await resized(page, 1440, 900);
-  const picture = "/media/051bee487bfb5d13.png";
+  const picture = `/media/${name}`;
   const held = await holdMatching(page, () => true, `**${picture}`);
   await markerFor(page, "open").click();
   const preview = page.locator(".lf-margin-preview");
@@ -3699,8 +3706,7 @@ test("an edit landing as a card's last turn grows shows at its end", async ({
   await page.waitForFunction(
     () => (window as Window & { lfReadingHeld?: boolean }).lfReadingHeld === true,
   );
-  const pixels = fs.readFileSync(path.join(exampleMediaDir(), "051bee487bfb5d13.png"));
-  await route.fulfill({ body: pixels, contentType: "image/png" });
+  await route.continue();
   await held.release();
   await told(page);
   await rendered(page);

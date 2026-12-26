@@ -638,6 +638,16 @@ describe("worker/server/agent", () => {
               ],
               told: [],
             });
+            const promised = yield* turn(
+              ["Cut that."],
+              { first: promise },
+              { text: "That is cut." },
+            );
+            expect(promised.said).toEqual([
+              ["I will cut it.", 0],
+              ["That is cut.", null],
+            ]);
+            expect(promised.told[0]).toContain("1 waiting task: ");
             const { work } = yield* (yield* Presence).readWork(
               pageDir,
               yield* readEvents(pageDir),

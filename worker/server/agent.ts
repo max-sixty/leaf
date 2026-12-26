@@ -866,13 +866,14 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       });
 
     /**
-     * Post `said`, a turn's last message, where one thing waits for it: a message with no
-     * answer, or an edit that the agent promised in its answer and left open as a task.
+     * Post `said`, the last message of `turns`, where one message waits for it: one with no
+     * answer or, failing that, one whose answer promised an edit and left it open as a task.
      * Return what to tell the agent of anything that still waits.
      */
     const settle = (
       pageDir: string,
       sessionId: string,
+      turns: ReadonlySet<string>,
       said: string | undefined,
     ): Effect.Effect<string | null> =>
       Effect.gen(function* () {
@@ -882,23 +883,23 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           Effect.map(({ work }) => ({
             answers: work.answers.filter((item) => item.delivery_session === sessionId),
             tasks: work.durable.log.openOwnTasks.filter(
-              ({ session, state, thread: on }) =>
-                session === sessionId && state === "waiting" && on !== null,
+              ({ start, thread: on }) => on !== null && turns.has(start?.turn ?? ""),
             ),
           })),
         );
         const told: Array<string> = [];
         const identity = { agent: WEBSITE_AGENT, session: sessionId };
         const { answers, tasks } = yield* owed;
-        const [place, ...others] = [
-          ...answers.flatMap(({ answer }) =>
-            answer.kind === "reply" ? [{ address: answer, task: undefined }] : [],
-          ),
-          ...tasks.map(({ id, thread: on }) => ({
-            address: { parent: on ?? undefined },
-            task: id,
-          })),
-        ];
+        const replies = answers.flatMap(({ answer }) =>
+          answer.kind === "reply" ? [{ address: answer, task: undefined }] : [],
+        );
+        const [place, ...others] =
+          replies.length > 0
+            ? replies
+            : tasks.map(({ id, thread: on }) => ({
+                address: { parent: on ?? undefined },
+                task: id,
+              }));
         if (said !== undefined && others.length > 0) {
           told.push(
             "Your last message is in no thread, since nothing says which of them it " +
@@ -1157,9 +1158,10 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               silence,
               onNotification: observe,
             });
+          const turns = new Set([turnId]);
           let ended = yield* follow(params.buffered);
           for (let again = false; ended["status"] === "completed"; again = true) {
-            const owed = yield* settle(pageDir, threadId, last);
+            const owed = yield* settle(pageDir, threadId, turns, last);
             if (owed === null || again) break;
             yield* record("turn_left_unanswered");
             const pending: Array<JsonRpcMessage> = [];
@@ -1170,6 +1172,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               owed,
             ).pipe(withDeps);
             turnId = next.turnId;
+            turns.add(turnId);
             last = undefined;
             ended = yield* follow(pending);
           }

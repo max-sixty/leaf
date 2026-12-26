@@ -1,0 +1,673 @@
+"""One mixed history: its page, its server, one or two devices and the agent, and what must
+be true of them whenever everything has come to rest.
+
+A step is `[name, numbers]`, and plays the same whichever other steps are left out. The
+acts are in `mixed_acts.py` and what goes wrong around them in `mixed_troubles.py`; this
+file does the typing, keeps the ledger of what the person did, and holds the log, the
+drafts, the pages and what the agent heard to it."""
+
+import json
+import random
+import re
+import time
+from collections import Counter
+from contextlib import suppress
+from pathlib import Path
+
+import mixed_acts as acts
+import mixed_known as known
+import mixed_leaf
+from mixed_acts import No
+from mixed_device import Device
+from mixed_page import PARTS, Page
+from mixed_troubles import Troubles
+from playwright.sync_api import Error
+
+LIMIT = 240
+SLICES = {"chosen": None, "done": None, "fields": "pg", "used": "pg", "rows": "rows", "rowdone": "rows", "cards": "bd"}
+
+
+class Stop(Exception):
+    """A fault: the rule it broke, and what stood wrong."""
+
+    def __init__(self, rule, *what):
+        super().__init__(rule)
+        self.rule, self.what = rule, what
+
+
+class Pick:
+    """The numbers one step chooses by, taken in order."""
+
+    def __init__(self, numbers):
+        self.numbers = list(numbers)
+        self.more = random.Random(sum(self.numbers))
+
+    def below(self, n):
+        return (self.numbers.pop(0) if self.numbers else self.more.randrange(10**6)) % n
+
+    def of(self, items):
+        items = list(items)
+        return items[self.below(len(items))]
+
+    def chance(self, percent):
+        return self.below(100) < percent
+
+    def by_weight(self, weights):
+        """A key of `weights`, each as likely as its number."""
+        n = self.below(sum(weights.values()))
+        for key, weight in weights.items():
+            n -= weight
+            if n < 0:
+                return key
+
+
+def words_in(text):
+    return re.findall(r"\bw\d+\b", text if isinstance(text, str) else json.dumps(text))
+
+
+class Play(Troubles):
+    def __init__(self, root: Path, setup, browsers):
+        self.setup = setup
+        self.counts: Counter = Counter()
+        self.log: list[str] = []
+        self.began = time.monotonic()
+        self.leaf = mixed_leaf.Leaf(root)
+        self.source = Page(setup["parts"])
+        self.devices: list[Device] = []
+        self.browsers = browsers
+        self.count = 0
+        # Every word typed, and what became of it as the person knows it.
+        self.typed: dict[str, dict] = {}
+        # What the page owes: a slice of its state, and the value the last press gave it.
+        self.expect: dict[tuple, dict] = {}
+        # The things acted on at all, and when and where each was last.
+        self.acted: set[str] = set()
+        self.last: dict[str, tuple] = {}
+        self.undos = 0
+        self.waiter = None
+        self.heard: Counter = Counter()
+        self.commands: list = []
+        self.context: dict = {}
+        super().__init__()
+
+    def start(self):
+        leaf, parts = self.leaf, self.setup["parts"]
+        packages = sorted({k for part in parts for k in PARTS[part][0]})
+        ran = leaf.run("page", "init", leaf.page, *[x for k in packages for x in ("--package", k)])
+        assert ran.code == 0, repr(ran)
+        self.save()
+        if "file" in parts:
+            (leaf.root / "notes.md").write_text("one\n\ntwo\n\nthree\n")
+            ran = leaf.run("file", "bind", leaf.page, "notes", leaf.root / "notes.md")
+            assert ran.code == 0, repr(ran)
+        leaf.start()
+        for name, (engine, hand) in zip("AB", self.setup["devices"]):
+            self.devices.append(Device(self, name, engine, hand, self.browsers(engine)))
+        self.waiter = leaf.begin("wait", leaf.page)
+        self.pump(500)
+
+    def save(self):
+        """The agent's source, in one move, as an editor saves it."""
+        leaf = self.leaf
+        if "tree" in self.source.parts:
+            feed = json.dumps(self.source.files())
+            if getattr(self, "fed", None) != feed:
+                self.fed = feed
+                self.commands.append(leaf.begin("data", "set", leaf.page, "names", "--contract", "file-list", stdin=feed))
+                if not self.devices:
+                    self.commands[-1].process.wait(60)
+        draft = leaf.root / "index.html"
+        draft.write_text(self.source.html())
+        draft.replace(leaf.page / "index.html")
+
+    def close(self):
+        for command in [*self.commands, self.waiter]:
+            if command and not command.ended:
+                command.stop()
+        for d in self.devices:
+            with suppress(Error):
+                d.context.close()
+        self.leaf.close()
+
+    # Saying and counting
+
+    def say(self, *words):
+        self.log.append(f"{time.monotonic() - self.began:6.2f} " + " ".join(str(w) for w in words))
+
+    def count_as(self, what, n=1):
+        self.counts[what] += n
+
+    def pump(self, ms):
+        """Let the browsers go on for a while: they do only while their driver listens."""
+        if time.monotonic() - self.began > LIMIT:
+            raise TimeoutError("the history takes too long")
+        until = time.monotonic() + ms / 1000
+        while True:
+            for d in self.devices:
+                d.tick()
+            left = (until - time.monotonic()) * 1000
+            if left <= 0:
+                return
+            if self.devices:
+                self.devices[0].page.wait_for_timeout(min(left, 100))
+            else:
+                time.sleep(left / 1000)
+
+    # What stands
+
+    def events(self):
+        return self.leaf.events()
+
+    def threads(self):
+        events = self.events()
+        gone = {e["undoes"] for e in events if e["kind"] == "undo"}
+        closed = {}
+        for e in events:
+            if e["kind"] in ("resolve", "reopen") and e["id"] not in gone:
+                closed[e.get("thread")] = e["kind"] == "resolve"
+        return [
+            {"id": e["id"], "attempt": e.get("attempt"), "closed": closed.get(e["id"], False), "on": self.thing_of(e), "words": words_in(e.get("text", ""))}
+            for e in events
+            if e["kind"] == "comment" and e["author"] == "user" and e["id"] not in gone
+        ]
+
+    def thing_of(self, comment):
+        for word in words_in(comment.get("text", "")):
+            if word in self.typed:
+                return self.typed[word]["thing"]
+        return None
+
+    def waiting(self, d):
+        """Whether a send of the page's has yet to be answered."""
+        t = d.js("mx.traffic()")
+        return bool(t.get("pending")) or t.get("acked") != t.get("sends") or t.get("received") != t.get("applied")
+
+    def drafts(self):
+        """The unsent words the server keeps, by the box each is in."""
+        base = self.leaf.url.partition("?")[0]
+        for _ in range(5):
+            with suppress(Error, KeyError, json.JSONDecodeError):
+                answer = self.devices[0].page.request.get(f"{base}api/drafts", timeout=10000).json()
+                return {k: v["text"] for k, v in answer["drafts"].items() if v.get("text")}
+            self.pump(400)
+        raise Stop("the server doesn't answer once it is back", self.leaf.server())
+
+    # What the person does
+
+    def someone(self, p):
+        return p.of(self.devices)
+
+    def other(self, d):
+        return next((x for x in self.devices if x is not d), None)
+
+    def something(self, p, can):
+        """A thing to act on that `can` takes: mostly the one this history is about."""
+        things = [t for t in self.source.there() if t not in self.source.gone]
+        threads = self.threads()
+        hot = self.setup["hot"]
+        about = [hot] * (hot in things) + ["thread:" + t["id"] for t in threads if t["on"] == hot]
+        for pool in ([about, things] if p.chance(60) else [things]):
+            pool = [t for t in pool if can(t)] + (["thread:" + t["id"] for t in threads[-3:]] if pool is things else [])
+            pool = [t for t in pool if can(t)]
+            if pool:
+                return p.of(pool)
+        raise No("nothing takes it")
+
+    def draw(self, p, kinds, thing=None):
+        """An act of `WRITES` or `PRESSES`, and the thing it is on."""
+        fits = lambda name, t: kinds[name][1](self, t)
+        if thing is None:
+            thing = self.something(p, lambda t: any(fits(n, t) for n in kinds))
+        weights = {n: k[0] for n, k in kinds.items() if fits(n, thing)}
+        if not weights:
+            raise No("nothing to do there")
+        return p.by_weight(weights), thing
+
+    def touched(self, d, thing):
+        """The person acts on `thing`: what another device did a moment ago may stand or not."""
+        self.acted.add(thing)
+        for other, at in [self.last.get(thing, (d, 0))]:
+            if other is not d and (time.monotonic() - at < 3 or other.offline or d.offline or self.waiting(d) or self.troubled()):
+                self.count_as("the same thing on both devices at once")
+                self.forget(thing)
+                self.last[thing] = (d, time.monotonic())
+                return False
+        self.last[thing] = (d, time.monotonic())
+        return True
+
+    def forget(self, thing=None):
+        """What the page owes of a thing can no longer be told."""
+        for key in [k for k in self.expect if thing in (None, SLICES[k[0]] or k[1])]:
+            del self.expect[key]
+
+    def write(self, d, name, thing, p, quick=False, ending=None, amid=None):
+        """Open a box, type in it and leave it or send it, with a trouble at some moment.
+        `quick` has none; `amid` is called half way through the words instead of one."""
+        _, _, opens, place = acts.WRITES[name]
+        got = opens(self, d, thing, p)
+        if not acts.waits(self, d, lambda: (d.view()["place"] or "").startswith(place), 20):
+            self.count_as(f"a box for {name} didn't open")
+            self.say(d.name, "no box for", name, thing, d.view())
+            raise No("no box")
+        self.count += 1
+        word = f"w{self.count}"
+        view = d.view()
+        if view["text"]:
+            d.key(acts.END)
+        lead = " " if view["text"] and not view["text"].endswith((" ", "\n")) else ""
+        moment = "none" if quick or amid else p.by_weight({"open": 5, "typing": 3, "typed": 2, "sent": 3, "none": 4})
+        ending = ending or p.by_weight({"send": 11, "leave": 3, "leave, undo": 2, "leave, keys": 3, "elsewhere": 1, "stay": 2, "reload": 1})
+        self.typed[word] = entry = {
+            "kind": name, "place": place, "thing": thing, "device": d.name, "state": "typing", "quote": got.get("quote"), "also": got.get("also"),
+            "thread": got.get("thread"), "name": got.get("name"), "moment": moment, "ending": ending, "trouble": "none", "engine": d.engine, "hand": d.hand,
+        }
+        self.acted.add(thing)
+        self.count_as(f"write {name}")
+        self.count_as(f"by {d.hand} in {d.engine}")
+        self.say(d.name, f"({d.engine}, {d.hand})", "types", word, "as", name, "on", thing, got, "after", repr(view["text"]) if view["text"] else "nothing")
+        if moment == "open":
+            entry["trouble"] = self.trouble(d, thing, p, "a box just opened")
+        d.type(lead + "Rea")
+        if moment == "typing":
+            entry["trouble"] = self.trouble(d, thing, p, "half a word typed")
+        if amid:
+            entry["trouble"] = amid()
+        d.type("lly " + word)
+        view = d.view()
+        if word not in words_in(view["text"] or ""):
+            # The box went, or the caret left it, while the person typed on.
+            entry["cut"] = [view["place"], view["text"], view["focus"]]
+            entry["state"] = "cut"
+            self.say(d.name, "has", word, "nowhere under the caret", entry["cut"])
+            self.count_as("a box went from under the hands")
+            return word
+        entry["state"] = "draft"
+        self.touched(d, thing)
+        if moment == "typed":
+            entry["trouble"] = self.trouble(d, thing, p, "words typed and not sent")
+            view = d.view()
+            if not (view["place"] or "").startswith(place) or word not in words_in(view["text"] or ""):
+                self.say(d.name, "no longer has the box", view)
+                return word
+        entry["ending"] = ending
+        self.say(d.name, "ends", word, "with", ending, repr(view["text"]))
+        self.count_as(f"ending: {ending}")
+        if ending == "send":
+            self.send(d, place, thing, entry)
+            if moment == "sent":
+                entry["trouble"] = self.trouble(d, thing, p, "sent and not answered", soon=True)
+        elif ending != "stay":
+            self.leave(d, place, thing, p, ending)
+        return word
+
+    def send(self, d, place, thing, entry):
+        entry["state"] = "sent" if place not in ("field", "file") else "draft"
+        if place in ("field", "file"):
+            if place == "field":
+                d.key("Tab")
+            return
+        if place == "own":
+            self.forget(thing)
+        if d.hand == "touch":
+            at = acts.SEND.get(place) or f"#{thing} .lf-options-write .lf-compose-submit, #{thing} .lf-options-write [part~=circle]"
+            if not d.press(at):
+                self.count_as("no Send to tap")
+                entry["state"] = "draft"
+        else:
+            d.key({"own": "Enter", "letter": "ControlOrMeta+s"}.get(place, "ControlOrMeta+Enter"))
+
+    def leave(self, d, place, thing, p, how):
+        if how == "reload":
+            self.reload(d)
+            return
+        if how == "elsewhere" and d.hand != "keys":
+            d.press("#h", 5, 5)
+            return
+        d.key("Escape")
+        if how == "leave, undo" and d.hand != "touch":
+            self.pump(p.of([50, 400]))
+            self.undo(d)
+        elif how == "leave, keys" and d.hand != "touch":
+            self.pump(p.of([20, 60, 300]))
+            keys = p.of([["Backspace"], ["Backspace", "z"], ["z", "9"], ["Space"]])
+            if not d.view()["place"]:
+                d.key(*keys)
+                self.say(d.name, "then presses", keys)
+                self.forget(thing)
+
+    def press(self, d, name, thing, p, quick=False):
+        times = 2 if d.hand != "keys" and name in ("done", "pick", "use", "rowdone") and p.chance(30) else 1
+        moment = "none" if quick else p.by_weight({"sent": 5, "none": 3})
+        if d.view()["place"]:
+            d.quiet()
+        owed, value = acts.PRESSES[name][2](self, d, thing, p, times)
+        self.say(d.name, f"({d.engine}, {d.hand})", "presses", name, "on", thing, "twice at once" if times == 2 else "", "which owes", owed, value)
+        self.count_as(f"press {name}" + (" twice at once" if times == 2 else ""))
+        self.count_as(f"by {d.hand} in {d.engine}")
+        alone = self.touched(d, thing)
+        if name in ("pick", "done", "set", "use", "row", "rowdone"):
+            # One control of a thing says what the others of it now show.
+            for key in [k for k in self.expect if (SLICES[k[0]] or k[1]) == thing and k[0] != "fields"]:
+                if not (key[0] == "rows" and name in ("row", "rowdone")) and not (key[0] == "chosen" and name == "done"):
+                    del self.expect[key]
+        trouble = self.trouble(d, thing, p, "pressed and not answered", soon=True) if moment == "sent" else "none"
+        if owed and alone and (self.last[thing][0] is d):
+            self.expect[owed] = {"value": value, "press": name, "times": times, "device": d.name, "engine": d.engine, "hand": d.hand, "trouble": trouble, "thing": thing}
+
+    def undo(self, d):
+        if d.hand == "touch":
+            raise No("no key to undo with")
+        if d.view()["place"]:
+            d.quiet()
+        d.key("ControlOrMeta+z")
+        self.undos += 1
+        self.forget()
+        self.say(d.name, "presses undo")
+        self.count_as("undo")
+
+    def reload(self, d):
+        if d.offline or self.troubled():
+            raise No("the page wouldn't open again")
+        if self.waiting(d):
+            self.forget()
+            self.count_as("a page closed with a press on its way")
+        self.say(d.name, "loads the page again")
+        d.goto()
+        self.count_as("page loaded again")
+
+    # The steps
+
+    def step(self, name, numbers):
+        p = Pick(numbers)
+        self.count_as(f"step {name}")
+        try:
+            if name != "rest" and p.chance(45):
+                self.mend(p)
+            getattr(self, f"step_{name}")(p)
+        except No as no:
+            self.count_as("not done: " + str(no))
+
+    def step_act(self, p):
+        d = self.someone(p)
+        if p.chance(66):
+            self.write(d, *self.draw(p, acts.WRITES), p)
+        else:
+            self.press(d, *self.draw(p, acts.PRESSES), p)
+
+    def step_both(self, p):
+        """One device loses its signal, both act on one thing, and the signal comes back as
+        the person types in it on the other."""
+        if len(self.devices) < 2:
+            raise No("one device only")
+        far, near = p.of([self.devices, self.devices[::-1]])
+        writes = {k: v for k, v in acts.WRITES.items() if k not in ("comment", "drag")}
+        name, thing = self.draw(p, writes)
+        self.forget(thing)
+        self.net(far, "offline")
+        self.count_as("one device offline as both act on one thing")
+
+        def act(d, percent, **more):
+            with suppress(No):
+                if p.chance(percent):
+                    self.write(d, name, thing, p, quick=True, **more)
+                else:
+                    self.press(d, *self.draw(p, acts.PRESSES, thing), p, quick=True)
+                    self.pump(p.of([50, 300]))
+                return True
+            return False
+
+        if p.chance(50):
+            act(near, 75, ending="send")
+        act(far, 65, ending=p.of(["send", "send", "send", "leave"]))
+        if p.chance(35):
+            self.pump(150)
+            with suppress(No):
+                self.undo(far)
+
+        def back():
+            self.net(far, "pass")
+            self.pump(p.of([100, 700, 1800]))
+            return "the other device comes back"
+
+        self.pump(p.of([0, 200, 600]))
+        self.write(near, name, thing, p, amid=back)
+        self.forget(thing)
+
+    def step_agent(self, p):
+        with suppress(No):
+            self.agent(self.something(p, lambda t: True), p)
+
+    def step_undo(self, p):
+        self.undo(self.someone(p))
+
+    def step_trouble(self, p):
+        """Something goes wrong and stays so, over the steps that follow."""
+        self.trouble(self.someone(p), None, p, "nothing under way", stays=True)
+
+    def step_reload(self, p):
+        self.reload(self.someone(p))
+
+    def step_rest(self, p):
+        self.rest()
+
+    # At rest
+
+    def settle(self):
+        """Everything mended, every send answered and the log no longer growing."""
+        self.mend_all()
+        until, same, was = time.monotonic() + 40, 0, None
+        while same < 3:
+            self.pump(150)
+            if time.monotonic() > until:
+                stuck = [d for d in self.devices if self.waiting(d)]
+                if not stuck:
+                    raise TimeoutError("the log goes on growing")
+                for d in stuck:
+                    self.say(d.name, "still waits for an answer", d.js("mx.traffic()"))
+                    self.count_as("a page whose sends never landed until it was loaded again")
+                    d.goto()
+                until = time.monotonic() + 40
+            now = [len(self.events()), [self.waiting(d) for d in self.devices], sum(not c.ended for c in self.commands)]
+            same = same + 1 if now == was and not any(now[1]) and not now[2] else 0
+            was = now
+        for c in self.commands:
+            if c.code:
+                self.say("the agent's command failed", repr(c)[:400])
+                self.count_as("an agent's command that failed")
+        self.commands = []
+
+    def rest(self):
+        self.count_as("came to rest and looked")
+        self.settle()
+        self.check_alive()
+        self.settle()
+        for look in (self.check_events, self.check_words, self.check_answers, self.check_heard):
+            look()
+        self.say("at rest")
+
+    def check_alive(self):
+        """Every page shows the version the server has, if need be once it is loaded again."""
+        base = self.leaf.url.partition("?")[0]
+        live = lambda: self.devices[0].page.request.get(f"{base}api/state", timeout=10000).json()["active"]["revision"]
+        until = time.monotonic() + 8
+        while True:
+            with suppress(Error, KeyError, json.JSONDecodeError):
+                old = [d for d in self.devices if d.view()["revision"] != live()]
+                if not old:
+                    return
+                if time.monotonic() > until:
+                    break
+            if time.monotonic() > until + 20:
+                raise Stop("the page goes down for good", "the server doesn't say what it has")
+            self.pump(250)
+        for d in old:
+            self.count_as("a page that kept an old version until it was loaded again")
+            self.say(d.name, "keeps an old version", d.view()["revision"], live())
+            try:
+                d.goto()
+            except Error as error:
+                raise Stop("the page goes down for good", d.name, str(error)[:300]) from None
+            self.pump(500)
+            if d.view()["revision"] != live():
+                raise Stop("the page goes down for good", d.name, d.view(), live())
+
+    def standing(self):
+        events = self.events()
+        gone = {e["undoes"] for e in events if e["kind"] == "undo"}
+        return [e for e in events if e["id"] not in gone]
+
+    def check_events(self):
+        """Every act in the log is one the person did, on what they did it to."""
+        for e in self.events():
+            if e.get("author") != "user" or e["kind"] in ("read", "seen", "activation"):
+                continue
+            words = [w for w in words_in(e.get("text") or "") if w in self.typed]
+            if e["kind"] == "action":
+                known.stop(self, e["widget"] not in self.acted, "an answer nobody gave", e)
+                for w in words_in(e["detail"]):
+                    if w in self.typed:
+                        known.stop(self, self.typed[w]["thing"] != e["widget"], "words sent to the wrong place", w, self.typed[w], e)
+            elif e["kind"] in ("comment", "reply", "edit"):
+                rest = re.sub(r"\s*Really w\d+\s*", "", e["text"])
+                cut = any("cut" in x for x in self.typed.values())
+                known.stop(self, not words and not cut, "a message nobody wrote", e)
+                known.stop(self, rest and not cut, "a message holds letters nobody typed there", e)
+                for w in words:
+                    self.check_place(w, self.typed[w], e)
+            elif e["kind"] in ("resolve", "reopen"):
+                known.stop(self, "thread:" + str(e.get("thread")) not in self.acted, "a thread resolved by nobody", e)
+
+    def check_place(self, w, entry, e):
+        if e["kind"] == "reply" and entry["place"] == "reply":
+            known.stop(self, entry["thread"] != e["parent"], "words sent to the wrong place", w, entry, e)
+        if e["kind"] == "comment" and entry["place"] == "comment" and entry["quote"]:
+            quote = (e.get("anchor") or {}).get("quote") or ""
+            missing = [x for x in (entry["quote"], entry["also"]) if x and x not in quote]
+            known.stop(self, missing, "a comment lost the words it was on", w, entry, e)
+
+    def check_words(self):
+        """Every word typed stands somewhere, and a message's in one place."""
+        for turn in range(12):
+            found = self.places()
+            lost = [w for w, x in self.typed.items() if x["state"] != "forgiven" and not found.get(w)]
+            if not lost:
+                break
+            self.pump(250)
+        for w in lost:
+            entry = self.typed[w]
+            why = known.lost(self, w, entry)
+            if why:
+                self.count_as("KNOWN " + why)
+                entry["state"] = "forgiven"
+                continue
+            rule = "letters typed in a box ran as keys" if "cut" in entry else "words lost"
+            raise Stop(rule, w, entry, "drafts", self.drafts(), "in the log", [e for e in self.events() if w in words_in(e)][-3:], "the page said", [d.js("mx.said.slice(-6)") for d in self.devices])
+        for w, places in found.items():
+            entry = self.typed.get(w)
+            if not entry or entry["state"] == "forgiven" or entry["place"] not in ("comment", "reply"):
+                continue
+            sent = [x for x in places if x in ("comment", "reply")]
+            drafts = {x for x in places if x.startswith("draft") and "edit" not in x and "rewrite" not in x}
+            known.stop(self, len(sent) > 1, "a message sent twice", w, entry, places)
+            known.stop(self, sent and drafts, "a message sent and still in a box as unsent", w, entry, places, self.drafts())
+
+    def places(self):
+        found: dict[str, list] = {}
+        for e in self.standing():
+            if e.get("author") == "user" and e["kind"] != "undo":
+                for w in set(words_in([e.get("text"), e.get("detail")])):
+                    found.setdefault(w, []).append(e["kind"] if e["kind"] != "action" else f"{e['widget']} {e['verb']}")
+        for key, text in self.drafts().items():
+            for w in set(words_in(text)):
+                found.setdefault(w, []).append("draft " + key.split(":")[0])
+        for d in self.devices:
+            for place, text in d.js("mx.boxes()"):
+                for w in set(words_in(text)):
+                    found.setdefault(w, []).append(f"box {place} on {d.name}")
+        file = self.leaf.root / "notes.md"
+        if file.exists():
+            for w in set(words_in(file.read_text())):
+                found.setdefault(w, []).append("file")
+        return found
+
+    def check_answers(self):
+        """The pages show the same answers, and those the person gave."""
+        wrong = None
+        for _ in range(16):
+            states = [d.state() for d in self.devices]
+            wrong = self.answers_wrong(states)
+            if not wrong:
+                return
+            self.pump(250)
+        known.stop(self, True, *wrong)
+
+    def answers_wrong(self, states):
+        for (name, key), owed in self.expect.items():
+            for d, state in zip(self.devices, states):
+                now = state[name] if key is None else state[name].get(key, "gone")
+                if now != owed["value"] and now != "gone":
+                    rule = "one double press counted as two" if owed["times"] == 2 else "an answer lost"
+                    return rule, name, key, "owed", owed, "but", d.name, "shows", now, self.last_acts(owed["thing"])
+        for name in SLICES:
+            if any(state[name] != states[0][name] for state in states):
+                differ = {d.name: state[name] for d, state in zip(self.devices, states)}
+                return "the devices show different answers", name, differ
+        return None
+
+    def last_acts(self, thing):
+        return [{k: e.get(k) for k in ("kind", "widget", "verb", "detail", "undoes")} for e in self.events() if e.get("widget") == thing or e["kind"] == "undo"][-4:]
+
+    # The agent
+
+    def hear(self):
+        """Take what the waiting agent was handed, once it is, and wait again."""
+        if not self.waiter.ended:
+            return False
+        ran, self.waiter = self.waiter, None
+        said = None
+        with suppress(json.JSONDecodeError):
+            said = json.loads(ran.out)
+        if ran.code or not said:
+            # The server went as it waited: an agent that is told so waits again.
+            self.count_as("a wait that ended with the server")
+            self.say("the agent's wait ended", repr(ran)[-300:])
+        else:
+            text = ""
+            while "part" in said:
+                text += said["text"]
+                if not said["next"]:
+                    said = json.loads(text)
+                    break
+                said = json.loads(self.leaf.run(*said["next"].split()[1:]).out)
+            ack = self.leaf.run("delivery", "ack", said["id"])
+            by_id = {e["id"]: e for e in self.events()}
+            carried = [e for batch in said["batches"] for e in batch["events"] if e.get("author") == "user"]
+            self.say("the agent hears", [(e["kind"], e["id"]) for e in carried])
+            if ack.code == 0:
+                self.heard.update({e["id"] for e in carried})
+            for e in carried:
+                told, log = json.dumps(e), by_id.get(e["id"])
+                known.stop(self, log is None, "the agent hears what isn't in the log", e)
+                if e["kind"] in ("comment", "reply") and not any(x["kind"] == "edit" and x.get("message") == e["id"] for x in by_id.values()):
+                    known.stop(self, set(words_in(log["text"])) - {*words_in(told)}, "the agent hears other words than were sent", e, log)
+                known.stop(self, self.heard[e["id"]] > 1 and e["kind"] in ("comment", "reply"), "the agent is told twice", e, self.heard[e["id"]])
+        self.waiter = self.leaf.begin("wait", self.leaf.page)
+        return True
+
+    def due(self):
+        events = self.events()
+        gone = {e["undoes"] for e in events if e["kind"] == "undo"}
+        # An undone act the agent never heard of has nothing to say, and neither has its undo.
+        quiet = {e["id"] for e in events if e["kind"] == "undo" and not self.heard[e["undoes"]]} | gone
+        quiet |= {e["id"] for e in events if e["kind"] == "edit" and e.get("message") in gone}
+        return [e for e in events if e.get("author") == "user" and e.get("attention") and not self.heard[e["id"]] and e["id"] not in quiet]
+
+    def check_heard(self):
+        """An agent that waits is woken for all it hasn't heard."""
+        until = time.monotonic() + 30
+        while self.due():
+            if not self.hear():
+                self.pump(150)
+            if time.monotonic() > until:
+                known.stop(self, True, "the agent is never told", self.due(), repr(self.waiter))
+                return

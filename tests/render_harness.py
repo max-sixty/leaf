@@ -192,8 +192,11 @@ ANCHOR_SOURCES = (
 )
 
 
-def stamp_page(page_dir: Path, html: str, text: str) -> dict:
-    """Save HTML as the next revision and stamp that exact source.
+def stamp_page(
+    page_dir: Path, html: str, text: str, *, page_files: dict[str, str] | None = None
+) -> dict:
+    """Save HTML, with any `page_files` under `page/` it changes, as the next revision
+    and stamp that exact source.
 
     The source and its stamp land in one step (`page stamp --replace`): a live tab
     reads state when its news names a changed source, and that read activates it,
@@ -203,12 +206,15 @@ def stamp_page(page_dir: Path, html: str, text: str) -> dict:
     order = max(list_revisions(page_dir), default=0) + 1
     source = html.replace("</body>", f"<!-- test revision {order} -->\n</body>")
     previous = authored_files(page_dir / "index.html", page_dir / "page")
+    changed = {
+        f"page/{name}": body.encode() for name, body in (page_files or {}).items()
+    }
     # The candidate sits beside the page, in the test's own directory, and goes
     # with the stamp.
     candidate = page_dir.with_name(f"{page_dir.name}.candidate-{order}")
     try:
         candidate.mkdir()
-        for name, data in previous.items():
+        for name, data in {**previous, **changed}.items():
             (candidate / name).parent.mkdir(parents=True, exist_ok=True)
             (candidate / name).write_bytes(data)
         (candidate / "index.html").write_text(source, encoding="utf-8")

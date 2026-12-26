@@ -9,7 +9,7 @@
 import {
   Context,
   DateTime,
-  Duration,
+  type Duration,
   Effect,
   Equal,
   FileSystem,
@@ -326,7 +326,10 @@ export interface SessionsService {
     turnId: string,
     openedAt: DateTime.Utc,
     pages: Readonly<Record<string, number>>,
-    options?: { readonly deadline?: Duration.Input | undefined },
+    options?: {
+      readonly deadline?: Duration.Input | undefined;
+      readonly expected?: SessionStamp | undefined;
+    },
   ) => Effect.Effect<
     boolean,
     RecordCorruptError | PlatformError.PlatformError | FileLockError
@@ -612,11 +615,6 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         );
       });
 
-      const nextOpenedAt = (now: DateTime.Utc, previous: DateTime.Utc): DateTime.Utc =>
-        DateTime.isGreaterThan(now, previous)
-          ? now
-          : DateTime.addDuration(previous, Duration.millis(1));
-
       const promptTurn = Effect.fn("Sessions.promptTurn")(function* (
         sessionId: string,
         turnId?: string,
@@ -640,7 +638,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 turn: {
                   kind: "open",
                   id: record.turn.id,
-                  openedAt: nextOpenedAt(yield* DateTime.now, record.turn.openedAt),
+                  openedAt: yield* DateTime.now,
                 },
               });
             }
@@ -661,7 +659,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               return null;
             }
             const prevTurn = record.turn;
-            const renewedAt = nextOpenedAt(yield* DateTime.now, prevTurn.openedAt);
+            const renewedAt = yield* DateTime.now;
             const renewed = yield* writeLifecycleLocked({
               ...record,
               turn: { kind: "open", id: prevTurn.id, openedAt: renewedAt },
@@ -949,7 +947,10 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         turnId: string,
         openedAt: DateTime.Utc,
         pages: Readonly<Record<string, number>>,
-        options?: { readonly deadline?: Duration.Input | undefined },
+        options?: {
+          readonly deadline?: Duration.Input | undefined;
+          readonly expected?: SessionStamp | undefined;
+        },
       ): Effect.fn.Return<
         boolean,
         RecordCorruptError | PlatformError.PlatformError | FileLockError
@@ -963,7 +964,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 lifecycle === null ||
                 lifecycle.turn.kind !== "open" ||
                 lifecycle.turn.id !== turnId ||
-                !Equal.equals(lifecycle.turn.openedAt, openedAt)
+                !Equal.equals(lifecycle.turn.openedAt, openedAt) ||
+                (options?.expected !== undefined &&
+                  !sameSessionStamp(lifecycle, options.expected))
               ) {
                 return [undefined, false] as const;
               }

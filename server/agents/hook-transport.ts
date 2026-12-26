@@ -532,7 +532,7 @@ export class HookTransport extends Context.Service<
           pages[batch.page] = seq;
         }
         return sessions
-          .notePointed(sessionId, turnId, openedAt, pages, { deadline })
+          .notePointed(sessionId, turnId, openedAt, pages, { deadline, expected })
           .pipe(Effect.orElseSucceed(() => false));
       };
 

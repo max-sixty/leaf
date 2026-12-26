@@ -96,9 +96,6 @@ arguments = sys.argv[1:]
 with open(log, "a", encoding="utf-8") as stream:
     stream.write(json.dumps(arguments, separators=(",", ":")) + "\\n")
 if arguments == ["queue", "--help"]:
-    if os.environ.get("FAKE_CODEX_REJECT_QUEUE"):
-        print("queue unsupported", file=sys.stderr)
-        sys.exit(1)
     print("Queue a message for an existing session")
     sys.exit(0)
 if arguments[:1] != ["queue"]:

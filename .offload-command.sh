@@ -1,0 +1,1 @@
+uv run --frozen pytest tests/model tests/process tests/smoke -n 4 -q -p no:warnings > py.log 2>&1; echo "PY $?"; grep -E '^(FAILED|ERROR) |passed|failed' py.log | cut -c1-260; cp py.log "$OFFLOAD_OUT/"

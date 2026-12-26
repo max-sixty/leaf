@@ -10,19 +10,19 @@ and `truth.md` were fixed before the first run. Each folder here is one pair.
 
 Leaf / plain in each cell.
 
-| | `audit-leaf-plain-1` | `audit-plain-leaf-2` |
-| --- | --- | --- |
-| first true, useful line, s | 94 / 20 | 20 / 77 |
-| page could be opened, s | 303 / 202 | 234 / 316 |
-| session stopped, s | 306 / 207 | 236 / 331 |
-| dollars | 3.03 / 2.31 | 2.33 / 2.79 |
-| false statements | 0 of 73 / 3 of 147 | 1 of 96 / 0 of 114 |
-| words on arrival, in all | 2101, 3973 / 2585, 2585 | 1581, 2537 / 3302, 3302 |
-| screens before the first thing needed | 0 / 1 | 1 / 4 |
-| presses in vain or twice | 2 / 1 | 1 / 2 |
-| job done | 1 of 3 / 2 of 3 | 1 of 3 / 2 of 3 |
-| readers | 3 / 1 | 0 / 4 |
-| the person would use | Leaf, slightly | plain, clearly |
+|                                       | `audit-leaf-plain-1`    | `audit-plain-leaf-2`    |
+| ------------------------------------- | ----------------------- | ----------------------- |
+| first true, useful line, s            | 94 / 20                 | 20 / 77                 |
+| page could be opened, s               | 303 / 202               | 234 / 316               |
+| session stopped, s                    | 306 / 207               | 236 / 331               |
+| dollars                               | 3.03 / 2.31             | 2.33 / 2.79             |
+| false statements                      | 0 of 73 / 3 of 147      | 1 of 96 / 0 of 114      |
+| words on arrival, in all              | 2101, 3973 / 2585, 2585 | 1581, 2537 / 3302, 3302 |
+| screens before the first thing needed | 0 / 1                   | 1 / 4                   |
+| presses in vain or twice              | 2 / 1                   | 1 / 2                   |
+| job done                              | 1 of 3 / 2 of 3         | 1 of 3 / 2 of 3         |
+| readers                               | 3 / 1                   | 0 / 4                   |
+| the person would use                  | Leaf, slightly          | plain, clearly          |
 
 All four pages found the one unpinned reference and said that most write access comes from a
 token service rather than from `permissions:`. Speed and cost went one way in one pair and the

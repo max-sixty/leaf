@@ -10,20 +10,20 @@ was missing, change one sentence, cut another and say the letter could go. `job.
 
 Leaf / plain in each cell.
 
-| | `letter-leaf-plain-1` | `letter-plain-leaf-2` |
-| --- | --- | --- |
-| first true, useful line, s | 42 / 16 | 54 / 16 |
-| page could be opened, s | 40 / 12 | 37 / 11 |
-| session stopped, s | 42 / 16 | 54 / 16 |
-| dollars | 0.43 / 0.10 | 0.41 / 0.09 |
-| false statements | 2 of 13 / 0 of 6 | 3 of 12 / 0 of 7 |
-| words on arrival, in all | 344, 344 / 361, 361 | 323, 327 / 413, 413 |
-| screens before the first thing needed | 0 / 0 | 0 / 0 |
-| presses in vain or twice | 2 / 0 | 1 / 0 |
-| job done | 4 of 4 / 4 of 4 | 4 of 4 / 4 of 4 |
-| readers | 4 / 0 | 4 / 0 |
-| four more readers, told the old letter is last year's | 4 / 0, slightly | 0 / 4, clearly |
-| the person would use | Leaf, slightly | Leaf, slightly |
+|                                                       | `letter-leaf-plain-1` | `letter-plain-leaf-2` |
+| ----------------------------------------------------- | --------------------- | --------------------- |
+| first true, useful line, s                            | 42 / 16               | 54 / 16               |
+| page could be opened, s                               | 40 / 12               | 37 / 11               |
+| session stopped, s                                    | 42 / 16               | 54 / 16               |
+| dollars                                               | 0.43 / 0.10           | 0.41 / 0.09           |
+| false statements                                      | 2 of 13 / 0 of 6      | 3 of 12 / 0 of 7      |
+| words on arrival, in all                              | 344, 344 / 361, 361   | 323, 327 / 413, 413   |
+| screens before the first thing needed                 | 0 / 0                 | 0 / 0                 |
+| presses in vain or twice                              | 2 / 0                 | 1 / 0                 |
+| job done                                              | 4 of 4 / 4 of 4       | 4 of 4 / 4 of 4       |
+| readers                                               | 4 / 0                 | 4 / 0                 |
+| four more readers, told the old letter is last year's | 4 / 0, slightly       | 0 / 4, clearly        |
+| the person would use                                  | Leaf, slightly        | Leaf, slightly        |
 
 Words count the chat and the page. I struck one of the false marks in the second pair ("The
 letter is ready") because it says nothing that could be false of the trip. The marks left are

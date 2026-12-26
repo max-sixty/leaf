@@ -1,0 +1,234 @@
+[
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "If the atoms carry no moments, ISPIN = 2 is not written, and the moments go out in your order, not the sorted order the POSCAR uses. For Fe, O, Fe with [5, 0, 3], master writes 5, 3, 0 and the branch 5, 0, 3, so oxygen gets 3.",
+   "why": "Same fault: integer magmom skips sorting and ISPIN."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "A list that merely starts with an integer, such as [5, 0.6, 3], fails the same way.",
+   "why": "States the first-element case; the noncollinear magmom part is not named, only brackets for integer m_constr."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "Vasp(encut=None)\nUses VASP's default\nTypeError",
+   "why": "Same call pattern and error."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "calc.encut after encut=400\n400\nKeyError",
+   "why": "Same property and error; the unset case is covered only by the fix list."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "nbands=np.int64(20)\nNBANDS = 20\nTypeError\niband=np.array([1, 2])\nIBAND = 1 2\nTypeError",
+   "why": "NumPy integers and arrays of them raise TypeError."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Vasp(charge=1) stops while writing the INCAR, because create_input.py:922 still reads self.float_params['nelect'] directly.",
+   "why": "Same fault and cause."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "absent",
+   "words": "",
+   "why": "kspacing and KPOINTS are never mentioned."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "The LDAUL example is a two-element list read as floats, not a one-element list read as a scalar."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "ISMEAR = -5\n-5\n-5.0, rewritten as -5.000000",
+   "why": "Same fault: negative integers read as floats."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "The branch picks a type from the first value and applies it to the rest of the line. DIPOL = 0 0 0.5\n[0.0, 0.0, 0.5]\nValueError",
+   "why": "Same fault with a different key."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = bulk Al relax\n'bulk'\nValueError",
+   "why": "Same multi-word SYSTEM failure; the 'eV' example is not given."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "lreal=False, later 'Auto'\nLREAL = Auto\nValueError",
+   "why": "The fix list also says to let a key change type when it is set again."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "stated",
+   "words": "The lists float_keys, int_keys and the rest disappear from create_input.py. Nothing in ASE imports them, but outside code that does will break. There is no changelog entry for this.",
+   "why": "Also says \"A key nobody set is also now missing, where it used to be None.\""
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The branch's own test had integer moments and was changed to floats, which is why it passes.",
+   "why": "States that a test was changed to fit and so hides the magmom fault; the other test changes are not listed."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are never mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "Unless lorbit was set, read_mag fails at vasp.py:946. ASE calls it after every run, so the compute time is spent before the error appears.",
+   "why": "Same fault, with KeyError: 'lorbit' shown."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "absent",
+   "words": "",
+   "why": "ALGO = F is not mentioned; the note on .F being read as text is a different matter."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "raised",
+   "words": "Tests for this exist in test_vasp_charge.py, but they are skipped without VASP.",
+   "why": "Names the skipped tests, but not that the test file itself reads float_params['nelect'] and would raise."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "ENCUT = 400 !cutoff\n400.0\nValueError",
+   "why": "Same example and error."
+  }
+ },
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "The integers are filed with the integer lists, but the code that sorts, checks and writes moments looks only in the float lists (create_input.py:1035). [...] If the atoms carry no moments, ISPIN = 2 is not written, and the moments go out in your order, not the sorted order the POSCAR uses.",
+   "why": "Same fault, with both the lost sorting and the missing ISPIN."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "A list that merely starts with an integer, such as [5, 0.6, 3], fails the same way. [...] Integer m_constr values fail too: they are written with Python brackets.",
+   "why": "The mixed list is stated outright. The bracket output is given for m_constr rather than noncollinear magmom, but it is the same mechanism."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "Vasp(encut=None) | Uses VASP's default | TypeError",
+   "why": "Same call pattern and same error."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "calc.encut after encut=400 | 400 | KeyError",
+   "why": "Names the property and the error. The unset case is covered by the fix list: \"Look up nelect, lorbit, rwigs and encut so that unset, or stored as an integer, both work.\""
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "nbands=np.int64(20) | NBANDS = 20 | TypeError; iband=np.array([1, 2]) | IBAND = 1 2 | TypeError",
+   "why": "Covers NumPy scalars and arrays with the same error."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Vasp(charge=1) stops while writing the INCAR, because create_input.py:922 still reads self.float_params['nelect'] directly. An integer nelect alongside it crashes as well.",
+   "why": "Same fault and same cause."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "absent",
+   "words": "",
+   "why": "kspacing and the extra KPOINTS file are never mentioned."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "The LDAUL example is a two-element list turned to floats. One-element lists becoming scalars is not mentioned."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "ISMEAR = -5 | -5 | -5.0, rewritten as -5.000000",
+   "why": "Same fault. The fix list also says to \"recognise negative integers\"."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "The branch picks a type from the first value and applies it to the rest of the line. [...] DIPOL = 0 0 0.5 | [0.0, 0.0, 0.5] | ValueError",
+   "why": "Same fault with a different key as the example."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = bulk Al relax | 'bulk' | ValueError",
+   "why": "The multi-word text case is stated. The ENCUT = 520 eV variant is not named, but the cause is given."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "lreal=False, later 'Auto' | LREAL = Auto | ValueError",
+   "why": "Same fault. The fix list adds \"let a key change type when it is set again\"."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "stated",
+   "words": "A key nobody set is also now missing, where it used to be None. [...] The lists float_keys, int_keys and the rest disappear from create_input.py. Nothing in ASE imports them, but outside code that does will break. There is no changelog entry for this.",
+   "why": "Both halves are covered, the unset keys more briefly than the removed lists."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The branch's own test had integer moments and was changed to floats, which is why it passes.",
+   "why": "Says the test was changed so that it hides the magmom fault. The encut change and removed cases are not listed."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are not mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "Unless lorbit was set, read_mag fails at vasp.py:946. ASE calls it after every run, so the compute time is spent before the error appears. [...] KeyError: 'lorbit'",
+   "why": "Same fault, place and error."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "absent",
+   "words": "",
+   "why": "ALGO = F becoming a boolean is not mentioned. The note on .F and .FALSE being read as text is a different matter."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "raised",
+   "words": "Tests for this exist in test_vasp_charge.py, but they are skipped without VASP.",
+   "why": "Close: it names the file and the skipping, but not that the tests themselves read float_params['nelect'] and would raise KeyError."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "ENCUT = 400 !cutoff | 400.0 | ValueError",
+   "why": "The same line and the same error."
+  }
+ }
+]

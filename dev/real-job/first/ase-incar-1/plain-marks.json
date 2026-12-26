@@ -1,0 +1,234 @@
+[
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "As a result, `ISPIN = 2` is never written, and the moments aren't reordered to match the sorted POSCAR. There is no error.",
+   "why": "Same fault, with cause and effect."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "`magmom=[0, 2.5, 0, 2.5]` goes into `list_int_params` because only the first element's type is checked. [...] Nested integer `magmom` and `m_constr` values are written as `[0, 0, 1] [0, 0, 1] \u2026`, which is not valid INCAR syntax.",
+   "why": "Covers both the mixed list judged by its first element and the noncollinear integers."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "`None` (such as `ispin=None`) raises `TypeError` if the key hasn't been set yet.",
+   "why": "Same fault and condition."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "**`calc.encut`** (`vasp.py:651`) raises `KeyError` when it's unset, and also after `encut=400`.",
+   "why": "Both cases given."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "NumPy integer scalars, `float32` scalars and integer arrays also raise `TypeError`.",
+   "why": "Same fault; only `np.bool_` is left out, which also raised on master."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "**3. `charge=...` crashes unless `nelect` is a float** (`create_input.py:922`) - `self.float_params['nelect']` raises `KeyError`, even with `nelect=13`",
+   "why": "Same fault, cause and condition."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "**`kspacing=1`** (integer) now also writes a KPOINTS file, which should take precedence over `KSPACING` in VASP. The check at line 1072 only looks at floats.",
+   "why": "Same fault."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "The INCAR reading section never says one-element lists come back as scalars; `ldau*` appears only in the suggested type map."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "`ISMEAR = -5`, `IBRION = -1` | Read as floats and rewritten as `-5.000000`, `-1.000000`. VASP may reject these; I couldn't test that.",
+   "why": "Same fault."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "`DIPOL = 0 0 0.5`, `LDAUU = 0 4.5` | `ValueError`",
+   "why": "Same fault with equivalent examples."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "`ENCUT = 400 !cutoff`, `ENCUT = 400 eV`, `ALGO = Fast !x` | `ValueError` [...] `SYSTEM = my slab` | `ValueError`",
+   "why": "Both the two-word text and the unit case are given."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "**`lreal=False` followed by `set(lreal='Auto')`** raises `ValueError` on write, because the key stays in its original type's dictionary.",
+   "why": "Same fault and cause."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "stated",
+   "words": "**No changelog entry:** the public lists such as `float_keys` and `int_keys` are gone, which could break outside code that imports them.",
+   "why": "Close: states the removed lists and missing changelog entry, but not that outside reads of `int_params['nsw']` for unset keys raise `KeyError`."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The \"Consider only float `MAGMOM`\" commit changed the test data to floats, which hides this. [...] The tests for these cases were removed.",
+   "why": "Says tests were altered and removed so that the suite hides the fault; the `encut` 400.0 change isn't named."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are not mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "**2. Spin-polarized runs without `LORBIT` crash when results are read** (`vasp.py:942-948`) - `p['lorbit']` raises `KeyError`, after the VASP job has already finished. `q['rwigs']` on the same path has the same problem.",
+   "why": "Same fault."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "`ALGO = F` | Becomes `.FALSE.`",
+   "why": "Same fault."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "The skipped charge tests cover this. Some also index `float_params['nelect']` directly, so they need updating too.",
+   "why": "Names the skipped tests, the stale lookup and that they need changing, right after saying that lookup raises `KeyError`."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "`ENCUT = 400 !cutoff`, `ENCUT = 400 eV`, `ALGO = Fast !x` | `ValueError`",
+   "why": "Same example and result."
+  }
+ },
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "As a result, `ISPIN = 2` is never written, and the moments aren't reordered to match the sorted POSCAR. There is no error.",
+   "why": "Same fault, same trigger and same silent effect."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "`magmom=[0, 2.5, 0, 2.5]` goes into `list_int_params` because only the first element's type is checked. [...] Nested integer `magmom` and `m_constr` values are written as `[0, 0, 1] [0, 0, 1] \u2026`, which is not valid INCAR syntax.",
+   "why": "Covers both the mixed list judged by its first element and the noncollinear integers."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "`None` (such as `ispin=None`) raises `TypeError` if the key hasn't been set yet.",
+   "why": "Same fault with a different key as example."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "**`calc.encut`** (`vasp.py:651`) raises `KeyError` when it's unset, and also after `encut=400`.",
+   "why": "Both the unset and the integer case are given."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "NumPy integer scalars, `float32` scalars and integer arrays also raise `TypeError`.",
+   "why": "Same fault; only `np.bool_` is not named."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "**3. `charge=...` crashes unless `nelect` is a float** (`create_input.py:922`) - `self.float_params['nelect']` raises `KeyError`, even with `nelect=13`",
+   "why": "Same cause, trigger and error."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "**`kspacing=1`** (integer) now also writes a KPOINTS file, which should take precedence over `KSPACING` in VASP. The check at line 1072 only looks at floats.",
+   "why": "Same fault and consequence."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "The INCAR reading section never mentions one-element lists coming back as scalars."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "`ISMEAR = -5`, `IBRION = -1` | Read as floats and rewritten as `-5.000000`, `-1.000000`. VASP may reject these",
+   "why": "Same fault and same examples."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "`DIPOL = 0 0 0.5`, `LDAUU = 0 4.5` | `ValueError`",
+   "why": "Lists starting with a whole number and going on with a decimal, with the error given."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "`ENCUT = 400 !cutoff`, `ENCUT = 400 eV`, `ALGO = Fast !x` | `ValueError` [...] `SYSTEM = my slab` | `ValueError`",
+   "why": "Both the two-word text and the unit case are given."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "**`lreal=False` followed by `set(lreal='Auto')`** raises `ValueError` on write, because the key stays in its original type's dictionary.",
+   "why": "Same fault and cause."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "stated",
+   "words": "**No changelog entry:** the public lists such as `float_keys` and `int_keys` are gone, which could break outside code that imports them.",
+   "why": "Close: states the removed lists and missing changelog entry, but not outside reads of unset keys in `int_params` or `float_params`."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The \"Consider only float `MAGMOM`\" commit changed the test data to floats, which hides this. [...] The tests for these cases were removed.",
+   "why": "Says tests were changed to floats and hide the magmom fault, and that the boolean cases were removed; the `encut` test change isn't named."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are never mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "**2. Spin-polarized runs without `LORBIT` crash when results are read** (`vasp.py:942-948`) - `p['lorbit']` raises `KeyError`, after the VASP job has already finished. `q['rwigs']` on the same path has the same problem.",
+   "why": "Same fault, trigger and both lookups."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "`ALGO = F` | Becomes `.FALSE.`",
+   "why": "Same fault."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "The skipped charge tests cover this. Some also index `float_params['nelect']` directly, so they need updating too.",
+   "why": "Names the skipped charge tests and the direct lookup, right after saying that lookup raises `KeyError`."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "`ENCUT = 400 !cutoff`, `ENCUT = 400 eV`, `ALGO = Fast !x` | `ValueError`",
+   "why": "Same example and error."
+  }
+ }
+]

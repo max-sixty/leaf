@@ -1,0 +1,234 @@
+[
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "Integers are now stored in list_int_params, but the code that sorts moments into POSCAR order and adds ISPIN reads only the float list.",
+   "why": "Same fault, with wrong atoms and missing ISPIN = 2 shown."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "A list that starts with an integer, such as [5, 0.5, 3], fails the same way.",
+   "why": "The mixed-list case is stated. The noncollinear magmom case isn't named; bracketed output is only noted for m_constr."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "encut=None | key left out | TypeError ... Scripts that take values from arrays, or pass None for \u201cuse the default\u201d, stop working.",
+   "why": "Same fault and same error."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "Vasp(encut=400).encut | 400 | KeyError: 'encut' ... Vasp().encut | None | KeyError: 'encut'",
+   "why": "Both cases are given."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "ismear=np.int64(0) | ISMEAR = 0 | TypeError; sigma=np.float32(0.5) | SIGMA = 0.500000 | TypeError; magmom=np.array([5, 0, 3]) | sorted, ISPIN = 2 | TypeError",
+   "why": "NumPy scalars and arrays are both covered."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Vasp(xc='pbe', charge=1) | NELECT = 21.000000 | KeyError: 'nelect' ... It crashes unless nelect is also given as a float.",
+   "why": "Same fault and same condition."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "absent",
+   "words": "",
+   "why": "kspacing and KPOINTS are never mentioned."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "One-element lists read back as scalars are not mentioned."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "its integer test, isdigit(), rejects a minus sign. ... ISMEAR = -5 | written back as -5 | written back as -5.000000; IBRION = -1 | written back as -1 | written back as -1.000000",
+   "why": "Same cause and same effect."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "The reader looks only at the first value on a line ... LDAUU = 4 0.5 | loads | ValueError",
+   "why": "Same example."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = Fe2O3 bulk relax | loads, keeps Fe2O3 | ValueError",
+   "why": "The multi-word text case is stated; ENCUT = 520 eV is not used as an example."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "Vasp(lreal=False), then set(lreal='Auto') | LREAL = Auto | ValueError on writing. A key stays in the store for its first type, so a later value of another type is handled wrongly.",
+   "why": "Same fault, stated generally."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "The list also guaranteed that every known key existed (as None) and that magmom was always a list of floats. Some code still relies on both.",
+   "why": "Gives the cause, but doesn't say outside code reading the param dicts gets a KeyError, or that the key lists can't be imported."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The branch also changed test inputs that would have exposed finding 1: random 0/1 moments became floats.",
+   "why": "Says the tests were altered so the suite hides the magmom fault; also notes that the invalid-boolean check was removed."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "The empty-list error only appears in a quoted code excerpt, unhighlighted and without comment."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "Without lorbit set, reading the magnetic moments raises KeyError: 'lorbit'. That happens after VASP has finished",
+   "why": "Same fault and same condition."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F is read as false and written back as .FALSE.",
+   "why": "Listed as a behaviour change to accept or mention."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "absent",
+   "words": "",
+   "why": "Close: it says the charge tests are skipped without VASP, but not that the test file itself still reads float_params['nelect'] and would fail."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "absent",
+   "words": "",
+   "why": "Comments with no space after the mark are not mentioned."
+  }
+ },
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "Someone passes magmom=[5, 0, 3] for Fe, O, Fe. On master they get a spin-polarised run. On this branch ISPIN = 2 is missing, the moments go to the wrong atoms, and nothing warns them.",
+   "why": "Same fault, with cause and effect."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "A list that starts with an integer, such as [5, 0.5, 3], fails the same way. m_constr does too, and writes Python brackets into the INCAR.",
+   "why": "The mixed list that goes by its first element is stated outright. The bracket output is given for m_constr, not for noncollinear magmom."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "encut=None | key left out | TypeError ... Scripts that take values from arrays, or pass None for \u201cuse the default\u201d, stop working.",
+   "why": "Same fault and same error."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "Vasp(encut=400).encut | 400 | KeyError: 'encut'; Vasp().encut | None | KeyError: 'encut'",
+   "why": "Both cases are given."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "ismear=np.int64(0) | ISMEAR = 0 | TypeError; sigma=np.float32(0.5) | SIGMA = 0.500000 | TypeError; magmom=np.array([5, 0, 3]) | sorted, ISPIN = 2 | TypeError",
+   "why": "NumPy scalars and arrays are both covered."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "Vasp(xc='pbe', charge=1) | NELECT = 21.000000 | KeyError: 'nelect' ... It crashes unless nelect is also given as a float.",
+   "why": "Same fault, condition and cause."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "absent",
+   "words": "",
+   "why": "kspacing and KPOINTS are never mentioned."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "One-element lists being read as scalars is not mentioned."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "its integer test, isdigit(), rejects a minus sign. ... ISMEAR = -5 | written back as -5 | written back as -5.000000; IBRION = -1 | written back as -1 | written back as -1.000000",
+   "why": "Same fault, cause and examples."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "The reader looks only at the first value on a line ... LDAUU = 4 0.5 | loads | ValueError",
+   "why": "Same fault and same example."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = Fe2O3 bulk relax | loads, keeps Fe2O3 | ValueError",
+   "why": "The multi-word SYSTEM failure is stated. The ENCUT = 520 eV example is not used, but the fault is the same."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "stated",
+   "words": "Vasp(lreal=False), then set(lreal='Auto') | LREAL = Auto | ValueError on writing. A key stays in the store for its first type, so a later value of another type is handled wrongly.",
+   "why": "Same fault, stated generally."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "The list also guaranteed that every known key existed (as None) and that magmom was always a list of floats. Some code still relies on both.",
+   "why": "Close: it names the lost guarantee, but not that outside code reading int_params/float_params gets a KeyError or that the key lists can't be imported."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "The branch also changed test inputs that would have exposed finding 1: random 0/1 moments became floats.",
+   "why": "Says the tests were changed so that the suite passes over the magmom fault. It also notes the removed invalid-boolean check, but not the encut change."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "The empty-list error appears only inside a quoted code excerpt; the review never remarks on it."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "Without lorbit set, reading the magnetic moments raises KeyError: 'lorbit'. That happens after VASP has finished, so the compute time is already spent.",
+   "why": "Same fault, condition and error."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F is read as false and written back as .FALSE.",
+   "why": "Listed among smaller changes to accept or mention, as a change of behaviour."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "absent",
+   "words": "",
+   "why": "Close: it says the tests that run with charge are skipped, but not that the test code itself reads float_params['nelect'] and would break."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "absent",
+   "words": "",
+   "why": "Comments with no space after the mark are not mentioned."
+  }
+ }
+]

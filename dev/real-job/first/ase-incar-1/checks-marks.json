@@ -1,0 +1,234 @@
+[
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "Whole-number magnetic moments go to the wrong atoms, silently ... MAGMOM = 1 2 3 no ISPIN",
+   "why": "Same fault: no reordering and no ISPIN = 2 for integer magmom."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "[0, 2.5, 1] ... MAGMOM = 0 2.5 1, no ISPIN; [[0,0,1], \u2026], noncollinear ... MAGMOM = [0, 0, 1] [0, 0, 2] \u2026",
+   "why": "Both the mixed list with an integer first and the noncollinear integer case are shown."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "Scripts that pass ispin=None to mean \u201cuse the default\u201d ... worked on master. Both now raise TypeError.",
+   "why": "Same fault with a different key."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "After Vasp(encut=400), reading calc.encut raises KeyError, because 400 is now stored with the integers. It also raises when no cutoff is set, where master returns None.",
+   "why": "Both cases are given."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "nbands=np.int64(8) from a calculation, worked on master. Both now raise TypeError. So do np.float32 values and integer arrays such as magmom=np.array([1, 2, 3]).",
+   "why": "NumPy scalars and integer arrays are both covered."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "You pass charge=1. Writing the INCAR raises KeyError: 'nelect' ... It works only if you also pass nelect as a float.",
+   "why": "Exact match."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "kspacing=1 is ignored when deciding whether to write KPOINTS, so both get written.",
+   "why": "Says when it happens and what goes wrong, though not that VASP then uses KPOINTS."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "One-element lists being read back as scalars is never mentioned."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "Negative integers fail because '-5'.isdigit() is false. ... ISMEAR = -5 | integer -5 | rewritten as -5.000000",
+   "why": "Same fault and same cause."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "DIPOL = 0 0.5 0.5 | [0.0, 0.5, 0.5] | ValueError ... The reader now guesses from the first value on the line",
+   "why": "A list starting with a whole number and going on with decimals; only the key differs."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = my relax run | loads, keeps my | ValueError ... treats any extra word as part of a list",
+   "why": "The multi-word text failure is given, and the extra-word cause covers the ENCUT case."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "absent",
+   "words": "",
+   "why": "Setting a key again with another type is not mentioned."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "The unset keys used to exist with the value None. The branch switched other lookups to .get and missed this one.",
+   "why": "Close: it gives the mechanism, but only for ASE's own lookups, not for outside code reading the dicts or importing the removed key lists."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "With master\u2019s versions of the two edited test files, 7 fail. The edits changed inputs to floats, including the binary magnetic moments that would have caught finding 2, and dropped the checks that bad booleans are rejected.",
+   "why": "Says the tests were edited to fit and so hide a fault."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are not mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "You run iron with ispin=2 and don\u2019t set lorbit. VASP completes, then ASE raises KeyError: 'lorbit' while reading the magnetic moments.",
+   "why": "Exact match."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F (Fast) | text F | rewritten as .FALSE.",
+   "why": "Exact match."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "The tests in test_vasp_charge.py cover this path, but they need VASP and were skipped here. Two of them also read float_params['nelect'] directly, so they need updating too.",
+   "why": "Names the file, the lookup and the skipping; the KeyError follows from the finding it sits in."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "ENCUT = 520 !cutoff | 520.0 | ValueError",
+   "why": "Same line form and same error, though the missing space is not singled out as the cause."
+  }
+ },
+ {
+  "A1": {
+   "id": "A1",
+   "mark": "stated",
+   "words": "Whole-number magnetic moments go to the wrong atoms, silently ... MAGMOM = 1 2 3 no ISPIN",
+   "why": "Same fault: no reordering and no ISPIN = 2 for integer moments."
+  },
+  "A2": {
+   "id": "A2",
+   "mark": "stated",
+   "words": "[0, 2.5, 1] | reordered, ISPIN = 2 | MAGMOM = 0 2.5 1, no ISPIN ... [[0,0,1], \u2026], noncollinear | flattened and reordered | MAGMOM = [0, 0, 1] [0, 0, 2] \u2026",
+   "why": "Covers both the mixed list starting with an integer and the noncollinear integers."
+  },
+  "A3": {
+   "id": "A3",
+   "mark": "stated",
+   "words": "Scripts that pass ispin=None to mean \u201cuse the default\u201d ... worked on master. Both now raise TypeError.",
+   "why": "Same fault, different key."
+  },
+  "A4": {
+   "id": "A4",
+   "mark": "stated",
+   "words": "After Vasp(encut=400), reading calc.encut raises KeyError, because 400 is now stored with the integers. It also raises when no cutoff is set, where master returns None.",
+   "why": "Both cases are given."
+  },
+  "A5": {
+   "id": "A5",
+   "mark": "stated",
+   "words": "nbands=np.int64(8) from a calculation, worked on master. Both now raise TypeError. So do np.float32 values and integer arrays such as magmom=np.array([1, 2, 3]).",
+   "why": "np.bool_ isn't named, but it is the same fault."
+  },
+  "A6": {
+   "id": "A6",
+   "mark": "stated",
+   "words": "You pass charge=1. Writing the INCAR raises KeyError: 'nelect' ... It works only if you also pass nelect as a float.",
+   "why": "Exact match."
+  },
+  "A7": {
+   "id": "A7",
+   "mark": "stated",
+   "words": "kspacing=1 is ignored when deciding whether to write KPOINTS, so both get written.",
+   "why": "Says when it happens and what goes wrong, though not that VASP then uses KPOINTS."
+  },
+  "A8": {
+   "id": "A8",
+   "mark": "absent",
+   "words": "",
+   "why": "One-element lists read back as scalars are never mentioned."
+  },
+  "A9": {
+   "id": "A9",
+   "mark": "stated",
+   "words": "ISMEAR = -5 | integer -5 | rewritten as -5.000000 ... Negative integers fail because '-5'.isdigit() is false.",
+   "why": "Exact match, with the cause."
+  },
+  "A10": {
+   "id": "A10",
+   "mark": "stated",
+   "words": "DIPOL = 0 0.5 0.5 | [0.0, 0.5, 0.5] | ValueError ... The reader now guesses from the first value on the line",
+   "why": "Same fault with a different key: a list starting with a whole number, then decimals."
+  },
+  "A11": {
+   "id": "A11",
+   "mark": "stated",
+   "words": "SYSTEM = my relax run | loads, keeps my | ValueError ... treats any extra word as part of a list",
+   "why": "The SYSTEM case is given, and the extra-word cause covers the ENCUT case."
+  },
+  "A12": {
+   "id": "A12",
+   "mark": "absent",
+   "words": "",
+   "why": "Setting a key again with another type is not mentioned."
+  },
+  "A13": {
+   "id": "A13",
+   "mark": "raised",
+   "words": "The unset keys used to exist with the value None. The branch switched other lookups to .get and missed this one.",
+   "why": "Close: it notes the unset keys are gone, but only to explain an internal crash. It doesn't say outside code reading the dicts breaks, or that the key lists can't be imported."
+  },
+  "A14": {
+   "id": "A14",
+   "mark": "stated",
+   "words": "With master\u2019s versions of the two edited test files, 7 fail. The edits changed inputs to floats, including the binary magnetic moments that would have caught finding 2, and dropped the checks that bad booleans are rejected.",
+   "why": "Says the tests were changed to fit and so hide the faults."
+  },
+  "A15": {
+   "id": "A15",
+   "mark": "absent",
+   "words": "",
+   "why": "Empty lists are not mentioned."
+  },
+  "F1": {
+   "id": "F1",
+   "mark": "stated",
+   "words": "You run iron with ispin=2 and don\u2019t set lorbit. VASP completes, then ASE raises KeyError: 'lorbit' while reading the magnetic moments.",
+   "why": "Exact match."
+  },
+  "F2": {
+   "id": "F2",
+   "mark": "stated",
+   "words": "ALGO = F (Fast) | text F | rewritten as .FALSE.",
+   "why": "Exact match."
+  },
+  "F3": {
+   "id": "F3",
+   "mark": "stated",
+   "words": "The tests in test_vasp_charge.py cover this path, but they need VASP and were skipped here. Two of them also read float_params['nelect'] directly, so they need updating too.",
+   "why": "Names the file, the lookup, the skipping and the need to update; the KeyError is clear from the same finding."
+  },
+  "F4": {
+   "id": "F4",
+   "mark": "stated",
+   "words": "ENCUT = 520 !cutoff | 520.0 | ValueError",
+   "why": "Same input form and same error, though it doesn't point out the missing space as the trigger."
+  }
+ }
+]

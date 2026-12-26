@@ -61,7 +61,8 @@ later history. In `how`, say in a few words what you ran or read.
 {claims}"""
 
 
-def ask(at_: Path, home: Path, prompt: str, schema: dict, *words: str) -> dict:
+def session(at_: Path, home: Path, prompt: str, schema: dict, *words: str) -> dict:
+    """What a fresh `claude -p` printed, its cost included."""
     env = {
         k: v
         for k, v in claude_environment(claude_home(home)).items()
@@ -77,7 +78,11 @@ def ask(at_: Path, home: Path, prompt: str, schema: dict, *words: str) -> dict:
         cwd=at_, input=prompt, capture_output=True, text=True, timeout=2400, check=True,
         env=env | {"CLAUDE_CODE_DISABLE_ARTIFACT": "1", "IS_SANDBOX": "1"},
     )  # fmt: skip
-    return json.loads(said.stdout)["structured_output"]
+    return json.loads(said.stdout)
+
+
+def ask(*asked: Path | str | dict) -> dict:
+    return session(*asked)["structured_output"]
 
 
 def record(**fields) -> dict:

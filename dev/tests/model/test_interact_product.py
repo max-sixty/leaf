@@ -141,3 +141,16 @@ def test_corpus_scopes_each_pages_style_to_its_tab(tmp_path):
         "@scope (#corpus-sample) {\n\n"
         "  main { display: grid; grid-template-columns: 20rem 1fr; }\n\n}",
     ]
+
+
+def test_all_ids_keeps_template_ids_and_excludes_template_descendants():
+    """`<template id=...>` itself belongs to the outer document while its contents do not."""
+    doc = SourceDocument(
+        '<!doctype html><html id="root"><body id="body">'
+        '<lf-sample id="sample">'
+        '<template data-sample id="sample-content">'
+        '<p id="inside">Inner</p><template id="nested"><span id="deep"></span></template>'
+        "</template></lf-sample>"
+        "</body></html>"
+    )
+    assert doc.all_ids == ["root", "body", "sample", "sample-content"]

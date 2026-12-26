@@ -69,12 +69,12 @@ class SourceDocument:
 
     @property
     def all_ids(self) -> list[str]:
-        """Every non-empty authored `id` attribute outside `<template>`."""
+        """Every non-empty authored `id` attribute outside `<template>` descendants."""
         return [
             identity
             for element in self.tree.select("[id]")
             if element.source_location is not None
-            and not element.closest("template")
+            and not (element.parent and element.parent.closest("template"))
             and isinstance(identity := element.attrs.get("id"), str)
             and identity
         ]

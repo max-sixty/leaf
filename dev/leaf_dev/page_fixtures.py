@@ -67,12 +67,6 @@ class PageFixture:
     env: dict[str, str] | None
 
 
-@dataclass(frozen=True, slots=True)
-class PreparedPage:
-    data_sources: int
-    versions: int
-
-
 def record_run_context(
     page: Path,
     *,
@@ -338,47 +332,6 @@ def _seed_data(fixture: PageFixture, page: Path, run_leaf: LeafRunner) -> None:
         )
 
 
-def literal_seeds(fixture: PageFixture) -> list[dict]:
-    """The companion values written out in `.data.json` rather than captured."""
-    return [operation for operation in fixture.data if operation["kind"] != "capture"]
-
-
-def refresh_data(
-    fixture: PageFixture, page: Path, run_leaf: LeafRunner, *, literals: bool = False
-) -> None:
-    """Publish changed authored captures without replaying the page's seed data.
-
-    `$captures` names the fixture files that remain authoritative. Literal
-    companion values are initial state, so a resumed or live preview preserves
-    what the page now holds there until an edit to the companion (`literals`)
-    changes them. Unchanged captures retain their run receipts;
-    sources no longer captured remain available to historical revisions.
-    """
-    reading = run_server_bridge(
-        fixture.runtime, "read-data", str(page), env=fixture.env
-    )
-    current = reading["sources"]
-    bindings = reading["bindings"]
-    for operation in fixture.data:
-        if operation["kind"] != "capture" and not literals:
-            continue
-        held = current.get(operation["source"])
-        if (
-            held is None
-            or "value" not in held
-            or json.dumps(held["value"], sort_keys=True)
-            != json.dumps(operation["value"], sort_keys=True)
-            or held["contract"] != bindings.get(operation["source"])
-        ):
-            run_leaf(
-                "data",
-                "set",
-                str(page),
-                operation["source"],
-                input_text=json.dumps(operation["value"]),
-            )
-
-
 def copy_page_logs(page: Path, evidence: Path) -> None:
     """Copy `page`'s event log and diagnostics into `evidence`, including the
     diagnostics rotated into `observations/`, so `leaf-dev logs timeline` reads the
@@ -447,7 +400,7 @@ def prepare_page(
     each_version: Callable[[Path], None] | None = None,
     dressed: Callable[[str], str] | None = None,
     assets: Path | None = None,
-) -> PreparedPage:
+) -> None:
     """Build one page directory from an authored fixture.
 
     `leaf-dev preview`, `leaf-dev site build`, and the render harness's `serve` all build through
@@ -512,7 +465,3 @@ def prepare_page(
             del pending[:admitted]
         if each_version is not None:
             each_version(version)
-    return PreparedPage(
-        data_sources=len({operation["source"] for operation in fixture.data}),
-        versions=len(fixture.versions),
-    )

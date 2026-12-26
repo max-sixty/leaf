@@ -17,7 +17,6 @@ from leaf_dev.page_io import (
     OBSERVATIONS_ARCHIVE_DIR,
     WAITER_LOCK,
     append_observations,
-    bun_executable,
     kernel_protocol,
     launcher,
     now_iso,
@@ -150,8 +149,6 @@ def test_page_claim_reads_real_server_claim_and_turn_state(tmp_path):
     assert claim["page"] == str(page.resolve())
     assert isinstance(claim["turn"], str)
     assert turn_open(claim)
-    assert turn_open(claim, claim["turn"])
-    assert not turn_open(claim, "other-turn")
     assert not turn_closed(claim)
 
     _run_leaf(
@@ -165,7 +162,6 @@ def test_page_claim_reads_real_server_claim_and_turn_state(tmp_path):
     assert closed is not None
     assert not turn_open(closed)
     assert turn_closed(closed)
-    assert turn_closed(closed, claim["turn"])
 
     _run_leaf(
         "hook",
@@ -181,7 +177,6 @@ def test_page_claim_reads_real_server_claim_and_turn_state(tmp_path):
     assert isinstance(reopened["turn"], str)
     assert reopened["turn"] != claim["turn"]
     assert turn_open(reopened)
-    assert turn_open(reopened, reopened["turn"])
     assert not turn_closed(reopened)
 
 
@@ -239,16 +234,3 @@ def test_take_session_lane_supersedes_live_holder(tmp_path):
     with take_session_lane("lane-session", state_home=state_home):
         with take_session_lane("lane-session", state_home=state_home) as second:
             assert second.read_text(encoding="utf-8") == str(kernel_protocol())
-
-
-def test_bun_executable_skips_old_bun_on_path(tmp_path, monkeypatch):
-    """`bun_executable` skips an older `bun` ahead on `PATH`, matching `bin/leaf`."""
-    old_bin = tmp_path / "old-bin"
-    old_bin.mkdir()
-    fake = old_bin / "bun"
-    fake.write_text("#!/bin/sh\necho 1.3.0\n", encoding="utf-8")
-    fake.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{old_bin}{os.pathsep}{os.environ.get('PATH', '')}")
-    chosen = Path(bun_executable())
-    assert chosen != fake
-    assert chosen.is_file()

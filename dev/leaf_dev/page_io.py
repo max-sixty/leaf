@@ -13,10 +13,10 @@ import fcntl
 import functools
 import gzip
 import hashlib
-import hmac
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -48,7 +48,6 @@ WAITER_LOCK = "waiter.lock"
 SERVER_LOCK = "server.lock"
 DATA_SOURCE_SINCE = 16
 READER_SINCE = 1
-ACCESS_SINCE = 13
 SERVICE_SINCE = 15
 CLAIM_SINCE = 68
 SESSION_SINCE = 70
@@ -627,28 +626,16 @@ def session_record(session_id: str, *, state_home: Path | None = None) -> dict |
     }
 
 
-def turn_open(record: Mapping[str, object] | None, turn_id: str | None = None) -> bool:
-    """Whether `record` holds an open turn (and matches `turn_id` when given)."""
+def turn_open(record: Mapping[str, object] | None) -> bool:
+    """Whether `record` holds an open turn."""
     if not record or record.get("ended") is not None:
         return False
-    current = record.get("turn")
-    return (
-        isinstance(current, str)
-        and record.get("turn_closed") is None
-        and turn_id in (None, current)
-    )
+    return isinstance(record.get("turn"), str) and record.get("turn_closed") is None
 
 
-def turn_closed(
-    record: Mapping[str, object] | None, turn_id: str | None = None
-) -> bool:
-    """Whether `record` holds a closed turn (and matches `turn_id` when given)."""
-    if not record:
-        return False
-    return record.get("turn_closed") is not None and turn_id in (
-        None,
-        record.get("turn"),
-    )
+def turn_closed(record: Mapping[str, object] | None) -> bool:
+    """Whether `record` holds a closed turn."""
+    return bool(record and record.get("turn_closed") is not None)
 
 
 def page_claim(page_dir: Path, *, state_home: Path | None = None) -> dict | None:
@@ -713,7 +700,7 @@ def _lock_is_held(path: Path) -> bool:
         os.close(fd)
 
 
-def running_server(page_dir: Path, *, state_home: Path | None = None) -> dict | None:
+def running_server(page_dir: Path) -> dict | None:
     """Return `page_dir`'s active service record while its incarnation holds `server.lock`."""
     lock_path = page_dir / SERVER_LOCK
     if not _lock_is_held(lock_path):
@@ -729,21 +716,6 @@ def running_server(page_dir: Path, *, state_home: Path | None = None) -> dict | 
         return None
     if held != str(service["server_id"]).encode("utf-8"):
         return None
-    home = state_home or leaf_state_home()
-    access = _read_shaped_json(
-        home / f"access@{ACCESS_SINCE}.json", "access", ACCESS_SINCE
-    )
-    token = access.get("token") if access else None
-    if isinstance(token, str) and token:
-        host = str(service["host"])
-        origin_host = f"[{host}]" if ":" in host else host
-        tag = hmac.new(
-            token.encode("utf-8"), page_key(page_dir).encode("utf-8"), "sha256"
-        ).hexdigest()[:16]
-        return {
-            **service,
-            "url": f"http://{origin_host}:{service['port']}/{tag}/?t={token}",
-        }
     return service
 
 
@@ -780,51 +752,14 @@ def requires_agent_attention(event: dict) -> bool:
     return event.get("attention") is True
 
 
-_MIN_BUN_VERSION = (1, 4, 5)
-
-
-def _bun_version(candidate: Path) -> tuple[int, ...] | None:
-    try:
-        result = subprocess.run(
-            [str(candidate), "--version"],
-            capture_output=True,
-            text=True,
-            env={**os.environ, "BUN_OPTIONS": ""},
-            check=False,
-            timeout=5,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if result.returncode != 0:
-        return None
-    match = re.match(r"(\d+)\.(\d+)\.(\d+)", result.stdout.strip())
-    return tuple(int(part) for part in match.groups()) if match else None
-
-
-@functools.cache
-def _resolve_bun(path_env: str, home_bin: str) -> str:
-    seen: set[Path] = set()
-    too_old: str | None = None
-    for directory in (*(p for p in path_env.split(os.pathsep) if p), home_bin):
-        candidate = Path(directory) / "bun"
-        if candidate in seen or not (
-            candidate.is_file() and os.access(candidate, os.X_OK)
-        ):
-            continue
-        seen.add(candidate)
-        version = _bun_version(candidate)
-        if version is not None and version >= _MIN_BUN_VERSION:
-            return str(candidate)
-        if version is not None and too_old is None:
-            too_old = ".".join(str(part) for part in version)
-    if too_old is not None:
-        raise RuntimeError(f"Leaf needs bun >= 1.4.5, found {too_old}")
-    raise RuntimeError("bun >= 1.4.5 not found on PATH or at ~/.bun/bin/bun")
-
-
 def bun_executable() -> str:
-    """Resolve the first `bun >= 1.4.5` on `PATH` or `~/.bun/bin`, matching `bin/leaf`."""
-    return _resolve_bun(os.environ.get("PATH", ""), str(Path.home() / ".bun" / "bin"))
+    """Resolve `bun` on `PATH` or `~/.bun/bin/bun`."""
+    if found := shutil.which("bun"):
+        return found
+    candidate = Path.home() / ".bun" / "bin" / "bun"
+    if candidate.is_file():
+        return str(candidate)
+    raise RuntimeError("bun executable not found on PATH or at ~/.bun/bin/bun")
 
 
 def bun_command(arm: Path = PLUGIN_ROOT) -> list[str]:

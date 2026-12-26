@@ -43,7 +43,7 @@ import { StateHome } from "../storage/state-home";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
-import { Delivery, type DeliveryInfraError, type DeliveryWriteError } from "./delivery";
+import { Delivery, type DeliveryWriteError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import { type EnvironmentHarnessName, type HookPayload } from "./harnesses/types";
@@ -66,6 +66,7 @@ import {
 } from "./turn-end-check";
 import { Wake } from "./wake";
 import { watchBetweenTurns } from "./watch";
+import type { LockedRecordError } from "../storage/records";
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
@@ -89,12 +90,12 @@ export interface HooksService {
       readonly unclaimed?: boolean | undefined;
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
     },
-  ) => Effect.Effect<void, DeliveryInfraError>;
+  ) => Effect.Effect<void, LockedRecordError>;
   readonly cmdWatch: (
     harnessName: EnvironmentHarnessName,
     payload: HookPayload,
     options?: { readonly maxPasses?: number | undefined },
-  ) => Effect.Effect<string | null, DeliveryInfraError>;
+  ) => Effect.Effect<string | null, LockedRecordError>;
   readonly cmdPages: (
     payload: HookPayload,
     harnessName?: EnvironmentHarnessName,
@@ -354,7 +355,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 : undefined;
             yield* sessions.closeTurn(sid, {
               turnId,
-              expected: expected ?? undefined,
+              expected,
               endedAt,
             });
             return;
@@ -376,7 +377,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             if (event === "Stop") {
               yield* sessions.closeTurn(sid, {
                 turnId,
-                expected: expected ?? undefined,
+                expected,
               });
             }
             return;
@@ -397,7 +398,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (ended) {
             yield* sessions.closeTurn(sid, {
               turnId,
-              expected: expected ?? undefined,
+              expected,
             });
             const watchesBetween = yield* harnesses.watchesBetweenTurns(hooked);
             const wakes = yield* harnesses.inputWakes(hooked);
@@ -635,12 +636,27 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
               if (changed || liveJson !== lastLiveJson) {
                 lastLiveJson = liveJson;
+                // Nobody has counted the questions of a page whose server is up with no
+                // listing out, so the session's name keeps the count it shows.
+                const uncounted = yield* Effect.findFirst(
+                  [...heldSet].filter(
+                    (page) => !live.some(([listed]) => listed === page),
+                  ),
+                  (page) =>
+                    Effect.all([
+                      pageServices.runningServer(page),
+                      pageServices.restartingService(page),
+                    ]).pipe(
+                      Effect.map((up) => up.some((service) => service !== undefined)),
+                      Effect.orElseSucceed(() => false),
+                    ),
+                );
                 const listingObj = yield* formatPagesListing(
                   sid,
                   claude,
                   live,
                   [...completionItems, ...lineInstructions],
-                  true,
+                  Option.isNone(uncounted),
                   waiting,
                 );
                 const serialized = JSON.stringify(listingObj);

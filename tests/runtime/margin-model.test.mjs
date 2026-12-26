@@ -124,7 +124,7 @@ test("a folded contribution with no kind is an action, and an unknown kind refus
   const plain = inventory({
     offers: [offer("widget", [control("accept"), control("reject")])],
   });
-  assert.equal(clusterProjection(plain, { folded: true }).toggle.icon, "dot");
+  assert.equal(clusterProjection(plain, { folded: true }).toggle.symbol, "dot");
   assert.throws(
     () => offer("widget", [control("accept")], { kind: "suggestion" }),
     /Unknown contribution kind "suggestion"/,
@@ -679,10 +679,10 @@ test("Page Map orders waiting questions ahead of ordinary threads on the same ta
     ["Open thread: Question", "Waiting on me: Decision", "Open thread: FYI note"],
   );
   assert.deepEqual(
-    group0.actions.map((action) => action.icon),
+    group0.actions.map((action) => action.symbol),
     ["comment", "inbox", "comment"],
   );
-  assert.equal(KINDS["question"].icon, "inbox");
+  assert.equal(KINDS["question"].symbol, "inbox");
 });
 
 test("contribution kinds pluralize and count without appending raw s suffixes", () => {

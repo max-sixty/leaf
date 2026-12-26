@@ -1,18 +1,9 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  DateTime,
-  type Duration,
-  Effect,
-  Fiber,
-  FileSystem,
-  Layer,
-  Path,
-} from "effect";
+import { Clock, ConfigProvider, Effect, Fiber, FileSystem, Layer, Path } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
+import { Leases, WAITER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { retryDelaySeconds } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
@@ -109,6 +100,7 @@ describe("agents/wake", () => {
     assert.strictEqual(state.state, "nudged");
     assert.strictEqual(state.attempts, 0);
     assert.strictEqual(wakeDue(state, ending, 100), false);
+    assert.isUndefined(markFailed(state, "other@ts", { nowSeconds: 1000 }));
 
     // Failures 1..5 enter backoff with increasing retryAt deadlines.
     for (let attempt = 1; attempt < MAX_WAKE_ATTEMPTS; attempt += 1) {
@@ -414,7 +406,12 @@ describe("agents/wake", () => {
         yield* sessions.closeTurn(harness.session, { turnId: "t-1" });
         const stop = { hook_event_name: "Stop", session_id: harness.session };
 
-        // The server's wake comes first, and the watch of the same Stop starts after it.
+        // The server's wake comes first, whoever waits on the page from a bare shell, and
+        // the watch of the same Stop starts after it.
+        const leases = yield* Leases;
+        const wait = pathService.join(pageDir, WAITER_LOCK);
+        yield* leases.takeLease(wait);
+        assert.isTrue(yield* leases.leaseSpeaksHere(wait));
         yield* wake.wakePendingPage(pageDir);
         assert.strictEqual(nudged.length, 1);
         assert.isNull(yield* watchBetweenTurns(harness, stop, { maxPasses: 1 }));
@@ -425,23 +422,6 @@ describe("agents/wake", () => {
         assert.isUndefined(watching.pollUnsafe());
         yield* fails[0]!;
         assert.include(yield* Fiber.join(watching), "Are they steel?");
-        const ending = (yield* sessions.readState(harness.session))!.lastWake!;
-
-        // A wake that nobody answers, as one Claude Code holds for the user to allow,
-        // holds the watch off for a few seconds and no longer.
-        const wokenAgo = (ago: Duration.Input) =>
-          Effect.gen(function* () {
-            const at = DateTime.subtractDuration(yield* DateTime.now, ago);
-            yield* sessions.updateState(harness.session, (cur) =>
-              Effect.succeed([
-                { ...cur, lastWake: { ...ending, at }, wokenByPage: undefined },
-                undefined,
-              ] as const),
-            );
-            return yield* watchBetweenTurns(harness, stop, { maxPasses: 1 });
-          });
-        assert.isNull(yield* wokenAgo("1 second"));
-        assert.include(yield* wokenAgo("6 seconds"), "Are they steel?");
 
         // An ending that nobody woke is the next one: the second try goes ahead.
         yield* sessions.promptTurn(harness.session, "t-2");
@@ -461,6 +441,38 @@ describe("agents/wake", () => {
           yield* watchBetweenTurns(harness, stop, { maxPasses: 1 }),
           "Are they steel?",
         );
+
+        // A wake that nobody answers, as one Claude Code holds for the user to allow,
+        // holds the watch off for a few seconds and no longer.
+        const clock = yield* Clock.Clock;
+        const watchAfter = (seconds: number) =>
+          Effect.gen(function* () {
+            yield* sessions.updateState(harness.session, (cur) =>
+              Effect.succeed([{ ...cur, wokenByPage: undefined }, undefined] as const),
+            );
+            const now = () => clock.currentTimeMillisUnsafe() + seconds * 1000;
+            return yield* watchBetweenTurns(harness, stop, { maxPasses: 1 }).pipe(
+              Effect.provideService(Clock.Clock, {
+                ...clock,
+                currentTimeMillis: Effect.sync(now),
+                currentTimeMillisUnsafe: now,
+                currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
+                monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
+                sleep: (duration) => clock.sleep(duration),
+              }),
+            );
+          });
+        assert.isNull(yield* watchAfter(1));
+        assert.include(yield* watchAfter(6), "Are they steel?");
+
+        // The watch can wake the session just before the Stop hook records that its turn
+        // ended. That wake holds off the Stop's own watch and the server.
+        yield* sessions.promptTurn(harness.session, "t-3");
+        yield* wake.noteWoken(harness.session);
+        yield* sessions.closeTurn(harness.session, { turnId: "t-3" });
+        assert.isFalse(yield* wake.wakePendingPage(pageDir));
+        assert.isNull(yield* watchAfter(1));
+        assert.include(yield* watchAfter(6), "Are they steel?");
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

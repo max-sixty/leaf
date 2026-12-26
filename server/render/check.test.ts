@@ -1,6 +1,5 @@
 /**
- * Real-Chromium end-to-end tests for `server/render/*` and the
- * `bin/leaf page _render-check` URL-on-stdin handoff command.
+ * Real-Chromium end-to-end tests for `server/render/*`.
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
@@ -8,6 +7,7 @@ import { Effect, FileSystem, Path } from "effect";
 import { launchBrowser } from "../platform/playwright";
 import { pluginRoot } from "../storage/files";
 import { standInOtherPages, withHoldingPresses } from "./console";
+import type { RenderFinding } from "./findings";
 import {
   PageNotReadyError,
   ProbeTimeoutError,
@@ -23,7 +23,6 @@ const runLeaf = (
   root: string,
   args: ReadonlyArray<string>,
   options?: {
-    readonly stdin?: string | undefined;
     readonly env?: Readonly<Record<string, string | undefined>> | undefined;
     readonly cwd?: string | undefined;
   },
@@ -31,15 +30,11 @@ const runLeaf = (
   Effect.promise(async () => {
     const proc = Bun.spawn([`${root}/bin/leaf`, ...args], {
       ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
-      stdin:
-        options?.stdin !== undefined ? new TextEncoder().encode(options.stdin) : "pipe",
+      stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
       env: { ...Bun.env, ...options?.env },
     });
-    if (options?.stdin === undefined && proc.stdin && typeof proc.stdin !== "number") {
-      await proc.stdin.end();
-    }
     const [stdout, stderr, exitCode] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
@@ -48,152 +43,7 @@ const runLeaf = (
     return { stdout, stderr, exitCode };
   });
 
-const listChildPidsMatching = async (marker: string): Promise<Array<number>> => {
-  const proc = Bun.spawn(["ps", "-axww", "-o", "pid=,command="], {
-    stdout: "pipe",
-    stderr: "ignore",
-  });
-  const text = await new Response(proc.stdout).text();
-  await proc.exited;
-  const pids: Array<number> = [];
-  for (const line of text.split("\n")) {
-    if (!line.includes(marker)) continue;
-    const match = /^\s*(\d+)\s/.exec(line);
-    if (match) pids.push(Number.parseInt(match[1]!, 10));
-  }
-  return pids;
-};
-
 describe("render/check end-to-end (real Chromium)", () => {
-  it.live(
-    "exits cleanly on early stdin EOF and tears down Chrome immediately when stdin closes mid-hang (B1)",
-    () =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const root = yield* pluginRoot();
-
-          // 1. Empty stdin closes cleanly with `{ ok: true, canceled: true }`.
-          const empty = yield* runLeaf(root, ["page", "_render-check"], {
-            stdin: "",
-          });
-          assert.strictEqual(empty.exitCode, 0, empty.stderr);
-          assert.deepStrictEqual(JSON.parse(empty.stdout), {
-            ok: true,
-            canceled: true,
-          });
-
-          // 2. B1: page script hangs forever on resize; closing stdin tears down Bun & Chrome promptly.
-          const tmp = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-render-eof-",
-          });
-          const stateHome = pathService.join(tmp, "state");
-          const socketDir = pathService.join(tmp, "chrome-tmp");
-          yield* fs.makeDirectory(socketDir, { recursive: true });
-          const pageDir = pathService.join(tmp, "page");
-          const env = {
-            XDG_STATE_HOME: stateHome,
-            TMPDIR: socketDir,
-            LEAF_RENDER_VIEWPORT: "fixed",
-            LEAF_RENDER_PASS: "off",
-          };
-          yield* runLeaf(root, ["page", "init", pageDir], { env });
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            `<!doctype html>
-<html lang="en">
-<head><title>Infinite Resize</title></head>
-<body>
-<main class="layout-column">
-  <h1 id="h">Infinite Resize</h1>
-  <script>addEventListener("resize", () => { for (;;) {} });</script>
-</main>
-</body>
-</html>
-`,
-          );
-          const stamped = yield* runLeaf(
-            root,
-            ["page", "stamp", pageDir, "--text", "v1"],
-            { env, cwd: tmp },
-          );
-          assert.strictEqual(stamped.exitCode, 0, stamped.stdout + stamped.stderr);
-          const served = yield* runLeaf(root, ["server", "start", pageDir], {
-            env,
-            cwd: tmp,
-          });
-          assert.strictEqual(served.exitCode, 0, served.stdout + served.stderr);
-          const pageUrl = JSON.parse(served.stdout).url as string;
-
-          yield* Effect.gen(function* () {
-            const proc = Bun.spawn(
-              [`${root}/bin/leaf`, "page", "_render-check", "--engine", "chromium"],
-              {
-                stdin: "pipe",
-                stdout: "pipe",
-                stderr: "pipe",
-                env: { ...Bun.env, ...env },
-              },
-            );
-            const payload = JSON.stringify({
-              mode: "page",
-              url: pageUrl,
-              pageDir,
-              render: true,
-              screens: false,
-              desktop: { width: 1280, height: 720 },
-              scheme: "light",
-            });
-            proc.stdin.write(`${payload}\n`);
-            yield* Effect.promise(async () => proc.stdin.flush());
-
-            // Wait until Chromium is running under this isolated TMPDIR.
-            let sawChrome = false;
-            for (let i = 0; i < 60; i++) {
-              const running = yield* Effect.promise(() =>
-                listChildPidsMatching(socketDir),
-              );
-              if (running.length > 0) {
-                sawChrome = true;
-                break;
-              }
-              yield* Effect.sleep("100 millis");
-            }
-            assert.isTrue(sawChrome, "expected Chromium process under isolated TMPDIR");
-
-            // Simulate parent death (e.g., handover_pass signal.alarm): close stdin abruptly.
-            yield* Effect.promise(async () => proc.stdin.end());
-            const exited = yield* Effect.promise(() => proc.exited).pipe(
-              Effect.timeoutOption("5 seconds"),
-            );
-            assert.strictEqual(
-              exited._tag,
-              "Some",
-              "Bun _render-check must exit promptly once stdin closes",
-            );
-
-            // Confirm zero Chromium processes from this run survive.
-            let leftovers: Array<number> = [];
-            for (let i = 0; i < 30; i++) {
-              leftovers = yield* Effect.promise(() => listChildPidsMatching(socketDir));
-              if (leftovers.length === 0) break;
-              yield* Effect.sleep("100 millis");
-            }
-            assert.deepStrictEqual(
-              leftovers,
-              [],
-              `leaked Chrome processes after stdin EOF: ${leftovers.join(", ")}`,
-            );
-          }).pipe(
-            Effect.ensuring(
-              runLeaf(root, ["server", "stop", pageDir], { env }).pipe(Effect.ignore),
-            ),
-          );
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-  );
-
   it.live(
     "runs `bin/leaf page check --render` end-to-end, saves screens, and refuses render faults",
     () =>
@@ -844,6 +694,45 @@ describe("render/check end-to-end (real Chromium)", () => {
               "preview sweep must not click visibility:hidden control",
             );
             assert.deepStrictEqual(postedEvents, []);
+
+            // 6. A read of the page's code alone still hears a script that throws after
+            // the page is ready, while the last look at it runs.
+            const pageCode: Array<RenderFinding> = [];
+            yield* renderPage(browser, pageUrl, {
+              pageCode,
+              codeOnly: (page) =>
+                tryPlaywright(() =>
+                  page.evaluate(
+                    `new Promise((resolve) => setTimeout(() => {
+                      setTimeout(resolve);
+                      throw new Error("thrown late");
+                    }))`,
+                  ),
+                ),
+            });
+            assert.deepStrictEqual(
+              pageCode.map((finding) => finding.code),
+              ["page-report"],
+            );
+
+            // 7. It gives up on a page that makes no progress after `stallTimeoutMs`.
+            const stalled: Array<RenderFinding> = [];
+            const reading = yield* renderPage(browser, pageUrl, {
+              pageCode: stalled,
+              stallTimeoutMs: 1_000,
+              hooks: {
+                onPage: (page) =>
+                  tryPlaywright(() =>
+                    page.addInitScript("requestAnimationFrame = () => 0"),
+                  ),
+              },
+              codeOnly: () => Effect.void,
+            });
+            assert.isFalse(reading.complete);
+            assert.deepStrictEqual(
+              stalled.map((finding) => finding.code),
+              ["not-ready"],
+            );
           }).pipe(
             Effect.ensuring(
               runLeaf(root, ["server", "stop", pageDir], { env }).pipe(Effect.ignore),

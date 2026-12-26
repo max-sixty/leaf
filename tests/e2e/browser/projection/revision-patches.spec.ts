@@ -1565,7 +1565,7 @@ for (const subject of ["diff", "selection"] as const) {
 
     const served = await serve(first, { packages: ["diff"] });
     await openPage(page, served.baseUrl);
-    const door = page.locator(".lf-fp-leaf");
+    const door = page.locator(".lf-fp-icon");
     await expect(door).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
 
     const target =
@@ -1645,7 +1645,7 @@ test("revision held by comment anchor scope installs immediately on Escape befor
 
   await saveSource(served, page, second);
   await expect(page.locator("#subject p")).toHaveCount(1);
-  await expect(page.locator(".lf-fp-leaf")).toHaveAttribute(
+  await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
     "aria-label",
     /^Threads · (?!\d)/,
   );
@@ -1661,7 +1661,7 @@ test("revision held by comment anchor scope installs immediately on Escape befor
     ),
     "the revision waited for the clock after the box was put away",
   ).toBe(true);
-  await expect(page.locator(".lf-fp-leaf")).toHaveAttribute(
+  await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
     "aria-label",
     /^Threads · 1 question, 1 draft unsent · /,
   );

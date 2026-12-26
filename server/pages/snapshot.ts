@@ -2,8 +2,8 @@
  * Frozen page snapshot capture for browser validation, read-only previews, and
  * offline/static exports.
  *
- * Returns a `SnapshotSourceInput` directly consumable by Leaf's ONE `PageServer`
- * (`mode: "preview"`) and `server/pages/exporting.ts`, freezing events, data,
+ * Returns a read-only `PageSource` for Leaf's ONE `PageServer` (`mode: "preview"`), the
+ * publication worker and `server/pages/exporting.ts`, freezing events, data,
  * data-referenced `/media/*` attachments, and presence under one page transaction.
  */
 import {
@@ -15,15 +15,11 @@ import {
   type PlatformError,
   Predicate,
   Result,
+  Stream,
 } from "effect";
-import type {
-  ServedReading,
-  ServedState,
-  ServedViewResponse,
-} from "../../browser/types/contract";
+import type { ServedReading, ServedState } from "../../browser/types/contract";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError, localNowIso, asRefusal } from "../platform/refusals";
-import { workState } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
 import {
   type PageTransactionHandle,
@@ -31,17 +27,19 @@ import {
 } from "../records/transaction";
 import { type DraftsReading, noDrafts } from "../serving/drafts";
 import { joinReading } from "../serving/page-inputs";
-import type { SnapshotSourceInput } from "../serving/page-source";
+import {
+  type PageSource,
+  frozenNews,
+  readBase,
+  revisionNamesMap,
+} from "../serving/page-source";
 import {
   type ExecutingArtifact,
   ServingRuntime,
   type ServingResource,
 } from "../serving/runtime";
-import {
-  buildServedReading,
-  neededRevisions,
-  servedView,
-} from "../serving/served-page";
+import { buildServedReading, servedView } from "../serving/served-page";
+import { withoutHeldData } from "../serving/tail";
 import { Presence, presenceFingerprint } from "../agents/presence";
 import { type StoredData, readData, resourceUrls } from "../source/data";
 import type { GrantedFileEntry } from "../source/file-bindings";
@@ -51,7 +49,6 @@ import {
   payloadProvenance,
   readPageCandidate,
 } from "../source/layer";
-import { composeLayerFiles, readPublicModules } from "../source/layer-sheets";
 import { createSourceReading } from "../source/reading";
 import {
   type LoadedRevision,
@@ -91,7 +88,8 @@ export interface CapturePageSnapshotOptions {
 }
 
 export interface CapturedPageSnapshot {
-  readonly sourceInput: SnapshotSourceInput;
+  readonly source: PageSource;
+  readonly data: StoredData;
   readonly candidate: ExecutingArtifact;
   readonly state: ServedState;
   readonly dataResources: ReadonlyMap<string, ServingResource>;
@@ -120,15 +118,7 @@ const resolveArtifact = Effect.fnUntraced(function* (
       reason: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
     });
   }
-  const layerFiles = yield* composeLayerFiles(candidate.packages);
-  const publicModules = yield* readPublicModules();
-  return yield* captureCandidateArtifact(
-    pageDir,
-    document,
-    candidate.registry,
-    layerFiles,
-    publicModules,
-  );
+  return yield* captureCandidateArtifact(pageDir, document, candidate);
 });
 
 /**
@@ -188,16 +178,13 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
       const now = yield* localNowIso;
       const nowMs = yield* Clock.currentTimeMillis;
 
-      const names = new Map<number, string>();
-      for (const [rev, ev] of revisionEvents(rawEvents)) {
-        if (ev.activation !== undefined) names.set(rev, `${ev.activation}.html`);
-      }
+      const names = new Map(revisionNamesMap(rawEvents));
       names.set(revision, `${artifactName(revision, exec.artifact)}.html`);
 
       return {
         events: frozenEvents,
         allEventRevisions: new Set([...listRevisions(rawEvents), revision]),
-        revisionNamesMap: names,
+        revisionNames: names,
         data: frozenData,
         present: frozenPresence,
         observedAt: now,
@@ -205,15 +192,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
       };
     });
 
-  const {
-    events,
-    allEventRevisions,
-    revisionNamesMap,
-    data,
-    present,
-    observedAt,
-    taken,
-  } =
+  const { events, allEventRevisions, revisionNames, data, present, observedAt, taken } =
     options.tx !== undefined
       ? yield* readInTx(options.tx)
       : yield* withPageTransaction(canonicalDir, {}, readInTx);
@@ -265,13 +244,6 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   ).slice(0, 16);
   const readingToken = joinReading(filesToken, presenceFingerprint(present));
 
-  const versionRevs = versionRevisions(events);
-  const stampedVersions = new Map<number, number>();
-  for (const rev of allEventRevisions) {
-    const v = stampedVersion(events, rev);
-    if (v !== null) stampedVersions.set(rev, v);
-  }
-
   const ctx = yield* Effect.context<
     FileSystem.FileSystem | Path.Path | RevisionCache
   >();
@@ -284,7 +256,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
           Effect.mapError((err) => asRefusal(err)),
         );
 
-  const artifactFor = (rev: number): Effect.Effect<ExecutingArtifact, RefusedError> =>
+  const executingFor = (rev: number): Effect.Effect<ExecutingArtifact, RefusedError> =>
     rev === revision
       ? Effect.succeed(exec)
       : loadRev(rev).pipe(
@@ -295,56 +267,47 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
           ),
         );
 
-  const buildState = (
+  const layerFor = (rev: number | null) =>
+    executingFor(rev ?? revision).pipe(
+      Effect.map((shown) => ({
+        packages: shown.artifact.packages,
+        identity: shown.layerIdentity,
+      })),
+    );
+
+  const stateFor = (
     viewRevision: number | undefined,
   ): Effect.Effect<ServedState, RefusedError> =>
     Effect.gen(function* () {
-      const shown =
-        viewRevision !== undefined && allEventRevisions.has(viewRevision)
-          ? viewRevision
-          : revision;
-      const wanted = neededRevisions(events, revision, {
-        viewRevision: shown,
-        publication: options.publication,
-      });
-      const loadedRevs = new Map<number, LoadedRevision>();
-      loadedRevs.set(revision, activeLoaded);
-      for (const rev of wanted) {
-        if (!loadedRevs.has(rev)) {
-          loadedRevs.set(rev, yield* loadRev(rev));
-        }
-      }
-      const work = workState(
-        canonicalDir,
+      const base = yield* readBase({
+        pageDir: canonicalDir,
         events,
-        activeReading,
-        revision,
+        allRevs: allEventRevisions,
+        activeRev: revision,
+        viewRevision,
+        publication: options.publication,
         present,
-        observedAt,
-      );
+        now: observedAt,
+        load: loadRev,
+      });
       const served = buildServedReading({
         now: observedAt,
         taken,
         activeRevision: revision,
         events,
         allRevisions: allEventRevisions,
-        revisions: loadedRevs,
-        work,
+        revisions: base.loadedRevs,
+        work: base.work,
         data,
         files: options.files ?? {},
         presence: present,
         preview: options.preview,
         publication: options.publication,
         sourceError: options.sourceError ?? null,
-        viewRevision: shown,
+        viewRevision: base.shown,
       });
-      const shownExec = yield* artifactFor(shown);
       return {
-        layer: {
-          packages: shownExec.artifact.packages,
-          identity: shownExec.layerIdentity,
-          producer,
-        },
+        layer: { ...(yield* layerFor(base.shown)), producer },
         ...served,
         activity: {
           ...served.activity,
@@ -355,49 +318,60 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
       };
     });
 
-  const viewComparison = (
-    rev: number,
-    throughSeq: number,
-  ): Effect.Effect<ServedViewResponse, RefusedError> =>
-    Effect.gen(function* () {
-      if (!allEventRevisions.has(rev)) {
-        return yield* new RefusedError({
-          reason: `unknown view revision r${rev}`,
-        });
-      }
-      const loaded = yield* loadRev(rev);
-      return yield* servedView(loaded.reading, events, rev, throughSeq);
-    });
+  const drafts = options.drafts ?? { store: noDrafts().store, version: 0, drafts: {} };
 
-  const initialState = yield* buildState(revision);
-
-  const sourceInput: SnapshotSourceInput = {
+  const source: PageSource = {
     pageDir: canonicalDir,
+    writable: false,
     producer,
-    activeRevision: revision,
-    revisionNames: revisionNamesMap,
-    versionRevisions: versionRevs,
-    stampedVersions,
-    reading: readingToken,
-    candidate: exec,
-    drafts: options.drafts ?? {
-      store: noDrafts().store,
-      version: 0,
-      drafts: {},
-    },
-    events,
-    data,
     dataResources,
-    boundFilePaths: new Map(),
-    artifactFor,
-    stateFor: buildState,
-    viewComparison,
+    activeRevision: Effect.succeed(revision),
+    revisionNames: Effect.succeed(revisionNames),
+    versionRevisionsMap: Effect.succeed(versionRevisions(events)),
+    stampedVersionFor: (rev) => Effect.succeed(stampedVersion(events, rev)),
+    executingFor,
+    executingByIdentity: (identity) =>
+      Effect.gen(function* () {
+        for (const rev of [...revisionNames.keys()].sort((a, b) => b - a)) {
+          const found = yield* executingFor(rev).pipe(
+            Effect.orElseSucceed(() => undefined),
+          );
+          if (found?.identity === identity) return found;
+        }
+        return undefined;
+      }),
+    layerFor,
+    events: Effect.succeed(events),
+    drafts: Effect.succeed(drafts),
+    otherPages: Effect.succeed([]),
+    newsToken: Effect.succeed(readingToken),
+    stateFor,
+    formatStateDelivery: (state, held) =>
+      Effect.succeed(withoutHeldData(state, held?.heldDataVersion)),
+    viewComparison: (rev, throughSeq) =>
+      Effect.gen(function* () {
+        if (!allEventRevisions.has(rev)) {
+          return yield* new RefusedError({ reason: `unknown view revision r${rev}` });
+        }
+        const loaded = yield* loadRev(rev);
+        return yield* servedView(loaded.reading, events, rev, throughSeq);
+      }),
+    pageListing: Effect.fail(
+      new RefusedError({ reason: "snapshots do not publish page listings" }),
+    ),
+    sampleInputs: (rev) =>
+      Effect.map(executingFor(rev), (executing) => ({ executing, events, data })),
+    notifyChanged: Effect.void,
+    notifyDrafts: () => Effect.void,
+    subscribeNews: frozenNews(readingToken, drafts),
+    watchChanges: Effect.succeed(Stream.empty),
   };
 
   return {
-    sourceInput,
+    source,
     candidate: exec,
-    state: initialState,
+    state: yield* stateFor(revision),
+    data,
     dataResources,
   };
 });

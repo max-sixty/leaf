@@ -21,6 +21,7 @@ import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import {
   addressCode,
+  holdRoutes,
   oneFrame,
   openPage,
   rendered,
@@ -1142,28 +1143,35 @@ test("a capture of no target opens its comment in view and Escape puts it away",
   await expect(field).toHaveCount(0);
 });
 
-test("a capture that fails to draw says so and closes", async ({ browser, serve }) => {
+test("a capture that fails to draw says so over the box, which keeps the words typed", async ({
+  browser,
+  serve,
+}) => {
   const page = await openCapturePage(browser, serve);
   await page.route("**/snapdom.esm.js", (r) =>
     r.fulfill({ contentType: "text/javascript", body: RENDERER_FAILING_ONCE }),
   );
   const target = (await page.locator("#capture-target").boundingBox())!;
   const [left, top] = [Math.trunc(target.x) + 10, Math.trunc(target.y) + 10];
-  const from = page.locator("#capture-copy");
-  await from.evaluate((copy) => copy.setAttribute("tabindex", "0"));
-  await from.focus();
   const surface = await openCaptureArea(page);
   const drag = async () => {
     await dragMouse(page, left, top, left + 200, top + 120, 4);
     await page.mouse.up();
   };
 
-  await drag();
-  await expect(
-    page.getByText("Not captured — the renderer failed").first(),
-  ).toBeVisible();
+  const field = page.locator(".lf-anchored-comment-box .lf-response-control");
+  await holdRoutes(page, "**/snapdom.esm.js?draws", async (held) => {
+    await drag();
+    await held;
+    await page.keyboard.type("Why green");
+  });
+  const cover = page.locator(".lf-anchored-comment-box .lf-compose-error");
+  await expect(cover).toContainText("Not captured — the renderer failed");
   await expect(surface).toBeHidden();
-  await expect(from).toBeFocused();
+  await page.keyboard.type("?");
+  await expect(cover).toBeHidden();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "Why green?");
   await expect(page.locator(".lf-compose-media-item")).toHaveCount(0);
 
   await openCaptureArea(page);

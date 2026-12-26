@@ -41,7 +41,7 @@ test("a contribution owns current focus across its controls' shadow roots", asyn
         {
           key: "inspect",
           label: "Inspect",
-          icon: "check",
+          symbol: "check",
           activation: "inspect",
         },
       ],
@@ -78,7 +78,7 @@ test("two focuses asked in one script land where the later one asks", async () =
       entries: ["first", "second"].map((key) => ({
         key,
         label: key,
-        icon: "check",
+        symbol: "check",
         activation: key,
       })),
     }),
@@ -115,7 +115,7 @@ test("each contribution publication validates its current activation capability"
         {
           key: "changing",
           label: "Changing",
-          icon: "check",
+          symbol: "check",
           behavior: action ? "action" : "status",
         },
       ],
@@ -138,7 +138,7 @@ test("a margin entry refuses what its grammar and its owner cannot state", async
   const { registerContribution } = await import("/runtime/features/contributions.js");
   const { contributionEntry } =
     await import("../../browser/runtime/base/contribution-model.js");
-  const entry = { key: "cancel", icon: "cross", label: "Cancel" };
+  const entry = { key: "cancel", symbol: "cross", label: "Cancel" };
   // Every axis has a default, so an axis named wrongly, the way a rename of this
   // vocabulary reaches a call site, would otherwise state nothing and say nothing.
   assert.throws(
@@ -155,7 +155,7 @@ test("a margin entry refuses what its grammar and its owner cannot state", async
         target,
         read: () => ({
           entries: ["First", "Second"].map((label) =>
-            contributionEntry({ key: "same", icon: "dot", label }),
+            contributionEntry({ key: "same", symbol: "dot", label }),
           ),
         }),
         activate: () => {},

@@ -21,7 +21,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { retryDelaySeconds } from "../platform/util";
-import { Leases, WAITER_LOCK } from "../platform/leases";
+import { Leases } from "../platform/leases";
 import type { RefusedError } from "../platform/refusals";
 import {
   type ServedAnswer,
@@ -31,11 +31,9 @@ import {
 } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
-import type { EventRefusedError } from "../records/findings";
 import { noteObservation } from "../records/observations";
 import type { OwnTaskRecord } from "../records/tasks-workflows";
 import {
-  type DuplicateEventIdError,
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
@@ -60,6 +58,7 @@ import {
   isTurnClosed,
   turnIdOf,
   unansweredWake,
+  wakeOpening,
 } from "./sessions";
 
 /** Total failed attempts for one turn ending before reaching terminal `failed`. */
@@ -224,8 +223,6 @@ export interface WakeService {
   ) => Effect.Effect<
     void,
     | RefusedError
-    | EventRefusedError
-    | DuplicateEventIdError
     | RecordCorruptError
     | PlatformError.PlatformError
     | FileLockError
@@ -306,7 +303,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
   > = Layer.effect(
     Wake,
     Effect.gen(function* () {
-      const pathService = yield* Path.Path;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -321,16 +317,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         >(),
       );
       const withFsPath = withFsPathLock;
-
-      const waitIsLive = (pageDir: string, sessionId: string) =>
-        Effect.gen(function* () {
-          if (yield* leases.leaseSpeaksHere(pathService.join(pageDir, WAITER_LOCK))) {
-            return true;
-          }
-          return yield* leases.leaseSpeaksHere(
-            home.sessionLeasePath(sessionId, "wait"),
-          );
-        });
 
       const wakeRetryAt: WakeService["wakeRetryAt"] = Effect.fn("Wake.wakeRetryAt")(
         function* (resolved) {
@@ -501,7 +487,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           const nowInstant = yield* DateTime.now;
           const nowSeconds = DateTime.toEpochMillis(nowInstant) / 1000;
 
-          if (yield* waitIsLive(txn.pageDir, sessionId)) {
+          if (yield* leases.leaseSpeaksHere(home.sessionLeasePath(sessionId, "wait"))) {
             yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
             return false;
           }
@@ -544,7 +530,9 @@ export class Wake extends Context.Service<Wake, WakeService>()(
                 newestInputId !== undefined &&
                 inputWakes(state, txn.pageDir, newestInputId) === 0;
 
-              const alreadyWoken = state.lastWake?.ending === mark;
+              const alreadyWoken =
+                state.lastWake?.ending === mark ||
+                wakeOpening(current.session, state, at);
               if (
                 !wakeWasUnanswered &&
                 (alreadyWoken || !wakeDue(currentBackoff, mark, tSeconds))

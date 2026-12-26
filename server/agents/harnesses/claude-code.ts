@@ -2,13 +2,22 @@
  * Claude Code harness: 1s-TTL session registry lookup, job/desktop-app
  * ownership, and peer Unix-socket messaging.
  */
-import { DateTime, Effect, FileSystem, Option, Path, Predicate, Schema } from "effect";
+import {
+  Cache,
+  DateTime,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Predicate,
+  Schema,
+} from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
-import { canonicalPath } from "../../storage/files";
+import { canonicalPath, fileStamp } from "../../storage/files";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { isSessionLive, isTurnClosed, type SessionsService } from "../sessions";
 import {
@@ -172,8 +181,12 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       Effect.provideService(Path.Path, pathService),
     );
 
-    const registryCache = yield* Effect.cachedWithTTL(
-      Effect.gen(function* () {
+    // Kept under the folder's stamp, which a session that registers or leaves moves at
+    // once. Claude Code rewrites a status in place, so one can be as old as the cache.
+    const registryCache = yield* Cache.make({
+      capacity: 1,
+      timeToLive: HARNESS_CACHE_TTL,
+      lookup: Effect.fnUntraced(function* (_stamp: string | null) {
         const sessionsDir = pathService.join(yield* configDir, "sessions");
         const names = yield* fs
           .readDirectory(sessionsDir)
@@ -192,13 +205,15 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         }
         return records as ReadonlyArray<ClaudeRegistryEntry>;
       }),
-      HARNESS_CACHE_TTL,
-    );
+    });
 
     const sessionRecords = (
       sessionId: string,
     ): Effect.Effect<ReadonlyArray<ClaudeRegistryEntry>> =>
-      registryCache.pipe(
+      configDir.pipe(
+        Effect.flatMap((dir) => fileStamp(pathService.join(dir, "sessions"))),
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.flatMap((stamp) => Cache.get(registryCache, stamp)),
         Effect.map((all) => all.filter((r) => r.sessionId === sessionId)),
       );
 

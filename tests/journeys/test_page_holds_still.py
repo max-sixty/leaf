@@ -49,6 +49,7 @@ from render_harness import (
     rendered,
     resized,
     scroll_settled,
+    select_words,
     stamp_page,
     told,
     wait_for_revision,
@@ -334,8 +335,17 @@ def decisions_page(serve):
     return Built(live_url(serve(DECISIONS_PAGE)), serve.page_dir, DECISIONS_PAGE)
 
 
+QUOTED = "The beds drain slowly after rain"
+QUOTED_PARAGRAPH = f"<p>{QUOTED}, so the paths flood first.</p>"
 FLOATING_PAGE = leaf_page(
-    "Floating", '<h1 id="title">Floating</h1>' + paragraphs(0, 90)
+    "Floating",
+    '<h1 id="title">Floating</h1>'
+    + paragraphs(0, 90)
+    + '<section id="notes"><h2>Notes</h2>'
+    + "<p>A note that says enough to take a line of its own.</p>" * 8
+    + QUOTED_PARAGRAPH
+    + "<p>A later note.</p>" * 3
+    + "</section>",
 )
 
 
@@ -343,7 +353,8 @@ def floating_page(serve):
     """Ninety paragraphs, with two threads on words of the page, which the margin shows
     as rows and opens as cards: `told`, where the agent has answered the user, so its
     next message is news, and `asked`, where it hasn't, so its next message is the answer
-    they wait for."""
+    they wait for. A third, `quoted`, is on words low in a section whose paragraphs have no
+    ids."""
     url = serve(FLOATING_PAGE)
     d = serve.page_dir
 
@@ -359,7 +370,10 @@ def floating_page(serve):
     asked = panel_comment(d, "Does paragraph 22 hold?", {"element": "p-22"}, "agent")
     turn(asked, "agent", "It may. " + WORDS)
     turn(asked, "user", "Which part of it?")
-    return Built(live_url(url), d, FLOATING_PAGE, {"told": told, "asked": asked})
+    on_words = {"element": "notes", "quote": QUOTED}
+    quoted = panel_comment(d, "Do they still?", on_words, "agent")
+    ids = {"told": told, "asked": asked, "quoted": quoted}
+    return Built(live_url(url), d, FLOATING_PAGE, ids)
 
 
 def deck_card(name, question, body=""):
@@ -630,6 +644,47 @@ def put_reading_page(page, built):
     page.mouse.move(*ASIDE)
     scroll_to(page, "#p-40", READING_LINE)
     expect(page.locator(ids_in(reply_box("jobs"), built))).not_to_be_in_viewport()
+
+
+def put_selected(node, at=None):
+    """Select `node`'s words where they stand `at` px down the window, or at the page's
+    top. Their comment box opens beside them unfocused."""
+
+    def put(page, built):
+        if at:
+            scroll_to(page, node, at)
+        select_words(page, node)
+        page.mouse.move(*ASIDE)
+        expect(page.locator(".lf-anchored-comment-box")).to_be_visible()
+
+    return put
+
+
+def put_box_pointed(page, built):
+    """Select a paragraph's words and rest the pointer on the comment box beside them."""
+    put_selected("#p-20", 450)(page, built)
+    page.locator(".lf-anchored-comment-box .lf-compose-field").hover()
+
+
+def put_commenting(node, at=None):
+    """Select `node`'s words and write in the comment box they open."""
+
+    def put(page, built):
+        put_selected(node, at)(page, built)
+        page.keyboard.press("c")
+        page.keyboard.type("Not that late")
+
+    return put
+
+
+def put_reacting(page, built):
+    """Select a paragraph's words and open the reactions to them."""
+    put_selected("#p-20", 450)(page, built)
+    page.keyboard.press("e")
+    expect(page.locator(REACTIONS)).to_be_visible()
+
+
+REACTIONS = ".lf-response-options"
 
 
 PIN = '[data-lf-margin-for="p-31"] .lf-margin-marker'
@@ -1153,9 +1208,12 @@ def rest(page, on, tabbed):
 def open_card(page, built, thread):
     """Open `thread`'s margin card by a click on its row's marker, its words a third of
     the way down the window; the click leaves the caret in the card's reply box."""
-    section = {"told": "p-20", "asked": "p-22"}[thread]
-    scroll_to(page, f"#{section}", 300)
-    page.locator(f'[data-lf-margin-for="{section}"] .lf-margin-marker').first.click()
+    row = {"told": "p-20", "asked": "p-22", "quoted": "id:notes"}[thread]
+    if thread == "quoted":
+        scroll_to(page, "#notes", 60)
+    else:
+        scroll_to(page, f"#{row}", 300)
+    page.locator(f'[data-lf-margin-for^="{row}"] .lf-margin-marker').first.click()
     card = page.locator(CARD)
     expect(
         card.locator(f'.lf-page-thread[data-lf-thread="{built.ids[thread]}"]')
@@ -1210,7 +1268,30 @@ def floating_places():
     panel, in one whose next message is news (`told`). The panel's view makes room
     for an answer at once (records/thread/answers.js), so it reads both threads; in the
     card the two threads place the reply box, Send and Resolve alike. Firefox reads the
-    reply box an answer grows each box around."""
+    reply box an answer grows each box around. The words a reply in the card is about
+    stand still as the card does."""
+    yield Place(
+        "card-words",
+        "floating",
+        put_card("asked", words=True),
+        Found("#p-22"),
+        {"page above": None, "on screen above": None, "removal above": None},
+    )
+    yield Place(
+        "card-words-gone",
+        "floating",
+        put_card("quoted", words=True),
+        Found("#notes h2"),
+        {"passage": None},
+        engines=BOTH_ENGINES,
+    )
+    yield Place(
+        "card-pointed",
+        "floating",
+        put_card("asked", left=True, on=f"{CARD} .lf-msg"),
+        Found("#p-19"),
+        {"between": "p-22"},
+    )
     for box, threads, put, reply, resolve, send in (
         ("card", ("asked",), put_card, CARD_REPLY, CARD_RESOLVE, CARD_SEND),
         ("panel", ("told", "asked"), put_panel, PANEL_REPLY, PANEL_RESOLVE, PANEL_SEND),
@@ -1568,6 +1649,55 @@ PLACES = [
         Found(".lf-diff-line", "row 10"),
         {"lines above": 5},
     ),
+    Place(
+        "commenting",
+        "thread",
+        put_commenting("#p-20", 450),
+        Found("#p-20"),
+        {"page above": None, "on screen above": None, "removal above": None},
+    ),
+    Place(
+        "commenting-down",
+        "thread",
+        put_commenting("#p-20", 650),
+        Found("#p-20"),
+        {"between": "p-20"},
+    ),
+    Place(
+        "commenting-low",
+        "thread",
+        put_commenting("#p-8"),
+        Found("#p-8"),
+        {"first above": "title"},
+    ),
+    Place(
+        "commenting-title",
+        "thread",
+        put_commenting("#title"),
+        Found("#title"),
+        {"first above": "title"},
+    ),
+    Place(
+        "reacting",
+        "thread",
+        put_reacting,
+        Found(REACTIONS),
+        {"on screen above": None},
+    ),
+    Place(
+        "box-pointed",
+        "thread",
+        put_box_pointed,
+        Found("#p-17"),
+        {"between": "p-20"},
+    ),
+    Place(
+        "selected",
+        "thread",
+        put_selected("#p-4"),
+        Found("#p-4"),
+        {"on screen above": None},
+    ),
     *floating_places(),
 ]
 
@@ -1857,6 +1987,33 @@ def revision_above_window(page, built, target, place):
     revised(page, built, place, html, "#added-3")
 
 
+def revision_before_first(page, built, target, place):
+    """A revision adds four paragraphs before the page's first block, the page at its
+    top."""
+    assert page.evaluate("() => document.scrollingElement.scrollTop") == 0
+    added = "".join(ADDED.format(n=n) for n in range(4))
+    html = built.source.replace(f'<h1 id="{target}">', added + f'<h1 id="{target}">')
+    revised(page, built, place, html, "#added-3")
+
+
+def revision_between(page, built, target, place):
+    """A revision adds four paragraphs between the place and `target` below it."""
+    added = "".join(ADDED.format(n=n) for n in range(4))
+    html = built.source.replace(f'<p id="{target}">', added + f'<p id="{target}">')
+    revised(page, built, place, html, "#added-3")
+
+
+def passage_goes(becomes):
+    def make(page, built, target, place):
+        """A revision rewrites or takes out the paragraph the card's thread quotes."""
+        html = built.source.replace(
+            QUOTED_PARAGRAPH, becomes + '<p id="after">End.</p>'
+        )
+        revised(page, built, place, html, "#after")
+
+    return make
+
+
 def revision_on_screen(page, built, target, place):
     """A revision adds a paragraph before the last of the page's own standing on screen
     above the place."""
@@ -2091,6 +2248,10 @@ CHANGES = [
     Change("edit-paragraph", "paragraph above", edit),
     Change("edit-shrinks", "shrink above", shrink),
     Change("revision-above", "page above", revision_above_window, firefox=True),
+    Change("revision-between", "between", revision_between, firefox=True),
+    Change("passage-rewritten", "passage", passage_goes("<p>Dry by noon now.</p>")),
+    Change("passage-deleted", "passage", passage_goes("")),
+    Change("revision-first", "first above", revision_before_first, firefox=True),
     Change("revision-on-screen", "on screen above", revision_on_screen, firefox=True),
     Change("revision-removes", "removal above", revision_removes, firefox=True),
     Change("revision-draws-late", "drawn late above", longer_patch, firefox=True),
@@ -2255,7 +2416,13 @@ RESOLVE_OVER_WORDS = (
     "and carries Resolve 284-284.5px up from under the pointer resting on it"
     + SECONDARY
 )
+SELECTED = (
+    "words only selected move 67.4px down under the paragraph the revision adds, so a "
+    "page at its top keeps its title in view (reading-place.js)"
+)
 MOVES_BY_CHOICE = {
+    "selected-revision-on-screen-chromium": SELECTED,
+    "selected-revision-on-screen-firefox": SELECTED,
     "card-caret-asked-reply-above-chromium": EMPTY_REPLY,
     "card-thread-asked-reply-above-chromium": EMPTY_REPLY,
     "panel-resolve-asked-reply-below-chromium": RESOLVE_IN_PANEL,

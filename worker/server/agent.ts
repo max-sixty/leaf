@@ -57,7 +57,7 @@ import {
 import { FileLock } from "../../server/platform/file-lock";
 import { Leases } from "../../server/platform/leases";
 import { RefusedError } from "../../server/platform/refusals";
-import { findExecutable, readEnv } from "../../server/platform/util";
+import { elapsedMs, findExecutable, readEnv } from "../../server/platform/util";
 import type { WebSocketConnection } from "../../server/platform/websocket";
 import { activateSource, withActivatedPage } from "../../server/records/activation";
 import type { EventRecord } from "../../server/records/events";
@@ -76,7 +76,6 @@ import {
   WEBSITE_AGENT,
   WEBSITE_AGENT_SESSION,
   agentEventFields,
-  elapsedMs,
   errorClassName,
   errorDetailMessage,
   faultFields,
@@ -1486,3 +1485,5 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
     };
   },
 );
+
+export { startAppServerDelivery };

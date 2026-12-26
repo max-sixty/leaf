@@ -794,10 +794,12 @@ test(
         own: getComputedStyle(own).color,
         drawing: [drawingStyle.color, drawingStyle.width] as const,
         scoped: getComputedStyle(document.querySelector("#ask button")!).textTransform,
-        icons: [...document.querySelectorAll("#ask svg[data-lf-icon]")].map((icon) => [
-          getComputedStyle(icon).width,
-          getComputedStyle(icon.querySelector("path")!).fill,
-        ]),
+        icons: [...document.querySelectorAll("#ask svg[data-lf-symbol]")].map(
+          (icon) => [
+            getComputedStyle(icon).width,
+            getComputedStyle(icon.querySelector("path")!).fill,
+          ],
+        ),
         chrome: [...document.querySelectorAll(".lf-chrome button")].map(face),
         chromeSelect: [
           selectStyle.appearance,

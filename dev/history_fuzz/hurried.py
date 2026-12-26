@@ -927,7 +927,13 @@ class Hurried:
                 self.really["words in a box and in the act whose undo was lost"] += bool(sent)
                 self.both.add(word)
                 continue
-            note(self.noted, len(drafts) + len(sent) <= 1, TWICE, [word, at, self.log[-26:]])
+            if len(self.tabs) > 1 and len(set(drafts)) == 1 and "choose" in drafts[0] and len(drafts) > 1:
+                # Words two devices wrote in one field stand after each other (`adopt`,
+                # records/drafts.ts), some twice: histories.md, 2.
+                self.really["KNOWN words twice in a field two devices wrote in"] += 1
+                self.both.add(word)
+                continue
+            note(self.noted, len(drafts) + len(sent) <= 1, TWICE, [word, self.drafts(), at, self.log[-26:]])
 
     def check_page(self, tab):
         """What the tab shows is what the log and the drafts say."""

@@ -526,6 +526,10 @@ class Person:
         wrote, held = undone["detail"].get("words", []), after.standing.words(group)
         lost = [w for w in wrote if w not in held]
         if lost:
+            # Words the box already starts with aren't given twice (`giveBackWords`).
+            holds = self.typed.get(field(group), {}).get("text") or ""
+            if f"{holds}\n\n".startswith(f"{ahead(*lost)}\n\n"):
+                return None
             return self.give_back(group, *lost)
         back = ahead(*(w for w in held if w not in wrote))
         kept = self.typed.get(field(group))

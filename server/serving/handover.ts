@@ -120,14 +120,7 @@ const unreadDigest = Effect.fnUntraced(function* (
   | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > {
-  const activation = yield* activateSource(pageDir).pipe(
-    Effect.catchTags({
-      EventRefusedError: () =>
-        Effect.succeed<Activation>({ revision: null, error: null, created: false }),
-      DuplicateEventIdError: () =>
-        Effect.succeed<Activation>({ revision: null, error: null, created: false }),
-    }),
-  );
+  const activation = yield* activateSource(pageDir);
   const live = yield* liveDigest(pageDir, activation);
   if (live === null) return null;
   const prior = yield* readRenderReading(pageDir);
@@ -171,12 +164,7 @@ const tellFindings = Effect.fn("handover.tellFindings")(function* (
             findings: found,
           })
           .pipe(
-            Effect.catchTags({
-              EventRefusedError: () =>
-                Effect.succeed({ record: null, appended: false }),
-              DuplicateEventIdError: () =>
-                Effect.succeed({ record: null, appended: false }),
-            }),
+            Effect.catchTag("RefusedError", () => Effect.succeed({ record: null })),
           );
         if (record !== null && requiresAgentAttention(record)) {
           wakeEvent = record;
@@ -184,19 +172,6 @@ const tellFindings = Effect.fn("handover.tellFindings")(function* (
       }
       yield* writeRenderReading(pageDir, digest, dataVersion, findings, visuals);
       return { newlyFound: found, wakeEvent };
-    }),
-  ).pipe(
-    Effect.catchTags({
-      EventRefusedError: () =>
-        Effect.succeed({
-          newlyFound: [] as ReadonlyArray<Readonly<Record<string, unknown>>>,
-          wakeEvent: null,
-        }),
-      DuplicateEventIdError: () =>
-        Effect.succeed({
-          newlyFound: [] as ReadonlyArray<Readonly<Record<string, unknown>>>,
-          wakeEvent: null,
-        }),
     }),
   );
   if (wakeEvent !== null) {

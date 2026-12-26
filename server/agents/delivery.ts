@@ -41,7 +41,6 @@ import {
   ownWords,
   rewrite,
 } from "../records/facts";
-import type { EventRefusedError } from "../records/findings";
 import type { ThreadMarkupReading } from "../records/projection";
 import {
   type QuestionRecord,
@@ -67,7 +66,6 @@ import {
   withdrawnIds,
 } from "../records/threads";
 import {
-  type DuplicateEventIdError,
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
@@ -929,11 +927,7 @@ const applyHandlingClauses = (
 // Delivery Service (`Context.Service`)
 // ============================================================================
 
-export type DeliveryWriteError =
-  | LockedRecordError
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError;
+export type DeliveryWriteError = LockedRecordError | RefusedError;
 
 export interface DeliveryService {
   readonly batchData: (
@@ -1705,8 +1699,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           ).pipe(
             Effect.catchTags({
               RefusedError: () => Effect.void,
-              EventRefusedError: () => Effect.void,
-              DuplicateEventIdError: () => Effect.void,
             }),
             Effect.catchIf(isAbsentError, () => Effect.void),
           );
@@ -1919,10 +1911,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   Effect.succeed({ ok: false as const, error: e.reason }),
                 RefusedError: (e) =>
                   Effect.succeed({ ok: false as const, error: e.reason }),
-                EventRefusedError: (e) =>
-                  Effect.succeed({ ok: false as const, error: e.message }),
-                DuplicateEventIdError: (e) =>
-                  Effect.succeed({ ok: false as const, error: e.message }),
               }),
               Effect.catchIf(isAbsentError, (e) =>
                 Effect.succeed({ ok: false as const, error: errorMessage(e) }),

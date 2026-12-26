@@ -50,7 +50,6 @@ import { makeCheckFinding } from "../records/findings";
 import type { EventRecord } from "../records/events";
 import { unacknowledged } from "../records/events";
 import { anchorContext, eventFacts } from "../records/facts";
-import type { EventRefusedError } from "../records/findings";
 import { pageDataBindingInventory } from "../records/page-data";
 import {
   AuthoredOrders,
@@ -74,7 +73,6 @@ import {
   threadWidgets,
 } from "../records/threads";
 import { requireLayerRecord } from "../records/source-checks";
-import type { DuplicateEventIdError } from "../records/transaction";
 import { type StoredData, dataErrors, dataRefused, readData } from "../source/data";
 import { type GrantedFileEntry, grantedFiles } from "../source/file-bindings";
 import type { LfElementRecord } from "../source/html";
@@ -1152,8 +1150,6 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
 ): Effect.fn.Return<
   PageStateResult,
   | RefusedError
-  | EventRefusedError
-  | DuplicateEventIdError
   | RecordCorruptError
   | LockTimeoutError
   | FileLockError

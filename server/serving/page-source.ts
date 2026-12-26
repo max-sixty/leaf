@@ -43,11 +43,7 @@ import {
 } from "../records/activation";
 import { sourceHandedOver, workState } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
-import type { EventRefusedError } from "../records/findings";
-import {
-  type DuplicateEventIdError,
-  withPageTransaction,
-} from "../records/transaction";
+import { withPageTransaction } from "../records/transaction";
 import { type StoredData, readData } from "../source/data";
 import { grantedFiles } from "../source/file-bindings";
 import {
@@ -99,8 +95,6 @@ export type PageSourceError =
   | RefusedError
   | DraftsHostError
   | RecordCorruptError
-  | EventRefusedError
-  | DuplicateEventIdError
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError;

@@ -45,8 +45,6 @@ import {
   withActivatedPage,
 } from "../../server/records/activation";
 import { type EventRecord, readEvents } from "../../server/records/events";
-import type { EventRefusedError } from "../../server/records/findings";
-import type { DuplicateEventIdError } from "../../server/records/transaction";
 import type { PageRequestContext } from "../../server/serving/context";
 import {
   DRAFTS_RECORD,
@@ -178,8 +176,6 @@ type StorageError =
   | RefusedError
   | DraftsHostError
   | RecordCorruptError
-  | EventRefusedError
-  | DuplicateEventIdError
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError;

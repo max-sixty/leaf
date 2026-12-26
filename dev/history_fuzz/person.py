@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from page_model import merges, paragraphs
+from races import KNOWN
 from rules import Fault, hold, note
 
 HERE = Path(__file__).parent
@@ -247,9 +248,13 @@ class Person:
             mine = set(kept["text"].split()) - set(letter["over"].split())
             lost = [w for w in mine if w[0] == "w" and w not in got]
             hold(not lost, "a-save-keeps-every-word", [lost, e, letter, kept, stands])
+            merged = merges(letter["over"], kept["text"], stands, got)
+            if KNOWN and not merged and set(stands.split()) - set(letter["over"].split()) <= set(got.split()):
+                self.really["known: the agent's words saved in another paragraph"] += 1
+                merged = True
             note(
                 self.noted,
-                merges(letter["over"], kept["text"], stands, got),
+                merged,
                 MERGED,
                 [e, letter, kept, stands],
             )

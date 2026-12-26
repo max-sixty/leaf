@@ -98,3 +98,40 @@ of 30 did. 8a8312a75 (#11516) shows it too (1 of 40), and the Python it ported t
 two in the same order (`state_read`), so it's older than the port.
 
 **In an ordinary week?** Often, but nobody is likely to notice.
+
+## 4. A save puts the agent's new sentence in a paragraph it doesn't belong to
+
+**What the user does.** A letter (`lf-draft`) says "We open at nine." / "The door is on Elm
+Street." / "Bring a coat." They open it, add the paragraph "Parking is free.", and change
+the two after it. Meanwhile Claude adds "Ring twice." to the one about Elm Street. The user
+saves.
+
+**What they get.** "Parking is free. Ring twice.", and nothing about ringing by the door on
+Elm Street. The same happens when they take a paragraph out and change the next ones, or put
+one first and change the next. The letter that goes on the log as the user's words says
+something neither of them wrote, and nothing points to it.
+
+**The steps.** The first prints three such letters and counts made-up ones. The second
+plays the history in Chromium that met it.
+
+```bash
+~/.bun/bin/bun dev/history_fuzz/bun/merge.ts
+.venv/bin/python dev/history_fuzz/saved.py --times 3 --out /tmp/letter.jsonl \
+  dev/history_fuzz/cases/an-agents-sentence-saved-in-another-paragraph.json
+```
+
+**How often.** Each time for those letters, and 3 of 3 for the history. In 20,000 letters
+where the user changed one to three paragraphs, 890 saves put the sentence in another
+paragraph.
+
+**Where.** `mergeBy` in `packages/default/widgets/lf-draft.ts`. Where the user added or
+took out a paragraph and changed one beside it, `diffArrays` pairs paragraphs by position,
+so "Parking is free." stands as the new form of the paragraph on Elm Street. `same` then
+takes the two for changes to one paragraph, and merges their sentences.
+
+**The commit.** 41ae88c44 (#11846). The `mergeParagraphs` it replaced put none of the same
+20,000 in another paragraph, and left more of the agent's sentences out: 6,008 against
+2,939.
+
+**In an ordinary week?** Yes, for someone who edits a letter as Claude does. It takes an
+added or removed paragraph next to a changed one.

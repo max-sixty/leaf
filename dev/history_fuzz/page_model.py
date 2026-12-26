@@ -285,6 +285,14 @@ def merges(over, own, now, saved):
     }
     # One rewrite of the page's may add a paragraph beside one the person changed too.
     clash = [n for n in was if was[n] != mine.get(n) and was[n] != theirs.get(n)]
+    # A paragraph both changed holds the sentences each added or kept (#11846).
+    for n in clash:
+        old, own_, new, both = (
+            {part.strip(".") for part in x.get(n, "").split(". ") if part}
+            for x in (was, mine, theirs, got)
+        )
+        if n in mine and n in theirs and both == (own_ | new) - (old - own_) - (old - new):
+            want[n] = got[n]
     added = {n: t for n, t in theirs.items() if n not in want}
     if not clash:
         want |= added

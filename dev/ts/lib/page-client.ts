@@ -1,7 +1,7 @@
 /**
  * Canonical HTTP client for a served Leaf page's `/api/state` and `/api/event`
- * endpoints (keyed by `?t=` host token, maintaining response cookies across calls),
- * shared by `visits`, `_journey`, and `_placement`.
+ * endpoints (keyed by `?t=` host token), shared by `visits`, `_journey`, and
+ * `_placement`.
  */
 import { Effect } from "effect";
 import type { CliError } from "effect/cli";
@@ -26,7 +26,6 @@ export type PageStateSnapshot = HeldServerState & {
 export class PageClient {
   readonly origin: string;
   readonly token: string;
-  private readonly cookies = new Map<string, string>();
 
   constructor(url: string) {
     const parsed = new URL(url);
@@ -40,34 +39,10 @@ export class PageClient {
     return `${this.origin}/api/state?t=${encodeURIComponent(this.token)}`;
   }
 
-  private cookieHeader(): Record<string, string> {
-    if (this.cookies.size === 0) return {};
-    const value = [...this.cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
-    return { Cookie: value };
-  }
-
-  private captureCookies(res: Response): void {
-    const getSetCookie = (
-      res.headers as Headers & { getSetCookie?: () => Array<string> }
-    ).getSetCookie;
-    const list =
-      typeof getSetCookie === "function" ? getSetCookie.call(res.headers) : [];
-    for (const raw of list) {
-      const pair = raw.split(";", 1)[0]?.trim();
-      if (!pair) continue;
-      const eq = pair.indexOf("=");
-      if (eq > 0) this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
-    }
-  }
-
   state(): Effect.Effect<PageStateSnapshot, CliError.UserError> {
     return Effect.tryPromise({
       try: async () => {
-        const res = await fetch(this.stateUrl, {
-          headers: this.cookieHeader(),
-          signal: AbortSignal.timeout(20_000),
-        });
-        this.captureCookies(res);
+        const res = await fetch(this.stateUrl, { signal: AbortSignal.timeout(20_000) });
         if (!res.ok) throw new Error(`HTTP ${res.status} ${await res.text()}`);
         return (await res.json()) as PageStateSnapshot;
       },
@@ -95,12 +70,11 @@ export class PageClient {
             `${this.origin}/api/event?t=${encodeURIComponent(this.token)}`,
             {
               method: "POST",
-              headers: { "Content-Type": "application/json", ...this.cookieHeader() },
+              headers: { "Content-Type": "application/json" },
               body: JSON.stringify(payload),
               signal: AbortSignal.timeout(20_000),
             },
           );
-          this.captureCookies(res);
           if (!res.ok) {
             throw new Error(
               `posting ${JSON.stringify(payload)}: HTTP ${res.status} ${await res.text()}`,

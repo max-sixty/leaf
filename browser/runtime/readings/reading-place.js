@@ -811,7 +811,8 @@ function passageOf(view              , body          = pageDocument()) {
   const drawn = live(view[DRAWN_PLACE]);
   if (drawn) return drawn;
   const segments = drawnQuote(view);
-  const [before, own, next] = view[LINE_BLOCKS] ?? [];
+  const rewritten = view.revision !== runtime.currentRevision;
+  const [before, own, next] = (rewritten && view[LINE_BLOCKS]) || [];
   const closedUp =
     next?.node.deref()?.previousElementSibling === (before?.node.deref() ?? null);
   return segments[0]

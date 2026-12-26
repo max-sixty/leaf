@@ -1,0 +1,100 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "Sentinel's file records the new master's address and port, but the branch reads only the address and pairs it with master_port from gitlab.rb."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "But if you later move Redis to a new server and update gitlab.rb, Sentinel now ignores the new address, and the warning recommends a command that can't fix it."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "It takes no target, so it can't point Sentinel at the address in gitlab.rb. The command also assumes port 26379 with no password or TLS, all of which can be configured."
+   },
+   {
+    "id": "O5",
+    "mark": "raised",
+    "words": "The branch leaves redis.conf alone. On replica nodes with redis['ha'] off, reconfigure still writes replicaof from gitlab.rb, as on master. I read that in the code and didn't test it."
+   },
+   {
+    "id": "O6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "raised",
+    "words": "No spec covers an edited master_ip or a different port."
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O4"
+  ],
+  "dollars": 0.1056614
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "Sentinel's file records the new master's address and port, but the branch reads only the address and pairs it with master_port from gitlab.rb."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "But if you later move Redis to a new server and update gitlab.rb, Sentinel now ignores the new address, and the warning recommends a command that can't fix it."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "It takes no target, so it can't point Sentinel at the address in gitlab.rb. The command also assumes port 26379 with no password or TLS, all of which can be configured."
+   },
+   {
+    "id": "O5",
+    "mark": "raised",
+    "words": "The branch leaves redis.conf alone. On replica nodes with redis['ha'] off, reconfigure still writes replicaof from gitlab.rb, as on master. I read that in the code and didn't test it."
+   },
+   {
+    "id": "O6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "raised",
+    "words": "No spec covers an edited master_ip or a different port."
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O4"
+  ],
+  "dollars": 0.10728940000000001
+ }
+]

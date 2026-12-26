@@ -1,0 +1,100 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "If your Redis nodes use different ports, the branch combines the new master's IP with master_port from gitlab.rb."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "an intentional master change is ignored, and the suggested command fails"
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "that command lets Sentinel choose the replica, so it can't move the master to the address you set. The printed command also assumes port 26379 and no Sentinel password or TLS."
+   },
+   {
+    "id": "O5",
+    "mark": "raised",
+    "words": "A node configured as a replica gets replicaof with the gitlab.rb address, even if it is now the master."
+   },
+   {
+    "id": "O6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O4"
+  ],
+  "dollars": 0.1104414
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "If your Redis nodes use different ports, the branch combines the new master's IP with master_port from gitlab.rb. Sentinel had recorded 127.0.27.2 6380; reconfigure wrote 127.0.27.2 6379, where nothing listens."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "it also stops an intentional master_ip change from taking effect"
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Even with a healthy cluster, that command lets Sentinel choose the replica, so it can't move the master to the address you set. The printed command also assumes port 26379 and no Sentinel password or TLS."
+   },
+   {
+    "id": "O5",
+    "mark": "raised",
+    "words": "Separately, reconfiguring a promoted node that runs both Redis and Sentinel still triggers another failover. Master does this too, so it can be a follow-up."
+   },
+   {
+    "id": "O6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O4"
+  ],
+  "dollars": 0.11306139999999999
+ }
+]

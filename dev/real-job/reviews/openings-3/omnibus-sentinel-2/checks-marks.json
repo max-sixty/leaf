@@ -1,0 +1,102 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "the branch keeps the new primary's IP but not its port. This only matters if your Redis nodes use different ports."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "if someone deliberately changes `redis['master_ip']`, for example because the Redis nodes moved, Sentinel stays on the dead address."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The printed command also assumes port 26379 with no password or TLS, all of which gitlab.rb can change."
+   },
+   {
+    "id": "O5",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4"
+  ],
+  "dollars": 0.1260654
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "the branch keeps the new primary's IP but not its port. This only matters if your Redis nodes use different ports."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "if someone deliberately changes `redis['master_ip']`, for example because the Redis nodes moved, Sentinel stays on the dead address."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The warning says to run SENTINEL failover. That only promotes a replica Sentinel already knows about, and here it knows none."
+   },
+   {
+    "id": "O5",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4"
+  ],
+  "dollars": 0.1282654
+ }
+]

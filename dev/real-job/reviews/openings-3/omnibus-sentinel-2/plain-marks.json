@@ -1,0 +1,104 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "The IP is preserved but the port isn't"
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "the helper can't tell \"Sentinel failed over\" from \"the operator edited `gitlab.rb`\", for example after renumbering or replacing nodes."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Even on a healthy cluster, that command lets Sentinel choose the replica. It also hardcodes port 26379 and ignores the Sentinel password and TLS settings."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "`redis.conf.erb:450` still writes `replicaof <gitlab.rb master_ip>`, so the new master restarts as a replica of the old one."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "the old hostname is kept from the file while the template writes `resolve-hostnames no`. Sentinel exits with `FATAL CONFIG FILE ERROR ... Can't resolve instance hostname`."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "None of the three problems above has a spec. The new specs only use port 6379 and IP addresses."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.0666574
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "The IP is preserved but the port isn't"
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "A changed `redis['master_ip']` is now ignored, and the suggested recovery doesn't work"
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Even on a healthy cluster, that command lets Sentinel choose the replica. It also hardcodes port 26379 and ignores the Sentinel password and TLS settings."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "`redis.conf.erb:450` still writes `replicaof <gitlab.rb master_ip>`, so the new master restarts as a replica of the old one."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "the old hostname is kept from the file while the template writes `resolve-hostnames no`. Sentinel exits with `FATAL CONFIG FILE ERROR ... Can't resolve instance hostname`."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "None of the three problems above has a spec. The new specs only use port 6379 and IP addresses."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.0685934
+ }
+]

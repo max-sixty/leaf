@@ -7,7 +7,7 @@ import {
   RevisionCache,
   latestRevision,
   listRevisions,
-  readRevisionArtifact,
+  loadRevision,
 } from "../source/revisions";
 import { EVENTS_FILE } from "../storage/files";
 import { activateSource, authoredFiles, authoredRoots } from "./activation";
@@ -195,7 +195,7 @@ describe("records/stamping", () => {
           assert.isAbove(second!, first!);
           assert.strictEqual(
             new TextDecoder().decode(
-              (yield* readRevisionArtifact(p.pageDir, first!)).resources.get(
+              (yield* loadRevision(p.pageDir, first!)).artifact.resources.get(
                 "/page/a.js",
               )!.data,
             ),

@@ -1,10 +1,10 @@
 /* Compiled from primary-reader.ts by build/typescript.mjs; edit that file. */ /* The page's primary reader of threads: the one presentation, a package's or the
-   floating panel's, that draws threads, or parts of them (records/thread/presentation.js,
-   `attach`). Each draws its threads in its own view, in the document's tree: the floating
-   panel its card of the open thread (panel/thread.js), and a package's reader each part
-   its view draws a `ThreadPart` for (threads.js), which draws the part as an ordinary
-   child of the view (`ReaderPart`). Where a route lands in either is read from what the
-   view drew (`readerAt`).
+   floating panel's, that draws threads, or parts of them (records/thread/destination.js,
+   `attachPrimary`, `attachChromePrimary`). Each draws its threads in its own view, in
+   the document's tree: the floating panel its card of the open thread (panel/thread.js),
+   and a package's reader each part its view draws a `ThreadPart` for (threads.js), which
+   draws the part as an ordinary child of the view (`ReaderPart`). Where a route lands in
+   either is read from what the view drew (`readerAt`).
 
    A package's view offers each part it draws (outlets.js, `partsOf`), which is how the
    reader knows what it draws (`readerPartsAtom`). A thread part is the whole thread,

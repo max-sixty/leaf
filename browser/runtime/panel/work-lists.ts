@@ -46,6 +46,7 @@ import { ownTaskWord, workflowStep } from "../records/thread/workflow.js";
 import { offlineInteractive, runtimeAtoms } from "../state/context.js";
 import { shortAgo } from "../state/clock.js";
 import { clockTime } from "../lib/clock-time.js";
+import { packageReads } from "../records/thread/destination.js";
 import {
   planAtom,
   workListsAtom,
@@ -272,13 +273,10 @@ export function createWorkLists({
   commentOn,
   workListActions,
   withdraw,
-  hasPrimaryReader,
 }: {
   commentOn: Context.Service.Shape<typeof CommentBox>["commentOn"];
   workListActions: ReturnType<typeof createWorkListActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
-  // Whether the page's threads are drawn by the panel's own reader (thread.js).
-  hasPrimaryReader: () => boolean;
 }) {
   const tab = (get: AtomRead) => get(panelAtom).workListTab;
   const unfolded = (get: AtomRead) => get(panelAtom).unfolded;
@@ -373,7 +371,7 @@ export function createWorkLists({
         ? (thread.msgs.find((candidate) => candidate.id === record.message) ?? null)
         : null;
     const key = item.id;
-    const reader = hasPrimaryReader();
+    const reader = !packageReads();
     // A question asked in words reads as its whole thread message (work-list-view.js,
     // `askedMessage`), images and all, when Leaf's reader owns conversations; otherwise
     // its plain text stands under the thread's name. A widget asked in a thread draws its message's

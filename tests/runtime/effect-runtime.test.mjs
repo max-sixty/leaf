@@ -281,13 +281,10 @@ const withLayoutRest = (t, layout) => {
   return set;
 };
 
-// A floating panel over a page with no thread, list or search of its own,
-// registering as the page's primary thread presentation through `register`, which
-// returns what unregisters it.
-const floatingPanel = (register = () => () => {}) =>
+// A floating panel over a page with no thread, list or search of its own.
+const floatingPanel = () =>
   createPanel({
     threadActions: {},
-    registerChromeThreadPresentation: () => ({ primary: true, unregister: register() }),
     workListActions: { open: () => Promise.resolve(false) },
     withdraw: () => Promise.resolve(false),
     read: {
@@ -374,22 +371,21 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
 // it (panel.js, `PanelHost`): the panel stands as the page's primary thread
 // presentation while its box stands, and a box drawn again binds again.
 test("the floating panel's work on its box lives as long as the box", async (t) => {
-  let standing = 0;
-  const panel = floatingPanel(() => {
-    standing += 1;
-    return () => (standing -= 1);
-  });
+  const panel = floatingPanel();
+  const { primaryNow } = await import("/runtime/records/thread/destination.js");
   const container = document.createElement("div");
   document.body.append(container);
   t.after(() => container.remove());
   const draw = () => mountChrome(panelRoot(panel), container, Atom.make({}));
+  const reads = () => container.contains(primaryNow()?.owner ?? null);
   const first = draw();
-  assert.equal(standing, 1);
+  assert.equal(reads(), true);
   first.close();
-  assert.equal(standing, 0);
+  await Promise.resolve();
+  assert.equal(primaryNow(), null);
   const again = draw();
   t.after(() => again.close());
-  assert.equal(standing, 1);
+  assert.equal(reads(), true);
   assert.ok(container.querySelector("leaf-floating-panel"));
 });
 

@@ -951,8 +951,8 @@ test("a change of primary reader aborts an in-flight primary thread navigation",
   const opening = router.openPageThread(thread.id, { focus: false });
   await afterTask();
   detach();
-  assert.equal(aborted, true);
   assert.equal(await opening, null);
+  assert.equal(aborted, true);
   blocked.resolve();
   router.end();
   workspace.remove();

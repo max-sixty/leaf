@@ -9,7 +9,14 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS, PROBE_POLL_MS } from "../../harness/session.ts";
-import { openPage, readTraffic, refuse, sending, told } from "../../harness/waits.ts";
+import {
+  fetchWholeState,
+  openPage,
+  readTraffic,
+  refuse,
+  sending,
+  told,
+} from "../../harness/waits.ts";
 import {
   consumeBrowserErrors,
   drainBrowserErrors,
@@ -299,18 +306,15 @@ test("a presence read crossing freshness returns to the current lease", async ({
     await page.route("**/api/state*", async (route) => {
       if (pagePath(route.request().url()) !== "/api/state" || crossed.length)
         return route.continue();
-      const headers = { ...route.request().headers() };
-      delete headers["leaf-held-basis"];
       const releaseTemp = await takeWaitLease(served.pageDir);
       let response;
       try {
-        response = await route.fetch({ headers });
-        const body = (await response.json()) as {
-          listening?: boolean;
-          reading: string;
-        };
-        expect(body.listening).toBe(true);
-        crossed.push(body.reading);
+        const whole = await fetchWholeState<{ listening?: boolean; reading: string }>(
+          route,
+        );
+        response = whole.response;
+        expect(whole.body.listening).toBe(true);
+        crossed.push(whole.body.reading);
       } finally {
         await releaseTemp();
       }

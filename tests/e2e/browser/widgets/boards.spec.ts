@@ -6,6 +6,7 @@ import type * as Gestures from "../../../in_page/gestures.ts";
 import { centre, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { BOARD_PAGE } from "../../harness/pages.ts";
 import { samplePng } from "../../harness/rings.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
@@ -23,7 +24,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { expectNear } from "../margin/helpers.ts";
-import { BOARD_PAGE, SQUEEZED_BOARD_PAGE } from "../navigation/helpers.ts";
+import { SQUEEZED_BOARD_PAGE } from "../navigation/helpers.ts";
 import { boxOf, rep } from "./helpers.ts";
 
 test.use({ watchShifts: false });

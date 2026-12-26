@@ -1,6 +1,6 @@
 /** Thin Playwright/CDP wrapper over the canonical focus-ring reader in
  *  `dev/leaf_dev/in_page/focus_rings.ts` (shared with `dev/leaf_dev/rings.py`). */
-import { type CDPSession, type Locator, type Page } from "playwright/test";
+import { type CDPSession, expect, type Locator, type Page } from "playwright/test";
 import type * as FocusRings from "../../../dev/leaf_dev/in_page/focus_rings.ts";
 import { openDevtools } from "./actions.ts";
 import { inPage } from "./in-page.ts";
@@ -43,6 +43,29 @@ export function tokenColour(page: Page, name: string): Promise<string> {
     probe.remove();
     return seen;
   }, name);
+}
+
+/** Assert a drawing's part wears its mark along every shape it draws, each stroked in
+ *  `ink` at `width` CSS px, with no outline round the part. */
+export async function expectDrawnIn(
+  part: Locator,
+  ink: string,
+  width: number,
+): Promise<void> {
+  const drawn = await part.evaluate((node) => {
+    const shapes = "path, rect, circle, ellipse, line, polyline, polygon";
+    const list = node.matches(shapes) ? [node] : [...node.querySelectorAll(shapes)];
+    return {
+      outline: getComputedStyle(node).outlineStyle,
+      strokes: list.map((shape) => {
+        const s = getComputedStyle(shape);
+        return [s.stroke, Number.parseFloat(s.strokeWidth)];
+      }),
+    };
+  });
+  expect(drawn.outline).toBe("none");
+  expect(drawn.strokes.length).toBeGreaterThan(0);
+  expect(drawn.strokes).toEqual(drawn.strokes.map(() => [ink, width]));
 }
 
 export function parseRgb(colour: string): Rgb {

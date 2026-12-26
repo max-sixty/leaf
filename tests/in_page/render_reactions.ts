@@ -1,5 +1,5 @@
-/* What tests/browser/test_render_reactions.py reads inside the page, and the changes
-   it makes to a visual, each said as its provider says its layout changed
+/* What the specs in tests/e2e/browser/reactions/ read inside the page, and the changes
+   they make to a visual, each said as its provider says its layout changed
    (`layoutChanged`). */
 import { visualActionAnchor, visualParts } from "/runtime/check-api.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";

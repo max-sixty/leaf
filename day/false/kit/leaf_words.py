@@ -77,6 +77,8 @@ def one(job):
             view.wait_for_timeout(500)
         keep("at rest")
         pick = view.query_selector("main [role=checkbox]:not([aria-disabled=true]), main [role=radio]:not([aria-disabled=true]), main lf-options button, main lf-form button[type=submit]")
+        if not pick:  # a page of the author's own controls, whose answer goes with one button
+            pick = next((b for b in view.query_selector_all("main button") if b.is_visible() and b.is_enabled() and re.match(r"(Send|Go with|This is my|Use |Build )", b.inner_text().strip())), None)
         if pick:
             pick.scroll_into_view_if_needed()
             pick.click()

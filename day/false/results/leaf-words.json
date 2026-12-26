@@ -1,0 +1,1879 @@
+{
+ "bike-notes-1": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "bike-notes-2": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "cabin-split-1": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "cabin-split-2": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "cubs-trip-1": {
+  "before a session waits": {
+   "status": "Threads · 1 question · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "just after an answer": {
+   "status": "Threads · Away",
+   "says": [],
+   "events in the log": 3
+  },
+  "after an answer": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "panel open": {
+   "status": "Threads · Working",
+   "says": [
+    "No open threads.",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "comment typed": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "just after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 7
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Message added",
+    "Naming thread…"
+   ],
+   "events in the log": 10
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 11
+  }
+ },
+ "cubs-trip-2": {
+  "before a session waits": {
+   "status": "Threads · 1 question · No agent",
+   "says": [
+    "No agent"
+   ],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after an answer": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Chose “Ask for a coach with at least 31 seats”",
+    "Claude awaits"
+   ],
+   "events in the log": 3
+  },
+  "after an answer": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "panel open": {
+   "status": "Threads · Working",
+   "says": [
+    "No open threads.",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "comment typed": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "just after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 7
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Message added",
+    "Naming thread…"
+   ],
+   "events in the log": 10
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 11
+  }
+ },
+ "dads-train-1": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "dads-train-2": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "deposit-1": {
+  "before a session waits": {
+   "status": "Threads · 1 question · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "just after an answer": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "after an answer": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · 1 question · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · 1 question · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 7
+  },
+  "after a reload": {
+   "status": "Threads · 1 question · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 8
+  }
+ },
+ "deposit-2": {
+  "before a session waits": {
+   "status": "Threads · 7 questions · Away",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · 7 questions · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "just after an answer": {
+   "status": "Threads · 6 questions · Claude awaits",
+   "says": [],
+   "events in the log": 3
+  },
+  "after an answer": {
+   "status": "Threads · 6 questions · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "panel open": {
+   "status": "Threads · 6 questions · Working",
+   "says": [
+    "No open threads.",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "comment typed": {
+   "status": "Threads · 6 questions · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "just after a comment": {
+   "status": "Threads · 6 questions · Working",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 7
+  },
+  "after a comment": {
+   "status": "Threads · 6 questions · Working",
+   "says": [
+    "Delivered",
+    "Message added",
+    "Naming thread…"
+   ],
+   "events in the log": 10
+  },
+  "after a reload": {
+   "status": "Threads · 6 questions · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 11
+  }
+ },
+ "dog-pills-1": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "dog-pills-2": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "friday-outage-1": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [
+    "No agent"
+   ],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "friday-outage-2": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [
+    "No agent"
+   ],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "kitchen-dates-1": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "kitchen-dates-2": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "night-jobs-1": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 7
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 8
+  }
+ },
+ "night-jobs-2": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 7
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 8
+  }
+ },
+ "pickup-board-1": {
+  "before a session waits": {
+   "status": "Threads · 1 question · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "just after an answer": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "after an answer": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Close · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Close · 1 question · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Close · 1 question · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 7
+  },
+  "after a reload": {
+   "status": "Close · 1 question · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 8
+  }
+ },
+ "pickup-board-2": {
+  "before a session waits": {
+   "status": "Threads · 1 question · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "just after an answer": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Chose “Go with the order book”"
+   ],
+   "events in the log": 3
+  },
+  "after an answer": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "panel open": {
+   "status": "Threads · Working",
+   "says": [
+    "No open threads.",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "comment typed": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "just after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 7
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Message added",
+    "Naming thread…"
+   ],
+   "events in the log": 11
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 12
+  }
+ },
+ "raised-beds-1": {
+  "before a session waits": {
+   "status": "Threads · Away",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 7
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 8
+  }
+ },
+ "raised-beds-2": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 8
+  }
+ },
+ "recipe-issues-1": {
+  "before a session waits": {
+   "status": "Threads · 1 question · Away",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "just after an answer": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "after an answer": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · 1 question · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · 1 question · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 7
+  },
+  "after a reload": {
+   "status": "Threads · 1 question · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 8
+  }
+ },
+ "recipe-issues-2": {
+  "before a session waits": {
+   "status": "Threads · 1 question · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · 1 question · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · 1 question · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · 1 question · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 8
+  }
+ },
+ "refund-pr-1": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [
+    "No agent"
+   ],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "refund-pr-2": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [
+    "No agent"
+   ],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "retry-path-1": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [
+    "No agent"
+   ],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "retry-path-2": {
+  "before a session waits": {
+   "status": "Threads · No agent",
+   "says": [
+    "No agent"
+   ],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "panel open": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits",
+    "No open threads."
+   ],
+   "events in the log": 2
+  },
+  "comment typed": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after a comment": {
+   "status": "Threads · Away",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 3
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 7
+  }
+ },
+ "v1-switchoff-1": {
+  "before a session waits": {
+   "status": "Threads · 1 question · No agent",
+   "says": [
+    "No agent"
+   ],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after an answer": {
+   "status": "Threads · Away",
+   "says": [
+    "Away"
+   ],
+   "events in the log": 3
+  },
+  "after an answer": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "panel open": {
+   "status": "Threads · Working",
+   "says": [
+    "No open threads.",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "comment typed": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "just after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 7
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Message added",
+    "Naming thread…"
+   ],
+   "events in the log": 10
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 11
+  }
+ },
+ "v1-switchoff-2": {
+  "before a session waits": {
+   "status": "Threads · 1 question · No agent",
+   "says": [
+    "No agent"
+   ],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 2
+  },
+  "just after an answer": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Claude awaits"
+   ],
+   "events in the log": 3
+  },
+  "after an answer": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "panel open": {
+   "status": "Threads · Working",
+   "says": [
+    "No open threads.",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "comment typed": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "just after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 7
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Message added",
+    "Naming thread…"
+   ],
+   "events in the log": 10
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 11
+  }
+ },
+ "van-choice-1": {
+  "before a session waits": {
+   "status": "Threads · 1 question · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "just after an answer": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Chose “Repair your van”"
+   ],
+   "events in the log": 3
+  },
+  "after an answer": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "panel open": {
+   "status": "Threads · Working",
+   "says": [
+    "No open threads.",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "comment typed": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "just after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 7
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Message added",
+    "Naming thread…"
+   ],
+   "events in the log": 10
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 11
+  }
+ },
+ "van-choice-2": {
+  "before a session waits": {
+   "status": "Threads · 1 question · No agent",
+   "says": [],
+   "events in the log": 1
+  },
+  "at rest": {
+   "status": "Threads · 1 question · Claude awaits",
+   "says": [],
+   "events in the log": 2
+  },
+  "just after an answer": {
+   "status": "Threads · Claude awaits",
+   "says": [
+    "Chose “Repair your van”"
+   ],
+   "events in the log": 3
+  },
+  "after an answer": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "panel open": {
+   "status": "Threads · Working",
+   "says": [
+    "No open threads.",
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "comment typed": {
+   "status": "Threads · Working",
+   "says": [
+    "Working"
+   ],
+   "events in the log": 6
+  },
+  "just after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Message added",
+    "Naming thread…",
+    "Queued for Claude"
+   ],
+   "events in the log": 7
+  },
+  "after a comment": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Message added",
+    "Naming thread…"
+   ],
+   "events in the log": 10
+  },
+  "after a reload": {
+   "status": "Threads · Working",
+   "says": [
+    "Delivered",
+    "Naming thread…"
+   ],
+   "events in the log": 11
+  }
+ }
+}

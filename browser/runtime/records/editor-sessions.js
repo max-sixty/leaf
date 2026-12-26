@@ -76,7 +76,7 @@ import { applicationState } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
-
+import { createDictation } from "./dictation.js";
 import { readAttachedMedia, scopedMediaUrl, writeAttachedMedia } from "./media.js";
 import {
   activeDraft,
@@ -261,11 +261,6 @@ export const engagedAtom                                 = engagements;
 
 
 
-
-
-
-
-
 export class EditorSessions extends Context.Service
 
 
@@ -295,9 +290,6 @@ export class EditorSessions extends Context.Service
                 upload: null,
                 dictation: {
                   recognizer: null,
-                  loading: false,
-                  failure: "",
-                  generation: 0,
                   words: "",
                   unshown: null,
                   stopRevision: null,
@@ -722,7 +714,7 @@ export class EditorSessions extends Context.Service
         return field?.isConnected ? field : null;
       };
       const phase = ({ dictation }         )                 =>
-        dictation.loading ? "starting" : (dictation.recognizer?.phase ?? "idle");
+        dictation.recognizer?.phase ?? "idle";
       const changed = (session         ) => {
         const { dictation } = session;
         if (phase(session) === "idle") {
@@ -735,14 +727,9 @@ export class EditorSessions extends Context.Service
         const { dictation } = session;
         dictation.stopRevision?.();
         dictation.stopRevision = null;
-        dictation.generation += 1;
-        const dirty = dictation.loading || Boolean(dictation.failure);
-        dictation.loading = false;
-        dictation.failure = "";
         dictation.recognizer?.cancel();
-        if (dirty) changed(session);
       }
-      const dictate = async (key            , from             ) => {
+      const dictate = (key            , from             ) => {
         const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
         const session = live.get(key);
         const pressed = from
@@ -754,7 +741,6 @@ export class EditorSessions extends Context.Service
         if (!field) return;
         const { dictation } = session;
         dictation.words = field.value;
-        if (dictation.loading) return cancelDictation(session);
         if (dictation.recognizer && dictation.recognizer.phase !== "idle")
           return dictation.recognizer.stop();
         focusDestination(field, "return");
@@ -765,50 +751,23 @@ export class EditorSessions extends Context.Service
           .subscribe((next) => {
             if (next !== revision) cancelDictation(session);
           });
-        if (!dictation.recognizer) {
-          const generation = ++dictation.generation;
-          dictation.loading = true;
-          dictation.failure = "";
-          changed(session);
-          let loaded                                 ;
-          try {
-            loaded = await import("./dictation.js");
-          } catch (error) {
-            if (generation !== dictation.generation) return;
-            dictation.loading = false;
-            dictation.failure = "Dictation couldn’t start";
-            changed(session);
-            notifications.announce(dictation.failure);
-            throw error;
-          }
-          if (generation !== dictation.generation) return;
-          dictation.loading = false;
-          dictation.recognizer = loaded.createDictation({
-            Recognition,
-            language: document.documentElement.lang || navigator.language,
-            read: () => shown(session)?.value ?? dictation.words,
-            write: (words) => {
-              const into = shown(session);
-              if (into) into.edit(words);
-              else if (!writeUnshown(session, words)) return;
-              dictation.words = words;
-            },
-            changed: () => changed(session),
-            announce: (news) => notifications.announce(news),
-          });
-        }
+        dictation.recognizer ??= createDictation({
+          Recognition,
+          language: document.documentElement.lang || navigator.language,
+          read: () => shown(session)?.value ?? dictation.words,
+          write: (words) => {
+            const into = shown(session);
+            if (into) into.edit(words);
+            else if (!writeUnshown(session, words)) return;
+            dictation.words = words;
+          },
+          changed: () => changed(session),
+          announce: (news) => notifications.announce(news),
+        });
         dictation.recognizer.start();
       };
       const dictationEdited = (key            ) => {
-        const session = live.get(key);
-        if (!session) return;
-        const { dictation } = session;
-        if (dictation.failure) {
-          dictation.failure = "";
-          changed(session);
-        }
-        dictation.recognizer?.edited();
-        if (dictation.loading) cancelDictation(session);
+        live.get(key)?.dictation.recognizer?.edited();
       };
       const stopAll = () => {
         for (const session of live.values()) cancelDictation(session);
@@ -818,13 +777,7 @@ export class EditorSessions extends Context.Service
       function readingOf(session         )                 {
         const { dictation } = session;
         const now = phase(session);
-        if (
-          !session.upload &&
-          now === "idle" &&
-          !dictation.failure &&
-          !dictation.recognizer
-        )
-          return IDLE_SESSION;
+        if (!session.upload && !dictation.recognizer) return IDLE_SESSION;
         return {
           uploading:
             session.upload && !session.upload.takenBack
@@ -833,12 +786,8 @@ export class EditorSessions extends Context.Service
           send: session.upload?.send?.alternate ?? null,
           dictation: {
             phase: now,
-            status: dictation.loading
-              ? "Starting microphone…"
-              : dictation.failure || dictation.recognizer?.status || "",
-            failure: dictation.failure
-              ? "start"
-              : (dictation.recognizer?.failure?.error ?? null),
+            status: dictation.recognizer?.status ?? "",
+            failure: dictation.recognizer?.failure?.error ?? null,
           },
         };
       }

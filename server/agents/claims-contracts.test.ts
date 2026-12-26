@@ -529,7 +529,6 @@ describe("agents/claims contracts", () => {
           () => cmdRelease(pageA),
         );
         const res = yield* runLeafCommand(cmd, [], {
-          version: "test",
           stderrApart: true,
           writeStdout: (l) => Effect.sync(() => void stdout.push(l)),
           writeStderr: () => Effect.void,

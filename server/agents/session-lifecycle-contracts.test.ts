@@ -454,6 +454,42 @@ describe("agents/session-lifecycle contracts", () => {
         });
       }
 
+      // 1b. SessionStart against a live session leaves its lifecycle record unchanged byte-for-byte
+      // (both after its own prompt hook opened a turn and when live in another terminal).
+      for (const live of ["its-own-prompt", "another-terminal"] as const) {
+        const page = yield* makePage(dir, `live-start-${live}`);
+        yield* inClaude(p.join(dir, `st-live-${live}`), "s1", function* () {
+          const home = yield* StateHome;
+          yield* withActivatedPage(page, () => Effect.void);
+          yield* cmdClaim(page);
+          if (live === "its-own-prompt") {
+            yield* endInst("s1");
+            yield* hook("claude-code", "UserPromptSubmit", "s1", {
+              prompt_id: "first",
+            });
+          } else {
+            const cur = (yield* readClaim(page))!;
+            const other = yield* Sessions.use((s) =>
+              s.ensure("s1", { kind: "pid", pid: process.ppid }),
+            );
+            yield* Claims.use((c) =>
+              c.publish(page, { ...cur.claim, generation: other.generation }),
+            );
+          }
+          const lifeFile = SESSION_LIFECYCLE.file(
+            p.join(home.sessionsDir, `${sessionKey("s1")}.${LIFECYCLE_SUFFIX}`),
+            p,
+          );
+          const beforeLife = yield* readLife("s1");
+          assert.isTrue(isTurnOpen(beforeLife));
+          const beforeBytes = yield* fs.readFileString(lifeFile);
+
+          yield* hook("claude-code", "SessionStart", "s1");
+          assert.strictEqual(yield* fs.readFileString(lifeFile), beforeBytes);
+          assert.deepStrictEqual(yield* readLife("s1"), beforeLife);
+        });
+      }
+
       // 2. Resumed session's input says "arrives with this message", AND takeUp preserves turn_opened against answered wakes.
       const wakePage = yield* makePage(dir, "wake-res");
       yield* inClaude(p.join(dir, "st-wake-res"), "s1", function* () {

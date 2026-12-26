@@ -123,16 +123,14 @@ const fakeServing = (
 ) => fakeServingBase(pageDir, port, { lifetime });
 
 const silentWait = (pageDir?: string, maxPasses?: number) =>
-  cmdWait(pageDir, {
-    emit: () => Effect.void,
-    ...(maxPasses !== undefined ? { maxPasses } : {}),
-  });
+  cmdWait(pageDir, maxPasses !== undefined ? { maxPasses } : undefined);
 
 const firstBatch = (res: CmdWaitResult) => {
   const batch = (
     res.delivery!["batches"] as ReadonlyArray<Record<string, unknown>>
   )[0]!;
   return {
+    ...batch,
     id: String(res.delivery!["id"]),
     page: String(batch["page"]),
     events: batch["events"] as ReadonlyArray<Record<string, unknown>>,
@@ -216,7 +214,15 @@ describe("agents/wait contracts", () => {
         assert.notStrictEqual(b2.id, b1.id);
         const firstRef = (b1.events[0]!["answer"] as { ref: string }).ref;
         const retryRef = (b2.events[0]!["answer"] as { ref: string }).ref;
-        assert.strictEqual(b2.events[0]!["text"], "hi");
+        const stripRefs = (batch: typeof b1) => ({
+          ...batch,
+          id: "",
+          events: batch.events.map((e) => {
+            const ans = e["answer"] as Record<string, unknown> | undefined;
+            return ans !== undefined ? { ...e, answer: { ...ans, ref: "" } } : e;
+          }),
+        });
+        assert.deepStrictEqual(stripRefs(b2), stripRefs(b1));
         assert.isFalse((yield* readEvents(page)).some((e) => e.kind === "pickup"));
 
         // Newcomer grows unacked batch; idempotent double ack leaves only c2.
@@ -890,36 +896,6 @@ describe("agents/wait contracts", () => {
           );
 
           yield* s.closeTurn("s1");
-          const supScope = yield* Scope.make();
-          const realDeliv = yield* Delivery;
-          const h = (yield* Harnesses.use((hs) => hs.fromEnv))!;
-          let intercepted = false;
-          const supCheck = yield* watchBetweenTurns(
-            h,
-            { hook_event_name: "Stop", session_id: "s1" },
-            { maxPasses: 1 },
-          ).pipe(
-            Effect.provideService(
-              Delivery,
-              Delivery.of({
-                ...realDeliv,
-                deliverable: (log, opts) => {
-                  intercepted = true;
-                  return leases
-                    .takeLease(waitLease, { supersede: true })
-                    .pipe(
-                      Scope.provide(supScope),
-                      Effect.ignore,
-                      Effect.andThen(realDeliv.deliverable(log, opts)),
-                    );
-                },
-              }),
-            ),
-          );
-          assert.isTrue(intercepted);
-          assert.isNull(supCheck);
-          yield* Scope.close(supScope, Exit.void);
-
           yield* appendComment(watchPage, "orphaned");
           alive = false;
           assert.isNull(yield* watchHook("Stop", "s1"));
@@ -929,6 +905,56 @@ describe("agents/wait contracts", () => {
         },
         { onNudge: (_sid, line) => void nudged.push(line), processRuns: () => alive },
       );
+
+      // 3b. A watch superseded mid-pass returns null and leaves its input for the newer watch.
+      const supPage = yield* makePage(dir, "sup-page");
+      yield* inClaude(p.join(dir, "sup-state"), "s1", function* () {
+        const s = yield* Sessions;
+        const leases = yield* Leases;
+        const waitLease = (yield* StateHome).sessionLeasePath("s1", "wait");
+        yield* serveClaimed(supPage, 1);
+        yield* s.recordHookSeen("s1");
+        yield* s.closeTurn("s1");
+        yield* appendComment(supPage, "race");
+
+        const supScope = yield* Scope.make();
+        const realDeliv = yield* Delivery;
+        const h = (yield* Harnesses.use((hs) => hs.fromEnv))!;
+        let intercepted = false;
+        const supCheck = yield* watchBetweenTurns(
+          h,
+          { hook_event_name: "Stop", session_id: "s1" },
+          { maxPasses: 1 },
+        ).pipe(
+          Effect.provideService(
+            Delivery,
+            Delivery.of({
+              ...realDeliv,
+              deliverable: (log, opts) => {
+                intercepted = true;
+                return leases
+                  .takeLease(waitLease, { supersede: true })
+                  .pipe(
+                    Scope.provide(supScope),
+                    Effect.ignore,
+                    Effect.andThen(realDeliv.deliverable(log, opts)),
+                  );
+              },
+            }),
+          ),
+        );
+        assert.isTrue(intercepted);
+        assert.isNull(supCheck);
+        yield* Scope.close(supScope, Exit.void);
+        assert.strictEqual(
+          yield* watchBetweenTurns(
+            h,
+            { hook_event_name: "Stop", session_id: "s1" },
+            { maxPasses: 1 },
+          ),
+          `${supPage} has new input, which arrives with this message. The user wrote “race”`,
+        );
+      });
 
       // 4. Later-turn handoff (`Stop` successor vs `Escape` idle wakeup).
       for (const ending of ["Stop", "Escape"] as const) {

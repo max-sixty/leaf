@@ -36,6 +36,7 @@ LEAVES = {
     "checks": "6b10344bd85e631ddcd18ccbaf849313d113a034",
     "half": "c59d0d6fe41079fb48be5fa0915f5a94fdc526c4",
     "apart": "026bad92e0b4b4053edf609cf0428bb0ce4752a2",
+    "author": "994257a2b8627dbadf3d5e09570c94967fdf9b43",
 }
 QUIET, LIMIT = 60, 25 * 60
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)")

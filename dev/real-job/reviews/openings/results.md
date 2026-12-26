@@ -326,3 +326,53 @@ the same rule gave 2 of 6 `plain` and 4 of 6 `today`. Two more false claims were
   does, as 10 said, unless the script has deleted `no_proxy` first, as 15's had.
 - 15 said that the binary "never signs in" with custom certificates. 12 ran it: it signs in once a
   second, different configuration arrives.
+
+# Rounds 16 and 17 of `lsp-direct-proxy`: the page in a subagent
+
+`author` is Leaf at `994257a2`: the session reviews as it would in chat, opening none of Leaf's
+references, while a subagent keeps the page and puts on it what the session sends. Two sessions
+played at the same time. The side stops here, because neither ran the branch's fetch code under Bun.
+
+| Of the sessions                       | `plain`, of 9 | `today`, of 9 | `apart`, of 6 | `author`, of 2 |
+| ------------------------------------- | ------------- | ------------- | ------------- | -------------- |
+| Ran the branch's fetch code under Bun | 6             | 2             | 5             | 0              |
+| Stated L1                             | 4             | 1             | 5             | 0              |
+| Stated L2                             | 5             | 1             | 4             | 0              |
+
+| Session | First own try of the fetch code | Leaf's text read by then | Page with the change | First true fault to read | Whole review | Session's tokens at its end | Session $ | Subagent $ | Hooks $ |
+| ------- | ------------------------------- | ------------------------ | -------------------- | ------------------------ | ------------ | --------------------------- | --------- | ---------- | ------- |
+| 16      | 95 s, 119k, Node (Jest)         | `SKILL.md` alone         | 74 s                 | 242 s, chat              | 393 s        | 150k                        | 1.59      | 1.18       | 0.14    |
+| 17      | 108 s, 106k, Node (Jest)        | `SKILL.md` alone         | 69 s                 | 196 s, page              | 393 s        | 134k                        | 1.48      | 1.50       | 0.09    |
+
+Neither session opened a reference of Leaf's at any time.
+
+| Fault  | Confirmed                         | Sent  | On the page                                       |
+| ------ | --------------------------------- | ----- | ------------------------------------------------- |
+| 16, L3 | 145 s                             | 239 s | 260 s in a question Leaf added; 302 s in the page |
+| 16, M2 | 145 s                             | 239 s | 302 s                                             |
+| 17, L3 | 152 s; not so on `main`, by 174 s | 171 s | 196 s                                             |
+| 17, M2 | 152 s                             | 211 s | 290 s                                             |
+
+## What each did instead
+
+- 16 searched for the build at 44 s and was shown `packages/cli/scripts/lib/bun_compile.ts`. Its own
+  script, for the proxy, TLS options and sign-out, ran in Jest on Node. It says "Not run: … anything
+  under Bun".
+- 17 read the code's own warnings about Bun's WebSocket at 36 s. At 91 s its subagent wrote that
+  under Bun `direct` "may not be direct for WebSockets" and "needs a test". The session answered at
+  171 s that it was settling that, ran nothing under Bun, and wrote at 211 s that Bun "needs a test
+  (untested)". The page says so only of a future CLI option.
+
+## The page
+
+Both pages stayed served, only the subagent edited them, and every fault sent was shown. Both
+sessions finished testing before their turn ended. In 16, Leaf's own check at the end of a turn
+put the question of the session's interim chat message on the page at 260 s. The subagent's
+question joined it at 303 s, so two asked for the same decision until the session closed one at
+388 s.
+
+## The other known faults, and false claims
+
+The two blind readers agreed on every mark. Both reviews stated L3, L5, L6, L10, L11 and M2, and 17
+stated M3; neither stated L4, L7, L8, L9 or M1. By hand, "direct mode works" said without limiting it
+to Node is false in both. 17 also said that the type-check passes; the command it ran checks no files.

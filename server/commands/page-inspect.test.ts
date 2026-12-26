@@ -103,7 +103,6 @@ const runInspectCli = (
 ) =>
   Effect.gen(function* () {
     const result = yield* runLeafCommand(leafTestRootCommand, args, {
-      version: `effect-v4/protocol-${kernelRegistry.$events.protocol}`,
       stderrApart: options?.stderrApart ?? false,
     });
     const stdout = (yield* TestConsole.logLines).map(String);

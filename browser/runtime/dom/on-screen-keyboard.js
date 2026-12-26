@@ -25,7 +25,7 @@ import { windowHeight } from "../lib/scroll-range.js";
 import { isHTML, renderedParent } from "../lib/shadow-tree.js";
 import { TEXT_FIELD } from "./control-selectors.js";
 import { typesText } from "./focus-targets.js";
-import { focused } from "./focus.js";
+import { focused, inFrameAtom } from "./focus.js";
 import { clickOwed } from "./press.js";
 import {
   fixedInWindow,
@@ -37,10 +37,9 @@ import {
 
 /** Whether focus is where it keeps a keyboard up. A page in a frame says nothing of what
  *  it has focused, so a frame counts. */
-export const typingAtom = Atom.make((get) => {
-  const at = focused(get);
-  return typesText(at) || at instanceof HTMLIFrameElement;
-});
+export const typingAtom = Atom.make(
+  (get) => typesText(focused(get)) || get(inFrameAtom),
+);
 const clickOwedAtom = Atom.make(clickOwed);
 /** The text field the user is in, unless it is Leaf's own: what takes focus there stands in
  *  a closed root, so that field holds the page itself (text-field.ts). */

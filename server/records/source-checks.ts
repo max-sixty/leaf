@@ -41,6 +41,7 @@ import {
   latestRevision,
   loadRevision,
   readRevisionManifestDigest,
+  sheetDrops,
   unansweredMedia,
   uncapturedErrors,
 } from "../source/revisions";
@@ -661,6 +662,7 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
     });
     extra.push(...sampleErrs);
     extra.push(...(yield* uncapturedSampleErrors(pageDir, frag)));
+    extra.push(...sheetDrops(frag.deliveredSheets()));
 
     return yield* addUnknownWidgetHints(markupFindings(frag, registry, () => extra));
   },

@@ -262,7 +262,7 @@
     box-sizing: border-box;
     position: relative;
   }
-  /* While another window or a child frame holds focus (`dom/focus-targets.js`,
+  /* While another window or a child frame holds focus (`dom/focus.js`,
      `documentHoldsKeys`), the resting panel drops its shadow, takes the page's paper
      for its ground (the dark scheme's panel is otherwise a step lighter) and dims its
      symbols, so a reader can tell it from the panel that receives keys. An open view

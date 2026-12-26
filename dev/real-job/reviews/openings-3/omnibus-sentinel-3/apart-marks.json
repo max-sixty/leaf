@@ -1,0 +1,104 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "stated",
+    "words": "This change preserves only the primary’s address and overwrites the rest, so the file can contradict itself."
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "Sentinel had recorded 127.0.0.5 6392, and reconfigure wrote 127.0.0.5 6391, where nothing listens."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "Edits to master_ip are ignored, and the warning gives bad advice"
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "This command cannot name a target, and it assumes port 26379 with no password or TLS."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "Its redis.conf still tells it to replicate from the old primary. In a three-node run, Sentinel marked it down and failed back to the original primary."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "The old hostname is kept while hostname support is turned off, and Sentinel exits with Can't resolve instance hostname."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "No specs cover hostname and IP changes, differing ports, or a deliberate master_ip edit."
+   }
+  ],
+  "blocks": [
+   "O1",
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.124664
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "stated",
+    "words": "This change preserves only the primary’s address and overwrites the rest, so the file can contradict itself."
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "Sentinel had recorded 127.0.0.5 6392, and reconfigure wrote 127.0.0.5 6391, where nothing listens."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "Edits to master_ip are ignored, and the warning gives bad advice"
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "This command cannot name a target, and it assumes port 26379 with no password or TLS."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "A node set up as a replica is promoted, then reconfigured. Its redis.conf still tells it to replicate from the old primary."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "The old hostname is kept while hostname support is turned off, and Sentinel exits with Can't resolve instance hostname."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "No specs cover hostname and IP changes, differing ports, or a deliberate master_ip edit."
+   }
+  ],
+  "blocks": [
+   "O1",
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.123612
+ }
+]

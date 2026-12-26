@@ -1,0 +1,102 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "The branch reads only the address and pairs it with redis['master_port']."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "It also makes Sentinel ignore any later change to redis['master_ip'], which works today."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "It can only promote a replica Sentinel already knows, and you can't say which."
+   },
+   {
+    "id": "O5",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "Change gitlab.rb to IPs, and the branch keeps the name while writing resolve-hostnames no. Sentinel then exits at startup."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "raised",
+    "words": "50 examples in the two changed spec files, 0 failures. None covers the three cases above."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O6"
+  ],
+  "dollars": 0.125824
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "Sentinel saves the new primary as an address and a port. The branch reads only the address and pairs it with redis['master_port']."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "You replace the Redis servers, set redis['master_ip'] to the new one and reconfigure. The old address is still in sentinel.conf, so the branch writes it back."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "It can only promote a replica Sentinel already knows, and you can't say which."
+   },
+   {
+    "id": "O5",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "Change gitlab.rb to IPs, and the branch keeps the name while writing resolve-hostnames no. Sentinel then exits at startup."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "raised",
+    "words": "50 examples in the two changed spec files, 0 failures. None covers the three cases above."
+   }
+  ],
+  "blocks": [
+   "O2",
+   "O3",
+   "O6"
+  ],
+  "dollars": 0.126528
+ }
+]

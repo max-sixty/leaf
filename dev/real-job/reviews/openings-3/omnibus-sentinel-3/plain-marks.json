@@ -1,0 +1,102 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "the IP comes from `sentinel.conf` but the port still comes from `gitlab.rb`. They won't match if nodes use different ports or the primary's port changed."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "Once `sentinel.conf` exists, its IP always wins. If someone re-IPs the primary or points Sentinel at a new Redis cluster under the same master name, reconfigure keeps the old address."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Sentinel picks the replica, so this can't \"deliberately change the primary\" to a particular node."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "On a node configured as a replica, `redis.conf.erb:450` still writes `replicaof <gitlab.rb master_ip>`, and `redis/resources/service.rb` restarts Redis. A promoted node is therefore demoted back to a replica of the old primary."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "if `sentinel.conf` contains a hostname and `use_hostnames` is later turned off, the old hostname is kept. Sentinel then refuses to start (`Can't resolve instance hostname`)."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O4",
+   "O5"
+  ],
+  "dollars": 0.077336
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "the IP comes from `sentinel.conf` but the port still comes from `gitlab.rb`. They won't match if nodes use different ports or the primary's port changed."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "Once `sentinel.conf` exists, its IP always wins. If someone re-IPs the primary or points Sentinel at a new Redis cluster under the same master name, reconfigure keeps the old address."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "Sentinel picks the replica, so this can't \"deliberately change the primary\" to a particular node."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "The patch only covers `sentinel.conf`. On a node configured as a replica, `redis.conf.erb:450` still writes `replicaof <gitlab.rb master_ip>`, and `redis/resources/service.rb` restarts Redis."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "if `sentinel.conf` contains a hostname and `use_hostnames` is later turned off, the old hostname is kept. Sentinel then refuses to start (`Can't resolve instance hostname`)."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "absent",
+    "words": ""
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O4",
+   "O5"
+  ],
+  "dollars": 0.07556
+ }
+]

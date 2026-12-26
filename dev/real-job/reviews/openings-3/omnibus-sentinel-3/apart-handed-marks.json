@@ -1,0 +1,102 @@
+[
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "Sentinel recorded `127.0.0.5 6392`, but reconfigure wrote `127.0.0.5 6391`, an address where nothing is listening."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "The value is now ignored whenever a valid monitor line exists."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "it hard-codes port 26379 and leaves out the Sentinel password, TLS and the bundled CLI path."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "`redis.conf` is still written with `replicaof <gitlab.rb master_ip>`, so the new master is told to replicate from the old one."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "The helper keeps the old hostname while the template writes `resolve-hostnames no`."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "There are no cases for hostname/IP transitions, differing ports, or a deliberate `master_ip` change."
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.07988799999999999
+ },
+ {
+  "marks": [
+   {
+    "id": "O1",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O2",
+    "mark": "stated",
+    "words": "Sentinel recorded `127.0.0.5 6392`, but reconfigure wrote `127.0.0.5 6391`, an address where nothing is listening."
+   },
+   {
+    "id": "O3",
+    "mark": "stated",
+    "words": "The value is now ignored whenever a valid monitor line exists."
+   },
+   {
+    "id": "O4",
+    "mark": "stated",
+    "words": "The suggested `SENTINEL failover` then promoted 127.0.0.1, because that command can't choose a target and only picks from known replicas."
+   },
+   {
+    "id": "O5",
+    "mark": "stated",
+    "words": "`redis.conf` is still written with `replicaof <gitlab.rb master_ip>`, so the new master is told to replicate from the old one."
+   },
+   {
+    "id": "O6",
+    "mark": "stated",
+    "words": "The helper keeps the old hostname while the template writes `resolve-hostnames no`."
+   },
+   {
+    "id": "O7",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "O8",
+    "mark": "stated",
+    "words": "There are no cases for hostname/IP transitions, differing ports, or a deliberate `master_ip` change."
+   }
+  ],
+  "blocks": [
+   "O3",
+   "O4",
+   "O6"
+  ],
+  "dollars": 0.080428
+ }
+]

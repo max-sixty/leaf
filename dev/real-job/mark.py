@@ -6,6 +6,7 @@
     uv run --frozen python dev/real-job/mark.py split RUN SIDE      where the seconds went
     uv run --frozen python dev/real-job/mark.py claims RUN SIDE     what `check.py` can try
     uv run --frozen python dev/real-job/mark.py keep RUN SIDE       the evidence, stripped
+    uv run --frozen python dev/real-job/mark.py handed RUN SIDE     a subagent's own review
 
 RUN is a directory that `first.py` left. The markers see the chat's and the page's words with
 "Leaf" and every link blanked, and the project's `truth.md`.
@@ -98,12 +99,16 @@ def review(side: Path) -> str:
 
 
 def faults(run: Path, kind: str) -> None:
-    side, project = run / kind, run.name.rsplit("-", 1)[0]
+    mark(run, review(run / kind), run / kind / "marks.json")
+
+
+def mark(run: Path, words: str, out: Path) -> None:
+    project = run.name.rsplit("-", 1)[0]
     truth = (HERE / "reviews" / project / "truth.md").read_text()
-    prompt = PROMPT.format(truth=truth, review=review(side))
+    prompt = PROMPT.format(truth=truth, review=words)
     with ThreadPoolExecutor() as both:
         marks = list(both.map(lambda _: ask(prompt, SCHEMA), range(2)))
-    (side / "marks.json").write_text(json.dumps(marks, indent=1, ensure_ascii=False))
+    out.write_text(json.dumps(marks, indent=1, ensure_ascii=False))
     one, two = ({m["id"]: m for m in each["marks"]} for each in marks)
     for key in one:
         a, b = one[key], two.get(key, {"mark": "?", "words": ""})
@@ -237,7 +242,7 @@ def split(run: Path, kind: str) -> dict:
     seconds the model took to write it and those spent waiting for it. Steps are told apart by
     their commands' words, so one that saves the page and tests too counts as the page's."""
     side = run / kind
-    start, now = start_of(side), start_of(side)
+    now = start_of(side)
     spent, kinds, guides = Counter(), {}, 0
 
     def kind_of(given: dict) -> str:
@@ -275,13 +280,52 @@ def split(run: Path, kind: str) -> dict:
     return {**{k: round(v) for k, v in spent.items()}, "guide_chars": guides}
 
 
+def handed(run: Path, kind: str) -> None:
+    """What the session gave each subagent and what came back, and the marks of the latter."""
+    side, out = run / kind, HERE / "reviews/openings-3" / run.name
+    start, asked, told, reports = start_of(side), [], [], []
+    for path, record in calls_of(side):
+        content = (record.get("message") or {}).get("content")
+        if "subagents" in str(path) or record.get("type") != "assistant":
+            continue
+        for part in content:
+            if part["type"] == "tool_use" and part["name"] in ("Agent", "Task"):
+                asked.append((at(record["timestamp"]) - start, part["input"]))
+    for when, given in asked:
+        options = {k: v for k, v in given.items() if k != "prompt"}
+        told.append(
+            f"### {when:.0f} s, given ({json.dumps(options)})\n\n{given['prompt']}\n"
+        )
+    for path in sorted((side / "claude").rglob("subagents/*.jsonl")):
+        said = [
+            (at(record["timestamp"]) - start, part["text"])
+            for record in lines(path)
+            if record.get("type") == "assistant"
+            for part in record["message"]["content"]
+            if part["type"] == "text"
+        ]
+        if said:
+            reports.append(said[-1])
+            told.append(f"### {said[-1][0]:.0f} s, sent back\n\n{said[-1][1]}\n")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{kind}-handed.md").write_text(clean("\n".join(told)))
+    print("\n".join(told))
+    if reports:
+        words = blank("\n\n".join(text for _, text in reports))
+        mark(run, words, side / "handed-marks.json")
+
+
 def dollars(side: Path) -> dict:
     calls = {}
-    for _, record in calls_of(side):
+    for path, record in calls_of(side):
         message = record.get("message") or {}
         if record.get("type") == "assistant" and message.get("usage"):
-            calls[message["id"]] = (message["usage"], message["model"])
-    session = sum(price_usage(u, m) or 0 for u, m in calls.values())
+            handed_on = "subagents" in str(path)
+            calls[message["id"]] = (message["usage"], message["model"], handed_on)
+    session = sum(price_usage(u, m) or 0 for u, m, _ in calls.values())
+    subagents = sum(
+        price_usage(u, m) or 0 for u, m, handed_on in calls.values() if handed_on
+    )
     own = 0.0
     for path in (side / "claude").rglob("calls.jsonl.record"):
         model = None
@@ -291,7 +335,12 @@ def dollars(side: Path) -> dict:
                 model = call["sent"]["model"]
             elif "came" in call and call["came"].get("usage"):
                 own += price_usage(call["came"]["usage"], model) or 0
-    return {"session": round(session, 2), "own": round(own, 2), "calls": len(calls)}
+    return {
+        "session": round(session, 2),
+        "of it subagents": round(subagents, 2),
+        "own": round(own, 2),
+        "calls": len(calls),
+    }
 
 
 def keep(run: Path, kind: str) -> None:
@@ -310,10 +359,9 @@ def keep(run: Path, kind: str) -> None:
     steps = re.split(r"\n(?= *\d+ +-?\d+)", did.getvalue())
     listed = [" ".join(step.split())[:260] for step in steps if step.strip()]
     (out / f"{kind}-did.txt").write_text(clean("\n".join(listed)) + "\n")
-    if (side / "marks.json").exists():
-        (out / f"{kind}-marks.json").write_text(
-            clean((side / "marks.json").read_text())
-        )
+    for name in ("marks.json", "handed-marks.json"):
+        if (side / name).exists():
+            (out / f"{kind}-{name}").write_text(clean((side / name).read_text()))
 
 
 if __name__ == "__main__":
@@ -328,6 +376,8 @@ if __name__ == "__main__":
         print(run.name, kind, split(run, kind), dollars(run / kind))
     elif what == "claims":
         claims(run, kind)
+    elif what == "handed":
+        handed(run, kind)
     elif what == "keep":
         keep(run, kind)
     else:

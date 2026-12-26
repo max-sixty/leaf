@@ -1403,6 +1403,75 @@ class Hurried:
             note(self.noted, shown == took["before"], "an-undo-puts-the-form-back", [took["kind"], shown, took["before"], self.log[-10:]])
         self.check([tab] if presses else [])
 
+    def step_chatter(self, p):
+        """Reply after reply in one thread, without waiting, as the agent answers, closes or
+        moves it, and then some of it taken back."""
+        self.start_round("chatter")
+        tab = self.tabs[0]
+        found = self.threads()
+        if not found:
+            self.act_comment(tab, p)
+            self.settle()
+            self.sync()
+            found = self.threads()
+        thread = p.of(found)
+        self.network(tab, p, ("pass", "slow", "slow", "hold", "offline"))
+        how = p.of(["reply", "reply", "resolve", "version", "nothing"])
+        begun = None
+        if how in ("reply", "resolve"):
+            words = ["--text", "The agent says so."] if how == "reply" else []
+            begun = self.w.begin("thread", how, self.w.page, thread["id"], *words)
+        elif how == "version":
+            self.version(p)
+        self.say("meanwhile the agent:", how, thread["text"])
+        self.some_thread = lambda *_: thread
+        try:
+            for _ in range(1 + p.below(4)):
+                self.act_reply(tab, p)
+                self.pump(p.of([0, 0, 60, 300]))
+            if p.chance(40):
+                self.act_reply(tab, p, send=False)
+        finally:
+            del self.some_thread
+            if begun:
+                pid, args, base, _ = begun
+                until = time.monotonic() + 90
+                while os.waitpid(pid, os.WNOHANG)[0] == 0 and time.monotonic() < until:
+                    self.pump(20)
+                said = Path(f"{base}.err").read_text()
+                self.really[f"agent {how}{' was refused' if said.strip() else ''}"] += 1
+        undos = min(p.of([0, 0, 1, 2, 3]), len([a for a in self.stack if not a.get("old")]))
+        for _ in range(undos):
+            self.undo(tab)
+            self.pump(p.of([0, 40, 200]))
+        self.check([tab] if undos else [])
+
+    def step_again(self, p):
+        """Words taken back, gone back to with Resume writing, added to and sent again."""
+        self.start_round("again")
+        tab = self.tabs[0]
+        kind = p.of(["comment", "reply", "own", "letter"])
+        act = getattr(self, f"act_{kind}")(tab, p)
+        if not act or "text" not in act or act["sign"][0] != ("choose" if kind == "own" else kind):
+            self.really["nothing to send again"] += 1
+            return self.check()
+        self.network(tab, p, ("pass", "pass", "slow", "hold", "offline"))
+        self.pump(p.of([0, 100, 700]))
+        self.undo(tab)
+        self.pump(p.of([60, 200, 900]))
+        tab.quiet()
+        tab.key("g")
+        tab.key("i")
+        self.pump(400)
+        view = tab.view()
+        missing = [w for w in words_in(act["text"]) if w not in words_in(view["text"] or "")]
+        note(self.noted, not missing, KEPT, ["Resume writing", kind, act["text"], view, self.log[-8:]])
+        self.really[f"resumed a {kind}"] += 1
+        self.settle()
+        self.sync()
+        self.check_words()
+        tab.quiet()
+
     def step_settled(self, p):
         """The agent answers a thread, or closes the server and starts it again."""
         self.start_round("agent")
@@ -1446,7 +1515,7 @@ class Hurried:
         self.w.close()
 
 
-STEPS = {"undo": 34, "back": 10, "leave": 16, "race": 18, "devices": 12, "wander": 12, "form": 12, "settled": 6}
+STEPS = {"undo": 34, "back": 10, "leave": 16, "race": 18, "devices": 12, "wander": 12, "form": 12, "settled": 6, "chatter": 14, "again": 6}
 
 
 def generate(seed, engine, only=None):

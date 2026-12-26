@@ -986,41 +986,19 @@ const handedOver = (params: {
     }
   }
 
-  const stamped = new Set<string>();
-  let latestRev = 0;
-  for (let i = events.length - 1; i >= 0; i--) {
-    const event = events[i]!;
-    if (event.kind === "version") {
-      latestRev = Math.max(latestRev, event.revision);
-    } else if (event.kind === "action" && latestRev > event.revision) {
-      stamped.add(event.id);
-    }
-  }
-
   const { coordSeq, reopenedSeq, settledWidgetSeq } = pageActionClocks(events, byId);
   const owedPage = new Map<string, Array<EventMap["action"]>>();
-  const inThread = new Map<
-    string | undefined,
-    Array<readonly [EventMap["action"], boolean]>
-  >();
+  const inThread = new Map<string | undefined, Array<EventMap["action"]>>();
 
+  // A press opens a task where it answers a question or its verb asks for the agent.
   for (const [source, spec, onPage] of actions.values()) {
     const item = widgetQuestions.get(source.widget);
-    if (item !== undefined && isOpen(item)) continue;
-    const owed = item !== undefined && answered(item);
+    if (item !== undefined ? !answered(item) : spec.attention !== true) continue;
     if (!onPage) {
       const threadId = threadReading?.threadByWidget.get(source.widget);
-      getOrInsert(inThread, threadId, () => []).push([source, owed]);
-      continue;
-    }
-    const byIdPage = page!.document.byId;
-    if (!byIdPage.has(source.meaning.unit) && !owed && spec["record"]) continue;
-    if (owed) {
-      if (pageActionUnsettled(source, reopenedSeq, settledWidgetSeq)) {
-        getOrInsert(owedPage, source.widget, () => []).push(source);
-      }
-    } else if (byIdPage.has(source.widget) && !stamped.has(source.id)) {
-      workflows.push(buildWorkflow(source));
+      getOrInsert(inThread, threadId, () => []).push(source);
+    } else if (pageActionUnsettled(source, reopenedSeq, settledWidgetSeq)) {
+      getOrInsert(owedPage, source.widget, () => []).push(source);
     }
   }
 
@@ -1046,23 +1024,7 @@ const handedOver = (params: {
     }
     const closed = thread.resolved?.seq ?? 0;
     const agents = thread.turns.filter((turn) => turn.author === "agent");
-    let lastMessage = 0;
-    for (const turn of agents) {
-      if (
-        (turn.kind === "comment" || turn.kind === "reply") &&
-        !turn.failure &&
-        turn.seq > lastMessage
-      ) {
-        lastMessage = turn.seq;
-      }
-    }
-    for (const [source, owed] of inThread.get(threadId) ?? []) {
-      if (owed) {
-        inputs.set(source.id, source);
-      } else if (source.seq > closed && source.seq >= lastMessage) {
-        workflows.push(buildWorkflow(source, threadId));
-      }
-    }
+    for (const source of inThread.get(threadId) ?? []) inputs.set(source.id, source);
 
     if (inputs.size === 0) continue;
     let maxPlace = 0;

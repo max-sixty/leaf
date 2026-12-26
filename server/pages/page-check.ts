@@ -658,7 +658,7 @@ export const InProcessHandoverRunnerLayer = Layer.effect(
     const provideDeps = Effect.provideContext(deps);
 
     const service: HandoverRunnerService = {
-      runRenderPass: (pageDir, _digest) =>
+      runRenderPass: (pageDir) =>
         checkPage(pageDir, { render: true, screens: false }).pipe(
           Effect.map(({ report, read }) => {
             if (read === null) {
@@ -681,6 +681,7 @@ export const InProcessHandoverRunnerLayer = Layer.effect(
             }
             return {
               outcome: "read" as const,
+              digest: read.digest,
               dataVersion: read.dataVersion,
               findings: read.findings,
               visuals: read.visuals,
@@ -716,7 +717,7 @@ export const HandoverRunnerLiveLayer = Layer.effect(
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
     const service: HandoverRunnerService = {
-      runRenderPass: (pageDir, _digest) =>
+      runRenderPass: (pageDir) =>
         Effect.scoped(
           Effect.gen(function* () {
             const rootDir = yield* pluginRoot();

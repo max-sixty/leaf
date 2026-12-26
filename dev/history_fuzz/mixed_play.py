@@ -553,7 +553,11 @@ class Play(Troubles):
         with suppress(No):
             name, _ = self.draw(p, acts.PRESSES, thing)
             owed, was = self.expect.get(("chosen", thing)), far.state()["chosen"].get(thing)
+            behind = was != near.state()["chosen"].get(thing)
             self.press(far, name, thing, p, quick=True)
+            if behind:
+                # It was pressed as the other device's answer was still on its way here.
+                self.forget(thing)
             now = self.expect.get(("chosen", thing))
             if name == "pick" and thing in acts.MANY and owed and now and now is not owed:
                 # It adds to what the other device answered, whatever this one showed.
@@ -685,12 +689,7 @@ class Play(Troubles):
         for e in self.events()[since:]:
             if e["kind"] == "action" and e.get("author") == "user" and e["widget"] not in stood:
                 self.say(d.name, "aimed at", stood, "and answered", e["widget"])
-                if PLACE.get(thing) == "deck":
-                    # To be a fault once its mend is on main.
-                    self.count_as("KNOWN a press on a deck's card that answers the next one")
-                    self.acted.add(e["widget"])
-                else:
-                    known.stop(self, True, "a press that answers what the person didn't aim at", stood, e)
+                known.stop(self, True, "a press that answers what the person didn't aim at", stood, e)
 
     def step_undone(self, p):
         """No signal. The person presses one thing and then another by mistake, and takes that

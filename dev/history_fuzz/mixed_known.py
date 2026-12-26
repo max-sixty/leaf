@@ -3,8 +3,6 @@ counted in the table as `KNOWN`, so one that comes up too often is seen."""
 
 import re
 
-from mixed_page import PLACE
-
 
 def stop(h, wrong, rule, *what):
     """Stop the history on what is wrong, unless it is known."""
@@ -34,15 +32,8 @@ def taken_out(h, question):
     return bool({*named} - {*h.source.questions[question]})
 
 
-def moved_on(entry):
-    pressed = entry["trouble"].startswith("the other device presses")
-    return "cut" in entry and pressed and PLACE.get(entry["thing"]) == "deck" and (entry["moment"] == "open" or entry["trouble"].endswith("done"))
-
-
 def excused(h, rule, what):
     """Why something wrong is no fault, if it isn't."""
-    if rule == "an answer nobody gave" and PLACE.get(what[0]["widget"]) == "deck" and any(moved_on(x) for x in h.typed.values()):
-        return "a digit of the words typed as a deck moved on, which answered its next card"
     if what[0] in ("chosen", "done") and rule != "the devices show different answers" and taken_out(h, what[1]):
         # Until the mend of found-mixed.md's first find is on main.
         return "a question that refuses every answer once a picked option is taken out"
@@ -65,8 +56,6 @@ def excused(h, rule, what):
 
 def lost(h, word, entry):
     """Why a word that stands nowhere is no fault, if it isn't."""
-    if moved_on(entry):
-        return "a deck that moves on under an empty box, or for the other device's Done"
     events = h.events()
     gone = {e["undoes"] for e in events if e["kind"] == "undo"}
     undone = any(e["id"] in gone and f" {word}" in str(e.get("detail")) for e in events)

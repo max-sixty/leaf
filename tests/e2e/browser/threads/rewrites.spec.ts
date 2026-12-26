@@ -2361,6 +2361,8 @@ test("a rewrite's picture comes into view as it arrives", async ({ page, serve }
   await page.keyboard.up("ControlOrMeta");
   const pictures = root.locator(".lf-msg-editor .lf-compose-media-item");
   await expect(pictures).toHaveCount(3);
+  // Each picture is drawn afresh as its upload lands.
+  await expect(editor).not.toHaveAttribute("aria-busy", "true");
   await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
   const shown = (await transcript.boundingBox())!;
   const newest = (await pictures.last().boundingBox())!;

@@ -463,7 +463,7 @@ export function createAnnotationInventory({
     groupFor(collecting, target, pointed).items.push(item);
   }
 
-  // A receipt's face is its category's icon and rank under the receipt's own word,
+  // A receipt's face is its category's symbol and rank under the receipt's own word,
   // so one reading of a receipt never names a different stage than its text does. Its
   // context is what the agent said of it.
   function agentWorkflowFace(

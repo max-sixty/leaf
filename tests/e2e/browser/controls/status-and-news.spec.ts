@@ -102,7 +102,7 @@ test("a status that lasts is announced in its one line", async ({
   await openPage(page, served.url);
 
   const live = page.locator(".lf-live");
-  await expect(page.locator('.lf-fp-leaf[data-lf-tone="working"]')).toBeVisible();
+  await expect(page.locator('.lf-fp-icon[data-lf-tone="working"]')).toBeVisible();
   // The page arriving is the document's own announcement, not a change in it.
   const opening = await live.textContent();
   expect(
@@ -123,12 +123,12 @@ test("a status that lasts is announced in its one line", async ({
     // A healthy page never asks without news, so give it one: the read that follows
     // is the one the route refuses.
     served.nudge();
-    await expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).toBeVisible();
+    await expect(page.locator('.lf-fp-icon[data-lf-tone="blocked"]')).toBeVisible();
     // A state that goes again at once, as most do on the way from a comment to its
     // answer, is not heard.
     await page.unroute("**/api/**");
     served.nudge();
-    await expect(page.locator('.lf-fp-leaf[data-lf-tone="working"]')).toBeVisible();
+    await expect(page.locator('.lf-fp-icon[data-lf-tone="working"]')).toBeVisible();
     await page.route("**/api/**", refuse);
     served.nudge();
     const offline = /^Page offline — ask .+ for it$/;
@@ -214,8 +214,8 @@ test("the poll leaves the panel where it was", async ({
   const pinnedUrl = `${served.url}${served.url.includes("?") ? "&" : "?"}pin`;
   await openPage(page, pinnedUrl);
 
-  const leaf = page.locator(".lf-fp-leaf");
-  const badge = leaf.locator(".lf-fp-badge");
+  const icon = page.locator(".lf-fp-icon");
+  const badge = icon.locator(".lf-fp-badge");
   await threadReading.waitFor("holdsOpenThreads", page, [9], {
     polling: PROBE_POLL_MS,
   });
@@ -242,7 +242,7 @@ test("the poll leaves the panel where it was", async ({
 
   const steps = [
     {
-      what: "an agent's comment arrives, dotting the Leaf icon with news",
+      what: "an agent's comment arrives, dotting the icon with news",
       drive: async () => {
         await runLeaf(
           [
@@ -258,7 +258,7 @@ test("the poll leaves the panel where it was", async ({
         );
       },
       arrived: async () => {
-        await expect(leaf).toHaveAttribute("aria-label", /1 unread thread/);
+        await expect(icon).toHaveAttribute("aria-label", /1 unread thread/);
       },
     },
     {

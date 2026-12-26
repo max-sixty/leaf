@@ -28,7 +28,7 @@ import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 
 import { contentTop } from "./box-motion.js";
-import { drawnPanelLeaf, isPanelAnchored } from "./leaf-icon.js";
+import { drawnPanelIcon, isPanelAnchored } from "./icon.js";
 import {
   panelRouteKey,
 
@@ -66,8 +66,8 @@ import { inPanel, panelNodes, shownView, viewStanding } from "./panel-nodes.js";
 
 
 
-export const focusLeaf = () => {
-  const button = drawnPanelLeaf();
+export const focusIcon = () => {
+  const button = drawnPanelIcon();
   if (button) focusDestination(button, "return");
 };
 // The vertical list-walk rows drawn by the open view (`data-lf-walk-key` markers,
@@ -128,7 +128,7 @@ export const listPlace = ()                   => {
 //   `quiet` where something in view already says it, so the heading names it to
 //   assistive tech alone, as the tabbed view's tabs do.
 // - `launcher`: the menu launches it, so opening it leaves no page mode to put away,
-//   and asking for it again where it shows hands the user back to the Leaf icon, as
+//   and asking for it again where it shows hands the user back to the icon, as
 //   the menu's own close does.
 // Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
 // live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
@@ -202,7 +202,7 @@ export function openPanel(
   const before = panelTop();
   if (before && panelRouteKey(before) === panelRouteKey(route) && !replace) {
     if (reopen) return viewArrival();
-    // A view the menu launches, such as Versions, hands the user back to the Leaf icon,
+    // A view the menu launches, such as Versions, hands the user back to the icon,
     // as the menu's own close does.
     if (viewOf(route).launcher) putAwayThen(() => {});
     else putPanelAway();
@@ -285,7 +285,7 @@ export function goBack(recorded                   = null) {
   });
   return transition(before);
 }
-// A press that puts the view away, the Leaf icon's or a door's, takes a user standing in
+// A press that puts the view away, the icon's or a door's, takes a user standing in
 // it back to the page, as Escape does (the `floating panel` rung), rather than
 // leaving focus on nothing as the view goes. One standing anywhere else stays there.
 export function putPanelAway() {
@@ -301,31 +301,31 @@ export function closePanel() {
   });
 }
 // A row's press puts away the view it stands in, the menu or a list it leads to, and
-// the command owns any navigation it causes. Hand back to the Leaf icon before its
+// the command owns any navigation it causes. Hand back to the icon before its
 // command runs, so the pressed row going takes no one's focus to the body: a layer the
-// command opens records the Leaf icon as where its close returns (dom/focus-layers.js,
-// `openLayer`), folding leaves the user on the Leaf icon it folds to, and a command that
+// command opens records the icon as where its close returns (dom/focus-layers.js,
+// `openLayer`), folding leaves the user on the icon it folds to, and a command that
 // places the user elsewhere still does. The hand-back comes before the state changes,
-// since Effect UI commits what is pending before a handler hears the Leaf icon's focus.
+// since Effect UI commits what is pending before a handler hears the icon's focus.
 // After it, Effect UI commits once per microtask and `box-motion.ts` reports
 // the closed row rect while no view stands, so the command runs against the cleared page
 // immediately and the panel commits once at the final state.
 export function putAwayThen(run               ) {
-  if (inPanel()) focusLeaf();
+  if (inPanel()) focusIcon();
   closePanel();
   run();
 }
 // ---------- reactive commit lifecycle ----------
 export function setPanelRest(rest            ) {
-  // Folding takes away whatever the user was on in the panel but the Leaf icon, so it
-  // keeps them on the Leaf icon it folds to; from the page they stay where they are.
+  // Folding takes away whatever the user was on in the panel but the icon, so it
+  // keeps them on the icon it folds to; from the page they stay where they are.
   const inside = inPanel();
   Atom.batch(() => {
     place.set(null);
     restPanel(rest);
     restRoutes(rest);
   });
-  if (inside) focusLeaf();
+  if (inside) focusIcon();
 }
 // ---------- arrival ----------
 /** Resolves once the view of the panel's opening stands, with true, or with false once
@@ -378,7 +378,7 @@ export function turnPanelTab(tab            , { enters = false } = {}) {
       );
   });
 }
-// A door to one of the panel's views, as the Leaf icon opens Threads and Go-to's `g T`,
+// A door to one of the panel's views, as the icon opens Threads and Go-to's `g T`,
 // `g Q`, `g A` and `g V` press theirs: it opens the view with no search words standing,
 // turns to the list it names, or puts the view away where it already stands, so the
 // press that opened it closes it.
@@ -397,7 +397,7 @@ export function clearPanelQuery() {
   if (input && focused(readAtom) !== input) focusDestination(input, "return");
 }
 
-// The way out between the field and the Leaf icon: a search's, or a mode's while one
+// The way out between the field and the icon: a search's, or a mode's while one
 // stands, on the page, in a thread and under the menu alike. An open view's Close stands
 // on the view's own line; the menu's search, which holds the field while the menu
 // stands, has no ✕ of its own, so a mode the menu opened over keeps its ✕ in view. It

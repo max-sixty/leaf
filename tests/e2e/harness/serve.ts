@@ -11,7 +11,7 @@ import type { HostReplyAddress, HostReplyOptions } from "../leaf-host/messages.t
 import type { LeafHost, PostedReply } from "./leaf-host.ts";
 import { type IsolatedSession, LEAF, REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
-const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
+export const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
 ) as string[];
 
@@ -278,6 +278,7 @@ interface ServeOptions {
   readonly pageFilesDir?: string;
   readonly comments?: number;
   readonly lifetime?: "temporary" | "persistent";
+  readonly host?: string;
 }
 
 export interface ServedPage {
@@ -358,11 +359,13 @@ export async function startServer(
   env: NodeJS.ProcessEnv,
   lifetime: "temporary" | "persistent",
   port?: number,
+  host?: string,
 ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }> {
   const portArgs = port === undefined ? [] : ["--port", String(port)];
+  const hostArgs = host === undefined ? [] : ["--host", host];
   const child = spawn(
     LEAF,
-    ["server", "run", "--lifetime", lifetime, ...portArgs, pageDir],
+    ["server", "run", "--lifetime", lifetime, ...portArgs, ...hostArgs, pageDir],
     {
       cwd: REPO_ROOT,
       env,
@@ -448,6 +451,7 @@ export async function startServer(
 export interface ServeFixture {
   (html: string, options?: ServeOptions): Promise<ServedPage>;
   readonly servers: readonly ServedPage[];
+  track(server: { readonly pageDir?: string; stop(): Promise<void> }): void;
   stopAll(): Promise<void>;
 }
 
@@ -458,6 +462,7 @@ export function createServeFixture(
   host: LeafHost,
 ): ServeFixture {
   const servers: ServedPage[] = [];
+  const tracked: Array<{ readonly pageDir?: string; stop(): Promise<void> }> = [];
   let nextPageIndex = 0;
 
   const serveFn = async (html: string, options?: ServeOptions): Promise<ServedPage> => {
@@ -501,7 +506,7 @@ export function createServeFixture(
     );
     const running =
       options?.lifetime === "persistent"
-        ? await startServer(pageDir, env, "persistent")
+        ? await startServer(pageDir, env, "persistent", undefined, options.host)
         : await host.serve(pageDir, env);
     const served: ServedPage = {
       url: authenticatedUrl(running.baseUrl, "versions/v1.html"),
@@ -603,7 +608,14 @@ export function createServeFixture(
 
   return Object.assign(serveFn, {
     servers,
+    track(server: { readonly pageDir?: string; stop(): Promise<void> }) {
+      tracked.push(server);
+    },
     async stopAll() {
+      for (const server of tracked.slice().reverse()) {
+        await server.stop();
+      }
+      tracked.length = 0;
       for (const server of servers.slice().reverse()) {
         await server.stop();
       }

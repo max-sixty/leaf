@@ -1,0 +1,129 @@
+/** Authored-page fixture sweep: every shipped example, developer page, and fixture page
+ *  passes the render check (served through a read-only preview capture) and returns
+ *  unchanged from every whole-page journey. */
+import path from "node:path";
+import { expect, test } from "../harness/fixtures.ts";
+import { evaluateProbe } from "../harness/waits.ts";
+import {
+  asFinding,
+  authoredSources,
+  type ProbeFinding,
+  renderRevision,
+  serveAuthoredFixture,
+  startNearWorkProbe,
+  worded,
+} from "./check/helpers.ts";
+import {
+  atRest,
+  axeFindings,
+  BUNDLED_WIDGET_TAGS,
+  heldScrollerFindings,
+  RESIZE_PATH,
+  resizeFindings,
+  scrollFindings,
+  stillPage,
+  surfaceFindings,
+  typedBoxFindings,
+  unreadSyntax,
+  unshownKeyFindings,
+  untouchedResizeFindings,
+} from "./check/readings.ts";
+
+test.use({ watchShifts: false });
+
+// Axe rules a page's dependency fails and Leaf can't fix, by page. `@pierre/trees`
+// names each file row by its path alone and draws its git-status letter outside that
+// name, which Label in Name reports; nothing `lf-file-tree.js` passes changes the name
+// (https://github.com/pierrecomputer/pierre/issues/1187). Delete an entry once the
+// release Leaf pins names the row by what it shows.
+const AXE_RULES_A_DEPENDENCY_FAILS: Readonly<Record<string, readonly string[]>> = {
+  "file-tree": ["label-content-name-mismatch"],
+  "file-tree-input": ["label-content-name-mismatch"],
+};
+
+for (const source of authoredSources()) {
+  const stem = path.basename(source, ".html");
+
+  test(`page fixture renders: ${stem}`, async ({
+    browser,
+    isolatedSession,
+    leafHost,
+    serve,
+    watchedBrowser,
+  }) => {
+    const served = await serveAuthoredFixture(source, isolatedSession, leafHost, serve);
+    const preview = await leafHost.preview(served.pageDir, isolatedSession.env);
+    let gate: Awaited<ReturnType<typeof renderRevision>>;
+    try {
+      gate = await renderRevision(watchedBrowser.unwatched, preview.url, {
+        includePageCode: true,
+        leafHost,
+      });
+    } finally {
+      await preview.stop();
+    }
+
+    const page = await stillPage(browser, served.url, RESIZE_PATH[0]);
+    const framing: string[] = [];
+    for (const probe of ["trappedMargins", "splitEdges"] as const) {
+      const found = await evaluateProbe<Array<Record<string, unknown>>>(page, probe);
+      for (const item of found) {
+        if (!item["chrome"]) framing.push(JSON.stringify(item));
+      }
+    }
+    const apparatusRaw = await evaluateProbe<ProbeFinding[]>(
+      page,
+      "apparatusAmongAuthored",
+    );
+    const wordsRaw = (
+      await evaluateProbe<ProbeFinding[]>(page, "wordsInFormControls")
+    ).filter((said) => {
+      const match = /^<([\w-]+)/.exec(said.at);
+      return match?.[1] !== undefined && BUNDLED_WIDGET_TAGS.has(match[1]);
+    });
+
+    const findings: Record<string, string[]> = {
+      "render check": gate.findings
+        .filter((f) => f.refuses || f.unread)
+        .map((f) => f.text),
+      "at rest": await atRest(page),
+      framing,
+      "apparatus among authored": (await worded(apparatusRaw.map(asFinding))).map(
+        (f) => f.text,
+      ),
+      "words in form controls": (await worded(wordsRaw.map(asFinding))).map(
+        (f) => f.text,
+      ),
+    };
+
+    await startNearWorkProbe(page);
+    findings["scrolled"] = await scrollFindings(page);
+    findings["closed surfaces"] = await surfaceFindings(page);
+    findings["resized from the widest"] = await resizeFindings(page, RESIZE_PATH);
+    findings["typed boxes"] = await typedBoxFindings(page);
+    findings["unshown context keys"] = await unshownKeyFindings(page, source);
+    findings["held scrollers"] = await heldScrollerFindings(page, source);
+    findings["unread syntax"] = await unreadSyntax(page);
+    findings["axe"] = await axeFindings(
+      page,
+      AXE_RULES_A_DEPENDENCY_FAILS[stem] ?? [],
+    );
+    findings["resized from the narrowest"] = await resizeFindings(
+      await stillPage(browser, served.url, RESIZE_PATH.at(-1)!),
+      [...RESIZE_PATH].reverse(),
+    );
+    findings["narrowed untouched"] = await untouchedResizeFindings(
+      await stillPage(browser, served.url, RESIZE_PATH[0]),
+    );
+
+    const failed = Object.fromEntries(
+      Object.entries(findings).filter(([, found]) => found.length > 0),
+    );
+    expect(
+      failed,
+      Object.entries(failed)
+        .map(([journey, found]) => `${journey}:\n${found.join("\n")}`)
+        .join("\n\n"),
+    ).toEqual({});
+  });
+}

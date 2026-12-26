@@ -113,8 +113,26 @@ lf-fleet {
     min-inline-size: 0;
   }
 
-  .lf-fleet-brand {
+  /* One line, clipped. An empty item holds it, so what the grouping leaves no room for
+   * wraps out of sight whole. */
+  .lf-fleet-name {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: flex-start;
     font: var(--lf-font-title);
+    block-size: 1lh;
+    overflow: hidden;
+  }
+
+  .lf-fleet-name::before {
+    content: "";
+    block-size: 1lh;
+  }
+
+  .lf-fleet-brand {
     color: var(--lf-ink);
   }
 
@@ -124,8 +142,12 @@ lf-fleet {
     font-variant-numeric: tabular-nums;
   }
 
+  .lf-fleet-brand + .lf-fleet-total {
+    margin-inline-start: var(--lf-sp-2);
+  }
+
   .lf-fleet-group {
-    margin-inline-start: auto;
+    flex: none;
   }
 
   .lf-fleet-rail-close {

@@ -55,7 +55,7 @@ import {
   threadTopics,
 } from "../records/questions";
 import { answered, isOpen } from "../records/standing";
-import { agentInputs, answerRef } from "../records/tasks-workflows";
+import { agentInputs, answerRef, startedItem } from "../records/tasks-workflows";
 import {
   ACTION_FIELDS,
   type ActiveSummary,
@@ -311,18 +311,6 @@ const handedIntoTurn = (
   return out;
 };
 
-/** Start reading for `start` events and `reply.start` objects. */
-const startItemOf = (event: EventRecord): string | undefined => {
-  if (event.kind === "start" && typeof event["item"] === "string") {
-    return event["item"];
-  }
-  if (event.kind === "reply" && Predicate.isObject(event["start"])) {
-    const item = (event["start"] as { item?: unknown }).item;
-    if (typeof item === "string") return item;
-  }
-  return undefined;
-};
-
 /**
  * Whether `session` has been reminded of an item in `items` since the item last
  * moved.
@@ -356,7 +344,7 @@ export const reminded = (
     } else if (event.kind === "handover") {
       running = false;
     } else {
-      const started = startItemOf(event);
+      const started = startedItem(event);
       if (started !== undefined && items.has(started) && !running) {
         moved = event.seq;
         running = true;
@@ -1084,7 +1072,8 @@ export interface DeliveryService {
     sessionId: string,
     expected: SessionLifecycle | null,
     options?: {
-      readonly deadline?: Duration.Input | undefined;
+      /** What is left of the caller's time, read again for each page. */
+      readonly remaining?: Effect.Effect<Duration.Duration> | undefined;
       readonly confirm?: boolean | undefined;
     },
   ) => Effect.Effect<ReadonlyArray<DeliveryBatch>>;
@@ -1975,12 +1964,13 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       )(function* (payload, sessionId, expected, options) {
         const recorded: Array<DeliveryBatch> = [];
         for (const batch of payload.batches) {
+          const deadline = yield* options?.remaining ?? Effect.undefined;
           const ok = yield* withFsPathLock(
-            withPageTransaction(batch.page, { deadline: options?.deadline }, (txn) =>
+            withPageTransaction(batch.page, { deadline }, (txn) =>
               receiveOne(txn, batch, sessionId, {
                 expected,
                 confirm: options?.confirm ?? true,
-                deadline: options?.deadline,
+                deadline,
               }),
             ),
           ).pipe(

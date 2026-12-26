@@ -175,26 +175,29 @@ const makeCodexLayer = (
     readonly codexAncestry?: boolean;
   },
 ) =>
-  makeHooksLayer(
-    env,
-    options?.codexAncestry
-      ? Layer.succeed(
-          ProcessInfo,
-          ProcessInfo.of({
-            pidAlive: (pid) => Effect.succeed(pid === process.pid),
-            processInfo: () => Effect.undefined,
-            ancestry: () => Effect.succeed([{ pid: process.pid, name: "codex" }]),
-            processArgv: () => Effect.succeed(["codex"]),
-          }),
-        )
-      : undefined,
-    options?.onSpawn !== undefined
-      ? Layer.succeed(
-          ChildProcessSpawner.ChildProcessSpawner,
-          makeFakeSpawner(options.onSpawn),
-        )
-      : undefined,
-  );
+  makeHooksLayer(env, {
+    ...(options?.codexAncestry
+      ? {
+          procLayer: Layer.succeed(
+            ProcessInfo,
+            ProcessInfo.of({
+              pidAlive: (pid) => Effect.succeed(pid === process.pid),
+              processInfo: () => Effect.undefined,
+              ancestry: () => Effect.succeed([{ pid: process.pid, name: "codex" }]),
+              processArgv: () => Effect.succeed(["codex"]),
+            }),
+          ),
+        }
+      : {}),
+    ...(options?.onSpawn !== undefined
+      ? {
+          spawnerLayer: Layer.succeed(
+            ChildProcessSpawner.ChildProcessSpawner,
+            makeFakeSpawner(options.onSpawn),
+          ),
+        }
+      : {}),
+  });
 
 const hookPromptXml = (reason: string) =>
   `<hook_prompt hook_run_id="stop:0">${reason.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")}</hook_prompt>`;

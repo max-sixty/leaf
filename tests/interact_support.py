@@ -48,7 +48,6 @@ from leaf_support import (
     DEFAULT_PACKAGE,
     DRAFTS_FILE,
     EVENTS_FILE,
-    KERNEL_REGISTRY,
     LAYER_FILE,
     PREVIEW_FILE,
     READER_FILE,
@@ -320,14 +319,6 @@ def model_layer(*packages: str) -> dict:
     is asking for the same registry. Nothing may mutate what this returns.
     """
     return incoming_registry(layer_model.layer_inputs(packages, base=ROOT))
-
-
-def queue_board_registry(registry: dict) -> dict:
-    """A page-owned queue that asks the user to move its cards, a question over
-    a position verb whose units are the cards it holds."""
-    registry = deepcopy(registry)
-    registry["lf-board"]["awaits"] = {"value": "move"}
-    return registry
 
 
 class ModelPage:
@@ -645,16 +636,6 @@ def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
     return foreign
 
 
-def hooks_ran_another_leaf(session: str, root: Path, *, older: bool = True) -> None:
-    """Record that a hook of `session` ran a second copy of Leaf at `root`, which speaks
-    the page protocol before this one's, or this one's own where not `older`."""
-    registry = root / KERNEL_REGISTRY.relative_to(PLUGIN_ROOT)
-    registry.parent.mkdir(parents=True)
-    protocol = kernel_protocol() - older
-    write_json(registry, {"$events": {"protocol": protocol}})
-    sessions_model.record_hook_seen(session, root)
-
-
 def declare_on_page(page_dir: Path, mutate) -> None:
     """Apply `mutate` to the page's vocabulary as the page's own declarations.
 
@@ -664,8 +645,6 @@ def declare_on_page(page_dir: Path, mutate) -> None:
     fact by the members it changes, which merge over the layer's, a map member by
     merge-patch (`registry.layer.merge_layer_declarations`). `mutate` sees the
     declarations the page already makes."""
-    from copy import deepcopy
-
     from leaf.source.registry.layer import merge_layer_declarations
 
     path = page_dir / "page" / "registry.json"
@@ -1300,10 +1279,6 @@ def release_held(host):
     os.write(host.stdin.fileno(), b"\n")
 
 
-def live_versions(d):
-    return sorted(version_revisions(read_events(d)))
-
-
 def markup_findings(html, registry):
     parser = structure_model.SourceDocument(html)
     return instances_model.markup_findings(parser, registry)
@@ -1344,36 +1319,6 @@ def decide(page_dir, outcome, widget="sug-refill"):
     )
 
 
-def _decided(page_dir, words):
-    """v1 carrying a draft the user has since rewritten, and the log that
-    says so. Whatever v2 does about it, `page check` is what has to notice."""
-    (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<h2>Plan</h2>",
-            f'<h2>Plan</h2><lf-draft id="d1"><pre>{words}</pre></lf-draft>',
-        )
-    )
-    stamp_version(page_dir)
-    append_command(
-        page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": latest_revision(page_dir),
-            "widget": "d1",
-            "verb": "edit",
-            "detail": {"value": "Cut the flag; backfill first."},
-            "answered": True,
-        },
-    )
-    return lambda words, attrs="": (page_dir / "index.html").write_text(
-        PAGE.replace(
-            "<h2>Plan</h2>",
-            f'<h2>Plan</h2><lf-draft id="d1"{attrs}><pre>{words}</pre></lf-draft>',
-        )
-    )
-
-
 def _tasks(status, extra=""):
     """A one-task tree whose task carries the given status and extra attributes."""
     return (
@@ -1408,8 +1353,6 @@ def _board(todo, done):
     )
 
 
-X = ("card-x", "", "Guard the delete")
-Y = ("card-y", "", "Wire the importer")
 OPTIONS = """<lf-group id="g1-decision" label="Which migration should lead?">
   <h3 id="g1-decision-h">Which migration should lead?</h3>
   <lf-options id="g1">
@@ -1701,15 +1644,6 @@ def styled(css, body='<svg width="10" height="10"></svg>'):
 TOKEN = "test-page-key"
 
 
-def break_state(monkeypatch):
-    """Have the server fail to read any page's state, as where a fold of its log raises."""
-
-    def unreadable(*_args, **_kwargs):
-        raise RuntimeError("the page's state can't be read")
-
-    monkeypatch.setattr(served_page, "read_served_page", unreadable)
-
-
 @pytest.fixture
 def server(page_dir):
     """A real HTTP server over the page directory, on an ephemeral port."""
@@ -1881,14 +1815,6 @@ def serve_held(directory, host: str | None = None) -> str:
     url = hosting_model.revive(directory, holder)
     assert url is not None
     return url
-
-
-def clock_moves_on() -> None:
-    """Wait for Leaf's clock to pass the moment it reads now, so that what is stamped
-    next is later."""
-    now = now_iso()
-    while now_iso() == now:
-        time.sleep(0.001)
 
 
 def harness_says(status, *, pid=None, ago=0):
@@ -2762,15 +2688,6 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     return declaration
 
 
-def with_modules(registry: dict, *tags: str) -> dict:
-    """`registry` holding a module for each of `tags`, as composing a layer that holds
-    their `widgets/<tag>.js` writes it (`registry.contract.MODULES`)."""
-    registry.setdefault("$modules", {}).update(
-        {tag: f"widgets/{tag}.js" for tag in tags}
-    )
-    return registry
-
-
 def element_declaration(tag: str, *, upgrade: bool = False) -> dict:
     """A wrapper's declaration for `tag` as a composed vocabulary holds it, its defaults
     written in: with `upgrade`, a block whose module keeps its authored words
@@ -3339,17 +3256,6 @@ def _interaction_prompt_evidence(page, value):
         return item
 
     return stable(value)
-
-
-def _watched(page_dir):
-    """A claimed page this session watches, so only its debts reach the hooks."""
-    session = service_model.page_claim(page_dir)
-    assert session is not None
-    lease_path = leases_model.waiter_lease_path(page_dir, session["id"])
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease
-    return lease
 
 
 @functools.cache

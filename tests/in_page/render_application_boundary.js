@@ -1,5 +1,5 @@
-/* Compiled from render_application_boundary.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/test_render_application_boundary.py and its journeys namesake do
-   inside the page. */
+/* Compiled from render_application_boundary.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/application-boundary/ and
+   tests/journeys/test_render_application_boundary.py do inside the page. */
 import {
   dispatchWidget,
   getService,
@@ -112,25 +112,6 @@ export function replyFocused()          {
   let active = document.activeElement;
   while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
   return active !== null && active === destination;
-}
-
-/** Open the thread `id` at its message `message`, both by id, as a widget's link to
- *  the message does (`threadActions.open`): whether it arrived anywhere. */
-export async function openMessage(id        , message        )                   {
-  const thread = readThreads(readAtom).threads.find((one) => one.id === id);
-  const key = thread?.msgs.find((one) => one.id === message)?.key;
-  if (!thread || !key) throw new Error(`the page holds no message ${message} in ${id}`);
-  return (
-    (await getService(ThreadActions).threadActions.open(thread.key, {
-      message: key,
-    })) !== null
-  );
-}
-
-/** Whether Leaf holds the focus within `scope` across a change to it (`holdFocus`),
- *  handing back the call that restores it. */
-export function holdsFocusIn(scope         )          {
-  return typeof holdFocus(scope) === "function";
 }
 
 /** Replace the keyed row of `list`'s shadow tree and the editor slotted into it with

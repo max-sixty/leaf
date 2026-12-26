@@ -42,17 +42,6 @@ const CONFIRM_WITHIN_MS = (HOOK_TIMEOUT_SECONDS / 2) * 1000;
 const remainingFrom = (startedMs: number, nowMs: number): Duration.Duration =>
   Duration.millis(Math.max(0, startedMs + CONFIRM_WITHIN_MS - nowMs));
 
-const makeFinding = (
-  code: string,
-  values: Readonly<Record<string, unknown>>,
-  text: string,
-): SourceFinding => ({
-  code,
-  severity: "advice",
-  values,
-  text,
-});
-
 export interface ReconnectService {
   readonly toServe: (harness: HarnessInstance) => Effect.Effect<ReadonlyArray<string>>;
   readonly toMove: (
@@ -281,13 +270,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
       )(function* (harness, startedMs, directory) {
         const found: Array<SourceFinding> = [];
         const addRefused = (pageDir: string, reason: string) => {
-          found.push(
-            makeFinding(
-              "revive-refused",
-              { page: pageDir, error: reason },
-              `${pageDir}: server was down and did not start again: ${reason}`,
-            ),
-          );
+          found.push(agentFindings.reviveRefused(pageDir, reason));
         };
 
         const claimed: Array<string> = [];

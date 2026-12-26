@@ -97,7 +97,7 @@ const drawnFrom = (
       revisions: new Map(
         documents.map((document, at) => [
           at + 1,
-          { document, registry: CHOICE_REGISTRY },
+          createSourceReading(document, CHOICE_REGISTRY),
         ]),
       ),
     }),

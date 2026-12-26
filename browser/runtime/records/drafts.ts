@@ -414,16 +414,19 @@ function adopt(
   putAway?: DraftRecord,
 ) {
   const copy = draftCache.get(ctx);
-  const unsaved =
+  const sent =
+    copy?.pending && copy.record !== putAway && sending.get(copy.record.attempt);
+  if (sent && record && !record.settled)
+    sending.set(sent.words.attempt, { ...sent, apart: true });
+  if (
     copy &&
     (copy.pending || copy.store !== store) &&
     copy.record !== putAway &&
     !copy.record.settled &&
+    !sending.has(copy.record.attempt) &&
     record &&
-    !record.settled;
-  const sent = unsaved && sending.get(copy.record.attempt);
-  if (sent) sending.set(copy.record.attempt, { ...sent, apart: true });
-  else if (unsaved) {
+    !record.settled
+  ) {
     const mine = copy.record;
     const retiredOpening = record.attempt === putAway?.attempt;
     const text = retiredOpening ? mine.text : bothWords(record.text, mine.text);

@@ -18,7 +18,7 @@ RUN npm install --no-save --ignore-scripts --no-audit --no-fund \
     && cp "$codex_vendor"/*/codex-path/rg /codex-bin/rg \
     && cp -R "$codex_vendor"/*/codex-resources /codex-bin/codex-resources \
     && test -x /codex-bin/codex-resources/bwrap
-COPY --from=oven/bun:1.4.5-slim /usr/local/bin/bun /codex-bin/bun
+COPY --from=oven/bun:1.5.0-slim /usr/local/bin/bun /codex-bin/bun
 # These programs are most of the image, and stay the same from one upload to the next. A
 # layer is new if any file's time in it is, and Cloudflare's machines fetch every new layer
 # before a visitor's container can start on them, so give the files a fixed time.

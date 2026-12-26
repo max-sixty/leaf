@@ -136,14 +136,25 @@ function moduleSources(module) {
   );
 }
 
+const specifiers = new Map();
+
+/** The specifiers a module's static declarations name. A site build bundles many
+ * revisions of the same vendor modules, so each distinct source is parsed once. */
+function staticSpecifiers(source) {
+  if (!specifiers.has(source))
+    specifiers.set(
+      source,
+      moduleSources(parse(source, { ecmaVersion: "latest", sourceType: "module" })).map(
+        ({ value }) => value,
+      ),
+    );
+  return specifiers.get(source);
+}
+
 /** Static declarations of one captured native module, resolved by layer path. */
 async function nativeImports(layerRoot, local, assetRoot) {
   const path = join(layerRoot, local);
-  const module = parse(await readFile(path, "utf8"), {
-    ecmaVersion: "latest",
-    sourceType: "module",
-  });
-  return moduleSources(module).map(({ value: specifier }) => {
+  return staticSpecifiers(await readFile(path, "utf8")).map((specifier) => {
     return specifier.startsWith("/")
       ? (layerPath(specifier, assetRoot) ?? specifier)
       : specifier.startsWith(".")
@@ -187,14 +198,18 @@ function moduleBoundaries(layerRoot, assetRoot) {
       if (!native(local, assetRoot)) return { id: join(layerRoot, local) };
       return { external: true, id: rooted ? path : `${assetRoot ?? ""}/${local}` };
     },
-    async load(path) {
-      if (!assetRoot || !path.endsWith(".js")) return null;
-      let contents = await readFile(path, "utf8");
-      const publicPath = `${assetRoot}/${browserPath(relative(layerRoot, path))}`;
-      const url = `new URL(${JSON.stringify(publicPath)}, location.origin).href`;
-      for (const [start, end] of moduleUrlReads(contents).reverse())
-        contents = contents.slice(0, start) + url + contents.slice(end);
-      return contents;
+    transform: {
+      // The compiler tests this natively, so only a module that may read its URL is
+      // parsed here, where a string naming it is told from a read.
+      filter: { code: /import\s*\.\s*meta\s*\.\s*url/ },
+      handler(contents, path) {
+        if (!assetRoot) return null;
+        const publicPath = `${assetRoot}/${browserPath(relative(layerRoot, path))}`;
+        const url = `new URL(${JSON.stringify(publicPath)}, location.origin).href`;
+        for (const [start, end] of moduleUrlReads(contents).reverse())
+          contents = contents.slice(0, start) + url + contents.slice(end);
+        return contents;
+      },
     },
   };
 }

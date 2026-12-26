@@ -47,6 +47,7 @@ import {
 import { decodeUtf8Strict, safeUnquote } from "../source/urls";
 import { canonicalPath } from "../storage/files";
 import { type StateHome, sha256Hex } from "../storage/state-home";
+import { resourceResponse } from "./assets";
 import {
   PageRequest,
   type PageRequestContext,
@@ -59,7 +60,7 @@ import { CACHE_CONTROL, SAMPLE_POLICY, sampleCorsHeaders } from "./http-policy";
 import { noteServerFault, pageScope as computePageScope } from "./lifetime";
 import { type PageSource, makeLivePageSource } from "./page-source";
 import { PageRoutesLayer, exactRouter } from "./routes";
-import { ServingRuntime } from "./runtime";
+import { ServingRuntime, type ServingResource } from "./runtime";
 import { makeSampleRegistry } from "./samples";
 import {
   ANOTHER_PAGE_MESSAGE,
@@ -444,6 +445,8 @@ export interface StartPageServerOptions {
   readonly token?: string | undefined;
   readonly serverId?: string | undefined;
   readonly preview?: PreviewRecord | undefined;
+  readonly extraHead?: string | undefined;
+  readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
 }
 
 export interface PageServerHandle {
@@ -630,6 +633,11 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         return yield* jsonError(`unsupported method ${method}`, 501, true);
       }
 
+      const extra = options.extraResources?.get(decodedPagePath);
+      if ((method === "GET" || method === "HEAD") && extra !== undefined) {
+        return yield* resourceResponse(extra);
+      }
+
       const ctx: PageRequestContext = {
         source,
         ownerSource: source,
@@ -649,6 +657,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         noteEventFindings: (codes) => {
           if (codes.length > 0) eventFindingCodes = codes;
         },
+        ...(options.extraHead !== undefined ? { extraHead: options.extraHead } : {}),
         onFault,
         dispatch,
       };

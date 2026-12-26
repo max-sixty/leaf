@@ -14,13 +14,13 @@ import {
   Layer,
   Path,
   Queue,
-  Schedule,
   Scope,
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
 import { type DeliveryBatch, inlineDelivery } from "../agents/delivery";
+import { eventually } from "../agents/test-helpers";
 import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
@@ -51,17 +51,6 @@ exit 1
 const CODEX_TASK = `for await (const line of console)
   Bun.spawnSync(["/bin/sh", "-c", line], { stdio: ["ignore", "inherit", "inherit"] });
 `;
-
-/** Wait for `read` to answer something, however long that takes. */
-const eventually = <A, E, R>(read: Effect.Effect<A | undefined, E, R>) =>
-  read.pipe(
-    Effect.repeat({
-      until: (value) => value !== undefined,
-      schedule: Schedule.spaced("50 millis"),
-    }),
-    Effect.map((value) => value as A),
-  );
-
 const readOrUndefined = (path: string) =>
   FileSystem.FileSystem.use((fs) => fs.readFileString(path)).pipe(
     Effect.orElseSucceed(() => undefined),

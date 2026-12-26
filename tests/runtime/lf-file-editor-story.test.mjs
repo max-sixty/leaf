@@ -143,7 +143,7 @@ test("words a save hasn't put in the file are kept until one has", () =>
     };
     const words = { base, text: "Unsaved words\n", sent: null };
     const keep = (/** @type {typeof words | null} */ kept) =>
-      KeepWords.make({ id: "editor", binding, words: kept });
+      KeepWords.make({ id: "editor", binding, words: kept, all: false });
     const story = yield* Story.make(FileEditor, props);
     story
       .resolve(ReadFile, base)

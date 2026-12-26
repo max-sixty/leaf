@@ -9,8 +9,8 @@
  * a phone can end a hidden page (`wordsAtRisk`). The draft outlives the page, and
  * another device can open on it. An editor reads one only as it takes a file up, and
  * clears only what it kept itself, so two live buffers never meet in it, with no log to
- * settle between them. Where two editors leave words of one file unsaved, the last kept
- * stand. Kept isn't saved, as the agent reads the file, so leaving the page asks first.
+ * settle between them. Where two editors leave words of one file unsaved, the next to
+ * open has both. Kept isn't saved, as the agent reads the file, so leaving the page asks first.
  * A save can reach the file while its answer never reaches the page, as when a reload
  * cancels the request, so the draft also records the text it sent; a read or a stale
  * answer that then finds that text on disk takes it as the version the draft stands
@@ -310,20 +310,30 @@ const wordsAtRisk = ({ open, closed, visible }       )                =>
       return base && late && unsettled(file) ? [[binding, { base, text, sent }]] : [];
     }),
   );
-// This document, which clears only the words it kept itself.
+// Each document keeps its words in a field of the draft's payload named for it, so none
+// takes away another's, and Leaf joins what two devices write at once.
 const HERE = String(crypto.getRandomValues(new Uint32Array(2)));
+const keptIn = (id        , binding        )                          => ({
+  ...draft(id, "file", binding).read()?.payload,
+});
 export const KeepWords = Command.make(
   "KeepFileWords",
   {
-    args: { id: Schema.String, binding: Schema.String, words: Schema.NullOr(Draft) },
+    // `all` says that `words` hold every document's, as they do once taken up.
+    args: {
+      id: Schema.String,
+      binding: Schema.String,
+      words: Schema.NullOr(Draft),
+      all: Schema.Boolean,
+    },
   },
-  ({ id, binding, words }) =>
+  ({ id, binding, words, all }) =>
     Effect.sync(() => {
-      const kept = draft(id, "file", binding);
-      // Beside the draft's text, which Leaf joins where two devices write it at once.
-      if (words) kept.save("", { ...words, by: HERE });
-      else if ((kept.read()?.payload                               )?.by === HERE)
-        kept.clear();
+      const { [HERE]: _, ...others } = all ? {} : keptIn(id, binding);
+      const kept = words ? { ...others, [HERE]: words } : others;
+      const { save, clear } = draft(id, "file", binding);
+      if (Object.keys(kept).length) save("", kept);
+      else clear();
       return Component.noop;
     }),
 );
@@ -340,9 +350,10 @@ const keeping = ({ id }       , { model, commands }      )       => {
     model: { ...model, kept: words },
     commands: [
       ...commands,
-      ...moved.map((binding) =>
-        KeepWords.make({ id, binding, words: words[binding] ?? null }),
-      ),
+      ...moved.map((binding) => {
+        const all = !kept[binding] && Boolean(fileFor(model, binding)?.recovering);
+        return KeepWords.make({ id, binding, words: words[binding] ?? null, all });
+      }),
     ],
   };
 };
@@ -351,18 +362,28 @@ const step = ($        , next      , ...others                        ) => {
   return $.set(model).run(...commands, ...others);
 };
 
-// The words kept of each file the editor may write, by binding. It reads them only as it
-// takes a file up, since a page that has the file open holds its own.
+// The words kept of each file the editor may write, by binding: every document's, each
+// put over the next one's version of the file, where the later stands on a line that both
+// changed. It reads them only as it takes a file up, since a page that has the file open
+// holds its own.
 const keptWords = ({ id, writable }       , bindings                   ) =>
   Object.fromEntries(
-    bindings.flatMap((binding) =>
-      id && writable
-        ? Option.match(decodeDraft(draft(id, "file", binding).read()?.payload), {
-            onNone: () => [],
-            onSome: (words) => [[binding, words]         ],
-          })
-        : [],
-    ),
+    bindings.flatMap((binding) => {
+      if (!id || !writable) return [];
+      const kept = Object.values(keptIn(id, binding)).flatMap((words) =>
+        Option.toArray(decodeDraft(words)),
+      );
+      const last = kept.pop();
+      if (!last) return [];
+      const words = kept.reduceRight((later, { base, text }) => {
+        const moved = mergeFileText(base.text, text, later.base.text).text;
+        return {
+          ...later,
+          text: mergeFileText(later.base.text, later.text, moved).text,
+        };
+      }, last);
+      return [[binding, words]         ];
+    }),
   );
 
 const announce = (words        ) => Announce.make({ words }).pipe(Command.asNoop);

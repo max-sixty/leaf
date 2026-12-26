@@ -226,30 +226,41 @@ test("words typed with no signal are there when the page is opened again", async
   fs.writeFileSync(file, "One\nTwo\n", "utf8");
   await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
   const context = await browser.newContext();
-  const offline = (route: Route) => route.abort();
+  const silent = () => {};
+  const open = async () => openPage(await context.newPage(), served.baseUrl);
   const line = (page: Page, text: string) =>
     page.locator("#notes .cm-line", { hasText: text });
   const status = (page: Page) => page.locator("#notes .lf-file-editor-status");
-  const first = await openPage(await context.newPage(), served.baseUrl);
-  await context.route("**/api/**", offline);
-  await line(first, "Two").click();
-  await first.keyboard.press("End");
-  await first.keyboard.type(" and a half");
-  await expect(status(first)).toContainText("Not saved");
-  await consumeBrowserErrors(first, NO_ANSWER);
-  await first.close();
-  await context.unroute("**/api/**", offline);
+  const tabs = [await open(), await open()] as const;
+  await context.route("**/api/**", silent);
+  await line(tabs[0], "Two").click();
+  await tabs[0].keyboard.press("End");
+  await tabs[0].keyboard.type(" and a half");
+  await expect(status(tabs[0])).toContainText("Saving changes");
+  await tabs[0].close();
+  // The other tab goes straight after its last key.
+  await line(tabs[1], "One").click();
+  await tabs[1].keyboard.press("End");
+  await tabs[1].keyboard.type(" and a bit");
+  await tabs[1].close();
+  await context.unroute("**/api/**", silent);
 
-  const second = await openPage(await context.newPage(), served.baseUrl);
-  await expect(line(second, "Two and a half")).toBeVisible();
-  await expect.poll(() => fs.readFileSync(file, "utf8")).toBe("One\nTwo and a half\n");
-  await expect(status(second)).toContainText("Auto-saves");
+  // Leaf's server takes in one tab's words at a time, so the next opening may have the
+  // first's alone, and the one after has both.
+  const again = await open();
+  await expect(line(again, "Two and a half")).toBeVisible();
+  await expect(status(again)).toContainText("Auto-saves");
+  const last = await open();
+  await expect
+    .poll(() => fs.readFileSync(file, "utf8"))
+    .toBe("One and a bit\nTwo and a half\n");
+  await expect(status(last)).toContainText("Auto-saves");
 
   // Once they're in the file, a later opening has the file alone.
   fs.writeFileSync(file, "One\n", "utf8");
-  await expect(line(second, "Two")).toHaveCount(0);
-  const third = await openPage(await context.newPage(), served.baseUrl);
-  await expect(status(third)).toContainText("Auto-saves");
-  await expect(line(third, "Two")).toHaveCount(0);
+  await expect(line(last, "Two")).toHaveCount(0);
+  const later = await open();
+  await expect(status(later)).toContainText("Auto-saves");
+  await expect(line(later, "Two")).toHaveCount(0);
   await context.close();
 });

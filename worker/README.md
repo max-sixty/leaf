@@ -411,10 +411,9 @@ a Codex release that sends one of the fields the handler refuses fails the deplo
 agent journey.
 
 Two Cloudflare rate limiters count in each Cloudflare location. `SOURCE_AGENT_RATE_LIMITER`
-allows sixty task starts a minute per source address, and
-`MODEL_RATE_LIMITER` sixty model calls a minute per container. An over-limit start gets
-the `rate_limited` failure answer and an over-limit model call a `429`, and neither
-reaches OpenAI. There is no site-wide quota. When the OpenAI account's own limit runs
-out, the Worker answers Codex with a `429` whose `retry-after` spreads the visitors out
+allows sixty task starts a minute per source address, and `MODEL_RATE_LIMITER` sixty
+model calls a minute per container. An over-limit start gets the `rate_limited` failure
+answer and an over-limit model call a `429`, and neither reaches OpenAI. There is no
+site-wide quota. When the OpenAI account's own limit runs out, the Worker answers Codex with a `429` whose `retry-after` spreads the visitors out
 (`retrySeconds` in `worker/src/model-proxy.ts`), and each comment the turn holds says that its
 answer will take longer (`observe` in `followHostedTurn`, `worker/server/agent.ts`).

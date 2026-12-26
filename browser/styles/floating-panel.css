@@ -127,7 +127,7 @@
      (`data-lf-yields`), though Chromium keeps `:active` for a while after a tap. */
   .lf-floating-panel:not(:focus-within, :active),
   .lf-floating-panel[data-lf-yields] {
-    --lf-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --lf-safe-bottom: var(--lf-inset-bottom);
     --lf-fp-shown: 100dvh;
     --lf-fp-panned: 0px;
     --lf-fp-sunk: var(--lf-keyboard-height, 0px);

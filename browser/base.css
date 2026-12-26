@@ -627,6 +627,6 @@ html[data-lf-layout] {
   :root {
     --lf-col-pad: 16px;
     --lf-page-pad-start: 28px;
-    --lf-page-pad-end: calc(72px + env(safe-area-inset-bottom, 0px));
+    --lf-page-pad-end: calc(72px + var(--lf-inset-bottom));
   }
 }

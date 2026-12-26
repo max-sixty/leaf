@@ -262,6 +262,9 @@ async function openIphoneWithKeyboard(
   size: { width: number; height: number } = { width: 402, height: 714 },
 ): Promise<Page> {
   const page = await browser.newPage(IPHONE_15);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "platform", { get: () => "iPhone" }),
+  );
   await page.addInitScript(OVERLAID_KEYBOARD);
   await openPage(page, url);
   await page.setViewportSize(size);

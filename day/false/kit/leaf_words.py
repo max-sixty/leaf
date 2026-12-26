@@ -94,7 +94,7 @@ if __name__ == "__main__":
     out.mkdir(parents=True, exist_ok=True)
     (ROOT / ".tmp/seconds").mkdir(parents=True, exist_ok=True)
     names = sys.argv[3:] or sorted(p.name for p in source.iterdir())
-    with ProcessPoolExecutor(3) as pool:
+    with ProcessPoolExecutor(1) as pool:
         for job in [pool.submit(one, (source, out, n)) for n in names]:
             try:
                 job.result()

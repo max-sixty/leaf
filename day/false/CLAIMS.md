@@ -33,7 +33,7 @@ It has one of these sorts:
 
 - **Pages:** the 32 Leaf pages in `day/seconds/pages/leaf` and 32 plain ones written for this. Each gets a code of four letters. Two checkers read each page apart, in the order the seed gives; a third takes every claim that either called false, with no word of who or how many did, and only what it confirms counts.
 - **Seed:** 20261226, for the codes, the order, the sample and the shuffles.
-- **Requests with settings:** `cabin-split`, `cubs-trip`, `night-jobs`, `raised-beds`, `van-choice`. They're the five whose pages had settings on Tuesday.
+- **Requests with settings:** `cabin-split`, `cubs-trip`, `night-jobs`, `raised-beds`, `van-choice`. They're the five whose pages had settings on Tuesday. Added while the checkers ran and before the sides were compared: they're also counted by today's pages, as the requests where at least three of four pages work out a figure from a control (`kit/settings.py`, `results/settings.json`).
 - **Sample:** eight requests drawn by the seed, and one page a side of each.
 - **Chance alone:** the two sides' names shuffled among a request's four pages, 20,000 times. The number given is how far the gap goes in 19 shuffles of 20.
 - **Claims a page:** the mean of what the two checkers listed. The rate in a hundred is confirmed false claims over those.

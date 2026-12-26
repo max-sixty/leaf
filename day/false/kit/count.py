@@ -60,8 +60,11 @@ def table(rows, title):
 
 
 table(rows, "All requests")
-table([r for r in rows if r["request"] in SETTINGS], "Requests with settings")
-table([r for r in rows if r["request"] not in SETTINGS], "The rest")
+table([r for r in rows if r["request"] in SETTINGS], "Requests with settings, by Tuesday's list")
+TODAY = json.loads((HERE / "results/settings.json").read_text())["requests"]
+if which == "today":
+    table([r for r in rows if r["request"] in TODAY], f"Requests with settings as today's pages were written ({', '.join(TODAY)})")
+    table([r for r in rows if r["request"] not in TODAY], "The rest")
 print("\n### By request: pages with something false, false claims\n\n| | Leaf | Plain |\n|---|---|---|")
 for q in REQUESTS:
     cell = lambda s: f"{sum(bool(r['false']) for r in rows if r['request'] == q and r['side'] == s)} of 2, {sum(len(r['false']) for r in rows if r['request'] == q and r['side'] == s)}"

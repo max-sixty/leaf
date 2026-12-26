@@ -1,0 +1,110 @@
+{
+ "requests": [
+  "cabin-split",
+  "deposit",
+  "night-jobs",
+  "pickup-board",
+  "raised-beds",
+  "recipe-issues",
+  "retry-path",
+  "van-choice"
+ ],
+ "controls that change a figure elsewhere": {
+  "bike-notes": {
+   "leaf 1": 0,
+   "leaf 2": 0,
+   "plain 1": 0,
+   "plain 2": 0
+  },
+  "cabin-split": {
+   "leaf 1": 31,
+   "leaf 2": 27,
+   "plain 1": 30,
+   "plain 2": 26
+  },
+  "cubs-trip": {
+   "leaf 1": 0,
+   "leaf 2": 0,
+   "plain 1": 4,
+   "plain 2": 4
+  },
+  "dads-train": {
+   "leaf 1": 0,
+   "leaf 2": 0,
+   "plain 1": 0,
+   "plain 2": 0
+  },
+  "deposit": {
+   "leaf 1": 12,
+   "leaf 2": 15,
+   "plain 1": 1,
+   "plain 2": 10
+  },
+  "dog-pills": {
+   "leaf 1": 0,
+   "leaf 2": 0,
+   "plain 1": 9,
+   "plain 2": 1
+  },
+  "friday-outage": {
+   "leaf 1": 0,
+   "leaf 2": 0,
+   "plain 1": 0,
+   "plain 2": 0
+  },
+  "kitchen-dates": {
+   "leaf 1": 0,
+   "leaf 2": 0,
+   "plain 1": 0,
+   "plain 2": 0
+  },
+  "night-jobs": {
+   "leaf 1": 17,
+   "leaf 2": 14,
+   "plain 1": 11,
+   "plain 2": 16
+  },
+  "pickup-board": {
+   "leaf 1": 51,
+   "leaf 2": 48,
+   "plain 1": 53,
+   "plain 2": 54
+  },
+  "raised-beds": {
+   "leaf 1": 32,
+   "leaf 2": 26,
+   "plain 1": 26,
+   "plain 2": 25
+  },
+  "recipe-issues": {
+   "leaf 1": 30,
+   "leaf 2": 31,
+   "plain 1": 32,
+   "plain 2": 31
+  },
+  "refund-pr": {
+   "leaf 1": 0,
+   "leaf 2": 0,
+   "plain 1": 0,
+   "plain 2": 0
+  },
+  "retry-path": {
+   "leaf 1": 0,
+   "leaf 2": 2,
+   "plain 1": 7,
+   "plain 2": 6
+  },
+  "v1-switchoff": {
+   "leaf 1": 0,
+   "leaf 2": 0,
+   "plain 1": 1,
+   "plain 2": 1
+  },
+  "van-choice": {
+   "leaf 1": 4,
+   "leaf 2": 3,
+   "plain 1": 4,
+   "plain 2": 5
+  }
+ }
+}

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Spring concert</title>
+<meta name="description" content="What's on, who's on and when: Harbour Lane Singers, Saturday 13 March 2027.">
+<link rel="stylesheet" href="/page/styles.css">
+<script src="/page/app.js"></script>
+</head>
+<body>
+<main>
+<header id="top">
+<h1>Harbour Lane Singers spring concert</h1>
+<p>Saturday 13 March 2027, Methodist hall. Doors 7.00, first note 7.30.</p>
+</header>
+
+<lf-group id="fit">
+<h2>What gives, so you’re out by 9.15?</h2>
+<p class="lead">Imogen’s right, but only by 6 minutes. As you’ve planned it, the last note ends at 9.01 and the chairs are stacked at 9.21.</p>
+<p>Tick what you’d change and every time on this page moves with it. I’d do the first two. Nobody loses a piece and you finish at 9.12.</p>
+<p class="fitline" id="fitline"><span class="live" id="fit-live"></span><span class="plan"><b>Chairs done 9.21</b> <em class="over">6 min over</em></span></p>
+<lf-options id="fix" multiple>
+<lf-option id="fix-interval" label="15 minute interval" recommended><strong>15 minute interval</strong> <small class="lf-tag">saves 5 min</small><p>Dilys has a quarter of an hour to get teas out and cups back.</p></lf-option>
+<lf-option id="fix-gaps" label="1 minute gaps where nobody comes on or off" recommended><strong>1 minute gaps where nobody comes on or off</strong> <small class="lf-tag">saves 4 min</small><p>Before Locus iste, Linden Lea, Skye Boat Song and Goodnight Sweetheart, if the choir stays put for Beth’s solo. The other gaps keep their 2 minutes.</p></lf-option>
+<lf-option id="fix-skye" label="Drop Skye Boat Song"><strong>Drop Skye Boat Song</strong> <small class="lf-tag">saves 6 min</small><p>The shortest cut that gets you to 9.15 by itself, with nothing to spare. No soloist loses out.</p></lf-option>
+<lf-option id="fix-elegy" label="Drop the Fauré Elegy"><strong>Drop the Fauré Elegy</strong> <small class="lf-tag">saves 10 min</small><p>Enough by itself, with 4 minutes to spare, but it’s Tomasz and Imogen’s only duet.</p></lf-option>
+<lf-option id="fix-caretaker" label="Ask the caretaker for 9.30"><strong>Ask the caretaker for 9.30</strong> <small class="lf-tag">15 min more</small><p>Keeps your plan exactly as it is, with 9 minutes to spare, if they say yes.</p></lf-option>
+</lf-options>
+<p class="note">Leave yourself some spare. Your timings have nothing in them for long applause, a slow return from teas, or the audience getting up off the chairs you need to stack. Press Done when you’re happy and I’ll make it the final running order.</p>
+</lf-group>
+
+<section id="stage">
+<h2>Side of stage</h2>
+<div id="live"></div>
+</section>
+
+<section id="order">
+<h2>Running order</h2>
+<p class="guess">The grey lines are my guess at who moves, going by who’s in each piece.</p>
+<h3>First half</h3>
+<ol>
+<li id="p-wade" data-mins="4" data-gap="0"><span class="time"><b class="live"></b><b class="plan">7.30</b></span><div class="what"><strong class="t">Wade in the Water</strong><span class="w">Everyone</span><i class="state"></i></div><span class="mins">4 min</span></li>
+<li id="p-locus" data-mins="5" data-gap="2"><span class="time"><b class="live"></b><b class="plan">7.36</b></span><div class="what"><strong class="t">Locus iste</strong><span class="w">Everyone, no piano</span><i class="state"></i></div><span class="mins">5 min</span></li>
+<li id="p-sea" data-mins="11" data-gap="2"><span class="time"><b class="live"></b><b class="plan">7.43</b></span><div class="what"><strong class="t">Three sea songs</strong><span class="w">Altos and basses, Imogen on piano</span><span class="s">Altos and basses stay, everyone else off. Imogen to the piano.</span><i class="state"></i></div><span class="mins">11 min</span></li>
+<li id="p-ash" data-mins="3" data-gap="2"><span class="time"><b class="live"></b><b class="plan">7.56</b></span><div class="what"><strong class="t">The Ash Grove</strong><span class="w">Sopranos, Tomasz on cello</span><span class="s">Altos, basses and Imogen off. Sopranos and Tomasz on.</span><i class="state"></i></div><span class="mins">3 min</span></li>
+<li id="p-elegy" data-mins="8" data-gap="2"><span class="time"><b class="live"></b><b class="plan">8.01</b></span><div class="what"><strong class="t">Fauré Elegy</strong><span class="w">Tomasz on cello, Imogen on piano</span><span class="s">Sopranos off. Tomasz stays, Imogen back on.</span><i class="state"></i></div><span class="mins">8 min</span></li>
+</ol>
+<ol class="break">
+<li id="p-interval" data-mins="20" data-gap="0"><span class="time"><b class="live"></b><b class="plan">8.09</b></span><div class="what"><strong class="t">Interval</strong><span class="w">Teas by Dilys</span><i class="state"></i></div><span class="mins">20 min</span></li>
+</ol>
+<h3>Second half</h3>
+<ol>
+<li id="p-requiem" data-mins="17" data-gap="0"><span class="time"><b class="live"></b><b class="plan">8.29</b></span><div class="what"><strong class="t">Requiem extracts</strong><span class="w">Everyone, Imogen on piano</span><span class="s">Whole choir back on. Imogen to the piano.</span><i class="state"></i></div><span class="mins">17 min</span></li>
+<li id="p-linden" data-mins="3" data-gap="2"><span class="time"><b class="live"></b><b class="plan">8.48</b></span><div class="what"><strong class="t">Linden Lea</strong><span class="w">Beth solo, Imogen on piano</span><span class="s">Beth forward. Imogen stays.</span><i class="state"></i></div><span class="mins">3 min</span></li>
+<li id="p-skye" data-mins="4" data-gap="2"><span class="time"><b class="live"></b><b class="plan">8.53</b></span><div class="what"><strong class="t">Skye Boat Song</strong><span class="w">Everyone</span><i class="state"></i></div><span class="mins">4 min</span></li>
+<li id="p-goodnight" data-mins="2" data-gap="2"><span class="time"><b class="live"></b><b class="plan">8.59</b></span><div class="what"><strong class="t">Goodnight Sweetheart</strong><span class="w">Everyone, walking off as they sing</span><i class="state"></i></div><span class="mins">2 min</span></li>
+</ol>
+<ol class="break">
+<li id="p-chairs" data-mins="20" data-gap="0"><span class="time"><b class="live"></b><b class="plan">9.01</b></span><div class="what"><strong class="t">Stack the chairs</strong><span class="w">Hall empty and chairs away when this ends</span><i class="state"></i></div><span class="mins">20 min</span></li>
+</ol>
+</section>
+
+<lf-group id="piano">
+<h2>Does Imogen play for any of these?</h2>
+<p>You didn’t say, so they just read “Everyone”. Tick any Imogen plays and the running order will say so. If it’s none, press Done with nothing ticked.</p>
+<lf-options id="piano-pick" multiple closed>
+<lf-option id="piano-wade">Wade in the Water</lf-option>
+<lf-option id="piano-skye">Skye Boat Song</lf-option>
+<lf-option id="piano-goodnight">Goodnight Sweetheart</lf-option>
+</lf-options>
+</lf-group>
+</main>
+</body>
+</html>

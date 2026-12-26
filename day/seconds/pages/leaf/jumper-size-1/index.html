@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <title>Orla’s jumper</title>
+  <meta name="description" content="The jumper pattern reworked for 20 stitches and 28 rows to 10 cm, with a row counter.">
+  <link rel="stylesheet" href="/page/styles.css">
+  <script type="module" src="/page/app.js"></script>
+</head>
+<body>
+<main id="knit">
+  <h1>Orla’s jumper <span>at your 20 sts × 28 rows</span></h1>
+
+  <fieldset id="pieces">
+    <legend class="vh">Which piece are you knitting?</legend>
+    <label><input type="radio" name="piece" id="pick-back" value="back" checked><span>Back</span></label>
+    <label><input type="radio" name="piece" id="pick-front" value="front"><span>Front</span></label>
+    <label><input type="radio" name="piece" id="pick-sleeve1" value="sleeve1"><span>Sleeve 1</span></label>
+    <label><input type="radio" name="piece" id="pick-sleeve2" value="sleeve2"><span>Sleeve 2</span></label>
+  </fieldset>
+
+  <section id="counter" aria-label="Row counter">
+    <div id="where"></div>
+    <svg id="shape" aria-hidden="true"></svg>
+    <div id="now" aria-live="polite"></div>
+    <div id="press">
+      <button id="undo" type="button">Undo</button>
+      <button id="done" type="button">Row done</button>
+    </div>
+  </section>
+  <form id="jump">
+    <label for="jump-row">Already further on? I’m on row</label>
+    <input id="jump-row" type="number" inputmode="numeric" min="1">
+    <button id="jump-go" type="submit">Go</button>
+  </form>
+  <p id="screen"></p>
+
+  <section class="piece back" id="back">
+    <h2>Back</h2>
+    <ol class="steps">
+      <li id="back-on" data-once data-sts="68" data-title="Cast on 68">
+        <p class="rows">Start</p>
+        <div class="what"><p class="title">Cast on 68</p></div>
+        <p class="sts">68 sts</p>
+        <button class="here" type="button" aria-label="Move the counter to: Cast on 68">I’m here</button>
+      </li>
+      <li id="back-rib" data-rows="1-14" data-do="rib" data-sts="68" data-title="Rib">
+        <p class="rows">Rows 1–14</p>
+        <div class="what"><p class="title">Rib</p><p class="note">The same rib your pattern uses.</p></div>
+        <p class="sts">5 cm</p>
+        <button class="here" type="button" aria-label="Move the counter to: Rib">I’m here</button>
+      </li>
+      <li id="back-st" data-rows="15-62" data-do="st" data-sts="68" data-title="Stocking stitch">
+        <p class="rows">Rows 15–62</p>
+        <div class="what"><p class="title">Stocking stitch</p></div>
+        <p class="sts">22 cm from cast on</p>
+        <button class="here" type="button" aria-label="Move the counter to: Stocking stitch">I’m here</button>
+      </li>
+      <li id="back-arm" data-rows="63-64" data-do="arm" data-sts="68" data-next="the armholes" data-title="Cast off 4 at the start of each row">
+        <p class="rows">Rows 63–64</p>
+        <div class="what"><p class="title">Cast off 4 at the start of each row</p><p class="note">These two rows are the armholes.</p></div>
+        <p class="sts">60 sts left</p>
+        <button class="here" type="button" aria-label="Move the counter to: Cast off 4 at the start of each row">I’m here</button>
+      </li>
+      <li id="back-top" data-rows="65-104" data-do="st" data-sts="60" data-title="Straight in stocking stitch">
+        <p class="rows">Rows 65–104</p>
+        <div class="what"><p class="title">Straight in stocking stitch</p></div>
+        <p class="sts">37 cm from cast on</p>
+        <button class="here" type="button" aria-label="Move the counter to: Straight in stocking stitch">I’m here</button>
+      </li>
+      <li id="back-off" data-once data-sts="0" data-title="Cast off all 60">
+        <p class="rows">Finish</p>
+        <div class="what"><p class="title">Cast off all 60</p><p class="note">That’s 22 for a shoulder, 16 for the neck, 22 for a shoulder. If your pattern keeps the back neck on a holder, it’s the middle 16.</p></div>
+        <p class="sts"></p>
+        <button class="here" type="button" aria-label="Move the counter to: Cast off all 60">I’m here</button>
+      </li>
+    </ol>
+  </section>
+  <section class="piece front" id="front">
+    <h2>Front</h2>
+    <ol class="steps">
+      <li id="front-on" data-once data-sts="68" data-title="Cast on 68">
+        <p class="rows">Start</p>
+        <div class="what"><p class="title">Cast on 68</p></div>
+        <p class="sts">68 sts</p>
+        <button class="here" type="button" aria-label="Move the counter to: Cast on 68">I’m here</button>
+      </li>
+      <li id="front-rib" data-rows="1-14" data-do="rib" data-sts="68" data-title="Rib">
+        <p class="rows">Rows 1–14</p>
+        <div class="what"><p class="title">Rib</p><p class="note">The same rib your pattern uses.</p></div>
+        <p class="sts">5 cm</p>
+        <button class="here" type="button" aria-label="Move the counter to: Rib">I’m here</button>
+      </li>
+      <li id="front-st" data-rows="15-62" data-do="st" data-sts="68" data-title="Stocking stitch">
+        <p class="rows">Rows 15–62</p>
+        <div class="what"><p class="title">Stocking stitch</p></div>
+        <p class="sts">22 cm from cast on</p>
+        <button class="here" type="button" aria-label="Move the counter to: Stocking stitch">I’m here</button>
+      </li>
+      <li id="front-arm" data-rows="63-64" data-do="arm" data-sts="68" data-next="the armholes" data-title="Cast off 4 at the start of each row">
+        <p class="rows">Rows 63–64</p>
+        <div class="what"><p class="title">Cast off 4 at the start of each row</p><p class="note">These two rows are the armholes.</p></div>
+        <p class="sts">60 sts left</p>
+        <button class="here" type="button" aria-label="Move the counter to: Cast off 4 at the start of each row">I’m here</button>
+      </li>
+      <li id="front-top" data-rows="65-90" data-do="st" data-sts="60" data-title="Straight in stocking stitch">
+        <p class="rows">Rows 65–90</p>
+        <div class="what"><p class="title">Straight in stocking stitch</p></div>
+        <p class="sts">32 cm from cast on</p>
+        <button class="here" type="button" aria-label="Move the counter to: Straight in stocking stitch">I’m here</button>
+      </li>
+      <li id="front-split" data-rows="91-91" data-do="split" data-sts="22" data-next="split for the neck" data-title="Knit 22, then turn">
+        <p class="rows">Row 91</p>
+        <div class="what"><p class="title">Knit 22, then turn</p><p class="note">The next 16 go on a holder for the neck. The last 22 wait on a spare needle. <a href="#check-neck">Read about the neck size</a> first.</p></div>
+        <p class="sts">22 sts a side</p>
+        <button class="here" type="button" aria-label="Move the counter to: Knit 22, then turn">I’m here</button>
+      </li>
+      <li id="front-one" data-rows="92-104" data-do="st" data-sts="22" data-side="1" data-title="First side, straight">
+        <p class="rows">Rows 92–104</p>
+        <div class="what"><p class="title">First side, straight</p></div>
+        <p class="sts">5 cm from the split</p>
+        <button class="here" type="button" aria-label="Move the counter to: First side, straight">I’m here</button>
+      </li>
+      <li id="front-one-off" data-once data-sts="0" data-title="Cast off 22">
+        <p class="rows">Finish side</p>
+        <div class="what"><p class="title">Cast off 22</p></div>
+        <p class="sts"></p>
+        <button class="here" type="button" aria-label="Move the counter to: Cast off 22">I’m here</button>
+      </li>
+      <li id="front-two" data-rows="91-104" data-do="st" data-sts="22" data-side="2" data-first="Join the wool at the neck edge first." data-title="Second side, straight">
+        <p class="rows">Rows 91–104</p>
+        <div class="what"><p class="title">Second side, straight</p><p class="note">Join the wool at the neck edge, knit side facing you.</p></div>
+        <p class="sts">5 cm from the split</p>
+        <button class="here" type="button" aria-label="Move the counter to: Second side, straight">I’m here</button>
+      </li>
+      <li id="front-two-off" data-once data-sts="0" data-title="Cast off 22">
+        <p class="rows">Finish</p>
+        <div class="what"><p class="title">Cast off 22</p></div>
+        <p class="sts"></p>
+        <button class="here" type="button" aria-label="Move the counter to: Cast off 22">I’m here</button>
+      </li>
+    </ol>
+  </section>
+  <section class="piece sleeve" id="sleeve">
+    <h2>Sleeves <span>make two</span></h2>
+    <ol class="steps">
+      <li id="sleeve-on" data-once data-sts="34" data-title="Cast on 34">
+        <p class="rows">Start</p>
+        <div class="what"><p class="title">Cast on 34</p></div>
+        <p class="sts">34 sts</p>
+        <button class="here" type="button" aria-label="Move the counter to: Cast on 34">I’m here</button>
+      </li>
+      <li id="sleeve-rib" data-rows="1-12" data-do="rib" data-sts="34" data-title="Rib">
+        <p class="rows">Rows 1–12</p>
+        <div class="what"><p class="title">Rib</p></div>
+        <p class="sts">4 cm</p>
+        <button class="here" type="button" aria-label="Move the counter to: Rib">I’m here</button>
+      </li>
+      <li id="sleeve-inc" data-rows="13-67" data-do="inc" data-next="start the increases" data-inc="17,23,29,35,41,47,53,59,63,67" data-sts="34" data-title="Increase 1 each end on 10 rows">
+        <p class="rows">Rows 13–67</p>
+        <div class="what"><p class="title">Increase 1 each end on 10 rows</p><p class="note">Stocking stitch, increasing on these rows, all knit rows:</p><ol class="incs"><li><b>17</b> 36 sts</li><li><b>23</b> 38 sts</li><li><b>29</b> 40 sts</li><li><b>35</b> 42 sts</li><li><b>41</b> 44 sts</li><li><b>47</b> 46 sts</li><li><b>53</b> 48 sts</li><li><b>59</b> 50 sts</li><li><b>63</b> 52 sts</li><li><b>67</b> 54 sts</li></ol></div>
+        <p class="sts">54 sts by row 67</p>
+        <button class="here" type="button" aria-label="Move the counter to: Increase 1 each end on 10 rows">I’m here</button>
+      </li>
+      <li id="sleeve-top" data-rows="68-74" data-do="st" data-sts="54" data-title="Straight in stocking stitch">
+        <p class="rows">Rows 68–74</p>
+        <div class="what"><p class="title">Straight in stocking stitch</p><p class="note">Measure Orla’s arm before you cast off (see below).</p></div>
+        <p class="sts">26 cm from cast on</p>
+        <button class="here" type="button" aria-label="Move the counter to: Straight in stocking stitch">I’m here</button>
+      </li>
+      <li id="sleeve-off" data-once data-sts="0" data-title="Cast off all 54">
+        <p class="rows">Finish</p>
+        <div class="what"><p class="title">Cast off all 54</p></div>
+        <p class="sts"></p>
+        <button class="here" type="button" aria-label="Move the counter to: Cast off all 54">I’m here</button>
+      </li>
+    </ol>
+  </section>
+  <p class="ruler">Row 1 is the first row after the cast on, and odd rows are knit rows. If the ruler and the row count disagree, trust the ruler.</p>
+
+  <section id="check">
+    <h2>Check these against Orla</h2>
+    <article id="check-neck">
+      <h3>The neck looks too small for her head</h3>
+      <p>As you’ve given it, the opening is 8 cm wide and 5 cm deep: about 26 cm round the edge. A five-year-old’s head is about 51 cm. The original numbers have the same problem, so look for a line in the pattern about decreasing at the neck edge, or a button opening. If there isn’t one, leave one shoulder seam open and button it, which adds 22 cm. You can knit the back, and the front up to row 90, either way.</p>
+    </article>
+    <article id="check-arm">
+      <h3>The sleeves may be short</h3>
+      <p>Measure from the middle of her back to her wrist, arm slightly bent, and take off 15 cm. That’s the sleeve length she needs. If it’s over 26 cm, keep going straight after row 74: 3 rows for each extra centimetre.</p>
+    </article>
+    <article id="check-top">
+      <h3>Ease the sleeve tops in</h3>
+      <p>The sleeve top is 27 cm and the armhole it goes into is 30 cm. The pattern has the same gap. Pin the middle and both ends first, then stretch the sleeve evenly to fit.</p>
+    </article>
+  </section>
+
+  <section id="wool">
+    <h2>Wool</h2>
+    <p>You have enough green: 5 balls × 110 m is 550 m, and the pattern asks for 480 m. That leaves about 70 m, and you’ll be well into the fifth ball. Knitting looser shouldn’t use more at the same size. You don’t need the blue.</p>
+  </section>
+
+  <section id="numbers">
+    <h2>What changed</h2>
+    <table id="numbers-table">
+      <thead><tr><th scope="col"></th><th scope="col">Pattern</th><th scope="col">Yours</th><th scope="col">Comes out</th></tr></thead>
+      <tbody><tr><th scope=row>Back and front, cast on</th><td>74 sts</td><td><b>68 sts</b></td><td>34 cm</td></tr><tr><th scope=row>Rib</th><td>5 cm</td><td><b>14 rows</b></td><td>5 cm</td></tr><tr><th scope=row>Cast on to armholes</th><td>66 rows</td><td><b>62 rows</b></td><td>22 cm</td></tr><tr><th scope=row>Armhole cast-off</th><td>4 sts</td><td><b>4 sts</b></td><td>2 cm</td></tr><tr><th scope=row>Across above armholes</th><td>66 sts</td><td><b>60 sts</b></td><td>30 cm</td></tr><tr><th scope=row>Armhole to shoulder</th><td>15 cm</td><td><b>42 rows</b></td><td>15 cm</td></tr><tr><th scope=row>Neck on holder</th><td>18 sts</td><td><b>16 sts</b></td><td>8 cm</td></tr><tr><th scope=row>Each shoulder</th><td>24 sts</td><td><b>22 sts</b></td><td>11 cm</td></tr><tr><th scope=row>Neck split to end</th><td>5 cm</td><td><b>14 rows</b></td><td>5 cm</td></tr><tr><th scope=row>Sleeve, cast on</th><td>38 sts</td><td><b>34 sts</b></td><td>17 cm</td></tr><tr><th scope=row>Sleeve rib</th><td>4 cm</td><td><b>12 rows</b></td><td>4.3 cm</td></tr><tr><th scope=row>Sleeve, top</th><td>58 sts</td><td><b>54 sts</b></td><td>27 cm</td></tr><tr><th scope=row>Sleeve length</th><td>26 cm</td><td><b>74 rows</b></td><td>26.4 cm</td></tr></tbody>
+    </table>
+    <p>The back is 34 cm flat. Sewing up takes about one stitch from each side, which leaves the 33 cm you want.</p>
+    <p>The sleeve increases couldn’t stay at every 6th row. You have fewer rows to fit them in, so the last two come 4 rows apart. Exact conversion gives 52.7 stitches at the top. I went up to 54, which keeps the pattern’s 10 increases and fits the armhole better.</p>
+  </section>
+</main>
+</body>
+</html>

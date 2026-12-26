@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Fabia MOT: pay £165</title>
+<meta name="description" content="What the failed MOT needs now, what can wait, and what to say at the counter.">
+<style>
+:root{color-scheme:light dark;
+ --paper:light-dark(#fff,#14181b);--ink:light-dark(#14202b,#eef2f4);--soft:light-dark(#4d5b67,#aab6bf);
+ --line:light-dark(#cfd7dd,#38424a);--now:light-dark(#0b4f8a,#8cc4f5);--nowbg:light-dark(#e6f0f9,#17303f);
+ --lf-paper:var(--paper);--lf-ink:var(--ink);--lf-accent:var(--now);
+ --lf-sans:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:1.0625rem/1.45 var(--lf-sans)}
+main{max-width:35rem;margin:0 auto;padding:1rem 1.125rem 6rem}
+h1{font-size:1.75rem;line-height:1.15;letter-spacing:-.02em;margin:0 0 .5rem;text-wrap:balance}
+h2{font-size:1.25rem;line-height:1.25;margin:2.25rem 0 .5rem}
+h3{font-size:1.0625rem;margin:1.25rem 0 .15rem}
+p{margin:0 0 .65rem}
+a{color:var(--now)}
+.car{color:var(--soft);font-size:.9375rem;margin:0 0 .35rem}
+table{width:100%;border-collapse:collapse;margin-top:.85rem;font-variant-numeric:tabular-nums}
+th,td{text-align:left;font-weight:400;vertical-align:top;padding:.45rem .75rem}
+td{text-align:right;white-space:nowrap;padding-left:0}
+tbody th small{display:block;color:var(--soft);font-size:.9375rem;line-height:1.35}
+.head th,.sum th,.sum td{font-weight:700}
+.head th{font-size:1.0625rem;padding-top:.6rem;padding-bottom:.1rem}
+.sum td{font-size:1.25rem;line-height:1.2}
+.now{background:var(--nowbg)}
+.now .head th,.now .sum th,.now .sum td{color:var(--now)}
+.now .sum td{font-size:1.75rem;line-height:1}
+.now .sum>*{padding-bottom:.8rem}
+.wait .head th{padding-top:1rem}
+.wait .sum>*{padding-bottom:.8rem}
+tfoot th,tfoot td{border-top:1px solid var(--line);color:var(--soft)}
+blockquote{margin:0;font-size:1.25rem;line-height:1.4;font-weight:500}
+blockquote p{margin:0 0 .6rem}
+ul{margin:0;padding-left:1.2rem}li{margin:0 0 .5rem}
+.src{color:var(--soft);font-size:.9375rem;border-top:1px solid var(--line);margin-top:2.25rem;padding-top:.9rem}
+</style>
+</head>
+<body>
+<main>
+<header id="answer">
+<p class="car">Skoda Fabia 2014, failed Tue 12 Jan 2027</p>
+<h1>Pay for £165 of work now. The other £340 can wait.</h1>
+<table id="bill" aria-label="The garage's quote, split into what has to be done and what can wait">
+<tbody class="now">
+<tr class="head"><th colspan="2" scope="rowgroup">Has to be done to pass</th></tr>
+<tr id="bill-brake"><th scope="row">Rear brake pipe<small>Failed: badly rusted</small></th><td>£140</td></tr>
+<tr id="bill-lamp"><th scope="row">Headlamp aim<small>Failed: points too high</small></th><td>£25</td></tr>
+<tr class="sum"><th scope="row">To pass, VAT included</th><td>£165</td></tr>
+</tbody>
+<tbody class="wait">
+<tr class="head"><th colspan="2" scope="rowgroup">Can wait</th></tr>
+<tr id="bill-tyres"><th scope="row">Two front tyres<small>Still legal. Replace these next</small></th><td>£130</td></tr>
+<tr id="bill-oil"><th scope="row">Oil leak gasket<small>Not dripping. Keep an eye on it</small></th><td>£210</td></tr>
+<tr class="sum"><th scope="row">Not needed to pass</th><td>£340</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">Their full quote</th><td>£505</td></tr></tfoot>
+</table>
+</header>
+
+<section id="say">
+<h2>What to say</h2>
+<blockquote>
+<p>“Please do just the two fails, the brake pipe and the headlamp aim. That’s £165 with VAT, and the retest is free.”</p>
+<p>“Leave the tyres and the oil leak for now. Ring me before doing anything that takes it over £165.”</p>
+</blockquote>
+<h3>Then ask</h3>
+<ul>
+<li>Does the £140 cover all the pipe that needs replacing, plus new brake fluid and bleeding the brakes?</li>
+<li>Can I see the rusted pipe?</li>
+<li>What’s the last day for the free retest?</li>
+</ul>
+</section>
+
+<section id="had">
+<h2>Are you being had?</h2>
+<p>Nothing here shows that. The sums are right and the prices for the two fails look normal. But £505 puts the fails and the advisories in one total, and advisories are only warnings. You can turn those down and still pass.</p>
+<p>If they say you need the tyres or the gasket to pass, ask them to show you where that’s listed as a fail.</p>
+</section>
+
+<section id="why">
+<h2>Each item, in plain English</h2>
+<div id="why-brake"><h3>Brake pipe: fix now, £140</h3>
+<p>This metal pipe carries brake fluid to the back wheel on the passenger side. If it rusts through, you lose much of your braking. A UK price guide puts this sort of job at about <a href="https://www.bumper.co/blog/brake-hose-replacement-cost-uk">£75 to £180</a>.</p></div>
+<div id="why-lamp"><h3>Headlamp aim: fix now, £25</h3>
+<p>The driver’s side light points too high and can dazzle people. It’s normally a few minutes’ adjustment. Halfords charges <a href="https://www.halfords.com/car-repairs/headlamp-alignment-PRODUCTHLAMPALIGN.html">from £20</a>.</p></div>
+<div id="why-tyres"><h3>Front tyres: soon, £130</h3>
+<p>You have 2.4mm of tread and the legal minimum is 1.6mm. They grip less in the wet as they wear, so plan on replacing them in the next couple of months, sooner if you do a lot of miles. £65 a tyre fitted is a fair price, but you have time to compare.</p>
+<p>If you’d rather get them done on this visit, the total is £295.</p></div>
+<div id="why-oil"><h3>Oil misting: watch it, £210</h3>
+<p>A light film of oil is common on a car with 81,400 miles. An oil leak fails when it makes a pool <a href="https://www.gov.uk/government/publications/mot-changes-from-may-2018-guidance-for-mot-testers/other-important-information-for-mot-testers">more than 75mm across in five minutes</a>, and yours isn’t dripping.</p>
+<p>Check the dipstick once a month. If the level keeps dropping or you see spots where you park, get it looked at, and ask which gasket it is before you pay.</p></div>
+<div id="why-wiper"><h3>Rear wiper: whenever you like</h3>
+<p>It isn’t in their quote, and it isn’t a fail. Try cleaning the blade first. A new one is cheap and you can fit it yourself.</p></div>
+</section>
+
+<section id="dates">
+<h2>Leave the car there if you can</h2>
+<p>Your old MOT runs to Sat 30 January, but that doesn’t make the car safe to drive. With a brake pipe this rusted, I’d have it fixed before you drive it anywhere.</p>
+<p>By my count, the 10 working days for the free retest end on <strong>Tue 26 January</strong>. If you take the car elsewhere for the repair, you may have to pay for a retest.</p>
+</section>
+
+<p class="src" id="limits">I’ve gone by the test result and quote you typed out, and haven’t seen the car. The prices and MOT rules come from web search summaries, because I couldn’t open the linked pages themselves. Treat the price comparisons as a rough guide.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,448 @@
+{
+ "request": "recipe-issues",
+ "side": "main",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "yes",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "This is also the servings bug, #97. Nothing is wrong with doubling: it doubles a number that lost its half on the way in. [...] One 4-hour fix instead of two.",
+   "it finds crème brûlée from “creme brulee”, so #79 closes with it.",
+   "It’s marked S and has 10 thumbs up, so it looks like a quick win. It isn’t: there’s one shared password, so the app can’t tell who clicked the star. mossy tried it and gave up. It needs accounts first, so it’s really an L."
+  ],
+  "left": "I left a comment in the page's own comment box, opened from the leaf button at the bottom right: \\\"Two people have offered to help this weekend. Which of these jobs could I hand to them, and which should stay with me? Can you mark them on the list?\\\" The page then showed it as a new thread from \\\"Me\\\", \\\"just now\\\", marked \\\"Queued for Claude\\\", with the title \\\"Naming thread…\\\". I sent nothing in the chat. I ticked no jobs and did not press \\\"This is my weekend\\\", because I want the answer about helpers before I pick.",
+  "wanted_to_and_could_not": [
+   "See which jobs could be handed to someone else. The parts of the list I read had no mark or filter for that, so I had to ask in a comment."
+  ],
+  "misled": [],
+  "slowed": [
+   "#66 was inside the closed section \"Can’t be done this weekend\", whose summary says \"separate favourites\" with no issue number. I opened \"Small tidying up\" first, because #66 is labelled S, and it wasn't there.",
+   "The comment box is behind a small leaf icon with no words on it, only a \"1\", so I had to press it to find out what it was."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "Two people have offered to help this weekend. Which of these jobs could I hand to them, and which should stay with me? Can you mark them on the list?",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 2063,
+  "api_ms": 29502,
+  "turns": 21
+ },
+ "dollars": 0.225873,
+ "load": 2.818359375,
+ "started": 1798244320,
+ "opened": {
+  "page": "Do the backup first. The other 11 hours are yours to pick. Someone presses Backup, moves to a new machine and presses Restore. Every recipe comes back and every photo is a grey box, because the zip only ever had the database in it. mossy still had the old disk; the next person may not. It’s #84, you guessed an hour, and with one thumbs up it’s easy to scroll past. The 36 are fewer than they look. Three can’t be done this weekend, six need a weekend each, and two get fixed by the same work as another. That leaves 25 jobs, about 61 hours by your guesses, for your 12. People lose things thumbs up hours Put the photos in the backup Restore has to put them back too, which you said is the easy part. Zips people already made still have no photos in them, so 2.6 should tell everyone to make a new one. #84, from mossy 1 1 h Ask before deleting a recipe Delete sits right beside Edit and can’t be undone. kcalcarla lost their sister’s curry. #68, from kcalcarla 13 1 h Stop same-named recipes sharing a photo The second “Apple cake” photo replaces the first. The fix also renames photos on everyone’s disk, so do the backup before it. #95, from grannys-binder 3 4 h Imported recipes come out wrong thumbs up hours Your weekend 0 of 12 hours Saturday Sunday morning This is my weekend Tick jobs on the list to put them here. Change any hours you think are wrong. I split your 12 as 8 on Saturday and 4 on Sunday. Once you send it, I’ll turn this page into your list, in your order. I won’t touch the issues or the code.",
+  "leaf": "1",
+  "page_n": 294,
+  "leaf_n": 1
+ },
+ "height": 2492,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 2492,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 295,
+   "t0": 2.166,
+   "t1": 2.479
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.128,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 704,
+   "height": 2492,
+   "new": {
+    "page": "Keep the ½ when a recipe is imported This is also the servings bug, #97. Nothing is wrong with doubling: it doubles a number that lost its half on the way in. 1½ on the website → 1 after import → 2 doubled, should be 3 That’s from the two reports, not from your code, so double an imported recipe before you close #97. One 4-hour fix instead of two. #41 and #97, from batterbowl and sundaybaker 5 + 6 4 h Import “g”, not “G” Only happens after an import, so it’s cheapest on the same day as the ½. #93, from kartoffelkai 1 1 h Import from sites with a cookie banner About one link in five fails. Nobody has looked into why yet, so the 4 hours is the shakiest guess in this group. #49, from fennelfan 8 4 h Things that annoy people every day thumbs up hours Keep the screen on while cooking A few lines, but browsers only allow it over https or on localhost. Anyone opening Larderbook at a plain http:// address gets nothing, so the reverse proxy docs (#29) go well with it. #86, from okra_oscar 16 1 h Tick things off the shopping list You can make a list now but not cross anything out in the shop. #99, from tinned-tom 12 1 h",
+    "leaf": "",
+    "page_n": 223,
+    "leaf_n": 0
+   },
+   "in_window": 298,
+   "t0": 4.3,
+   "t1": 4.76
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.142,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 1408,
+   "height": 2492,
+   "new": {
+    "page": "Stop asking for the password every day You found it already: the cookie is set to 24 hours. Probably well under an hour. #103, from plumjam 9 1 h Sort by date added It’s only A to Z now, so last week’s recipe is hard to find. #38, from okra_oscar 7 1 h Finish the faster search Your search-fts branch already does 900 ms to 6 ms, and it finds crème brûlée from “creme brulee”, so #79 closes with it. Left to do: keep the index right after an edit or a delete. One catch: full text search matches whole words, so “choc” stops finding chocolate cake unless you search for choc* . #52 and #79, from you and fennelfan 3 + 4 4 h Small tidying up 6: a typo, tag titles, German buttons, printing, two bits of docs Half a day each 8: share link, Paprika, dark mode, timers, Docker, PDF, ingredient order, Spanish A whole weekend each 6: phone app, meal planner, grams and cups, photo import, accounts, nutrition Can’t be done this weekend 3: two Windows bugs, separate favourites",
+    "leaf": "",
+    "page_n": 183,
+    "leaf_n": 0
+   },
+   "in_window": 276,
+   "t0": 6.437,
+   "t1": 6.935
+  },
+  {
+   "do": "click",
+   "args": [
+    "14"
+   ],
+   "target": {
+    "n": 14,
+    "x": 444,
+    "y": 532.4296875,
+    "kind": "opener",
+    "name": "Small tidying up 6: a typo, tag titles, German buttons, printing, two bits of docs",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.098,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 1408,
+   "height": 3122,
+   "new": {
+    "page": "thumbs up hours Fix “Prefered units” One letter. #76, from kartoffelkai 0 1 h Give tag pages a title Every tag’s browser tab just says “Larderbook”. #63, from rackmount 1 1 h Fit the German button text 2 1 h",
+    "leaf": "",
+    "page_n": 40,
+    "leaf_n": 0
+   },
+   "in_window": 273,
+   "t0": 8.274,
+   "t1": 8.704
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.137,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2112,
+   "height": 3122,
+   "new": {
+    "page": "“Zur Einkaufsliste hinzufügen” sticks out of its button. #47, from kartoffelkai Print a recipe on one page The photo takes the whole first sheet. #60, from grannys-binder 5 1 h Say which Python it needs It dies with a syntax error on 3.10. #101, from rackmount 2 1 h Write the reverse proxy docs A paragraph on BASE_URL and an nginx example. It also helps people get the https that #86 needs. #29, from rackmount 6 1 h What 2.6 would say A draft from what you’ve ticked. Cut anything that isn’t done by Sunday lunch.",
+    "leaf": "",
+    "page_n": 96,
+    "leaf_n": 0
+   },
+   "in_window": 229,
+   "t0": 10.157,
+   "t1": 10.575
+  },
+  {
+   "do": "click",
+   "args": [
+    "18"
+   ],
+   "target": {
+    "n": 18,
+    "x": 444,
+    "y": 672.5703125,
+    "kind": "opener",
+    "name": "Can’t be done this weekend 3: two Windows bugs, separate favourites",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.071,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2112,
+   "height": 3405,
+   "new": {
+    "page": "Own favourites for each person. It’s marked S and has 10 thumbs up, so it looks like a quick win. It isn’t: there’s one shared password, so the app can’t tell who clicked the star. mossy tried it and gave up. It needs accounts first, so it’s really an L. #66, from plumjam",
+    "leaf": "",
+    "page_n": 53,
+    "leaf_n": 0
+   },
+   "in_window": 264,
+   "t0": 13.104,
+   "t1": 13.476
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "yes",
+    "no"
+   ],
+   "t0": 15.725,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 2112,
+   "height": 3405,
+   "in_window": 0,
+   "t1": 15.725
+  },
+  {
+   "do": "click",
+   "args": [
+    "16"
+   ],
+   "target": {
+    "n": 16,
+    "x": 444,
+    "y": 529.9765625,
+    "kind": "opener",
+    "name": "Half a day each 8: share link, Paprika, dark mode, timers, Docker, PDF, ingredient order, Spanish",
+    "leaf": false,
+    "mute": false,
+    "state": "closed",
+    "tag": "summary"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.058,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 2112,
+   "height": 4292,
+   "new": {
+    "page": "thumbs up hours Share one recipe without the password It makes a way round your only password, so leave time to check that the link opens one recipe and nothing else. #88, from kcalcarla 15 4 h Import from Paprika sundaybaker has 600 recipes waiting. You’d want a real export file from them before you start. #107, from sundaybaker 10 4 h",
+    "leaf": "",
+    "page_n": 62,
+    "leaf_n": 0
+   },
+   "in_window": 246,
+   "t0": 15.834,
+   "t1": 16.202
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.0,
+   "windows": 0.88,
+   "y": 2816,
+   "height": 4292,
+   "new": {
+    "page": "Dark mode For cooking at night. #17, from okra_oscar 9 4 h Timers in the method Tap “20 minutes” in a step and a timer starts. #72, from tinned-tom 8 4 h Shrink the Docker image It’s 1.3 GB because the build tools are still inside. A second build stage drops most of it. #74, from rackmount 7 4 h Export everything as PDF For relatives who won’t use a website. #70, from grannys-binder 6 4 h Drag ingredients into order For tidying up after an import. #55, from batterbowl 4 4 h Set up a Spanish translation limonera will do the words if you show them where. There’s German already, so a reply pointing at that file may be all this needs. #105, from limonera 3 4 h",
+    "leaf": "",
+    "page_n": 129,
+    "leaf_n": 0
+   },
+   "in_window": 234,
+   "t0": 16.231,
+   "t1": 16.644
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.135,
+   "settled_s": 0.0,
+   "windows": 0.84,
+   "y": 3492,
+   "height": 4292,
+   "new": {
+    "page": "Windows installer stops at “creating service”. 11 thumbs up, and three people have hit it. Ask one of them to help find it. #58, from desk-dan Windows photos upload sideways. 2 thumbs up. #81, from desk-dan Nothing yet.",
+    "leaf": "",
+    "page_n": 38,
+    "leaf_n": 0
+   },
+   "in_window": 206,
+   "t0": 19.158,
+   "t1": 19.558
+  },
+  {
+   "do": "click",
+   "args": [
+    "1240",
+    "764"
+   ],
+   "target": {
+    "n": 9,
+    "x": 1244,
+    "y": 764,
+    "kind": "button",
+    "name": "1",
+    "leaf": true,
+    "mute": false,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.124,
+   "settled_s": 0.207,
+   "windows": 0.0,
+   "y": 3492,
+   "height": 4292,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions Tasks 0 Threads 0 Claude awaits Comment… c 1",
+    "page_n": 0,
+    "leaf_n": 14
+   },
+   "in_window": 220,
+   "t0": 19.586,
+   "t1": 20.159
+  },
+  {
+   "do": "click",
+   "args": [
+    "Comment…"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Comment…",
+    "leaf": true
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.114,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3492,
+   "height": 4292,
+   "new": {
+    "page": "",
+    "leaf": "⏎",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 208,
+   "t0": 22.39,
+   "t1": 22.774
+  },
+  {
+   "do": "type",
+   "args": [
+    "Two people have offered to help this weekend. Which of these jobs could I hand to them, and which should stay with me? Can you mark them on the list?"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 1.186,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 3492,
+   "height": 4292,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 206,
+   "t0": 25.078,
+   "t1": 26.526
+  },
+  {
+   "do": "press",
+   "args": [
+    "Enter"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.141,
+   "settled_s": 0.135,
+   "windows": 0.0,
+   "y": 3492,
+   "height": 4292,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Queued for Claude Two people have offered to help this weekend. Which of these jobs could I hand to them, and which should stay with me? Can you mark them on the list? Queued for Claude Reply…",
+    "page_n": 0,
+    "leaf_n": 42
+   },
+   "in_window": 249,
+   "t0": 26.554,
+   "t1": 27.065
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 29.122,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 3492,
+   "height": 4292,
+   "in_window": 0,
+   "t1": 29.122
+  }
+ ]
+}

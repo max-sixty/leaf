@@ -1,0 +1,383 @@
+{
+ "request": "night-jobs",
+ "side": "main",
+ "run": 1,
+ "right": [
+  true,
+  true,
+  true
+ ],
+ "answers": [
+  "yes",
+  "no",
+  "no"
+ ],
+ "report": {
+  "passages": [
+   "With today’s crontab, three big jobs run together from 02:30 to 02:35 and again from 03:00 to 03:10, every night.",
+   "never runs today: there is no 30 February",
+   "Finished by 6:00 in Gdańsk: No. Last job ends: Mon–Sat 03:45, Sunday 05:30 UTC."
+  ],
+  "left": "One comment on the page, through the leaf button at the bottom right, then \\\"Comment…\\\", sent with Enter: \\\"invoices_pdf is moving to another server in February. Can the plan end earlier without it? If yes, please show me the new start times.\\\" It is a general comment, not attached to the invoices_pdf row. The page showed it as a thread from \\\"Me, just now\\\", \\\"Queued for Claude\\\". After I closed the thread, the bar at the bottom said \\\"Working\\\". I saw no reply before I finished. I sent nothing in the chat. I also pressed \\\"Suggested\\\" and left the plan on it.",
+  "wanted_to_and_could_not": [],
+  "misled": [],
+  "slowed": [
+   "The place to leave a comment is behind a small leaf icon with no words at the bottom right. I had to guess what it was and open it to find \"Comment…\"."
+  ],
+  "finished": true
+ },
+ "chat": [],
+ "copied": [],
+ "events": [
+  {
+   "kind": "action",
+   "widget": "planner",
+   "verb": "tune",
+   "text": null,
+   "detail": {
+    "values": {
+     "stock_recount": "01:00",
+     "sales_rollup": "02:55",
+     "vacuum_tables": "22:00",
+     "report_email": "03:50",
+     "archive_year": "22:00"
+    }
+   }
+  },
+  {
+   "kind": "comment",
+   "widget": null,
+   "verb": null,
+   "text": "invoices_pdf is moving to another server in February. Can the plan end earlier without it? If yes, please show me the new start times.",
+   "detail": null
+  }
+ ],
+ "player": {
+  "output_tokens": 1847,
+  "api_ms": 23931,
+  "turns": 14
+ },
+ "dollars": 0.189276,
+ "load": 4.5009765625,
+ "started": 1798244284,
+ "opened": {
+  "page": "Which start times fit the night? With today’s crontab, three big jobs run together from 02:30 to 02:35 and again from 03:00 to 03:10, every night. stock_recount is in both. Moving four jobs fixes it : press “Suggested”, or drag the bars yourself. Today Suggested All after midnight Slow night: every job takes 0 % longer 0 Two big jobs at most No. Mon–Sat: 3 at 02:30–02:35, 3 at 03:00–03:10. Sunday: 3 at 02:30–02:35, 4 at 03:00–03:10, 3 at 03:10–03:25. Report waits for sales No. sales_rollup ends 03:45, report_email starts 03:30. Finished by 6:00 in Gdańsk No. Last job ends: Mon–Sat 03:45, Sunday 05:30 UTC. Room for a slow night None. It does not fit even with average times. Job Start UTC Min 21:00 22:00 23:00 00:00 01:00 02:00 03:00 04:00 05:00 06:00 6:00 Gdańsk summer 6:00 Gdańsk winter backup_full big 01:00 95 sync_suppliers 01:30 40 stock_recount big 02:00 70 invoices_pdf 02:15 25 reindex_search big 02:30 55 sales_rollup big 03:00 45 vacuum_tables big Sunday only 03:00 150 report_email after sales_rollup 03:30 5 archive_year big test it on 1 March 04:00 120 price_feed all day, every 15 min */15 3 Big jobs running at the same time Monday to Saturday 1 2 2 3 2 1 Sunday 1 2 2 4 3 2 1 1 March, archive_year never runs today: there is no 30 February",
+  "leaf": "",
+  "page_n": 224,
+  "leaf_n": 0
+ },
+ "height": 1449,
+ "steps": [
+  {
+   "do": "look",
+   "args": [],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.0,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 224,
+   "t0": 1.955,
+   "t1": 2.243
+  },
+  {
+   "do": "answers",
+   "args": [
+    "yes",
+    "no",
+    "no"
+   ],
+   "t0": 4.329,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 0,
+   "height": 1449,
+   "in_window": 0,
+   "t1": 4.329
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 0.81,
+   "y": 649,
+   "height": 1449,
+   "new": {
+    "page": "big small three or more big together where it is today Drag a bar, or type a time. In a time box, the ↑ and ↓ keys move it by 5 minutes. Crontab for these times Marked lines are different from today. Copy only the time columns; your real commands stay as they are. This page changes nothing on your server. 0 1 * * * backup_full 30 1 * * * sync_suppliers 0 2 * * * stock_recount 15 2 * * * invoices_pdf 30 2 * * * reindex_search 0 3 * * * sales_rollup 0 3 * * 0 vacuum_tables 30 3 * * * report_email 0 4 30 2 * archive_year */15 * * * * price_feed Copy Before you change the real one 6:00 in Gdańsk is 05:00 UTC in winter and 04:00 UTC in summer. I count a plan as good only if it is finished by 04:00, so it still works after the clocks change on 28 March 2027. Sunday is the difficult night. The five big jobs need at least 3 h 30 min, even perfectly packed two at a time. “Suggested” starts vacuum_tables on Saturday at 22:00 UTC (23:00 in Gdańsk in winter, midnight in summer). Its cron day becomes 6. If people still use the database then, take “All after midnight”, which has less room for a slow night. archive_year never runs. Its date is 30 February. If you want it, choose a real date; I used 1 March. Do not use 28 February: in 2027 it is a Sunday. First check what the job deletes or moves, because this would be its first run from this line. report_email starts 15 minutes too early today , at 03:30, while sales_rollup ends about 03:45. Safer than a gap: run both from one cron line, sales_rollup && report_email , so the report always waits. Does stock_recount need new data from sync_suppliers ? Both plans assume no other job waits for another. Today it already starts 10 minutes before the sync ends. In “Suggested” it starts 30 minutes before the sync begins. I have not seen your logs. The overlap happens every night, but the job was killed only twice. Look in the system log at those two times for “out of memory” to confirm the reason.",
+    "leaf": "",
+    "page_n": 384,
+    "leaf_n": 0
+   },
+   "in_window": 427,
+   "t0": 4.339,
+   "t1": 5.09
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "up",
+    "3"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.125,
+   "settled_s": 0.0,
+   "windows": 0.81,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 224,
+   "t0": 7.372,
+   "t1": 8.184
+  },
+  {
+   "do": "click",
+   "args": [
+    "Suggested"
+   ],
+   "target": {
+    "n": 2,
+    "x": 157.6953125,
+    "y": 137.71875,
+    "kind": "button",
+    "name": "Suggested",
+    "leaf": false,
+    "mute": false,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.196,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "Undo Yes. At most 2 run together on any night. Yes. sales_rollup ends 03:40, report_email starts 03:50. Yes, all year. Last job ends: Mon–Sat 03:55, Sunday 03:55 UTC. 20%. Fits if every job takes up to 20% longer than its average. 01:00 02:55 22:00 03:50 22:00 1 1 1",
+    "leaf": "",
+    "page_n": 49,
+    "leaf_n": 0
+   },
+   "in_window": 220,
+   "t0": 8.198,
+   "t1": 8.72
+  },
+  {
+   "do": "click",
+   "args": [
+    "25"
+   ],
+   "target": {
+    "n": 25,
+    "x": 1244,
+    "y": 764,
+    "kind": "button",
+    "name": "Threads · Claude awaits",
+    "leaf": true,
+    "mute": true,
+    "state": "closed",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.144,
+   "settled_s": 0.268,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "No open threads. Menu Questions 0 Tasks 0 Threads 0 Claude awaits Comment… c",
+    "page_n": 0,
+    "leaf_n": 14
+   },
+   "in_window": 223,
+   "t0": 8.731,
+   "t1": 9.359
+  },
+  {
+   "do": "click",
+   "args": [
+    "Comment…"
+   ],
+   "target": {
+    "kind": "words",
+    "name": "Comment…",
+    "leaf": true
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.129,
+   "settled_s": 0.141,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "⏎",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 212,
+   "t0": 11.431,
+   "t1": 11.955
+  },
+  {
+   "do": "type",
+   "args": [
+    "invoices_pdf is moving to another server in February. Can the plan end earlier without it? If yes, please show me the new start times."
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 1.253,
+   "settled_s": 0.0,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "in_window": 209,
+   "t0": 14.547,
+   "t1": 16.12
+  },
+  {
+   "do": "press",
+   "args": [
+    "Enter"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.191,
+   "settled_s": 0.175,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "Naming thread… Me just now Queued for Claude invoices_pdf is moving to another server in February. Can the plan end earlier without it? If yes, please show me the new start times. Queued for Claude Reply…",
+    "page_n": 0,
+    "leaf_n": 36
+   },
+   "in_window": 244,
+   "t0": 16.134,
+   "t1": 16.952
+  },
+  {
+   "do": "click",
+   "args": [
+    "27"
+   ],
+   "target": {
+    "n": 27,
+    "x": 890,
+    "y": 628,
+    "kind": "button",
+    "name": "Close",
+    "leaf": true,
+    "mute": true,
+    "state": "",
+    "tag": "button"
+   },
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.13,
+   "settled_s": 0.111,
+   "windows": 0.0,
+   "y": 0,
+   "height": 1449,
+   "new": {
+    "page": "",
+    "leaf": "Working",
+    "page_n": 0,
+    "leaf_n": 1
+   },
+   "in_window": 213,
+   "t0": 20.157,
+   "t1": 20.686
+  },
+  {
+   "do": "scroll",
+   "args": [
+    "down",
+    "2"
+   ],
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "acted_s": 0.163,
+   "settled_s": 0.0,
+   "windows": 0.81,
+   "y": 649,
+   "height": 1449,
+   "new": {
+    "page": "0 1 * * * stock_recount 55 2 * * * sales_rollup 0 22 * * 6 vacuum_tables 50 3 * * * report_email",
+    "leaf": "",
+    "page_n": 24,
+    "leaf_n": 0
+   },
+   "in_window": 428,
+   "t0": 20.696,
+   "t1": 21.763
+  },
+  {
+   "do": "done",
+   "args": [],
+   "t0": 23.276,
+   "new": {
+    "page": "",
+    "leaf": "",
+    "page_n": 0,
+    "leaf_n": 0
+   },
+   "acted_s": 0,
+   "settled_s": 0,
+   "windows": 0,
+   "target": null,
+   "trouble": null,
+   "notes": [],
+   "y": 649,
+   "height": 1449,
+   "in_window": 0,
+   "t1": 23.277
+  }
+ ]
+}

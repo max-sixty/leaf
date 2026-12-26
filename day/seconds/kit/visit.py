@@ -139,7 +139,7 @@ REPORT = {
 
 
 def decides(name):
-    wanted = BEFORE[name]["decides"]
+    wanted = json.loads(os.environ.get("SECONDS_WISHES", "{}")).get(name) or BEFORE[name]["decides"]
     return f"What you came to leave: {wanted}." if wanted else "You came only to read this or pass it on, so there may be nothing to leave."
 
 
@@ -375,8 +375,11 @@ def visit(key):
         return
     plain, window = side == "plain", WINDOWS[INDEX[name]["device"]]
     saved = json.loads((HERE / "sides" / "leaf.json").read_text()) if not plain else {}
-    source = HERE / "pages/plain" / f"{name}-{run}" if plain else Path(saved[f"{name}-{run}"]["page"])
-    arm = Path(ROOT if plain else saved[f"{name}-{run}"]["payload"])
+    # Any side but these two is a Leaf arms.py built, serving the request's first page, and `run` is then the person.
+    arms = {} if side in ("plain", "leaf") else json.loads((HERE / "sides" / "arms.json").read_text())
+    page = f"{name}-{1 if arms else run}"
+    source = HERE / "pages/plain" / page if plain else Path(saved[page]["page"])
+    arm = Path(ROOT if plain else arms[side]["payload"] if arms else saved[page]["payload"])
     evidence = Path(tempfile.mkdtemp(prefix=f"{slug}-", dir=WORK))
     pictures = WORK / "pictures" / slug
     pictures.mkdir(parents=True, exist_ok=True)

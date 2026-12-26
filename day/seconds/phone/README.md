@@ -9,5 +9,6 @@ How each count is made, from the steps alone:
 - **Began to look:** the first step after the answers that presses, hovers or marks anything, or that names Leaf's own surfaces. Scrolling and looking don't count.
 - **Found it by themselves:** typed words went into a box on the page and were sent.
 - **Seconds to the first typed word:** from the moment that first step arrived to the moment the first typing step arrived. Also given from the answers, which needs no judgement.
+  And from the first press on one of Leaf's own surfaces or the first try at marking words, since a press on the page may be reading on.
 - **Through Menu:** a press on Leaf's Menu before the first typed word.
 - **Gave up:** what they came to leave went to the chat, and none of it to the page.

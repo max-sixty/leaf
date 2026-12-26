@@ -313,6 +313,10 @@ describe("agents/thread", () => {
           assert.include(refused.message, "reply event is invalid");
 
           const update = yield* progress("Checking the camera.");
+          const asks = yield* thread
+            .cmdEdit(pageDir, update.id, `Which?\n\n${options("camera", "a", "b")}`)
+            .pipe(Effect.flip);
+          assert.include(asks.message, "it cannot hold a widget");
           assert.isFalse("responds" in update);
           assert.strictEqual(startReading(update)?.item, id);
           assert.deepStrictEqual((yield* events).at(-1), update);

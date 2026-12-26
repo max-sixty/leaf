@@ -19,6 +19,9 @@ const PROBE_POLL_MS = 4;
 const UNSHOWN_STALL_MS = 20_000;
 const PROBE_ROUTE = "/probes/index.js";
 const STAGE_READ_MS = 5_000;
+// Playwright waits without end on an `evaluate` in a page whose script never returns.
+// This is longer than every limit the calls below give Playwright themselves.
+const PLAYWRIGHT_CALL_LIMIT = "5 minutes";
 const DOCUMENT_REPLACED = "Execution context was destroyed";
 
 /** Structural view of browser globals inside serialized Playwright evaluate functions. */
@@ -158,7 +161,18 @@ export const tryPlaywright = <A>(
         isTimeout: isPlaywrightTimeout(cause),
         cause,
       }),
-  });
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: PLAYWRIGHT_CALL_LIMIT,
+      orElse: () =>
+        Effect.fail(
+          new PlaywrightOpError({
+            message: "the page stopped answering",
+            isTimeout: true,
+          }),
+        ),
+    }),
+  );
 
 const probeAssetPath = (fileName: string) =>
   Effect.gen(function* () {
@@ -869,7 +883,7 @@ const showFrame = (
         () => Effect.void,
       ),
       Effect.ensuring(
-        Effect.promise(async () => {
+        tryPlaywright(async () => {
           for (const boxes of held) {
             await boxes.evaluate(putBackFn).catch(() => undefined);
             await boxes.dispose().catch(() => undefined);
@@ -877,7 +891,7 @@ const showFrame = (
           for (const el of elements) {
             await el.dispose().catch(() => undefined);
           }
-        }),
+        }).pipe(Effect.ignore),
       ),
     );
   });

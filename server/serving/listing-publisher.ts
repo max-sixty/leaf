@@ -115,17 +115,12 @@ export const questionRows = (
 export const unreadThreadHeaders = (
   threads: ReadonlyArray<ServedThread>,
 ): ReadonlyArray<PageListingUnreadThread> =>
-  unreadOpenThreads(threads).map((thread) => {
-    const unreadIds = Object.keys(thread.unread);
-    return {
-      id: thread.id,
-      title:
-        thread.title !== null && thread.title.length > 0
-          ? collapse(thread.title)
-          : null,
-      last_unread: unreadIds[unreadIds.length - 1]!,
-    };
-  });
+  unreadOpenThreads(threads).map((thread) => ({
+    id: thread.id,
+    title:
+      thread.title !== null && thread.title.length > 0 ? collapse(thread.title) : null,
+    last_unread: thread.msgs.findLast(({ id }) => Object.hasOwn(thread.unread, id))!.id,
+  }));
 
 export const pageListingPath = Effect.fnUntraced(function* (
   pageDir: string,

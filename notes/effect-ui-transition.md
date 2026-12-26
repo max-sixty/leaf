@@ -15,7 +15,7 @@ Leaf's browser code reads as if it had been designed around Effect UI from the s
 - Each change takes out an old owner, so the runtime ends with less logic than it
   started with. Lines of code are a rough measure of that, not the aim.
 
-`uv run leaf-dev effect-census` counts the old forms still in the code, and its `--check`
+`dev/leaf-dev effect-census` counts the old forms still in the code, and its `--check`
 refuses a change that raises their total.
 
 ## Where it stands
@@ -43,7 +43,14 @@ In order.
    taking out what it kept in step doesn't count.
 2. **Remaining `application.ts` factories.** Move any remaining synchronous controllers
    into `Layer.effect` only when their internals are rebuilt.
-3. **A last look.** For each boundary still standing, name what a user or a package relies
+3. **The served state's contract and its arrival.** Write the served state's shape as
+   Effect Schema in the server and generate the browser's types from it.
+   `server/serving/state.schema.json` is generated too while `src/leaf/` and
+   `dev/leaf_dev/docs.py` read it, then goes. Make `receiveState` and `runSerialized`
+   (`host/state-application.ts`) Effects that their callers yield, so the Promise
+   wrappers go (keeping that a newer reading can overtake one still being applied, and
+   that a failed application is reported once).
+4. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions
@@ -67,24 +74,27 @@ The maintainer made these; don't reopen them.
   page whose script fails can still be read and keeps the user's words.
 - Send keeps today's motion (`comment-placement.ts`).
 
+- The published site ships a `<noscript>` fallback in `live-shell.ts`, deferring
+  `HtmlServer` and `HtmlHydrate`.
+
 Decisions about one module are in that module's header.
 
 **Not part of this work:** widgets' own Mounts, unless a user meets a fault; the transport
-(`host/state-feed.ts`, `host/delivery.ts`); the algorithms that read the authored page;
-CodeMirror's editing; the frame pass and the test harness.
+(`host/state-feed.ts`, `host/delivery.ts`), apart from yielding `receiveState`; the
+algorithms that read the authored page; CodeMirror's editing; the frame pass and the test
+harness.
 
 **Waiting on an Effect release after 4.2.1:** Back and Forward stay in
 `records/history.ts` until it ships `Effect-TS/effect#11909`. It also brings `#11584`,
 `#11760` and `#11931`; `#11759` is still open.
 
-**Left open by the maintainer:** whether the published site also ships HTML that shows
-before any script runs.
-
 ## How the work runs
 
-- One session keeps the overview, and each change gets a fresh builder. Changes are built
-  side by side unless one needs a contract another is still writing. No two builders own
-  one transition.
+- One overview session runs both this transition and the Effect server transition
+  (`notes/effect-server-transition.md`), and each change gets a fresh builder. Before a
+  builder starts, its brief names the Effect or Effect UI form it uses, and the owner
+  that goes. Changes are built side by side unless one needs a contract another is still
+  writing, and no two builders own one transition.
 - Judge a change by the owner, writer or round trip it takes out. Hold a merge only for
   what people meet in ordinary use.
 - Answer for growth with `leaf-dev bench`, base beside head. Don't compare designs by

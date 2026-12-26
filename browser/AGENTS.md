@@ -320,7 +320,7 @@ follow one interaction from the user's act to what it draws, and check who decid
 result now and which owner is gone. Don't draw more surfaces from Effect UI while their
 old owners still decide what a press does. Add no mechanism the old surface lacked
 unless the commit says what it gives the user. Fix a fault in a surface that hasn't
-moved in its existing owner, or move the surface. `uv run leaf-dev effect-census
+moved in its existing owner, or move the surface. `dev/leaf-dev effect-census
 --check` refuses a rise in the total of the imperative forms it counts.
 
 **Working around Effect.** Where Leaf relies on something Effect doesn't do, first

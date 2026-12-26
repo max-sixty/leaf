@@ -7,8 +7,9 @@ import { describe, expect, it } from "vitest";
 import { Delivery } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Presence } from "../agents/presence";
+import { Thread } from "../agents/thread";
 import { activateSource } from "../records/activation";
-import { readEvents } from "../records/events";
+import { readEvents, toEventRecord } from "../records/events";
 import { writeVisuals } from "../records/render-reading";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
@@ -462,7 +463,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("reads cached drawn-visuals@74 parts and calls the drawVisuals seam when uncached", async () => {
+  it("lists cached drawn-visuals@75 parts and items and calls the drawVisuals seam when uncached", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -488,12 +489,22 @@ describe("commands/page-state — behavioral contract & CLI", () => {
                 ch1: {
                   parts: [{ id: "bar:A", label: "Bar A" }],
                   whole: false,
+                  items: Array.from({ length: 204 }, (_, line) => ({
+                    id: `a.py:+${line}`,
+                    label: `line ${line}`,
+                    anchor: { element: "ch1", datum: `a.py:+${line}` },
+                  })),
                 },
               });
             },
           }).pipe(Effect.provide(layer))) as WidgetPageState;
           expect(seamCalls).toBe(1);
-          expect(viaSeam.widget.parts).toEqual([{ id: "bar:A", label: "Bar A" }]);
+          expect(viaSeam.widget.parts).toHaveLength(200);
+          expect(viaSeam.widget.parts?.slice(0, 2)).toEqual([
+            { id: "bar:A", label: "Bar A" },
+            { id: "a.py:+0", label: "line 0" },
+          ]);
+          expect(viaSeam.omitted).toEqual({ parts: 5 });
 
           yield* Effect.gen(function* () {
             const events = yield* withPageTransaction(pageDir, {}, (tx) =>
@@ -599,6 +610,59 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           expect(r2.title).toBe("Draft v2");
           expect(r2.source.live).toBe(true);
           expect(r2.source.digest).not.toBe(r1.source.digest);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("reports a terminal failure workflow's exact reply source and handed_back state", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { pageDir, stateHome } = yield* makeScopedPage(
+            '<!doctype html><html><head><title>Failure</title></head><body><main><section id="plan"><h2>Plan</h2><p>Body.</p></section></main></body></html>',
+            { packages: ["default"] },
+          );
+          const layer = makeCmdLayer(stateHome);
+
+          yield* Effect.gen(function* () {
+            const thread = yield* Thread;
+            yield* cmdStamp(pageDir, "v1");
+            const [source] = yield* withPageTransaction(pageDir, {}, (tx) =>
+              tx.appendRecords([
+                toEventRecord({
+                  kind: "comment",
+                  id: "user-input",
+                  seq: 0,
+                  author: "user",
+                  revision: 1,
+                  text: "A",
+                  ts: "2026-06-01T12:00:00+00:00",
+                  attention: true,
+                }),
+              ]),
+            );
+            const failure = yield* thread.failAnswer(
+              pageDir,
+              source!.id,
+              "turn_failed",
+              "The agent turn ended.",
+              { attempt: "response-attempt" },
+            );
+            expect(failure).not.toBeNull();
+
+            const state = (yield* cmdPageState(pageDir)) as WholePageState;
+            expect(state.workflows).toHaveLength(1);
+            const [workflow] = state.workflows;
+            expect([workflow!.state, workflow!.reason]).toEqual([
+              "waiting",
+              "handed_back",
+            ]);
+            expect(workflow!.failure).toEqual({
+              id: failure!.id,
+              attempt: "response-attempt",
+            });
+          }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );

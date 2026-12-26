@@ -15,7 +15,7 @@ import { startPageServer } from "../serving/page-server";
 import { makeLivePageSource } from "../serving/page-source";
 import { ServingRuntime } from "../serving/runtime";
 import { NoopWakeLayer } from "../serving/serving-test-helpers";
-import { readDataPublication } from "../source/data";
+import { DATA_SOURCE_RECORD } from "../source/data";
 import {
   DATA_DIR,
   SERVER_LOCK,
@@ -386,10 +386,10 @@ setData(${JSON.stringify(pageDir)}, "fleet-order", ${JSON.stringify(JSON.stringi
         [0, "true\n"],
         stored.stderr,
       );
-      const storedPub = yield* readDataPublication(
+      const storedPub = yield* DATA_SOURCE_RECORD.read(
         path.join(pageDir, DATA_DIR, "fleet-order.json"),
       );
-      assert.deepStrictEqual(storedPub?.publication.value, value);
+      assert.deepStrictEqual(storedPub?.value, value);
     },
   );
 

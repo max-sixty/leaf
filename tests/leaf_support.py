@@ -298,7 +298,8 @@ def authored_digest(files: dict[str, bytes]) -> str:
     manifest = {
         name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())
     }
-    return hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
+    compact = json.dumps(manifest, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(compact.encode()).hexdigest()
 
 
 def title_event(thread: str, title: str, identity: dict | None = None) -> dict:
@@ -396,12 +397,6 @@ def session_lifecycle(session_id: str) -> dict | None:
 def claim_page(page_dir: Path) -> dict:
     """Claim `page_dir` (and hand over saved source) through `bin/leaf page claim`."""
     completed = run_leaf("page", "claim", "--alongside", page_dir)
-    return json.loads(completed.stdout)
-
-
-def start_server(page_dir: Path) -> dict:
-    """Start `page_dir`'s server through `bin/leaf server start`."""
-    completed = run_leaf("server", "start", page_dir)
     return json.loads(completed.stdout)
 
 

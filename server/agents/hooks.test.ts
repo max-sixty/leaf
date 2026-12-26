@@ -42,6 +42,7 @@ import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import type { SessionLifecycle } from "./schemas";
 import { isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
+import { claimPage, comment } from "./test-helpers";
 import {
   checkServerState,
   laterTurnWakes,
@@ -1160,5 +1161,133 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "records nothing when taking Codex input from a page vendored at another protocol",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-proto-" });
+
+        yield* Effect.gen(function* () {
+          const pageDir = pathService.join(dir, "page");
+          yield* cmdInit(pageDir, { selected: [] });
+          const page = yield* canonicalPath(pageDir);
+          yield* fs.writeFileString(
+            pathService.join(page, "index.html"),
+            "<!doctype html><html><head><title>Proto</title></head><body><p>Why?</p></body></html>",
+          );
+          yield* withActivatedPage(page, () => Effect.void);
+          yield* claimPage(page, "codex-proto", "codex", "Codex");
+          yield* comment(page, "Why?");
+
+          const payload = yield* waitingDelivery("codex-proto");
+          assert.isNotNull(payload);
+          const before = yield* readEvents(page);
+
+          // Simulate a page re-vendored at another protocol before recordTaken runs.
+          yield* fs.writeFileString(
+            pathService.join(page, "layer.json"),
+            JSON.stringify({
+              format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
+              packages: [],
+            }),
+          );
+          const taken = yield* recordTaken(payload!, "codex-proto", null);
+          assert.deepStrictEqual(taken, []);
+          assert.deepStrictEqual(yield* readEvents(page), before);
+        }).pipe(
+          Effect.provide(
+            makeHooksLayer({
+              HOME: pathService.join(dir, "home"),
+              XDG_STATE_HOME: pathService.join(dir, "state"),
+            }),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "survives an unforeseen delivery pass defect and resets the retry ladder after a clean offer",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-retry-" });
+        const codex = pathService.join(dir, "codex");
+        yield* fs.writeFileString(codex, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+
+        yield* Effect.gen(function* () {
+          const pageDir = pathService.join(dir, "page");
+          yield* cmdInit(pageDir, { selected: [] });
+          const page = yield* canonicalPath(pageDir);
+          yield* fs.writeFileString(
+            pathService.join(page, "index.html"),
+            "<!doctype html><html><head><title>Retry</title></head><body><p>Go</p></body></html>",
+          );
+          yield* withActivatedPage(page, () => Effect.void);
+          const claims = yield* Claims;
+          yield* claimPage(page, "cx-retry", "codex", "Codex");
+          yield* Sessions.use((s) => s.closeTurn("cx-retry"));
+          yield* comment(page, "Retry me");
+
+          const retrySleeps: Array<number> = [];
+          let passCount = 0;
+          let expectingRetry = false;
+          const clock = yield* Clock.clockWith(Effect.succeed);
+          const wrappedClaims = Claims.of({
+            ...claims,
+            held: (sessionId) =>
+              Effect.suspend(() => {
+                passCount += 1;
+                if (passCount === 1) {
+                  expectingRetry = true;
+                  return Effect.die(new Error("unforeseen delivery defect"));
+                }
+                if (passCount === 2 || passCount === 3) {
+                  return claims.held(sessionId);
+                }
+                if (passCount === 4) {
+                  expectingRetry = true;
+                  return Effect.die(new Error("second failure after clean offer"));
+                }
+                return Effect.succeed([]);
+              }),
+          });
+
+          const exitCode = yield* runAdapter(
+            { name: "codex", session: "cx-retry", agent: "Codex" },
+            codex,
+          ).pipe(
+            Effect.provideService(Claims, wrappedClaims),
+            Effect.provideService(Clock.Clock, {
+              ...clock,
+              currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe(),
+              currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
+              monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
+              sleep: (duration) => {
+                if (expectingRetry && Duration.toSeconds(duration) >= 1) {
+                  expectingRetry = false;
+                  retrySleeps.push(Duration.toSeconds(duration));
+                  return Effect.void;
+                }
+                return clock.sleep(duration);
+              },
+            }),
+          );
+
+          assert.strictEqual(exitCode, 0);
+          assert.deepStrictEqual(retrySleeps, [1, 1]);
+        }).pipe(
+          Effect.provide(
+            makeHooksLayer({
+              HOME: pathService.join(dir, "home"),
+              XDG_STATE_HOME: pathService.join(dir, "state"),
+            }),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

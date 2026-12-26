@@ -84,7 +84,7 @@ import {
   pluginRoot,
 } from "../storage/files";
 import type { LockedRecordError, RecordCorruptError } from "../storage/records";
-import { StateHome } from "../storage/state-home";
+import { StateHome, stateHomeRoot } from "../storage/state-home";
 
 const SpawnAnswerSchema = Schema.Struct({
   url: Schema.NonEmptyString,

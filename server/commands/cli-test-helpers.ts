@@ -11,6 +11,13 @@ export const getMainTs = Path.Path.useSync((pathService) =>
 export const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
   stream.pipe(Stream.decodeText(), Stream.mkString);
 
+export interface RunProcessOptions {
+  readonly cwd?: string | undefined;
+  readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+  readonly extendEnv?: boolean | undefined;
+  readonly stdin?: string | Uint8Array | undefined;
+}
+
 /** Write a map of relative paths under `root`, creating parent directories as needed. */
 export const writeFiles = Effect.fnUntraced(function* (
   root: string,
@@ -36,16 +43,11 @@ export const relPkg = (
   return r.startsWith(".") ? r : `./${r}`;
 };
 
-/** Run a program to its end; given `env`, over this process's own environment. */
+/** Run a program to its end; given `env`, over this process's own environment unless `extendEnv` is `false`. */
 export const runProcess = (
   command: string,
   args: ReadonlyArray<string>,
-  options?: {
-    readonly cwd?: string | undefined;
-    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
-    readonly extendEnv?: boolean | undefined;
-    readonly stdin?: string | Uint8Array | undefined;
-  },
+  options?: RunProcessOptions,
 ) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;

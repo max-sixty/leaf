@@ -2688,7 +2688,10 @@ function fileEntry(h: H, props: FileProps) {
   const body = textual
     ? fold
         .open(open)
-        .on("toggle", ({ open }) => DiffMessage.ToggledFile({ path, open }))
+        // The browser reports a fold the diff drew as it reports one the user pressed.
+        .on("toggle", ({ open: now }) =>
+          now === open ? undefined : DiffMessage.ToggledFile({ path, open: now }),
+        )
         .children(
           h.summary
             .key("head")

@@ -100,7 +100,9 @@ const readMarkColours = (leaf: Locator): Promise<{ ring: Rgb; mark: Rgb }> =>
     };
     return {
       ring: rgb(getComputedStyle(node).outlineColor),
-      mark: rgb(getComputedStyle(node.querySelector("svg[data-lf-symbol=leaf]")!).color),
+      mark: rgb(
+        getComputedStyle(node.querySelector("svg[data-lf-symbol=leaf]")!).color,
+      ),
     };
   });
 

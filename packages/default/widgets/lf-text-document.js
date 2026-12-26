@@ -371,69 +371,17 @@ function previewMarkdown(
 // that grows past twice that splits (`relist`).
 const RUN = 128;
 
-// A text as the listing draws it, a row a line: each line without its ending (`text`),
-// and the ending after it, empty after a last line that has none (`endings`). A row
-// holds both, exactly as the source has them, so the listing's text is the source, a
-// final newline (or its absence) included.
-
-const lines = (source        )        => {
-  const text = source.split(/\r\n|\r|\n/);
-  // A final newline belongs to the last row. It starts no further numbered row.
-  if (/[\r\n]$/.test(source)) text.pop();
-  const endings = source.match(/\r\n|\r|\n/g) ?? [];
-  return { text, endings: text.map((_, at) => endings[at] ?? "") };
-};
-
-// What a new text changes in the rows of `before`, each change `{at, removed, to,
-// added}`: the `removed` rows from row `at` give way to the `added` rows of `after` from
-// row `to`, in order, from a walk over whole rows capped as the runtime's text alignment
-// is; null where a rewrite runs past the cap (`relist`). Two rows are the same where
-// their lines and endings are. Exported for its test.
-
-export function changes(
-  before       ,
-  after       ,
-  maxEditLength         = MAX_EDIT_LENGTH,
-)                  {
-  const walked = diffArrays([...before.text.keys()], [...after.text.keys()], {
-    comparator: (old        , now        ) =>
-      before.text[old] === after.text[now] &&
-      before.endings[old] === after.endings[now],
-    maxEditLength,
-  });
-  if (!walked) return null;
-  const found           = [];
-  let at = 0;
-  let to = 0;
-  for (const { count = 0, added, removed } of walked) {
-    if (!added && !removed) {
-      at += count;
-      to += count;
-      continue;
-    }
-    // jsdiff puts a removed run before the added run that replaces it.
-    let change = found.at(-1);
-    if (!change || change.at + change.removed !== at || change.to + change.added !== to)
-      found.push((change = { at, removed: 0, to, added: 0 }));
-    if (removed) {
-      change.removed += count;
-      at += count;
-    } else {
-      change.added += count;
-      to += count;
-    }
-  }
-  return found;
-}
-
 // The listing's rows, a line each, in runs of rows the browser draws only in view
-// (`RunView`). A row's key is its line's identity across texts (`relist`), so a line a
-// new text leaves keeps its row; `made` counts the keys handed out, so a new row or run
-// takes one nothing else has held. Each run and row is never changed, and a new listing
-// holds the very run or row a new text leaves, so the view describes again only the
-// runs whose rows changed or whose first line moved (`h.lazy`): a line added above a run
-// moves its first line, and every later run's rows are described again, linearly as the
-// walk over the lines already is, though their nodes all stay.
+// (`RunView`). A row holds its line and the ending after it exactly as the source
+// has them (empty after a last line that has none), so the listing's text is the
+// source, a final newline (or its absence) included. A row's key is its line's
+// identity across texts (`relist`), so a line a new text leaves keeps its row;
+// `made` counts the keys handed out, so a new row or run takes one nothing else has
+// held. Each run and row is never changed, and a new listing holds the very run or
+// row a new text leaves, so the view describes again only the runs whose rows
+// changed or whose first line moved (`h.lazy`): a line added above a run moves its
+// first line, and every later run's rows are described again, linearly as the walk
+// over the lines already is, though their nodes all stay.
 
 
 
@@ -447,10 +395,10 @@ const NO_LISTING          = Object.freeze({ runs: [], made: 0 });
 // selection and colour on it, as they were. A line the new text rewrites keeps its
 // row's key with the new words, so its node stays and takes only the words that changed
 // (Leaf's text write, build/vendor.mjs): a selection outside those words stays, and one
-// inside them collapses to where they start. Lines pair as the walk over whole rows
-// pairs them (`changes`), a removed row rewritten by the added row that takes its place;
-// past the walk's cap, the whole text is one such change, so each row takes the line
-// at its place. A line added stands in the run of the row before it, or in the first
+// inside them collapses to where they start. Lines pair as a walk over whole rows pairs
+// them, each with its ending, a removed row rewritten by the added row that takes its
+// place; past the walk's cap, which is the runtime's text alignment's, the whole text is
+// one such change, so each row takes the line at its place. A line added stands in the run of the row before it, or in the first
 // run where none comes before.
 //
 // A row stays in its run for its life: Effect UI matches keyed children within one
@@ -463,84 +411,81 @@ const NO_LISTING          = Object.freeze({ runs: [], made: 0 });
 // any of it shows. A run a new text empties goes, and runs never join, so a session's
 // runs number no more than its text's rows.
 export function relist(before         , source        )          {
-  const after = lines(source);
+  // A final newline ends the last row. It starts no further numbered row.
+  const lines = source.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? [""];
   let { made } = before;
   const key = () => `${made++}`;
-  // Line `at` of the new text, in `held`'s row where it takes its place.
-  const row = (at        , held      )      => {
-    const text = after.text[at] ?? "";
-    const end = after.endings[at] ?? "";
-    return held?.text === text && held.end === end
-      ? held
-      : { key: held?.key ?? key(), text, end };
+  const held = before.runs.flatMap((run) => run.rows);
+  const walked = held.length
+    ? diffArrays(
+        held.map((row) => row.text + row.end),
+        lines,
+        { maxEditLength: MAX_EDIT_LENGTH },
+      )
+    : null;
+  const rows        = [];
+  // The rows held before `at` are placed or gone. The next `removed` of them give way to
+  // the next `added` lines, in order.
+  let at = 0;
+  let removed = walked ? 0 : held.length;
+  let added = walked ? 0 : lines.length;
+  const change = () => {
+    for (const line of lines.slice(rows.length, rows.length + added)) {
+      const was = removed > 0 ? held[at++] : undefined;
+      removed--;
+      const text = line.replace(/[\r\n]+$/, "");
+      const end = line.slice(text.length);
+      rows.push(
+        was?.text === text && was.end === end
+          ? was
+          : { key: was?.key ?? key(), text, end },
+      );
+    }
+    at += Math.max(removed, 0);
+    removed = added = 0;
   };
+  for (const run of walked ?? []) {
+    if (run.removed) removed += run.count;
+    else if (run.added) added += run.count;
+    else {
+      change();
+      for (const kept of held.slice(at, (at += run.count))) rows.push(kept);
+    }
+  }
+  change();
   const runsOf = (rows                ) => {
     const runs        = [];
     for (let first = 0; first < rows.length; first += RUN)
       runs.push({ key: key(), rows: rows.slice(first, first + RUN) });
     return runs;
   };
-  const held = before.runs.flatMap((run) => run.rows);
-  if (!held.length) {
-    const runs = runsOf(after.text.map((_, at) => row(at)));
-    return { runs, made };
-  }
-  // Each run's rows in the new text, and whether the text added each.
-  const owner = before.runs.flatMap((run, place) => run.rows.map(() => place));
-  const placed = before.runs.map(() => ({ rows: []         , added: []              }));
-  let last                    ;
-  const put = (place        , row     , added         ) => {
-    placed[place] .rows.push(row);
-    placed[place] .added.push(added);
-    last = place;
-  };
-  const found = changes(
-    { text: held.map((row) => row.text), endings: held.map((row) => row.end) },
-    after,
-  ) ?? [{ at: 0, removed: held.length, to: 0, added: after.text.length }];
-  let at = 0;
-  let to = 0;
-  const keep = (until        ) => {
-    for (; at < until; at++, to++) put(owner[at] , held[at] , false);
-  };
-  for (const change of found) {
-    keep(change.at);
-    const rewritten = Math.min(change.removed, change.added);
-    for (let line = 0; line < rewritten; line++, at++, to++)
-      put(owner[at] , row(to, held[at]), false);
-    at += change.removed - rewritten;
-    const place = last ?? 0;
-    for (let line = rewritten; line < change.added; line++, to++)
-      put(place, row(to), true);
-  }
-  keep(held.length);
+  if (!held.length) return { runs: runsOf(rows), made };
+  // Each run's rows in the new text, by the run that held each.
+  const owner = new Map(
+    before.runs.flatMap((run, place) => run.rows.map((row) => [row.key, place])),
+  );
+  const placed = before.runs.map(()        => []);
+  let place = 0;
+  for (const row of rows) placed[(place = owner.get(row.key) ?? place)] .push(row);
   // The run `run` with `rows`, itself where it holds them already.
   const holding = (run     , rows                )      =>
     rows.length === run.rows.length && rows.every((row, at) => row === run.rows[at])
       ? run
       : { key: run.key, rows };
-  const runs        = [];
-  for (const [place, run] of before.runs.entries()) {
-    const { rows, added } = placed[place] ;
-    if (rows.length <= 2 * RUN) {
-      if (rows.length) runs.push(holding(run, rows));
-      continue;
-    }
+  const runs = before.runs.flatMap((run, place) => {
+    const rows = placed[place] ;
+    if (rows.length <= 2 * RUN) return rows.length ? [holding(run, rows)] : [];
     // The longest stretch of rows the run held keeps it.
-    let from = 0;
-    let to = 0;
-    for (let start = 0; start < rows.length;) {
-      let end = start;
-      while (end < rows.length && added[end] === added[start]) end++;
-      if (!added[start] && end - start > to - from) [from, to] = [start, end];
-      start = end;
-    }
-    runs.push(
+    let [from, to, start] = [0, 0, 0];
+    for (const [at, { key }] of rows.entries())
+      if (!owner.has(key)) start = at + 1;
+      else if (at + 1 - start > to - from) [from, to] = [start, at + 1];
+    return [
       ...runsOf(rows.slice(0, from)),
       holding(run, rows.slice(from, to)),
       ...runsOf(rows.slice(to)),
-    );
-  }
+    ];
+  });
   return { runs, made };
 }
 

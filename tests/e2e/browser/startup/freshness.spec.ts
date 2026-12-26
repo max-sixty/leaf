@@ -626,23 +626,23 @@ test("a failing clock selector on calibration does not abort state application",
   await page.evaluate(() => {
     (window as FreshnessWindow).__clockFail = true;
   });
-  await page.route("**/api/state*", async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as Record<string, unknown>;
-    body["now"] = "2030-01-01T00:00:00Z";
-    await route.fulfill({ response, json: body });
-  });
-  try {
-    const before = await page.locator("body").getAttribute("data-lf-reading");
-    served.nudge();
-    await page.waitForFunction(
-      (prev) => document.body.getAttribute("data-lf-reading") !== prev,
-      before,
-    );
-    await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1");
-    await expect(panelField(page)).not.toHaveAttribute("placeholder", OFFLINE);
-  } finally {
-    await page.unroute("**/api/state*");
-  }
+  await page.route(
+    "**/api/state*",
+    async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as Record<string, unknown>;
+      body["now"] = "2030-01-01T00:00:00Z";
+      await route.fulfill({ response, json: body });
+    },
+    { times: 1 },
+  );
+  const before = await page.locator("body").getAttribute("data-lf-reading");
+  served.nudge();
+  await page.waitForFunction(
+    (prev) => document.body.getAttribute("data-lf-reading") !== prev,
+    before,
+  );
+  await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1");
+  await expect(panelField(page)).not.toHaveAttribute("placeholder", OFFLINE);
   await consumeBrowserErrors(page, "clock selector threw on calibration");
 });

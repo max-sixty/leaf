@@ -7,13 +7,13 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Result, type Scope } from "effect";
 import { describe, expect, it } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import type { PagePresence } from "../agents/presence";
 import { activateSource } from "../records/activation";
 import { workState } from "../records/activity";
 import { admitEvents, createMemoryPageView } from "../records/admission";
 import { composeDefaultLayer } from "../records/contract-test-helpers";
 import { type EventRecord, toEventRecord } from "../records/events";
 import { pageReading } from "../records/projection";
+import { UNCLAIMED } from "../records/test-helpers";
 import { sampleEvents } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { parseSourceDocument } from "../source/html";
@@ -85,28 +85,6 @@ const OPTIONS_REGISTRY: ComposedRegistry = {
     attributes: { type: "object", properties: { id: { type: "string" } } },
   },
 };
-
-const IDLE_PRESENCE: PagePresence = {
-  handover: {},
-  listening: false,
-  unanswered_wake: null,
-  session_alive: null,
-  live_turn: null,
-  session_name: null,
-  input_wakes: false,
-  cursor: 0,
-  user_unacknowledged: 0,
-  agent: "Agent",
-  claim_session: null,
-  turn: null,
-  turn_closed: null,
-  turn_opened: null,
-  session_began: null,
-  claimed_at: null,
-  turn_takes_input: false,
-  session_cwd: null,
-};
-
 const page = (alpha: string, rest = "") =>
   parseSourceDocument(`<main>${alpha}<p id="gamma">Gamma</p>${rest}</main>`);
 const ALPHA = '<p id="alpha">Alpha</p>';
@@ -186,7 +164,7 @@ const drawnOnEach = (
     events,
     revisions.get(newest)!.reading,
     newest,
-    IDLE_PRESENCE,
+    UNCLAIMED,
     NOW,
   );
   const { views } = buildBrowserState(
@@ -335,7 +313,7 @@ describe("server/serving/served-page", () => {
 
     expect(neededRevisions(events, 1)).toEqual([1]);
 
-    const work = workState("/tmp/page", events, r1Reading, 1, IDLE_PRESENCE, NOW);
+    const work = workState("/tmp/page", events, r1Reading, 1, UNCLAIMED, NOW);
     const r1Loaded: LoadedRevision = {
       revision: 1,
       name: "r1-0123456789abcdef",
@@ -363,7 +341,7 @@ describe("server/serving/served-page", () => {
       work,
       data: { version: "empty", sources: {} },
       files: { doc: { path: "/tmp/doc.md", label: "doc.md" } },
-      presence: IDLE_PRESENCE,
+      presence: UNCLAIMED,
     });
 
     expect(state.active?.revision).toBe(1);
@@ -455,7 +433,7 @@ describe("server/serving/served-page", () => {
           detail: { value: [value] },
         });
       const reads = () => {
-        const work = workState("/tmp/page", log, reading, 2, IDLE_PRESENCE, NOW);
+        const work = workState("/tmp/page", log, reading, 2, UNCLAIMED, NOW);
         const { views } = buildBrowserState(
           new Map([[2, { reading, artifact: { resources: new Map() } }]]),
           log,
@@ -492,7 +470,7 @@ describe("server/serving/served-page", () => {
 
   it("handles pre-revision-1 pages cleanly with browser: null", () => {
     expect(neededRevisions([], null)).toEqual([]);
-    const work = workState("/tmp/empty", [], null, null, IDLE_PRESENCE, NOW);
+    const work = workState("/tmp/empty", [], null, null, UNCLAIMED, NOW);
     const state = buildServedReading({
       now: NOW,
       taken: 1780315200,
@@ -503,7 +481,7 @@ describe("server/serving/served-page", () => {
       work,
       data: { version: "empty", sources: {} },
       files: {},
-      presence: IDLE_PRESENCE,
+      presence: UNCLAIMED,
     });
 
     expect(state.browser).toBeNull();
@@ -547,7 +525,7 @@ describe("server/serving/served-page", () => {
       speechEvents,
       emptyReading,
       1,
-      IDLE_PRESENCE,
+      UNCLAIMED,
       NOW,
     );
     const speechUndo = buildBrowserState(
@@ -585,7 +563,7 @@ describe("server/serving/served-page", () => {
       ),
     ];
     const walk = (log: ReadonlyArray<EventRecord>) => {
-      const work = workState("/tmp/page", log, emptyReading, 1, IDLE_PRESENCE, NOW);
+      const work = workState("/tmp/page", log, emptyReading, 1, UNCLAIMED, NOW);
       return buildBrowserState(readings, log, 1, new Set([1]), work).views[
         "1"
       ]!.undo.map((item) => [item.event.id, item.newest ?? false]);
@@ -682,14 +660,7 @@ describe("server/serving/served-page", () => {
         4,
       ),
     ];
-    const work = workState(
-      "/tmp/page",
-      events,
-      readings.get(2)!,
-      2,
-      IDLE_PRESENCE,
-      NOW,
-    );
+    const work = workState("/tmp/page", events, readings.get(2)!, 2, UNCLAIMED, NOW);
     const views = buildBrowserState(
       servedRevisions,
       events,

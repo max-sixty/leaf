@@ -43,6 +43,7 @@ import {
   ADDRESS,
   inUi,
   inChrome,
+  isWidgetHost,
   standInsFor,
   widgetDataOf,
 } from "../base/ui-marks.js";
@@ -87,6 +88,7 @@ import {
 } from "./passages.js";
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
+import { SHOWN_WORDS } from "../state/kernel-facts.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
 import { askWidget, type Shown, type TravelledWidget } from "./widget-reveals.js";
@@ -240,6 +242,32 @@ export function datumLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   const last = labelOf(anchor.datum, anchor.identity ?? null);
   const first = anchor.from ? labelOf(anchor.from, null) : "";
   return first && last ? `${first} – ${last}` : last;
+}
+
+/** `anchor` with what only the page can tell the agent about the item or part it names,
+ *  read as the user presses it, since the page may draw others before the agent reads the
+ *  comment: the name the page draws there, and an item's words. They leave out hidden
+ *  words, those the user may be typing, and what a widget inside draws, which can be a
+ *  draft the user hasn't sent. An anchor that has them keeps them. */
+export function withShown(get: AtomRead, anchor: Anchor): Anchor {
+  if (anchor.shown) return anchor;
+  const { datum, part, quote } = anchor;
+  const widget = elementOf(anchor);
+  const at = datum && !quote ? resolveAnchor(anchor) : null;
+  const said =
+    at?.kind === "element" && at.exact
+      ? textNodesUnder(at.element, "says", isWidgetHost, "prose", {
+          drawn: true,
+          upTo: SHOWN_WORDS + 1,
+        })
+      : [];
+  const label = excerptWords(
+    part ? visualPartLabel(widget, part) : datumLabel(get, anchor),
+    SHOWN_WORDS,
+  );
+  const says = holdsEditedValue(said) ? "" : excerptWords(quoteFrom(said), SHOWN_WORDS);
+  const shown = { ...(label && { label }), ...(says && { says }) };
+  return label || says ? { ...anchor, shown } : anchor;
 }
 
 // The element a widget draws for a key, in the one key space travel, a link and every

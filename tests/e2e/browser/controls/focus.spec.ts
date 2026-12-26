@@ -32,6 +32,7 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { expectPanelSays } from "../drafts/helpers.ts";
+import { latestPress } from "../projection/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -831,7 +832,7 @@ test("an empty lazy field keeps the same accessibility tree before and after Tab
   }
 });
 
-test("a text field replaced by a live revision under a click keeps visible focus", async ({
+test("a page's own empty field keeps its user until they leave it, then takes the new version", async ({
   page,
   serve,
 }) => {
@@ -844,24 +845,15 @@ test("a text field replaced by a live revision under a click keeps visible focus
   await openPage(page, served.baseUrl);
   const field = page.locator("#release-name");
   await field.click();
-  await expect(field).toBeFocused();
 
-  const revision = Number(
-    await page
-      .locator('meta[name="lf-revision"][data-lf-runtime]')
-      .getAttribute("content"),
-  );
-  await page.evaluate(() => {
-    document.getElementById("release-name")!.dataset["was"] = "1";
-  });
   await served.publish(2, source("div"), "Hold the field in a box");
-  await waitForRevision(page, revision + 1);
-
-  expect(
-    await field.evaluate((el: HTMLElement) => el.dataset["was"] === undefined),
-  ).toBe(true);
+  await expect(latestPress(page)).toBeVisible();
   await expect(field).toBeFocused();
-  expect(await field.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+  await page.keyboard.type("1.4");
+
+  await page.locator("#intro").click();
+  await waitForRevision(page, 2);
+  await expect(page.locator("div > #release-name")).toHaveValue("1.4");
 });
 
 for (const away of [false, true])

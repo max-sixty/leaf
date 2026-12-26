@@ -296,7 +296,8 @@ const topOf = (page: Page, id: string): Promise<number | null> =>
 
 /** Where the box or control they are in stands, and whether it is in Leaf's panel. Null
  *  where they hold none, or no longer the one that was marked. Someone who isn't typing,
- *  but stands in a comment box or a card, is `about` the block that it is on. */
+ *  but stands in a comment box or a card, is `about` the block that it is on. With the
+ *  keyboard nowhere, they hold what they point at in that block. */
 const boxOf = (
   page: Page,
   mark: boolean,
@@ -308,6 +309,11 @@ const boxOf = (
       let at = document.activeElement;
       if (about && at?.closest(".lf-anchored-comment-box, .lf-margin-preview"))
         at = document.getElementById(about);
+      if (about && at === document.body)
+        at =
+          [...document.querySelectorAll(":hover")]
+            .filter((node) => node.id && node.closest(`#${about} *`))
+            .at(-1) ?? at;
       while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
       if (mark && at && at !== document.body) win.lfPairBox = at;
       const node = win.lfPairBox?.isConnected

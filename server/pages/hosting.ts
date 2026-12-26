@@ -78,7 +78,7 @@ import {
   pageOrigin,
   pageUrl,
 } from "../serving/service-record";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { WakeNotifier } from "../serving/services";
 import { isRunningLeaf, payloadProvenance, userInstructions } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import {
@@ -648,7 +648,7 @@ export interface ManagedServerHandle extends PageServerHandle {
  * Every page the state home knows: those in its own `pages/`, those a session claimed,
  * and those with a listing, whether or not a server runs for them.
  */
-const knownPages = Effect.fn("hosting.knownPages")(function* () {
+export const knownPages = Effect.fn("hosting.knownPages")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const home = yield* StateHome;
@@ -696,7 +696,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     | RevisionCache
     | Presence
     | WakeNotifier
-    | HandoverRunner
+    | ChildProcessSpawner.ChildProcessSpawner
     | Inference
     | PageServices
     | Claims
@@ -746,6 +746,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
                 `can't serve ${canonicalDir} at ${pageOrigin(serviceOptions.bind, requestedPort)}: ${serveErrorDetail(err)}. ` +
                 "`leaf server start` serves it elsewhere with `--port PORT`, or with `--host NAME` " +
                 "where this machine no longer has the address; the user then needs the URL it prints",
+              cause: err.cause,
             })
           : err,
       ),
@@ -1003,15 +1004,13 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
         (access.port === undefined || running.port === access.port) &&
         (!options?.persistent || running.lifetime === "persistent");
 
+      if (!matches && claim === null) yield* claims.refuseHeld(canonicalDir, harness);
       // A server started for the page would refuse it too, but could pass back only words.
       yield* requireLayerRecord(canonicalDir);
       let servedUrl: string;
       if (matches && running !== undefined) {
         servedUrl = pageUrl(canonicalDir, running.host, running.port, token);
       } else {
-        if (claim === null) {
-          yield* claims.refuseHeld(canonicalDir, harness);
-        }
         const serviceOpts: ManagedServerOptions = {
           host: access.host,
           bind: access.bind,
@@ -1302,6 +1301,7 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
         err._tag === "ServeError"
           ? new RefusedError({
               reason: `can't serve ${canonicalDir}: ${serveErrorDetail(err)}`,
+              cause: err.cause,
             })
           : err,
       ),

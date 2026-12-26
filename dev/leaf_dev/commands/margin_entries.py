@@ -130,7 +130,7 @@ THREADS = (
     Face(
         "thread",
         "A thread. Delivered, which only an agent session holding the page draws, draws"
-        " it the same: a thread's icon wears the accent already",
+        " it the same: a thread's symbol wears the accent already",
         (comment("thread-1", "thread"),),
     ),
     Face(
@@ -211,7 +211,7 @@ CHOICES = (
 def control(
     name: str,
     label: str,
-    icon: str | None,
+    symbol: str | None,
     behavior: str = "disclosure",
     rank: str = "reading",
     tone: str = "neutral",
@@ -229,7 +229,7 @@ def control(
         control={
             "id": name,
             "label": label,
-            "icon": icon,
+            "symbol": symbol,
             "glyph": glyph,
             "behavior": behavior,
             "rank": rank,

@@ -1,6 +1,5 @@
 /**
- * Browser-backed `page check [--render]`, isolated `HandoverRunnerLiveLayer`
- * (delegating to `leaf page _read`), `InProcessHandoverRunnerLayer`, and
+ * Browser-backed `page check [--render]`, the handover render pass (`page _read`), and
  * `package check --render` wired onto `server/render/` and Wave 3's ephemeral
  * loopback `PageServer`.
  */
@@ -9,7 +8,6 @@ import {
   Duration,
   Effect,
   FileSystem,
-  Layer,
   Option,
   Path,
   type PlatformError,
@@ -17,12 +15,7 @@ import {
   Result,
   Schema,
 } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { revisionAdvice } from "../agents/advice";
-import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/index";
-import { Inference } from "../agents/inference/index";
-import { Presence } from "../agents/presence";
-import { leafServerSpawnSpec } from "../platform/detached";
 import { FileLock } from "../platform/file-lock";
 import { launchBrowser } from "../platform/playwright";
 import {
@@ -53,14 +46,8 @@ import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
 import type { SavedScreens } from "../render/screens";
 import { runWidgetQuality } from "../render/widget-quality";
 import { DRAFTS_RECORD } from "../serving/drafts";
+import { type RenderPass, readAndTell } from "../serving/handover";
 import { startPageServer } from "../serving/page-server";
-import { ServingRuntime } from "../serving/runtime";
-import { PageServices } from "../serving/service-record";
-import {
-  HandoverRunner,
-  type HandoverRunnerService,
-  WakeNotifier,
-} from "../serving/services";
 import {
   type ComposedRegistry,
   isElementName,
@@ -69,20 +56,10 @@ import {
 } from "../source/registry";
 import { parseSourceDocument, type SourceDocument } from "../source/html";
 import { readLayerPackages, readLayerRecord, readPageCandidate } from "../source/layer";
-import {
-  checkPackageLayer,
-  composeLayerFiles,
-  readPackageBytes,
-  readPublicModules,
-} from "../source/layer-sheets";
-import {
-  captureCandidateArtifact,
-  latestRevision,
-  RevisionCache,
-} from "../source/revisions";
+import { checkPackageLayer, readPackageBytes } from "../source/layer-sheets";
+import { captureCandidateArtifact, latestRevision } from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
-import { canonicalPath, expandHome, pluginRoot, statIfExists } from "../storage/files";
-import { StateHome } from "../storage/state-home";
+import { canonicalPath, expandHome, statIfExists } from "../storage/files";
 import {
   cmdLintPagePackages,
   cmdPackageCheck,
@@ -274,7 +251,7 @@ export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowser
       Effect.gen(function* () {
         const preview = yield* startPageServer({
           mode: "preview",
-          snapshot: snapshot.sourceInput,
+          snapshot: snapshot.source,
           host: "127.0.0.1",
           port: 0,
         });
@@ -526,7 +503,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   }
 
   if (browserRun.render !== null && Object.keys(browserRun.render.visuals).length > 0) {
-    const threads = [...buildThreads(events, new Map()).values()];
+    const threads = [...buildThreads(events, result.reading).values()];
     const undrawn = undrawnThreadFindings(threads, browserRun.render.visuals);
     if (undrawn.length > 0) {
       browserRun = {
@@ -552,7 +529,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
     options.render && result.errors.length === 0 && result.artifact !== null
       ? {
           digest: result.artifact.digest,
-          dataVersion: snapshot.sourceInput.data.version,
+          dataVersion: snapshot.data.version,
           unread: summary.unread,
           findings: browserFindingEntries,
           findingCodes: summary.formatted.map((f) => f.code),
@@ -588,173 +565,59 @@ export const cmdPageCheck = Effect.fn("pageCheck.cmdPageCheck")(function* (
   return report;
 });
 
-export const READ_DEADLINE_SECONDS = 1800;
+export const READ_DEADLINE = Duration.minutes(30);
 
-/**
- * Map a child `leaf page _read` process exit status to a `HandoverRunOutcome`.
- * Exit 0 means the child already recorded findings + observation (`delegated`);
- * exit 142 (`128 + SIGALRM`) or `SIGALRM` means the page overran its deadline.
- */
-export const handoverOutcomeFromExitStatus = (
-  status: ChildProcessSpawner.ExitStatus,
-  deadlineSeconds = READ_DEADLINE_SECONDS,
-) => {
-  if (status._tag === "Exited" && Number(status.code) === 0) {
-    return {
-      outcome: "delegated" as const,
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    };
-  }
-  const timedOut =
-    (status._tag === "Exited" && Number(status.code) === 142) ||
-    (status._tag === "Signaled" && status.signal === "SIGALRM");
-  if (timedOut) {
-    const overran = renderFindingToJson(
-      formatRenderFinding(
-        makeFinding("reading-overran", { values: { seconds: deadlineSeconds } }),
-      ),
-    );
-    return {
-      outcome: "timed-out" as const,
-      dataVersion: null,
-      findings: [overran],
-      visuals: {},
-      findingCodes: ["reading-overran"],
-    };
-  }
+const unreadPass = (
+  outcome: RenderPass["outcome"],
+  findingCodes: ReadonlyArray<string> = [],
+): RenderPass => ({
+  outcome,
+  dataVersion: null,
+  findings: [],
+  visuals: {},
+  findingCodes,
+});
+
+/** What a drawing that was given up at `deadline` comes to. */
+export const overranPass = (deadline: Duration.Input): RenderPass => {
+  const overran = makeFinding("reading-overran", {
+    values: { seconds: Duration.toSeconds(deadline) },
+  });
   return {
-    outcome: "failed" as const,
-    dataVersion: null,
-    findings: [],
-    visuals: {},
-    findingCodes: [],
+    ...unreadPass("timed-out", [overran.code]),
+    findings: [renderFindingToJson(formatRenderFinding(overran))],
   };
 };
 
-/**
- * In-process `HandoverRunner` layer executing Playwright render passes via
- * `checkPage(pageDir, { render: true, screens: false })`, used inside the
- * low-priority `leaf page _read` child process.
- */
-export const InProcessHandoverRunnerLayer = Layer.effect(
-  HandoverRunner,
-  Effect.gen(function* () {
-    const deps = yield* Effect.context<
-      | FileSystem.FileSystem
-      | Path.Path
-      | FileLock
-      | StateHome
-      | PageServices
-      | ServingRuntime
-      | RevisionCache
-      | Presence
-      | Inference
-      | WakeNotifier
-    >();
-    const provideDeps = Effect.provideContext(deps);
+/** Draw the page once for its handover, giving up at `deadline`. */
+const drawForHandover = (pageDir: string, deadline: Duration.Input) =>
+  checkPage(pageDir, { render: true, screens: false }).pipe(
+    Effect.map(({ report, read }): RenderPass => {
+      if (read === null) {
+        return unreadPass(
+          "source-refused",
+          report.findings.map((f) => f.code),
+        );
+      }
+      const { dataVersion, findingCodes } = read;
+      return read.unread
+        ? { ...unreadPass("unread", findingCodes), dataVersion }
+        : { ...read, outcome: "read" };
+    }),
+    Effect.timeoutOrElse({
+      duration: deadline,
+      orElse: () => Effect.succeed(overranPass(deadline)),
+    }),
+    Effect.orElseSucceed(() => unreadPass("failed")),
+  );
 
-    const service: HandoverRunnerService = {
-      runRenderPass: (pageDir) =>
-        checkPage(pageDir, { render: true, screens: false }).pipe(
-          Effect.map(({ report, read }) => {
-            if (read === null) {
-              return {
-                outcome: "source-refused" as const,
-                dataVersion: null,
-                findings: [],
-                visuals: {},
-                findingCodes: report.findings.map((f) => f.code),
-              };
-            }
-            if (read.unread) {
-              return {
-                outcome: "unread" as const,
-                dataVersion: read.dataVersion,
-                findings: [],
-                visuals: {},
-                findingCodes: read.findingCodes,
-              };
-            }
-            return {
-              outcome: "read" as const,
-              digest: read.digest,
-              dataVersion: read.dataVersion,
-              findings: read.findings,
-              visuals: read.visuals,
-              findingCodes: read.findingCodes,
-            };
-          }),
-          Effect.orElseSucceed(() => ({
-            outcome: "failed" as const,
-            dataVersion: null,
-            findings: [],
-            visuals: {},
-            findingCodes: [],
-          })),
-          provideDeps,
-        ),
-    };
-
-    return HandoverRunner.of(service);
-  }),
-);
-
-/**
- * Isolated `HandoverRunner` layer for live HTTP page servers: delegates each
- * handover render check to a low-priority `leaf page _read` child process so
- * browser work never shares the server's event loop, cancels cleanly with the
- * server scope, and maps deadline overrun (exit 142) to `reading-overran`.
- */
-export const HandoverRunnerLiveLayer = Layer.effect(
-  HandoverRunner,
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-
-    const service: HandoverRunnerService = {
-      runRenderPass: (pageDir) =>
-        Effect.scoped(
-          Effect.gen(function* () {
-            const rootDir = yield* pluginRoot();
-            const spec = leafServerSpawnSpec(rootDir, pathService, [
-              "page",
-              "_read",
-              pageDir,
-            ]);
-            const child = yield* spawner.spawn(
-              ChildProcess.make(spec.command, spec.args, {
-                cwd: pageDir,
-                env: SCRUBBED_IDENTITY_OVERLAY,
-                extendEnv: true,
-                stdin: "ignore",
-                stdout: "ignore",
-                stderr: "inherit",
-                forceKillAfter: Duration.seconds(5),
-              }),
-            );
-            const status = yield* child.exitStatus;
-            return handoverOutcomeFromExitStatus(status);
-          }),
-        ).pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-          Effect.orElseSucceed(() => ({
-            outcome: "failed" as const,
-            dataVersion: null,
-            findings: [],
-            visuals: {},
-            findingCodes: [],
-          })),
-        ),
-    };
-
-    return HandoverRunner.of(service);
-  }),
-);
+/** `leaf page _read`: the page's handover render pass, in this process. */
+export const cmdRead = Effect.fn("pageCheck.cmdRead")(function* (
+  pageDir: string,
+  deadline: Duration.Input = READ_DEADLINE,
+) {
+  yield* readAndTell(pageDir, drawForHandover(pageDir, deadline));
+});
 
 const EXAMPLE_WRAPPERS: ReadonlyArray<
   readonly [layout: string, opening: string, closing: string]
@@ -886,10 +749,6 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
               reason: `could not read throwaway layer in ${tmpPage}`,
             });
           }
-          const [layerFiles, publicModules] = yield* Effect.all(
-            [composeLayerFiles(candidate.packages), readPublicModules()],
-            { concurrency: "unbounded" },
-          );
           yield* fs.makeDirectory(pathService.join(tmpPage, MEDIA_DIR), {
             recursive: true,
           });
@@ -909,20 +768,14 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
                 blankStandInImage(pathService.extname(target)),
               );
             }
-            const artifact = yield* captureCandidateArtifact(
-              tmpPage,
-              doc,
-              candidate.registry,
-              layerFiles,
-              publicModules,
-            );
+            const artifact = yield* captureCandidateArtifact(tmpPage, doc, candidate);
             const snapshot = yield* capturePageSnapshot(tmpPage, doc, 1, {
               url: "/",
               artifact,
             });
             const preview = yield* startPageServer({
               mode: "preview",
-              snapshot: snapshot.sourceInput,
+              snapshot: snapshot.source,
               host: "127.0.0.1",
               port: 0,
             });

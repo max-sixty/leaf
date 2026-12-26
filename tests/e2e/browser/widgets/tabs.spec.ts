@@ -771,7 +771,7 @@ test("side tabs distinguish withdrawn questions from answers", async ({
   });
   await openPage(page, served.baseUrl);
   const rows = page.locator("#queue").getByRole("tab");
-  await expect(rows.locator("[data-lf-icon=inbox]")).toHaveCount(2);
+  await expect(rows.locator("[data-lf-symbol=inbox]")).toHaveCount(2);
   await expect(rows.first().locator(".lf-tab-answer")).toHaveCount(0);
   await expect(rows.first()).toHaveAccessibleDescription("To answer");
 
@@ -784,7 +784,7 @@ test("side tabs distinguish withdrawn questions from answers", async ({
   );
   await waitForRevision(page, 2);
   await expect(rows.first().locator(".lf-tab-status")).toHaveCount(0);
-  await expect(rows.last().locator("[data-lf-icon=check]")).toBeVisible();
+  await expect(rows.last().locator("[data-lf-symbol=check]")).toBeVisible();
   await expect(rows.last().locator(".lf-tab-answer")).toHaveText("Keep");
 });
 
@@ -839,7 +839,7 @@ test("a revision that adds a question marks its side tab open", async ({
     "Ask the first question",
   );
   await waitForRevision(page, 2);
-  await expect(rows.nth(1).locator("[data-lf-icon=inbox]")).toBeVisible();
+  await expect(rows.nth(1).locator("[data-lf-symbol=inbox]")).toBeVisible();
   await expect(rows.nth(0).locator(".lf-tab-answer")).toHaveCount(0);
 });
 
@@ -1430,7 +1430,7 @@ test("each part's row says where its question stands", async ({ page, serve }) =
   const summary = (key: string) => row(key).locator(".lf-tab-summary");
   const status = async (key: string, icon: string) => {
     const symbol = row(key).locator(".lf-tab-status svg");
-    await expect(symbol).toHaveAttribute("data-lf-icon", icon);
+    await expect(symbol).toHaveAttribute("data-lf-symbol", icon);
     await expect(symbol).toBeVisible();
     const name = await boxOf(row(key).locator(".lf-tab-name"));
     const box = await boxOf(symbol);
@@ -1749,11 +1749,11 @@ test("an anchored question thread marks its side tab waiting", async ({
   await expect(tallyCount).toHaveText("2 left to answer");
   await expect(nextQuestion).toBeEnabled();
 
-  await expect(tabs.nth(0).locator("[data-lf-icon=inbox]")).toBeVisible();
+  await expect(tabs.nth(0).locator("[data-lf-symbol=inbox]")).toBeVisible();
   await expect(tabs.nth(0).locator(".lf-tab-answer")).toHaveCount(0);
   await expect(tabs.nth(0)).toHaveAccessibleDescription("To answer");
 
-  await expect(tabs.nth(1).locator("[data-lf-icon=inbox]")).toBeVisible();
+  await expect(tabs.nth(1).locator("[data-lf-symbol=inbox]")).toBeVisible();
   await expect(tabs.nth(1).locator(".lf-tab-answer")).toHaveText("Keep");
   await expect(tabs.nth(1)).toHaveAccessibleDescription("To answer");
 
@@ -1781,7 +1781,7 @@ test("an anchored question thread marks its side tab waiting", async ({
   });
   await told(page);
   await expect(tabs.nth(0).locator(".lf-tab-status")).toHaveCount(0);
-  await expect(tabs.nth(1).locator("[data-lf-icon=inbox]")).toBeVisible();
+  await expect(tabs.nth(1).locator("[data-lf-symbol=inbox]")).toBeVisible();
   await expect(tallyCount).toHaveText("1 left to answer");
 
   await served.postEvent({
@@ -1792,7 +1792,7 @@ test("an anchored question thread marks its side tab waiting", async ({
     text: "Confirmed.",
   });
   await told(page);
-  await expect(tabs.nth(1).locator("[data-lf-icon=check]")).toBeVisible();
+  await expect(tabs.nth(1).locator("[data-lf-symbol=check]")).toBeVisible();
   await expect(tabs.nth(1).locator(".lf-tab-answer")).toHaveText("Keep");
   await expect(tabs.nth(1)).toHaveAccessibleDescription("Answered");
   await expect(tallyCount).toHaveText("Answered");
@@ -1902,7 +1902,7 @@ test("horizontal tabs mark waiting questions without growing the strip", async (
   const decide = page.getByRole("tab", { name: "Decide" });
   const notes = page.getByRole("tab", { name: "Notes" });
 
-  await expect(decide.locator("[data-lf-icon=inbox]")).toBeVisible();
+  await expect(decide.locator("[data-lf-symbol=inbox]")).toBeVisible();
   await expect(notes.locator(".lf-tab-status")).toHaveCount(0);
   await expect(decide).toHaveAccessibleDescription("To answer");
   expectNear((await boxOf(decide)).height, (await boxOf(notes)).height, 1);

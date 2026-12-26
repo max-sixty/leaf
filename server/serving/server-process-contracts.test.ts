@@ -1433,7 +1433,7 @@ describe("live samples, message samples, nested samples, fixtures, and preview s
 
         const preview = yield* startPageServer({
           mode: "preview",
-          snapshot: snap.sourceInput,
+          snapshot: snap.source,
         });
         const pc = makeClient(preview);
         for (const headers of [undefined, { "Leaf-View-Revision": "2" }]) {
@@ -2999,7 +2999,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
         expect(
           snap.state.browser!.history.find((row) => row.id === picked.id)?.action,
         ).toEqual({ form: "choice", chosen: ["Flag first"] });
-        const compBefore = yield* snap.sourceInput.viewComparison(2, picked.seq);
+        const compBefore = yield* snap.source.viewComparison(2, picked.seq);
 
         // Mutate media, data, events, and stamp v3 AFTER capture.
         yield* fs.writeFileString(
@@ -3022,7 +3022,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
         yield* cmdStamp(pageDir, "v3");
 
         const pc = makeClient(
-          yield* startPageServer({ mode: "preview", snapshot: snap.sourceInput }),
+          yield* startPageServer({ mode: "preview", snapshot: snap.source }),
         );
         const mediaRes = yield* pc.get(m2!.path);
         expect([
@@ -3041,23 +3041,21 @@ describe("frozen page snapshots and non-blocking render check", () => {
         expect([
           previewState.reading,
           previewState.data.sources.images.value.images[0]!.url,
-        ]).toEqual([snap.sourceInput.reading, m2!.path]);
+        ]).toEqual([yield* snap.source.newsToken, m2!.path]);
         expect(
           previewState.browser.history.find((row) => row.id === picked.id)?.action,
         ).toEqual({ form: "choice", chosen: ["Flag first"] });
-        expect(yield* snap.sourceInput.viewComparison(2, picked.seq)).toEqual(
-          compBefore,
-        );
+        expect(yield* snap.source.viewComparison(2, picked.seq)).toEqual(compBefore);
         for (const path of [
           "/",
           "/versions/v1.html",
-          `/revisions/${snap.sourceInput.revisionNames.get(2)}`,
+          `/revisions/${(yield* snap.source.revisionNames).get(2)}`,
           "/registry.json",
         ]) {
           expect((yield* pc.get(path)).status, path).toBe(200);
         }
         const sseText = yield* pc.text("/api/news");
-        expect(sseText).toContain(`"reading":"${snap.sourceInput.reading}"`);
+        expect(sseText).toContain(`"reading":"${yield* snap.source.newsToken}"`);
         expect(sseText).toContain('"version":0');
 
         // 2. Preview from checkSource artifact serves validated page/app.js after later edit.
@@ -3090,7 +3088,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
         );
         const modPreview = yield* startPageServer({
           mode: "preview",
-          snapshot: modSnap.sourceInput,
+          snapshot: modSnap.source,
         });
         const mc = makeClient(modPreview);
         const modRoot = /data-lf-entry="([^"]+)\/leaf\.js"/
@@ -3122,9 +3120,9 @@ describe("frozen page snapshots and non-blocking render check", () => {
           );
         const runSpy = vi
           .spyOn(renderCheckMod, "runBrowserPageCheck")
-          .mockImplementation((_browser, name, opts) =>
+          .mockImplementation((_browser, request) =>
             Effect.gen(function* () {
-              const stateUrl = new URL(opts.url);
+              const stateUrl = new URL(request.url);
               stateUrl.pathname = `${stateUrl.pathname.replace(/\/$/, "")}/api/state`;
               const before = yield* Effect.promise(() =>
                 fetch(stateUrl.toString()).then((r) => r.text()),
@@ -3137,16 +3135,14 @@ describe("frozen page snapshots and non-blocking render check", () => {
                 ),
               ).toBe(before);
               return {
-                ok: true as const,
-                browser: name,
-                page_code: [],
+                pageCode: [],
                 render: {
                   findings: [],
                   arrangement: [],
                   complete: true,
                   visuals: {},
                   outputs: [],
-                  has_questions: false,
+                  hasQuestions: false,
                 },
                 screens: null,
               };

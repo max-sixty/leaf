@@ -59,7 +59,10 @@ const threadTitles = (pageDir: string) =>
   readEvents(pageDir).pipe(
     Effect.map((events) =>
       Object.fromEntries(
-        [...buildThreads(events, new Map()).entries()].map(([id, t]) => [id, t.title]),
+        [...buildThreads(events, { within: new Map() }).entries()].map(([id, t]) => [
+          id,
+          t.title,
+        ]),
       ),
     ),
   );

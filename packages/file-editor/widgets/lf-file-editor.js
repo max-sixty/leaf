@@ -311,12 +311,14 @@ const takesUp = ({ bindings, writable }       , binding        ) =>
 // to a key, so a keystroke writes the open file's draft alone, whatever the other
 // files hold. A draft the editor didn't take up is given as the tab holds it, so the
 // words come back when the file does, or when the editor may write it again.
-export const draftsOf = ({ open, closed }       , props       ) => ({
+export const draftsOf = (model       , props       ) => ({
   ...Object.fromEntries(
-    Object.entries(keptRecord(props)).filter(([binding]) => !takesUp(props, binding)),
+    Object.entries(keptRecord(props)).filter(
+      ([binding]) => !takesUp(props, binding) || !fileFor(model, binding),
+    ),
   ),
   ...Object.fromEntries(
-    [open, ...Object.values(closed)].flatMap((file) =>
+    [model.open, ...Object.values(model.closed)].flatMap((file) =>
       file.base && unsettled(file)
         ? [[file.binding, { base: file.base, text: file.text, sent: file.sent }]]
         : [],
@@ -785,7 +787,10 @@ export const FileEditor = Html.component({
     Asked: ($, { id, key }) => {
       const { model, props } = $;
       const [binding = "", line] = key.split(":");
-      const file = fileFor(model, binding);
+      // The editor takes up a file that a version has added as the reader opens it.
+      const added = !fileFor(model, binding) && props.bindings.includes(binding);
+      const draft = added ? keptDrafts(props)[binding] : undefined;
+      const file = added ? initialFile(binding, draft) : fileFor(model, binding);
       if (!file) return $.evolve({ shown: () => ({ id, at: null }) });
       const jump = { id, line: Number(line) || null };
       if (file === model.open) return $.evolve({ jump });
@@ -801,6 +806,12 @@ export const FileEditor = Html.component({
         returned: null,
         menuOpen: false,
         choice: 0,
+        ...(draft && {
+          adoptions: {
+            ...model.adoptions,
+            [binding]: { kind: "replace"         , text: draft.text, id: 0 },
+          },
+        }),
       };
       const saved = begin(switched, model.open, props, "save");
       const opened = begin(saved.model, file, props, "read");

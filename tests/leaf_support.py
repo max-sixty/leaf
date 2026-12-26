@@ -1,8 +1,7 @@
 """On-disk storage readers and `bin/leaf` CLI helpers for Python tests.
 
-Decouples surviving Python browser, journey, and harness code from internal
-`src/leaf/` modules by speaking only Leaf's on-disk contracts (`events.jsonl`,
-JSON records, `flock(2)` leases) and the public `bin/leaf` launcher.
+Speaks Leaf's on-disk contracts (`events.jsonl`, JSON records, `flock(2)` leases)
+and the public `bin/leaf` launcher for Python browser, journey, and harness code.
 """
 
 from __future__ import annotations
@@ -30,12 +29,7 @@ KERNEL_REGISTRY = ASSETS / "runtime" / "kernel-registry.json"
 
 EVENTS_FILE = "events.jsonl"
 LAYER_FILE = "layer.json"
-PREVIEW_FILE = "preview.json"
-SERVICE_FILE = "service.json"
-DRAFTS_FILE = "drafts.json"
-READER_FILE = "reader.json"
 OBSERVATIONS_FILE = "observations.jsonl"
-NO_KEY = "open the link your agent gave you; it carries the key"
 _REVISION_NAME = r"r(?P<revision>[1-9][0-9]*)-[a-f0-9]{16}"
 
 # Preserve the host's bun install directory across tests that monkeypatch HOME.
@@ -274,14 +268,6 @@ def layer_packages(page_dir: Path) -> list[str] | None:
     return list(stored["packages"])
 
 
-def layer_record(page_dir: Path) -> dict | None:
-    """`page_dir / layer.json` at the current page protocol, less `format`, or `None`."""
-    stored = read_json(Path(page_dir) / LAYER_FILE)
-    if not isinstance(stored, dict) or _layer_protocol(stored) != kernel_protocol():
-        return None
-    return {key: value for key, value in stored.items() if key != "format"}
-
-
 def authored_files(source: Path, companions: Path) -> dict[str, bytes]:
     """Read `index.html` and `page/**` bytes keyed relative to the page directory."""
     try:
@@ -305,17 +291,6 @@ def authored_digest(files: dict[str, bytes]) -> str:
     }
     compact = json.dumps(manifest, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(compact.encode()).hexdigest()
-
-
-def title_event(thread: str, title: str, identity: dict | None = None) -> dict:
-    """The `thread_title` event naming `thread`."""
-    return {
-        "kind": "thread_title",
-        "author": "agent",
-        **(identity or {}),
-        "thread": thread,
-        "title": title,
-    }
 
 
 def set_data(page_dir: Path, source: str, value: object) -> dict:
@@ -399,13 +374,36 @@ def session_lifecycle(session_id: str) -> dict | None:
     return read_json(path) if path is not None else None
 
 
-def claim_page(page_dir: Path) -> dict:
-    """Claim `page_dir` (and hand over saved source) through `bin/leaf page claim`."""
-    completed = run_leaf("page", "claim", "--alongside", page_dir)
+def claim_page(
+    page_dir: Path, *, session: str | None = None, pid: int | None = None
+) -> dict:
+    """Claim `page_dir` (and hand over saved source) through `bin/leaf page claim`, for
+    this test's Claude Code session or the one named, whose process is `pid`."""
+    named = {"CLAUDE_CODE_SESSION_ID": session} if session else {}
+    running = {"CLAUDE_PID": str(pid)} if pid else {}
+    completed = run_leaf(
+        "page", "claim", "--alongside", page_dir, env={**os.environ, **named, **running}
+    )
     return json.loads(completed.stdout)
+
+
+def start_work(page_dir: Path, line: str, *, task: str | None = None) -> str:
+    """Take `task` in hand with `line` as its status, as an agent does, opening one on
+    the page as a whole where none is named, and return its id."""
+    if task is None:
+        opened = run_leaf("task", "create", page_dir, "page", "--title", line[:80])
+        task = json.loads(opened.stdout)["id"]
+    run_leaf("task", "status", page_dir, task, "running", "--text", line)
+    return task
 
 
 def page_state(page_dir: Path) -> dict:
     """Read `page_dir`'s agent-facing state through `bin/leaf page state`."""
     completed = run_leaf("page", "state", page_dir)
     return json.loads(completed.stdout)
+
+
+def thread_state(page_dir: Path, thread: str) -> dict:
+    """How `bin/leaf page state` sums up one thread."""
+    completed = run_leaf("page", "state", page_dir, thread)
+    return json.loads(completed.stdout)["thread"]

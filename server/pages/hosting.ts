@@ -18,6 +18,7 @@ import {
   Scope,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
+import type { ServedReading } from "../../browser/types/contract";
 import { Claims, claimantMatches } from "../agents/claims";
 import { preparingAdapter } from "../agents/codex-adapter";
 import { Delivery } from "../agents/delivery";
@@ -1194,6 +1195,7 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       readonly host?: string | undefined;
       readonly port?: number | undefined;
       readonly token?: string | undefined;
+      readonly publication?: ServedReading["publication"] | undefined;
       readonly watchCaller?: boolean | undefined;
       readonly extraHead?: string | undefined;
       readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
@@ -1225,6 +1227,7 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       bindHost: "127.0.0.1",
       port: options?.port ?? 0,
       token: options?.token,
+      publication: options?.publication,
       extraHead: options?.extraHead,
       extraResources: options?.extraResources,
     }).pipe(

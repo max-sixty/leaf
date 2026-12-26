@@ -47,7 +47,6 @@ from pathlib import Path
 import click
 from PIL import Image
 
-from leaf.source.render_probes import wait_until_ready
 from leaf_dev import ROOT, gallery
 from leaf_dev.arms import Arm, base_option, choose_arms, run_directory
 from leaf_dev.browser import (
@@ -58,6 +57,7 @@ from leaf_dev.browser import (
     settle,
 )
 from leaf_dev.in_page import contributions
+from leaf_dev.render_probes import wait_until_ready
 from leaf_dev.states import State, as_agent, watched
 from leaf_dev.visits import Visit, visits
 

@@ -105,7 +105,7 @@ const revisedDemoSource = (original: string): string => {
 
 const QUOTES_MOD = "dev/leaf_dev/in_page/quotes.js";
 
-type DemoBrowserGlobal = typeof globalThis & {
+interface DemoBrowserGlobal {
   scrollBy(x: number, y: number): void;
   readonly document: {
     querySelector(selector: string): { readonly content?: string } | null;
@@ -115,10 +115,10 @@ type DemoBrowserGlobal = typeof globalThis & {
       get(name: string): { readonly size: number } | undefined;
     };
   };
-};
+}
 
 const revisionEqualsFn = (expected: string): boolean =>
-  (globalThis as DemoBrowserGlobal).document.querySelector(
+  (globalThis as unknown as DemoBrowserGlobal).document.querySelector(
     'meta[name="lf-revision"][data-lf-runtime]',
   )?.content === expected;
 
@@ -481,7 +481,7 @@ const recordDemoFrames = Effect.fn("site.demo.record")(function* (
     page
       .locator("#plan-request")
       .evaluate((step: { getBoundingClientRect(): { readonly top: number } }) => {
-        (globalThis as DemoBrowserGlobal).scrollBy(
+        (globalThis as unknown as DemoBrowserGlobal).scrollBy(
           0,
           step.getBoundingClientRect().top - 8,
         );
@@ -503,7 +503,7 @@ const recordDemoFrames = Effect.fn("site.demo.record")(function* (
   yield* tryAsync(async () => {
     await page.keyboard.insertText(DEMO_COMMENT);
     await page.waitForFunction(() => {
-      const g = globalThis as DemoBrowserGlobal;
+      const g = globalThis as unknown as DemoBrowserGlobal;
       return (
         g.document.querySelector(".lf-anchored-comment-box-draft") !== null &&
         (g.CSS.highlights.get("lf-pending")?.size ?? 0) > 0

@@ -12,8 +12,10 @@ import {
   Layer,
   Option,
   Path,
+  PlatformError,
   Scope,
 } from "effect";
+import { vi } from "vitest";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { runMainCli } from "../commands/cli-test-helpers";
@@ -24,6 +26,7 @@ import { renewLayer } from "../pages/renewal";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { Leases, SERVER_LOCK } from "../platform/leases";
+import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
@@ -31,7 +34,7 @@ import { SESSIONLESS_ENV } from "../records/contract-test-helpers";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { readObservations } from "../records/observations";
 import { cmdStamp } from "../records/stamping";
-import { answerRef } from "../records/tasks-workflows";
+import { answerRef } from "../records/tasks";
 import { withPageTransaction } from "../records/transaction";
 import { openWatchFeed } from "../serving/page-inputs";
 import { makeLivePageSource } from "../serving/page-source";
@@ -65,11 +68,15 @@ import { fitsHookContext, Harnesses, type HarnessInstance } from "./harnesses/in
 import type { EnvironmentHarnessName, HookPayload } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { makeHooksLayer, type HooksLayerOptions } from "./hooks-test-helpers";
 import { Presence } from "./presence";
 import { PAGE_CLAIM, type LiveTurn, type SessionLifecycle } from "./schemas";
 import { cmdSessionSet } from "./session-changes";
 import { isTurnClosed, Sessions } from "./sessions";
+import {
+  type AgentTestLayerOptions,
+  type AgentTestServices,
+  makeAgentTestLayer,
+} from "./test-helpers";
 import { Thread } from "./thread";
 import { Wake } from "./wake";
 import { cmdWait } from "./watch";
@@ -82,10 +89,11 @@ const VERDICT_FIXTURE = "tests/fixtures/packages/verdict";
 type EnvMap = Record<string, string | undefined>;
 type SessionMode = "claude" | "pi" | "bare";
 
-interface SessionOpts extends HooksLayerOptions {
+interface SessionOpts extends AgentTestLayerOptions {
   readonly mode?: SessionMode;
   readonly session?: string;
   readonly extra?: EnvMap;
+  readonly interactive?: boolean;
   readonly liveTurn?: () => LiveTurn | null;
   readonly nudge?: (line: string) => boolean;
 }
@@ -115,8 +123,16 @@ const sessionEnv = (
 });
 
 const layerFor = (stateHome: string, options: SessionOpts = {}) => {
-  const { mode = "claude", session = "s1", extra, liveTurn, nudge, ...rest } = options;
-  const wrapHarnesses: HooksLayerOptions["wrapHarnesses"] =
+  const {
+    mode = "claude",
+    session = "s1",
+    extra,
+    interactive,
+    liveTurn,
+    nudge,
+    ...rest
+  } = options;
+  const wrapHarnesses: AgentTestLayerOptions["wrapHarnesses"] =
     liveTurn || nudge
       ? (real) =>
           Harnesses.of({
@@ -125,8 +141,17 @@ const layerFor = (stateHome: string, options: SessionOpts = {}) => {
             ...(nudge ? { nudge: (_h, line) => Effect.sync(() => nudge(line())) } : {}),
           })
       : undefined;
-  return makeHooksLayer(sessionEnv(stateHome, mode, session, extra), {
+  const wrapProc: AgentTestLayerOptions["wrapProc"] = interactive
+    ? (real) =>
+        ProcessInfo.of({
+          ...real,
+          processArgv: (pid) =>
+            pid === process.pid ? Effect.succeed(["claude"]) : real.processArgv(pid),
+        })
+    : undefined;
+  return makeAgentTestLayer(sessionEnv(stateHome, mode, session, extra), {
     ...rest,
+    ...(wrapProc ? { wrapProc } : {}),
     ...(wrapHarnesses ? { wrapHarnesses } : {}),
   });
 };
@@ -140,7 +165,7 @@ interface TempEnv {
 }
 
 type BunLayerServices = Layer.Success<typeof BunServices.layer>;
-type ContractServices = Layer.Success<ReturnType<typeof makeHooksLayer>>;
+type ContractServices = AgentTestServices;
 
 const withTempEnv = <A, E>(
   prefix: string,
@@ -3411,13 +3436,54 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
       ),
   );
 
-  it.live.each(["fold-defect", "missing-package", "malformed-clause"] as const)(
+  it.live.each([
+    "fold-defect",
+    "missing-package",
+    "malformed-clause",
+    "denied-file",
+    "denied-folder",
+  ] as const)(
     "watch, wait, codex waitingDelivery, pages follower, and wakeSession skip unreadable pages (%s) while serving readable siblings",
     (mode) =>
       withTempEnv("leaf-hc-skip-", ({ fs, p, at, stateHome }) =>
         Effect.gen(function* () {
           const { rel: relVerdict, html: verdictHtml } = yield* verdictSpec();
           const broken = yield* Effect.gen(function* () {
+            if (mode === "denied-file" || mode === "denied-folder") {
+              const page = yield* initPage(at("broken"));
+              yield* say(page, "Why?");
+              const { readFileString, stat } = fs;
+              const refuse = (path: string) =>
+                Effect.fail(
+                  PlatformError.systemError({
+                    _tag: "PermissionDenied",
+                    module: "FileSystem",
+                    method: "open",
+                    pathOrDescriptor: path,
+                  }),
+                );
+              const reads = vi
+                .spyOn(fs, "readFileString")
+                .mockImplementation((path, encoding) =>
+                  path === p.join(page, "layer.json")
+                    ? refuse(path)
+                    : readFileString(path, encoding),
+                );
+              const stats = vi
+                .spyOn(fs, "stat")
+                .mockImplementation((path) =>
+                  mode === "denied-folder" && path === p.join(page, "events.jsonl")
+                    ? refuse(path)
+                    : stat(path),
+                );
+              yield* Effect.addFinalizer(() =>
+                Effect.sync(() => {
+                  reads.mockRestore();
+                  stats.mockRestore();
+                }),
+              );
+              return page;
+            }
             if (mode === "fold-defect") {
               const page = yield* initPage(at("broken"));
               yield* appendRawEvent(page, {
@@ -3481,8 +3547,13 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             assert.strictEqual(nudged.length, 1);
             assert.include(nudged[0]!, sibling);
             assert.notInclude(nudged[0]!, broken);
+            if (mode === "denied-file") {
+              const said = yield* readObservations(broken, { types: ["wake_failed"] });
+              assert.strictEqual(said.length, 1);
+              assert.include(String(said[0]!["detail"]), "layer.json");
+            }
 
-            if (mode !== "fold-defect") {
+            if (mode === "missing-package" || mode === "malformed-clause") {
               const explicitErr = yield* cmdWait(broken).pipe(Effect.flip);
               assert.include(explicitErr.reason, "leaf page init --package");
 

@@ -11,6 +11,7 @@ import { FileLock } from "../platform/file-lock";
 import { sendUnixSocket } from "../platform/fs-ops";
 import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { Leases, WAITER_LOCK } from "../platform/leases";
+import { appendComment } from "../records/test-helpers";
 import { PageServices } from "../serving/service-record";
 import { launcher } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -24,7 +25,6 @@ import {
   createJourneyPage,
   declareHandover,
   deliveredBatch,
-  freeLoopbackPort,
   heldWaitProbeScript,
   hookContext,
   leafOk,
@@ -41,17 +41,18 @@ import {
   stopOnScopeExit,
   waitEmitted,
   withJourney,
-  writeServiceRecord,
 } from "./journeys-test-helpers";
-import {
-  claimSession,
-  fakeServing,
-  hook,
-  writeJsonFile,
-} from "./lifecycle-test-helpers";
 import { PAGE_CLAIM } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
-import { comment, eventually } from "./test-helpers";
+import {
+  claimSession,
+  eventually,
+  fakeServing,
+  freeLoopbackPort,
+  hook,
+  writeJsonFile,
+  writeServiceRecord,
+} from "./test-helpers";
 import { Thread } from "./thread";
 import { waitAcknowledgement } from "./watch";
 
@@ -69,7 +70,7 @@ describe("agents/wait-hooks-journeys", () => {
             const turnBefore = yield* Effect.gen(function* () {
               yield* claimSession(page);
               yield* (yield* Sessions).recordHookSeen("s1");
-              yield* comment(page, "hi");
+              yield* appendComment(page, "hi");
               return turnIdOf((yield* (yield* Claims).read(page))?.session);
             }).pipe(Effect.provide(ctx));
 
@@ -138,13 +139,20 @@ describe("agents/wait-hooks-journeys", () => {
             };
           }).pipe(Effect.provide(endCtx));
 
-          const endOk = Effect.fnUntraced(function* (session_id: string) {
+          const endOk = Effect.fnUntraced(function* (session_id: string, env = endEnv) {
             const r = yield* runLeaf(["session-end"], {
-              env: endEnv,
+              env,
               stdin: JSON.stringify({ hook_event_name: "SessionEnd", session_id }),
             });
             assert.deepStrictEqual([r.exitCode, r.stdout, r.stderr], [0, "", ""]);
           });
+
+          // A window closed after another process resumed its session ends nothing.
+          yield* endOk("ended-session", { ...endEnv, CLAUDE_PID: "1" });
+          yield* Effect.gen(function* () {
+            const claims = yield* Claims;
+            assert.isTrue(yield* claims.isActive(yield* claims.read(page)));
+          }).pipe(Effect.provide(endCtx));
 
           yield* endOk("ended-session");
           yield* Effect.gen(function* () {
@@ -172,7 +180,7 @@ describe("agents/wait-hooks-journeys", () => {
           yield* leafOk(["page", "check", page], env);
           assert.deepStrictEqual(yield* (yield* Claims).held("s7"), []);
           assert.strictEqual(yield* hook("claude-code", "Stop", "s7"), "");
-          yield* comment(page, "hi");
+          yield* appendComment(page, "hi");
 
           assert.strictEqual((yield* runLeaf(["wait", page], { env })).exitCode, 2);
           assert.deepStrictEqual(yield* (yield* Claims).held("s7"), []);
@@ -196,7 +204,7 @@ describe("agents/wait-hooks-journeys", () => {
           });
           yield* Effect.gen(function* () {
             yield* claimSession(codexPage, { id: "codex-thread", harness: "codex" });
-            yield* fakeServing(codexPage, "fixture-server-1", 1);
+            yield* fakeServing(codexPage, { serverId: "fixture-server-1", port: 1 });
             const home = yield* StateHome;
             const leases = yield* Leases;
             const harnesses = yield* Harnesses;
@@ -232,7 +240,7 @@ describe("agents/wait-hooks-journeys", () => {
             assert.isNull(yield* codexStop({ stop_hook_active: true }));
 
             yield* (yield* Sessions).promptTurn("codex-thread");
-            const c = yield* comment(codexPage, "Check this.");
+            const c = yield* appendComment(codexPage, "Check this.");
             const withInput = (yield* codexStop())!;
             assert.deepStrictEqual(
               deliveredBatch(withInput.reason).events.map((e) => e["id"]),
@@ -501,14 +509,13 @@ describe("agents/wait-hooks-journeys", () => {
           // 1. Real `bin/leaf wait` revives dead session server & queues tellAgent note.
           const p1 = yield* createJourneyPage(p.join(root, "session-revive"));
           yield* stopOnScopeExit(p1);
-          yield* writeServiceRecord(p1, {
-            port: yield* freeLoopbackPort,
+          yield* writeServiceRecord(p1, freeLoopbackPort(), {
             lifetime: "session",
           });
           yield* claimSession(p1);
           yield* (yield* Sessions).recordHookSeen("s1");
           const post1 = yield* eventually(svcs.runningServer(p1)).pipe(
-            Effect.andThen(comment(p1, "back up")),
+            Effect.andThen(appendComment(p1, "back up")),
             Effect.forkScoped,
           );
           const waited = yield* leafOk(["wait", p1], env);
@@ -531,12 +538,11 @@ describe("agents/wait-hooks-journeys", () => {
           const p2 = yield* createJourneyPage(p.join(root, "persistent-revive"));
           yield* stopOnScopeExit(p2);
           yield* claimSession(p2);
-          yield* writeServiceRecord(p2, {
-            port: yield* freeLoopbackPort,
+          yield* writeServiceRecord(p2, freeLoopbackPort(), {
             lifetime: "persistent",
           });
           const post2 = yield* eventually(svcs.runningServer(p2)).pipe(
-            Effect.andThen(comment(p2, "persistent")),
+            Effect.andThen(appendComment(p2, "persistent")),
             Effect.forkScoped,
           );
           assert.strictEqual((yield* waitEmitted(p2)).exitCode, 0);
@@ -553,7 +559,7 @@ describe("agents/wait-hooks-journeys", () => {
             const hooks = yield* Hooks;
             yield* claimSession(p3);
             yield* (yield* Sessions).recordHookSeen("s1");
-            yield* fakeServing(p3, "fixture-server-1", 1);
+            yield* fakeServing(p3, { serverId: "fixture-server-1", port: 1 });
             yield* handoffPage(p3);
             const leasePath = (yield* StateHome).sessionLeasePath("s1", "wait");
             const stop = { hook_event_name: "Stop", session_id: "s1" };
@@ -575,7 +581,7 @@ describe("agents/wait-hooks-journeys", () => {
               .pipe(Effect.forkScoped);
             assert.isNull(yield* Fiber.join(olderF));
             assert.isTrue(yield* lock.probeHeld(leasePath));
-            yield* comment(p3, "after");
+            yield* appendComment(p3, "after");
             assert.isTrue(
               (yield* Fiber.join(newerF))?.startsWith(`${p3} has new input`) ?? false,
             );
@@ -591,7 +597,7 @@ describe("agents/wait-hooks-journeys", () => {
           const leafBin = yield* launcher();
           yield* Effect.gen(function* () {
             yield* handoffPage(p4);
-            yield* fakeServing(p4, "fixture-server-1", 1);
+            yield* fakeServing(p4, { serverId: "fixture-server-1", port: 1 });
           }).pipe(Effect.provide(ctx4));
 
           const bare = yield* spawnInteractive(leafBin, ["wait", p4], { env: bareEnv });
@@ -617,7 +623,7 @@ describe("agents/wait-hooks-journeys", () => {
                 : undefined;
             }).pipe(Effect.provide(ctx4)),
           );
-          yield* comment(p4, "hi", { id: "once" }).pipe(Effect.provide(ctx4));
+          yield* appendComment(p4, "hi", { id: "once" }).pipe(Effect.provide(ctx4));
           const bareDone = yield* bare.finish;
           const hDone = yield* hWait.finish;
           assert.strictEqual(bareDone.exitCode, 2, bareDone.stdout + bareDone.stderr);
@@ -653,9 +659,8 @@ describe("agents/wait-hooks-journeys", () => {
           const claims = yield* Claims;
           const startRace = Effect.fnUntraced(function* (name: string, down = false) {
             const page = yield* createJourneyPage(p.join(root, name));
-            if (down)
-              yield* writeServiceRecord(page, { port: yield* freeLoopbackPort });
-            else yield* fakeServing(page, "fixture-server-1", 1);
+            if (down) yield* writeServiceRecord(page, freeLoopbackPort());
+            else yield* fakeServing(page, { serverId: "fixture-server-1", port: 1 });
             yield* claimSession(page, { id: "leaf-watcher-1", harness: "codex" });
             yield* handoffPage(page);
             const marker = p.join(root, `${name}-selected`);
@@ -708,7 +713,7 @@ describe("agents/wait-hooks-journeys", () => {
             assertLost(yield* first.finish);
             assert.isTrue(yield* second.isRunning);
 
-            const c = yield* comment(page, "hi");
+            const c = yield* appendComment(page, "hi");
             const done = yield* second.finish;
             assert.strictEqual(done.exitCode, 0, done.stdout + done.stderr);
             const { payload, batch } = printedDelivery(done.stdout);
@@ -723,7 +728,7 @@ describe("agents/wait-hooks-journeys", () => {
           {
             const { page, first } = yield* startRace("mid-poll");
             yield* claimAs("replacement-3", page);
-            yield* comment(page, "hi");
+            yield* appendComment(page, "hi");
             yield* first.sendStdin("continue\n");
             assertLost(yield* first.finish);
             assert.strictEqual((yield* claims.read(page))?.claim.id, "replacement-3");

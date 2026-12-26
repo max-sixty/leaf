@@ -1,48 +1,28 @@
 /**
- * Shared Effect layers, temp-page fixtures, and CLI helpers for server agent
- * contract tests (`thread-reading`, `responses`, `forks`, `turn-end-check`).
+ * Shared temp-page fixtures and CLI helpers for server agent contract tests
+ * (`thread-reading`, `responses`, `forks`, `turn-end-check`).
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert } from "@effect/vitest";
-import {
-  ConfigProvider,
-  DateTime,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  type Scope,
-} from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
+import { DateTime, Effect, FileSystem, Path, type Scope } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
-import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
 import { activateSource } from "../records/activation";
-import { type EventRecord, readEvents } from "../records/events";
-import { withPageTransaction } from "../records/transaction";
+import { readEvents } from "../records/events";
+import { appendEvent } from "../records/test-helpers";
 import { buildServedReading } from "../serving/served-page";
-import { PageServices } from "../serving/service-record";
-import { WakeNotifier } from "../serving/services";
 import { readData } from "../source/data";
-import { RevisionCache } from "../source/revisions";
-import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
-import { StateHome } from "../storage/state-home";
-import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
-import { Completions } from "./completions";
-import { Delivery } from "./delivery";
-import { Harnesses } from "./harnesses/index";
-import type { HarnessInstance, NudgeOptions } from "./harnesses/types";
-import { HookTransport } from "./hook-transport";
-import { Hooks } from "./hooks";
 import { Presence } from "./presence";
-import { Reconnect } from "./reconnect";
-import { ServerControl } from "./server-control";
 import { Sessions } from "./sessions";
-import { Thread } from "./thread";
-import { Wake } from "./wake";
+import {
+  type AgentTestLayerOptions,
+  type AgentTestServices,
+  createPage,
+  envFor,
+  harnessOverrides,
+  makeAgentTestLayer,
+} from "./test-helpers";
 
 export const PLAN_GROUP = '<lf-options id="plan-choice" settled>';
 export const DEFAULT_PAGE_HTML =
@@ -57,135 +37,12 @@ export const DEFAULT_PAGE_HTML =
   '<lf-option id="backfill-first" label="Backfill first"><strong>Backfill first</strong> Run backfill.</lf-option>\n' +
   "</lf-options>\n</lf-group>\n</section></lf-group>\n</main>\n</body>\n</html>\n";
 
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
-
-const NoopServerControlLayer = Layer.succeed(
-  ServerControl,
-  ServerControl.of({ revive: () => Effect.undefined, moveServer: () => Effect.void }),
-);
-
-interface AgentsLayerOptions {
-  readonly onNudge?: (
-    harness: HarnessInstance,
-    line: () => string,
-    options: NudgeOptions,
-  ) => boolean;
-  readonly wrapFs?: (base: FileSystem.FileSystem) => FileSystem.FileSystem;
-  readonly wrapLock?: (base: FileLock["Service"]) => FileLock["Service"];
-}
-
-export const makeAgentsTestLayer = (
-  env: Record<string, string | undefined>,
-  options?: AgentsLayerOptions,
-) => {
-  const baseServices = options?.wrapFs
-    ? Layer.merge(
-        BunServices.layer,
-        Layer.effect(
-          FileSystem.FileSystem,
-          Effect.map(FileSystem.FileSystem, options.wrapFs),
-        ).pipe(Layer.provide(BunServices.layer)),
-      )
-    : BunServices.layer;
-  const fileLockLayer = options?.wrapLock
-    ? Layer.effect(FileLock, Effect.map(FileLock, options.wrapLock)).pipe(
-        Layer.provide(Layer.orDie(FileLock.layer)),
-      )
-    : Layer.orDie(FileLock.layer);
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    fileLockLayer,
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  ).pipe(Layer.provideMerge(baseServices));
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    NoopServerControlLayer,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const rawHarnesses = Harnesses.layer.pipe(Layer.provideMerge(mid));
-  const harnessesLayer = options?.onNudge
-    ? Layer.effect(
-        Harnesses,
-        Effect.map(Harnesses, (base) =>
-          Harnesses.of({
-            ...base,
-            nudge: (harness, line, opts) =>
-              Effect.sync(() => options.onNudge!(harness, line, opts)),
-          }),
-        ),
-      ).pipe(Layer.provideMerge(rawHarnesses))
-    : rawHarnesses;
-  const claimsEtc = Layer.mergeAll(
-    Claims.layer,
-    SandboxBridge.layer,
-    Completions.layer,
-  ).pipe(Layer.provideMerge(harnessesLayer));
-  const presenceLayer = Presence.layer.pipe(Layer.provideMerge(claimsEtc));
-  const deliveryLayer = Delivery.layer.pipe(Layer.provideMerge(presenceLayer));
-  const opsLayer = Layer.mergeAll(
-    Wake.layer,
-    Thread.layer,
-    Reconnect.layer,
-    HookTransport.layer,
-  ).pipe(Layer.provideMerge(deliveryLayer));
-  const wakeNotifierLayer = Layer.effect(
-    WakeNotifier,
-    Effect.gen(function* () {
-      const wake = yield* Wake;
-      const ctx = yield* Effect.context<
-        FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
-      >();
-      return WakeNotifier.of({
-        wakePage: (pageDir) =>
-          wake
-            .wakePendingPage(pageDir)
-            .pipe(Effect.provideContext(ctx), Effect.asVoid, Effect.ignore),
-        wakeInterrupted: () => Effect.void,
-        wakeRetryAt: () => Effect.succeed(null),
-        nameAdmittedThread: () => Effect.void,
-        titleUntitledThreads: () => Effect.succeed(false),
-      });
-    }),
-  ).pipe(Layer.provideMerge(opsLayer));
-  return Hooks.layer.pipe(
-    Layer.provideMerge(wakeNotifierLayer),
-    Layer.provideMerge(opsLayer),
-  );
-};
-
-type AgentsTestEnv = Layer.Success<ReturnType<typeof makeAgentsTestLayer>>;
-
 export const sessionEnv = (
   stateHome: string,
   session?: string,
   extra?: Record<string, string | undefined>,
-): Record<string, string | undefined> => ({
-  XDG_STATE_HOME: stateHome,
-  CLAUDE_CODE_SESSION_ID: session,
-  CLAUDE_PID: session !== undefined ? String(process.pid) : undefined,
-  LEAF_SESSION_ID: undefined,
-  CODEX_THREAD_ID: undefined,
-  PI_SESSION_ID: undefined,
-  ANTIGRAVITY_CONVERSATION_ID: undefined,
-  ...extra,
-});
+): Record<string, string | undefined> =>
+  envFor("claude-code", stateHome, session, extra);
 
 export interface AgentsEnvCtx {
   readonly dir: string;
@@ -196,8 +53,8 @@ export interface AgentsEnvCtx {
 
 export const withAgentsEnv = <A, E>(
   prefix: string,
-  options: { readonly session?: string; readonly layer?: AgentsLayerOptions },
-  fn: (ctx: AgentsEnvCtx) => Effect.Effect<A, E, AgentsTestEnv | Scope.Scope>,
+  options: { readonly session?: string; readonly layer?: AgentTestLayerOptions },
+  fn: (ctx: AgentsEnvCtx) => Effect.Effect<A, E, AgentTestServices | Scope.Scope>,
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -206,11 +63,14 @@ export const withAgentsEnv = <A, E>(
     const stateHome = pathService.join(dir, "state");
     const env = sessionEnv(stateHome, options.session);
     const nudged: Array<string> = [];
-    const layer = makeAgentsTestLayer(env, {
-      onNudge: (_h, line) => {
-        nudged.push(line());
-        return true;
-      },
+    const layer = makeAgentTestLayer(env, {
+      wrapHarnesses: harnessOverrides({
+        nudge: (line) =>
+          Effect.sync(() => {
+            nudged.push(line());
+            return true;
+          }),
+      }),
       ...options.layer,
     });
     return yield* fn({ dir, stateHome, env, nudged }).pipe(Effect.provide(layer));
@@ -221,19 +81,10 @@ export const initTestPage = Effect.fnUntraced(function* (
   name = "page",
   options?: { readonly html?: string; readonly activate?: boolean },
 ) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const pageDir = pathService.join(parentDir, name);
-  yield* fs.makeDirectory(pageDir, { recursive: true });
-  const canonical = yield* canonicalPath(pageDir);
-  yield* fs.writeFileString(pathService.join(canonical, EVENTS_FILE), "");
-  yield* fs.writeFileString(
-    pathService.join(canonical, "layer.json"),
-    JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: ["default"] }),
-  );
-  yield* fs.writeFileString(
-    pathService.join(canonical, "index.html"),
+  const canonical = yield* createPage(
+    parentDir,
     options?.html ?? DEFAULT_PAGE_HTML,
+    name,
   );
   if (options?.activate ?? true) {
     const res = yield* activateSource(canonical);
@@ -290,18 +141,6 @@ export const pageState = (
 ) =>
   cmdPageState(pageDir, undefined, options).pipe(
     Effect.map((s) => s as WholePageState),
-  );
-
-export const appendEvent = (
-  pageDir: string,
-  event: Readonly<Record<string, unknown>>,
-): Effect.Effect<
-  EventRecord,
-  unknown,
-  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
-> =>
-  withPageTransaction(pageDir, {}, (txn) =>
-    txn.appendAdmitted(event).pipe(Effect.map(({ record }) => record)),
   );
 
 export const say = (

@@ -10,13 +10,13 @@ import {
   Stream,
 } from "effect";
 import { Command } from "effect/cli";
-import { HttpClient, HttpClientError } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
 import { Presence, readPageListing } from "../agents/presence";
 import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
+import { DeadHttpLayer } from "../agents/test-helpers";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
@@ -37,20 +37,6 @@ import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE } from "../storage/files";
 import { sha256Hex, StateHome } from "../storage/state-home";
 import { pageList, pageListCommand, type PageListEntry } from "./page-list";
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
 
 const makeUnitLayer = (env: Record<string, string | undefined>) => {
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
@@ -425,7 +411,7 @@ describe("commands/page-list", () => {
             }),
           );
 
-          // Write a standing claim@68.json and only a legacy @69.lifecycle (no @70.lifecycle).
+          // A standing claim whose session has no lifecycle record.
           const sid = "claude-before-prompt";
           yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
             page: pageDir,
@@ -437,30 +423,6 @@ describe("commands/page-list", () => {
             agent: "Claude",
             cwd: "/work/project",
           });
-          const legacyPath = SESSION_LIFECYCLE.file(
-            home.sessionFile(sid, LIFECYCLE_SUFFIX),
-            pathService,
-          ).replace("@70.lifecycle", "@69.lifecycle");
-          yield* fs.makeDirectory(pathService.dirname(legacyPath), {
-            recursive: true,
-          });
-          yield* fs.writeFileString(
-            legacyPath,
-            JSON.stringify({
-              format: "leaf-session/69",
-              id: sid,
-              generation: "gen-old",
-              revision: 1,
-              began: "2026-12-24T10:00:00Z",
-              ended: null,
-              provider: false,
-              turn: null,
-              turn_opened: null,
-              turn_closed: null,
-              owner: { pid: process.pid },
-            }),
-          );
-
           // Live page reading: session is not alive, not listening, presence is "gone",
           // and the posted comment triggers intervention: "reclaim" (not queued/waiting on Claude).
           const present = yield* presence.presence(pageDir, events);

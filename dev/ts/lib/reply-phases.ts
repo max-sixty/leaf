@@ -1,6 +1,41 @@
 /**
- * Reply phase breakdown, pickup wait classification, and Claude Code transcript /
- * debug-log record extraction (`dev/leaf_dev/reply_phases.py`).
+ * Where the time from a user's comment to the agent's reply went, read from the page's
+ * log and the harness's record of the session.
+ *
+ * A reply runs from the comment's admission to the reply's, both on the page server's
+ * clock. `computePhases` splits that span into:
+ *
+ * - `busy`: where a turn was already running at the admission, the time until that turn's
+ *   next tool result that leaves no call out, or until the turn ends. Where neither comes
+ *   before the pickup, there is no `busy`;
+ * - `delivery`: Leaf handing the comment over, until its `opened` pickup in the page's
+ *   log. Where the agent ran tools before that pickup, as with Codex's queue, the harness
+ *   had handed it a pointer to read. Delivery then ends at the end of `busy`, or at the
+ *   first turn to start after the admission, and the tools are the agent's work;
+ * - `tool`: from a tool call until every call out has returned or the turn ends;
+ * - `idle`: between turns, once `busy` or `delivery` is over;
+ * - `model`: the rest.
+ *
+ * `replyBreakdown` adds the phases up and gives Leaf's share: delivery, its commands and
+ * its hooks. `otherToolsMs` leaves out both commands and hooks, `modelMs` leaves out only
+ * hooks, and `idleMs` leaves out neither. So a command that runs while the model works
+ * counts in both `leafMs` and `modelMs`, and the parts then add up to more than the reply.
+ *
+ * `pickupWait` names what ended the wait before the pickup.
+ *
+ * All three read records in one form (`claudeCodeRecords` makes them from Claude
+ * Code's transcript files). The caller passes them in order of
+ * `received_at`, since these three don't sort them. They read these `type`s and ignore any
+ * other:
+ *
+ * - `assistant` and `user`, whose content holds `tool_use` and `tool_result` parts;
+ * - `turn_start`, with the `origin` of the turn where the harness names one, and
+ *   `turn_end`;
+ * - `model_response`, where the harness reports that a response ended, with its
+ *   `outputTokens`. Some harnesses report it only once the response's calls have returned;
+ * - `request`, where the harness reports sending the model a request;
+ * - `first_output`, where the harness reports a response's first output;
+ * - `leaf_hook`, where the harness reports that one of Leaf's hooks ended, with its `ms`.
  */
 import { DateTime, Effect, FileSystem, Option, Predicate } from "effect";
 import { Flag } from "effect/cli";

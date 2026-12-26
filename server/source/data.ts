@@ -509,18 +509,6 @@ export const readSource = Effect.fn("data.readSource")(function* (
   return judgeDataReading(source, reading, registry);
 });
 
-const fileStampKey = (
-  filePath: string,
-  label: string,
-  stamp: ReadonlyArray<bigint | string>,
-): string => {
-  const fmtStamp =
-    stamp.length === 1
-      ? `(${typeof stamp[0] === "string" ? formatQuoted(stamp[0]) : stamp[0]!.toString()},)`
-      : `(${stamp.map((x) => (typeof x === "string" ? formatQuoted(x) : x.toString())).join(", ")})`;
-  return `(${formatQuoted(filePath)}, ${formatQuoted(label)}, ${fmtStamp})`;
-};
-
 const readFileAsSource = Effect.fnUntraced(function* (
   pageDir: string,
   binding: string,
@@ -534,7 +522,7 @@ const readFileAsSource = Effect.fnUntraced(function* (
     return {
       contract: FILE_CONTRACT,
       revision: valueRevision(errText),
-      run: sha256Hex(fileStampKey(filePath, label, [errText])).slice(0, 16),
+      run: valueRevision([filePath, label, [errText]]),
       updated: nowIso,
       error: errText,
     };
@@ -549,10 +537,11 @@ const readFileAsSource = Effect.fnUntraced(function* (
   return {
     contract: FILE_CONTRACT,
     revision: valueRevision(value),
-    run: sha256Hex(fileStampKey(filePath, label, [ino, mtimeNs, ctimeNs, size])).slice(
-      0,
-      16,
-    ),
+    run: valueRevision([
+      filePath,
+      label,
+      [ino.toString(), mtimeNs.toString(), ctimeNs.toString(), size.toString()],
+    ]),
     updated: formatLocalIsoFromMs(mtimeMs),
     value,
   };
@@ -640,7 +629,7 @@ export const dataVersion = (
       Object.hasOwn(reading, "value"),
     ];
   }
-  return sha256Hex(JSON.stringify(summary)).slice(0, 16);
+  return valueRevision(summary);
 };
 
 /** Read and judge all publications + bound files once per call. */

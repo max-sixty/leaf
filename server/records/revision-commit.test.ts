@@ -361,7 +361,7 @@ describe("server/records/revision-commit", () => {
         yield* fs.writeFileString(path.join(pageDir, "index.html"), REVISED);
         expect((yield* activateSource(pageDir)).created).toBe(true);
         const out = path.join(temp, "exported.html");
-        yield* cmdExport(pageDir, out, { draft: true, runtime: true });
+        yield* cmdExport(pageDir, out, { runtime: true });
         const raw = yield* fs.readFileString(out);
         const bundle = JSON.stringify(decodeExportBundle(raw));
         for (const text of [raw, bundle]) {

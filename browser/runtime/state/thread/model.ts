@@ -249,9 +249,8 @@ export type Undoing = Readonly<{
 }>;
 
 // `gestures` are the ledger's thread gestures, oldest first: each comment, reply or
-// rewrite as the thread draws it, and each resolution under its pending id with the
-// `localName` its pending thread went by. `undone` holds the undo that takes each gesture
-// back, and `events` the user's events the log holds.
+// rewrite as the thread draws it, and each resolution under its pending id. `undone` holds
+// the undo that takes each gesture back, and `events` the user's events the log holds.
 export function foldThreads(
   threads: readonly Thread[],
   gestures: readonly ThreadGesture[],
@@ -344,13 +343,10 @@ export function foldThreads(
       });
       thread.resolved = null;
     } else if (gesture.kind === "resolve" || gesture.kind === "reopen") {
-      const { localName, ...resolution } = gesture;
-      const named =
-        byName.get(resolution.thread) ??
-        (localName ? byName.get(localName) : undefined);
+      const named = byName.get(gesture.thread);
       if (!named) continue;
       own(named).resolved =
-        resolution.kind === "resolve" ? { ...resolution, author: "user" } : null;
+        gesture.kind === "resolve" ? { ...gesture, author: "user" } : null;
     }
   }
   const drawn = [...copies, ...opened];
@@ -670,7 +666,7 @@ const threadRecord =
       questions,
       // The tasks that stand in it: those its updates open, and those the agent opened
       // itself on it. A reply that opened a task says it is still open (a task a reply
-      // opens takes the reply's id, server/records/tasks-workflows.ts), and a running
+      // opens takes the reply's id, server/records/tasks.ts), and a running
       // one is work the thread's working message reads whoever's turn the thread is.
       tasks,
       workflows,

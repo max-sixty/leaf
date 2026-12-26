@@ -198,7 +198,7 @@ export const startHttpStub = (
       }),
   ).pipe(Effect.map((server) => ({ port: server.port! })));
 
-/** One row of a fixture listing of Fleet's other live pages (`dev/leaf_dev/states.py:fleet_row`). */
+/** One row of a fixture listing of Fleet's other live pages (`dev/ts/lib/states/fleet.ts:fleetRow`). */
 export const makeFleetRow = (
   origin: string,
   key: string,

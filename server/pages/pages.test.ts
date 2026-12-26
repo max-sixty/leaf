@@ -292,10 +292,9 @@ describe("server/pages/exporting", () => {
             }),
           );
 
-          // Export --draft --runtime
+          // Export the saved source with --runtime
           const runtimeOut = pathService.join(temp, "out-runtime.html");
           const runtimeResult = yield* cmdExport(pageDir, runtimeOut, {
-            draft: true,
             runtime: true,
           });
           expect(runtimeResult.revision).toBe(1);
@@ -316,12 +315,11 @@ describe("server/pages/exporting", () => {
           expect(bundle.document).not.toContain("SECRET_PRIVATE_DISCUSSION");
           expect(Object.keys(bundle.resources).length).toBeGreaterThan(5);
 
-          // Refuses --draft and --version together
-          const conflict = yield* cmdExport(pageDir, runtimeOut, {
-            draft: true,
+          // The one version asked for isn't stamped
+          const unstamped = yield* cmdExport(pageDir, runtimeOut, {
             version: 1,
           }).pipe(Effect.result);
-          expect(conflict._tag).toBe("Failure");
+          expect(unstamped._tag).toBe("Failure");
         }),
       ).pipe(Effect.provide(layer)),
     );

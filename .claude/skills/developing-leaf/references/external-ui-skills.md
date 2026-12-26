@@ -59,7 +59,7 @@ so check the harness's available skills before invoking one.
   first:
 
   ```bash
-  uv run leaf-dev probe <example> --journey .claude/skills/developing-leaf/scripts/check_patterns.py
+  uv run leaf-dev probe <example> --journey .claude/skills/developing-leaf/scripts/check_patterns.ts
   ```
 
   It needs the network, and it reports some problems that aren't there (the script's

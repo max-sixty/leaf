@@ -11,7 +11,6 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -54,6 +53,7 @@ import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { Leases } from "../../../../server/platform/leases.ts";
 import {
   errorMessage,
+  ExitStatusError,
   findingToJson,
   type StructuredFinding,
 } from "../../../../server/platform/refusals.ts";
@@ -78,6 +78,7 @@ import { WakeNotifier } from "../../../../server/serving/services.ts";
 import { LAYER_FILE, layerRoots } from "../../../../server/source/layer.ts";
 import { PACKAGES_DIR } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
+import { armCommit, extractCommittedArm } from "../../lib/arms.ts";
 import { asUserError, evidenceDirectory, tryUser, userError } from "../../lib/cli.ts";
 import {
   copyMedia,
@@ -97,7 +98,7 @@ import {
   safeRealPath,
   sourcePackages,
 } from "../../lib/page-fixtures.ts";
-import { mergeBase, runChecked, runProcess } from "../../lib/process.ts";
+import { mergeBase, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { type DevToolsOverlay, startDevTools } from "./devtools.ts";
 import {
@@ -127,7 +128,11 @@ export const runLeaf = (
   runtime: string,
   args: ReadonlyArray<string>,
   inputText?: string,
-): Effect.Effect<string, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<
+  string,
+  CliError.UserError | ExitStatusError,
+  ChildProcessSpawner.ChildProcessSpawner
+> =>
   Effect.gen(function* () {
     const stateHome = yield* readEnv("XDG_STATE_HOME");
     const configHome = yield* readEnv("XDG_CONFIG_HOME");
@@ -143,7 +148,7 @@ export const runLeaf = (
     });
     if (exitCode !== 0) {
       if (stdout) process.stdout.write(stdout);
-      return yield* userError(`leaf ${args.slice(0, 2).join(" ")} exited ${exitCode}`);
+      return yield* new ExitStatusError({ exitCode });
     }
     return stdout;
   });
@@ -219,8 +224,9 @@ const sameClaim = (
 };
 
 const printRefused = (reason: unknown): false => {
+  const detail = reason instanceof ExitStatusError ? "" : `: ${errorMessage(reason)}`;
   process.stderr.write(
-    `Preview update refused: ${errorMessage(reason)}. Feedback is preserved; edit the inputs to retry.\n`,
+    `Preview update refused${detail}. Feedback is preserved; edit the inputs to retry.\n`,
   );
   return false;
 };
@@ -376,8 +382,10 @@ export class PreviewService {
         Effect.catch((error) =>
           Effect.sync(() => {
             self.refused = true;
+            const detail =
+              error instanceof ExitStatusError ? "" : `: ${errorMessage(error)}`;
             process.stderr.write(
-              `The preview's server is down: ${errorMessage(error)}. It is tried again after the next edit; restart this preview to try sooner.\n`,
+              `The preview's server is down${detail}. It is tried again after the next edit; restart this preview to try sooner.\n`,
             );
           }),
         ),
@@ -640,7 +648,7 @@ export const servePreview = (
   runtime: string,
   user: boolean,
   options: ServePreviewOptions = {},
-): Effect.Effect<void, CliError.UserError, PreviewServices> =>
+): Effect.Effect<void, CliError.UserError | ExitStatusError, PreviewServices> =>
   Effect.scoped(
     Effect.gen(function* () {
       const readWorker = options.readWorkerIdentity ?? workerIdentity;
@@ -831,7 +839,7 @@ export const runPreview = (
   runtime: string,
   user: boolean,
   options: ServePreviewOptions = {},
-): Effect.Effect<void, CliError.UserError, PreviewServices> =>
+): Effect.Effect<void, CliError.UserError | ExitStatusError, PreviewServices> =>
   Effect.scoped(
     Effect.gen(function* () {
       const fileLock = yield* FileLock;
@@ -859,7 +867,7 @@ export const exportPreview = (
   source: string,
   slot: string | undefined,
   tmpRoot: string = path.join(REPO_ROOT, ".tmp"),
-): Effect.Effect<string, CliError.UserError, PreviewServices> =>
+): Effect.Effect<string, CliError.UserError | ExitStatusError, PreviewServices> =>
   Effect.scoped(
     Effect.gen(function* () {
       const leafRunner: LeafRunner = (args, inputText) =>
@@ -884,70 +892,6 @@ export const exportPreview = (
     }),
   );
 
-const extractCommittedArm = (
-  ref: string,
-  scratch: string,
-): Effect.Effect<
-  string,
-  CliError.UserError,
-  FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> =>
-  Effect.gen(function* () {
-    const armsDir = path.join(scratch, "arms");
-    mkdirSync(armsDir, { recursive: true });
-    const dest = mkdtempSync(path.join(armsDir, "arm-"));
-    const fs = yield* FileSystem.FileSystem;
-    // Run `--worktree-attributes` with the empty `dest` as cwd so `.gitattributes`'s
-    // `export-ignore` on `/dev/**` does not strip the arm's developer tooling.
-    const gitDir = (yield* runChecked("git", [
-      "-C",
-      REPO_ROOT,
-      "rev-parse",
-      "--absolute-git-dir",
-    ])).trim();
-    yield* Effect.scoped(
-      Effect.gen(function* () {
-        const tarDir = yield* fs
-          .makeTempDirectoryScoped({ directory: scratch, prefix: ".tar-" })
-          .pipe(Effect.mapError(asUserError));
-        const archive = path.join(tarDir, "arm.tar");
-        yield* runChecked(
-          "git",
-          [
-            `--git-dir=${gitDir}`,
-            "archive",
-            "--worktree-attributes",
-            `--output=${archive}`,
-            ref,
-          ],
-          { cwd: dest },
-        );
-        yield* runChecked("tar", ["-xf", archive, "-C", dest]);
-      }),
-    );
-    return dest;
-  });
-
-const resolveCommit = (
-  ref: string,
-): Effect.Effect<string, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
-  Effect.gen(function* () {
-    const { stdout, exitCode } = yield* runProcess("git", [
-      "-C",
-      REPO_ROOT,
-      "rev-parse",
-      "--verify",
-      "-q",
-      `${ref}^{commit}`,
-    ]);
-    if (exitCode !== 0) {
-      return yield* userError(
-        `no commit '${ref}'; without REF, put --base after any arguments`,
-      );
-    }
-    return stdout.trim();
-  });
-
 /** Serve the base checkout's preview beside this working tree's (`--base`). */
 export const serveVersions = (
   source: string,
@@ -956,7 +900,7 @@ export const serveVersions = (
   user: boolean,
 ): Effect.Effect<
   void,
-  CliError.UserError,
+  CliError.UserError | ExitStatusError,
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -967,7 +911,7 @@ export const serveVersions = (
       return yield* userError("--authored needs a source inside this checkout");
     }
     const baseRef = base || (yield* mergeBase());
-    const baseCommit = yield* resolveCommit(baseRef);
+    const baseCommit = yield* armCommit(baseRef);
     yield* compileTypescript(REPO_ROOT);
     const dir = yield* evidenceDirectory(path.join(REPO_ROOT, ".tmp", "preview-base"));
     const baseDir = yield* extractCommittedArm(baseCommit, dir);
@@ -1038,6 +982,6 @@ export const serveVersions = (
       runArm("head", resolvedSource, REPO_ROOT),
     );
     if (firstCode !== 0) {
-      return yield* userError(`preview exited ${firstCode}`);
+      return yield* new ExitStatusError({ exitCode: firstCode });
     }
   });

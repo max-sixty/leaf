@@ -40,6 +40,7 @@ import path from "node:path";
 import { Effect, Option, Path, Schema } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
 import type { ChildProcessSpawner } from "effect/process";
+import { ExitStatusError } from "../../../server/platform/refusals.ts";
 import { readEnv } from "../../../server/platform/util.ts";
 import { expandHome } from "../../../server/storage/files.ts";
 import { userError } from "../lib/cli.ts";
@@ -112,8 +113,8 @@ const runForeignWorker = (options: {
   readonly user: boolean;
   readonly devtoolsPort: number | undefined;
 }): Effect.Effect<
-  number,
-  CliError.UserError,
+  void,
+  CliError.UserError | ExitStatusError,
   ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -293,14 +294,13 @@ const previewCommand = Command.make(
       return;
     }
 
-    const code = yield* runForeignWorker({
+    yield* runForeignWorker({
       source: chosen,
       pageDir,
       runtime: resolvedRuntime,
       user,
       devtoolsPort: selectedDevtoolsPort,
     });
-    if (code !== 0) process.exitCode = code;
   }),
 ).pipe(Command.withDescription(DESCRIPTION));
 

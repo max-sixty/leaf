@@ -1,30 +1,44 @@
 /**
- * Shared Effect test layer and fixtures for `claims-contracts.test.ts`,
+ * Shared fixtures for `claims-contracts.test.ts`,
  * `session-lifecycle-contracts.test.ts`, and `wait-contracts.test.ts`.
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
-import { DateTime, Effect, FileSystem, Layer, Path, type Scope } from "effect";
-import { cmdClaim } from "../pages/hosting";
-import { FileLock } from "../platform/file-lock";
-import { SERVER_LOCK } from "../platform/leases";
-import { ProcessInfo, type ProcessAncestor } from "../platform/process-info";
+import {
+  DateTime,
+  Deferred,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  type Scope,
+} from "effect";
+import type { ChildProcessSpawner } from "effect/process";
+import { cmdClaim, revivePage } from "../pages/hosting";
+import type { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { type EventRecord, readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
-import { PageServices, type ServiceRecord } from "../serving/service-record";
+import type { PageServices } from "../serving/service-record";
 import { KERNEL_PROTOCOL } from "../storage/files";
 import { Claims } from "./claims";
 import { Delivery } from "./delivery";
-import type { EnvironmentHarnessName } from "./harnesses/types";
 import { Hooks } from "./hooks";
-import { type HooksLayerOptions, makeHooksLayer } from "./hooks-test-helpers";
 import { Presence } from "./presence";
 import type { PageClaim } from "./schemas";
+import { ServerControl } from "./server-control";
 import { Sessions } from "./sessions";
+import {
+  type AgentTestLayerOptions,
+  type AgentTestServices,
+  type ServerControlLayer,
+  type TestEnv,
+  fakeServing,
+  makeAgentTestLayer,
+  writeJsonFile,
+} from "./test-helpers";
 
-type Env = Record<string, string | undefined>;
 type BaseServices = Layer.Success<typeof BunServices.layer>;
 type GenEff<R> = Effect.Effect<unknown, unknown, R>;
 
@@ -35,15 +49,21 @@ export interface TestCtx {
   readonly p: Path.Path;
 }
 
-export const claudeEnv = (stateHome: string, session?: string, extra?: Env): Env => ({
+export interface ContractLayerOptions extends AgentTestLayerOptions {
+  readonly extra?: TestEnv | undefined;
+}
+
+export const claudeEnv = (
+  stateHome: string,
+  session?: string,
+  extra?: TestEnv,
+): Record<string, string | undefined> => ({
   XDG_STATE_HOME: stateHome,
   ...(session
     ? { CLAUDE_CODE_SESSION_ID: session, CLAUDE_PID: String(process.pid) }
     : {}),
   ...extra,
 });
-
-export type ContractServices = Layer.Success<ReturnType<typeof makeHooksLayer>>;
 
 const runCtxTest = (
   prefix: string,
@@ -68,24 +88,56 @@ export const clockTest = (
   body: (ctx: TestCtx) => Generator<GenEff<BaseServices | Scope.Scope>, void, never>,
 ) => it.effect(name, () => runCtxTest(prefix, body));
 
+const buildLayer = (env: TestEnv, opts?: ContractLayerOptions) =>
+  makeAgentTestLayer(opts?.extra ? { ...env, ...opts.extra } : env, opts);
+
 export const runWith = <A, E>(
-  env: Env,
-  eff: Effect.Effect<A, E, ContractServices>,
-  opts?: HooksLayerOptions,
-) => eff.pipe(Effect.provide(makeHooksLayer(env, opts)));
+  env: TestEnv,
+  eff: Effect.Effect<A, E, AgentTestServices>,
+  opts?: ContractLayerOptions,
+) => eff.pipe(Effect.provide(buildLayer(env, opts)));
 
 export const inEnv = <A = void>(
-  env: Env,
-  body: () => Generator<GenEff<ContractServices | Scope.Scope>, A, never>,
-  opts?: HooksLayerOptions,
-) => Effect.scoped(Effect.gen(body)).pipe(Effect.provide(makeHooksLayer(env, opts)));
+  env: TestEnv,
+  body: () => Generator<GenEff<AgentTestServices | Scope.Scope>, A, never>,
+  opts?: ContractLayerOptions,
+) => Effect.scoped(Effect.gen(body)).pipe(Effect.provide(buildLayer(env, opts)));
 
 export const inClaude = <A = void>(
   st: string,
   sid: string | undefined,
-  body: () => Generator<GenEff<ContractServices | Scope.Scope>, A, never>,
-  opts?: HooksLayerOptions,
+  body: () => Generator<GenEff<AgentTestServices | Scope.Scope>, A, never>,
+  opts?: ContractLayerOptions,
 ) => inEnv(claudeEnv(st, sid, opts?.extra), body, opts);
+
+/** `ServerControl` layer backed by real `revivePage`, optionally gated by a `Deferred` pair. */
+export const reviveServerControl = (delay?: {
+  readonly entered: Deferred.Deferred<void>;
+  readonly release: Deferred.Deferred<void>;
+}): ServerControlLayer =>
+  Layer.effect(
+    ServerControl,
+    Effect.gen(function* () {
+      const ctx = yield* Effect.context<
+        | FileSystem.FileSystem
+        | Path.Path
+        | Leases
+        | PageServices
+        | Claims
+        | ChildProcessSpawner.ChildProcessSpawner
+      >();
+      return ServerControl.of({
+        revive: (p, h, ro) =>
+          (delay
+            ? Deferred.succeed(delay.entered, undefined).pipe(
+                Effect.andThen(Deferred.await(delay.release)),
+              )
+            : Effect.void
+          ).pipe(Effect.andThen(revivePage(p, h, ro).pipe(Effect.provideContext(ctx)))),
+        moveServer: () => Effect.void,
+      });
+    }),
+  );
 
 export const expectRefused = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
   eff.pipe(
@@ -96,12 +148,9 @@ export const expectRefused = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
     }),
   );
 
-export const writeJson = (file: string, data: unknown) =>
-  FileSystem.FileSystem.use((fs) => fs.writeFileString(file, JSON.stringify(data)));
-
 export const writeOldProtocol = (pageDir: string) =>
   Path.Path.use((p) =>
-    writeJson(p.join(pageDir, "layer.json"), {
+    writeJsonFile(p.join(pageDir, "layer.json"), {
       format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
       packages: ["default"],
     }),
@@ -158,24 +207,6 @@ export const workOf = (page: string) =>
     Effect.flatMap((es) => Presence.use((pr) => pr.readWork(page, es))),
   );
 
-export const hook = (
-  harness: EnvironmentHarnessName,
-  event: string,
-  sid: string,
-  extra?: Readonly<Record<string, unknown>>,
-) =>
-  Effect.gen(function* () {
-    const out: Array<string> = [];
-    yield* Hooks.use((h) =>
-      h.cmdHook(
-        harness,
-        { hook_event_name: event, session_id: sid, ...extra },
-        { emit: (line) => Effect.sync(() => void out.push(line)) },
-      ),
-    );
-    return out;
-  });
-
 export const watchHook = (event: string, sid: string, maxPasses?: number) =>
   Hooks.use((h) =>
     h.cmdWatch(
@@ -185,66 +216,12 @@ export const watchHook = (event: string, sid: string, maxPasses?: number) =>
     ),
   );
 
-export const writeServiceRecord = (
-  pageDir: string,
-  port: number,
-  overrides?: Partial<ServiceRecord>,
-) =>
-  PageServices.use((s) =>
-    s.writeService(pageDir, {
-      host: "127.0.0.1",
-      bind: "127.0.0.1",
-      port,
-      enabled: true,
-      lifetime: "session",
-      runtime: {},
-      serverId: "",
-      ...overrides,
-    }),
-  );
-
-export const fakeServing = (
-  pageDir: string,
-  port: number,
-  opts?: {
-    readonly lifetime?: "session" | "persistent" | undefined;
-    readonly runtime?: Readonly<Record<string, unknown>> | undefined;
-    readonly serverId?: string | undefined;
-  },
-) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const p = yield* Path.Path;
-    const serverId = opts?.serverId ?? "fixture-server";
-    const lockPath = p.join(pageDir, SERVER_LOCK);
-    yield* fs.writeFileString(lockPath, serverId);
-    yield* FileLock.use((l) => l.acquire(lockPath));
-    yield* writeServiceRecord(pageDir, port, {
-      lifetime: opts?.lifetime ?? "session",
-      runtime: opts?.runtime ?? {},
-      serverId,
-    });
-  });
-
 export const serveClaimed = (pageDir: string, port = 1, alongside = false) =>
   Effect.gen(function* () {
-    yield* fakeServing(pageDir, port);
+    yield* fakeServing(pageDir, { serverId: "fixture-server", port });
     yield* withActivatedPage(pageDir, () => Effect.void);
     yield* cmdClaim(pageDir, alongside ? { alongside: true } : undefined);
   });
-
-export const appendComment = (pageDir: string, text: string, id?: string) =>
-  withPageTransaction(pageDir, {}, (txn) =>
-    txn
-      .appendAdmitted({
-        ...(id ? { id } : {}),
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text,
-      })
-      .pipe(Effect.map((r) => r.record)),
-  );
 
 export const deliverEvent = (pageDir: string, session: string, ev: EventRecord) =>
   Effect.gen(function* () {
@@ -264,34 +241,6 @@ export const receiveEvent = (pageDir: string, session: string, ev: EventRecord) 
         .recordPickup(txn, [ev], { session })
         .pipe(Effect.andThen(d.recordAck(txn, ev.seq))),
     ),
-  );
-
-export const fakeProcLayer = (opts: {
-  readonly ancestry: ReadonlyArray<ProcessAncestor>;
-  readonly alivePids?: ReadonlySet<number> | undefined;
-  readonly argvByPid?: Readonly<Record<number, ReadonlyArray<string>>> | undefined;
-}) =>
-  Layer.succeed(
-    ProcessInfo,
-    ProcessInfo.of({
-      pidAlive: (pid) =>
-        Effect.succeed(
-          opts.alivePids
-            ? opts.alivePids.has(pid)
-            : pid === process.pid || opts.ancestry.some((e) => e.pid === pid),
-        ),
-      processInfo: (pid) => {
-        const idx = opts.ancestry.findIndex((e) => e.pid === pid);
-        return idx === -1
-          ? Effect.undefined
-          : Effect.succeed({
-              ppid: opts.ancestry[idx + 1]?.pid ?? 1,
-              name: opts.ancestry[idx]!.name,
-            });
-      },
-      ancestry: () => Effect.succeed(opts.ancestry),
-      processArgv: (pid) => Effect.succeed(opts.argvByPid?.[pid]),
-    }),
   );
 
 export const writeRollout = Effect.fnUntraced(function* (

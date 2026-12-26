@@ -47,6 +47,7 @@ import {
   kernelEventKinds,
   kernelEventOwnership,
   kindsDeclaring,
+  matchesWhen,
   stateDefinition,
   stateSpecs,
   verbWriter,
@@ -97,17 +98,16 @@ import {
 } from "./projection";
 import { actionAnswers, questionsInWords } from "./questions";
 import { type DistributiveOmit, isOpen } from "./standing";
+import { parentTaskError } from "./goals";
+import { readContractError } from "./read-state";
+import { type TaskReading, startedItem } from "./tasks";
 import {
-  type TaskReading,
   WorkReading,
   agentInputs,
   attentionReading,
   pageActionBatches,
   pageWork,
-  parentTaskError,
-  readContractError,
-  startedItem,
-} from "./tasks-workflows";
+} from "./workflows";
 import {
   ACTION_FIELDS,
   type ThreadStructure,
@@ -565,8 +565,10 @@ const answerMeaning = (
   const isPageDoc = event.meaning.scope === "page";
   const reading = isPageDoc ? readings.page(event.revision) : readings.thread;
   const asking = asks(record, readings.registry);
+  const asksUnlessTold = matchesWhen({}, awaits.when);
   const registered =
     asking ||
+    asksUnlessTold ||
     readings.work.questions.all.some(
       (item) => item.source.kind === "widget" && item.source.id === event.widget,
     );
@@ -1195,13 +1197,14 @@ const unreadActionError = (
   if (event.kind !== "action") return null;
   const { widget, meaning, attempt = "" } = event;
   const withdrawn = withdrawnIds(events);
-  // Another browser's, unread here. A form refused its settings would only resend them.
+  // Another browser's, unread here. A form's unsent settings and its answer each stand
+  // whatever became of the other.
   const unread = (logged: EventRecord) =>
     logged.kind === "action" &&
     logged.seq > Number(through) &&
     logged.widget === widget &&
     !withdrawn.has(logged.id) &&
-    ![event, logged].some((each) => unsent(each) && each.meaning.unit === widget) &&
+    (unsent(event) === unsent(logged) || meaning.unit !== logged.meaning.unit) &&
     (meaning.unit === widget || [widget, meaning.unit].includes(logged.meaning.unit)) &&
     logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
   return events.some(unread) ? makeFinding("unread-action", { widget }) : null;

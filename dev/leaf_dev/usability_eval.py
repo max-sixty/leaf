@@ -9,7 +9,6 @@ markup-shape rules.
 
 import json
 import shutil
-import subprocess
 import threading
 import time
 from contextlib import ExitStack
@@ -17,22 +16,22 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from leaf.agents.delivery import opened_input_ids
-from leaf.base.sessions import turn_open
-from leaf.records.transaction import requires_agent_attention
-from leaf.source.anchor_capture import capture_anchor
-from leaf.source.structure import SourceDocument
 from leaf_dev import ROOT
-from leaf_dev.arms import arm_python, environment, run_leaf
+from leaf_dev.arms import environment, run_leaf
 from leaf_dev.eval_cases import definition
+from leaf_dev.html_source import SourceDocument
 from leaf_dev.leaf_assets import pinned_assets
 from leaf_dev.page_io import (
     CLAUDE_CODE,
     kinds_declaring,
+    opened_input_ids,
     read_events,
     read_observations,
     record_name,
+    requires_agent_attention,
+    run_server_bridge,
     thread_names,
+    turn_open,
 )
 from leaf_dev.sandbox import child_home, child_state, scratch
 from leaf_dev.serving import PageClient, pages, read_page_state
@@ -120,24 +119,16 @@ class Run:
 # Fixtures
 
 
-def arm_fixture(run: Run, action: str, *args: str) -> None:
-    """Run the fixture module with the selected arm's Leaf and isolated state."""
-    subprocess.run(
-        [
-            *arm_python(run.payload, dev=ROOT / "dev"),
-            "-m",
-            "leaf_dev.usability_fixture",
-            action,
-            *args,
-        ],
-        check=True,
-        env=environment(XDG_STATE_HOME=str(run.state)),
-    )
-
-
 def admit(run: Run, page: Path, event: dict) -> None:
     """Admit one user move through the arm's browser door."""
-    arm_fixture(run, "admit", str(page), json.dumps(event))
+    status, body = run_server_bridge(
+        run.payload,
+        "admit-event",
+        str(page),
+        input_data=event,
+        env=environment(XDG_STATE_HOME=str(run.state)),
+    )
+    assert status == 200, body
 
 
 def build_reading(run: Run, page: Path) -> None:
@@ -208,8 +199,12 @@ def build_remaining_review(run: Run, page: Path) -> None:
 
 def anchor(html: str, element: str, quote: str) -> dict:
     """A comment anchor on `quote` inside the element with id `element`, as Leaf
-    captures an agent's (`anchor_capture.capture_anchor`)."""
-    return capture_anchor(SourceDocument(html), None, quote, element)[0]
+    captures an agent's (`server/source/anchor-capture.ts`)."""
+    return run_server_bridge(
+        ROOT,
+        "capture-anchor",
+        input_data={"html": html, "quote": quote, "element": element},
+    )
 
 
 def build_resume(run: Run, page: Path) -> None:
@@ -230,12 +225,13 @@ def build_resume(run: Run, page: Path) -> None:
         "page", "stamp", str(page), "--text",
         inputs["rerun_stamp"], check=True,
     )  # fmt: skip
-    arm_fixture(
-        run,
+    run_server_bridge(
+        run.payload,
         "answer",
         str(page),
         rerun,
-        inputs["rerun_answer"],
+        input_data={"text": inputs["rerun_answer"]},
+        env=environment(XDG_STATE_HOME=str(run.state)),
     )
     admit(run, page, {"kind": "resolve", "thread": rerun})
     admit(run, page, {
@@ -476,17 +472,16 @@ def append_elided_history(run: Run, page: Path) -> None:
     admission and ack boundaries as the CLI and hooks.
     """
     state, document = active_document(run, page)
-    arm_fixture(
-        run,
+    run_server_bridge(
+        run.payload,
         "history",
         str(page),
-        json.dumps(
-            [
-                ELIDED_THREAD,
-                anchor(document.html, "window", "in the maintenance window"),
-                state["active"]["revision"],
-            ]
-        ),
+        input_data=[
+            ELIDED_THREAD,
+            anchor(document.html, "window", "in the maintenance window"),
+            state["active"]["revision"],
+        ],
+        env=environment(XDG_STATE_HOME=str(run.state)),
     )
 
 

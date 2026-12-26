@@ -5,7 +5,7 @@ import hashlib
 import pytest
 from browser.threads import open_panel_thread, thread_row
 from in_page import controls_previews
-from interact_support import append_carried_log_record, append_command
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_cases_layout import solid_png
@@ -194,8 +194,7 @@ def test_a_link_into_the_page_previews_where_it_points(browser, serve):
     follows the link. A link to another site previews nothing."""
     url = serve(LINKS_PAGE)
     # A question is answered by the user's pick in the log, never by the markup's own.
-    append_command(
-        serve.page_dir,
+    serve.post_event(
         {
             "kind": "action",
             "author": "user",

@@ -76,7 +76,8 @@ const theme = EditorView.theme({
   },
   ".cm-lineNumbers .cm-gutterElement": {
     padding: "0 .6rem 0 .8rem",
-    minWidth: "2.5rem",
+    // Room for two digits, so a file's tenth line doesn't move the text.
+    minWidth: "calc(2ch + 1.4rem)",
   },
   ".cm-activeLine, .cm-activeLineGutter": {
     backgroundColor: "color-mix(in srgb, var(--lf-accent) 6%, transparent)",

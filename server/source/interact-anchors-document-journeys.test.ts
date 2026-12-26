@@ -5,7 +5,7 @@
  */
 import { Effect, FileSystem, Layer, Result } from "effect";
 import { describe, expect, it } from "vitest";
-import { appendRawRecord } from "../agents/lifecycle-test-helpers";
+import { appendRawRecord } from "../records/test-helpers";
 import { Thread } from "../agents/thread";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { cmdInit } from "../pages/vendoring";

@@ -68,7 +68,7 @@ export const prepareDistribution = Effect.fn("site.distribution.prepare")(functi
   yield* tryAsync(() => checkTypescriptOutputs(REPO_ROOT));
   fs.mkdirSync(output, { recursive: true });
   yield* copyWorking(PAYLOAD, output, REPO_ROOT);
-  const bundleCode = yield* runInherited(
+  yield* runInherited(
     "node",
     [
       path.join(REPO_ROOT, "build", "runtime-bundle.mjs"),
@@ -77,9 +77,6 @@ export const prepareDistribution = Effect.fn("site.distribution.prepare")(functi
     ],
     { cwd: REPO_ROOT },
   );
-  if (bundleCode !== 0) {
-    return yield* userError(`build/runtime-bundle.mjs exited ${bundleCode}`);
-  }
   const producer = yield* payloadProvenance({ root: REPO_ROOT }).pipe(
     Effect.mapError(asUserError),
   );

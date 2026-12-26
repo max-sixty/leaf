@@ -4,7 +4,6 @@
  * and the terminal typing into its session (`run.ts` names the targets).
  */
 import * as fsSync from "node:fs";
-import { createRequire } from "node:module";
 import * as path from "node:path";
 import type { BunServices } from "@effect/platform-bun";
 import { BunHttpClient } from "@effect/platform-bun";
@@ -27,7 +26,6 @@ import {
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright";
-import kernelRegistry from "../../../../browser/runtime/kernel-registry.json";
 import { Claims } from "../../../../server/agents/claims.ts";
 import { inlineDelivery, selectPickups } from "../../../../server/agents/delivery.ts";
 import { Harnesses } from "../../../../server/agents/harnesses/index.ts";
@@ -39,11 +37,8 @@ import {
   Sessions,
   turnIdOf,
 } from "../../../../server/agents/sessions.ts";
-import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
-import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
 import { Leases } from "../../../../server/platform/leases.ts";
-import { BROWSER_EXECUTABLE_VAR } from "../../../../server/platform/playwright.ts";
 import { ProcessInfo } from "../../../../server/platform/process-info.ts";
 import { errorMessage, localNowIso } from "../../../../server/platform/refusals.ts";
 import { type EventRecord, readEvents } from "../../../../server/records/events.ts";
@@ -72,18 +67,22 @@ import { loadRevision, RevisionCache } from "../../../../server/source/revisions
 import {
   canonicalPath,
   EVENTS_FILE,
+  isAbsentError,
   OBSERVATIONS_ARCHIVE_DIR,
   OBSERVATIONS_FILE,
 } from "../../../../server/storage/files.ts";
 import { StateHome, stateHomeRoot } from "../../../../server/storage/state-home.ts";
 import armsPins from "../../../arms.json";
 import distributionPayload from "../../../distribution-payload.json";
+import { armEnvironment, copyWorkingTree } from "../../lib/arms.ts";
 import { evidenceDirectory, userError } from "../../lib/cli.ts";
+import { PageClient } from "../../lib/page-client.ts";
 import {
   pageTimings,
   type SampleRow,
   type SessionRecordsLoader,
 } from "../../lib/page-timings.ts";
+import { runProcess } from "../../lib/process.ts";
 import { instantUs, type PhaseRecord } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
@@ -637,104 +636,8 @@ export const samplesPath = Effect.fn("journey.samplesPath")(function* () {
   return pathService.join(yield* stateHomeRoot(), "journey.jsonl");
 });
 
-const isLeafBinDir = (entry: string): boolean => {
-  if (!entry) return false;
-  try {
-    return fsSync
-      .statSync(path.join(path.dirname(entry), "skills", "leaf"))
-      .isDirectory();
-  } catch {
-    return false;
-  }
-};
-
-const isUnderRoot = (entry: string): boolean => {
-  if (!entry) return false;
-  const rel = path.relative(REPO_ROOT, path.resolve(entry));
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-};
-
-const IDENTITY_SET = new Set<string>([
-  ...HARNESS_IDENTITY_ENV_VARS,
-  "LEAF",
-  "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
-]);
-
-const requireFromHere = createRequire(import.meta.url);
-
-const browserExecutable = (): string | undefined => {
-  try {
-    const coreDir = path.dirname(
-      requireFromHere.resolve("playwright-core/package.json"),
-    );
-    const { registry } = requireFromHere(path.join(coreDir, "lib/coreBundle.js")) as {
-      readonly registry: {
-        readonly registry: {
-          findExecutable(name: string): { executablePath(): string } | undefined;
-        };
-      };
-    };
-    const exe = registry.registry
-      .findExecutable("chromium-headless-shell")
-      ?.executablePath();
-    return exe && fsSync.existsSync(exe) ? exe : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 /** Clean subprocess environment stripped of any parent agent session identity or repo paths. */
-export const cleanEnv = (
-  extra: Readonly<Record<string, string | undefined>> = {},
-  options?: {
-    readonly payload?: string | undefined;
-    readonly base?: NodeJS.ProcessEnv;
-  },
-): Record<string, string> => {
-  const source = options?.base ?? process.env;
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(source)) {
-    if (value === undefined) continue;
-    if (IDENTITY_SET.has(key)) continue;
-    if (
-      (key.startsWith("CLAUDE") ||
-        key.startsWith("CODEX_COMPANION") ||
-        key.startsWith("ANTIGRAVITY")) &&
-      key !== "CLAUDE_CONFIG_DIR" &&
-      key !== "CLAUDE_CODE_OAUTH_TOKEN"
-    ) {
-      continue;
-    }
-    if (key !== "PATH" && value.includes(REPO_ROOT)) continue;
-    env[key] = value;
-  }
-  if (!(BROWSER_EXECUTABLE_VAR in env)) {
-    const exe = browserExecutable();
-    if (exe !== undefined) env[BROWSER_EXECUTABLE_VAR] = exe;
-  }
-  env["LEAF_RENDER_VIEWPORT"] ??= "fixed";
-  env["UV_CACHE_DIR"] ??= path.join(accountHomeDir(), ".cache", "uv");
-  const venv = source["VIRTUAL_ENV"];
-  const venvBin = venv ? path.join(venv, "bin") : undefined;
-  const cleanPath = (env["PATH"] ?? "")
-    .split(path.delimiter)
-    .filter(
-      (entry) =>
-        entry.length > 0 &&
-        entry !== venvBin &&
-        !isUnderRoot(entry) &&
-        !isLeafBinDir(entry),
-    );
-  if (options?.payload !== undefined) {
-    cleanPath.unshift(path.join(options.payload, "bin"));
-  }
-  env["PATH"] = cleanPath.join(path.delimiter);
-  for (const [key, value] of Object.entries(extra)) {
-    if (value === undefined) delete env[key];
-    else env[key] = value;
-  }
-  return env;
-};
+export const cleanEnv = armEnvironment;
 
 export interface CommandOutput {
   readonly status: number;
@@ -742,16 +645,7 @@ export interface CommandOutput {
   readonly stderr: string;
 }
 
-const collectStream = (
-  stream: Stream.Stream<Uint8Array, unknown>,
-): Effect.Effect<string> =>
-  stream.pipe(
-    Stream.runCollect,
-    Effect.map((chunks) => new TextDecoder().decode(Buffer.concat([...chunks]))),
-    Effect.orElseSucceed(() => ""),
-  );
-
-/** Run a subprocess via Effect `ChildProcessSpawner`, returning exit code and captured output. */
+/** Run a subprocess via `dev/ts/lib/process.ts` (`runProcess`), returning exit code and captured output. */
 export const execCommand = Effect.fn("journey.execCommand")(function* (
   command: string,
   args: ReadonlyArray<string>,
@@ -767,45 +661,23 @@ export const execCommand = Effect.fn("journey.execCommand")(function* (
   CliError.UserError,
   ChildProcessSpawner.ChildProcessSpawner
 > {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const run = Effect.gen(function* () {
-    const stdin =
-      options?.input === undefined
-        ? ("ignore" as const)
-        : Stream.succeed(
-            typeof options.input === "string"
-              ? new TextEncoder().encode(options.input)
-              : options.input,
-          );
-    const child = yield* spawner.spawn(
-      ChildProcess.make(command, args, {
-        cwd: options?.cwd,
-        env: options?.env,
-        extendEnv: options?.extendEnv ?? options?.env === undefined,
-        stdin,
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
-    const [stdout, stderr, exit] = yield* Effect.all(
-      [collectStream(child.stdout), collectStream(child.stderr), child.exitStatus],
-      { concurrency: "unbounded" },
-    );
-    const status = exit._tag === "Exited" ? Number(exit.code) : 128;
-    return { status, stdout, stderr };
+  const { stdout, stderr, exitCode } = yield* runProcess(command, args, {
+    cwd: options?.cwd ?? process.cwd(),
+    ...(options?.env !== undefined ? { env: options.env } : {}),
+    extendEnv: options?.extendEnv ?? options?.env === undefined,
+    ...(options?.input !== undefined ? { stdin: options.input } : {}),
   }).pipe(
-    Effect.scoped,
     Effect.mapError((cause) =>
       userError(`${command} failed: ${errorMessage(cause)}`, cause),
     ),
   );
-  const out = yield* run;
-  if (options?.check && out.status !== 0) {
+  const status = exitCode < 0 ? 128 : exitCode;
+  if (options?.check && status !== 0) {
     return yield* userError(
-      `${command} ${args.join(" ")} exited ${out.status}:\n${out.stdout}${out.stderr}`,
+      `${command} ${args.join(" ")} exited ${status}:\n${stdout}${stderr}`,
     );
   }
-  return out;
+  return { status, stdout, stderr };
 });
 
 /** Run `<arm>/bin/leaf` with a clean environment (and optional state home). */
@@ -836,51 +708,10 @@ export const extractPayload = Effect.fn("journey.extractPayload")(function* (
   paths: ReadonlyArray<string> = PAYLOAD,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const listed = yield* execCommand(
-    "git",
-    [
-      "-C",
-      REPO_ROOT,
-      "ls-files",
-      "-z",
-      "--cached",
-      "--others",
-      "--exclude-standard",
-      "--",
-      ...paths,
-    ],
-    { check: true },
-  );
-  const files = [...new Set(listed.stdout.split("\0").filter(Boolean))];
   yield* fs
     .remove(dest, { recursive: true, force: true })
     .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-  yield* fs
-    .makeDirectory(dest, { recursive: true })
-    .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-  yield* Effect.try({
-    try: () => {
-      for (const rel of files) {
-        const src = path.join(REPO_ROOT, rel);
-        let st: fsSync.Stats;
-        try {
-          st = fsSync.lstatSync(src);
-        } catch {
-          continue;
-        }
-        if (!st.isFile() && !st.isSymbolicLink()) continue;
-        const dst = path.join(dest, rel);
-        fsSync.mkdirSync(path.dirname(dst), { recursive: true });
-        if (st.isSymbolicLink()) {
-          fsSync.symlinkSync(fsSync.readlinkSync(src), dst);
-        } else {
-          fsSync.copyFileSync(src, dst);
-          fsSync.chmodSync(dst, st.mode);
-        }
-      }
-    },
-    catch: (e) => userError(`extracting payload failed: ${errorMessage(e)}`, e),
-  });
+  yield* copyWorkingTree(dest, paths);
 });
 
 /** HEAD commit hash, marked `+working-tree` when the working tree's plugin payload differs. */
@@ -951,24 +782,25 @@ export const recordRunContext = Effect.fn("journey.recordRunContext")(function* 
 });
 
 /** Copy `events.jsonl`, `observations.jsonl`, and `observations/` into `evidence`. */
-const copyPageLogs = Effect.fn("journey.copyPageLogs")(function* (
+export const copyPageLogs = Effect.fn("journey.copyPageLogs")(function* (
   pageDir: string,
   evidence: string,
 ) {
-  yield* Effect.sync(() => {
-    for (const name of [EVENTS_FILE, OBSERVATIONS_FILE]) {
-      const src = path.join(pageDir, name);
-      if (fsSync.existsSync(src)) {
-        fsSync.copyFileSync(src, path.join(evidence, name));
-      }
-    }
-    const archive = path.join(pageDir, OBSERVATIONS_ARCHIVE_DIR);
-    if (fsSync.existsSync(archive) && fsSync.statSync(archive).isDirectory()) {
-      fsSync.cpSync(archive, path.join(evidence, OBSERVATIONS_ARCHIVE_DIR), {
-        recursive: true,
-      });
-    }
-  });
+  const fs = yield* FileSystem.FileSystem;
+  const copyIfPresent = (name: string) =>
+    fs
+      .copy(path.join(pageDir, name), path.join(evidence, name), {
+        overwrite: true,
+      })
+      .pipe(
+        Effect.catchIf(isAbsentError, () => Effect.void),
+        Effect.catch((err) =>
+          Console.error(`Failed to copy ${name} to evidence: ${errorMessage(err)}`),
+        ),
+      );
+  yield* copyIfPresent(EVENTS_FILE);
+  yield* copyIfPresent(OBSERVATIONS_FILE);
+  yield* copyIfPresent(OBSERVATIONS_ARCHIVE_DIR);
 });
 
 /** Find and stop processes whose `HOME` or `XDG_STATE_HOME` lies under `root`. */
@@ -1232,73 +1064,7 @@ export const stopLeftRunning = Effect.fn("journey.stopLeftRunning")(function* (
   return stopped;
 });
 
-/** Served page API client keyed by the page's `?t=` host token. */
-export class PageClient {
-  readonly origin: string;
-  readonly token: string;
-
-  constructor(url: string) {
-    const parsed = new URL(url);
-    this.origin = parsed.origin;
-    const token = parsed.searchParams.get("t");
-    if (!token) throw new Error(`PageClient URL missing ?t= token: ${url}`);
-    this.token = token;
-  }
-
-  get stateUrl(): string {
-    return `${this.origin}/api/state?t=${encodeURIComponent(this.token)}`;
-  }
-
-  state(): Effect.Effect<Record<string, unknown>, CliError.UserError> {
-    return Effect.tryPromise({
-      try: async () => {
-        const res = await fetch(this.stateUrl, { signal: AbortSignal.timeout(20_000) });
-        if (!res.ok) throw new Error(`HTTP ${res.status} ${await res.text()}`);
-        return (await res.json()) as Record<string, unknown>;
-      },
-      catch: (e) => userError(`reading ${this.stateUrl}: ${errorMessage(e)}`, e),
-    });
-  }
-
-  post(event: JsonRecord): Effect.Effect<Record<string, unknown>, CliError.UserError> {
-    return Effect.gen({ self: this }, function* () {
-      const payload: Record<string, unknown> = { ...event };
-      const kind = typeof payload["kind"] === "string" ? payload["kind"] : "";
-      const kinds = kernelRegistry.$events.kinds as Readonly<
-        Record<
-          string,
-          { readonly record?: { readonly properties?: Record<string, unknown> } }
-        >
-      >;
-      const contract = kinds[kind];
-      if (contract?.record?.properties && "revision" in contract.record.properties) {
-        const current = yield* this.state();
-        payload["revision"] = asRecord(current["active"])["revision"];
-      }
-      return yield* Effect.tryPromise({
-        try: async () => {
-          const res = await fetch(
-            `${this.origin}/api/event?t=${encodeURIComponent(this.token)}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(payload),
-              signal: AbortSignal.timeout(20_000),
-            },
-          );
-          if (!res.ok) {
-            throw new Error(
-              `posting ${JSON.stringify(payload)}: HTTP ${res.status} ${await res.text()}`,
-            );
-          }
-          return ((await res.json()) as { readonly event: Record<string, unknown> })
-            .event;
-        },
-        catch: (e) => userError(errorMessage(e), e),
-      });
-    });
-  }
-}
+export { PageClient };
 
 export const postComment = (
   url: string,
@@ -1577,7 +1343,7 @@ export const withIsolated = Effect.fn("journey.withIsolated")(function* (
             left.map((c) => `  ${c}`).join("\n"),
         );
       }
-      yield* copyPageLogs(paths.page, paths.evidence).pipe(Effect.ignore);
+      yield* copyPageLogs(paths.page, paths.evidence);
       if (Exit.isSuccess(exit)) {
         yield* fs.remove(root, { recursive: true, force: true }).pipe(Effect.ignore);
       } else {

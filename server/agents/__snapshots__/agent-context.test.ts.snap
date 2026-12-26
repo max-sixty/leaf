@@ -19,7 +19,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "line_fork_idle": 998,
       "line_fork_running": 1059,
       "summary_fork": 2291,
-      "turn_end_check_static_without_page_text": 7719,
+      "turn_end_check_static_without_page_text": 7800,
     },
     "lifecycle_notices_chars": {
       "session_start_compact": 240,
@@ -51,10 +51,10 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
     },
     "typical_delivery_envelope_bytes": {
       "action_page_question": {
-        "events_bytes": 666,
-        "handling_bytes": 357,
+        "events_bytes": 786,
+        "handling_bytes": 1825,
         "threads_bytes": 2,
-        "total_bytes": 1428,
+        "total_bytes": 3034,
       },
       "comment_single": {
         "events_bytes": 517,
@@ -827,9 +827,9 @@ The backfill moves to Tuesdays.",
       "answer_form": 573,
       "guidance_paragraphs": {
         "conversation-loop.md: For an action you take once the user agrees": 660,
-        "conversation-loop.md: The user's **Questions** list holds": 540,
+        "conversation-loop.md: The user's **Questions** list holds": 621,
       },
-      "total_static_chars": 7719,
+      "total_static_chars": 7800,
       "turn_end_check_md": 5946,
       "writer_system": 6512,
     },

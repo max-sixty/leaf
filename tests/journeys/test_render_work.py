@@ -6,7 +6,6 @@ from datetime import datetime, timedelta
 
 import pytest
 from browser.threads import open_panel_thread
-from click.testing import CliRunner
 from in_page import render_work
 from interact_support import moved_threads
 from leaf_support import read_events, set_data
@@ -16,7 +15,6 @@ from render_cases_interaction import COMMAND_HUB_EXAMPLE, live_url
 from render_harness import (
     hold_time_at,
     open_page,
-    page_registry,
     sending,
     stamp_page,
     told,
@@ -25,9 +23,6 @@ from render_harness import (
     write,
 )
 
-from leaf.commands import cli as cli_model
-from leaf.source.passages import page_passages
-from leaf.source.structure import SourceDocument
 from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -35,13 +30,11 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 @pytest.mark.watch_shifts
 def test_atlas_report_waits_behind_a_stationary_refresh_control(
-    browser, serve, monkeypatch
+    browser, serve, monkeypatch, _bun_leaf_host
 ):
     # The two sources have distinct timestamps on one clock the journey controls.
     start = datetime.fromisoformat("2026-08-25T12:00:00-07:00")
     refreshed_at = (start - timedelta(seconds=5)).isoformat()
-    reported_at = start.isoformat()
-    monkeypatch.setattr("leaf.records.event_contracts.now_iso", lambda: reported_at)
     context = browser.new_context(viewport={"width": 1200, "height": 900})
     hold_time_at(context.clock, monkeypatch, start)
     page = open_page(browser, live_url(serve(COMMAND_HUB_EXAMPLE)), context=context)
@@ -86,19 +79,15 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(
     expect(report).to_have_count(0)
     remit.scroll_into_view_if_needed()
     box = remit.bounding_box()
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "report",
-            str(serve.page_dir),
-            "w-1",
-            "state",
-            "value=working",
-            "text=" + "Expanded report. " * 50,
-        ],
+    _bun_leaf_host.run(
+        "page",
+        "report",
+        serve.page_dir,
+        "w-1",
+        "state",
+        "value=working",
+        "text=" + "Expanded report. " * 50,
     )
-    assert result.exit_code == 0, result.output
     told(page)
     expect(page.locator("#w-1")).to_have_attribute("state", "working")
     expect(report).to_have_count(0)
@@ -121,7 +110,9 @@ def test_atlas_report_waits_behind_a_stationary_refresh_control(
 
 
 @pytest.mark.parametrize("owner", ["atlas", "private"])
-def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
+def test_work_status_is_a_generated_browser_passage(
+    browser, serve, owner, _bun_leaf_host
+):
     """Mutable generated status has exact browser anchors without authored context."""
     if owner == "atlas":
         plan, task = "lf-atlas-plan", "lf-atlas-task"
@@ -136,12 +127,7 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
     )
     page = open_page(browser, live_url(serve(source, packages=packages)))
 
-    def check_generated_status(markup, status, *, reported=False):
-        registry = page_registry(page)
-        file_reading = page_passages(SourceDocument(markup), registry)
-        lo, hi = file_reading.spans["goal"]
-        file_words = file_reading.text[lo:hi]
-        assert status not in file_words, file_words
+    def check_generated_status(status, *, reported=False):
         line = page.locator("#goal :is(.work-state, .atlas-task-state)")
         expect(line).to_have_count(1)
         expect(line).to_have_text(status)
@@ -202,25 +188,23 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
             for comment in comments
         ]
 
-    check_generated_status(source, "blocked")
+    check_generated_status("blocked")
     blocked = comment_on_status("blocked")
-    reported = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "report", str(serve.page_dir), "goal", "status", "value=active"],
+    _bun_leaf_host.run(
+        "page", "report", serve.page_dir, "goal", "status", "value=active"
     )
-    assert reported.exit_code == 0, reported.output
     told(page)
-    check_generated_status(source, "active", reported=True)
+    check_generated_status("active", reported=True)
     active = comment_on_status("active")
     check_thread_quotes([blocked, active])
     revised = source.replace('status="blocked"', 'status="active"')
     revision = stamp_page(serve.page_dir, revised, "The goal is active")
     wait_for_revision(page, revision["revision"])
-    check_generated_status(revised, "active")
+    check_generated_status("active")
     check_thread_quotes([blocked, active])
     page.reload()
     wait_until_ready(page)
-    check_generated_status(revised, "active")
+    check_generated_status("active")
     check_thread_quotes([blocked, active])
     # Each thread's view quotes what it was about, the one whose words the revision
     # took away standing on the task, its words marked as changed.

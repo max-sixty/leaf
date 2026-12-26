@@ -1,7 +1,7 @@
 /**
  * Contract tests for workflows, update tasks, thread attention (`leading`),
  * terminal failure handback, quiet `--no-reply` settlement, Stop-hook gating,
- * and `pageWork` fold caching (`server/records/tasks-workflows.ts`,
+ * and `pageWork` fold caching (`server/records/workflows.ts`, `tasks.ts`,
  * `server/records/activity.ts`, `server/agents/thread.ts`,
  * `server/agents/delivery.ts`, `server/agents/hooks.ts`,
  * `server/serving/event-endpoint.ts`, `server/serving/page-source.ts`).
@@ -33,8 +33,8 @@ import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { startEvent } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
-import { ServerControl } from "../agents/server-control";
 import { Sessions } from "../agents/sessions";
+import { NoopServerControlLayer } from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { cmdWait } from "../agents/watch";
 import { runMainCli } from "../commands/cli-test-helpers";
@@ -48,7 +48,7 @@ import { makeLivePageSource } from "../serving/page-source";
 import { ServingRuntime } from "../serving/runtime";
 import { buildBrowserState } from "../serving/served-page";
 import { PageServices } from "../serving/service-record";
-import { WakeNotifier } from "../serving/services";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { LAYER_FILE } from "../source/layer";
 import { createSourceReading } from "../source/reading";
@@ -69,14 +69,14 @@ import { AdmissionReadings, admitEvent, createMemoryPageView } from "./admission
 import { type EventRecord, readEvents, toEventRecord, unacknowledged } from "./events";
 import { history as logHistory } from "./facts";
 import { collection, leading, on } from "./standing";
+import { type AnswerAddress, type UpdateTaskRecord, answerRef } from "./tasks";
+import { attentionReading, pageWork } from "./workflows";
 import {
-  type AnswerAddress,
-  type UpdateTaskRecord,
-  answerRef,
-  attentionReading,
-  pageWork,
-} from "./tasks-workflows";
-import { UNCLAIMED, loadComposedRegistry } from "./test-helpers";
+  UNCLAIMED,
+  appendComment as comment,
+  appendEvent,
+  loadComposedRegistry,
+} from "./test-helpers";
 import { buildThreads, threadNames } from "./threads";
 import { withPageTransaction } from "./transaction";
 
@@ -98,25 +98,6 @@ const BASE_PAGE =
 const REGION =
   'Which region?\n\n<lf-options id="thread-region">' +
   '<lf-option id="thread-east" label="East"><strong>East</strong></lf-option></lf-options>';
-
-const NoopServerControlLayer = Layer.succeed(
-  ServerControl,
-  ServerControl.of({
-    revive: () => Effect.undefined,
-    moveServer: () => Effect.void,
-  }),
-);
-
-const NoopWakeNotifierLayer = Layer.succeed(
-  WakeNotifier,
-  WakeNotifier.of({
-    wakePage: () => Effect.void,
-    wakeInterrupted: () => Effect.void,
-    wakeRetryAt: () => Effect.succeed(null),
-    titleUntitledThreads: () => Effect.succeed(false),
-    nameAdmittedThread: () => Effect.void,
-  }),
-);
 
 const claudeEnv = (sessionId: string): Record<string, string | undefined> => ({
   CLAUDE_CODE_SESSION_ID: sessionId,
@@ -162,7 +143,7 @@ const makeHooksLayer = (env: Record<string, string | undefined>) =>
   );
 
 const makeServingLayer = () =>
-  Layer.mergeAll(ServingRuntime.layer, NoopWakeNotifierLayer).pipe(
+  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
     Layer.provideMerge(LiveAgentsLayer),
     Layer.provideMerge(BunServices.layer),
   );
@@ -187,20 +168,6 @@ const makePageDir = Effect.fnUntraced(function* (
   assert.strictEqual(activated.revision, 1);
   return pageDir;
 });
-
-const appendEvent = (pageDir: string, event: Command) =>
-  withPageTransaction(pageDir, {}, (tx) =>
-    tx.appendAdmitted(event).pipe(Effect.map(({ record }) => record)),
-  );
-
-const comment = (pageDir: string, text: string, extra: Command = {}) =>
-  appendEvent(pageDir, {
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text,
-    ...extra,
-  });
 
 const sayInThread = (
   pageDir: string,
@@ -1933,10 +1900,10 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
         const revCache = yield* RevisionCache;
 
         // 1. Admitted picks (`asking`: 1 fold, `settled`: 2 folds) via `acceptEvent` + `makeLivePageSource`.
-        for (const [group, expectedAttention] of [
-          ['<lf-options id="choice">', true],
-          ['<lf-options id="choice" settled>', false],
-        ] as const) {
+        for (const group of [
+          '<lf-options id="choice">',
+          '<lf-options id="choice" settled>',
+        ]) {
           const dir = yield* makePageDir(BASE_PAGE.replace(PAGE_GROUP, group));
           yield* stamp(dir);
           const source = yield* makeLivePageSource(dir);
@@ -1961,7 +1928,7 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
               });
               assert.strictEqual(status, 200);
               assert.isTrue(body.ok);
-              if (body.ok) assert.strictEqual(body.event.attention, expectedAttention);
+              if (body.ok) assert.isTrue(body.event.attention);
               // 1 widgetFacts call + 1 candidate after-fold (before-fold hit keptWork).
               assert.strictEqual(spy.mock.calls.length, 2);
 

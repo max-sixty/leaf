@@ -72,8 +72,10 @@ export const outputProducer = ({
         };
       }),
       ({ atom, token, unmount }) =>
-        Effect.sync(() => {
-          // A producer that took this one's place keeps what it published.
+        Effect.gen(function* () {
+          // A producer that took this one's place keeps what it published. One drawn in
+          // another place, as a container's module arrives, publishes later in this task.
+          yield* Effect.yieldNow;
           documentRuntime.registry.update(atom, (published) =>
             published?.token === token ? null : published,
           );

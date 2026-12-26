@@ -13,8 +13,10 @@ from interact_support import (
     add_test_widget,
     append_carried_log_record,
     append_command,
+    wait_for,
 )
-from leaf_support import latest_revision
+from leaf_support import run_leaf, stop_page
+from page_probes import Finding
 from playwright.sync_api import expect
 from render_cases_interaction import (
     CHANGE_SHAPES_PAGE,
@@ -91,16 +93,13 @@ from render_harness import (
     rendered,
     resized,
     root_overflow,
+    stamp_page,
     start_near_work,
     still_page,
     take_browser_errors,
     wait_until_ready,
 )
 
-from leaf.base.findings import Finding
-from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_check.preview import preview_server
-from leaf.source.revision_artifact import read_revision
 from leaf_dev.browser import chromium_metrics, devtools
 from leaf_dev.example_data import authored_sources, named_source
 
@@ -424,9 +423,7 @@ def test_page_fixture_renders(browser, serve, source):
     still_page of it comes back from every journey as it was.
 
     The gate (`renderRevision` in server/render/version.ts) is the pass `page check --render`
-    runs on agent-authored pages, served as that command serves it, from a read-only
-    capture (`preview_server`), so this sweep also proves the gate a user's page
-    goes through: no fail-soft error box, no console warning or
+    runs on agent-authored pages: no fail-soft error box, no console warning or
     error, every visible widget occupies real space, no sideways scroll, no unmarkable
     elements or undeclared text nodes under widget chrome. A widget that upgrades into
     a 1x1 box, or a heading hidden from comment anchoring under widget chrome, is the
@@ -466,16 +463,7 @@ def test_page_fixture_renders(browser, serve, source):
     page of its own, as does a narrowing no one scrolled before
     (`untouched_resize_findings`)."""
     url = serve(source)
-    revision = latest_revision(serve.page_dir)
-    assert revision is not None
-    snapshot = capture_page_snapshot(
-        serve.page_dir,
-        read_revision(serve.page_dir, revision).document,
-        revision,
-        url="/",
-    )
-    with preview_server(serve.page_dir, snapshot) as preview:
-        gate = render_revision(browser.unwatched, preview)
+    gate = render_revision(browser.unwatched, url)
     # Reduced motion, which the still_page asks for, also holds the sort film still
     # while the scroll pass measures its writes.
     page = still_page(browser, url, width=RESIZE_PATH[0])
@@ -1213,16 +1201,39 @@ def test_every_restore_case_a_user_can_return_to_is_arrived_in(browser, serve):
 
 
 def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
-    browser, serve, live_page, static_site, tmp_path
+    browser, serve, static_site, tmp_path, request
 ):
     """The gate's browser holds no key for another live Leaf page, so its frame
     would fail the page framing it with a fault that page's author can't fix.
     The gate shows a stand-in there, and a frame of any other server still
     reports. Only the frame stands in: a request the framing page itself makes
     to that server, such as a fetch, still reaches it."""
-    framed, _ = live_page("framed", "Framed")
-    named, _ = live_page("named", "Named", host="tail.example")
-    named_loopback = f"http://127.0.0.1:{urlsplit(named).port}"
+    pages = []
+
+    def live(title, *flags):
+        page = tmp_path / title
+        run_leaf("page", "init", page)
+        stamp_page(
+            page,
+            LONG_PAGE.replace("<title>long</title>", f"<title>{title}</title>"),
+            "t",
+        )
+        request.addfinalizer(lambda: stop_page(page))
+        started = run_leaf("server", "start", page, "--lifetime", "persistent", *flags)
+        pages.append(str(page))
+        return json.loads(started.stdout)["url"].split("?")[0].rstrip("/")
+
+    framed = live("Framed")
+    named_loopback = (
+        f"http://127.0.0.1:{urlsplit(live('Named', '--host', 'tail.example')).port}"
+    )
+    wait_for(
+        lambda: {
+            row["page"] for row in json.loads(run_leaf("page", "list").stdout)["pages"]
+        },
+        lambda listed: listed.issuperset(pages),
+        failure="the framed pages were never listed",
+    )
     # A plain frame reports during parsing, without a second runtime to start
     # or a browser-specific console message for a refused document.
     directory = tmp_path / "other"

@@ -121,12 +121,12 @@ const standGesture = (ctx        , current             , apart         ) => {
 // A refused generation's words back in the draft they were sent from, unless the store
 // settled them meanwhile, as another tab's send of them or a Cancel there does
 // (records/drafts.js, `adopt`). A draft still on that generation shows them again. Where
-// the user has written on since, in the box the send emptied or by sending again from
-// it, the words come back ahead of what the draft holds, as one new generation, the way
-// an undo gives words back (`giveBackWords`), so none are lost. Where the later words
-// were written over them, as a rewrite written over one still sending is, those words
-// already carry what the user meant, and these stay away. Returns the draft they came
-// back to.
+// the draft holds words written apart from them since, in the box the send emptied, by
+// sending again from it or on a device that never had them, they come back ahead of what
+// it holds, as one new generation, the way an undo gives words back (`giveBackWords`), so
+// none are lost. Where the later words were written over them, as a rewrite written over
+// one still sending is, those words already carry what the user meant, and these stay
+// away. Returns the draft they came back to.
 function giveBackRefused(attempt        ) {
   const sent = takeSending(attempt);
   if (!sent) return null;

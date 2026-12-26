@@ -1,6 +1,80 @@
 /**
- * Recorded and visible first feedback on a Leaf page, read from its logs via
- * Leaf's canonical server readers (`dev/leaf_dev/page_timings.py`).
+ * Recorded and visible first feedback on a Leaf page, read from its logs: each
+ * input's milestones (`pageTimings`) and their spread over many inputs
+ * (`distribution`). `leaf-dev logs response-times` summarises pages by it, and
+ * `leaf-dev journey run` and the delivery eval time their inputs by it.
+ *
+ * Each attention-bearing user message version is an input. Pickup, work starts and
+ * failure answers are separate milestones; a `queued` or `opened` pickup logged
+ * after an input has already been started, answered, or failed is ignored rather
+ * than recorded as a post-action pickup. Progress and answers count as first
+ * replies; answer time does not claim the task is finished. Answer and failure
+ * settlement follow `settle` — one agent reply or failure answer settles
+ * every waiting input at or before its `responds` in the same thread — and each
+ * sample's `owed` reflects `updatesToAnswer` at the cutoff.
+ * `titled` is when the input's thread got its first title, for an input admitted while
+ * it had none. `activated` is when the page activated the revision the input's answer
+ * stands on, where that came after the input. Nothing records which input a revision
+ * serves, so one activated while several inputs were open counts for each answer that
+ * stands on it.
+ *
+ * Diagnostics carry host receipt `ts` and browser `observed_at`; the cutoff uses
+ * host time while visible elapsed time uses only the document's monotonic clock.
+ * Rows retain missing observations and the cutoff used for them. Percentiles describe
+ * observed replies only, alongside the full input and missing counts; missing is not
+ * zero or proof of failure. Semantic milestones use the server's clock. The separate
+ * send_to_visible milestone joins diagnostic event_submit and reply_visible records
+ * on the originating document's monotonic clock. It measures agent-authored message
+ * or working words in the viewport, not generic delivery indicators. Both observations
+ * must come from the same tab; no clocks are subtracted across tabs
+ * or hosts. Diagnostics are best effort, so absent evidence is retained as missing.
+ *
+ * Run context comes from explicit producer declarations before each input, not from
+ * text or current preview files. Purpose describes the declared run, never proof that
+ * a gesture is human. --exclude-purpose selects out known runs and keeps unknowns.
+ * Each sample retains every recorded agent session and turn associated with its
+ * exact input through pickup, start, progress, title or answer evidence. Missing turns remain
+ * unknown; browser tabs are separate identities. Captured context
+ * identifies the harness and the provider of an explicitly recorded matching turn;
+ * no current claim or timestamp proximity supplies this identity.
+ *
+ * Every input a session answered carries the time the session's `leaf` commands
+ * took on it (`leaf_commands_s`), from the `leaf_command` record each writes in the
+ * page (`server/agents/page-ops.ts`), on any harness: those that started
+ * between the harness taking the input and the answer. Where the input has a reply
+ * breakdown (below), the harness took it at the boundary the breakdown finds;
+ * elsewhere at its opened pickup, else its admission, which leaves out a
+ * command the agent ran before acknowledging a pointer it read itself. Where the
+ * answering session's record can be read, the input also carries its reply's breakdown
+ * (`reply`, `replyBreakdown`): the whole reply, Leaf's share of it
+ * (delivery and those commands), the harness's other work before it took the input,
+ * idle time between its turns, and the model's time and calls. Its case is `working`
+ * where a turn was running at the admission, so the harness took the input at that
+ * turn's next tool boundary or its end, else `waiting`. This command reads a Claude
+ * Code session's transcript still in this machine's Claude Code projects
+ * (`makeTranscriptLoader`), which times no request or first output, so the
+ * model's time stays unsplit; other harnesses' inputs carry no breakdown, and the
+ * summary's reply rows count them missing. `leaf-dev journey run` reads the record of the
+ * session it runs instead, on any harness (`dev/ts/commands/_journey/shared.ts`: `User.sample`).
+ *
+ * Each input whose opening session's record can be read also carries what its pickup
+ * waited on (`pickup`, `pickupWait`), and the `response-times` summary's `opened_*` rows
+ * sort those waits by cause, each over its own inputs, with the seconds they add up
+ * to.
+ *
+ * Each input also carries the last line fork whose inputs name its message (`fork`: its
+ * outcome, seconds, and why it posted no line where it didn't). A line fork's posted
+ * line is the progress and first reply of its round's newest message. The
+ * `response-times` summary's `delivered` row is how long an update read Delivered, from
+ * its opened pickup to the session starting or answering it; `forked` times the first
+ * reply over the inputs whose line fork posted its line, so a survey shows how soon
+ * forks bring the agent's first words. A line under the table counts the line forks'
+ * outcomes.
+ *
+ * `prompted` waits are where nothing of Leaf's woke an idle session before the user
+ * typed. The watch record says whether a watch ran and the protocol its Leaf spoke,
+ * so one older than the page's could not read it; the transcript between admission
+ * and pickup says the rest, such as a hook refusing a page a newer Leaf re-vendored.
  */
 import { Effect, type FileSystem, type Path, Predicate } from "effect";
 import { claudeCodeTranscriptPath } from "../../../server/agents/harnesses/claude-code.ts";
@@ -10,7 +84,7 @@ import {
   type ObservationRecord,
   readObservations,
 } from "../../../server/records/observations.ts";
-import { startedItem } from "../../../server/records/tasks-workflows.ts";
+import { startedItem } from "../../../server/records/tasks.ts";
 import {
   buildThreads,
   isAnswer,

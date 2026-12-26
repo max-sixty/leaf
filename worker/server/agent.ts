@@ -73,7 +73,7 @@ import type {
 import { activateSource, withActivatedPage } from "../../server/records/activation";
 import type { EventRecord } from "../../server/records/events";
 import { appendObservations } from "../../server/records/observations";
-import { requests } from "../../server/records/tasks-workflows";
+import { requests } from "../../server/records/workflows";
 import {
   type PageTransactionHandle,
   withPageTransaction,

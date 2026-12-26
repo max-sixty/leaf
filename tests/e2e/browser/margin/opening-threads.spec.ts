@@ -2075,6 +2075,12 @@ test("margin card place lands focus once across card transitions", async ({
     thread: secondId,
   });
   await told(page);
+  await expect(thread).toHaveAttribute("data-lf-resolved", "");
+  await expect(thread).toHaveAttribute("data-lf-thread", secondId);
+  await expect(thread).toBeFocused();
+  expect(await readMoves()).toHaveLength(0);
+
+  await page.keyboard.press("t");
   await expect(card).toContainText("Quoted phrase on same paragraph.");
   await expect(thread).toBeFocused();
   moves = await readMoves();

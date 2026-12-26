@@ -20,9 +20,13 @@ from pathlib import Path
 
 from websockets.exceptions import ConnectionClosed
 
-from leaf.agents.app_server import private_app_server
 from leaf_dev.arms import MODELS, environment
-from leaf_dev.codex_task import Task, queue_to_server, trust_plugin_hooks
+from leaf_dev.codex_task import (
+    Task,
+    private_app_server,
+    queue_to_server,
+    trust_plugin_hooks,
+)
 from leaf_dev.sandbox import (
     authoring_sandbox_instructions,
     child_home,

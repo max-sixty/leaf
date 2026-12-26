@@ -132,9 +132,8 @@ verified 4.2.1 platform details are listed here.
   child's lock stays held. Never create `events.jsonl` on lock acquisition. Start
   without an in-process `Semaphore` because independent opens already arbitrate through
   the kernel.
-- **Detached child handoff:** `src/leaf/base/detached.py` uses a one-way answer pipe
-  and inherited lock descriptor (`--starter ANSWER LOCK`). Implement this directly with
-  Effect's `ChildProcess.make` (`detached: true`, numeric `additionalFds` for the
+- **Detached child handoff:** Leaf uses a one-way answer pipe and inherited lock
+  descriptor (`--starter ANSWER LOCK`). Implement this directly with Effect's `ChildProcess.make` (`detached: true`, numeric `additionalFds` for the
   answer pipe and lock FD, and `handle.unref`). Do not clear `FD_CLOEXEC` globally in
   the parent, and never bind variadic C `fcntl(fd, F_SETFD, FD_CLOEXEC)` as a fixed
   3-int `bun:ffi` signature (on Apple Silicon arm64 that ABI mismatch silently left
@@ -159,8 +158,8 @@ verified 4.2.1 platform details are listed here.
   - Keep `browser/runtime/kernel-registry.json` as the single source of `$events.kinds`
     and `$events.protocol`; never drop unrecognized event kinds or fields when reading
     `events.jsonl`.
-  - Keep `src/leaf/serving/served_state/state.schema.json` and its generated type until
-    its consumers (`tests/interact_support.py:_served_state_validator` and
+  - Keep `server/serving/state.schema.json` and its generated type until its
+    consumers (`tests/interact_support.py:_served_state_validator` and
     `dev/leaf_dev/docs.py:served_entries`) move, or replace it with one Effect `Schema`
     that yields both the TypeScript type and the JSON Schema for validation and Data
     Structures docs.
@@ -247,20 +246,9 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   rounds integers above `Number.MAX_SAFE_INTEGER`. Before cutover, check whether any
   Leaf event or payload uses 64-bit integer IDs; if needed, stream raw lines for
   `page events` instead of round-tripping through `JSON.parse`.
-- **Immediate post-cutover cleanup and `src/leaf/` deletion:**
-  - Clear the remaining blockers to deleting `src/leaf/`: remaining `leaf.*` imports in
-    Python browser journeys (`tests/journeys/`), `dev/leaf_dev/`, and `dev/tests/`,
-    plus `#11710` (handed to `code`) and `#11911`.
-  - Switch `build/browser/contract-types.mjs` off `uv run python` (emit TS types
-    directly from `kernel-registry.json`, `state.schema.json`, and TS schemas) and
-    have `build/browser/protocol.mjs` guard the TypeScript-owned state-home records
-    (`session-state@1`, `bridge@1`, `bridge-session@1`).
+- **Immediate post-cutover cleanup:**
   - Remove `.venv` usage from the remaining TypeScript Playwright e2e specs and triage
     any surviving `tests/model/` files.
-  - Delete `src/leaf/`, `.config/importlinter.ini`, and server runtime dependencies
-    from `pyproject.toml`, adding `/src export-ignore` to `.gitattributes` (while
-    keeping `src/` in `dev/distribution-payload.json` as long as evals still build
-    Python arms).
 - **Post-cutover Effect-idiom and test cleanup backlog:**
   - Stop silently swallowing typed errors across the remaining `Effect.ignore` /
     `orElseSucceed` sites outside `server/agents/hooks.ts`.
@@ -271,8 +259,7 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
     excluded from structural equality.
   - Remove Python bit-exact JSON hashing in `server/source/data.ts` once historical
     stored-page verification clears.
-  - Split multi-domain `server/records/tasks-workflows.ts` and prune dangling
-    `src/leaf/` comments across `server/`.
+  - Split multi-domain `server/records/tasks-workflows.ts`.
   - Fold `hooks/scripts/background-watch.ts` into `leaf hook --watch`.
   - Consolidate repeated page reads behind a `PageStore` service, tighten `endServer`
     PID `SIGTERM` handling, evaluate replacing `server/serving/tail.ts` with
@@ -295,47 +282,68 @@ one-time verification rather than a standing CI test in `test:server`.
   `server/vendor/tsconfig.json`, Option A2; no committed first-party bundle).
 - `worker/server/` and `worker/Dockerfile` run the hosted website container on Bun,
   replacing `worker/leaf_website/`.
-- `dev/ts/` replaces Python for `leaf-dev` `lint`, `preview`, `placement`, `stills`,
-  `probe`, `words`, `site` (`build`, `carry`, `demo`, `distribution`, `media`,
-  `previews`), and `leaf_assets`.
+- `tests/process/` and non-browser `tests/journeys/` run on Bun Vitest; `tests/browser/`
+  (`#10097`) is retired except for the final two in-flight Playwright PRs.
+- `dev/ts/` replaces Python for `leaf-dev` `lint`, `effect-census`, `phone`, `suite`,
+  `journey`, `preview`, `placement`, `stills`, `probe`, `words`, `site` (`build`,
+  `carry`, `demo`, `distribution`, `media`, `previews`), and `leaf_assets`, sharing
+  `dev/ts/lib/{page-fixtures,browser,process}.ts` and `ExitStatusError`
+  (`Runtime.errorExitCode` / `Runtime.errorReported = false`) for quiet child exits.
+- `src/leaf/`, `.config/importlinter.ini`, and the Python server runtime dependencies
+  in `pyproject.toml` are deleted (`[project] dependencies = []`, virtual workspace
+  root with no build backend).
 
 ### Remaining TypeScript -> Python calls
 
 No new TypeScript -> Python calls are added. The temporary calls still in `dev/ts/`
 are tracked for removal:
 
-- `dev/ts/lib/py-states.ts` Python workers (`dev/leaf_dev/stills_worker.py`,
-  `dev/leaf_dev/probe_runner.py`, `dev/leaf_dev/words_runner.py`).
 - `site verify`, `docs.compose`, `corpus.generate`, and inline Pillow scripts.
+
+### Temporary Python -> Bun `dev/ts/server-bridge.ts` sunset
+
+`dev/ts/server-bridge.ts` exists only so unported `dev/leaf_dev/` and eval modules stop
+importing `src/leaf/` ahead of `src/leaf/` deletion. Add no new actions to it; where
+`bin/leaf` already answers the question, call `bin/leaf` (the one interface every arm
+shares). Each remaining action deletes once its Python callers move:
+
+- `media-refs` and `admit` (fixture caller): `dev/leaf_dev/page_fixtures.py` (retires
+  with the remaining Python `marks` / `margin_entries` / eval callers, Wave 3B).
+- `prompts`, `complete-declarations`, `sample-events`: `dev/leaf_dev/docs.py`,
+  `prompts.py`, and `corpus.py` -> TypeScript (Wave 3B).
+- `data-publication-path`: `dev/leaf_dev/commands/_bench/inputs.py` (`bench` cutover).
+- `read-data` (`authoring_eval.py`), `read-reader` (`arrangement_eval.py`),
+  `session-record` (`eval_antigravity.py`), `capture-anchor` (`usability_eval.py`),
+  `hold-lease` and `admit` (`fork_eval.py`), and `admit-event` / `answer` / `history` /
+  `look` / `page-text` / `antigravity-summary-busy`: `evals/` Python harness ports and
+  `dev/leaf_dev/commands/eval/`.
+- `page-claim`, `running-server`: `dev/tests/` only.
 
 ### `dev/ts/` Wave 3 and test cleanup
 
-1. **Shared `dev/ts/` foundations first (no new TS-front / Python-worker bridges):**
-   Hold any further TS-front / Python-worker RPC bridges. Lift
-   `dev/ts/commands/_placement/harness.ts` (browser launcher with Playwright signal
-   handlers disabled so Ctrl-C preserves Effect cleanup), one canonical
-   `dev/ts/lib/page-fixtures.ts` (deduplicating `_preview/fixtures.ts`,
-   `_site/build.ts`, and `lib/leaf-assets.ts`), and `dev/ts/lib/process.ts` (replacing
-   remaining sync `child_process` helpers and custom CLI error wrappers).
-2. **Retire `py-states.ts` before `marks` / `margin_entries`:** Port `visits.py` and
-   `states.py` into `dev/ts/lib/`, then delete `dev/ts/lib/py-states.ts`, the three
-   Python workers (`stills_worker.py`, `probe_runner.py`, `words_runner.py`), and dead
-   test-only options in `dev/ts/commands/stills.ts` before porting `marks` or
-   `margin_entries`.
-3. **Agent test layer consolidation:** Consolidate `makeHooksLayer`,
-   `makeAgentTestLayer`, and `makeAgentsTestLayer`, duplicate `DeadHttpLayer` stubs,
-   and duplicate `fakeServing`/`hook`/`appendComment` helpers once the open server test
-   PRs land.
-4. **Retire `src/leaf/`:** Clear the remaining `leaf.*` imports in `tests/journeys/`,
-   `dev/leaf_dev/`, and `dev/tests/`, `#11710` (handed to `code`), and `#11911`, then
-   delete `src/leaf/` and add `/src export-ignore` to `.gitattributes` (keeping `src/`
-   in `dev/distribution-payload.json` while evals still build Python arms).
+1. **Port `states.py` and `visits.py` (Wave 3A-2) — done:** `dev/ts/lib/arms.ts`,
+   `dev/ts/lib/page-client.ts`, `dev/ts/lib/visits.ts`, `dev/ts/lib/rings.ts`,
+   `dev/ts/lib/ios-safari.ts`, and `dev/ts/lib/states/` replace `dev/ts/lib/py-states.ts`,
+   `stills_worker.py`, `probe_runner.py`, `words_runner.py`, and `recording.py`;
+   `dev/leaf_dev/states.py` is trimmed to the minimal subset still imported by `marks`,
+   `margin_entries`, `evals/control-legibility/views.py`, `tests/drawn_parts.py`, and
+   `tests/journeys/test_old_safari.py`.
+2. **Port `site verify`, `docs.py` + `prompts.py`, and `corpus.py` (Wave 3B):** Drop
+   inline `python -c` strings in `dev/ts/lib/page-fixtures.ts` and `_site/build.ts`,
+   and port `marks`, `margin_entries`, and `eval`; retire `dev/ts/server-bridge.ts`
+   once its `evals/`, `bench`, and `dev/tests/` callers also move.
+3. **Server test layer consolidation and no-sleep TS lint:** Consolidate the 18 server
+   test helpers (`makeHooksLayer`, `makeAgentTestLayer`, `makeAgentsTestLayer`,
+   duplicate `DeadHttpLayer` stubs, and `appendEvent`/`fakeServing` helpers) onto one
+   composable layer over `LiveLayer`, replace the 6 sleep-based tests with counted
+   ticks / `Deferred`s, and carry `test_suite_source.py`'s no-sleep rule into the TS
+   linter.
 
 ### Remaining `#10097` Playwright migration and `dev/leaf_dev/` cutover
 
 - Complete the remaining `#10097` TypeScript Playwright migration for `tests/browser/`,
   `tests/journeys/`, `tests/smoke/`, and `tests/process/` on `playwright/test`,
-  retiring `tests/conftest.py`'s `sys.executable -m leaf` wiring,
+  retiring `tests/conftest.py`'s `LEAF_COMMAND` wiring,
   `tests/render_harness.py`, `tests/interact_support.py`, and in-page Python caller
   codegen (keeping `tests/js_facts.mjs` only where browser AST checks still have
   callers). Move each CI tier as its tests land.
@@ -422,7 +430,9 @@ _(No open maintainer decisions.)_
   before opening the PR.
 - **Pre-push and pre-merge check gate:** Before pushing or merging a port, join with
   latest `main` and run `pnpm run check:server`, `pnpm run check:e2e`,
-  `pnpm run check:dev`, and `wt lint`, confirming a clean working tree.
+  `pnpm run check:dev`, and `wt lint`, confirming a clean working tree. Any change to a
+  `dev/ts/` command also runs its matching `dev/tests/` file locally before landing,
+  since only the daily CI run executes `dev-tests`.
 - **Stop and ask the maintainer when** a change would remove a shipped feature, change
   user-visible behavior or process isolation, add a native binary dependency or
   workaround for Effect/Bun, weaken or drop behavioral test coverage without an

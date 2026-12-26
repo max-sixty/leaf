@@ -1,10 +1,10 @@
 /**
  * Offline & static single-file HTML export.
  *
- * Exports either a stamped version or `--draft` saved source without
- * conversation history (`pageLog`, `pageData`), either as a self-contained
- * gzipped runtime bundle (`--runtime`, `exportDocument`) or as a script-free
- * browser-rendered HTML snapshot (`staticDocument`).
+ * Exports the saved source, or a stamped version, without conversation history
+ * (`pageLog`, `pageData`), either as a self-contained gzipped runtime bundle
+ * (`--runtime`, `exportDocument`) or as a script-free browser-rendered HTML snapshot
+ * (`staticDocument`).
  */
 import {
   Effect,
@@ -797,14 +797,13 @@ export interface ExportResult {
 }
 
 /**
- * Export one stamped version or `--draft` saved source to `outPath`.
+ * Export the saved source, or the stamped `version`, to `outPath`.
  */
 export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   pageDir: string,
   outPath: string,
   options?: {
     readonly version?: number | undefined;
-    readonly draft?: boolean | undefined;
     readonly runtime?: boolean | undefined;
   },
 ): Effect.fn.Return<
@@ -825,8 +824,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   const pathService = yield* Path.Path;
   const runtime = yield* ServingRuntime;
   const canonicalDir = yield* canonicalPath(pageDir);
-  const draft = options?.draft === true;
-  let version: number | null = options?.version ?? null;
+  const asked = options?.version;
 
   if ((yield* statIfExists(outPath))?.type === "Directory") {
     return yield* new RefusedError({
@@ -834,65 +832,35 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
       exitCode: 2,
     });
   }
-  if (draft && version !== null) {
-    return yield* new RefusedError({
-      reason: "--draft and --version cannot be used together",
-    });
-  }
 
-  let revision: number;
-  let url: string;
-  let rawEvents: ReadonlyArray<EventRecord>;
-
-  if (draft) {
+  // The saved source goes live first, so the file holds what the page then shows.
+  let active: number | null = null;
+  if (asked === undefined) {
     const activated = yield* activateSource(canonicalDir);
     if (activated.error !== null) {
       return yield* new RefusedError({ reason: activated.error });
     }
-    if (activated.revision === null) {
-      return yield* new RefusedError({
-        reason: `no active revision in ${canonicalDir}`,
-      });
-    }
-    revision = activated.revision;
-    url = "/";
-    rawEvents = yield* withPageTransaction(canonicalDir, {}, (tx) =>
-      Effect.succeed(tx.events),
-    );
-  } else {
-    const selected = yield* withPageTransaction(canonicalDir, {}, (tx) =>
-      Effect.gen(function* () {
-        const stamped = versionRevisions(tx.events);
-        if (stamped.size === 0) {
-          return yield* new RefusedError({
-            reason:
-              `${canonicalDir} has no stamped version to export; ` +
-              "use --draft for the saved source or run `leaf page stamp` first",
-          });
-        }
-        const chosenVersion = version ?? Math.max(...stamped.keys());
-        const chosenRev = stamped.get(chosenVersion);
-        if (chosenRev === undefined) {
-          const list = [...stamped.keys()]
-            .sort((a, b) => a - b)
-            .map((v) => `v${v}`)
-            .join(", ");
-          return yield* new RefusedError({
-            reason: `v${chosenVersion} is not stamped — stamped: ${list}`,
-          });
-        }
-        return {
-          chosenVersion,
-          chosenRev,
-          events: tx.events,
-        };
-      }),
-    );
-    version = selected.chosenVersion;
-    revision = selected.chosenRev;
-    url = `/versions/v${version}.html`;
-    rawEvents = selected.events;
+    active = activated.revision;
   }
+  const rawEvents: ReadonlyArray<EventRecord> = yield* withPageTransaction(
+    canonicalDir,
+    {},
+    (tx) => Effect.succeed(tx.events),
+  );
+  const stamped = [...versionRevisions(rawEvents)].sort(([a], [b]) => a - b);
+  const revision =
+    asked === undefined ? active : stamped.find(([version]) => version === asked)?.[1];
+  if (revision === undefined || revision === null) {
+    const list = stamped.map(([version]) => `v${version}`).join(", ") || "none";
+    return yield* new RefusedError({
+      reason:
+        asked === undefined
+          ? `no active revision in ${canonicalDir}`
+          : `v${asked} is not stamped — stamped: ${list}`,
+    });
+  }
+  const version = asked ?? stamped.findLast(([, at]) => at === revision)?.[0] ?? null;
+  const url = version === null ? "/" : `/versions/v${version}.html`;
 
   const loaded = yield* loadRevision(canonicalDir, revision, rawEvents);
   const document = loaded.reading.document;

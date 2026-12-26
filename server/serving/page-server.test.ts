@@ -1,6 +1,6 @@
 /**
- * Live HTTP + SSE integration tests for Leaf's ONE Effect v4 `PageServer`
- * (`mode: "live"` and `mode: "preview"`).
+ * Live HTTP + SSE integration tests for Leaf's `PageServer`
+ * (live pages and frozen preview snapshots).
  *
  * Exercises real TCP sockets on `127.0.0.1:0` and the production `HttpApp`
  * with `BunHttpPlatform.layer` — zero Playwright, zero `uv run`, and zero
@@ -1132,8 +1132,11 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
   it("times an answer by when its data was read, so an older one never looks newer", async () => {
     const read = Deferred.makeUnsafe<void>();
+    const secondAtTurn = Deferred.makeUnsafe<void>();
     const goOn = Deferred.makeUnsafe<void>();
     let holding = false;
+    let awaitingSecond = false;
+    let secondEnteredData = false;
     let reader = -1;
     let looks = 0;
     const slow = Layer.effect(
@@ -1141,6 +1144,17 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
       Effect.map(FileSystem.FileSystem, (fs) =>
         FileSystem.make({
           ...fs,
+          readDirectory: (target, options) =>
+            Effect.withFiber((fiber) => {
+              if (
+                Deferred.isDoneUnsafe(secondAtTurn) &&
+                fiber.id !== reader &&
+                target.endsWith("/data")
+              ) {
+                secondEnteredData = true;
+              }
+              return fs.readDirectory(target, options);
+            }),
           realPath: (target) =>
             Effect.withFiber((fiber) => {
               if (holding && target.endsWith("/notes.md")) {
@@ -1148,6 +1162,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
                 reader = fiber.id;
               } else if (holding && fiber.id === reader && looks === 2) {
                 holding = false;
+                awaitingSecond = true;
                 return Deferred.succeed(read, undefined).pipe(
                   Effect.andThen(Deferred.await(goOn)),
                   Effect.andThen(fs.realPath(target)),
@@ -1158,6 +1173,26 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ),
     );
+    const trackTurnEntry = Layer.effect(
+      ServingRuntime,
+      Effect.map(ServingRuntime, (rt) => ({
+        ...rt,
+        executing: (artifact, dir) =>
+          Effect.withFiber((fiber) =>
+            rt
+              .executing(artifact, dir)
+              .pipe(
+                Effect.tap(() =>
+                  awaitingSecond && fiber.id !== reader
+                    ? Effect.sync(() => void (awaitingSecond = false)).pipe(
+                        Effect.andThen(Deferred.succeed(secondAtTurn, undefined)),
+                      )
+                    : Effect.void,
+                ),
+              ),
+          ),
+      })),
+    ).pipe(Layer.provide(ServingRuntime.layer));
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1194,7 +1229,14 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* Deferred.await(read);
           yield* fs.writeFileString(notes, "After, and longer\n");
           const second = yield* Effect.forkChild(state);
-          yield* Effect.sleep("300 millis");
+          yield* Deferred.await(secondAtTurn);
+          // Between `runtime.executing` and `readData`, the only gate is `dataTurn`.
+          // If readings took no turns, `second` enters `readData` before yielding;
+          // wait for it to finish so `taken` also inverts deterministically.
+          yield* Effect.yieldNow;
+          if (secondEnteredData) {
+            yield* Fiber.await(second);
+          }
           yield* Deferred.succeed(goOn, undefined);
           const older = yield* Fiber.join(first);
           const newer = yield* Fiber.join(second);
@@ -1204,7 +1246,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+          Layer.mergeAll(trackTurnEntry, NoopWakeLayer).pipe(
             Layer.provideMerge(LiveAgentsLayer),
             Layer.provideMerge(slow),
             Layer.provideMerge(BunServices.layer),
@@ -1334,7 +1376,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
     );
   });
 
-  it("runs mode: 'preview' (including r2 samples!) on the SAME PageServer", async () => {
+  it("serves frozen preview snapshots (including r2 samples) on the same PageServer", async () => {
     const layer = makeTestLayer();
 
     await Effect.runPromise(

@@ -25,6 +25,11 @@ const copyInto = (root: string) => {
   for (const part of parts) {
     fs.cpSync(path.join(checkout, part), path.join(root, part), { recursive: true });
   }
+  // A pull request's CI has bundled the checkout (`ci.yaml`), and a harness installs it
+  // before any bundle.
+  const platform = path.join(root, "server/platform");
+  fs.rmSync(path.join(platform, "start.js.jsc"), { force: true });
+  fs.writeFileSync(path.join(platform, "start.js"), 'import "../main.ts";\n');
 };
 
 /** A copy of Leaf as a harness installs it. */

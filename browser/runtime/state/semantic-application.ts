@@ -42,6 +42,7 @@ import {
   editForAttempt,
   isThreadEvent,
   isTurnEvent,
+  EVENT_FIELDS,
   nameAdmitted,
   namesEvent,
   namesPending,
@@ -126,9 +127,6 @@ type LedgerEntry = {
   closing: Undoing["closing"];
   /** Whether what an undo takes back was still being sent at the press. */
   unsent: boolean;
-  /** The pending id the gesture first named its thread through, kept once the log
-   * renames it (`nameEvents`). */
-  pendingName?: string;
   state: GestureState;
   admitted: Event | null;
   /** Whether the server had to launch the page's agent before it could take the
@@ -857,18 +855,11 @@ export function createSemanticApplication({
     const phase = ready ? "ready" : "offline";
     // The ledger's thread gestures, in the order the user made them.
     const gestures = local.flatMap(
-      ({ event, thread, pendingName, localId, timestamp }): ThreadGesture[] =>
+      ({ event, thread, localId, timestamp }): ThreadGesture[] =>
         thread
           ? [thread]
           : event.kind === "resolve" || event.kind === "reopen"
-            ? [
-                {
-                  ...event,
-                  id: localId,
-                  ts: timestamp,
-                  ...(pendingName ? { localName: pendingName } : {}),
-                },
-              ]
+            ? [{ ...event, id: localId, ts: timestamp }]
             : [],
     );
     const folded = foldThreads(view?.thread.threads ?? [], gestures, undone, events);
@@ -894,7 +885,7 @@ export function createSemanticApplication({
     // action in the thread whose markup froze its widget; a page widget's action stands
     // in none.
     const named = threadNames(folded);
-    const threadOfEntry = ({ event, thread: drawn, pendingName }: LedgerEntry) => {
+    const threadOfEntry = ({ event, thread: drawn }: LedgerEntry) => {
       const drawnIn = drawn && named.get(drawn.id)?.id;
       if (drawnIn) return drawnIn;
       switch (event.kind) {
@@ -906,11 +897,7 @@ export function createSemanticApplication({
           return named.get(event.message)?.id ?? null;
         case "resolve":
         case "reopen":
-          return (
-            named.get(event.thread)?.id ??
-            (pendingName ? named.get(pendingName)?.id : null) ??
-            null
-          );
+          return named.get(event.thread)?.id ?? null;
         case "action": {
           const held = document.descriptors.get(event.widget)?.document;
           return held?.kind === "thread" ? (held.thread ?? null) : null;
@@ -1469,26 +1456,16 @@ export function createSemanticApplication({
     // it by the id the log gave it once the log has answered, in every field that names
     // an event (`nameAdmitted`): a reply's `parent`, a resolution's `thread`, the
     // revision an edit is written over (`base`), as a second rewrite over a first still
-    // sending is, an undo's target. A renamed `parent` or `thread` is kept as
-    // `pendingName`, which still finds the thread the gesture was drawn in. Returns the
-    // gesture to send, or null for an undo still naming a gesture the log never took,
-    // since it would take back nothing the log knows.
+    // sending is, an undo's target. The ledger keeps the pending name of a `parent` or
+    // `thread`, which finds the thread whether or not a reading holding it has arrived
+    // (`threadNames`); the log's finds it only from that reading on. Returns the gesture
+    // to send, or null for an undo still naming a gesture the log never took, since it
+    // would take back nothing the log knows.
     nameEvents(sent: Command) {
-      const event = nameAdmitted(sent, (pending) =>
-        admittedId(pending, ...ledgerAndLog()),
-      );
-      const threadName = (named: Command) => named.parent ?? named.thread;
-      if (event !== sent)
-        update(sent.attempt, (item) => {
-          const was = threadName(item.event);
-          return {
-            ...item,
-            ...(threadName(event) !== was && typeof was === "string"
-              ? { pendingName: was }
-              : {}),
-            event,
-          };
-        });
+      const logged = (pending: string) => admittedId(pending, ...ledgerAndLog());
+      const event = nameAdmitted(sent, logged);
+      const kept = nameAdmitted(sent, logged, EVENT_FIELDS);
+      if (kept !== sent) update(sent.attempt, (item) => ({ ...item, event: kept }));
       return event.kind === "undo" && namesPending(event) ? null : event;
     },
   });

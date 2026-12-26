@@ -51,7 +51,8 @@ import {
   threadTopics,
 } from "../records/questions";
 import { answered, isOpen } from "../records/standing";
-import { agentInputs, answerRef, startedItem } from "../records/tasks-workflows";
+import { answerRef, startedItem } from "../records/tasks";
+import { agentInputs } from "../records/workflows";
 import {
   ACTION_FIELDS,
   type ActiveSummary,
@@ -873,10 +874,10 @@ const buildBatchThreads = (
   return carried;
 };
 
-const applyHandlingClauses = (
+export const applyHandlingClauses = (
   batch: {
     readonly page: string;
-    readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
     readonly threads: ReadonlyArray<Readonly<Record<string, unknown>>>;
     readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
   },

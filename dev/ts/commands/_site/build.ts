@@ -11,24 +11,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Console, Effect } from "effect";
-import { CliError, Command, Flag } from "effect/cli";
+import { Command, Flag } from "effect/cli";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
+import { ExitStatusError } from "../../../../server/platform/refusals.ts";
 import { readEnv, sortJsonValue } from "../../../../server/platform/util.ts";
 import { readEvents } from "../../../../server/records/events.ts";
 import { DRAFTS_RECORD } from "../../../../server/serving/drafts.ts";
-import { mediaName } from "../../../../server/serving/media.ts";
 import {
   BROWSER_DIRS,
   LAYER_TOP_FILES,
   RENDER_PROBES_DIR,
 } from "../../../../server/serving/runtime.ts";
-import {
-  elementAttrs,
-  type HtmlElement,
-  type HtmlNode,
-  isHtmlElement,
-  parseSourceDocument,
-} from "../../../../server/source/html.ts";
+import { elementAttrs, parseSourceDocument } from "../../../../server/source/html.ts";
 import { KERNEL_PROTOCOL } from "../../../../server/source/registry.ts";
 import { revisionEvents } from "../../../../server/source/revisions.ts";
 import { extractJsImports } from "../../../../server/source/scripts.ts";
@@ -49,7 +43,16 @@ import {
   SITE_ORIGIN,
   siteMetadata,
 } from "../../../../worker/server/manifest.ts";
-import { asUserError, userError } from "../../lib/cli.ts";
+import { asUserError, tryUser, userError } from "../../lib/cli.ts";
+import {
+  catalogPreview,
+  catalogSources,
+  composeProductDoc,
+  documentMetadata,
+  mediaUrl,
+  productRoute,
+  walkHtmlElements,
+} from "../../lib/docs.ts";
 import { pinnedAssets } from "../../lib/leaf-assets.ts";
 import {
   authoredSources,
@@ -99,81 +102,11 @@ const safeDecode = (value: string): string => {
   }
 };
 
-export const walkHtmlElements = (root: {
-  readonly childNodes: ReadonlyArray<HtmlNode>;
-}): Array<HtmlElement> => {
-  const found: Array<HtmlElement> = [];
-  const stack: Array<HtmlNode> = [...root.childNodes].reverse();
-  while (stack.length > 0) {
-    const node = stack.pop()!;
-    if (!isHtmlElement(node)) continue;
-    found.push(node);
-    for (let i = node.childNodes.length - 1; i >= 0; i--) {
-      stack.push(node.childNodes[i]!);
-    }
-  }
-  return found;
-};
-
-const hasClass = (attrs: Readonly<Record<string, string>>, cls: string): boolean =>
-  (attrs["class"] ?? "").split(/\s+/).includes(cls);
-
-const productSources = (): Array<string> => authoredSources(REPO_ROOT, [PRODUCT_DOCS]);
-
-const productRoute = (source: string): string => {
-  const stem = fileStem(source);
-  return stem === "index" ? "/" : `/${stem}/`;
-};
-
 const productPage = (out: string, sourceName: string): string =>
   path.join(out, "_leaf", "pages", fileStem(sourceName));
 
 const publishedSources = (root: string = REPO_ROOT): Array<string> =>
   authoredSources(root, [WORKED_EXAMPLES, DEVELOPER_GALLERIES]);
-
-/** Catalog examples in the order `docs/examples.html` presents them. */
-export const catalogSources = (root: string = REPO_ROOT): Array<string> => {
-  const catalogPath = path.join(root, PRODUCT_DOCS, "examples.html");
-  const doc = parseSourceDocument(fs.readFileSync(catalogPath, "utf8"));
-  const sources: Array<string> = [];
-  for (const el of walkHtmlElements(doc.tree)) {
-    if (el.tagName !== "a") continue;
-    const attrs = elementAttrs(el);
-    if (!hasClass(attrs, "example-link") || !attrs["href"]) continue;
-    const stem = attrs["href"].replace(/^\/examples\//, "").replace(/^\/+|\/+$/g, "");
-    sources.push(path.join(root, WORKED_EXAMPLES, `${stem}.html`));
-  }
-  return sources;
-};
-
-const mediaUrl = (source: string): string =>
-  `/${MEDIA_DIR}/${mediaName(fs.readFileSync(source), path.extname(source))}`;
-
-const catalogPreview = (assets: string, name: string): string =>
-  path.join(assets, "examples", `example-${name}.jpg`);
-
-/** Extract `<title>` and `<meta name="description">` from a published page. */
-const documentMetadata = (
-  sourcePath: string,
-): Effect.Effect<readonly [string, string], CliError.UserError> =>
-  Effect.gen(function* () {
-    const doc = parseSourceDocument(fs.readFileSync(sourcePath, "utf8"));
-    let description = "";
-    for (const el of walkHtmlElements(doc.tree)) {
-      if (el.tagName !== "meta") continue;
-      const attrs = elementAttrs(el);
-      if (attrs["name"]?.toLowerCase() === "description") {
-        description = (attrs["content"] ?? "").trim();
-        break;
-      }
-    }
-    if (!doc.title || !description) {
-      return yield* userError(
-        `${sourcePath}: a published page needs a <title> and a description`,
-      );
-    }
-    return [doc.title, description] as const;
-  });
 
 /** Open an example's markup with the site's first two routes inside `<body>`. */
 const withSiteNav = (name: string, markup: string): string => {
@@ -189,35 +122,18 @@ const withSiteNav = (name: string, markup: string): string => {
   return markup.slice(0, start) + nav + markup.slice(start);
 };
 
-/** Compose all product documents through their canonical Python owner (`leaf_dev.docs`) once. */
+/** Compose all product documents directly in-process via `dev/ts/lib/docs.ts`. */
 const composeProductDocs = Effect.fn("site.build.composeProductDocs")(function* (
   sources: ReadonlyArray<string>,
   assets: string,
 ) {
-  if (sources.length === 0) return new Map<string, string>();
-  const script = [
-    "import json, sys",
-    "from pathlib import Path",
-    "from leaf_dev import docs",
-    "assets = Path(sys.argv[1])",
-    "out = {}",
-    "for raw in sys.argv[2:]:",
-    "    p = Path(raw)",
-    "    out[raw] = docs.compose(p, p.read_text(encoding='utf-8'), assets=assets)",
-    "sys.stdout.write(json.dumps(out))",
-  ].join("\n");
-  const raw = yield* runChecked("uv", [
-    "run",
-    "--frozen",
-    "python",
-    "-c",
-    script,
-    assets,
-    ...sources,
-  ]);
-  return new Map<string, string>(
-    Object.entries(JSON.parse(raw) as Record<string, string>),
+  const entries = yield* Effect.forEach(sources, (source) =>
+    Effect.gen(function* () {
+      const raw = yield* tryUser(() => fs.readFileSync(source, "utf8"));
+      return [source, yield* composeProductDoc(source, raw, { assets })] as const;
+    }),
   );
+  return new Map<string, string>(entries);
 });
 
 const prepareSitePage = Effect.fn("site.build.prepareSitePage")(function* (options: {
@@ -543,7 +459,9 @@ export const publishPages = Effect.fn("site.build.publishPages")(function* (
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
 
-  const products = options.includeProducts ? productSources() : [];
+  const products = options.includeProducts
+    ? authoredSources(REPO_ROOT, [PRODUCT_DOCS])
+    : [];
   const composed = yield* composeProductDocs(products, assets);
   const workItems: ReadonlyArray<{
     readonly source: string;
@@ -631,7 +549,11 @@ export const buildSite = Effect.fn("site.build.buildSite")(function* (
         if (!options?.checkout) yield* bundlePublishedRuntime(out);
       }),
     )
-    .pipe(Effect.mapError(asUserError));
+    .pipe(
+      Effect.mapError((err) =>
+        err instanceof ExitStatusError ? err : asUserError(err),
+      ),
+    );
 });
 
 export const buildCommand = Command.make(

@@ -9,6 +9,7 @@ import { writeStub } from "../platform/launcher-test-helpers";
 import { ProcessInfo } from "../platform/process-info";
 import { activateSource, withActivatedPage } from "../records/activation";
 import { readEvents } from "../records/events";
+import { appendEvent } from "../records/test-helpers";
 import {
   threadMemberships,
   threadNames,
@@ -28,10 +29,8 @@ import {
   waitEmitted,
   withJourney,
 } from "./journeys-test-helpers";
-import { claimSession } from "./lifecycle-test-helpers";
 import { Sessions } from "./sessions";
-import { eventually } from "./test-helpers";
-import { appendEvent } from "./thread-fork-test-helpers";
+import { claimSession, eventually } from "./test-helpers";
 
 describe("agents/threads-journeys", () => {
   it.live("exact thread history and wait share indirect resolution events", () =>

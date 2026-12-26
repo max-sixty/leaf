@@ -1,6 +1,7 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import os
+from urllib.parse import urlsplit
 
 import pytest
 from browser.drafts import (
@@ -12,6 +13,7 @@ from browser.threads import open_panel_thread
 from in_page import tab_drafts
 from leaf_support import activate_source, init_page, layer_packages, read_events
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_harness import (
     holding,
     nudge,
@@ -28,8 +30,6 @@ from render_harness import (
     write_draft_elsewhere,
 )
 
-from leaf.pages import hosting as hosting_model
-from leaf.serving import event_endpoint as endpoint_model
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -41,56 +41,52 @@ def editing_read(editor):
     )
 
 
-def test_a_re_vendor_waits_for_the_reply_being_written(browser, serve):
+def test_a_re_vendor_waits_for_the_reply_being_written(browser, serve, _bun_leaf_host):
     """A re-vendor replaces the page's server under a tab whose user is writing a
     reply. The tab hears the newer layer as a revision and holds it while the words are
     unsent, then follows it once they are sent, rather than reloading mid-keystroke."""
-    serve(editing_revision_source("before"))
+    url = live_url(serve(editing_revision_source("before")))
     page_dir = serve.page_dir
-    with hosting_model.TemporaryPageServer(page_dir) as before:
-        page = open_page(browser, before.url)
-        page.locator("#passage").click(click_count=3)
-        page.keyboard.press("c")
-        write(
-            page.locator(".lf-anchored-comment-box-draft leaf-text"),
-            "An anchored root.",
+    [before] = serve.servers
+    page = open_page(browser, url)
+    page.locator("#passage").click(click_count=3)
+    page.keyboard.press("c")
+    write(
+        page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        "An anchored root.",
+    )
+    page.keyboard.press("Control+Enter")
+    round_trip(page)
+    root = next(
+        event["id"] for event in read_events(page_dir) if event["kind"] == "comment"
+    )
+    page.keyboard.press("c")
+    editor = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
+    words = "Half a thought the reload must not take"
+    write(editor, words)
+    birth = page.evaluate("performance.timeOrigin")
+    # A newer layer: the page selects one more package. Its record names each
+    # package copy relative to the page, and init resolves a path from where it
+    # runs.
+    newer = page_dir.parent / "newer-layer"
+    newer.mkdir()
+    (newer / "overrides.css").write_text("/* a newer layer */\n")
+    held = tuple(
+        "./" + os.path.relpath(page_dir / value) if value.startswith("./") else value
+        for value in layer_packages(page_dir) or ()
+    )
+    init_page(page_dir, (*held, "./" + os.path.relpath(newer)))
+    revised = activate_source(page_dir)
+    assert revised.error is None
+    with restarting(page):
+        before.close()
+        # `serve` ends it with its own server, once the test body's pages
+        # have painted their last frame.
+        serve.servers.append(
+            _bun_leaf_host.serve(page_dir, port=urlsplit(before.url).port)
         )
-        page.keyboard.press("Control+Enter")
-        round_trip(page)
-        root = next(
-            event["id"] for event in read_events(page_dir) if event["kind"] == "comment"
-        )
-        page.keyboard.press("c")
-        editor = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
-        words = "Half a thought the reload must not take"
-        write(editor, words)
-        birth = page.evaluate("performance.timeOrigin")
-        # A newer layer: the page selects one more package. Its record names each
-        # package copy relative to the page, and init resolves a path from where it
-        # runs.
-        newer = page_dir.parent / "newer-layer"
-        newer.mkdir()
-        (newer / "overrides.css").write_text("/* a newer layer */\n")
-        held = tuple(
-            "./" + os.path.relpath(page_dir / value)
-            if value.startswith("./")
-            else value
-            for value in layer_packages(page_dir) or ()
-        )
-        init_page(page_dir, (*held, "./" + os.path.relpath(newer)))
-        revised = activate_source(page_dir)
-        assert revised.error is None
-        with restarting(page):
-            before.close()
-            # `serve` ends it with its own server, once the test body's pages
-            # have painted their last frame.
-            serve.servers.append(
-                hosting_model.TemporaryPageServer(
-                    page_dir, token=before.token, port=before.port
-                ).start()
-            )
-            # The tab has read the state naming the newer revision.
-            told(page)
+        # The tab has read the state naming the newer revision.
+        told(page)
     # News from the replaced server, which is where a token the tab refused would have
     # sent it to reload: the tab takes in what its stream says once a stamp moves.
     nudge(page_dir)
@@ -102,12 +98,6 @@ def test_a_re_vendor_waits_for_the_reply_being_written(browser, serve):
     assert revised.revision is not None
     wait_for_revision(page, revised.revision)
     assert page.evaluate("performance.timeOrigin") != birth
-    # Bookkeeping may follow delivery; make that order deterministic.
-    accepted, _ = endpoint_model.accept_event(
-        page_dir,
-        {"kind": "seen", "revision": revised.revision},
-    )
-    assert accepted == 200
     replies = [
         event
         for event in read_events(page_dir)

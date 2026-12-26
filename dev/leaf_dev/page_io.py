@@ -3,7 +3,7 @@
 Provides canonical repository/state paths, kernel/registry facts read from the
 committed JSON registries, POSIX locking and atomic writes, and direct JSON/JSONL
 readers for page logs, observations, layers, local packages, and content-addressed
-media so decoupled `leaf_dev` modules do not import `src/leaf/` internals.
+media.
 """
 
 from __future__ import annotations
@@ -16,26 +16,24 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
+import subprocess
 import tempfile
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
-
-import click
+from typing import Any
 
 # Plugin root resolved from this module so `launcher()` still reaches this checkout's
 # `bin/leaf` even when a test overrides `leaf_dev.ROOT` to a scratch checkout.
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 ASSETS = PLUGIN_ROOT / "browser"
 BUNDLED_PACKAGES = PLUGIN_ROOT / "packages"
-DEFAULT_PACKAGE = BUNDLED_PACKAGES / "default"
-KERNEL = PLUGIN_ROOT / "dist" / "kernel"
 KERNEL_REGISTRY = ASSETS / "runtime" / "kernel-registry.json"
 
 EVENTS_FILE = "events.jsonl"
 LAYER_FILE = "layer.json"
-PACKAGES_DIR = "package-copies"
 OBSERVATIONS_FILE = "observations.jsonl"
 OBSERVATIONS_ARCHIVE_DIR = "observations"
 MEDIA_DIR = "media"
@@ -75,18 +73,12 @@ IDENTITY_VARIABLES = (
     "ANTIGRAVITY_APP_DATA_DIR",
     "LEAF_AGENT",
 )
-NUDGE_OPENING = "leaf wake: "
-INLINE_OPENING = (
-    "Leaf has new input for your turn. Read this complete delivery before answering."
-)
 BROWSER_EXECUTABLE_VAR = "LEAF_BROWSER_EXECUTABLE"
 RENDER_VIEWPORT_VAR = "LEAF_RENDER_VIEWPORT"
 PATH_LOCKS = Path("/tmp") / f"leaf-path-locks-{os.getuid()}"
 
 _SHAPED = re.compile(r"(?P<stem>[^@/]+)@(?P<since>[0-9]+)(?P<suffix>(?:\.[^.@/]*)?)")
 _REVISION_NAME = re.compile(r"r(?P<revision>[1-9][0-9]*)-[a-f0-9]{16}")
-_JSON_BLOCK_OPEN = "```json\n"
-_JSON_BLOCK_CLOSE = "\n```"
 
 
 def launcher() -> Path:
@@ -145,12 +137,6 @@ def claude_code_config() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
-def claude_code_transcript_path(session: str) -> Path | None:
-    """Locate a Claude Code session transcript under `claude_code_config()/projects/`."""
-    found = sorted(claude_code_config().glob(f"projects/*/{session}.jsonl"))
-    return found[0] if found else None
-
-
 def codex_home() -> Path:
     """The directory Codex keeps this user's configuration, history, and sockets in."""
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
@@ -166,11 +152,6 @@ def leaf_state_home() -> Path:
     except FileNotFoundError:
         home.mkdir(mode=0o700, parents=True, exist_ok=True)
     return home
-
-
-def session_key(session_id: str) -> str:
-    """Stable filesystem-safe prefix for state-home files belonging to `session_id`."""
-    return hashlib.sha256(session_id.encode()).hexdigest()[:32]
 
 
 def record_name(name: str) -> str:
@@ -249,6 +230,8 @@ def _parse_stored_events(data: bytes) -> list[dict]:
             event = json.loads(line.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
             continue
+        if not isinstance(event, dict):
+            continue
         event["seq"] = i + 1
         events.append(event)
     return events
@@ -270,15 +253,6 @@ def read_events(page_dir: Path) -> list[dict]:
     for event in events:
         event.pop("context", None)
     return events
-
-
-def revision_events(page_dir: Path) -> dict[int, dict]:
-    """Each live revision number mapped to the event that activated it, in log order."""
-    return {
-        event["revision"]: event
-        for event in read_events(page_dir)
-        if _REVISION_NAME.fullmatch(event.get("activation", ""))
-    }
 
 
 def is_answer(event: dict) -> bool:
@@ -316,20 +290,6 @@ def select_pickups(
         and (phase is None or event["phase"] == phase)
         and (input_id is None or input_id in event["events"])
     ]
-
-
-def inline_delivery(context: str) -> tuple[dict, str] | None:
-    """Extract an inline delivery JSON block and trailing text from hook context."""
-    _, opening, rest = context.partition(f"{INLINE_OPENING}\n\n")
-    if not opening or not rest.startswith(_JSON_BLOCK_OPEN):
-        return None
-    try:
-        value, end = json.JSONDecoder().raw_decode(rest, len(_JSON_BLOCK_OPEN))
-    except ValueError:
-        return None
-    if not rest.startswith(_JSON_BLOCK_CLOSE, end):
-        return None
-    return value, rest[end + len(_JSON_BLOCK_CLOSE) :].removeprefix("\n")
 
 
 @functools.cache
@@ -544,9 +504,220 @@ def write_media(directory: Path, data: bytes, suffix: str) -> str:
     return name
 
 
-def require_media_type(path: Path) -> None:
-    """Refuse `path` unless its suffix is in `MEDIA_TYPES`."""
-    if path.suffix.lower() not in MEDIA_TYPES:
-        raise click.ClickException(
-            f"{path}: not a media type leaf serves — {', '.join(sorted(MEDIA_TYPES))}"
-        )
+def _state_home_env(state_home: Path | None) -> dict[str, str] | None:
+    if state_home is None:
+        return None
+    if state_home.name != "leaf":
+        raise ValueError(f"state_home must end in 'leaf', got {state_home}")
+    return {**os.environ, "XDG_STATE_HOME": str(state_home.parent)}
+
+
+def data_publication_path(
+    page_dir: Path, source: str, *, arm: Path = PLUGIN_ROOT
+) -> Path:
+    """On-disk shaped path of `source`'s published data record."""
+    return Path(run_server_bridge(arm, "data-publication-path", str(page_dir), source))
+
+
+def read_reader(page_dir: Path, *, arm: Path = PLUGIN_ROOT) -> dict | None:
+    """The last human browser that showed `page_dir`, or None if none has."""
+    return run_server_bridge(arm, "read-reader", str(page_dir))
+
+
+def session_record(
+    session_id: str,
+    *,
+    state_home: Path | None = None,
+    arm: Path = PLUGIN_ROOT,
+) -> dict | None:
+    """Read `session_id`'s lifecycle record via `arm`'s server, flattened to `ended`,
+    `turn`, and `turn_closed`, or None."""
+    return run_server_bridge(
+        arm, "session-record", session_id, env=_state_home_env(state_home)
+    )
+
+
+def turn_open(record: Mapping[str, object] | None) -> bool:
+    """Whether `record` holds an open turn."""
+    if not record or record.get("ended") is not None:
+        return False
+    return isinstance(record.get("turn"), str) and record.get("turn_closed") is None
+
+
+def turn_closed(record: Mapping[str, object] | None) -> bool:
+    """Whether `record` holds a closed turn."""
+    return bool(record and record.get("turn_closed") is not None)
+
+
+def page_claim(
+    page_dir: Path,
+    *,
+    state_home: Path | None = None,
+    arm: Path = PLUGIN_ROOT,
+) -> dict | None:
+    """Read `page_dir`'s claim joined with its claimant's session via `arm`'s server."""
+    return run_server_bridge(
+        arm, "page-claim", str(page_dir), env=_state_home_env(state_home)
+    )
+
+
+class _HeldLease:
+    """A lease held by `dev/ts/server-bridge.ts` until closed or context-exited."""
+
+    def __init__(self, proc: subprocess.Popen[str], path: Path) -> None:
+        self._proc = proc
+        self.path = path
+
+    def close(self) -> None:
+        if self._proc.stdin is not None and not self._proc.stdin.closed:
+            self._proc.stdin.close()
+        try:
+            self._proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self._proc.terminate()
+            self._proc.wait(timeout=5)
+
+    def __enter__(self) -> Path:
+        return self.path
+
+    def __exit__(self, *args) -> None:
+        self.close()
+
+
+def _hold_lease(
+    kind: str,
+    target: str,
+    *,
+    state_home: Path | None = None,
+    arm: Path = PLUGIN_ROOT,
+) -> _HeldLease:
+    command = [
+        *bun_command(arm),
+        str(PLUGIN_ROOT / "dev" / "ts" / "server-bridge.ts"),
+        "hold-lease",
+        str(arm),
+        kind,
+        target,
+    ]
+    proc = subprocess.Popen(
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=_state_home_env(state_home),
+    )
+    assert proc.stdout is not None and proc.stderr is not None
+    line = proc.stdout.readline()
+    if not line:
+        detail = proc.stderr.read().strip()
+        proc.wait(timeout=5)
+        raise RuntimeError(f"server-bridge hold-lease {kind} failed: {detail}")
+    return _HeldLease(proc, Path(json.loads(line)["path"]))
+
+
+@contextlib.contextmanager
+def take_session_lane(
+    session_id: str,
+    *,
+    state_home: Path | None = None,
+    arm: Path = PLUGIN_ROOT,
+):
+    """Take `session_id`'s `fork-lane` lease via `arm`'s server, superseding any earlier holder."""
+    with _hold_lease(
+        "fork-lane", session_id, state_home=state_home, arm=arm
+    ) as lease_path:
+        yield lease_path
+
+
+def hold_wait_lease(page_dir: Path, *, arm: Path = PLUGIN_ROOT) -> _HeldLease:
+    """Hold `page_dir`'s page-local wait lease via `arm`'s server until closed."""
+    return _hold_lease("wait", str(page_dir), arm=arm)
+
+
+def running_server(page_dir: Path, *, arm: Path = PLUGIN_ROOT) -> dict | None:
+    """Return `page_dir`'s active service record via `arm`'s server, or None."""
+    return run_server_bridge(arm, "running-server", str(page_dir))
+
+
+def successful_replies(events: list[dict], responds: str) -> list[dict]:
+    """Agent answers to `responds` in log order, with `edit` rewrites folded into
+    `text` and quiet `no_reply` settlements kept."""
+    withdrawn = {event["undoes"] for event in events if event["kind"] == "undo"}
+    folded: dict[str, dict] = {}
+    replies: list[dict] = []
+    for event in events:
+        if event["id"] in withdrawn:
+            continue
+        if is_answer(event) and event.get("responds") == responds:
+            copy = dict(event)
+            folded[copy["id"]] = copy
+            replies.append(copy)
+        elif event["kind"] == "edit" and event["message"] in folded:
+            folded[event["message"]]["text"] = event["text"]
+    return replies
+
+
+def opened_input_ids(events: list[dict], **into: str | None) -> set[str]:
+    """The events recorded as entering a harness's context (`phase="opened"`)."""
+    return {
+        input_id
+        for pickup in select_pickups(events, phase="opened")
+        if into.items() <= pickup.items()
+        for input_id in pickup["events"]
+    }
+
+
+def requires_agent_attention(event: dict) -> bool:
+    """Whether admission marked `event` as owing the agent attention."""
+    return event.get("attention") is True
+
+
+def bun_executable() -> str:
+    """Resolve `bun` on `PATH` or `~/.bun/bin/bun`."""
+    if found := shutil.which("bun"):
+        return found
+    candidate = Path.home() / ".bun" / "bin" / "bun"
+    if candidate.is_file():
+        return str(candidate)
+    raise RuntimeError("bun executable not found on PATH or at ~/.bun/bin/bun")
+
+
+def bun_command(arm: Path = PLUGIN_ROOT) -> list[str]:
+    """Bun command prefix using `arm`'s vendored `server/vendor/tsconfig.json`."""
+    return [
+        bun_executable(),
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        f"--tsconfig-override={arm / 'server' / 'vendor' / 'tsconfig.json'}",
+    ]
+
+
+def run_server_bridge(
+    arm: Path,
+    action: str,
+    *args: str,
+    input_data: object | None = None,
+    env: Mapping[str, str] | None = None,
+) -> Any:
+    """Invoke `dev/ts/server-bridge.ts` against `arm`'s Bun `server/` modules."""
+    command = [
+        *bun_command(arm),
+        str(PLUGIN_ROOT / "dev" / "ts" / "server-bridge.ts"),
+        action,
+        str(arm),
+        *args,
+    ]
+    result = subprocess.run(
+        command,
+        input=json.dumps(input_data) if input_data is not None else None,
+        capture_output=True,
+        text=True,
+        env=dict(env) if env is not None else None,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        raise RuntimeError(f"server-bridge {action} failed: {detail}")
+    return json.loads(result.stdout)

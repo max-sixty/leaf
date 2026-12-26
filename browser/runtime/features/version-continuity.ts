@@ -78,7 +78,6 @@ import {
   revealAddressed,
 } from "../readings/anchor-resolution.js";
 import { followingItsEnd } from "../readings/bounds.js";
-import type { Shown } from "../readings/widget-reveals.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
   elementById,
@@ -1129,9 +1128,8 @@ export function createVersionContinuity({
     const arrivedAt = url.hash;
     let aimedAt: Element | false | null = null;
     let drawing: PromiseLike<unknown> | null = null;
-    let shown: Shown;
     const land = () => {
-      const address = aimedAt && intent() && fragmentAddress(arrivedAt, { shown });
+      const address = aimedAt && intent() && fragmentAddress(arrivedAt);
       if (!address) return;
       const where = address.place ?? address.element;
       reveal(where, intent);
@@ -1157,13 +1155,7 @@ export function createVersionContinuity({
           address.key,
           intent,
         );
-        if (trip)
-          drawing = deferredArrival(
-            trip.then((at) => {
-              shown = at;
-              land();
-            }),
-          );
+        if (trip) drawing = deferredArrival(trip.then(land));
       }
       land();
     }

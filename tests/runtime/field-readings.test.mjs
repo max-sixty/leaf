@@ -116,10 +116,8 @@ test("selected words name what a press on the field does, as at rest", () => {
     [said(touched), readField(touched).end],
     ["Comment on “the queue fills”", ""],
   );
-  assert.equal(
-    readField(facts({ selected: "the queue fills", thread: true })).says,
-    "turn",
-  );
+  // An open thread's field says them too, where the panel gives it a finger's words.
+  assert.equal(said({ ...touched, thread: true }), "Comment on “the queue fills”");
 });
 
 test("a thread keeps Reply beside its turn and Go-to word", () => {

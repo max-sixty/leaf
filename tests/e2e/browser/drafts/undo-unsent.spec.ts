@@ -38,7 +38,14 @@ import {
   PANEL_REPLY,
   panelThread,
 } from "../threads/support.ts";
-import { BOX, draftTexts, press, restarting } from "./helpers.ts";
+import {
+  BOX,
+  draftTexts,
+  expectPanelSays,
+  fieldPress,
+  press,
+  restarting,
+} from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -108,6 +115,35 @@ const refuseWith = (route: Route) =>
       final: true,
     },
   });
+
+test("an undo offers Resume writing only for words the user can't see", async ({
+  page,
+  serve,
+}) => {
+  const { reply } = await openThreadOn(page, serve);
+  const word = fieldPress(page).locator(".lf-compose-press-word", {
+    hasText: "Resume writing",
+  });
+  await sendReply(page, "Make it five.");
+  await roundTrip(page);
+  await undo(page);
+  await expect(reply).toHaveJSProperty("value", "Make it five.");
+  await rendered(page);
+  await expect(word).toHaveCount(0);
+
+  await press(page, "Escape", "Escape", "Escape");
+  await sendComment(page, "Seven is a lot.");
+  await roundTrip(page);
+  await press(page, "Escape", "Escape");
+  await undo(page);
+  await expect(word).toHaveCount(1);
+
+  await page.locator("#pick-a").click();
+  await roundTrip(page);
+  await undo(page);
+  await expectPanelSays(page, "Undone");
+  await expect(word).toHaveCount(0);
+});
 
 test(
   "undo takes a reply back before the log answers, and nothing brings it back",

@@ -3,7 +3,9 @@
  */
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
+import { EventRecord } from "../../../../server/records/events.ts";
 import { textField } from "../browser.ts";
+import { decodeJson } from "../cli.ts";
 import type { DriveContext } from "../visits.ts";
 import { asAgent, pasteScreenshot, restPastDwell } from "./helpers.ts";
 
@@ -203,7 +205,7 @@ export async function fleetRequests(
       ],
       { session: "stills-agent" },
     );
-    const thread = (JSON.parse(opened) as { readonly id: string }).id;
+    const thread = (await ctx.run(decodeJson(EventRecord, opened, "thread create"))).id;
     answers[request] = { thread, line, failed };
   }
   await asAgent(ctx, "data", "set", [

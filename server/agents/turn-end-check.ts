@@ -74,14 +74,18 @@
  * `leaf-dev eval run 'turn-end-check*' --harness claude-code --base` scores a change to
  * what the fork is asked or how Leaf takes its answer (`dev/leaf_dev/fork_eval.py`).
  */
-import { DateTime, Effect, FileSystem, Path, Predicate, Schema } from "effect";
+import {
+  DateTime,
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Predicate,
+  Schema,
+} from "effect";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
-import {
-  RefusedError,
-  type StructuredFinding,
-  errorMessage,
-} from "../platform/refusals";
+import { type StructuredFinding, errorMessage } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
 import type { EventRecord } from "../records/events";
@@ -92,6 +96,7 @@ import { withPageTransaction } from "../records/transaction";
 import { collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
+import type { LockedRecordError, RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import type { DeliveryWriteError } from "./delivery";
@@ -417,15 +422,10 @@ export const forkPrompt = Effect.fn("turnEndCheck.forkPrompt")(function* (
 ): Effect.fn.Return<string, never, FileSystem.FileSystem | Path.Path> {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const root = yield* pluginRoot().pipe(Effect.orElseSucceed(() => ""));
+  const root = yield* pluginRoot().pipe(Effect.orDie);
   const referencePath = pathService.join(root, "server", "agents", "turn-end-check.md");
-  const reference = yield* fs.readFileString(referencePath).pipe(
-    Effect.map((s) => s.trim()),
-    Effect.orElseSucceed(() => ""),
-  );
-  const rules = (yield* guidance(GUIDANCE).pipe(
-    Effect.orElseSucceed((): ReadonlyArray<string> => []),
-  )).join("\n\n");
+  const reference = (yield* fs.readFileString(referencePath).pipe(Effect.orDie)).trim();
+  const rules = (yield* guidance(GUIDANCE).pipe(Effect.orDie)).join("\n\n");
   const blocks = pages.map(formatPageBlock).join("\n\n");
   return `${OPENING}\n${reference}\n\n## Leaf's guidance for asking\n\n${rules}\n\n## Page state\n\n${blocks}\n\n${answerForm()}\n</leaf-fork-check>`;
 });
@@ -433,11 +433,13 @@ export const forkPrompt = Effect.fn("turnEndCheck.forkPrompt")(function* (
 /** Read the session's current turn basis. */
 const turnBasis = Effect.fn("turnEndCheck.basis")(function* (
   sessionId: string,
-): Effect.fn.Return<TurnBasis | null, never, Sessions> {
+): Effect.fn.Return<
+  TurnBasis | null,
+  RecordCorruptError | PlatformError.PlatformError,
+  Sessions
+> {
   const sessions = yield* Sessions;
-  const lifecycle = yield* sessions
-    .readLifecycle(sessionId)
-    .pipe(Effect.orElseSucceed(() => null));
+  const lifecycle = yield* sessions.readLifecycle(sessionId);
   if (lifecycle === null) return null;
   if (lifecycle.turn.kind === "unstarted") {
     return { turn: null, opened: null };
@@ -472,9 +474,7 @@ export const writerInstruction = Effect.fn("turnEndCheck.writer")(function* (
     "with a line of its ask's number and its title, short plain text: " +
     "`=== <number>: <title>`. Its message follows from the next line, Markdown and " +
     "HTML as `leaf thread` takes it.";
-  const rules = yield* guidance(WRITING).pipe(
-    Effect.orElseSucceed((): ReadonlyArray<string> => []),
-  );
+  const rules = yield* guidance(WRITING).pipe(Effect.orDie);
   return completeInstruction(
     `ask:${randomHex(16)}`,
     {
@@ -498,7 +498,7 @@ export const turnEnded = Effect.fn("turnEndCheck.turnEnded")(function* (
   pages: ReadonlyArray<PageFacts>,
 ): Effect.fn.Return<
   { readonly do: ReadonlyArray<ForkInstruction> } | null,
-  never,
+  RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | Sessions
 > {
   if (pages.length === 0) return null;
@@ -628,7 +628,7 @@ export const foundLine = Effect.fn("turnEndCheck.foundLine")(function* (
       ? `\nYour guidance for it (threads.md):\n${yield* referenceParagraph(
           "threads.md",
           "The user comes back to a thread",
-        ).pipe(Effect.orElseSucceed(() => ""))}`
+        ).pipe(Effect.orDie)}`
       : "";
   const because = why ? `\n${why.trim()}` : "";
   return (
@@ -687,7 +687,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
     readonly dropped?: string | undefined;
     readonly error?: string | undefined;
   },
-  never,
+  LockedRecordError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -704,7 +704,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   const sessions = yield* Sessions;
   const threadService = yield* Thread;
 
-  const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
+  const held = yield* claims.held(sessionId);
   const wrote: Array<Readonly<Record<string, unknown>>> = [];
   const changed: Array<Readonly<Record<string, unknown>>> = [];
   const told: Array<string> = [];
@@ -794,13 +794,6 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                             reason: err.reason,
                           }),
                       }),
-                      Effect.catch((err) =>
-                        Effect.succeed({
-                          ok: false as const,
-                          owed: false as const,
-                          reason: errorMessage(err),
-                        }),
-                      ),
                     );
 
                     if (!posted.ok) {
@@ -839,7 +832,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
                   const fixed =
                     stale && item.edit
                       ? yield* fixPage(pageDir, txn, item.edit).pipe(
-                          Effect.orElseSucceed(() => null),
+                          Effect.catchTag("RefusedError", () => Effect.succeed(null)),
                         )
                       : null;
                   if (fixed !== null) {
@@ -885,7 +878,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
     if (skippedMissing) continue;
 
     if (lines.length > 0) {
-      yield* sessions.queueLines(sessionId, lines).pipe(Effect.ignore);
+      yield* sessions.queueLines(sessionId, lines);
       told.push(...lines);
     }
     yield* noteCheck(pageDir, sessionId, asked, {
@@ -926,7 +919,7 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
     readonly dropped?: string | undefined;
     readonly error?: string | undefined;
   },
-  RefusedError,
+  DeliveryWriteError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -940,7 +933,7 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
   const claims = yield* Claims;
   const noteAll = (outcome: Readonly<Record<string, unknown>>) =>
     Effect.gen(function* () {
-      const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
+      const held = yield* claims.held(sessionId);
       for (const r of held) {
         yield* noteCheck(r.claim.page, sessionId, asked, outcome);
       }
@@ -984,7 +977,7 @@ export const checked = Effect.fn("turnEndCheck.checked")(function* (
   payload: Readonly<Record<string, unknown>>,
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
-  never,
+  LockedRecordError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -1087,7 +1080,7 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
   payload: Readonly<Record<string, unknown>>,
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
-  never,
+  LockedRecordError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -1104,7 +1097,7 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
     : {};
   const asked = parseBasisFromPayload(held);
   const answer: CheckAnswer = yield* decodeCheckAnswer(held["answer"]).pipe(
-    Effect.orElseSucceed((): CheckAnswer => ({ asks: [], findings: [] })),
+    Effect.orDie,
   );
   const run = Predicate.isObject(held["run"])
     ? (held["run"] as Readonly<Record<string, unknown>>)
@@ -1113,7 +1106,7 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
 
   if (payload["step_failed"]) {
     const failed = `Leaf applied nothing from this report: ${String(payload["failed"] ?? "")}`;
-    const pages = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
+    const pages = yield* claims.held(sessionId);
     for (const r of pages) {
       yield* noteCheck(r.claim.page, sessionId, asked, {
         asks: answer.asks.filter((a) => a.page === r.claim.page),
@@ -1193,13 +1186,13 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
         ({ htmlRelPath }) =>
           `: compare index.html with ${pageDir}/${htmlRelPath} before you build on it.`,
       ),
-      Effect.orElseSucceed(() => "."),
+      Effect.catchTag(["RefusedError", "PlatformError"], () => Effect.succeed(".")),
     );
     const line =
       `Leaf's turn-end check started a fork to repair ${pageDir}/index.html at ` +
       `revision ${startRevision} and couldn't read what came of it ` +
       `(${String(payload["failed"] ?? "")}). The page may hold edits Leaf hasn't activated${compare}`;
-    yield* sessions.queueLines(sessionId, [line]).pipe(Effect.ignore);
+    yield* sessions.queueLines(sessionId, [line]);
     return { changed: [], told: [line], log: `the page repair: ${failed}` };
   }
 
@@ -1213,7 +1206,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
   } else {
     const parsedUndone = yield* readAnswer(answer, RepairAnswer).pipe(
       Effect.map(({ undone }) => undone),
-      Effect.orElseSucceed(() => answer),
+      Effect.catchTag("RefusedError", () => Effect.succeed(answer)),
     );
     const account = parsedUndone || "it said nothing was left undone";
     why = `The repair fork changed none of the page's words: ${account}`;
@@ -1264,7 +1257,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
     .pipe(Effect.catchIf(isAbsentError, () => Effect.void));
 
   if (lines.length > 0) {
-    yield* sessions.queueLines(sessionId, lines).pipe(Effect.ignore);
+    yield* sessions.queueLines(sessionId, lines);
   }
 
   const ended =

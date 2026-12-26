@@ -1565,14 +1565,16 @@ export const Playground = Html.component({
       if (sent && same(sent, next))
         return $.evolve({ ...(!unsent && { mine: next }), acted: false });
       if (!unsent) {
-        // An undo leaves nothing for a reload to send again.
+        // After an undo, a reload sends again only what it left unsent.
         const held = heldIn($.props);
         const over = held && !same(held.mine, next);
         return $.evolve({
           mine: next,
           ...(!sent && { logged: next }),
           acted: false,
-        }).run(...(over ? hold($.props, undefined) : []));
+        }).run(
+          ...(over ? hold($.props, sent ? { mine: next, logged } : undefined) : []),
+        );
       }
       // What this tab has set or put back since stands over what another one recorded.
       const merged = rebased(logged, mine, next);
@@ -1586,10 +1588,7 @@ export const Playground = Html.component({
       if (!sent || !same(values, sent)) return $;
       const now = tunedIn($.props.state);
       const settled = $.evolve({ sent: null, logged: now });
-      if (admitted)
-        return same(values, mine) && !unsent
-          ? settled.run(...hold($.props, undefined))
-          : settled;
+      if (admitted) return unsent ? settled : settled.run(...hold($.props, undefined));
       const still = rebased(logged, unsent ? mine : values, now);
       return settled
         .evolve({ mine: still, unsent: true, acted: false })

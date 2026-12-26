@@ -241,7 +241,7 @@ describe("server/serving/served-page", () => {
     const doc = parseSourceDocument(html);
     const r1Reading = createSourceReading(doc, CHOICE_REGISTRY);
     const view = createMemoryPageView({
-      revisions: new Map([[1, { document: doc, registry: CHOICE_REGISTRY }]]),
+      revisions: new Map([[1, createSourceReading(doc, CHOICE_REGISTRY)]]),
     });
 
     const activation: EventRecord = {

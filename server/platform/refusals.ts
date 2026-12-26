@@ -3,6 +3,7 @@
  * shared string/timestamp formatting helpers.
  */
 import {
+  Clock,
   Config,
   DateTime,
   Effect,
@@ -91,16 +92,18 @@ export const formatQuoted = (value: string): string => {
 };
 
 /** Format an epoch-millisecond timestamp in the host's local timezone with offset. */
-export const formatLocalIsoFromMs = (epochMs: number): string =>
-  DateTime.formatIsoOffset(
-    DateTime.setZone(DateTime.makeUnsafe(epochMs), DateTime.zoneMakeLocal()),
+export const formatLocalIsoFromMs = (epochMs: number): string => {
+  const moment = DateTime.makeUnsafe(epochMs);
+  const minutesBehind = DateTime.toDateUtc(moment).getTimezoneOffset();
+  return DateTime.formatIsoOffset(
+    DateTime.setZoneOffset(moment, -minutesBehind * 60_000),
   );
+};
 
 /** Current wall-clock time formatted in the host's local timezone with offset. */
-export const localNowIso: Effect.Effect<string> = DateTime.now.pipe(
-  Effect.map((now) =>
-    DateTime.formatIsoOffset(DateTime.setZone(now, DateTime.zoneMakeLocal())),
-  ),
+export const localNowIso: Effect.Effect<string> = Effect.map(
+  Clock.currentTimeMillis,
+  formatLocalIsoFromMs,
 );
 
 /** What failed, for a person or agent: the file and the system's reason, or the error with its cause. */

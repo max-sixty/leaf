@@ -282,7 +282,7 @@ test("a part drawn in another state stands on its visual until travel reveals it
 });
 
 for (const by of ["user", "agent"] as const)
-  test(`the ${by}'s Resolve opens the comment on an undrawn part, which the visual ${by === "user" ? "then draws" : "leaves undrawn"}`, async ({
+  test(`the ${by}'s Resolve ${by === "user" ? "opens the comment on an undrawn part, which the visual then draws" : "leaves the card where the user is, and the next comment's part undrawn"}`, async ({
     page,
     serve,
   }) => {
@@ -307,10 +307,13 @@ for (const by of ["user", "agent"] as const)
         thread: "whole-comment",
       });
     }
-    await expect(card).toHaveAttribute("data-lf-thread", "inner-comment");
-    if (by === "user") await expect(inner).toBeVisible();
-    else {
+    if (by === "user") {
+      await expect(card).toHaveAttribute("data-lf-thread", "inner-comment");
+      await expect(inner).toBeVisible();
+    } else {
+      await expect(card).toHaveAttribute("data-lf-resolved", "");
       await rendered(page);
+      await expect(card).toHaveAttribute("data-lf-thread", "whole-comment");
       await expect(inner).toBeHidden();
     }
   });

@@ -152,15 +152,19 @@ leaf task status <page> <task> running --text "checking its links in Firefox"
 leaf task status <page> <task> done --text "<where the result is>"
 ```
 
-A review of code gives the user the change to read while you work out what you think of
-it, since the project's own checks take minutes. First put the change itself on the
-page: what it sets out to do, its diff with the parts that matter first, and which checks
-your verdict waits for. Say that you have no verdict yet. Run `leaf page check`, serve
-the page, send its URL in one short line ("Hand over the page") and open a task for the
-checks. Then, in the same turn, read and test as you would have anyway. When a check ends
-or you've confirmed a finding, put it on the page before you start on the next; a check
-that you stopped early confirms no pass. Give your verdict, and ask for any decision it
-leaves to the user, once the last result is in.
+A review of code is two jobs: finding what is wrong, and showing it. Do the first
+yourself. Give the second, as soon as you've been asked and in the same turn, to a
+subagent in the background: hand it the user's request, where the change is, this skill to
+work by and the page's directory. It first puts the change itself on the page, which is
+what it sets out to do and its diff with the parts that matter first, and says that there
+is no verdict yet. It checks the page, serves it, sends you the URL, and is the only one to
+edit the page until your review is done.
+
+Meanwhile read and test as you would have for an answer in chat, opening none of the
+references below. Give the user the URL in one short line when it comes. Send the subagent
+each fault as you confirm it, with what shows it, and go on. At the end send it your whole
+review, as you would have given it in chat, to put on the page with any decision left to
+the user. Once the page holds it, give your verdict in chat in a line or two.
 
 For substantial new material after a long session, including a full rewrite of a document
 shown on the page, start an author subagent without this session's history, so that it

@@ -817,6 +817,7 @@ class Hurried:
         card = p.of(["k1", "k2", "k3"])
         to = "ca" if tab.js("fz.page()")["cards"][card] == "cb" else "cb"
         if self.touch:
+            tab.quiet()
             tab.show(f"#{card}")
             button = tab.page.locator(f"#{card}").get_by_role("button", name=re.compile("Now" if to == "cb" else "Later"))
             tab.hit(button.first)
@@ -1446,6 +1447,11 @@ class Hurried:
                 self.pump(p.of([0, 0, 60, 300]))
             if p.chance(40):
                 self.act_reply(tab, p, send=False)
+        except Fault as fault:
+            # The agent closed the thread as the person reached for its box.
+            if how != "resolve" or fault.rule != "driver:a-box-opens":
+                raise
+            self.really["a thread closed under the person"] += 1
         finally:
             del self.some_thread
             if begun:

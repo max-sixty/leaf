@@ -1040,8 +1040,8 @@ class History(Races, Hands):
             value = [v for v in held if v != option and v in offered]
             if option not in held:
                 value.append(option)
-            done = page.standing.answered_after("optm")
             said = page.standing.words("optm")
+            done = page.standing.answered_after("optm", pick=(value, said))
             detail = {"value": value, **({"words": said} if said else {})}
             self.act(n, "optm", "choose", detail, self.arm(p), not stale, done)
 
@@ -2525,7 +2525,7 @@ class History(Races, Hands):
                 )
                 held = before.standing.value("optm", "optm", "choose") or []
                 late = any(x.get("revision", 0) > e["revision"] for x in before.log)
-                hold(late or e["facts"]["picked"] == sorted(held), rule, [e, held])
+                hold(late or e["facts"].get("picked") == sorted(held), rule, [e, held])
                 words = before.standing.words("optm")
                 hold(late or e["facts"].get("words", []) == words, rule, [e, words])
                 continue

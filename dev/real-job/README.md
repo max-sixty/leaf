@@ -12,6 +12,7 @@ is fixed in `jobs.json` before any counted run, so each side can be checked agai
   `person.md` is all the person is told, and never says that one side has Leaf.
 - `score.py` counts what a run cost the person and the agent, from its records.
 - `costs.py` splits a review's time and dollars into what they went on.
+- `guess.py` writes a first draft of `costs.py`'s rows and lists the guides a session read.
 - `reads.py` lists what a review's session read of Leaf, in order, and each check after a turn.
 - `keep.py` copies a run's evidence to `results/`, without paths or page keys.
 - `leaf-faults.py` shows two Leaf faults the runs met, each on the smallest page that has it.
@@ -54,6 +55,14 @@ request is the same on both sides, and the Leaf side's ends with "Use Leaf."
   side whose environment names Leaf stops the run. WebFetch is refused on both sides, and
   nothing stops a shell command from fetching the project's later history, so search both
   transcripts for its host after a run.
+- **One side.** `run.py glab-active-json leaf` plays a Leaf session alone, told by
+  `person-review-alone.md`. Reviews of two different changes can run at once, never two of one.
+- **A person's pace.** Before each message or press the person waits until they would have
+  read the words that came since their last one, at 230 a minute, for 20 seconds at least and
+  3 minutes at most (`tools.py`, `read_first`). At the end `./away` leaves the session alone
+  for four minutes with the page open, and they look once more.
+- **What the page held.** `page-files.jsonl` lists each state of the page's files as it was
+  saved, with its time, and `page-files/` keeps them.
 - **What the person sees.** `./chat A --screen` prints the terminal as it is drawn. `./wait`
   comes back when the agent says something, since a person at a terminal sees it. After each
   thing they do in the browser, `windows.jsonl` and `windows/` keep the words and a picture of

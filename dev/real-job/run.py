@@ -142,6 +142,57 @@ def review_schema() -> dict:
     )
 
 
+def alone_schema() -> dict:
+    """What the person of a review with one side says at the end."""
+    said = review_schema()
+    step = said["properties"]["mend"]["properties"]["A"]
+    text = {"type": "string"}
+    back = {
+        "type": "object",
+        "properties": {"where_it_stands": text, "asks_of_me": text, "wrong": text},
+        "required": ["where_it_stands", "asks_of_me", "wrong"],
+        "additionalProperties": False,
+    }
+    fields = {
+        **dict.fromkeys(("ask_and_read", "question", "mend", "decide"), step),
+        "decided": said["properties"]["decided_A"],
+        "came_back": back,
+        "setup_problem": text,
+    }
+    return {**said, "properties": fields, "required": list(fields)}
+
+
+def watch_pages(root: Path, out: Path, stop: threading.Event) -> None:
+    """Keep each state of the pages' files as it is saved, with its time, so what a page
+    held when it was opened can be told afterwards. It reads files and opens no window."""
+    seen: dict[Path, tuple[int, int]] = {}
+    out.mkdir()
+    # An author's own files beside them hold nothing the page serves.
+    left_out = {"runtime", "vendor", "widgets", "node_modules"}
+    while not stop.wait(0.5):
+        for place in ("home/.local/state/leaf/pages", "work/.leaf"):
+            for folder, folders, names in os.walk(root / place):
+                folders[:] = [each for each in folders if each not in left_out]
+                for name in names:
+                    path = Path(folder) / name
+                    try:
+                        now = path.stat()
+                        mark = (now.st_mtime_ns, now.st_size)
+                        if seen.get(path) == mark or now.st_size > 3_000_000:
+                            continue
+                        held = path.read_bytes() if path.is_file() else b""
+                    except OSError:
+                        continue
+                    seen[path] = mark
+                    kept = f"{len(list(out.iterdir())):05d}-{name}"
+                    (out / kept).write_bytes(held)
+                    with (out.parent / "page-files.jsonl").open("a") as log:
+                        log.write(json.dumps({
+                            "at": now.st_mtime, "path": str(path.relative_to(root)),
+                            "kept": kept,
+                        }) + "\n")  # fmt: skip
+
+
 def git(at: Path, *words: str) -> str:
     return subprocess.run(
         ["git", "-C", str(at), *words],
@@ -329,9 +380,9 @@ def main() -> int:
     job = json.loads((HERE / "jobs.json").read_text())[args.job]
     asked = request(args.job)
     review = job if job.get("kind") == "review" else None
-    # A review's checkouts keep one place, so what `$CACHE` holds built for them stays
-    # good, and only one review runs at a time.
-    root = Path("/tmp/work-review")
+    # A change's checkouts keep one place, so what `$CACHE` holds built for them stays
+    # good, and only one review of a change runs at a time.
+    root = Path(f"/tmp/work-{args.job.split('-')[0]}")
     if review:
         root.mkdir()
     else:
@@ -339,6 +390,7 @@ def main() -> int:
     person = root / "me" / "desk"
     sides: list[Side] = []
     used = {}
+    stop_watching, watchers = threading.Event(), []
     try:
         kinds = dict(zip("AB", args.order.split("-"), strict=False))
         for label in kinds:
@@ -351,6 +403,11 @@ def main() -> int:
                 ))  # fmt: skip
         for label, kind in kinds.items():
             sides.append(Side(label, kind, root / label, out, leaf, review))
+            watchers.append(threading.Thread(
+                target=watch_pages, daemon=True,
+                args=(root / label, out / label / "page-files", stop_watching),
+            ))  # fmt: skip
+            watchers[-1].start()
         person.mkdir(parents=True)
         child_home(person).mkdir(mode=0o700)
         (person / "pictures").mkdir()
@@ -400,7 +457,8 @@ def main() -> int:
         for name in ("chat", "wait", "away", "browser"):
             shutil.copy(HERE / "tools.py", person / name)
             (person / name).chmod(0o755)
-        prompt = (HERE / "person-review.md").read_text().format(
+        told = "person-review-alone.md" if len(sides) == 1 else "person-review.md"
+        prompt = (HERE / told).read_text().format(
             request=asked,
             why=job["why"],
             questions="\n".join(f"- {each}" for each in job["questions"]),
@@ -412,7 +470,7 @@ def main() -> int:
             change=job["change"],
             way=WAYS[args.way],
         )  # fmt: skip
-        if len(sides) == 1:
+        if len(sides) == 1 and not review:
             prompt += ONE_SIDE
         (out / "prompt.txt").write_text(prompt)
         limit = {"BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "1800000"}
@@ -420,7 +478,11 @@ def main() -> int:
         limit["CLAUDE_CODE_DISABLE_ARTIFACT"] = "1"
         trace = run_agent(
             person, prompt, "--tools", "Bash,Read", "--json-schema",
-            json.dumps(review_schema() if review else schema()),
+            json.dumps(
+                (alone_schema() if len(sides) == 1 else review_schema())
+                if review
+                else schema()
+            ),
             out=out / "person.jsonl", err=out / "person-err.txt",
             dirs=[sockets, *(side.desk for side in sides)],
             model=JUDGE_MODELS["claude-code"], env={**used, **limit}, limit=3 * 3600,
@@ -462,6 +524,9 @@ def main() -> int:
                 (side.out / "quiz.txt").write_text(side.quiz())
         return 0
     finally:
+        stop_watching.set()
+        for watcher in watchers:
+            watcher.join(timeout=10)
         for side in sides:
             side.close()
         if used:

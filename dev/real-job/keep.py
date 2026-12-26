@@ -30,7 +30,8 @@ def keep(run: Path, results: Path) -> None:
     out = results / run.name
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    order = run.name.rsplit("-", 1)[0].split("-")[-2:]
+    # A run with one side names that side alone.
+    order = [w for w in run.name.rsplit("-", 1)[0].split("-") if w in ("leaf", "plain")]
     did = [
         {k: v for k, v in use.items() if k != "until"} | {
             "seconds": round(use["until"] - use["at"], 1)
@@ -49,7 +50,7 @@ def keep(run: Path, results: Path) -> None:
     ):
         if (run / name).exists():
             (out / name).write_text(clean((run / name).read_text()))
-    for label, kind in zip("AB", order, strict=True):
+    for label, kind in zip("AB", order, strict=False):
         side = run / label
         chat = spoken(run, label)
         if not chat:

@@ -21,7 +21,6 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from review import clock
 from run import HERE, check_out
 from score import at, lines
 from side import KEPT, REAL_HOME
@@ -98,7 +97,7 @@ TEXT = {"type": "string"}
 
 def words_of(run: Path, label: str) -> str:
     """What one side put in front of the person, in the order it came."""
-    _, end = clock(run, label)
+    end = max(use["until"] for use in lines(run / "used.jsonl"))
     parts, held = [], set()
     for entry in lines(run / label / "desk/chat.jsonl"):
         if at(entry["at"]) <= end:
@@ -113,8 +112,10 @@ def words_of(run: Path, label: str) -> str:
 
 def main() -> None:
     what, run = sys.argv[1], Path(sys.argv[2]).resolve()
-    name = run.name.rsplit("-", 3)[0]
-    job = json.loads((HERE / "jobs.json").read_text())[name]
+    jobs = json.loads((HERE / "jobs.json").read_text())
+    name = next(each for each in jobs if run.name.startswith(f"{each}-"))
+    job = jobs[name]
+    sides = [label for label in "AB" if (run / label / "desk").exists()]
     place = Path("/tmp") / f"claims-{name}"
     place.mkdir()
     try:
@@ -133,9 +134,9 @@ def main() -> None:
                 return [{"side": label, **each} for each in said["claims"]]
 
             with ThreadPoolExecutor() as both:
-                claims = [each for some in both.map(one, "AB") for each in some]
+                claims = [each for some in both.map(one, sides) for each in some]
             (run / "claims.json").write_text(json.dumps(claims, indent=1))
-            print({side: sum(c["side"] == side for c in claims) for side in "AB"})
+            print({side: sum(c["side"] == side for c in claims) for side in sides})
             return
         claims = json.loads((run / "claims.json").read_text())
         order = random.Random(run.name).sample(range(len(claims)), len(claims))
@@ -143,7 +144,9 @@ def main() -> None:
         work = place / "C/work"
         shutil.copy(HERE / "reviews" / name / "truth.md", work)
         (work / "mends").mkdir()
-        for number, label in enumerate(random.Random(name).sample("AB", 2), 1):
+        for number, label in enumerate(
+            random.Random(name).sample(sides, len(sides)), 1
+        ):
             shutil.copy(run / label / "branch.diff", work / f"mends/{number}.diff")
         shown = "\n".join(
             f"{n}. {claims[each]['claim']}" for n, each in enumerate(order, 1)
@@ -169,7 +172,7 @@ def main() -> None:
             {**claims[order[each["number"] - 1]], **each} for each in said["claims"]
         ]
         (run / "marks.json").write_text(json.dumps(marks, indent=1))
-        for side in "AB":
+        for side in sides:
             mine = [m["mark"] for m in marks if m["side"] == side]
             print(side, {mark: mine.count(mark) for mark in set(mine)})
     finally:

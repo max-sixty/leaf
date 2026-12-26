@@ -5,6 +5,7 @@
 request and browser command each has. Every use is logged to `used.jsonl` with its times.
 """
 
+import collections
 import hashlib
 import json
 import pathlib
@@ -14,6 +15,36 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 NAME = pathlib.Path(sys.argv[0]).name
+# A review's person takes the time it takes to read, in words a minute, and between these
+# many seconds before each message or press.
+READ, LEAST, MOST = 230, 20, 180
+PRESSES = {
+    "click", "dblclick", "fill", "type", "press", "check", "uncheck", "select", "mousedown",
+}  # fmt: skip
+# Keys that only move the page.
+SCROLLS = {"Home", "End", "PageUp", "PageDown", "ArrowUp", "ArrowDown", "Space"}
+
+
+def reading(label, words=0, *, acted=False):
+    """The person's reading: when they last did something, when words last came in front
+    of them, and when they will have read all that has come, one thing after another."""
+    path = HERE / f".reading-{label}"
+    now = time.time()
+    was = json.loads(path.read_text()) if path.exists() else {"came": 0, "read_by": 0}
+    if acted:
+        was = {"came": now, "read_by": now}
+    elif words:
+        was = {"came": now, "read_by": max(now, was["read_by"]) + words * 60 / READ}
+    path.write_text(json.dumps(was))
+    return was
+
+
+def read_first(label):
+    """Wait until they have read what came since they last did something."""
+    was, started = reading(label), time.time()
+    until = min(was["came"] + MOST, max(was["came"] + LEAST, was["read_by"]))
+    time.sleep(max(0, until - started))
+    return time.time() - started
 
 
 # Every word the page holds, and those it shows without anything being opened.
@@ -58,6 +89,11 @@ def looked(label, browser):
         return
     mark.write_text(print_)
     at = time.time()
+    held = HERE / f".words-{label}"
+    known = collections.Counter(json.loads(held.read_text()) if held.exists() else {})
+    shown = collections.Counter(window["shown"].split())
+    reading(label, (shown - known).total())
+    held.write_text(json.dumps(known | shown))
     picture = HERE / "windows" / f"{label}-{at:.1f}.png"
     picture.parent.mkdir(exist_ok=True)
     subprocess.run(
@@ -90,6 +126,7 @@ def news(label, desk, *, keep=True):
 
 def show(label, desk):
     said, now = news(label, desk), status(desk)
+    reading(label, sum(len(text.split()) for text in said))
     print("\n\n".join(said) if said else "(nothing new in the chat)")
     if now["menu"]:
         print(f"\n[The terminal is asking you:]\n{now['menu']}")
@@ -133,7 +170,17 @@ def main():
     label, args = sys.argv[1], sys.argv[2:]
     side = json.loads((HERE / "desk.json").read_text())[label]
     desk = pathlib.Path(side["desk"])
-    started, code = time.time(), 0
+    code = 0
+    acts = (NAME == "chat" and args and args[0] not in ("--request", "--screen")) or (
+        NAME == "browser"
+        and args[:1]
+        and args[0] in PRESSES
+        and not (args[0] == "press" and set(args[1:]) <= SCROLLS)
+    )
+    read = read_first(label) if side.get("review") and acts else 0
+    if acts or args[:1] == ["--request"]:
+        reading(label, acted=True)
+    started = time.time()
     if NAME == "chat":
         if not args:
             show(label, desk)
@@ -173,7 +220,10 @@ def main():
         )
         show(label, desk)
     elif NAME == "away":
-        settled(desk, 1500, lambda all_, idle, _worked: idle >= 90 and all_ >= 240)
+        if side.get("review"):
+            time.sleep(240)
+        else:
+            settled(desk, 1500, lambda all_, idle, _worked: idle >= 90 and all_ >= 240)
         print("You are back at your desk. Your windows are as you left them.")
     else:
         code = subprocess.run([*side["browser"], *args], cwd=HERE).returncode
@@ -183,7 +233,7 @@ def main():
         log.write(
             json.dumps(
                 {"label": label, "tool": NAME, "args": args, "at": started,
-                 "until": time.time(), "code": code}
+                 "until": time.time(), "code": code, "read": round(read, 1)}
             ) + "\n"
         )  # fmt: skip
     sys.exit(code)

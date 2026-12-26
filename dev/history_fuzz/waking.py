@@ -634,6 +634,65 @@ class Claude:
         self.really["resumed"] += 1
         self.drain(p, 6)
 
+    def step_background(self, p):
+        """The user exits to the background, idle or amid a turn: Claude Code ends the session
+        and goes on with its conversation in a new one, whose job's record says so."""
+        for _ in range(p.below(3)):
+            self.comment(p.below(20) / 10)
+        amid = p.chance(60)
+        if amid:
+            before = {*self.refs}
+            self.turn(p, interrupted=True)
+            left = {*self.refs} - before
+        clean = p.of(["before", "before", "after", "never"])
+        self.say("MOVES TO THE BACKGROUND", "amid a turn" if amid else "idle", "SessionEnd", clean)
+        for entry in [*self.running]:
+            if entry[0][1][0] == "_watch-rewake" or entry == self.follower:
+                os.killpg(entry[0][0], signal.SIGTERM)
+        last = self.w.session
+        ending = self.payload("SessionEnd")
+        if clean == "before":
+            entry = self.begin("session-end", stdin=ending)
+            if p.chance(50):
+                self.pump(until=lambda: entry[3])
+        self.close_session()
+        old = self.w.holder
+        os.kill(old, signal.SIGTERM)
+        os.waitpid(old, 0)
+        self.queue = []
+        self.moves = getattr(self, "moves", 0) + 1
+        self.w.session = f"moved{self.moves}"
+        self.w.job = self.w.root / f"job{self.moves}"
+        self.w.job.mkdir()
+        (self.w.job / "state.json").write_text(json.dumps(
+            {"sessionId": self.w.session, "movedFromSessionId": last, "name": "Shelves"}))
+        kept = self.transcript.read_bytes() if self.transcript.exists() else b""
+        self.transcript = self.w.root / f"moved{self.moves}.jsonl"
+        self.transcript.write_bytes(kept)
+        self.pump(p.of([0, 0.2, 1]))
+        self.w.hold()
+        self.open_session()
+        self.paused, self.follower = False, None
+        moved, since = len(self.wakes), time.monotonic()
+        self.comment(p.below(30) / 10)
+        entry = self.begin("hook", "--harness", "claude-code", stdin=self.payload("SessionStart", source="fork"))
+        hold(self.pump(until=lambda: entry[3], most=40), "hook-answers", "SessionStart")
+        hold(entry[3].code == 0, "hook-answers", repr(entry[3]))
+        self.say("GOES ON AS", self.w.session, entry[3].out[:200])
+        if clean == "after":
+            self.begin("session-end", stdin=ending)
+        self.follow()
+        self.really["moved to the background"] += 1
+        if amid and left and not self.slow:
+            told = lambda: any("your turn left" in w["text"] for w in self.wakes[moved:]) or left <= {*self.replied_at}
+            until = time.monotonic() + 20
+            while not told() and time.monotonic() < until and not self.slow:
+                self.drain(p, 1)
+            hold(told() or self.slow, "a-moved-session-hears-what-its-turn-left",
+                 [[self.sent.get(i, i) for i in left], [w["text"][:300] for w in self.wakes[moved:]]])
+            self.really["told what the turn before the move left"] += 1
+        self.drain(p, 6)
+
     def step_take(self, p):
         """Another session takes the page while the last one stands idle, as comments land."""
         for _ in range(p.below(3)):
@@ -837,7 +896,7 @@ class Claude:
 
 STEPS = {"turn": 3, "at_end": 8, "two": 8, "idle": 5, "interrupt": 5, "resume": 5,
          "kill_server": 3, "compact": 2, "hook_killed": 3, "undo": 2,
-         "prompt_beside": 3, "take": 4}
+         "prompt_beside": 3, "take": 4, "background": 4}
 
 
 def generate(seed):

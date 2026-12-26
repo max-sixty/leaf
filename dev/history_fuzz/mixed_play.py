@@ -404,7 +404,13 @@ class Play(Troubles):
         if times == 2 and d.hand == "touch":
             d.clicks = p.of([[2], [1, 2], [2, 1]])
         since = len(self.events())
-        owed, value = acts.PRESSES[name][2](self, d, thing, p, times)
+        self.acted.add(thing)
+        try:
+            owed, value = acts.PRESSES[name][2](self, d, thing, p, times)
+        except (No, Late):
+            # It may have been pressed all the same.
+            self.forget(thing)
+            raise
         self.say(d.name, f"({d.engine}, {d.hand})", "presses", name, "on", thing, "twice at once" if times == 2 else "", "which owes", owed, value)
         self.count_as(f"press {name}" + (" twice at once" if times == 2 else ""))
         self.count_as(f"by {d.hand} in {d.engine}")
@@ -554,8 +560,8 @@ class Play(Troubles):
             self.pump(1000)
 
     def step_dropped(self, p):
-        """No signal; the person goes on; the browser drops the tab without a word to the
-        page; and the page is opened again once the signal is back."""
+        """No signal; the person goes on; the browser drops the tab, or they close it; and the
+        page is opened again once the signal is back."""
         d = self.someone(p)
         thing = self.something(p, lambda t: any(k[1](self, t) for k in (*acts.WRITES.values(), *acts.PRESSES.values())))
         since = self.count
@@ -567,17 +573,19 @@ class Play(Troubles):
                 else:
                     self.press(d, *self.draw(p, acts.PRESSES, thing), p, quick=True)
         self.pump(p.of([100, 800, 2000]))
+        # A file's unsaved words are the tab's own (lf-file-editor.ts), so they go as it closes.
+        same = p.chance(50) or any(x["place"] == "file" for x in self.typed.values())
+        end = "a tab dropped with no signal" if same else known.CLOSED
         words = [x for w, x in self.typed.items() if int(w[1:]) > since]
         for entry in [*words, *(x for x in self.expect.values() if x["thing"] == thing)]:
-            entry["trouble"] = "a tab dropped with no signal"
+            entry["trouble"] = end
         # An answer that never went is said to be unsent, but a form shows what it was set to.
         if thing != "pg":
             self.forget(thing)
         self.expect.pop(("used", None), None)
-        self.say(d.name, "has its tab dropped, and opens the page again")
-        self.count_as("a tab dropped with no signal, and opened again")
-        # A file's unsaved words are the tab's own (lf-file-editor.ts), so they go with it.
-        d.drop(p.chance(50) or any(x["place"] == "file" for x in self.typed.values()))
+        self.say(d.name, "has", end)
+        self.count_as(end)
+        d.drop(same)
 
     def step_refused(self, p):
         """A save that fails, and then the same thing gone on with once saves work."""
@@ -605,7 +613,7 @@ class Play(Troubles):
             raise No("no file to clash over")
         d = self.someone(p)
         also = p.chance(75)
-        self.write(d, "file", "ed", p, amid=lambda: self.agent_writes_file(-1, also), ending="stay")
+        word = self.write(d, "file", "ed", p, amid=lambda: self.agent_writes_file(-1, also), ending="stay")
         clash = "#ed .lf-file-editor-conflict"
         if not acts.waits(self, d, lambda: d.sees(clash), 30):
             raise No("no clash")
@@ -629,6 +637,17 @@ class Play(Troubles):
             if how != "Save draft" and entry["place"] == "file" and entry["device"] == d.name:
                 entry["state"] = "forgiven"
         self.pump(1000)
+        if how == "Use file version" and d.hand != "touch" and p.chance(50):
+            acts.open_file(self, d, "ed", p)
+            d.key("ControlOrMeta+z")
+            self.pump(300)
+            self.say(d.name, "takes the choice back")
+            text = d.view()["text"] or ""
+            if word in words_in(text):
+                self.against |= {w for w, _ in self.wrote if w not in text}
+            else:
+                # To be a fault once its mend is on main.
+                self.count_as("KNOWN Ctrl+Z after Use file version that gives nothing back")
 
     def check_file(self):
         """What the agent wrote in the file stands there, but for what was chosen against."""

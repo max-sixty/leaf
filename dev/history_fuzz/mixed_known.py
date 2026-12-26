@@ -23,6 +23,7 @@ def stop(h, wrong, rule, *what):
 SO_FAR = re.compile(r"(.*(\s|w\d+))?r\d+(\.(a(l(ly?( w?\d*)?)?)?)?)?", re.DOTALL)
 
 
+CLOSED = "a tab closed with no signal, and its page opened again"
 SLEPT = "a device wakes to another's answer and a version at once"
 
 
@@ -55,9 +56,8 @@ def excused(h, rule, what):
 
 def lost(h, word, entry):
     """Why a word that stands nowhere is no fault, if it isn't."""
-    if "cut" in entry and entry["kind"] != "letter" and entry["trouble"] == f"the other device writes {entry['kind']}":
-        # One person's draft is one draft: sent from one device, it closes on the other.
-        return "a box typed in on both devices at once, and sent from one"
+    if entry["kind"] == "field" and entry["trouble"] == CLOSED:
+        return "a form's words, in " + CLOSED
     pressed = entry["trouble"].startswith("the other device presses")
     if "cut" in entry and pressed and PLACE.get(entry["thing"]) == "deck" and (entry["moment"] == "open" or entry["trouble"].endswith("done")):
         return "a deck that moves on under an empty box, or for the other device's Done"

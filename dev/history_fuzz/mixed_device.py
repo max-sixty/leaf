@@ -210,7 +210,15 @@ class Device:
         wx, wy, at = self.tapped
         if abs(x - wx) < 40 and abs(y - wy) < 40:
             self.h.pump(max(0, 1050 - (time.monotonic() - at) * 1000))
-        if self.hand == "touch":
+        if self.hand == "touch" and self.engine == "webkit" and times == 2:
+            # What Safari sends for a quick double tap on an iPhone: the first tap's click
+            # never comes, and the one that does says it is the second.
+            mouse = self.page.mouse
+            mouse.move(x, y)
+            mouse.down(click_count=1)
+            mouse.down(click_count=2)
+            mouse.up(click_count=2)
+        elif self.hand == "touch":
             for n in range(times):
                 if n and gap:
                     self.h.pump(gap)

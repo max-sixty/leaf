@@ -377,7 +377,7 @@ def press_row(h, d, thing, p, times):
     was = d.state()["rows"].get(row, 0)
     if d.hand == "keys" and was != 0 and d.js("(at) => mx.focus(at)", f"#{row}"):
         d.key("1" if answer == "Delete" else "2")
-    elif was == 0 or d.hand == "keys" or not d.press(f'#{row} [data-lf-answer="{answer}"] [role=radio]', None, None, 1):
+    elif was == 0 or d.hand == "keys" or not d.press(f'#{row} [data-lf-answer="{answer}"] [role=radio]', None, None, times):
         raise No("no row to answer")
     return ("rows", row), None if was == answer else answer
 

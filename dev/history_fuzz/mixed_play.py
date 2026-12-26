@@ -348,12 +348,14 @@ class Play(Troubles):
                 self.forget(thing)
 
     def press(self, d, name, thing, p, quick=False):
-        # Playwright's taps in WebKit and Firefox can't be a double one, so there are none.
-        twice = d.hand == "mouse" or d.hand == "touch" and d.engine == "chromium"
-        times = 2 if twice and name in ("done", "pick", "use", "rowdone") and p.chance(30) else 1
+        # Playwright's taps in WebKit and Firefox can't be a double one. In WebKit the mouse
+        # sends what an iPhone does, and in Firefox there are none.
+        twice = d.hand == "mouse" or d.hand == "touch" and d.engine != "firefox"
+        times = 2 if twice and name in ("done", "pick", "use", "row", "rowdone") and p.chance(30) else 1
         moment = "none" if quick else p.by_weight({"sent": 6, "none": 2})
         if d.view()["place"]:
             d.quiet()
+        since = len(self.events())
         owed, value = acts.PRESSES[name][2](self, d, thing, p, times)
         self.say(d.name, f"({d.engine}, {d.hand})", "presses", name, "on", thing, "twice at once" if times == 2 else "", "which owes", owed, value)
         self.count_as(f"press {name}" + (" twice at once" if times == 2 else ""))
@@ -365,7 +367,7 @@ class Play(Troubles):
                 if not (key[0] == "rows" and name in ("row", "rowdone")) and not (key[0] == "chosen" and name == "done"):
                     del self.expect[key]
         if owed and alone:
-            self.expect[owed] = {"value": value, "press": name, "times": times, "device": d.name, "engine": d.engine, "hand": d.hand, "trouble": "none", "thing": thing}
+            self.expect[owed] = {"value": value, "press": name, "times": times, "device": d.name, "engine": d.engine, "hand": d.hand, "trouble": "none", "thing": thing, "since": since}
         if moment == "sent":
             trouble = self.trouble(d, thing, p, "pressed and not answered", soon=True)
             if owed in self.expect:
@@ -645,7 +647,11 @@ class Play(Troubles):
                 for d in self.devices:
                     d.goto()
             self.pump(250)
-        known.stop(self, True, *wrong)
+        # Loading again may have cleared what was owed, as each known find does.
+        while wrong:
+            known.stop(self, True, *wrong)
+            self.expect.pop(wrong[1:3], None)
+            wrong = self.answers_wrong(states) if wrong[0] != "the devices show different answers" else None
 
     def answers_wrong(self, states):
         for (name, key), owed in self.expect.items():

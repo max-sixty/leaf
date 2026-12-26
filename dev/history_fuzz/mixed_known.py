@@ -25,6 +25,11 @@ SO_FAR = re.compile(r"(.*\s)?r\d+(\.(a(l(ly?( w?\d*)?)?)?)?)?", re.DOTALL)
 
 def excused(h, rule, what):
     """Why something wrong is no fault, if it isn't."""
+    if rule == "one double press counted as two" and what[3]["engine"] == "webkit" and what[3]["hand"] == "touch":
+        owed = what[3]
+        if not any(e.get("widget") == owed["thing"] for e in h.events()[owed["since"] :]):
+            # Until #12055 is on main.
+            return "a quick double tap on an iPhone that records nothing"
     if rule in ("a message nobody wrote", "a message holds letters nobody typed there") and SO_FAR.fullmatch(what[0]["text"]):
         # Resolve sends what the box holds, which on a device away from the network is the
         # other's words as far as they had come.

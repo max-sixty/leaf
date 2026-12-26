@@ -414,4 +414,4 @@ the `rate_limited` failure answer and an over-limit model call a `429`, and neit
 reaches OpenAI. There is no site-wide quota. When the OpenAI account's own limit runs
 out, the Worker answers Codex with a `429` whose `retry-after` spreads the visitors out
 (`retrySeconds` in `worker/src/model-proxy.ts`), and each comment the turn holds says that its
-answer will take longer (`HostedTurn.observe`).
+answer will take longer (`observe` in `followHostedTurn`, `worker/server/agent.ts`).

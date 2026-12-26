@@ -162,8 +162,8 @@ describe("Anchor & thread-projection journeys", () => {
         const ref = tryP("edge:B");
         expect(Result.isFailure(ref)).toBe(true);
         if (Result.isFailure(ref)) {
-          expect(ref.failure.finding.code).toBe("undeclared-part");
-          expect(ref.failure.finding.values["prefixes"]).toEqual(["node:"]);
+          expect(ref.failure.findings?.[0]?.code).toBe("undeclared-part");
+          expect(ref.failure.findings?.[0]?.values["prefixes"]).toEqual(["node:"]);
         }
         for (const bad of ["node:", "node:a b"])
           expect(Result.isFailure(tryP(bad)), bad).toBe(true);

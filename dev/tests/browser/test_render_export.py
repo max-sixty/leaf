@@ -8,6 +8,7 @@ from interact_support import (
     wait_for,
 )
 from journeys.test_render_export import requested_documents
+from leaf_support import parse_events
 from playwright.sync_api import expect
 from render_harness import (
     is_problem,
@@ -36,7 +37,7 @@ def test_preview_watches_source_without_losing_user_state(browser, watched_previ
         page.locator("#opt-shim .lf-pick").click()
     expect(page.locator("#opt-shim")).to_have_attribute("selected", "")
     feedback = (directory / "events.jsonl").read_bytes()
-    assert b'"kind": "action"' in feedback
+    assert any(event.get("kind") == "action" for event in parse_events(feedback))
     inode = (directory / "events.jsonl").stat().st_ino
 
     # A source edit leaves the server up, so it is not a restart span: the tab takes

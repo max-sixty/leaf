@@ -84,9 +84,7 @@ const runLive = <A, E>(
   const layer =
     env !== undefined
       ? PreviewLiveLayer.pipe(
-          Layer.provideMerge(
-            ConfigProvider.layer(ConfigProvider.fromEnvRecord(env)),
-          ),
+          Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
         )
       : PreviewLiveLayer;
   return Effect.runPromise(eff.pipe(Effect.provide(layer)));
@@ -507,10 +505,7 @@ describe("servePreview scripted watch loop and slot leasing", () => {
 
   it("refuses a second preview on a leased slot", async () => {
     const tmp = makeTemp();
-    const source = write(
-      path.join(tmp, "slot.html"),
-      doc("<main><p>Slot</p></main>"),
-    );
+    const source = write(path.join(tmp, "slot.html"), doc("<main><p>Slot</p></main>"));
     write(path.join(tmp, "layer.json"), "[]\n");
     const pageDir = path.join(tmp, "slot-busy");
 
@@ -593,9 +588,9 @@ describe("servePreview scripted watch loop and slot leasing", () => {
         "Updated 3",
       );
       const events = await runLive(readEvents(pageDir));
-      expect(
-        events.some((ev) => ev.kind === "comment" && ev.text === "Keep me"),
-      ).toBe(true);
+      expect(events.some((ev) => ev.kind === "comment" && ev.text === "Keep me")).toBe(
+        true,
+      );
       expect(
         events.some((ev) => ev.kind === "comment" && ev.text === "Concurrent 3"),
       ).toBe(true);

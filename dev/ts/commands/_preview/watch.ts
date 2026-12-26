@@ -8,10 +8,13 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { Duration, Effect, Equal, Exit, FileSystem, Path, Scope } from "effect";
+import { Clock, Duration, Effect, Equal, Exit, FileSystem, Path, Scope } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
-import { openWatchFeed } from "../../../../server/serving/page-inputs.ts";
+import {
+  openWatchFeed,
+  WATCH_FALLBACK_INTERVAL,
+} from "../../../../server/serving/page-inputs.ts";
 import { filesIdentity } from "../../../../server/serving/runtime.ts";
 import { readPackageFiles } from "../../../../server/source/layer.ts";
 import {
@@ -45,7 +48,7 @@ import {
 } from "./fixtures.ts";
 
 /** Idle wake-up interval at which a preview checks its server and owning session. */
-const WATCH_INTERVAL_MS = 2_000;
+const WATCH_INTERVAL_MS = Duration.toMillis(WATCH_FALLBACK_INTERVAL);
 const WATCH_COALESCE_MS = 20;
 const SKIP_DIRS = new Set([".git", "node_modules", "__pycache__", ".venv"]);
 
@@ -210,9 +213,7 @@ export const watchPaths = (
     const runtimeBrowser = safeRealPath(path.join(resolvedRuntime, "browser"));
     const resolvedRoots = new Set(roots.map(safeRealPath));
 
-    const pkgPaths: Array<string> = [
-      ...(yield* readKernelAssetPaths(runtimeBrowser)),
-    ];
+    const pkgPaths: Array<string> = [...(yield* readKernelAssetPaths(runtimeBrowser))];
     for (const root of roots) {
       if (safeRealPath(root) === runtimeBrowser) continue;
       pkgPaths.push(...(yield* readPackageInputPaths(root)));
@@ -379,9 +380,8 @@ const diffSnapshots = (
 
 const feedSpecFor = (
   watched: Watched,
-): { readonly extraDirs: ReadonlyArray<string>; readonly files: ReadonlyArray<string> } => {
+): { readonly extraDirs: ReadonlyArray<string> } => {
   const extraDirs = new Set<string>();
-  const files = new Set<string>();
   const walkTreeDirs = (root: string): void => {
     if (!isDir(root)) return;
     extraDirs.add(root);
@@ -395,49 +395,65 @@ const feedSpecFor = (
   };
   for (const tree of watched.trees) walkTreeDirs(tree);
   for (const entry of watched.roots) {
-    if (isDir(entry)) extraDirs.add(entry);
-    else files.add(entry);
+    const dir = isDir(entry) ? entry : path.dirname(entry);
+    if (isDir(dir)) extraDirs.add(dir);
   }
   for (const p of watched.paths) {
-    const parent = path.dirname(p);
-    if (!extraDirs.has(parent) && isDir(parent)) files.add(p);
+    const dir = isDir(p) ? p : path.dirname(p);
+    if (isDir(dir)) extraDirs.add(dir);
   }
-  return { extraDirs: [...extraDirs].sort(), files: [...files].sort() };
+  return { extraDirs: [...extraDirs].sort() };
 };
 
 /**
  * Subscribe to `watched` via `openWatchFeed` and report changed paths by comparing
- * file stamps on each wake. Inherits `openWatchFeed`'s arm settle, directory-replacement
- * re-arming, and silent-watch fallback without polling while idle.
+ * file stamps on each wake (and at `WATCH_FALLBACK_INTERVAL` if the OS watcher drops
+ * an in-place file edit). Inherits `openWatchFeed`'s arm settle and directory-replacement
+ * re-arming without polling rapidly while idle.
  */
 export const openPreviewChanges = (
   watched: Watched,
-): Effect.Effect<PreviewChanges, never, Scope.Scope | FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<
+  PreviewChanges,
+  never,
+  Scope.Scope | FileSystem.FileSystem | Path.Path
+> =>
   Effect.gen(function* () {
     const parentScope = yield* Scope.Scope;
     const childScope = yield* Scope.fork(parentScope);
     const roots = watchRoots(watched);
     let spec = feedSpecFor(watched);
     let snapshot = snapshotWatched(watched);
+    let lastSnapshotAt = yield* Clock.currentTimeMillis;
     const feed = yield* openWatchFeed(spec).pipe(Scope.provide(childScope));
+
+    const scan = Effect.gen(function* () {
+      const nextSpec = feedSpecFor(watched);
+      if (!Equal.equals(nextSpec, spec)) {
+        spec = nextSpec;
+        yield* feed.sync(spec);
+      }
+      const next = snapshotWatched(watched);
+      lastSnapshotAt = yield* Clock.currentTimeMillis;
+      const diff = diffSnapshots(snapshot, next);
+      snapshot = next;
+      return diff;
+    });
 
     const nextBatch = (
       timeoutMs: number = WATCH_INTERVAL_MS,
     ): Effect.Effect<Set<string>> =>
       Effect.gen(function* () {
         const woke = yield* feed.awaitChange(Duration.millis(timeoutMs));
-        if (!woke) return new Set<string>();
-        yield* Effect.sleep(Duration.millis(WATCH_COALESCE_MS));
-        yield* feed.reset;
-        const nextSpec = feedSpecFor(watched);
-        if (!Equal.equals(nextSpec, spec)) {
-          spec = nextSpec;
-          yield* feed.sync(spec);
+        if (woke) {
+          yield* Effect.sleep(Duration.millis(WATCH_COALESCE_MS));
+          yield* feed.reset;
+          return yield* scan;
         }
-        const next = snapshotWatched(watched);
-        const diff = diffSnapshots(snapshot, next);
-        snapshot = next;
-        return diff;
+        if ((yield* Clock.currentTimeMillis) - lastSnapshotAt < WATCH_INTERVAL_MS) {
+          return new Set<string>();
+        }
+        return yield* scan;
       });
 
     return {

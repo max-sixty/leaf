@@ -22,16 +22,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  Data,
-  Effect,
-  Equal,
-  FileSystem,
-  Path,
-  Result,
-  Schema,
-  Stream,
-} from "effect";
+import { Data, Effect, Equal, FileSystem, Path, Result, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { RefusedError } from "../../../../server/platform/refusals.ts";
@@ -435,7 +426,8 @@ const loadTypescriptBuild: Effect.Effect<TypescriptBuildModule, PreviewError> =
   Effect.gen(function* () {
     const buildPath = yield* typescriptBuildPath;
     return yield* Effect.tryPromise({
-      try: () => import(pathToFileURL(buildPath).href) as Promise<TypescriptBuildModule>,
+      try: () =>
+        import(pathToFileURL(buildPath).href) as Promise<TypescriptBuildModule>,
       catch: (cause) =>
         new PreviewError({
           message: `could not load ${buildPath}: ${formatError(cause)}`,
@@ -478,7 +470,9 @@ export const typescriptModules = (
 const isProductDocument = (filePath: string): boolean => {
   const resolved = path.resolve(filePath);
   const checkout = assetsCheckout(resolved);
-  return checkout !== null && path.dirname(resolved) === path.join(checkout, PRODUCT_DOCS);
+  return (
+    checkout !== null && path.dirname(resolved) === path.join(checkout, PRODUCT_DOCS)
+  );
 };
 
 const corpusSourceRoot = (filePath: string): string | null => {
@@ -492,9 +486,13 @@ const runLeafDevPython = (
   code: string,
   args: ReadonlyArray<string>,
 ): Effect.Effect<string, PreviewError, ChildProcessSpawner.ChildProcessSpawner> =>
-  runCmd("uv", ["run", "--frozen", "--project", REPO_ROOT, "python", "-c", code, ...args], {
-    cwd: REPO_ROOT,
-  });
+  runCmd(
+    "uv",
+    ["run", "--frozen", "--project", REPO_ROOT, "python", "-c", code, ...args],
+    {
+      cwd: REPO_ROOT,
+    },
+  );
 
 /** Materialize a generated corpus fixture before reading its markup and companions. */
 export const refreshComposition = (
@@ -584,10 +582,7 @@ export const namedSource = (
   Effect.gen(function* () {
     const stem = name.endsWith(".html") ? name.slice(0, -5) : name;
     const corpusPath = path.join(root, CORPUS);
-    const all = [
-      corpusPath,
-      ...authoredSources(root, [...SOURCE_DIRS, PRODUCT_DOCS]),
-    ];
+    const all = [corpusPath, ...authoredSources(root, [...SOURCE_DIRS, PRODUCT_DOCS])];
     const found = all.filter((p) => fileStem(p) === stem);
     if (found.length > 1) {
       return yield* new PreviewError({
@@ -686,9 +681,7 @@ export const dataCompanion = (
   const captures: Record<string, CaptureSpec> = {};
   for (const [name, spec] of Object.entries(rawCaptures)) {
     if (typeof spec.file !== "string" && typeof spec.asset !== "string") {
-      throw new Error(
-        `${companion}: $captures.${name} must declare 'file' or 'asset'`,
-      );
+      throw new Error(`${companion}: $captures.${name} must declare 'file' or 'asset'`);
     }
     captures[name] = spec;
   }
@@ -994,7 +987,8 @@ const collectMediaRefs = (
       if (link.attrs.href) recordTarget(link.attrs.href, "/index.html");
     }
     for (const sheet of doc.deliveredSheets()) {
-      for (const ref of analyzeCss(sheet.css, sheet.sheet, sheet.declarations).references) {
+      for (const ref of analyzeCss(sheet.css, sheet.sheet, sheet.declarations)
+        .references) {
         recordTarget(ref, "/index.html");
       }
     }
@@ -1006,7 +1000,8 @@ const collectMediaRefs = (
     visitedSheets.add(logical);
     const full = path.join(pageDir, logical.slice(1));
     if (!isFile(full)) continue;
-    for (const ref of analyzeCss(readFileSync(full, "utf8"), logical, false).references) {
+    for (const ref of analyzeCss(readFileSync(full, "utf8"), logical, false)
+      .references) {
       recordTarget(ref, logical);
     }
   }
@@ -1075,7 +1070,10 @@ export const refreshData = (
 ): Effect.Effect<
   void,
   PreviewFailure,
-  FileSystem.FileSystem | Path.Path | RevisionCache | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
+  | Path.Path
+  | RevisionCache
+  | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
     const candidate = yield* readPageCandidate(pageDir).pipe(
@@ -1101,10 +1099,7 @@ export const refreshData = (
         !Equal.equals(held.value, op.value) ||
         held.contract !== bindings.get(op.source)
       ) {
-        yield* runLeaf(
-          ["data", "set", pageDir, op.source],
-          JSON.stringify(op.value),
-        );
+        yield* runLeaf(["data", "set", pageDir, op.source], JSON.stringify(op.value));
       }
     }
   });
@@ -1174,7 +1169,11 @@ export const preparePage = (
 ): Effect.Effect<
   PreparedPage,
   PreviewFailure,
-  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | RevisionCache
+  | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
     const selection = packageSelectionArgs(fixture.packages);
@@ -1200,11 +1199,20 @@ export const preparePage = (
     for (const version of fixture.versions) {
       markups.set(version, yield* authoredMarkup(version));
     }
-    writeFileSync(path.join(pageDir, "index.html"), markups.get(fixture.source)!, "utf8");
+    writeFileSync(
+      path.join(pageDir, "index.html"),
+      markups.get(fixture.source)!,
+      "utf8",
+    );
     if (isDir(fixture.media)) {
       cpSync(fixture.media, path.join(pageDir, "media"), { recursive: true });
     }
-    yield* importReferencedMedia(pageDir, [...markups.values()], runLeaf, fixture.source);
+    yield* importReferencedMedia(
+      pageDir,
+      [...markups.values()],
+      runLeaf,
+      fixture.source,
+    );
     for (const op of fixture.data) {
       yield* runLeaf(["data", "set", pageDir, op.source], JSON.stringify(op.value));
     }

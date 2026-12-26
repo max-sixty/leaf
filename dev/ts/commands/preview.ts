@@ -197,9 +197,7 @@ const previewCommand = Command.make(
     ),
     exportFlag: Flag.Boolean("export").pipe(
       Flag.withDefault(false),
-      Flag.withDescription(
-        "Write an offline HTML file instead of serving the page.",
-      ),
+      Flag.withDescription("Write an offline HTML file instead of serving the page."),
     ),
     authored: Flag.Boolean("authored").pipe(
       Flag.withDefault(false),
@@ -252,9 +250,7 @@ const previewCommand = Command.make(
         : undefined;
 
     if (slotVal !== undefined && !SLOT_NAME_RE.test(slotVal)) {
-      return yield* userError(
-        "use letters, digits, dots, underscores, or hyphens",
-      );
+      return yield* userError("use letters, digits, dots, underscores, or hyphens");
     }
     if (sourceVal !== undefined && exampleVal !== undefined) {
       return yield* userError("choose an example name or --source, not both");
@@ -316,10 +312,7 @@ const previewCommand = Command.make(
     if (resolvedRuntime === safeRealPath(REPO_ROOT)) {
       yield* runPreview(chosen, pageDir, launcher, resolvedRuntime, user, {
         devtoolsPort: selectedDevtoolsPort,
-      }).pipe(
-        Effect.provide(PreviewLiveLayer),
-        Effect.catch(handleRuntimeError),
-      );
+      }).pipe(Effect.provide(PreviewLiveLayer), Effect.catch(handleRuntimeError));
       return;
     }
 

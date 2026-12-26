@@ -634,7 +634,9 @@ def test_restarting_a_preview_discards_its_state_and_starts_it_fresh(
 
     _, restarted_url = start_preview(spawn, process.args, tmp_path / "restarted.log")
     assert (directory / "index.html").read_bytes() == source.read_bytes()
-    assert b'"kind": "action"' not in (directory / "events.jsonl").read_bytes()
+    assert not any(
+        event.get("kind") == "action" for event in events_model.read_events(directory)
+    )
     fresh = open_page(browser, restarted_url)
     expect(fresh.locator("#opt-shim")).not_to_have_attribute("selected", "")
 

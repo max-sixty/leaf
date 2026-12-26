@@ -56,7 +56,6 @@ from leaf.base.state import json_bytes
 from leaf.source.layer import (
     LayerComposition,
     files_identity,
-    forget_layers,
     kernel_package,
     layer_metadata,
     runtime_packages,

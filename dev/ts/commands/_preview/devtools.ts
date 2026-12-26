@@ -137,10 +137,7 @@ export const startDevTools = (
       clientBytes,
       extraHead: devtoolsHeadTag(url),
       extraResources: new Map<string, ServingResource>([
-        [
-          DEVTOOLS_CLIENT_PATH,
-          { data: clientBytes, mime: "application/javascript" },
-        ],
+        [DEVTOOLS_CLIENT_PATH, { data: clientBytes, mime: "application/javascript" }],
       ]),
     };
   });

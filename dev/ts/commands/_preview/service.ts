@@ -118,9 +118,7 @@ const SCRUBBED_IDENTITY_ENV: Readonly<Record<string, undefined>> = Object.fromEn
   HARNESS_IDENTITY_ENV_VARS.map((key) => [key, undefined]),
 );
 
-export const PreviewLiveLayer = LiveLayer.pipe(
-  Layer.provideMerge(BunServices.layer),
-);
+export const PreviewLiveLayer = LiveLayer.pipe(Layer.provideMerge(BunServices.layer));
 
 export type PreviewServices = Layer.Success<typeof PreviewLiveLayer>;
 
@@ -160,7 +158,9 @@ const preparationNote = (
 ): string => {
   const details: Array<string> = [];
   if (dataSources > 0) {
-    details.push(`${dataSources} ${dataSources === 1 ? "data source" : "data sources"}`);
+    details.push(
+      `${dataSources} ${dataSources === 1 ? "data source" : "data sources"}`,
+    );
   }
   details.push(`${versions} ${versions === 1 ? "version" : "versions"}`);
   return `prepared ${fileStem(source)} (${details.join(", ")})`;
@@ -189,7 +189,9 @@ const markPreview = (
 const previewsRoot: Effect.Effect<string> = Effect.map(
   readEnv("LEAF_PREVIEWS_ROOT"),
   (raw) =>
-    path.resolve(raw && raw.length > 0 ? raw : path.join(REPO_ROOT, ".tmp", "previews")),
+    path.resolve(
+      raw && raw.length > 0 ? raw : path.join(REPO_ROOT, ".tmp", "previews"),
+    ),
 );
 
 export const previewDirectory = (
@@ -489,12 +491,14 @@ export class PreviewService {
 export const sourceRoots = (
   source: string,
   runtime: string,
-): Effect.Effect<ReadonlyArray<string>, PreviewError, FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<
+  ReadonlyArray<string>,
+  PreviewError,
+  FileSystem.FileSystem | Path.Path
+> =>
   Effect.gen(function* () {
     const packages = yield* sourcePackages(source, runtime);
-    return yield* layerRoots(packages, runtime).pipe(
-      Effect.mapError(toPreviewError),
-    );
+    return yield* layerRoots(packages, runtime).pipe(Effect.mapError(toPreviewError));
   });
 
 export interface PreviewState {
@@ -549,9 +553,7 @@ export const refreshPreview = (
     ]);
     const planned = JSON.parse(plannedRaw) as { readonly changed: boolean };
 
-    const serving = yield* readServingIdentity.pipe(
-      Effect.mapError(toPreviewError),
-    );
+    const serving = yield* readServingIdentity.pipe(Effect.mapError(toPreviewError));
     if (planned.changed || serving !== state.serving) {
       yield* service.replacing(
         planned.changed,
@@ -573,9 +575,13 @@ export const refreshPreview = (
           mkdirSync(candidate);
           cpSync(path.join(pageDir, LAYER_FILE), path.join(candidate, LAYER_FILE));
           if (isDir(path.join(pageDir, PACKAGES_DIR))) {
-            cpSync(path.join(pageDir, PACKAGES_DIR), path.join(candidate, PACKAGES_DIR), {
-              recursive: true,
-            });
+            cpSync(
+              path.join(pageDir, PACKAGES_DIR),
+              path.join(candidate, PACKAGES_DIR),
+              {
+                recursive: true,
+              },
+            );
           }
           if (isDir(path.join(pageDir, "media"))) {
             cpSync(path.join(pageDir, "media"), path.join(candidate, "media"), {
@@ -624,9 +630,7 @@ export const discardPreview = (
       rmSync(pageDir, { recursive: true, force: true });
     }
     const claims = yield* Claims;
-    const existing = yield* claims
-      .read(pageDir)
-      .pipe(Effect.orElseSucceed(() => null));
+    const existing = yield* claims.read(pageDir).pipe(Effect.orElseSucceed(() => null));
     if (existing !== null && !existsSync(pageDir)) {
       yield* claims.remove(pageDir).pipe(Effect.ignore);
     }
@@ -636,7 +640,11 @@ export interface ServePreviewOptions {
   readonly devtoolsPort?: number | undefined;
   readonly openChanges?: (
     watched: Watched,
-  ) => Effect.Effect<PreviewChanges, never, Scope.Scope | FileSystem.FileSystem | Path.Path>;
+  ) => Effect.Effect<
+    PreviewChanges,
+    never,
+    Scope.Scope | FileSystem.FileSystem | Path.Path
+  >;
   readonly readWorkerIdentity?: (runtime: string) => string;
   readonly onWatchPaths?: (watched: Watched) => void;
 }
@@ -698,7 +706,9 @@ export const servePreview = (
             ? yield* startDevTools(REPO_ROOT, options.devtoolsPort)
             : undefined;
 
-        let prepared: { readonly dataSources: number; readonly versions: number } | undefined;
+        let prepared:
+          | { readonly dataSources: number; readonly versions: number }
+          | undefined;
         if (resumed) {
           service = new PreviewService(pageDir, user, launcher, runtime, devtools);
           yield* refreshPreview(source, pageDir, launcher, runtime, state, service);
@@ -743,7 +753,9 @@ export const servePreview = (
         const readingLine = yield* service.reading(url);
         process.stdout.write(`${url}\n${readingLine}\n`);
         if (devtools !== undefined) {
-          process.stdout.write(`devtools ${devtools.url}\nmcp      ${devtools.mcpUrl}\n`);
+          process.stdout.write(
+            `devtools ${devtools.url}\nmcp      ${devtools.mcpUrl}\n`,
+          );
         }
         process.stdout.write(
           `Watching ${source} and ${runtime}; feedback stays in ${pageDir}\n`,
@@ -921,9 +933,12 @@ const extractCommittedArm = (
     const fs = yield* FileSystem.FileSystem;
     // Run `--worktree-attributes` with the empty `dest` as cwd so `.gitattributes`'s
     // `export-ignore` on `/dev/**` does not strip the arm's developer tooling.
-    const gitDir = (
-      yield* runCmd("git", ["-C", REPO_ROOT, "rev-parse", "--absolute-git-dir"])
-    ).trim();
+    const gitDir = (yield* runCmd("git", [
+      "-C",
+      REPO_ROOT,
+      "rev-parse",
+      "--absolute-git-dir",
+    ])).trim();
     yield* Effect.scoped(
       Effect.gen(function* () {
         const tarDir = yield* fs
@@ -989,9 +1004,13 @@ export const serveVersions = (
     }
     const baseRef =
       base ||
-      (
-        yield* runCmd("git", ["-C", REPO_ROOT, "merge-base", "HEAD", "origin/main"])
-      ).trim();
+      (yield* runCmd("git", [
+        "-C",
+        REPO_ROOT,
+        "merge-base",
+        "HEAD",
+        "origin/main",
+      ])).trim();
     const baseCommit = yield* resolveCommit(baseRef);
     yield* compileTypescript(REPO_ROOT);
     const dir = yield* runDirectory(path.join(REPO_ROOT, ".tmp", "preview-base"));

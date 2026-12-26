@@ -64,10 +64,12 @@ describe("preview input discovery and watching", () => {
     expect(await run(sourcePackages(source))).toEqual(["diagram"]);
     expect(await run(mediaSource(source))).toBe(media);
     const watched = await run(watchPaths(source, REPO_ROOT, []));
-    expect(watched.paths.has(safeRealPath(path.join(examples, "layer.json")))).toBe(true);
-    expect(watched.paths.has(safeRealPath(path.join(REPO_ROOT, "pnpm-lock.yaml")))).toBe(
+    expect(watched.paths.has(safeRealPath(path.join(examples, "layer.json")))).toBe(
       true,
     );
+    expect(
+      watched.paths.has(safeRealPath(path.join(REPO_ROOT, "pnpm-lock.yaml"))),
+    ).toBe(true);
 
     const sidecar = path.join(examples, "developer", "comparison.layer.json");
     writeFileSync(sidecar, '["ui"]\n');
@@ -93,7 +95,9 @@ describe("preview input discovery and watching", () => {
       await Bun.file(path.join(REPO_ROOT, "examples", "layer.json")).text(),
     );
     expect(await run(sourcePackages(source))).toEqual(defaultPkgs);
-    expect(await run(mediaSource(source))).toBe(path.join(path.dirname(source), "media"));
+    expect(await run(mediaSource(source))).toBe(
+      path.join(path.dirname(source), "media"),
+    );
   });
 
   it("merges pinned .page/ assets with local .page/ edits (local wins)", async () => {
@@ -140,19 +144,19 @@ describe("preview input discovery and watching", () => {
     const roots = await run(layerRoots(pkgs));
     const watched = await run(watchPaths(source, REPO_ROOT, roots));
 
-    const uncovered = [...watched.paths]
-      .sort()
-      .filter(
-        (p) =>
-          !watched.roots.some((root) => {
-            if (p === root) return true;
-            const rel = path.relative(root, p);
-            return rel.length > 0 && !rel.startsWith("..") && !path.isAbsolute(rel);
-          }),
-      );
+    const uncovered = [...watched.paths].sort().filter(
+      (p) =>
+        !watched.roots.some((root) => {
+          if (p === root) return true;
+          const rel = path.relative(root, p);
+          return rel.length > 0 && !rel.startsWith("..") && !path.isAbsolute(rel);
+        }),
+    );
     expect(uncovered).toEqual([]);
     expect(watched.roots.filter((r) => r.split(path.sep).includes(".tmp"))).toEqual([]);
-    expect(watched.paths.has(safeRealPath(path.join(REPO_ROOT, ASSETS_LOCK)))).toBe(true);
+    expect(watched.paths.has(safeRealPath(path.join(REPO_ROOT, ASSETS_LOCK)))).toBe(
+      true,
+    );
     expect(watched.roots.includes(safeRealPath(REPO_ROOT))).toBe(false);
   });
 

@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-STEPS = {"act": 11, "both": 4, "asleep": 2, "dropped": 2, "refused": 2, "clash": 1, "keys": 1, "agent": 2, "undo": 1, "trouble": 2, "reload": 1, "rest": 2}
+STEPS = {"act": 11, "both": 4, "asleep": 2, "dropped": 2, "refused": 2, "clash": 1, "keys": 1, "aimed": 2, "agent": 2, "undo": 1, "trouble": 2, "reload": 1, "rest": 2}
 STATE: dict = {}
 # What a history did, among the lines it says.
 ACT = re.compile(r" (types|presses|ends|trouble:|the agent writes:|loads the page) ?")

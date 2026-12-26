@@ -19,7 +19,7 @@ import mixed_known as known
 import mixed_leaf
 from mixed_acts import No
 from mixed_device import Device
-from mixed_page import PARTS, Page
+from mixed_page import PARTS, PLACE, Page
 from mixed_troubles import Troubles
 from playwright.sync_api import Error
 from playwright.sync_api import TimeoutError as Late
@@ -646,6 +646,50 @@ class Play(Troubles):
             self.say(d.name, "answers", word, "in", place, "then presses r and q")
         self.pump(500)
         d.quiet()
+
+    def step_aimed(self, p):
+        """The person goes to press something, and as their hand is on its way another device
+        answers. They press where it stood."""
+        if len(self.devices) < 2:
+            raise No("one device only")
+        d, far = p.of([self.devices, self.devices[::-1]])
+        if d.hand == "keys" or d.offline or far.offline or self.broken:
+            raise No("no hand to aim with")
+        name, thing = self.draw(p, {k: v for k, v in acts.PRESSES.items() if k not in ("move", "resolve", "said")})
+        stood = since = None
+
+        def meanwhile(ids):
+            nonlocal stood, since
+            with suppress(No, Late):
+                near = thing if p.chance(75) else None
+                self.press(far, *self.draw(p, acts.PRESSES, near), p, quick=True)
+            self.pump(p.of([700, 1200, 2000]))
+            d.page.bring_to_front()
+            stood, since = ids, len(self.events())
+
+        if d.view()["place"]:
+            d.quiet()
+        if thing in PLACE:
+            acts.reach(self, d, thing)
+        d.aimed = meanwhile
+        try:
+            self.press(d, name, thing, p, quick=True)
+        finally:
+            d.aimed = None
+            self.forget()
+        if stood is None:
+            raise No("nothing aimed at")
+        self.count_as("pressed where a control stood, as another device answered")
+        self.pump(1500)
+        for e in self.events()[since:]:
+            if e["kind"] == "action" and e.get("author") == "user" and e["widget"] not in stood:
+                self.say(d.name, "aimed at", stood, "and answered", e["widget"])
+                if PLACE.get(thing) == "deck":
+                    # To be a fault once its mend is on main.
+                    self.count_as("KNOWN a press on a deck's card that answers the next one")
+                    self.acted.add(e["widget"])
+                else:
+                    known.stop(self, True, "a press that answers what the person didn't aim at", stood, e)
 
     def step_clash(self, p):
         """The agent writes on the line of the file that the person is typing in, and on

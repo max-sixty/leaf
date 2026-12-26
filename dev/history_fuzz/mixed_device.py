@@ -46,6 +46,8 @@ HELPER = r"""() => {
     },
     boxes: () => { const got = []; for (const f of all(FIELD)) { const parent = near(up(f), "leaf-text"); if (!parent && value(f)) got.push([place(f), value(f)]); } return got; },
     traffic: () => JSON.parse(document.documentElement.getAttribute("data-lf-traffic") ?? "{}"),
+    // What stands at a spot, by its ids.
+    ids: (x, y) => { const got = []; for (let e = document.elementFromPoint(x, y); e; e = up(e)) if (e.id) got.push(e.id); return got; },
     // Where to press a control: brought into view first, as a person would.
     spot: (at, dx, dy) => {
       const e = one(at);
@@ -130,6 +132,8 @@ class Device:
         self.errors: list[str] = []
         self.sends: list[dict] = []
         self.tapped = (-99, -99, 0.0)
+        # What happens between the next press being aimed and its landing.
+        self.aimed = None
         self.open()
 
     # The network
@@ -276,6 +280,9 @@ class Device:
             if spot is None:
                 return False
             if spot["clear"]:
+                if self.aimed:
+                    aimed, self.aimed = self.aimed, None
+                    aimed(self.js("([x, y]) => mx.ids(x, y)", [spot["x"], spot["y"]]))
                 self.tap(spot["x"], spot["y"], times, gap)
                 return True
             if turn == 1:

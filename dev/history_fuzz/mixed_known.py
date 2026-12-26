@@ -43,6 +43,8 @@ def excused(h, rule, what):
         # Resolve sends what the box holds, which on a device away from the network is the
         # other's words as far as they had come.
         return "words half typed on one device, sent by Resolve on the other"
+    if rule == "a message holds letters nobody typed there" and len(h.devices) > 1 and not re.sub(r"r\d+|w\d*|[aly.\s]", "", what[0]["text"]):
+        return "words two devices typed in one box at once, joined"
     if rule == "a message sent twice" and len({e["text"] for e in what[3]}) > 1:
         return "one draft sent from both devices, one of which had an earlier copy of it"
     if rule == "a message sent and still in a box as unsent" and h.undos and len(h.devices) > 1:

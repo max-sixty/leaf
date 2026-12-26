@@ -1,13 +1,15 @@
 /** Page search (`annotations/composing/page-search.ts`) as the page changes under it. */
 import type { Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
-import { leafPage } from "../harness/serve.ts";
+import { leafPage, type ServeFixture } from "../harness/serve.ts";
 import {
+  holdRoutes,
   openPage,
   panelMenu,
   scrollSettled,
   select,
   sending,
+  waitUntilReady,
   wordBox,
 } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
@@ -308,3 +310,123 @@ for (const width of [1200, 390])
       await shownTab(page, "A");
     },
   );
+
+/** `source` with a last script, held while `body` has the page Leaf drew before it. */
+async function whileScriptLoads(
+  page: Page,
+  serve: ServeFixture,
+  source: string,
+  script: string,
+  body: () => Promise<void>,
+) {
+  const served = await serve(
+    source.replace("</main>", '<script src="page/held.js"></script></main>'),
+    { files: { "page/held.js": script } },
+  );
+  await holdRoutes(page, "**/held.js", async (held) => {
+    await page.goto(served.url, { waitUntil: "commit" });
+    await held;
+    await expect(page.locator("h1, #opening").first()).toBeVisible();
+    await body();
+  });
+  await waitUntilReady(page);
+  return served;
+}
+
+test(
+  "a search opened while the page's script loads takes its letters and selects once it has run",
+  ENGINES,
+  async ({ page, serve }) => {
+    const field = page.getByRole("searchbox", { name: "Search page text" });
+    const status = page.locator(".lf-page-search-status");
+    const served = await whileScriptLoads(
+      page,
+      serve,
+      NOTES,
+      'document.getElementById("opening").textContent = "An opening needle.";',
+      async () => {
+        const { x, right, y, height } = await wordBox(page.locator("#p1"), "Note 1 on");
+        await select(page, [right, y + height / 2], [x + 1, y + height / 2]);
+        const picked = await selected(page);
+        expect(picked).toEqual({ words: "Note 1 on", backward: true });
+        await page.keyboard.press("/");
+        await expect(field).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(field).toHaveCount(0);
+        await expect.poll(() => selected(page)).toEqual(picked);
+
+        await page.keyboard.type("/needle");
+        await expect(field).toHaveValue("needle");
+        await expect(status).toHaveText("1 of 5");
+        await page.keyboard.press("Enter");
+        const word = await wordBox(page.locator("#p0"), "needle");
+        await page.mouse.click(word.x + word.width / 2, word.y + word.height / 2);
+        await page.keyboard.type("s");
+        await expect(field).toHaveValue("needles");
+        await page.keyboard.press("Backspace");
+        await expect(status).toHaveText("1 of 5");
+        expect(await selection(page)).toBe("");
+      },
+    );
+    await expect(status).toHaveText("2 of 6");
+    expect((await marks(page)).active).toEqual(["p0"]);
+    await expect(field).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => selection(page)).toBe("needle");
+    await page.keyboard.press("c");
+    await page.keyboard.type("how big");
+    await sending(page, "the comment", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    expect((await served.readEvents()).at(-1)).toMatchObject({
+      text: "how big",
+      anchor: { quote: "needle" },
+    });
+  },
+);
+
+test(
+  "a match the page's script draws in another tab is shown as it's selected",
+  ENGINES,
+  async ({ page, serve }) => {
+    const status = page.locator(".lf-page-search-status");
+    await whileScriptLoads(
+      page,
+      serve,
+      TABS,
+      'document.querySelector("#c p:last-of-type").textContent = "Four batches.";',
+      async () => {
+        await page.keyboard.type("/batches");
+        await expect(status).toHaveText("0 of 0");
+      },
+    );
+    await expect(status).toHaveText("1 of 1");
+    const { length } = await entry(page);
+    await page.keyboard.press("Enter");
+    await shownTab(page, "C");
+    await expect.poll(() => selection(page)).toBe("batches");
+    await expect(page.locator("#c p:last-of-type")).toBeInViewport();
+    expect(await entry(page)).toEqual({ hash: "#c", length: length + 1 });
+  },
+);
+
+test(
+  "Back returns to the place left by a search opened while the page's script loads",
+  ENGINES,
+  async ({ page, serve }) => {
+    await whileScriptLoads(page, serve, TABS, "", async () => {
+      await page.getByRole("tab", { name: "B", exact: true }).click();
+      await expect.poll(() => entry(page)).toMatchObject({ hash: "#b" });
+      await page.evaluate(() => scrollTo(0, 300));
+      await scrollSettled(page);
+      const { length } = await entry(page);
+      await page.keyboard.type("/zephyr");
+      await shownTab(page, "C");
+      await page.keyboard.press("Escape");
+      expect(await entry(page)).toEqual({ hash: "#c", length: length + 1 });
+    });
+    await page.goBack();
+    await shownTab(page, "B");
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(300);
+  },
+);

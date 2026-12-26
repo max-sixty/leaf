@@ -69,10 +69,7 @@
  * tab without it, so the checkpoint is written as the page is hidden too, and written
  * again at whatever departure follows. The document that arrives at the entry takes
  * it once (prepaint.js), by a reload or by Back or Forward from another document. Where
- * the browser refuses the tab's storage, a reload carries nothing. Before the page's
- * words can be
- * anchored, the departure's record holds no place on the page and no selection, only
- * what the arrival still owes or nothing, besides the controls' values. The user arrives
+ * the browser refuses the tab's storage, a reload carries nothing. The user arrives
  * at an entry by a traversal within the document, or by a reload or a traversal from
  * another document, and each returns them to its record the same way, as one
  * restoration under one intent, which every route it starts runs under
@@ -199,11 +196,7 @@ import {
 import { pageScroller } from "../dom/scrolling.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { readingIn, showReading } from "./thread/reply-landing.js";
-import {
-  anchorForRange,
-  anchoringIsReady,
-  resolveAnchor,
-} from "../readings/anchor-resolution.js";
+import { anchorForRange, resolveAnchor } from "../readings/anchor-resolution.js";
 import { targetSegments } from "../readings/resolved-target.js";
 import {
   authoredScope,
@@ -376,18 +369,25 @@ const focusShows = () => {
   if (document.hasFocus()) showed = visibleFocus() !== null;
   return showed;
 };
-// Before the page's words can be anchored, the page has no place to read, and
-// its entry comes back where the browser restores it. While a restoration still owes the
-// user its record, that record is where they are (`beginRestoration`).
+// A press on a tab focuses it before its view opens, while the user still stands on the
+// one that shows.
+const shownTab = (at                ) =>
+  (at?.matches('[role="tab"][aria-selected="false"]') &&
+    at
+      .closest('[role="tablist"]')
+      ?.querySelector('[role="tab"][aria-selected="true"]')) ||
+  at;
+// While a restoration still owes the user its record, that record is where they are
+// (`beginRestoration`).
 function readRecord(
   readView                     = () => ({ page: capturePlace(null) }),
 )              {
   if (restoring?.owes()) return restoring.record               ;
-  const view = anchoringIsReady() ? readView() : { page: null };
+  const view = readView();
   const open = threadParts?.open() ?? null;
   const drawing = open && threadParts?.focusTarget(open.id, "thread");
   const reading = drawing && readingIn(drawing);
-  const at = deepFocus();
+  const at = shownTab(deepFocus());
   // Focus in a draft's own box names the draft, whose owner draws the box again only
   // as its route reopens it; its words stay in the drafts store.
   const focus = draftFocus(at) ?? focusKey(at);
@@ -396,7 +396,7 @@ function readRecord(
     // The open view's thread is the one the entry's URL names (the header).
     focus: unnamed(focus, open),
     shown: focusShows(),
-    selection: anchoringIsReady() ? unnamed(readSelection(), open) : null,
+    selection: unnamed(readSelection(), open),
     thread: open && reading ? { ...reading, reader: open.reader } : null,
     list: listShown?.() ?? null,
     folded: Boolean(
@@ -416,7 +416,6 @@ export function keepSelectionAcross()             {
   const at = deepFocus();
   if (at instanceof HTMLElement && at.isContentEditable)
     return holdSelection([document.body]) ?? (() => {});
-  if (!anchoringIsReady()) return () => {};
   const native = getSelection();
   if (!native || native.isCollapsed || !native.rangeCount) return () => {};
   const open = threadParts?.open() ?? null;

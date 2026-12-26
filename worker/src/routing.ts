@@ -55,8 +55,8 @@ export interface SiteManifest {
    * deploy that keeps both keeps a visitor's page, and one that moves either starts them
    * on the published page. Container replacement keeps the same record. */
   scope: string;
-  /** The `format` of the drafts record this release's Leaf keeps (`DRAFTS` in
-   * `src/leaf/serving/drafts.py`), which keys a page's drafts store (`storage.ts`). */
+  /** The `format` of the drafts record this release's Leaf keeps (`DRAFTS_RECORD` in
+   * `server/serving/drafts.ts`), which keys a page's drafts store (`storage.ts`). */
   drafts_format: string;
   routes: PageRoutes;
   /** Keyed by public root: `/` or `/segment(/segment)*`. */

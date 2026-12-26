@@ -1010,6 +1010,8 @@ export function createUndo({
   showElement: ShowElement;
   resumeDraft: (context: string, route?: DraftRoute) => Promise<void>;
 }) {
+  const notify = (...said: Parameters<Notifications["Service"]["notice"]>) =>
+    getService(Notifications).notice(...said);
   // The one withdrawal door. Returns the delivery, which yields the admitted undo or null.
   function withdraw(event: UndoEvent, about: string | null = "undo") {
     const undone = undoneSays(readAtom, event);
@@ -1032,7 +1034,7 @@ export function createUndo({
     // Words given back are no longer their send's, which a refusal would give back again.
     if (event.attempt && given[0]) takeSending(event.attempt);
     const notice = (words: Inline) =>
-      getService(Notifications).notice(inlineWords(words), {
+      notify(inlineWords(words), {
         holds: true,
         about,
         stands: (get) => !inForce(get, event),
@@ -1184,16 +1186,14 @@ export function createUndo({
     const undone = undoSays(readAtom, "Undone", held);
     discards.set(discards.peek().filter((entry) => entry.attempt !== held.attempt));
     giveBackWords(held.ctx, held.text, held.payload);
-    getService(Notifications).notice(inlineWords(undone), { holds: true });
+    notify(inlineWords(undone), { holds: true });
     await resumeDraft(held.ctx, { intent });
     const box = focused(readAtom);
     if (intent() && box) backgroundFlash(box);
   }
   function undoLast() {
     if (replaced(readAtom))
-      getService(Notifications).notice("Not undone: changed in a later version", {
-        holds: true,
-      });
+      notify("Not undone: changed in a later version", { holds: true });
     const event = available(readAtom) ? readAtom(nextAtom) : null;
     if (!event) return null;
     return event.kind === "discard" ? takeDiscard(event) : walkTo(event);
@@ -1243,7 +1243,7 @@ export function createUndo({
         widget,
       },
     ]);
-    getService(Notifications).notice("Edit discarded", {
+    notify("Edit discarded", {
       about: "edit",
       press: offerUndo(attempt),
     });

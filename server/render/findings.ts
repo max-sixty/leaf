@@ -21,10 +21,6 @@ export interface OutputReading {
   readonly document?: string;
 }
 
-/** How `locate.js` names an element known by its tag and authored id. */
-export const elementAt = (tag: string, id = ""): string =>
-  id ? `<${tag} id=${id}>` : `<${tag}>`;
-
 export const makeFinding = (
   code: string,
   options?: {

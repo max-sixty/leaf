@@ -127,7 +127,8 @@ export interface HookTransportService {
     plans: ReadonlyArray<PagePlan>,
     options?: {
       readonly handed?: ReadonlySet<string> | undefined;
-      readonly deadline?: Duration.Input | undefined;
+      /** What is left of the hook's time, read again for each page. */
+      readonly remaining?: Effect.Effect<Duration.Duration> | undefined;
     },
   ) => Effect.Effect<void>;
   readonly carryTurn: (
@@ -438,8 +439,9 @@ export class HookTransport extends Context.Service<
             continue;
           }
           yield* presence.readAhead(plan.page);
+          const deadline = yield* options?.remaining ?? Effect.undefined;
           yield* provide(
-            withPageTransaction(plan.page, { deadline: options?.deadline }, (txn) =>
+            withPageTransaction(plan.page, { deadline }, (txn) =>
               fileLock.withLock(
                 home.sessionLockPath(sessionId),
                 () =>
@@ -485,7 +487,7 @@ export class HookTransport extends Context.Service<
                       });
                     }
                   }),
-                { deadline: options?.deadline },
+                { deadline },
               ),
             ),
           ).pipe(Effect.ignore);
@@ -526,7 +528,7 @@ export class HookTransport extends Context.Service<
           payload: DeliveryPayload,
           trailing: ReadonlyArray<string>,
           expected: SessionLifecycle,
-          deadlineMs: number,
+          remaining: Effect.Effect<Duration.Duration>,
         ): Effect.fn.Return<string | null> {
           const spec = harnesses.specFor(harness.name);
           const candidate = [
@@ -540,16 +542,14 @@ export class HookTransport extends Context.Service<
           let message = candidate;
           let reason: string | undefined;
           let omitted: Array<string> = [];
-          const nowMs = yield* Clock.currentTimeMillis;
 
           if (!fitsHookContext(harness.name, candidate)) {
             reason = "context_limit";
-          } else if (nowMs >= deadlineMs) {
+          } else if (Duration.isZero(yield* remaining)) {
             reason = "deadline";
           } else {
-            const remaining = Duration.millis(Math.max(0, deadlineMs - nowMs));
             const recorded = yield* delivery.receiveHeld(payload, sessionId, expected, {
-              deadline: remaining,
+              remaining,
               confirm: spec.deliveryAck === "on_return",
             });
             if (recorded.length === 0) {
@@ -570,12 +570,11 @@ export class HookTransport extends Context.Service<
           }
 
           if (reason !== undefined) {
-            const remMs = Math.max(0, deadlineMs - (yield* Clock.currentTimeMillis));
             const noted = yield* notePointedDelivery(
               sessionId,
               expected,
               payload,
-              Duration.millis(remMs),
+              yield* remaining,
             );
             if (!noted) {
               const now = yield* sessions
@@ -622,7 +621,11 @@ export class HookTransport extends Context.Service<
       const carryTurn: HookTransportService["carryTurn"] = Effect.fn(
         "HookTransport.carryTurn",
       )(function* (harness, event, sessionId, payload, expected, options) {
-        const deadlineMs = options.startedMs + CONFIRM_WITHIN_MS;
+        const remaining = Clock.currentTimeMillis.pipe(
+          Effect.map((nowMs) =>
+            Duration.millis(Math.max(0, options.startedMs + CONFIRM_WITHIN_MS - nowMs)),
+          ),
+        );
         const boundary = event === "PostToolBatch" || event === "PostToolUse";
         if (boundary && !(yield* stepWaits(sessionId))) {
           return false;
@@ -640,7 +643,7 @@ export class HookTransport extends Context.Service<
           event === "Stop" && (yield* harnesses.watchesBetweenTurns(harness));
         const [plans, unreadable] = yield* readPlans(sessionId, {
           lists: event === "UserPromptSubmit",
-          deadline: Math.max(0, deadlineMs - (yield* Clock.currentTimeMillis)),
+          deadline: yield* remaining,
         });
 
         const observed = yield* sessions
@@ -669,13 +672,7 @@ export class HookTransport extends Context.Service<
             .pointedDelivery(payload["prompt"])
             .pipe(Effect.orElseSucceed(() => null));
           if (named !== null) {
-            const rem = Math.max(0, deadlineMs - (yield* Clock.currentTimeMillis));
-            yield* notePointedDelivery(
-              sessionId,
-              expected,
-              named,
-              Duration.millis(rem),
-            );
+            yield* notePointedDelivery(sessionId, expected, named, yield* remaining);
           }
         }
 
@@ -739,7 +736,7 @@ export class HookTransport extends Context.Service<
             yield* delivery.recordDelivery(batches),
             attention,
             expected,
-            deadlineMs,
+            remaining,
           );
         } else if (attention.length > 0) {
           message = attention.join("\n");
@@ -755,11 +752,7 @@ export class HookTransport extends Context.Service<
                 }
               }
             }
-            const rem = Math.max(0, deadlineMs - (yield* Clock.currentTimeMillis));
-            yield* pickUpAcknowledged(sessionId, plans, {
-              handed,
-              deadline: Duration.millis(rem),
-            });
+            yield* pickUpAcknowledged(sessionId, plans, { handed, remaining });
           }
           const formatted = JSON.stringify(
             harnesses.formatHookContext(harness.name, event, message),

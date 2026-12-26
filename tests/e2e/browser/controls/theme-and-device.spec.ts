@@ -717,12 +717,10 @@ test("safe-area insets keep panel and Send clear of edges and shade adapts to da
   // Safe-area insets keep closed/open panel and visible Send inside the viewport insets.
   const insets = { left: 17, right: 31, bottom: 23 };
   await page.evaluate((vals) => {
-    for (const [side, value] of Object.entries(vals)) {
-      document.documentElement.style.setProperty(`--lf-safe-${side}`, `${value}px`);
-    }
-    document
-      .querySelector<HTMLElement>(".lf-floating-panel")!
-      .style.setProperty("--lf-safe-bottom", `${vals.bottom}px`);
+    const root = document.documentElement.style;
+    root.setProperty("--lf-safe-left", `${vals.left}px`);
+    root.setProperty("--lf-safe-right", `${vals.right}px`);
+    root.setProperty("--lf-inset-bottom", `${vals.bottom}px`);
   }, insets);
 
   for (const width of [500, 420] as const) {

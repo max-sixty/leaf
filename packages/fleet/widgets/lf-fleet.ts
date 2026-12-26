@@ -2534,10 +2534,14 @@ const Fleet = Html.component({
                   .attr("disabled", exhibit ? "" : undefined)
                   .on("click", FleetMessage.ToggleRailHidden()),
             ),
-            hasSeat ? null : h.span.class("lf-fleet-brand").children("Fleet"),
-            h.span
-              .class("lf-fleet-total")
-              .children(loading ? "" : String(pages.length)),
+            h.div
+              .class("lf-fleet-name")
+              .children(
+                hasSeat ? null : h.span.class("lf-fleet-brand").children("Fleet"),
+                h.span
+                  .class("lf-fleet-total")
+                  .children(loading ? "" : String(pages.length)),
+              ),
             radioGroup(h, {
               className: "lf-fleet-group",
               label: "Group pages",

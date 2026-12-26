@@ -452,7 +452,8 @@ test("a version's folds reach only the files its reader left alone", async ({
   const served = await serve(diffPage(""));
   await openPage(page, served.baseUrl);
   const files = page.locator("#patch details");
-  const opens = () => files.evaluateAll((all) => all.map((file) => file.open));
+  const opens = () =>
+    files.evaluateAll((all) => all.map((file) => (file as HTMLDetailsElement).open));
   const head = (name: string) => page.locator(".lf-diff-head", { hasText: name });
   await expect.poll(opens).toEqual([true, true, true]);
   await head("closed.py").click();

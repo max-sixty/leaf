@@ -1408,11 +1408,6 @@ def hide_and_show(page):
     }}""")
 
 
-# A tab names the reading it holds in `Leaf-Held-Basis`, and the server answers it
-# with a `Tail`, a patch against that reading (`served_state/tail.py`). A test that
-# reads or rewrites the reading itself drops the header, so the server answers whole.
-
-
 # A tab a test holds stale is stale only while nothing reaches it: a state read brings
 # it the log, and a drafts read the server's drafts (runtime/records/drafts.js, `hearDrafts`),
 # so a stale view the assertions take their time reaching is a race a loaded runner

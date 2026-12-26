@@ -54,7 +54,7 @@ const compareProjected = (a: ProjectionEntry, b: ProjectionEntry) => {
    projection views. Each entry carries `coordinate`, `e`, `unit`, `spec`, and `value`;
    it may also carry `restated`, `rank`, `inForce`, `scope`, or `terminal`. Pending
    entries are already filtered for rejection and authoritative receipts by their
-   delivery owner. A pending undo removes its target from the same coordinate fold,
+   delivery owner. An entry `undone` names leaves the same coordinate fold,
    revealing the newest surviving local action, the newest durable action the server
    says is in force (`inForce`), or authored state in that order. A verb has one writer, so a
    coordinate a local gesture reaches never holds an agent's report. */
@@ -64,12 +64,13 @@ export function foldProjection({
   desiredIds = [],
   coverage = [],
   pendingEntries = [],
+  undone = new Map(),
 }: ProjectionInput = {}): Projection {
   const actions: Map<string, ProjectionEntry> = new Map();
   const classified: Map<string, ClassifiedEntry> = new Map();
   const desired: Map<string, ProjectionEntry> = new Map();
   const byId: Map<string, ProjectionEntry> = new Map();
-  const pendingWithdrawals: Map<string, ClassifiedEntry> = new Map();
+  const pendingWithdrawals: Map<string, ProjectionEntry> = new Map();
 
   for (const entry of entries) {
     classified.set(entry.e.id, entry);
@@ -93,18 +94,14 @@ export function foldProjection({
     classified.set(e.id, { e, terminal: record.coordinate === null });
   }
 
-  const pendingActions: ProjectionEntry[] = [];
-  const withdrawn: Set<string> = new Set();
   const recompute = (coordinate: string) => {
-    const local = pendingActions
-      .filter((entry) => entry.coordinate === coordinate && !withdrawn.has(entry.e.id))
+    const local = pendingEntries
+      .filter((entry) => entry.coordinate === coordinate && !undone.has(entry.e.id))
       .at(-1);
     const durable = [...classified.values()]
       .filter((entry): entry is ProjectionEntry =>
         Boolean(
-          entry.inForce &&
-          entry.coordinate === coordinate &&
-          !withdrawn.has(entry.e.id),
+          entry.inForce && entry.coordinate === coordinate && !undone.has(entry.e.id),
         ),
       )
       .sort(compareProjected)
@@ -115,18 +112,10 @@ export function foldProjection({
       else view.delete(coordinate);
   };
 
-  for (const entry of pendingEntries) {
-    if (entry.kind === "undo") {
-      const targetId = entry.targetId ?? entry.target.e.id;
-      const target = classified.get(targetId) ?? entry.target;
-      withdrawn.add(targetId);
-      pendingWithdrawals.set(targetId, target);
-      recompute(entry.coordinate);
-      continue;
-    }
-    pendingActions.push(entry);
-    recompute(entry.coordinate);
-  }
+  for (const entry of undone.size ? [...entries, ...pendingEntries] : [])
+    if (undone.has(entry.e.id)) pendingWithdrawals.set(entry.e.id, entry);
+  for (const { coordinate } of [...pendingEntries, ...pendingWithdrawals.values()])
+    recompute(coordinate);
 
   return { classified, actions, desired, pendingWithdrawals };
 }
@@ -333,6 +322,3 @@ export function holdsState(widget: Parameters<typeof questionValue>[0], verb: st
   if (!state.action) return false;
   return !widget.specs.get(verb)?.record || populated(state.value);
 }
-
-export const isProjectionEntry = (entry: ClassifiedEntry): entry is ProjectionEntry =>
-  entry.coordinate !== undefined;

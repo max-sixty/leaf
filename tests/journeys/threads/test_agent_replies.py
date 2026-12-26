@@ -4,6 +4,7 @@ import re
 
 import pytest
 from browser.threads import claim_for_codex, reply_by_keyboard
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_harness import (
@@ -16,7 +17,6 @@ from render_harness import (
 )
 
 from leaf.agents import thread as thread_model
-from leaf.log import event_log as events_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -63,7 +63,7 @@ def test_a_reply_sent_after_progress_stands_below_it(browser, serve, request):
     # The agent's next step is said after the user's message, so it stands below it.
     asked = next(
         event
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "reply" and event["author"] == "user"
     )
     thread_model.post_reply(

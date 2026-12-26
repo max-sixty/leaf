@@ -36,9 +36,9 @@ from pathlib import Path
 
 import pytest
 from browser.threads import append_agent_reply, seated_reply
-from click.testing import CliRunner
 from in_page import diff_holds, page_holds_still
 from interact_support import append_carried_log_record
+from leaf_support import run_leaf, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
 from render_harness import (
@@ -46,6 +46,7 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_settled,
+    rendered,
     resized,
     scroll_settled,
     stamp_page,
@@ -54,9 +55,6 @@ from render_harness import (
 )
 
 from journeys.controls import swipe
-from leaf.commands import cli as cli_model
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import (
     devtools,
     go_to_threads,
@@ -80,9 +78,8 @@ WORDS = (
 
 def leaf(*args):
     """Run a `leaf` command as the agent does, and return the records it printed."""
-    made = CliRunner().invoke(cli_model.cli, [str(arg) for arg in args])
-    assert made.exit_code == 0, made.output
-    return [json.loads(line) for line in made.output.splitlines() if line.strip()]
+    made = run_leaf(*args)
+    return [json.loads(line) for line in made.stdout.splitlines() if line.strip()]
 
 
 def paragraphs(start, count, prefix="p"):
@@ -237,7 +234,7 @@ DIFF_PAGE = leaf_page(
 
 def diff_page(serve):
     url = serve(DIFF_PAGE)
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", diff_rows(0))
+    set_data(serve.page_dir, "review-patch", diff_rows(0))
     return Built(live_url(url), serve.page_dir, DIFF_PAGE)
 
 
@@ -1922,9 +1919,7 @@ def deletions(page, built, target, place):
     arriving(
         page,
         place,
-        lambda: page_data_model.cmd_data_set(
-            built.page_dir, "review-patch", diff_rows(target)
-        ),
+        lambda: set_data(built.page_dir, "review-patch", diff_rows(target)),
         lambda: expect(
             page.locator('.lf-diff-line[data-line-type="change-deletion"]')
         ).to_have_count(target),
@@ -1941,7 +1936,7 @@ def press_while_pending(page, built, target, place):
         "diff --git a/review.go b/review.go\n--- a/review.go\n+++ b/review.go\n"
         "@@ -1 +1 @@\n-old\n+new\n"
     )
-    page_data_model.cmd_data_set(built.page_dir, "review-patch", patch)
+    set_data(built.page_dir, "review-patch", patch)
     diff_holds.holds.wait(page, 1)
     summary = page.locator("#context summary")
     box = summary.bounding_box()

@@ -10,9 +10,13 @@ from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
 from render_cases_interaction import KEYBOARD_HINT_REGISTRY
 from render_cases_navigation import go_to_address
-from render_harness import available_commands, expect_key_faces, leaf_page, open_page
-
-from leaf.source.render_probes import rendered
+from render_harness import (
+    available_commands,
+    expect_key_faces,
+    leaf_page,
+    open_page,
+    rendered,
+)
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

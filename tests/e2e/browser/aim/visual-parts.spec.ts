@@ -745,3 +745,41 @@ journey
     release: [],
   });
 });
+
+test("a comment on a dot says which one, and keeps its words as the drawing gains another", async ({
+  page,
+  serve,
+}) => {
+  const dots = (count: number) =>
+    leafPage(
+      "Dots",
+      '<h1 id="t">Dots</h1><figure id="dots"><svg width="240" height="60">' +
+        Array.from(
+          { length: count },
+          (_, n) => `<circle cx="${20 + 40 * n}" cy="30" r="9"></circle>`,
+        ).join("") +
+        "</svg></figure>",
+    );
+  const served = await serve(dots(3));
+  await openPage(page, served.baseUrl);
+  const second = page.locator("#dots circle").nth(1);
+  const leaf = page.locator(".lf-fp-leaf");
+  await altClick(second);
+  await openCompactComment(page, "Why so late?");
+  await page.keyboard.press("Escape");
+  await served.publish(2, dots(4), "A fourth dot");
+  await waitForRevision(page, 2);
+
+  // The dot is now one of four, so its box is a new one, and the first keeps its words.
+  await altClick(second);
+  const field = await openCompactComment(page);
+  await expect(field).toHaveJSProperty("value", "");
+  await expect(leaf).toHaveAccessibleName(/1 draft unsent/);
+  await page.keyboard.type("And this one?");
+  await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
+  expect((await lastComment(served))["anchor"]).toMatchObject({
+    element: "dots",
+    name: "circle 2 of 4",
+  });
+  await expect(leaf).toHaveAccessibleName(/1 draft unsent/);
+});

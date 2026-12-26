@@ -68,7 +68,7 @@ import re
 import secrets
 import shutil
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
@@ -300,17 +300,6 @@ def note_pages(pages: Iterable[Path], record: dict, *, wait: bool = True) -> Non
     stamped = {**record, "observation": secrets.token_hex(16), "ts": now_iso()}
     for page_dir in pages:
         note(page_dir, stamped, wait=wait)
-
-
-def distinct_observations(rows: Iterable[dict]) -> Iterator[dict]:
-    """Collapse page copies of the same observation. An unkeyed row stands alone."""
-    seen = set()
-    for row in rows:
-        if (identity := row.get("observation")) is not None:
-            if identity in seen:
-                continue
-            seen.add(identity)
-        yield row
 
 
 def note(page_dir: Path, record: dict, *, wait: bool = True) -> None:

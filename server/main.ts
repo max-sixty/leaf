@@ -96,12 +96,14 @@ const main = async () => {
   } else {
     const [
       { BunServices },
-      { Config, Effect, Layer, Option },
+      { Config, Effect, FileSystem, Layer, Option },
       { Command, Flag, GlobalFlag },
       { runLeafCliMain },
       { HARNESS_SESSION_ENV_VARS },
       { stdoutIsTty, writeFdLine },
       { pluginRoot },
+      { subcommandLoaders },
+      { readEnv },
     ] = await Promise.all([
       import("@effect/platform-bun"),
       import("effect"),
@@ -110,26 +112,9 @@ const main = async () => {
       import("./platform/env"),
       import("./platform/fs-ops"),
       import("./storage/files"),
+      import("./commands/loaders"),
+      import("./platform/util"),
     ]);
-
-    const subcommandLoaders = {
-      server: () => import("./commands/server").then((m) => m.serverCommand),
-      page: () => import("./commands/page-events").then((m) => m.pageCommand),
-      package: () => import("./commands/package").then((m) => m.packageCommand),
-      data: () => import("./commands/data").then((m) => m.dataCommand),
-      file: () => import("./commands/file").then((m) => m.fileCommand),
-      connection: () =>
-        import("./commands/page-export").then((m) => m.connectionCommand),
-      session: () => import("./commands/session").then((m) => m.sessionCommand),
-      delivery: () => import("./commands/delivery").then((m) => m.deliveryCommand),
-      thread: () => import("./commands/thread").then((m) => m.threadCommand),
-      task: () => import("./commands/task").then((m) => m.taskCommand),
-      wait: () => import("./commands/wait").then((m) => m.waitCommand),
-      hook: () => import("./commands/hook").then((m) => m.hookCommand),
-      "session-end": () => import("./commands/hook").then((m) => m.sessionEndCommand),
-      codex: () => import("./commands/hook").then((m) => m.codexCommand),
-      mcp: () => import("./agents/mcp").then((m) => m.mcpCommand),
-    };
 
     const singleLoader =
       first !== undefined && Object.hasOwn(subcommandLoaders, first)
@@ -177,6 +162,18 @@ const main = async () => {
       return false;
     });
 
+    // Claude Code's module names this file (`hooks/claude-code.ts`, `noticeLeaf`) and
+    // reads from its growth that the session ran `leaf` on a page, which these that Leaf
+    // starts are not.
+    const OWN_RUNS = new Set(["hook", "session-end", "server _serve", "page _read"]);
+    const noteRan = (command: string) =>
+      Effect.gen(function* () {
+        const ran = yield* readEnv("LEAF_RAN");
+        if (ran === undefined || OWN_RUNS.has(command)) return;
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.writeFileString(ran, ".", { flag: "a" });
+      }).pipe(Effect.ignore, Effect.provide(BunServices.layer));
+
     runLeafCliMain(leafCommand, rawArgs, {
       version: `effect-v4/protocol-${protocol}`,
       prettyJson: Effect.gen(function* () {
@@ -196,6 +193,7 @@ const main = async () => {
                 ),
               ),
               Effect.ignore,
+              Effect.andThen(noteRan(summary.command)),
             ),
     });
   }

@@ -8,9 +8,11 @@ from uuid import uuid4
 import pytest
 from in_page import render_sample_delivery, sample_loads
 from interact_support import wait_for
+from leaf_support import OBSERVATIONS_FILE
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    HANDOVER_DEADLINE_MS,
     PANEL,
     consume_browser_errors,
     holding,
@@ -25,9 +27,6 @@ from render_harness import (
     wait_for_revision,
     write,
 )
-
-from leaf.log import observation_log as observation_model
-from leaf.source.render_probes import HANDOVER_DEADLINE_MS
 
 # The records name each sample by its template, which only a full trace keeps.
 pytestmark = pytest.mark.usefixtures("full_trace")
@@ -131,9 +130,7 @@ def interaction_records(page, page_dir, *, document=None):
         render_sample_delivery.checkpoint(document or page, checkpoint)
     return [
         json.loads(line)
-        for line in (page_dir / observation_model.OBSERVATIONS_FILE)
-        .read_text()
-        .splitlines()
+        for line in (page_dir / OBSERVATIONS_FILE).read_text().splitlines()
     ]
 
 
@@ -150,9 +147,7 @@ def sample_records(page, serve, *, wait_phase=None):
     def read():
         return [
             row
-            for line in (serve.page_dir / observation_model.OBSERVATIONS_FILE)
-            .read_text()
-            .splitlines()
+            for line in (serve.page_dir / OBSERVATIONS_FILE).read_text().splitlines()
             if (row := json.loads(line)).get("type") == "sample"
             and row["template"] == "practice-source"
         ]

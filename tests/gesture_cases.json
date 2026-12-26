@@ -108,7 +108,12 @@
           "text": "Yes."
         }
       ],
-      "gesture": { "kind": "edit", "message": "e1", "text": "Is the third step right?" }
+      "gesture": {
+        "kind": "edit",
+        "message": "e1",
+        "base": "e1",
+        "text": "Is the third step right?"
+      }
     },
     {
       "id": "taking back a comment the agent answered",

@@ -401,38 +401,6 @@ describe("pages/packages (init, install, list, and run)", () => {
           );
         }
 
-        const badImport = pathService.join(tmp, "src", "priv");
-        yield* cmdPackageInit(badImport, ["lf-priv"]).pipe(Effect.provide(envLayer));
-        yield* fs.writeFileString(
-          pathService.join(badImport, "widgets", "lf-priv.js"),
-          'import { x } from "/runtime/prepaint.js";\nexport default x;\n',
-        );
-        const privErr = yield* cmdPackageInstall(badImport).pipe(
-          Effect.provide(envLayer),
-          Effect.flip,
-        );
-        assert.strictEqual(privErr._tag, "RefusedError");
-        if (privErr._tag === "RefusedError") {
-          assert.include(privErr.reason, "imports private kernel module");
-        }
-
-        const missingImport = pathService.join(tmp, "src", "missing-mod");
-        yield* cmdPackageInit(missingImport, ["lf-miss"]).pipe(
-          Effect.provide(envLayer),
-        );
-        yield* fs.writeFileString(
-          pathService.join(missingImport, "widgets", "lf-miss.js"),
-          'import "./does-not-exist.js";\nexport {};\n',
-        );
-        const missingModErr = yield* cmdPackageInstall(missingImport).pipe(
-          Effect.provide(envLayer),
-          Effect.flip,
-        );
-        assert.strictEqual(missingModErr._tag, "RefusedError");
-        if (missingModErr._tag === "RefusedError") {
-          assert.include(missingModErr.reason, "not provided by this package");
-        }
-
         const missingDir = pathService.join(tmp, "src", "nope");
         const missingErr = yield* cmdPackageInstall(missingDir).pipe(
           Effect.provide(envLayer),

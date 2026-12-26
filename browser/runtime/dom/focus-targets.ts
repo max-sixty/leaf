@@ -25,6 +25,10 @@ import {
 } from "../base/state-atom.js";
 import { TEXT_BOX, TAB_STOP } from "./control-selectors.js";
 import {
+  PAGE_PAINT_ATTRIBUTE,
+  RUNTIME_PROJECTED_ATTRIBUTE,
+} from "../base/page-paint.js";
+import {
   eachRenderedElement,
   excludedByInert,
   isElement,
@@ -170,6 +174,22 @@ export function nativeFocusTarget(element: Element) {
   if (!hasNativeFocus(element))
     throw new TypeError(`Element ${element.localName} has no native focus capability`);
   return element;
+}
+// Leaf's own Tab stop on an element that has none, marked so that an author's own stands.
+// It is `0`, since Firefox starts Tab at the top of the page from a caret in a `-1` stop.
+const { lentReachStop: LENT_STOP } = PAGE_PAINT_ATTRIBUTE;
+const { tabIndex: TAB_INDEX } = RUNTIME_PROJECTED_ATTRIBUTE;
+/** Lends the stop, and says whether it did. */
+export function claimReachStop(element: Element) {
+  if (element.hasAttribute(TAB_INDEX)) return false;
+  element.setAttribute(LENT_STOP, "");
+  element.setAttribute(TAB_INDEX, "0");
+  return true;
+}
+export function releaseReachStop(element: Element) {
+  if (!element.hasAttribute(LENT_STOP)) return;
+  element.removeAttribute(LENT_STOP);
+  if (element.getAttribute(TAB_INDEX) === "0") element.removeAttribute(TAB_INDEX);
 }
 /** Blur the current native focus without moving the page's sequential focus origin. */
 export function blurFocused() {

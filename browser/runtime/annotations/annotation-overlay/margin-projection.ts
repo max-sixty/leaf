@@ -217,7 +217,6 @@ type Selection = { target: Element | null; kind: ContributionKind };
 type Faces = ReturnType<typeof rowFaces>;
 
 const CLOSED: Options = Object.freeze({ key: null, owner: null });
-const sameOptions = (a: Options, b: Options) => a.key === b.key && a.owner === b.owner;
 
 export function createMarginProjection({
   inventory,
@@ -320,7 +319,7 @@ export function createMarginProjection({
     }).hasOptions
       ? { key, owner }
       : CLOSED;
-  }).pipe(Atom.withEquality(sameOptions));
+  }).pipe(Atom.withEquality(Equal.equals));
   const options = () => readAtom(openOptions);
   const openKey = () => options().key;
   const openOwner = () => options().owner;
@@ -338,13 +337,7 @@ export function createMarginProjection({
       kind: "comment",
       target: placedThread(get, currentLocationThreadId(get))?.place ?? null,
     },
-  ]).pipe(
-    Atom.withEquality(
-      (a: readonly Selection[], b: readonly Selection[]) =>
-        a.length === b.length &&
-        a.every((one, i) => one.target === b[i]!.target && one.kind === b[i]!.kind),
-    ),
-  );
+  ]).pipe(Atom.withEquality(Equal.equals));
 
   // Where a gesture asks a row to put the user once the row's draw commits (margin-rail.js,
   // `landing`), with the intent of the gesture that asked, which the landing consumes.
@@ -597,7 +590,7 @@ export function createMarginProjection({
         ...reading,
         opener: hangsFrom(entry, rowFaces(reading), shown.intent.accompanies).id,
       };
-    }).pipe(Atom.withEquality(sameRowReading)),
+    }).pipe(Atom.withEquality(Equal.equals)),
   );
 
   // Where the rail shows the control a contribution's asked focus names
@@ -624,14 +617,7 @@ export function createMarginProjection({
   const railRows = Atom.make((get) => {
     const { keys, entries } = get(railAtom);
     return { keys, count: entries.length };
-  }).pipe(
-    Atom.withEquality(
-      (a: { keys: readonly string[]; count: number }, b) =>
-        a.count === b.count &&
-        a.keys.length === b.keys.length &&
-        a.keys.every((key, i) => key === b.keys[i]),
-    ),
-  );
+  }).pipe(Atom.withEquality(Equal.equals));
 
   // A row the rail drew, until it goes: registered with the layout the rail stands, and
   // again, with the entry it stands for, as what it registers changes, and let go from the
@@ -2090,24 +2076,4 @@ export function createMarginProjection({
     layer,
     following,
   };
-}
-
-// Whether two row readings draw the same row.
-function sameRowReading(a: RowReading | null, b: RowReading | null) {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.entry === b.entry &&
-    a.expandedKey === b.expandedKey &&
-    a.expandedOwner === b.expandedOwner &&
-    a.forced === b.forced &&
-    a.folded === b.folded &&
-    a.agent === b.agent &&
-    a.opener === b.opener &&
-    a.place === b.place &&
-    a.selected.length === b.selected.length &&
-    a.selected.every((kind, i) => kind === b.selected[i]) &&
-    a.receipts.size === b.receipts.size &&
-    [...a.receipts].every(([key, receipt]) => b.receipts.get(key) === receipt)
-  );
 }

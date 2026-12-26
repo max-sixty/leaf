@@ -678,7 +678,7 @@ const fieldServices = Layer.mergeAll(
       EditorSessions,
       (sessions) =>
         ({ draft, pictures }) =>
-          Effect.promise(() => sessions.upload(draft, pictures)),
+          Effect.promise(() => sessions.upload(draft, Effect.succeed(pictures))),
     ),
   ),
 );

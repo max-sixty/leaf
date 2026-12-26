@@ -72,7 +72,8 @@ def phases(run: Path, label: str) -> dict:
         + [
             at(e["ts"])
             for e in log
-            if e["author"] == "agent" and e["kind"] in ("reply", "task", "status", "comment")
+            if e["author"] == "agent"
+            and e["kind"] in ("reply", "task", "status", "comment")
         ]
     )
     first = said[0][0]
@@ -84,7 +85,9 @@ def phases(run: Path, label: str) -> dict:
             {
                 "at": round((sent - first) / 60, 1),
                 "where": where,
-                "heard": round((heard - sent) / 60, 2) if heard and heard <= done else None,
+                "heard": round((heard - sent) / 60, 2)
+                if heard and heard <= done
+                else None,
                 "done": round((done - sent) / 60, 2),
             }
         )

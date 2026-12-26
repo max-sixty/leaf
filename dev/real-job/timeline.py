@@ -12,7 +12,9 @@ from datetime import datetime
 
 
 def at(record: dict) -> float:
-    return datetime.fromisoformat(record["timestamp"].replace("Z", "+00:00")).timestamp()
+    return datetime.fromisoformat(
+        record["timestamp"].replace("Z", "+00:00")
+    ).timestamp()
 
 
 def main(path: str, long: bool) -> None:

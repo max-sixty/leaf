@@ -303,9 +303,7 @@ def main() -> int:
                     )
                 marks.append(sent)
                 done = until_done(side, watch)
-                rows.append(
-                    {"about": quoted, **row(sent, done, message, side, watch)}
-                )
+                rows.append({"about": quoted, **row(sent, done, message, side, watch)})
                 (out / "timing.json").write_text(json.dumps(rows, indent=1))
                 time.sleep(3)
             end = out / "end"

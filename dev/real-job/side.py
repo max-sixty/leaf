@@ -54,7 +54,7 @@ def append(path: Path, record: dict) -> None:
 KEPT = re.compile(
     r"HOME|PATH|TERM|SHELL|USER|LANG|LC_\w+|XDG_\w+|UV_\w+|LEAF\w*|PLAYWRIGHT_BROWSERS_PATH|"
     r"\w*(PROXY|proxy)|\w*(CERT|CA_BUNDLE|CACERTS|CAINFO|CA_CERTS)\w*|"
-    r"CLAUDE_CODE_DISABLE_\w+|(GO|npm_config_|CARGO_|RUSTUP_)\w*"
+    r"CLAUDE_CODE_DISABLE_\w+|DISABLE_AUTOUPDATER|(GO|npm_config_|CARGO_|RUSTUP_)\w*"
 )
 
 

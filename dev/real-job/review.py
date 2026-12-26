@@ -12,11 +12,12 @@ counted again when the page changes, so a revision adds what is new in it.
 Waiting is worked out for a reader rather than taken from the model that plays the person,
 which reads and writes at its own speed: words arrive in the chat and in the page's
 versions, a person reads them at 230 a minute, and any second in which the agent works and
-nothing is left to read is waiting.
+nothing is left to read is waiting. A person who sends a message has read what there was.
 
 `terminal` draws the terminal as it stood that many seconds after the request, 1280 by 800.
 """
 
+import io
 import json
 import sys
 from collections import Counter
@@ -94,9 +95,16 @@ def waited(run: Path, label: str) -> dict:
     start, end = clock(run, label)
     came = [(when, n) for when, n in arrivals(run, label) if start <= when <= end]
     spans = working(run, label, end)
+    sent = [
+        at(entry["at"])
+        for entry in lines(run / label / "desk/chat.jsonl")
+        if entry["from"] == "person"
+    ] + [at(e["ts"]) for e in page_log(run, label) if e["author"] == "user"]
     left, waiting, longest, run_of = 0.0, 0, 0, 0
     for second in range(int(end - start)):
         now = start + second
+        if any(now <= when < now + 1 for when in sent):
+            left = 0.0
         left += sum(n for when, n in came if now <= when < now + 1)
         if left > 0:
             left, run_of = max(0.0, left - READ / 60), 0
@@ -172,6 +180,7 @@ def count(run: Path, label: str) -> dict:
 
 def terminal(run: Path, label: str, seconds: float, out: Path) -> None:
     from rich.console import Console
+    from rich.terminal_theme import DIMMED_MONOKAI
     from rich.text import Text
 
     from leaf_dev.browser import headless_shell
@@ -179,9 +188,10 @@ def terminal(run: Path, label: str, seconds: float, out: Path) -> None:
     start, _ = clock(run, label)
     screens = lines(run / label / "screens.jsonl")
     screen = [s for s in screens if at(s["at"]) <= start + seconds][-1]["screen"]
-    console = Console(record=True, width=160, file=sys.stderr, quiet=True)
+    console = Console(record=True, width=160, file=io.StringIO())
     console.print(Text.from_ansi(screen), soft_wrap=True)
     page = console.export_html(
+        theme=DIMMED_MONOKAI,
         inline_styles=True,
         code_format="<body style='margin:0;background:#1e1e1e;color:#ddd'><pre style="
         "'font:13.2px/17.6px DejaVu Sans Mono,monospace;margin:4px'>{code}</pre></body>",

@@ -695,29 +695,19 @@ export const incomingFiles = (
     return files;
   });
 
-/**
- * Materialize missing `/media/<digest><ext>` references discovered by the server's
- * candidate artifact capture (`missing-media` findings) from `options.assets` or the
- * checkout's pinned asset tree.
- */
-const importReferencedMedia = (
+const localMissingMedia = (
   pageDir: string,
   documents: ReadonlyArray<string>,
-  runLeaf: LeafRunner,
-  options: { readonly source: string; readonly assets?: string | undefined },
 ): Effect.Effect<
-  void,
-  CliError.UserError | ExitStatusError,
-  FileLock | FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+  ReadonlyArray<string>,
+  CliError.UserError,
+  FileLock | FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* () {
-    const checkout = assetsCheckout(options.source);
-    if (options.assets === undefined && checkout === null) return;
     const candidate = yield* readPageCandidate(pageDir).pipe(
       Effect.mapError(asUserError),
     );
-    if (candidate === null) return;
-
+    if (candidate === null) return [];
     const missing = new Set<string>();
     for (const html of documents) {
       const result = yield* captureCandidateArtifact(
@@ -736,7 +726,48 @@ const importReferencedMedia = (
         }
       }
     }
-    if (missing.size === 0) return;
+    return [...missing];
+  });
+
+/**
+ * Materialize missing `/media/<digest><ext>` references discovered by the server's
+ * candidate artifact capture (`missing-media` findings) from `options.assets` or the
+ * checkout's pinned asset tree.
+ */
+const importReferencedMedia = (
+  pageDir: string,
+  documents: ReadonlyArray<string>,
+  runLeaf: LeafRunner,
+  options: {
+    readonly source: string;
+    readonly assets?: string | undefined;
+    readonly missingMedia?:
+      | ((
+          pageDir: string,
+          documents: ReadonlyArray<string>,
+        ) => Effect.Effect<
+          ReadonlyArray<string>,
+          CliError.UserError,
+          | FileLock
+          | FileSystem.FileSystem
+          | Path.Path
+          | ChildProcessSpawner.ChildProcessSpawner
+        >)
+      | undefined;
+  },
+): Effect.Effect<
+  void,
+  CliError.UserError | ExitStatusError,
+  FileLock | FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+> =>
+  Effect.gen(function* () {
+    const checkout = assetsCheckout(options.source);
+    if (options.assets === undefined && checkout === null) return;
+    const missing = yield* (options.missingMedia ?? localMissingMedia)(
+      pageDir,
+      documents,
+    );
+    if (missing.length === 0) return;
 
     const assetDir = options.assets ?? (yield* pinnedAssets(checkout!));
     const index = new Map<string, string>();
@@ -890,6 +921,38 @@ export const preparePage = (
     readonly currentNote?: string | undefined;
     readonly composedMarkup?: string | undefined;
     readonly dress?: ((markup: string) => string) | undefined;
+    readonly missingMedia?:
+      | ((
+          pageDir: string,
+          documents: ReadonlyArray<string>,
+        ) => Effect.Effect<
+          ReadonlyArray<string>,
+          CliError.UserError,
+          | FileLock
+          | FileSystem.FileSystem
+          | Path.Path
+          | ChildProcessSpawner.ChildProcessSpawner
+        >)
+      | undefined;
+    readonly admitEvents?:
+      | ((
+          pageDir: string,
+          events: ReadonlyArray<Record<string, unknown>>,
+          opts: {
+            readonly log: string;
+            readonly stamped: boolean;
+            readonly acknowledge: boolean;
+          },
+        ) => Effect.Effect<
+          number,
+          CliError.UserError,
+          | FileSystem.FileSystem
+          | Path.Path
+          | FileLock
+          | RevisionCache
+          | ChildProcessSpawner.ChildProcessSpawner
+        >)
+      | undefined;
   },
 ): Effect.Effect<
   PreparedPage,
@@ -941,6 +1004,7 @@ export const preparePage = (
     yield* importReferencedMedia(pageDir, [...markups.values()], runLeaf, {
       source: fixture.source,
       assets: options?.assets,
+      missingMedia: options?.missingMedia,
     });
     for (const op of fixture.data) {
       yield* runLeaf(
@@ -949,6 +1013,7 @@ export const preparePage = (
       );
     }
     const currentNote = options?.currentNote ?? "Draft as authored";
+    const admit = options?.admitEvents ?? admitSeedEvents;
     const pending = fixture.seed !== null ? readEventLines(fixture.seed) : [];
     for (let order = 0; order < fixture.versions.length; order += 1) {
       const version = fixture.versions[order]!;
@@ -962,7 +1027,7 @@ export const preparePage = (
         last ? currentNote : "Earlier draft",
       ]);
       if (fixture.seed !== null && (pending.length > 0 || last)) {
-        const admitted = yield* admitSeedEvents(pageDir, pending, {
+        const admitted = yield* admit(pageDir, pending, {
           log: fixture.seed,
           stamped: !last,
           acknowledge: last,

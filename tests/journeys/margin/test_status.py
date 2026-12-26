@@ -7,10 +7,9 @@ from datetime import datetime, timedelta
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from browser.margin import COMMENT_ON_QUESTION
-from click.testing import CliRunner
 from in_page import margin_status
 from interact_support import append_carried_log_record, record_claim, write_handover
-from leaf_support import DEFAULT_PACKAGE, read_events
+from leaf_support import DEFAULT_PACKAGE, read_events, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url
 from render_cases_layout import MARK, token_colour
@@ -27,9 +26,6 @@ from render_harness import (
     wait_for_revision,
 )
 
-from leaf.agents import delivery as delivery_model
-from leaf.commands import cli as cli_model
-from leaf.records import transaction as transaction_model
 from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -57,7 +53,7 @@ def _margin_entry_paint(control):
     ("scheme", "target"), [("light", "bracket"), ("dark", "bracket-decision")]
 )
 def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
-    browser, serve, scheme, target
+    browser, serve, scheme, target, _bun_leaf_host
 ):
     """Whose turn a thread is reaches the margin as colour and as a word.
 
@@ -174,27 +170,22 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
         event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     record_claim(serve.page_dir)
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        delivery_model.record_pickup(transaction, roots)
+    _bun_leaf_host.pick_up(serve.page_dir, *(root["id"] for root in roots))
     told(page)
     expect(marker).to_have_attribute("data-lf-agent-workflow", "delivered")
     expect(marker).to_have_attribute("data-lf-turn", "user")
     assert _margin_entry_paint(marker) == questions, (
         "pickup hid the user's turn on the shared carrier"
     )
-    claimed = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "task",
-            "status",
-            str(serve.page_dir),
-            roots[0]["id"],
-            "running",
-            "--text",
-            "Checking the user comment.",
-        ],
+    run_leaf(
+        "task",
+        "status",
+        serve.page_dir,
+        roots[0]["id"],
+        "running",
+        "--text",
+        "Checking the user comment.",
     )
-    assert claimed.exit_code == 0, claimed.output
     told(page)
     expect(marker).to_have_attribute("data-lf-agent-workflow", "working")
     expect(marker).to_have_attribute("data-lf-turn", "user")
@@ -251,7 +242,7 @@ def test_a_thread_waiting_on_the_user_colors_its_margin_entry(
 
 
 def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosure(
-    browser, serve
+    browser, serve, _bun_leaf_host
 ):
     """A margin entry keeps the margin entry family visible without promising a press.
 
@@ -453,8 +444,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
 
     # Pickup belongs to an active agent turn; an unclaimed pickup is stale work.
     record_claim(page_dir)
-    with transaction_model.PageTransaction(page_dir) as transaction:
-        delivery_model.record_pickup(transaction, [logged_action])
+    _bun_leaf_host.pick_up(page_dir, logged_action["id"])
     told(page)
     assert_status("Delivered")
 
@@ -494,19 +484,15 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     contributions.withdraw(page, "workflow-primary-probe")
     expect(marker).to_be_visible()
 
-    claimed = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "task",
-            "status",
-            str(page_dir),
-            logged_action["id"],
-            "running",
-            "--text",
-            "checking the mounts",
-        ],
+    run_leaf(
+        "task",
+        "status",
+        page_dir,
+        logged_action["id"],
+        "running",
+        "--text",
+        "checking the mounts",
     )
-    assert claimed.exit_code == 0, claimed.output
     told(page)
 
     expect(marker).to_have_attribute("data-identity-probe", "kept")
@@ -530,11 +516,7 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     wait_for_revision(page, stamped["revision"])
     # A revision alone leaves the pick owed; the agent settles it by name.
     expect(page.locator('[data-lf-margin-for="jobs-decision"]')).to_have_count(1)
-    settled = CliRunner().invoke(
-        cli_model.cli,
-        ["task", "status", str(page_dir), logged_action["id"], "done"],
-    )
-    assert settled.exit_code == 0, settled.output
+    run_leaf("task", "status", page_dir, logged_action["id"], "done")
     told(page)
     expect(page.locator('[data-lf-margin-for="jobs-decision"]')).to_have_count(0)
     expect(page.locator("#job-mounts[selected]")).to_have_count(1)

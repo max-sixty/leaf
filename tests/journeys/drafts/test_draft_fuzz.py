@@ -45,8 +45,6 @@ from render_harness import (
     round_trip,
 )
 
-from leaf.source.passages import markdown_dialect
-
 pytestmark = pytest.mark.shifts_unsurveyed
 
 LINES = json.loads((Path(__file__).parents[2] / "draft_fuzz_lines.json").read_text())
@@ -103,19 +101,24 @@ def generated(rng):
     return "\n".join(rng.choice(LINES) for _ in range(rng.randint(1, 7)))
 
 
-def heading_scroll(saved, engine):
-    """How far the field may scroll as it opens over `saved`, which moves every word
-    it draws by as much: Firefox counts a heading's glyphs that reach below its line as
-    overflow, and scrolls the field about 2px to show the caret where it opens, at the
-    end of a heading on the last line. An engine's difference, left as it is
-    (browser/AGENTS.md, "The browser answers first"); anywhere else the field doesn't
-    scroll."""
-    tokens = markdown_dialect().parse(saved)
-    last_heading = (
-        tokens
-        and tokens[-1].type == "heading_close"
-        and tokens[-3].map[1] == saved.count("\n") + 1
+def ends_in_heading(draft, saved):
+    """Whether the saved draft draws a heading from the last line of its source."""
+    return (
+        bool(saved.split("\n")[-1].strip())
+        and draft.locator(
+            ".lf-draft-body > :is(h1, h2, h3, h4, h5, h6):last-child"
+        ).count()
+        == 1
     )
+
+
+def heading_scroll(last_heading, engine):
+    """How far the field may scroll as it opens over a draft, whose last line is a
+    heading where `last_heading`, which moves every word it draws by as much: Firefox
+    counts a heading's glyphs that reach below its line as overflow, and scrolls the
+    field about 2px to show the caret where it opens, at the end of a heading on the
+    last line. An engine's difference, left as it is (browser/AGENTS.md, "The browser
+    answers first"); anywhere else the field doesn't scroll."""
     return 2 if engine == "firefox" and last_heading else 0
 
 
@@ -348,6 +351,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
     )
     drawn = draft_drawing.drawn_glyphs(draft)
     saved_boxes = draft.evaluate(DRAFT_BOXES)
+    last_heading = ends_in_heading(draft, saved)
 
     draft_control(page, "edit", draft_id).click()
     expect(editor).to_be_focused()
@@ -366,7 +370,7 @@ def play(page, serve, rng, draft_id, source, pasted, label):
     rendered(page)
     reopened_end = draft_drawing.drawn_glyphs(draft)
     opened_end_boxes = draft.evaluate(DRAFT_BOXES)
-    allowed = heading_scroll(saved, page.context.browser.browser_type.name)
+    allowed = heading_scroll(last_heading, page.context.browser.browser_type.name)
     check(
         reopened_end["scroll"] <= allowed,
         "opening scrolled the field",

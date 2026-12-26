@@ -16,8 +16,6 @@ from render_harness import (
     told,
 )
 
-from leaf.agents import thread as thread_model
-
 pytestmark = pytest.mark.shifts_unsurveyed
 
 # The open thread view's user messages and working message in the order they stand, each
@@ -30,7 +28,9 @@ TRANSCRIPT_ORDER = """view => [...view.querySelectorAll('.lf-msg[data-lf-author=
 
 
 @pytest.mark.watch_shifts
-def test_a_reply_sent_after_progress_stands_below_it(browser, serve, request):
+def test_a_reply_sent_after_progress_stands_below_it(
+    browser, serve, request, _bun_leaf_host
+):
     """A thread reads in the order its messages were said, and nothing moves above the
     user's message as the agent goes on. The agent's progress message was said before the
     user's next message, so that message stands below it, both as the send draws it
@@ -40,7 +40,7 @@ def test_a_reply_sent_after_progress_stands_below_it(browser, serve, request):
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Record the release", {"element": "h-how"})
     claim_for_codex(serve.page_dir, request)
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir,
         {"parent": root, "responds": root},
         "Checking the board",
@@ -66,7 +66,7 @@ def test_a_reply_sent_after_progress_stands_below_it(browser, serve, request):
         for event in read_events(serve.page_dir)
         if event["kind"] == "reply" and event["author"] == "user"
     )
-    thread_model.post_reply(
+    _bun_leaf_host.post_reply(
         serve.page_dir,
         {"responds": asked["id"]},
         "Reading the changelog",
@@ -89,7 +89,7 @@ def test_a_reply_sent_after_progress_stands_below_it(browser, serve, request):
     # leave (records/thread/held-news.ts, `threadChange`).
     judge_watches()
     reject_browser_problems()
-    answer = thread_model.post_reply(
+    answer = _bun_leaf_host.post_reply(
         serve.page_dir,
         {"responds": asked["id"]},
         "Recorded, with the changelog.",

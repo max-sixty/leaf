@@ -1561,6 +1561,9 @@ test("an anchored comment box on one passage is one box in every tab", async ({
 
   const sent = "The point is buried, and the paragraph after it repeats it.";
   await writeField(first.locator(".lf-anchored-comment-box-draft leaf-text"), sent);
+  await second.evaluate(() => {
+    document.hasFocus = () => false;
+  });
   await first.keyboard.press("ControlOrMeta+Enter");
   await roundTrip(first);
   await expect(second.locator(".lf-anchored-comment-box-draft")).toBeHidden();

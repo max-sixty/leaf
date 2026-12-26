@@ -511,7 +511,7 @@ export class ServingRuntime extends Context.Service<
         const bytes = yield* readBrowserFiles(
           pathService.join(bundledPackagesDir, pkgName),
         );
-        for (const [rel, data] of browserPackageBytes(bytes)) {
+        for (const [rel, data] of bytes) {
           identityInputs.set(`layer:/${pkgName}/${rel}`, data);
         }
       }

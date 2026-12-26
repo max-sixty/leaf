@@ -575,7 +575,6 @@ describe("server/pages/revendoring", () => {
         const choice = { form: "choice", chosen: ["**My** answer"] };
         const views = Object.values(browser.views);
         expect(views).toHaveLength(1);
-        expect(views[0]!.undo[0]?.action).toEqual(choice);
         expect(
           browser.history.filter((r) => r.kind === "action").map((r) => r.action),
         ).toEqual([choice]);

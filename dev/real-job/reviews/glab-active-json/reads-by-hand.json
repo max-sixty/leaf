@@ -1,0 +1,260 @@
+{
+  "first_page": 3,
+  "parts": {
+    "0.0": [
+      [
+        "SKILL.md",
+        "Base directory",
+        "the person's request, “Use Leaf.”",
+        "First page: “No verdict yet.”, the diff under “The change”, `page init --package diff`, then check, start and task in that order. Chat: “Confirmed. The change to read while the full suite runs: <url>”"
+      ]
+    ],
+    "1.0": [
+      ["sizes of the guides (`wc -c`)", "  5477", "its own idea", "no use found"],
+      [
+        "SOUL.md",
+        "# Leaf",
+        "SKILL.md:102 “read it before authoring or responding”",
+        "no use of its own found; what fits it, such as proof beside each claim, page-authoring.md also asks for"
+      ],
+      [
+        "page-authoring.md",
+        "# Page authoring",
+        "SKILL.md:271 “all of it, before writing a page or revising one”",
+        "First page: `<meta name=\"description\">`, `/page/styles.css`, `--lf-paper`, `--lf-ink`, `--lf-accent`, `light-dark()`, `class=\"layout-column\"`, the opening case “You run glab token list --active --output json and still get expired and revoked tokens”. Second save: `class=\"lf-compare\"`, ids on blocks"
+      ]
+    ],
+    "1.1": [
+      [
+        "handoff.md",
+        "# Serving and handoff",
+        "SKILL.md:294 “before serving or claiming a page”",
+        "`leaf server start`; “Confirmed. The change to read while the full suite runs: <url>”, the short line with its URL. Its Codex steps, `--host` and export parts: no use found"
+      ],
+      [
+        "authoring-evidence.md",
+        "# Interactive and external evidence",
+        "SKILL.md:287 “before putting … a file's text or a patch on the page”",
+        "no use of its own found: the patch beside its explanation is also in the diff instructions; the rest is on captures, media and bound files"
+      ]
+    ],
+    "1.2": [
+      [
+        "authoring-questions.md",
+        "# Questions",
+        "SKILL.md:283 “when the page or your reply leaves anything for the user to decide”",
+        "First page: none. Second save: `<lf-group id=\"merge-q\">`, “What should happen to this branch?”, “If you pick the fix, I'll make it on review with tests and leave it uncommitted for you to look at”, titles by result (“Fix the format first, then merge”). The person answered in the chat. Blind choices, boards and playgrounds: no use found"
+      ],
+      [
+        "conversation-loop.md",
+        "# Conversation loop",
+        "SKILL.md:113 “record it with tasks (`references/conversation-loop.md`, \"When to write\")”",
+        "`leaf task create … page --title \"Check the change\" --status running --text …`; later `leaf task status … done`. No use found for deliveries, workers, goals or activity, about 40% of it: nothing was ever delivered"
+      ],
+      [null, "/tmp/work-review", null, null],
+      [
+        "`leaf package list`",
+        "{\"packages\"",
+        "SKILL.md:134 “`leaf package list` prints each one this machine can select”",
+        "the name in `page init --package diff`, 1 of its 19 packages"
+      ]
+    ],
+    "2.0": [
+      [null, "ls: cannot", null, null],
+      [
+        "`leaf page init`",
+        "{\"page\"",
+        "SKILL.md:136 “as in `leaf page init --package diagram <page>`”",
+        "no use found; the path was already in `$P`"
+      ],
+      [
+        "page reference: the diff package's instructions",
+        "# diff (author)",
+        "page-authoring.md:67 “Read their instructions”",
+        "`leaf package run diff patch_manifest.ts main...HEAD | leaf data set … review-patch`, `<lf-diff id=\"review-patch\" source=\"review-patch\">`. Second save: findings' own hunks with notes, the whole patch last and `collapsed`. Deep links, earlier texts and worktrees, 58% of it: no use found"
+      ],
+      [
+        "page reference: `lf-diff`",
+        "{\"description\":\"A unified patch",
+        "page-authoring.md:69 “schema and instructions for each entry you use”",
+        "`<lf-diff id=\"review-patch\" source=\"review-patch\">`. Second save: `<pre>` with an escaped patch, `<lf-diff-note file side at>`"
+      ],
+      [
+        "page reference: `lf-group`",
+        "{\"description\":\"A named group",
+        "page-authoring.md:85 “also read the entries of the other Leaf elements its `example` uses”",
+        "First page: none. Second save: `<lf-group id=\"merge-q\"><h2>…`"
+      ],
+      [
+        "page reference: `lf-options`",
+        "{\"description\":\"Alternatives",
+        "page-authoring.md:69 “schema and instructions for each entry you use”",
+        "First page: none. Second save: `<lf-options id=\"merge-choice\">`; mend: `settled`"
+      ],
+      [
+        "page reference: `lf-option`",
+        "{\"description\":\"One alternative",
+        "page-authoring.md:69 “schema and instructions for each entry you use”",
+        "First page: none. Second save: `label`, `<strong>` title, `recommended`; mend: `selected`"
+      ]
+    ],
+    "3.2": [
+      [
+        "`leaf data set`, refused",
+        "{\"error\"",
+        "packages/diff/instructions/author.md:30 “leaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> review-patch”",
+        "after the first page"
+      ],
+      [
+        "`leaf page check`",
+        "{\"status\"",
+        "SKILL.md:119 “Run `leaf page check`, serve the page”",
+        "after the first page"
+      ],
+      [
+        "`leaf server start`",
+        "{\"url\"",
+        "SKILL.md:119 “serve the page, send its URL in one short line”",
+        "after the first page"
+      ],
+      [
+        "`leaf task create`",
+        "{\"kind\"",
+        "SKILL.md:121 “and open a task for the checks”",
+        "after the first page"
+      ]
+    ],
+    "4.0": [
+      [
+        "`leaf data set`, run again",
+        "{\"source\"",
+        "packages/diff/instructions/author.md:30 “leaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> review-patch”",
+        "after the first page"
+      ],
+      [null, "diff --git", null, null],
+      [
+        "`leaf page check`",
+        "{\"status\"",
+        "SKILL.md:166 “Before the first handoff, run `leaf page check <page>`”, taken to cover the page with the verdict",
+        "after the first page"
+      ],
+      [null, "ok  ", null, null]
+    ],
+    "5.0": [
+      [
+        "picture of the page",
+        "",
+        "what `leaf page check` printed: “look at it as the page's reader would before you serve the page”; also SKILL.md:166",
+        "after the first page"
+      ]
+    ],
+    "7.0": [
+      [
+        "`leaf page check`",
+        "{\"status\"",
+        "SKILL.md:166 “Before the first handoff, run `leaf page check <page>`”, taken to cover the page with the verdict",
+        "after the first page"
+      ],
+      [
+        "`leaf task status`",
+        "{\"kind\"",
+        "conversation-loop.md:60 “leaf task status <page> <task> done --text \"<where the result is>\"”",
+        "after the first page"
+      ],
+      [
+        "`leaf server start`",
+        "{\"url\"",
+        "SKILL.md:168 “After a fix to wording or spacing, serve the page rather than check it again”",
+        "after the first page"
+      ],
+      [
+        "`leaf page state`",
+        "{\"e\":",
+        "conversation-loop.md:156 “Look at both lists before you hand the page over or wait”",
+        "after the first page"
+      ]
+    ],
+    "10.0": [
+      [null, "\t// Determine", null, null],
+      [
+        "`leaf server start`",
+        "{\"source_error\"",
+        "SKILL.md:168 “After a fix to wording or spacing, serve the page rather than check it again”",
+        "after the first page"
+      ],
+      [
+        "`leaf page state`",
+        "\nnull",
+        "SKILL.md:173 “`source.error` in `leaf page state <page>`”",
+        "after the first page"
+      ]
+    ],
+    "12.0": [
+      [null, "review", null, null],
+      [
+        "authoring-revisions.md",
+        "# Live revisions",
+        "SKILL.md:285 “before changing a handed-over page”",
+        "after the first page"
+      ],
+      [
+        "`leaf task create`",
+        "{\"kind\"",
+        "SKILL.md:113 “record it with tasks (`references/conversation-loop.md`, \"When to write\")”",
+        "after the first page"
+      ],
+      [null, "== main-new", null, null]
+    ],
+    "13.1": [
+      [
+        "`leaf page state`",
+        "{\"source\"",
+        "authoring-revisions.md:5 “Run `leaf page state <page>` and read it beside the active revision's HTML”",
+        "after the first page"
+      ],
+      [
+        "`leaf data set`, three times",
+        "{\"source\":\"fix-code\"",
+        "packages/diff/instructions/author.md:30 “leaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> review-patch”",
+        "after the first page"
+      ]
+    ],
+    "14.0": [
+      [
+        "`leaf page check`",
+        "{\"status\"",
+        "its own idea; SKILL.md:170 says “A revision answering a user's message gets no check”",
+        "after the first page"
+      ],
+      [
+        "`leaf task status`",
+        "{\"kind\"",
+        "conversation-loop.md:60 “leaf task status <page> <task> done --text \"<where the result is>\"”",
+        "after the first page"
+      ],
+      [
+        "`leaf server start`",
+        "{\"url\"",
+        "SKILL.md:168 “After a fix to wording or spacing, serve the page rather than check it again”",
+        "after the first page"
+      ]
+    ],
+    "15.0": [
+      [
+        "picture of the page",
+        "",
+        "its own idea; it followed the check above",
+        "after the first page"
+      ]
+    ],
+    "16.0": [
+      [
+        "`leaf server start`",
+        "{\"source_error\"",
+        "SKILL.md:168 “After a fix to wording or spacing, serve the page rather than check it again”",
+        "after the first page"
+      ],
+      [null, " M internal", null, null]
+    ]
+  }
+}

@@ -1,0 +1,433 @@
+{
+  "reads": [
+    {
+      "call": 0,
+      "read": "SKILL.md",
+      "characters": 15128,
+      "tokens": 5328,
+      "before_first_page": true,
+      "sent_by": "the person's request, \u201cUse Leaf.\u201d",
+      "used_by": "First page: \u201cNo verdict yet.\u201d, the diff under \u201cThe change\u201d, `page init --package diff`, then check, start and task in that order. Chat: \u201cConfirmed. The change to read while the full suite runs: <url>\u201d"
+    },
+    {
+      "call": 1,
+      "read": "sizes of the guides (`wc -c`)",
+      "characters": 605,
+      "tokens": 229,
+      "before_first_page": true,
+      "sent_by": "its own idea",
+      "used_by": "no use found"
+    },
+    {
+      "call": 1,
+      "read": "SOUL.md",
+      "characters": 5477,
+      "tokens": 2077,
+      "before_first_page": true,
+      "sent_by": "SKILL.md:102 \u201cread it before authoring or responding\u201d",
+      "used_by": "no use of its own found; what fits it, such as proof beside each claim, page-authoring.md also asks for"
+    },
+    {
+      "call": 1,
+      "read": "page-authoring.md",
+      "characters": 9910,
+      "tokens": 3758,
+      "before_first_page": true,
+      "sent_by": "SKILL.md:271 \u201call of it, before writing a page or revising one\u201d",
+      "used_by": "First page: `<meta name=\"description\">`, `/page/styles.css`, `--lf-paper`, `--lf-ink`, `--lf-accent`, `light-dark()`, `class=\"layout-column\"`, the opening case \u201cYou run glab token list --active --output json and still get expired and revoked tokens\u201d. Second save: `class=\"lf-compare\"`, ids on blocks"
+    },
+    {
+      "call": 1,
+      "read": "handoff.md",
+      "characters": 4455,
+      "tokens": 1689,
+      "before_first_page": true,
+      "sent_by": "SKILL.md:294 \u201cbefore serving or claiming a page\u201d",
+      "used_by": "`leaf server start`; \u201cConfirmed. The change to read while the full suite runs: <url>\u201d, the short line with its URL. Its Codex steps, `--host` and export parts: no use found"
+    },
+    {
+      "call": 1,
+      "read": "authoring-evidence.md",
+      "characters": 4640,
+      "tokens": 1759,
+      "before_first_page": true,
+      "sent_by": "SKILL.md:287 \u201cbefore putting \u2026 a file's text or a patch on the page\u201d",
+      "used_by": "no use of its own found: the patch beside its explanation is also in the diff instructions; the rest is on captures, media and bound files"
+    },
+    {
+      "call": 1,
+      "read": "authoring-questions.md",
+      "characters": 10545,
+      "tokens": 3999,
+      "before_first_page": true,
+      "sent_by": "SKILL.md:283 \u201cwhen the page or your reply leaves anything for the user to decide\u201d",
+      "used_by": "First page: none. Second save: `<lf-group id=\"merge-q\">`, \u201cWhat should happen to this branch?\u201d, \u201cIf you pick the fix, I'll make it on review with tests and leave it uncommitted for you to look at\u201d, titles by result (\u201cFix the format first, then merge\u201d). The person answered in the chat. Blind choices, boards and playgrounds: no use found"
+    },
+    {
+      "call": 1,
+      "read": "conversation-loop.md",
+      "characters": 9837,
+      "tokens": 3730,
+      "before_first_page": true,
+      "sent_by": "SKILL.md:113 \u201crecord it with tasks (`references/conversation-loop.md`, \"When to write\")\u201d",
+      "used_by": "`leaf task create \u2026 page --title \"Check the change\" --status running --text \u2026`; later `leaf task status \u2026 done`. No use found for deliveries, workers, goals or activity, about 40% of it: nothing was ever delivered"
+    },
+    {
+      "call": 1,
+      "read": "`leaf package list`",
+      "characters": 6536,
+      "tokens": 2478,
+      "before_first_page": true,
+      "sent_by": "SKILL.md:134 \u201c`leaf package list` prints each one this machine can select\u201d",
+      "used_by": "the name in `page init --package diff`, 1 of its 19 packages"
+    },
+    {
+      "call": 2,
+      "read": "`leaf page init`",
+      "characters": 97,
+      "tokens": 38,
+      "before_first_page": true,
+      "sent_by": "SKILL.md:136 \u201cas in `leaf page init --package diagram <page>`\u201d",
+      "used_by": "no use found; the path was already in `$P`"
+    },
+    {
+      "call": 2,
+      "read": "page reference: the diff package's instructions",
+      "characters": 3872,
+      "tokens": 1518,
+      "before_first_page": true,
+      "sent_by": "page-authoring.md:67 \u201cRead their instructions\u201d",
+      "used_by": "`leaf package run diff patch_manifest.ts main...HEAD | leaf data set \u2026 review-patch`, `<lf-diff id=\"review-patch\" source=\"review-patch\">`. Second save: findings' own hunks with notes, the whole patch last and `collapsed`. Deep links, earlier texts and worktrees, 58% of it: no use found"
+    },
+    {
+      "call": 2,
+      "read": "page reference: `lf-diff`",
+      "characters": 3075,
+      "tokens": 1206,
+      "before_first_page": true,
+      "sent_by": "page-authoring.md:69 \u201cschema and instructions for each entry you use\u201d",
+      "used_by": "`<lf-diff id=\"review-patch\" source=\"review-patch\">`. Second save: `<pre>` with an escaped patch, `<lf-diff-note file side at>`"
+    },
+    {
+      "call": 2,
+      "read": "page reference: `lf-group`",
+      "characters": 1621,
+      "tokens": 636,
+      "before_first_page": true,
+      "sent_by": "page-authoring.md:85 \u201calso read the entries of the other Leaf elements its `example` uses\u201d",
+      "used_by": "First page: none. Second save: `<lf-group id=\"merge-q\"><h2>\u2026`"
+    },
+    {
+      "call": 2,
+      "read": "page reference: `lf-options`",
+      "characters": 5057,
+      "tokens": 1983,
+      "before_first_page": true,
+      "sent_by": "page-authoring.md:69 \u201cschema and instructions for each entry you use\u201d",
+      "used_by": "First page: none. Second save: `<lf-options id=\"merge-choice\">`; mend: `settled`"
+    },
+    {
+      "call": 2,
+      "read": "page reference: `lf-option`",
+      "characters": 1877,
+      "tokens": 736,
+      "before_first_page": true,
+      "sent_by": "page-authoring.md:69 \u201cschema and instructions for each entry you use\u201d",
+      "used_by": "First page: none. Second save: `label`, `<strong>` title, `recommended`; mend: `selected`"
+    },
+    {
+      "call": 3,
+      "read": "`leaf data set`, refused",
+      "characters": 234,
+      "tokens": 112,
+      "before_first_page": false,
+      "sent_by": "packages/diff/instructions/author.md:30 \u201cleaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> review-patch\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 3,
+      "read": "`leaf page check`",
+      "characters": 582,
+      "tokens": 279,
+      "before_first_page": false,
+      "sent_by": "SKILL.md:119 \u201cRun `leaf page check`, serve the page\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 3,
+      "read": "`leaf server start`",
+      "characters": 331,
+      "tokens": 158,
+      "before_first_page": false,
+      "sent_by": "SKILL.md:119 \u201cserve the page, send its URL in one short line\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 3,
+      "read": "`leaf task create`",
+      "characters": 230,
+      "tokens": 110,
+      "before_first_page": false,
+      "sent_by": "SKILL.md:121 \u201cand open a task for the checks\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 4,
+      "read": "`leaf data set`, run again",
+      "characters": 165,
+      "tokens": 79,
+      "before_first_page": false,
+      "sent_by": "packages/diff/instructions/author.md:30 \u201cleaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> review-patch\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 4,
+      "read": "`leaf page check`",
+      "characters": 1065,
+      "tokens": 509,
+      "before_first_page": false,
+      "sent_by": "SKILL.md:166 \u201cBefore the first handoff, run `leaf page check <page>`\u201d, taken to cover the page with the verdict",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 5,
+      "read": "picture of the page",
+      "characters": null,
+      "tokens": 1861,
+      "before_first_page": false,
+      "sent_by": "what `leaf page check` printed: \u201clook at it as the page's reader would before you serve the page\u201d; also SKILL.md:166",
+      "used_by": "after the first page"
+    },
+    {
+      "call": "before 6",
+      "read": "a message from Leaf's hook",
+      "characters": 262,
+      "tokens": 120,
+      "before_first_page": false,
+      "sent_by": "Leaf put it there",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 7,
+      "read": "`leaf page check`",
+      "characters": 535,
+      "tokens": 256,
+      "before_first_page": false,
+      "sent_by": "SKILL.md:166 \u201cBefore the first handoff, run `leaf page check <page>`\u201d, taken to cover the page with the verdict",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 7,
+      "read": "`leaf task status`",
+      "characters": 265,
+      "tokens": 127,
+      "before_first_page": false,
+      "sent_by": "conversation-loop.md:60 \u201cleaf task status <page> <task> done --text \"<where the result is>\"\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 7,
+      "read": "`leaf server start`",
+      "characters": 331,
+      "tokens": 158,
+      "before_first_page": false,
+      "sent_by": "SKILL.md:168 \u201cAfter a fix to wording or spacing, serve the page rather than check it again\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 7,
+      "read": "`leaf page state`",
+      "characters": 22,
+      "tokens": 11,
+      "before_first_page": false,
+      "sent_by": "conversation-loop.md:156 \u201cLook at both lists before you hand the page over or wait\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 10,
+      "read": "`leaf server start`",
+      "characters": 45,
+      "tokens": 18,
+      "before_first_page": false,
+      "sent_by": "SKILL.md:168 \u201cAfter a fix to wording or spacing, serve the page rather than check it again\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 10,
+      "read": "`leaf page state`",
+      "characters": 5,
+      "tokens": 2,
+      "before_first_page": false,
+      "sent_by": "SKILL.md:173 \u201c`source.error` in `leaf page state <page>`\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 12,
+      "read": "authoring-revisions.md",
+      "characters": 6862,
+      "tokens": 2962,
+      "before_first_page": false,
+      "sent_by": "SKILL.md:285 \u201cbefore changing a handed-over page\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 12,
+      "read": "`leaf task create`",
+      "characters": 258,
+      "tokens": 111,
+      "before_first_page": false,
+      "sent_by": "SKILL.md:113 \u201crecord it with tasks (`references/conversation-loop.md`, \"When to write\")\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 13,
+      "read": "`leaf page state`",
+      "characters": 468,
+      "tokens": 261,
+      "before_first_page": false,
+      "sent_by": "authoring-revisions.md:5 \u201cRun `leaf page state <page>` and read it beside the active revision's HTML\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 13,
+      "read": "`leaf data set`, three times",
+      "characters": 483,
+      "tokens": 270,
+      "before_first_page": false,
+      "sent_by": "packages/diff/instructions/author.md:30 \u201cleaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> review-patch\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 14,
+      "read": "`leaf page check`",
+      "characters": 535,
+      "tokens": 250,
+      "before_first_page": false,
+      "sent_by": "its own idea; SKILL.md:170 says \u201cA revision answering a user's message gets no check\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 14,
+      "read": "`leaf task status`",
+      "characters": 286,
+      "tokens": 134,
+      "before_first_page": false,
+      "sent_by": "conversation-loop.md:60 \u201cleaf task status <page> <task> done --text \"<where the result is>\"\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 14,
+      "read": "`leaf server start`",
+      "characters": 119,
+      "tokens": 56,
+      "before_first_page": false,
+      "sent_by": "SKILL.md:168 \u201cAfter a fix to wording or spacing, serve the page rather than check it again\u201d",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 15,
+      "read": "picture of the page",
+      "characters": null,
+      "tokens": 1353,
+      "before_first_page": false,
+      "sent_by": "its own idea; it followed the check above",
+      "used_by": "after the first page"
+    },
+    {
+      "call": 16,
+      "read": "`leaf server start`",
+      "characters": 46,
+      "tokens": 21,
+      "before_first_page": false,
+      "sent_by": "SKILL.md:168 \u201cAfter a fix to wording or spacing, serve the page rather than check it again\u201d",
+      "used_by": "after the first page"
+    }
+  ],
+  "checks": [
+    {
+      "at": "05:26:53",
+      "tokens": {
+        "input": 4166,
+        "cache_written": 0,
+        "cache_read": 91934,
+        "output": 15
+      },
+      "prompt_characters": {
+        "rules": 5966,
+        "guidance": 1235,
+        "page_facts": 289,
+        "page_text": 4241,
+        "answer_form": 592,
+        "all": 12323
+      },
+      "asks": 0,
+      "findings": 0
+    },
+    {
+      "at": "05:27:44",
+      "tokens": {
+        "input": 4268,
+        "cache_written": 0,
+        "cache_read": 103236,
+        "output": 15
+      },
+      "prompt_characters": {
+        "rules": 5966,
+        "guidance": 1235,
+        "page_facts": 289,
+        "page_text": 4562,
+        "answer_form": 592,
+        "all": 12644
+      },
+      "asks": 0,
+      "findings": 0
+    },
+    {
+      "at": "05:29:06",
+      "tokens": {
+        "input": 3139,
+        "cache_written": 0,
+        "cache_read": 122086,
+        "output": 15
+      },
+      "prompt_characters": {
+        "rules": 5966,
+        "guidance": 1235,
+        "page_facts": 249,
+        "page_text": 1689,
+        "answer_form": 592,
+        "all": 9731
+      },
+      "asks": 0,
+      "findings": 0
+    },
+    {
+      "at": "05:30:36",
+      "tokens": {
+        "input": 3139,
+        "cache_written": 0,
+        "cache_read": 122859,
+        "output": 728
+      },
+      "prompt_characters": {
+        "rules": 5966,
+        "guidance": 1235,
+        "page_facts": 249,
+        "page_text": 1689,
+        "answer_form": 592,
+        "all": 9731
+      },
+      "asks": 1,
+      "findings": 1,
+      "thread_writer": {
+        "tokens": {
+          "input": 2785,
+          "cache_written": 0,
+          "cache_read": 0,
+          "output": 425
+        },
+        "prompt_characters": 8461
+      }
+    }
+  ]
+}

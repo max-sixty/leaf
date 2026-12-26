@@ -61,7 +61,8 @@
    A draft generation has an attempt, its text and any payload. A reply the draft
    holds carries its own attempt (`heldAttempt`), which a settlement carries with
    the draft's attempt. An edit mints the draft's attempt, which every tab that
-   sends that generation reuses.
+   sends that generation reuses, except that an action takes one of the browser it is
+   sent from (`actionAttempt`).
    A refusal does not mint a new attempt. Pressing Send again re-evaluates the same
    attempt against current server state. A new edit, including replacing text with the
    same characters, creates a new attempt. A successful send settles only the exact
@@ -146,7 +147,7 @@ import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
-import { newAttempt, pageEntry, unsentStore } from "../state/storage.js";
+import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
@@ -1229,6 +1230,14 @@ export const saveDraft = (
   const record = createDraftRecord(ctx, text, payload, held);
   keepDraft(ctx, record, ahead);
   advanceWritingAttempt(ctx, previous, record.attempt);
+};
+// The attempt an action sends `ctx`'s words under. The server tells whose change an action
+// is by its attempt, so words written on another device first become this browser's.
+export const actionAttempt = (ctx: string) => {
+  const record = activeDraftRecord(ctx);
+  if (record && !ownAttempt(record.attempt))
+    saveDraft(ctx, record.text, record.payload);
+  return activeDraftRecord(ctx)?.attempt;
 };
 // A reply a refusal handed back to the draft whose message opened its thread
 // (`keepRefusedWords`) is part of that draft: every edit of it keeps the reply, and

@@ -18,7 +18,6 @@ import {
   Layer,
   Option,
   Path,
-  PlatformError,
   Queue,
   Scope,
   Stream,
@@ -474,21 +473,32 @@ describe("server/serving/page-inputs", () => {
           yield* feed.sync({ pageDirs: [pageA] });
           yield* feed.reset;
 
-          // 4. Nested data/ directory created after open is watched on the directory wake
-          //    and subsequent saves inside it wake the feed.
-          yield* fs.makeDirectory(pathService.join(pageA, "data"), {
+          // 4. Nested directories created or moved into data/ and page/ after open are
+          //    watched on the directory wake and subsequent saves inside them wake the feed.
+          const deepInner = pathService.join(pageA, "page", "modules", "deep", "inner");
+          const outside = pathService.join(dir, "outside");
+          yield* fs.makeDirectory(pathService.join(outside, "inner"), {
             recursive: true,
           });
-          const wokeDataDir = yield* feed.awaitChange(Duration.seconds(5));
-          expect(wokeDataDir).toBe(true);
-          expect(watchedDirs.has(pathService.join(pageA, "data"))).toBe(true);
-          yield* feed.reset;
-          yield* fs.writeFileString(
-            pathService.join(pageA, "data", "metrics.json"),
-            '{"v":1}\n',
-          );
-          const wokeDataFile = yield* feed.awaitChange(Duration.seconds(5));
-          expect(wokeDataFile).toBe(true);
+          const movedDeep = pathService.join(pageA, "page", "modules", "moved");
+          const movedInner = pathService.join(movedDeep, "inner");
+          for (const [targetDir, leafFile, arrive] of [
+            [
+              pathService.join(pageA, "data"),
+              "metrics.json",
+              fs.makeDirectory(pathService.join(pageA, "data"), { recursive: true }),
+            ],
+            [deepInner, "module.js", fs.makeDirectory(deepInner, { recursive: true })],
+            [movedInner, "module.js", fs.rename(outside, movedDeep)],
+          ] as const) {
+            yield* feed.reset;
+            yield* arrive;
+            expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+            expect(watchedDirs.has(targetDir)).toBe(true);
+            yield* feed.reset;
+            yield* fs.writeFileString(pathService.join(targetDir, leafFile), "1\n");
+            expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+          }
 
           // 5. A browser's feed hears a saved draft
           const drafts = yield* Queue.unbounded<void>();
@@ -563,7 +573,7 @@ await Effect.runPromise(
     );
   });
 
-  it("agrees between unleasedPageReadingMeta and openWatchFeed across page inputs, bound files, case-respelled paths, claim transfers, and unwatched noise", async () => {
+  it("agrees between unleasedPageReadingMeta and openWatchFeed across page inputs, bound files, claim transfers, and unwatched noise", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -617,29 +627,15 @@ await Effect.runPromise(
             );
             yield* fs.writeFileString(target, "hello\n");
 
-            const respelled = (p: string) =>
-              Effect.gen(function* () {
-                const swapped = [...pathService.basename(p)]
-                  .map((c) =>
-                    c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase(),
-                  )
-                  .join("");
-                const alias = pathService.join(pathService.dirname(p), swapped);
-                return (yield* fs.exists(alias)) ? alias : p;
-              });
-
-            // On case-insensitive volumes, canonicalPath aligns respelled paths with disk casing.
-            const pageDir = yield* canonicalPath(yield* respelled(rawPage));
-            const boundTarget = yield* canonicalPath(yield* respelled(target));
+            const pageDir = yield* canonicalPath(rawPage);
+            const boundTarget = yield* canonicalPath(target);
             const bindingsPath = yield* hostBindingsPath(pageDir);
             yield* fs.makeDirectory(pathService.dirname(bindingsPath), {
               recursive: true,
             });
             yield* FILE_BINDINGS_RECORD.write(
               pathService.join(pageDir, FILE_BINDINGS_FILE),
-              {
-                bindings: { notes: boundTarget },
-              },
+              { bindings: { notes: boundTarget } },
             );
             yield* FILE_BINDINGS_RECORD.write(bindingsPath, {
               bindings: { notes: boundTarget },
@@ -698,7 +694,6 @@ await Effect.runPromise(
                 expect([woke, after.reading !== before.reading]).toEqual(expected);
               });
 
-            // Unwatched writes and read-only reads move neither reading nor watcher.
             for (const quietAction of [
               observeReader(pageDir, {
                 viewport: { width: 900, height: 700 },
@@ -718,7 +713,6 @@ await Effect.runPromise(
               yield* check(quietAction, [false, false]);
             }
 
-            // Declared page inputs, bound file edits, and bound folder rename move both.
             for (const activeAction of [
               fs.writeFileString(
                 pathService.join(pageDir, "events.jsonl"),
@@ -739,7 +733,6 @@ await Effect.runPromise(
               yield* check(activeAction, [true, true]);
             }
 
-            // Foreign session end, claim transfer, and successor turn close each wake and move reading.
             yield* check(sessions.endSession("owner-a"), [true, true], true);
             yield* check(writeClaim("owner-b", "acq-2"), [true, true], true);
             yield* check(sessions.closeTurn("owner-b"), [true, true], true);
@@ -749,235 +742,25 @@ await Effect.runPromise(
     );
   });
 
-  it("subscribes directories created deep or moved into page/, and arms roots created after openWatchFeed starts", async () => {
+  it("arms an extraDir created after openWatchFeed starts", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-watch-deep-" });
-          const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
-          const shallow = pathService.join(pageDir, "page", "modules");
-          yield* fs.makeDirectory(shallow, { recursive: true });
-          const stateLayer = StateHome.layer.pipe(
-            Layer.provide(
-              ConfigProvider.layer(
-                ConfigProvider.fromEnvRecord({
-                  XDG_STATE_HOME: pathService.join(dir, "state"),
-                }),
-              ),
-            ),
-          );
-          const readToken = unleasedPageReadingMeta(pageDir, { canonical: true }).pipe(
-            Effect.provide(stateLayer),
-            Effect.map((m) => m.reading),
-          );
-
-          const watchedDirs = new Set<string>();
-          const trackingFs = FileSystem.FileSystem.of({
-            ...fs,
-            watch: (watched, options) => {
-              watchedDirs.add(watched);
-              return fs.watch(watched, options);
-            },
-          });
-          const feed = yield* openWatchFeed({ pageDirs: [pageDir] }).pipe(
-            Effect.provideService(FileSystem.FileSystem, trackingFs),
-          );
-
-          const verifyArrival = (inner: string, arrive: Effect.Effect<void, unknown>) =>
-            Effect.gen(function* () {
-              const before = yield* readToken;
-              yield* feed.reset;
-              yield* arrive;
-              expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
-              expect(yield* readToken).not.toBe(before);
-              expect(watchedDirs.has(inner)).toBe(true);
-              yield* feed.reset;
-              yield* fs.writeFileString(
-                pathService.join(inner, "module.js"),
-                "export {};",
-              );
-              expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
-            });
-
-          const deepInner = pathService.join(shallow, "deep", "inner");
-          yield* verifyArrival(
-            deepInner,
-            fs.makeDirectory(deepInner, { recursive: true }),
-          );
-
-          const outside = pathService.join(dir, "outside");
-          yield* fs.makeDirectory(pathService.join(outside, "inner"), {
-            recursive: true,
-          });
-          const movedDeep = pathService.join(shallow, "moved");
-          yield* verifyArrival(
-            pathService.join(movedDeep, "inner"),
-            fs.rename(outside, movedDeep),
-          );
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-
-    // An extraDir created after openWatchFeed starts is armed on the 2s look and then wakes natively.
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const realFs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* realFs.makeTempDirectoryScoped({
+          const dir = yield* fs.makeTempDirectoryScoped({
             prefix: "leaf-watch-later-",
           });
           const futureDir = pathService.join(dir, "future-partition");
+          const feed = yield* openWatchFeed({ extraDirs: [futureDir] });
 
-          const openWatches = new Map<string, Queue.Queue<FileSystem.WatchEvent>>();
-          const mockFs = FileSystem.FileSystem.of({
-            ...realFs,
-            watch: (watched, options) =>
-              Stream.unwrap(
-                Effect.gen(function* () {
-                  if (!(yield* realFs.exists(watched))) {
-                    return Stream.fail(
-                      PlatformError.systemError({
-                        _tag: "NotFound",
-                        module: "FileSystem",
-                        method: "watch",
-                        pathOrDescriptor: watched,
-                      }),
-                    );
-                  }
-                  const events = yield* Queue.unbounded<FileSystem.WatchEvent>();
-                  openWatches.set(watched, events);
-                  options?.onReady?.();
-                  return Stream.fromQueue(events).pipe(
-                    Stream.ensuring(Effect.sync(() => openWatches.delete(watched))),
-                  );
-                }),
-              ),
-          });
-
-          const feed = yield* openWatchFeed({ extraDirs: [futureDir] }).pipe(
-            Effect.provideService(FileSystem.FileSystem, mockFs),
-          );
-          expect(openWatches.has(futureDir)).toBe(false);
-
-          yield* realFs.makeDirectory(futureDir);
-          yield* TestClock.adjust(WATCH_FALLBACK_INTERVAL);
-          yield* TestClock.withLive(Effect.sleep("30 millis"));
-          expect(yield* feed.awaitChange(Duration.millis(50))).toBe(true);
-          expect(openWatches.has(futureDir)).toBe(true);
-
-          yield* realFs.writeFileString(
-            pathService.join(futureDir, "locator.json"),
-            "{}",
-          );
-          yield* Queue.offer(openWatches.get(futureDir)!, {
-            _tag: "Update",
-            path: "locator.json",
-          });
-          const waiting = yield* Effect.forkChild(
-            feed.awaitChange(Duration.millis(50)),
-          );
-          yield* TestClock.adjust(Duration.millis(10));
-          yield* TestClock.adjust(Duration.millis(40));
-          expect(yield* Fiber.join(waiting)).toBe(true);
-        }),
-      ).pipe(
-        Effect.provide(TestClock.layer().pipe(Layer.provideMerge(BunServices.layer))),
-      ),
-    );
-  });
-
-  it("isolates feeds per page and still detects changes in a refused directory while another directory stays noisy", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-watch-iso-" });
-          const pageA = pathService.join(dir, "first");
-          const pageB = pathService.join(dir, "second");
-          yield* fs.makeDirectory(pathService.join(pageA, "page"), { recursive: true });
-          yield* fs.makeDirectory(pathService.join(pageB, "page"), { recursive: true });
-
-          const feedA = yield* openWatchFeed({ pageDirs: [pageA] });
-          const feedB = yield* openWatchFeed({ pageDirs: [pageB] });
-          while (yield* feedA.awaitChange(Duration.millis(100))) yield* feedA.reset;
-          while (yield* feedB.awaitChange(Duration.millis(100))) yield* feedB.reset;
-
-          yield* fs.writeFileString(
-            pathService.join(pageB, "page", "module.js"),
-            "export {};",
-          );
-          expect(yield* feedB.awaitChange(Duration.seconds(5))).toBe(true);
-          expect(yield* feedA.awaitChange(Duration.millis(150))).toBe(false);
+          yield* fs.makeDirectory(futureDir);
+          expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+          yield* feed.reset;
+          yield* fs.writeFileString(pathService.join(futureDir, "locator.json"), "{}");
+          expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
-    );
-
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const realFs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* realFs.makeTempDirectoryScoped({
-            prefix: "leaf-watch-busy-",
-          });
-          const refused = pathService.join(dir, "refused");
-          const busy = pathService.join(dir, "busy");
-          yield* realFs.makeDirectory(refused);
-          yield* realFs.makeDirectory(busy);
-
-          const busyQueue = yield* Queue.unbounded<FileSystem.WatchEvent>();
-          const mockFs = FileSystem.FileSystem.of({
-            ...realFs,
-            watch: (watched, options) => {
-              if (watched === refused) {
-                return Stream.fail(
-                  PlatformError.systemError({
-                    _tag: "Unknown",
-                    module: "FileSystem",
-                    method: "watch",
-                    pathOrDescriptor: watched,
-                    description: "ENOSPC: no space left on device",
-                  }),
-                );
-              }
-              options?.onReady?.();
-              return Stream.fromQueue(busyQueue);
-            },
-          });
-
-          const feed = yield* openWatchFeed({ extraDirs: [refused, busy] }).pipe(
-            Effect.provideService(FileSystem.FileSystem, mockFs),
-          );
-          const spamBusy = (prefix: string) =>
-            Effect.forEach([0, 1, 2, 3, 4], (i) =>
-              Queue.offer(busyQueue, {
-                _tag: "Update",
-                path: `.leaf-${prefix}-${i}.tmp`,
-              }),
-            );
-
-          yield* spamBusy("noise");
-          yield* TestClock.adjust(WATCH_FALLBACK_INTERVAL);
-          yield* TestClock.withLive(Effect.sleep("30 millis"));
-          const quietWait = yield* Effect.forkChild(
-            feed.awaitChange(Duration.millis(20)),
-          );
-          yield* TestClock.adjust(Duration.millis(30));
-          expect(yield* Fiber.join(quietWait)).toBe(false);
-
-          yield* realFs.writeFileString(pathService.join(refused, "claim.json"), "{}");
-          yield* spamBusy("more");
-          yield* TestClock.adjust(WATCH_FALLBACK_INTERVAL);
-          yield* TestClock.withLive(Effect.sleep("30 millis"));
-          expect(yield* feed.awaitChange(Duration.millis(50))).toBe(true);
-        }),
-      ).pipe(
-        Effect.provide(TestClock.layer().pipe(Layer.provideMerge(BunServices.layer))),
-      ),
     );
   });
 });

@@ -444,7 +444,6 @@ export const walkDirectoryFiles = Effect.fn("files.walkDirectoryFiles")(function
   options?: {
     readonly includeDotfiles?: boolean;
     readonly regularFilesOnly?: boolean;
-    readonly includeDirectories?: boolean;
   },
 ): Effect.fn.Return<
   ReadonlyArray<WalkedFileEntry>,
@@ -455,7 +454,6 @@ export const walkDirectoryFiles = Effect.fn("files.walkDirectoryFiles")(function
   const pathService = yield* Path.Path;
   const includeDotfiles = options?.includeDotfiles ?? false;
   const regularFilesOnly = options?.regularFilesOnly ?? false;
-  const includeDirectories = options?.includeDirectories ?? false;
   const rootLink = yield* fs
     .lstat(rootDir)
     .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
@@ -478,7 +476,6 @@ export const walkDirectoryFiles = Effect.fn("files.walkDirectoryFiles")(function
       const fullPath = pathService.join(dirPath, entry.name);
       const relPath = relPrefix.length > 0 ? `${relPrefix}/${entry.name}` : entry.name;
       if (entry.type === "Directory") {
-        if (includeDirectories) found.push({ relPath, fullPath });
         yield* walk(fullPath, relPath);
       } else if (entry.type === "SymbolicLink") {
         const targetStat = yield* statIfExists(fullPath);

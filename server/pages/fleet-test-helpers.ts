@@ -1,15 +1,12 @@
-/**
- * Shared Effect/Bun test fixtures for bundled `packages/fleet/scripts/*.ts`
- * and `packages/inbox/scripts/start.ts` contract tests.
- */
+/** Shared Effect/Bun fixtures for `packages/{fleet,inbox}/scripts/*.ts` tests. */
 import { BunServices } from "@effect/platform-bun";
-import { DateTime, Effect, FileSystem, Path, type Scope, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { collectStreamText } from "../commands/cli-test-helpers";
+import { assert, it } from "@effect/vitest";
+import { DateTime, Effect, FileSystem, Path, type Scope } from "effect";
+import type { ChildProcessSpawner } from "effect/process";
+import { runProcess } from "../commands/cli-test-helpers";
 import { shellQuote } from "../platform/util";
 import { pluginRoot } from "../storage/files";
 
-/** Bun flags matching `leaf package run` (`server/pages/packages.ts`). */
 export const BUN_SCRIPT_FLAGS = [
   "--no-install",
   "--no-env-file",
@@ -17,10 +14,11 @@ export const BUN_SCRIPT_FLAGS = [
   "--tsconfig-override=/dev/null",
 ] as const;
 
-export const fleetScriptsDir = Effect.gen(function* () {
-  const pathService = yield* Path.Path;
-  return pathService.join(yield* pluginRoot(), "packages", "fleet", "scripts");
-});
+export const fleetScriptsDir = Path.Path.use((path) =>
+  pluginRoot().pipe(
+    Effect.map((root) => path.join(root, "packages", "fleet", "scripts")),
+  ),
+);
 
 export interface TempDirCtx {
   readonly fs: FileSystem.FileSystem;
@@ -28,73 +26,25 @@ export interface TempDirCtx {
   readonly dir: string;
 }
 
-/** Run a scoped BunServices test body with an isolated temp directory. */
-export const withTempDir = <A, E>(
-  prefix: string,
-  body: (
-    ctx: TempDirCtx,
-  ) => Effect.Effect<
-    A,
-    E,
-    | FileSystem.FileSystem
-    | Path.Path
-    | ChildProcessSpawner.ChildProcessSpawner
-    | Scope.Scope
-  >,
+type TestServices =
+  | FileSystem.FileSystem
+  | Path.Path
+  | ChildProcessSpawner.ChildProcessSpawner
+  | Scope.Scope;
+
+/** Register a live test running a generator inside an isolated scoped temp directory. */
+export const inTempDir = <Eff extends Effect.Effect<unknown, unknown, TestServices>, A>(
+  name: string,
+  body: (ctx: TempDirCtx) => Generator<Eff, A, never>,
 ) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const dir = yield* fs.makeTempDirectoryScoped({ prefix });
-    return yield* body({ fs, path, dir });
-  }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
-
-export interface ProcessResult {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
-
-export const runProcess = Effect.fnUntraced(function* (
-  cmd: string,
-  args: ReadonlyArray<string>,
-  options?: {
-    readonly cwd?: string;
-    readonly env?: Readonly<Record<string, string | undefined>>;
-    readonly extendEnv?: boolean;
-    readonly stdin?: string;
-  },
-): Effect.fn.Return<
-  ProcessResult,
-  unknown,
-  ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
-> {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const handle = yield* spawner.spawn(
-    ChildProcess.make(cmd, args, {
-      ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
-      ...(options?.env !== undefined
-        ? { env: options.env, extendEnv: options.extendEnv ?? true }
-        : {}),
-      stdin:
-        options?.stdin === undefined
-          ? "ignore"
-          : Stream.make(new TextEncoder().encode(options.stdin)),
-      stdout: "pipe",
-      stderr: "pipe",
-    }),
+  it.live(name, () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-fleet-" });
+      yield* Effect.gen(() => body({ fs, path, dir }));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
-  const [stdout, stderr, status] = yield* Effect.all(
-    [
-      collectStreamText(handle.stdout),
-      collectStreamText(handle.stderr),
-      handle.exitStatus,
-    ],
-    { concurrency: "unbounded" },
-  );
-  const exitCode = status._tag === "Exited" ? Number(status.code) : -1;
-  return { exitCode, stdout, stderr };
-}, Effect.scoped);
 
 export const writeShellExe = Effect.fnUntraced(function* (
   targetPath: string,
@@ -124,10 +74,7 @@ export const writeBunExe = Effect.fnUntraced(function* (
   return yield* writeShellExe(path.join(dir, name), `exec ${bunCmd} "$@"\n`);
 });
 
-/**
- * Write an executable command in `binDir` backed by Bun that appends
- * `{ argv, cwd, env }` to `<binDir>/<name>.jsonl` and runs `jsBody`.
- */
+/** Write a fake executable in `binDir` logging `{ argv, cwd, env }` to `<name>.jsonl`. */
 export const writeFakeExe = Effect.fnUntraced(function* (
   binDir: string,
   name: string,
@@ -147,41 +94,34 @@ ${jsBody}
   );
 });
 
-/** Write a fake `codex` binary answering JSON-RPC lines when invoked as `app-server`. */
+/** Write a fake `codex` binary answering JSON-RPC on `app-server` and logging to `codex.rpc`. */
 export const writeFakeCodexAppServer = Effect.fnUntraced(function* (
   binDir: string,
   answerExprJs: string,
-  options?: { readonly rpcPath?: string; readonly requireAppServerArg?: boolean },
 ) {
-  const logLine =
-    options?.rpcPath !== undefined
-      ? `appendFileSync(${JSON.stringify(options.rpcPath)}, line + "\\n");`
-      : "";
-  const guardOpen = options?.requireAppServerArg
-    ? `if (argv[0] === "app-server") {`
-    : "";
-  const guardClose = options?.requireAppServerArg ? `}` : "";
+  const path = yield* Path.Path;
+  const rpcPath = path.join(binDir, "codex.rpc");
   return yield* writeFakeExe(
     binDir,
     "codex",
-    `${guardOpen}
-const decoder = new TextDecoder();
-let buf = "";
-for await (const chunk of Bun.stdin.stream()) {
-  buf += decoder.decode(chunk, { stream: true });
-  let nl;
-  while ((nl = buf.indexOf("\\n")) !== -1) {
-    const line = buf.slice(0, nl);
-    buf = buf.slice(nl + 1);
-    if (!line.trim()) continue;
-    ${logLine}
-    const message = JSON.parse(line);
-    if (!("id" in message)) continue;
-    const answer = (${answerExprJs});
-    process.stdout.write(JSON.stringify({ id: message.id, ...answer }) + "\\n");
+    `if (argv[0] === "app-server") {
+  const decoder = new TextDecoder();
+  let buf = "";
+  for await (const chunk of Bun.stdin.stream()) {
+    buf += decoder.decode(chunk, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf("\\n")) !== -1) {
+      const line = buf.slice(0, nl);
+      buf = buf.slice(nl + 1);
+      if (!line.trim()) continue;
+      appendFileSync(${JSON.stringify(rpcPath)}, line + "\\n");
+      const message = JSON.parse(line);
+      if (!("id" in message)) continue;
+      const answer = (${answerExprJs});
+      process.stdout.write(JSON.stringify({ id: message.id, ...answer }) + "\\n");
+    }
   }
-}
-${guardClose}`,
+}`,
   );
 });
 
@@ -197,8 +137,7 @@ export const readJsonl = <T>(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     if (!(yield* fs.exists(filePath))) return [];
-    const raw = yield* fs.readFileString(filePath);
-    return raw
+    return (yield* fs.readFileString(filePath))
       .split("\n")
       .filter((line) => line.length > 0)
       .map((line) => JSON.parse(line) as T);
@@ -207,10 +146,9 @@ export const readJsonl = <T>(
 export const readExeRuns = (binDir: string, name: string) =>
   Path.Path.use((path) => readJsonl<FakeExeRun>(path.join(binDir, `${name}.jsonl`)));
 
-/**
- * Arguments to `process.execPath` that run `script`'s `main` (or `body`) with
- * `CODEX.app` / `CODEX.binary` pointed at `codexPath`.
- */
+export const readExeArgvs = (binDir: string, name: string) =>
+  readExeRuns(binDir, name).pipe(Effect.map((runs) => runs.map((r) => r.argv)));
+
 export const withCodexArgs = (
   scriptsDir: string,
   script: string,
@@ -228,6 +166,32 @@ await runCommand(() => script.${body});`;
   return [...BUN_SCRIPT_FLAGS, "-e", code, "--"];
 };
 
+export const runJsonScript = Effect.fnUntraced(function* (
+  script: string,
+  args: ReadonlyArray<string>,
+  options: {
+    readonly codex?: string | undefined;
+    readonly env: Readonly<Record<string, string | undefined>>;
+    readonly stdin?: string | undefined;
+  },
+) {
+  const path = yield* Path.Path;
+  const scriptsDir = yield* fleetScriptsDir;
+  const cmdArgs =
+    options.codex !== undefined
+      ? [...withCodexArgs(scriptsDir, script, options.codex), ...args]
+      : [...BUN_SCRIPT_FLAGS, path.join(scriptsDir, script), ...args];
+  const result = yield* runProcess(process.execPath, cmdArgs, {
+    env: options.env,
+    ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
+  });
+  assert.strictEqual(result.stderr, "", result.stderr);
+  return [
+    result.exitCode,
+    JSON.parse(result.stdout) as Record<string, unknown>,
+  ] as const;
+});
+
 export const startHttpStub = (
   fetchHandler: (req: Request) => Response | Promise<Response>,
 ): Effect.Effect<{ readonly port: number }, never, Scope.Scope> =>
@@ -241,13 +205,6 @@ export const startHttpStub = (
       }),
   ).pipe(Effect.map((server) => ({ port: server.port! })));
 
-export interface FleetRowOverrides {
-  readonly session?: string;
-  readonly name?: string | null;
-  readonly presence?: string;
-  readonly state?: string;
-}
-
 /** One row of a fixture listing of Fleet's other live pages (`dev/leaf_dev/states.py:fleet_row`). */
 export const makeFleetRow = (
   origin: string,
@@ -257,7 +214,12 @@ export const makeFleetRow = (
   questions: number,
   unread: number,
   anHourAgoIso: string,
-  overrides: FleetRowOverrides = {},
+  overrides: {
+    readonly session?: string;
+    readonly name?: string | null;
+    readonly presence?: string;
+    readonly state?: string;
+  } = {},
 ): Record<string, unknown> => {
   const { session, name = null, ...activityOverrides } = overrides;
   const resolvedSession = session ?? `session-${key}`;
@@ -302,40 +264,8 @@ export const anHourAgoIso = DateTime.now.pipe(
   Effect.map((now) => DateTime.formatIso(DateTime.subtract(now, { hours: 1 }))),
 );
 
-export interface FleetPageFixture {
-  readonly directory: string;
-  readonly beside: string;
-  readonly port: number;
-  readonly setListings: (listings: ReadonlyArray<ReadonlyArray<unknown>>) => void;
-  readonly readSources: Effect.Effect<Record<string, unknown>, unknown>;
-  readonly serve: (
-    port: number,
-    ...others: ReadonlyArray<Record<string, unknown>>
-  ) => Effect.Effect<void, unknown>;
-  readonly env: () => Readonly<Record<string, string>>;
-  readonly command: (
-    script: string,
-    ...args: ReadonlyArray<string>
-  ) => ReadonlyArray<string>;
-  readonly run: (
-    script: string,
-    args: ReadonlyArray<string>,
-    options?: { readonly stdin?: string },
-  ) => Effect.Effect<ProcessResult, unknown, ChildProcessSpawner.ChildProcessSpawner>;
-  readonly calls: Effect.Effect<ReadonlyArray<ReadonlyArray<string>>, unknown>;
-}
-
-/**
- * A fake Fleet page served on `127.0.0.1:0` with a fake Bun-backed `leaf` CLI
- * answering `page list`, `page events`, `thread create`, and `data set`.
- */
-export const makeFleetPage = Effect.fnUntraced(function* (
-  directory: string,
-): Effect.fn.Return<
-  FleetPageFixture,
-  unknown,
-  FileSystem.FileSystem | Path.Path | Scope.Scope
-> {
+/** Fake Fleet page served on `127.0.0.1:0` with a Bun-backed `leaf` CLI stub. */
+export const makeFleetPage = Effect.fnUntraced(function* (directory: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const scriptsDir = yield* fleetScriptsDir;
@@ -437,7 +367,7 @@ if (args[0] === "page" && args[1] === "list") {
     directory,
     beside,
     port: server.port,
-    setListings: (next) => {
+    setListings: (next: ReadonlyArray<ReadonlyArray<unknown>>) => {
       listings = next;
     },
     readSources: fs
@@ -446,7 +376,11 @@ if (args[0] === "page" && args[1] === "list") {
     serve,
     env,
     command,
-    run: (script, args, options) =>
+    run: (
+      script: string,
+      args: ReadonlyArray<string>,
+      options?: { readonly stdin?: string },
+    ) =>
       runProcess(process.execPath, command(script, ...args), {
         env: env(),
         ...(options?.stdin !== undefined ? { stdin: options.stdin } : {}),
@@ -456,3 +390,5 @@ if (args[0] === "page" && args[1] === "list") {
     ),
   };
 });
+
+export type FleetPage = Effect.Success<ReturnType<typeof makeFleetPage>>;

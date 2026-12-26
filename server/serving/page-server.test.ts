@@ -52,7 +52,11 @@ import { unleasedPageReadingMeta } from "./page-inputs";
 import { startPageServer } from "./page-server";
 import { type ExecutingArtifact, ServingRuntime } from "./runtime";
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
-import { HandoverRunner, WakeNotifier } from "./services";
+import {
+  NoopWakeLayer,
+  UnreadHandoverLayer,
+  noopWakeLayer,
+} from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -80,25 +84,6 @@ const SAMPLE_PAGE_HTML = `<!doctype html>
 </html>
 `;
 
-const NoopWakeLayer = Layer.succeed(WakeNotifier, {
-  wakePage: () => Effect.void,
-  wakeInterrupted: () => Effect.void,
-  wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
-});
-
-const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
-
 const makeTestLayer = (overrides?: {
   readonly wakeCalls?: Ref.Ref<Array<string>>;
   readonly llmResponse?: unknown;
@@ -106,14 +91,11 @@ const makeTestLayer = (overrides?: {
   const base = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
   const wakeLayer =
     overrides?.wakeCalls !== undefined
-      ? Layer.succeed(WakeNotifier, {
+      ? noopWakeLayer({
           wakePage: (_dir, ev) =>
             Ref.update(overrides.wakeCalls!, (list) => [...list, `wake:${ev.id}`]),
-          wakeInterrupted: () => Effect.void,
-          wakeRetryAt: () => Effect.succeed(null),
           nameAdmittedThread: (_dir, id) =>
             Ref.update(overrides.wakeCalls!, (list) => [...list, `name:${id}`]),
-          titleUntitledThreads: () => Effect.succeed(false),
         })
       : NoopWakeLayer;
   const inferenceOverride =

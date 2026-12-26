@@ -68,7 +68,7 @@ class Pick:
 
 def words_in(text):
     # What two devices typed at once can run together, as in "r3.ally w3lly w4".
-    return re.findall(r"\bw\d+(?=\b|lly |r\d)", text if isinstance(text, str) else json.dumps(text))
+    return re.findall(r"\bw\d+(?!\d)(?!q)", text if isinstance(text, str) else json.dumps(text))
 
 
 class Play(Troubles):
@@ -585,11 +585,12 @@ class Play(Troubles):
         for entry in [*words, *(x for x in self.expect.values() if x["thing"] == thing)]:
             entry["trouble"] = end
         # An answer that never went is said to be unsent, but a form shows what it was set to.
-        if thing != "pg":
-            self.forget(thing)
-        self.expect.pop(("used", None), None)
+        for key in [k for k in self.expect if k[0] != "fields"]:
+            del self.expect[key]
         self.say(d.name, "has", end)
         self.count_as(end)
+        if self.troubled():
+            self.mend_server()
         d.drop(same, p.chance(50))
 
     def step_refused(self, p):
@@ -658,7 +659,7 @@ class Play(Troubles):
         if len(self.devices) < 2:
             raise No("one device only")
         d, far = p.of([self.devices, self.devices[::-1]])
-        if d.hand == "keys" or d.offline or far.offline or self.broken:
+        if d.hand == "keys" or d.offline or far.offline or self.broken or self.waiting(d) or self.waiting(far):
             raise No("no hand to aim with")
         name, thing = self.draw(p, {k: v for k, v in acts.PRESSES.items() if k not in ("move", "resolve", "said")})
         stood = since = None
@@ -1026,6 +1027,10 @@ class Play(Troubles):
             return
         saved = SENTENCE.findall(saves[-1]["detail"]["value"].lower())
         still = {*SENTENCE.findall(self.source.letter_text().lower())}
+        # What the person wrote over, on either device, is theirs to take out.
+        for entry in self.typed.values():
+            if entry.get("box") is not None:
+                still &= {*SENTENCE.findall(entry["box"].lower())}
         for w, entry in self.typed.items():
             if entry.get("box") and w in words_in(saves[-1]["detail"]):
                 known.stop(self, [x for x in SENTENCE.findall(entry["box"].lower()) if x in still and x not in saved], "a sentence of a letter lost", w, entry, "saved", saves[-1]["detail"]["value"], "the agent has", self.source.letter_text())

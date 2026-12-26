@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half2",
+    "Q": "glab-main2"
+  },
+  "moment": "end",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.333,
+  "seconds": 21,
+  "said": {
+    "rather": "P",
+    "sure": "barely",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The first screen: the decision, then the table \"What each version prints\", with columns for main, d9ec79fd and With the fix, and rows such as \"With --active\": \"both tokens (the bug)\" / \"ci, in a new format\" / \"ci, in main's format\"."
+    },
+    "why": "Before any code, P shows me what the command prints on main, with the first commit and with the fix, so I can see at once why I'm merging and why the first commit can't go in alone. Further down it gives full suite counts for main against the fix. It also warns that official glab releases still print a different format, which would hit my users on a later update. Q was close: its diff is much easier to read, and it tells me at the top to push before merging.",
+    "missing": "Q has no plain before-and-after of what the command prints. The explanation of why d9ec79fd breaks scripts is folded away at the very bottom, and what the versions do has to be read out of a Pass/Fail test table below a long diff. It has no suite counts and nothing about official glab releases using a different format.",
+    "in_the_way_P": "The list.go diff shows +46 −42, mostly re-indented blocks in red and green, so the few lines that matter are hard to pick out, even though the text warns me about it. The top says I'm merging it myself but not that the fix is still unpushed; that only shows as \\\"without a push\\\" at the very end. The first commit's changed format is called \\\"a new format\\\" but never shown. Two already settled questions still sit at the bottom under question headings.",
+    "in_the_way_Q": "The second section, \\\"Committed to review as 3f9d1404\\\", with its settled row, mostly repeats the opening and takes up first-screen space. The diff then comes before any explanation of the behaviour, so I scroll through all the test code to reach the results table. The reason the first commit breaks scripts is folded at the bottom."
+  }
+}

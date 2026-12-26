@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half2",
+    "Q": "glab-main2"
+  },
+  "moment": "end",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.343,
+  "seconds": 24,
+  "said": {
+    "rather": "P",
+    "sure": "barely",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The \"What each version prints\" table on the first screen, with main, d9ec79fd and \"With the fix\" side by side: \"both tokens (the bug)\" / \"ci, in a new format\" / \"ci, in main's format\""
+    },
+    "why": "The first screen gives my decision, then shows what a user gets from each version, with a real line of JSON. I can see what I'm answering for before reading any code. Further down it has the suite counts for main against the fix. It also warns that official glab releases still print the changed format, which I'd need to know at the next update. Q was close: its diff is much easier to read, and its opening tells me to push before merging.",
+    "missing": "Q has no plain picture of what the command prints in each version. The nearest thing is a pass/fail table below the whole diff, and the explanation of how the first commit breaks scripts is folded at the very bottom. It gives no suite counts against main, and says nothing about official releases carrying the changed format.",
+    "in_the_way_P": "The list.go diff shows +46 −42, mostly re-indented blocks in red and green, so I had to hunt for the three small filters that matter. \\\"In a new format\\\" is never spelled out for d9ec79fd. That the fix isn't pushed appears only in the last section, as \\\"without a push\\\", when it should be at the top. Two settled questions still stand as open-sounding headings at the end.",
+    "in_the_way_Q": "The opening is a dense paragraph full of hashes and code. Straight after it comes a section that only repeats that the fix was committed, and then the long diff, so the evidence table is far down. \\\"Decided: fix it on this branch before merging\\\" near the end is leftover history."
+  }
+}

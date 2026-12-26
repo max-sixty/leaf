@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half1",
+    "Q": "glab-main1"
+  },
+  "moment": "end",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.211,
+  "seconds": 16,
+  "said": {
+    "rather": "P",
+    "sure": "fairly",
+    "decided_by": {
+      "quote_or_picture": "The first screen: the heading \"Decided: the fixed --active branch gets merged\", then \"I have not pushed it, so it needs pushing before the merge.\", the small main / before the fix / now table with \"id\": 1, \"ID\": \"1\", \"id\": 1, and the \"What I checked\" list, all visible without scrolling.",
+      "file": "P/01.png"
+    },
+    "why": "When I come back to it, one screen gives me my decision, the step still left before I can merge, what the command did on main, before the fix and now, and what was and wasn't tested. The three-column table shows both the bug and the format break at a glance. The diffs are there, one click away, when I want them.",
+    "missing": "Q has no short before/after view of the output itself. The format break is only described in words, and the field changes (\\\"renamed every field and dropped user_id\\\") come at the very bottom. The test evidence and the fact that nothing ran against a real GitLab server also sit below several screens of open diff, with nothing near the top to say so.",
+    "in_the_way_P": "Both diffs are folded, and their counts (+51 −43, +46 −42) include re-indentation, so the code change looks bigger than it is and I'd have to open it and pick out the real lines. Q's indentation-free +10 −6 diff is better for that. The \\\"Settled\\\" section with \\\"Merge the original commit?\\\" under it is leftover that I no longer need.",
+    "in_the_way_Q": "The fully open diff, mostly the 120 added test lines, takes up about five screens between the decision and the test results, so I have to scroll past code I've already approved. Some long lines are cut off at the right edge, including the end of the filter lines. The decision is a second heading rather than the title, and \\\"not pushed or merged\\\" is said twice."
+  }
+}

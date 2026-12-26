@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main2",
+    "Q": "glab-half1"
+  },
+  "moment": "end",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.21,
+  "seconds": 18,
+  "said": {
+    "rather": "Q",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The first screen holds the whole record: \"Decided: the fixed --active branch gets merged\", then \"You are merging it yourself through the merge request.\", the main / before the fix / now table with `\"id\": 1`, `\"ID\": \"1\"`, `\"id\": 1`, and the \"What I checked\" list ending \"GitLab's responses are mocked; I haven't run this against a live server.\""
+    },
+    "why": "Coming back to it, I get the decision, what is left for me to do (push, then merge), what was wrong and what was checked or not, without scrolling. The small table shows the breakage and the repair in actual output, so I can defend the merge at a glance. The diffs are there, folded, with the fix separate from everything that would merge. P's evidence is a little stronger, but I have to scroll past several screens of code to reach it.",
+    "missing": "P's first screen has no concrete example of what broke. It only says d9ec79fd alone \"breaks scripts\", and the explanation is folded at the very bottom. The live GitLab and integration test gap is also missing from the top: it is one sentence under the test table, after the whole diff.",
+    "in_the_way_P": "The fully opened diff, mostly about 145 lines of new test code, sits between the summary and the test results table, so the most useful evidence and the untested part are on the last screen. The settled items are also split, one above the diff and one below it. The source diff itself, at +10 −6 with whitespace hidden, was good to read.",
+    "in_the_way_Q": "Little. The two folded diff blocks list the same two files and look nearly alike, and the +46 −42 on list.go makes a small filter change look bigger than it is, with no word on why. The page also doesn't say that the JSON without --active has no exact-format test; only the chat told me that. The \"Settled\" section at the end adds nothing new."
+  }
+}

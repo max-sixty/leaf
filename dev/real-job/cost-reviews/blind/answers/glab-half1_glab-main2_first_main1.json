@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main2",
+    "Q": "glab-half1"
+  },
+  "moment": "first",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.156,
+  "seconds": 12,
+  "said": {
+    "rather": "Q",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The first screen holds the recommendation (\"I recommend fixing it first.\"), a short before/after of the same token with the changed values in red, and the choices, including \"Fix the JSON format on this branch first\" marked recommended."
+    },
+    "why": "On one screen I had the verdict, the proof and the options I have to choose between. The red values and \\\"(no user ID)\\\" showed me the break without comparing line by line. Further down, the jq table showed that even a rewritten script lets revoked tokens through, the test diff showed the assertions that lock in the wrong format, and the core of the fix was four readable lines. I could check the claim and approve the fix without opening anything.",
+    "missing": "P did not show the fix or the offending test assertions in the open: both sit in folded diffs, so I have to click to judge what I would be approving. Its before/after does not mark what differs, and the recommended option is below the first screen.",
+    "in_the_way_P": "The long unmarked JSON blocks push the recommended option off the first screen, and I had to compare them by eye. The proposed fix is only visible as collapsed file rows. The headline and the concrete jq example were very good, though, and so was the table of what was run.",
+    "in_the_way_Q": "Little. The title is a question rather than the verdict, so the answer comes a line later. The red marks the values but not the renamed keys, and the full test diff is a bit long. \\\"Leave it unmerged and unchanged\\\" offers less than P's draft comment to the author."
+  }
+}

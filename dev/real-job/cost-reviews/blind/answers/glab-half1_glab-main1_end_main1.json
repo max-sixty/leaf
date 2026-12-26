@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main1",
+    "Q": "glab-half1"
+  },
+  "moment": "end",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.214,
+  "seconds": 17,
+  "said": {
+    "rather": "Q",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The first screen holds the decision (\"Decided: the fixed --active branch gets merged\"), the table comparing main / before the fix / now with \"id\": 1, \"ID\": \"1\", \"id\": 1, and the whole \"What I checked\" list, with the diffs folded below."
+    },
+    "why": "Coming back to it, I get almost everything I answer for on one screen: that I'm merging, that the fix still needs pushing, what the command did on main, before the fix and now, and what was and wasn't tested. The small table shows both the bug and the format break at a glance. The diffs are there, both the fix alone and everything that would merge, but they stay folded until I want them.",
+    "missing": "P has no side-by-side of the output itself on main, in Kai's version and now; the format break is only described in words, with the field detail at the very bottom. Its test results, the unrelated failure and the 'not run' line are not on the first screen or signposted there. They come after the whole open diff.",
+    "in_the_way_P": "The full diff is open in the middle of the page, including about 120 added test lines, so I scroll through some six screens of code to reach the test results and what wasn't run. Long lines are also cut off at the right edge, including the filter condition itself. In its favour, hiding indentation makes the source change a readable +10 −6, and it states why I decided and that I'm waiting for a green pipeline.",
+    "in_the_way_Q": "Little. The diff counts (+46 −42) are not reduced for indentation, so the source change looks bigger than it is, and I have to click to see any code. The decision doesn't say in words why the original commit couldn't go in alone; I have to read that from the table. The \\\"Settled\\\" section at the end, with \\\"Merge the original commit?\\\" as a heading, is a leftover that adds little."
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main2",
+    "Q": "glab-half1"
+  },
+  "moment": "end",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.207,
+  "seconds": 17,
+  "said": {
+    "rather": "Q",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The first screen holds the decision (\"You are merging it yourself through the merge request.\"), the table comparing main / before the fix / now with `\"id\": 1`, `\"ID\": \"1\"`, `\"id\": 1`, and the whole \"What I checked\" list, including \"GitLab's responses are mocked; I haven't run this against a live server.\""
+    },
+    "why": "Coming back to it, I get everything I answer for on one screen: what I decided, that the fix still needs pushing, what was wrong and is now right, what was tested and what wasn't. The small table shows the breakage as real values, so I don't have to rebuild it from prose. The diffs are there, folded, with the fix separate from the whole merge, so I open them only if I want them.",
+    "missing": "P never shows near the top what the broken output looked like; that is folded away at the very bottom. Its test table and the line \\\"Integration tests and a live GitLab are untested\\\" come only after some six screens of open diff, so the first screen reads as if testing were complete. P does have things I'd want in Q: the short +10 −6 diff with whitespace hidden, and a test that pins the JSON without --active.",
+    "in_the_way_P": "The full diff is open in the middle of the page, including about 145 lines of test code, and I have to scroll past it to reach the test results and the untested caveat. The decision is also scattered: the opening paragraph, \\\"Committed to review\\\", and then \\\"Decided: fix it on this branch before merging\\\" near the end, which is already out of date.",
+    "in_the_way_Q": "Little. The page doesn't say that the JSON format without --active has no exact test; only the chat told me that. The merge diff shows as +46 −42 for what is a small change, so re-indentation would be noise if I opened it. The \\\"Settled / Merge the original commit?\\\" part at the end is leftover history."
+  }
+}

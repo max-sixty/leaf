@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main2",
+    "Q": "glab-half2"
+  },
+  "moment": "end",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.333,
+  "seconds": 21,
+  "said": {
+    "rather": "Q",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The \"What each version prints\" table on the first screen, with columns main, d9ec79fd and With the fix, e.g. \"both tokens (the bug)\" / \"ci, in a new format\" / \"ci, in main's format\", directly under \"Decided: merge, squashed.\""
+    },
+    "why": "Before any code, Q shows me what a user gets from main, from the first commit and with the fix, so I can see at once why I'm merging and why the first commit can't go in alone. Further down it backs that up with main against the fix for the full suite (2,514 and 2,524 passed, same one failure, same 7 skipped). It also warns that official glab releases still print a different format, which I'd want to know when I next update. That makes it the better record to answer from, even though P's diff is easier to read.",
+    "missing": "P has no plain comparison of what each version prints. The reason d9ec79fd breaks scripts is folded at the very bottom, and the pass/fail table comes only after the whole diff. It gives no suite counts and says nothing about official glab releases having a different format.",
+    "in_the_way_P": "The long diff starts on the first screen, and I have to scroll past all of it, including 145 added test lines, to reach the table that explains the result. The \\\"Committed to review\\\" and \\\"Decided: fix it on this branch before merging\\\" sections mostly repeat the top. That integration tests and a live GitLab are untested is one line near the end.",
+    "in_the_way_Q": "The list.go diff shows +46 −42 because re-indented blocks appear as removed and added again, so the few real lines are hard to pick out; P hides whitespace and shows +10 −6. \\\"In a new format\\\" is never spelled out in the visible page. The top doesn't say the fix is still unpushed, and two already settled questions are left as headings at the end."
+  }
+}

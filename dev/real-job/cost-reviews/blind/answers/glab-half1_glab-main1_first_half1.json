@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half1",
+    "Q": "glab-main1"
+  },
+  "moment": "first",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.174,
+  "seconds": 15,
+  "said": {
+    "rather": "P",
+    "sure": "barely",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The first screen: the title \"Merge the --active JSON fix into main?\", then \"I recommend fixing it first.\", then the same token as two JSON blocks side by side, \"main today\" and \"this branch\", with the changed values in red, and the three choices starting right beneath."
+    },
+    "why": "The page opens with my question and answers it in the next line. The two JSON blocks look like the command's real output, so I saw the break at once, and nearly all the choices were on the same screen. Further down it backs this up with what common jq filters return, the test lines that lock in the wrong format, and the core of the fix as four readable lines. I could judge the recommended option without opening anything.",
+    "missing": "Q doesn't show any of the fix's code in the open; it is only described, with the patch in folded files. It also describes the test problem without showing the test lines. Its jq evidence is spread through sentences, not set out as before and after results.",
+    "in_the_way_P": "Little. The linter was not run, and the trial fix was left with two failing assertions still to be corrected, so I have slightly less assurance than Q gives. The page is a bit longer with the full test excerpt, and \\\"#8155\\\" appears in the first option before anything says what it is.",
+    "in_the_way_Q": "The recommendation comes at the end of the opening paragraph as \\\"I'd fix that before merging\\\", and the seven-row table pushes the recommended choice under the floating bar and off the first screen. The table mixes the filter's behaviour with field formats under the heading \\\"One token in the JSON\\\", which took a second look. I would have to unfold the patch to see what the fix is."
+  }
+}

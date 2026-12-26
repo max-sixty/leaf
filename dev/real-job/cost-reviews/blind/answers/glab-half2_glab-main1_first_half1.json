@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half2",
+    "Q": "glab-main1"
+  },
+  "moment": "first",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.144,
+  "seconds": 12,
+  "said": {
+    "rather": "Q",
+    "sure": "fairly",
+    "decided_by": {
+      "quote_or_picture": "The first screen: a table of main against this branch, with \"inactive tokens included\" / \"active tokens only\" on the first row and then each field, \"id\": 1 beside \"ID\": \"1\" in red, down to Owner \"missing\", directly above the merge options.",
+      "file": "Q/01.png"
+    },
+    "why": "Before I reached the options I could see what the branch fixes and what it breaks, side by side, field by field. Further down, the one offending line is shown as a diff with a note on it, so I could check the cause myself. The complete fix is there as a patch that was already tried, and sending it back to the author is offered as a choice, which is a real option for a maintainer. The checks table tells me plainly what passed and what was not run.",
+    "missing": "P never shows the line that causes the break in the open; I would have to unfold the full diff to find it. It gives only a fragment of the fix, for user tokens, not the full patch. It has no option to send the change back to the author, and it doesn't mention lint, vet or build.",
+    "in_the_way_P": "The paragraph above the options mixes a jq script, its result on main and what the agent will do for each choice, so I had to read it twice. The comparison of outputs is split between two option cards, as dense one-line JSON, and the clear field table only comes after the decision. The test assertions are shown with a wide empty indent.",
+    "in_the_way_Q": "The table pushes the options down, so the recommended one is second and falls under the floating bar on the first screen. The fix itself is folded, so I must click to see any of its code. The page is somewhat longer, with two similar-looking file lists. Otherwise little."
+  }
+}

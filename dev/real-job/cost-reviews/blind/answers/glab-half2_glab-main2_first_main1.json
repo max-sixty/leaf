@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main2",
+    "Q": "glab-half2"
+  },
+  "moment": "first",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.147,
+  "seconds": 14,
+  "said": {
+    "rather": "P",
+    "sure": "fairly",
+    "decided_by": {
+      "quote_or_picture": "The first screen shows the same token's full JSON side by side, \"The same token on main\" and \"On this branch\", lined up field by field, directly under the headline \"Don't merge d9ec79fd as it is: it breaks scripts that read glab token list JSON\".",
+      "file": "P/01.png"
+    },
+    "why": "The headline answers my question outright, and the two outputs let me see the break for myself without taking the agent's word for it. The page then shows the one line that causes it, offers sending it back to the author as a choice, and includes the tried fix as a real patch I can open. The table of what was run, including the branch's new test failing on main and what was not run, is what I need if I have to answer for the decision.",
+    "missing": "Q has no option to send the change back to the author. It never shows the line in the diff that causes the break except inside the folded full change. The fix is only a four-line excerpt for user tokens, not the whole patch that was tried. What was checked is scattered through the text and a small closing note, and it doesn't say the new test was run against main to prove the bug.",
+    "in_the_way_P": "The JSON comparison sits between the question and its answers, so the recommended option is off the first screen, and \\\"Merge it as it is\\\" comes first even though the advice is not to. The page is longer, and the findings list repeats some of what the side-by-side already showed. Two similar folded file lists, the fix and the whole change, take a moment to tell apart.",
+    "in_the_way_Q": "The paragraph under the question says the script prints 2 on main but not what it prints on the branch; I had to find that in a small tag on the second option. The JSON inside the options is cut short and run together on wrapped lines, so it is harder to compare than two aligned blocks. Otherwise it was short and easy to follow, with both choices on the first screen."
+  }
+}

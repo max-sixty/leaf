@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half2",
+    "Q": "glab-main1"
+  },
+  "moment": "first",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.145,
+  "seconds": 12,
+  "said": {
+    "rather": "Q",
+    "sure": "fairly",
+    "decided_by": {
+      "quote_or_picture": "The first screen: a table 'One token in the JSON' with main beside This branch, showing \"id\": 1 against \"ID\": \"1\" in red, 'inactive tokens included' against 'active tokens only' in green, and Owner 'missing', directly above the merge options.",
+      "file": "Q/01.png"
+    },
+    "why": "Before I reached the options I could see both what the branch fixes and what it breaks, field by field, main against branch. Further down, the one offending line is shown as a diff with a note on it, so I could check the claim myself. The fix is there as a real patch that was tried, the checks are listed with what was not run, and sending it back to the author is offered as a choice, which is a real option for a maintainer.",
+    "missing": "P never shows the line that causes the break in the open; I would have to unfold the full diff to find it. It has no option to send the change back to its author, does not say who wrote it, reports no lint or build result, and shows only a fragment of the fix for user tokens rather than the whole tried patch.",
+    "in_the_way_P": "The paragraph under the question mixes a jq script, its result on main and what the agent will do for each choice, so I had to read it twice before the 'script still prints 2' tags made sense. The two JSON samples are stacked in separate option cards, so comparing them means looking back and forth, and the clear field table only comes after the decision.",
+    "in_the_way_Q": "The table pushes the options down, so the recommended one is half hidden at the bottom of the first screen and comes second, after 'Merge it as it is'. The fix itself is folded, so I must click to see any of its code. It is a bit longer, with two similar-looking file lists."
+  }
+}

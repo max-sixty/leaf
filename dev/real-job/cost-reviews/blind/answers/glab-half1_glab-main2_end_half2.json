@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half1",
+    "Q": "glab-main2"
+  },
+  "moment": "end",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.204,
+  "seconds": 18,
+  "said": {
+    "rather": "P",
+    "sure": "barely",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The first screen holds the decision (\"You are merging it yourself through the merge request.\"), the push reminder, and a small table of main / before the fix / now with the row Fields: \"id\": 1, \"ID\": \"1\", \"id\": 1. The checks sit directly beneath it."
+    },
+    "why": "Coming back to it, I get what I decided, what I still have to do (push), what was wrong and what was checked, all on one screen. The three-column table shows the actual breakage, \\\"id\\\": 1 becoming \\\"ID\\\": \\\"1\\\" and back again, without my reading any code. The live-server gap is listed with the checks. The diffs are folded, with the fix separate from everything that would merge, so I open them only if I want them.",
+    "missing": "Q never shows, in the open, what the broken JSON looked like. It says d9ec79fd \\\"breaks scripts\\\", but the reason is folded at the very bottom. Its case-by-case results and the line that integration tests and a live GitLab are untested come only after several screens of open diff, and the top Tests paragraph doesn't mention that gap.",
+    "in_the_way_P": "The page doesn't say that the JSON format without --active has no exact-format test; I only learned that from the chat. The full diff is listed as +46 −42 for list.go, with no hint that much of it may be indentation, so the change looks bigger than it is. The \\\"Merge the original commit?\\\" section at the end is leftover history.",
+    "in_the_way_Q": "The whole diff is open in the middle of the page, including about 145 lines of test code, so I scroll through some six screens to reach the test table and what wasn't tested. The opening is dense with commit hashes, and the settled questions are split between the top and the bottom. In its favour, the whitespace-hidden diff (+10 −6) is easy to read, and its tests also cover the case without --active."
+  }
+}

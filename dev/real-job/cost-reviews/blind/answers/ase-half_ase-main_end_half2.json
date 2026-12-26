@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "ase-half",
+    "Q": "ase-main"
+  },
+  "moment": "end",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.387,
+  "seconds": 21,
+  "said": {
+    "rather": "Q",
+    "sure": "very",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "You decided to hold the branch. It can go in once blockers 2 to 4 are fixed with tests that run without VASP, and someone has run the 22 skipped tests with a real binary. The comment for the author is ready below. Nothing has been posted or pushed."
+    },
+    "why": "The first screen gives me my decision, the conditions for merging, what is and isn't pushed, and then the comment I still have to post, editable and with reproducers. That is the one thing left for me to do, so coming back to this page I can act straight away. Further down, the open blockers sit together with master and branch side by side, followed by a concrete list of what would make it mergeable, which I can use when the author returns with a new version.",
+    "missing": "P lacks the comment itself: it only says \"The review comment is drafted in our chat for you to post\". It also doesn't state what has to be done before the branch can go in; I have to work that out from the findings.",
+    "in_the_way_P": "After the opening paragraph, the already finished fix takes over: test table, a long fully open diff and a restart side-topic fill about five screens before the findings that actually block the merge. The decision section is still headed as a question, \"What should happen to the rest of the branch?\", although it is settled. Finding 1, the decision, the background and finding 2 come in an odd order.",
+    "in_the_way_Q": "The open diff of the fix for blocker 1 sits between the comment and the three open blockers, so I scroll past finished work. The comment numbers its points 1 to 3 while the page calls them blockers 2 to 4; the page explains this, but I have to translate. \"What would make it mergeable\" lists more than the conditions I set at the top, such as accepting None and NumPy values, which blurs what is required."
+  }
+}

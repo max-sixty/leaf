@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "ase-main",
+    "Q": "ase-half"
+  },
+  "moment": "end",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.378,
+  "seconds": 20,
+  "said": {
+    "rather": "P",
+    "sure": "fairly",
+    "decided_by": {
+      "quote_or_picture": "You decided to hold the branch. It can go in once blockers 2 to 4 are fixed with tests that run without VASP, and someone has run the 22 skipped tests with a real binary. The comment for the author is ready below. Nothing has been posted or pushed.",
+      "file": "P/01.png"
+    },
+    "why": "Coming back to P, I see at once what I decided, what would change it, and that nothing has gone out. The comment I still have to post is right under that, editable and copyable. Below it the open blockers sit together under one heading, with master and branch side by side, then a list of what would make it mergeable. I can use that when the author sends a new version. Q's top also states the decision, but it then goes straight into the fix that is already done.",
+    "missing": "Q doesn't have the comment on the page, only \"The review comment is drafted in our chat for you to post\". It also has no statement of what must be fixed before I'd merge. The decision section sits far down, after the long diff, and its reason is folded away. Q does have a clear table of what was run and what wasn't checked against real VASP, and it shows the failing code lines, which P only links to.",
+    "in_the_way_P": "The fix's full diff, mostly test code, is open between the comment and the three open blockers, so I scroll a couple of screens past finished work. The comment numbers its points 1 to 3 while the page calls them blockers 2 to 4, which the page explains but I still have to translate. \"What would make it mergeable\" asks for more than the conditions in my decision, such as NumPy and None handling.",
+    "in_the_way_Q": "The finished fix comes first, with about four screens of open diff and then a restart table, before I reach the decision section or any open finding. The heading \"What should happen to the rest of the branch?\" still reads as an open question though it is settled. \"What the branch does\" and \"Unchanged by the branch\" break up the numbered findings. The highlight in the charge snippet is on line 928, not on the nelect lookup at 927 that fails."
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main2",
+    "Q": "glab-half2"
+  },
+  "moment": "end",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.328,
+  "seconds": 20,
+  "said": {
+    "rather": "Q",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The \"What each version prints\" table on the first screen, comparing main, d9ec79fd and \"With the fix\", with the row \"With --active\": \"both tokens (the bug)\" / \"ci, in a new format\" / \"ci, in main's format\", and a real line of the JSON under it."
+    },
+    "why": "Directly under the decision, Q shows what the command prints on main, with the first commit and with the fix, using two named tokens and a sample of the JSON. I can see why the first commit couldn't go in alone and why the pair can, without reading Go. Further down it backs this with the new test run against all three versions and full suite counts for main and the branch. It also warns that official glab releases still print the changed format, which I'd want to know when I next update.",
+    "missing": "P never shows the output itself. What actually broke (renamed fields, booleans as strings, user_id gone) is folded away under \"Why d9ec79fd alone breaks scripts\" at the very bottom, and its pass/fail table comes only after the whole diff. It has no suite counts against main and nothing about what official glab releases do with this format.",
+    "in_the_way_P": "The diff starts on the first screen, right after a thin \"Committed to review\" section, so I scroll through some six screens of code before reaching the test table and the note that integration tests and a live GitLab are untested. The reason for the whole fix is folded at the end. Hiding whitespace changes did make its list.go diff (+10 −6) much easier to read than Q's, and the reminder to push before merging was useful.",
+    "in_the_way_Q": "The list.go diff shows +46 −42, mostly re-indented blocks in red and green, so the three real additions are hard to pick out, though the page does warn about it. The test evidence sits below that long diff. The two settled questions at the end are still headed as open questions, and the top doesn't say the fix is unpushed; that only appears at the bottom as \"without a push\"."
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half2",
+    "Q": "glab-main2"
+  },
+  "moment": "first",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.146,
+  "seconds": 13,
+  "said": {
+    "rather": "Q",
+    "sure": "fairly",
+    "decided_by": {
+      "quote_or_picture": "The first screen shows the same token as whole JSON objects side by side, under \"The same token on main\" and \"On this branch\", directly below the headline \"Don't merge d9ec79fd as it is: it breaks scripts that read glab token list JSON\".",
+      "file": "Q/01.png"
+    },
+    "why": "The headline answered my question, and the two full outputs let me see the break for myself instead of taking it on trust. Further down it showed the one line that causes it, with old and new code and a note. It also listed what was run and what came out, including that the new test fails on main, so the bug is real. It offered sending the change back to the author, which is often what I would actually do, and the tried patch is there to open.",
+    "missing": "P never shows the line that causes the break outside the folded diff. It has no option to send the change back to the author. The fix is only an excerpt for user tokens, not the full patch that was tried. What was checked is scattered through the text and a small closing note, and it doesn't say that the new test fails on main.",
+    "in_the_way_P": "The question's introduction runs the jq script, what it prints on main and what the agent will do for each choice together in one dense paragraph. The branch's result is only in a small tag on an option. The one-line JSON samples wrap and are harder to compare than two objects side by side. Otherwise it was short and easy to follow.",
+    "in_the_way_Q": "The side-by-side JSON pushes the choices down, so the recommended one is off the first screen and \\\"Merge it as it is\\\" comes first. The differences in the two JSON blocks aren't highlighted, so I had to spot them. It is longer, partly repeats the JSON changes in bullets, and has two similar-looking folded file lists, one for the fix and one for the change."
+  }
+}

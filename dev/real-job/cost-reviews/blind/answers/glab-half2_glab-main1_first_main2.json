@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main1",
+    "Q": "glab-half2"
+  },
+  "moment": "first",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.151,
+  "seconds": 14,
+  "said": {
+    "rather": "P",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The first-screen table comparing `main` with \"This branch\" row by row: \"inactive tokens included\" / \"active tokens only\" in red and green, then `\"id\": 1` against `\"ID\": \"1\"` down to Owner \"missing\", directly under \"Today it gets token IDs. After this branch it gets null for every token, with no error, even though it never used --active.\""
+    },
+    "why": "In one glance I saw what the change gains and what it breaks, before being asked to choose. Further down, the one offending line is shown in the diff with a note on it, the findings are ranked as blocking or fix-with-it, and the fix that was tried is there as a complete patch I can open. The checks table says plainly what passed and what was not run. It also offers sending the branch back to its author, which is a real option for me.",
+    "missing": "Q never shows the offending line of the diff in the open; I would have to unfold the full change to find it. Its fix is only a four-line excerpt for user tokens, not the whole tried patch. It has no option to send the branch back to the author, and what was checked is reduced to a small grey note at the very bottom.",
+    "in_the_way_P": "The table sits between the question and its options, so the recommended option falls below the first screen, partly behind the floating bar, and \\\"Merge it as it is\\\" is what I see first. The fix is folded, so I have to click to see any of it.",
+    "in_the_way_Q": "The opening is dense: a paragraph on the cause, then a second with a longer jq pipeline and what happens after each pick, all to be read before the options. I had to compare two wrapped JSON blobs across the option cards, and the clear field table came only after the question, repeating much of the same thing."
+  }
+}

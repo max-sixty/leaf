@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main2",
+    "Q": "glab-half2"
+  },
+  "moment": "first",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.148,
+  "seconds": 14,
+  "said": {
+    "rather": "P",
+    "sure": "fairly",
+    "decided_by": {
+      "quote_or_picture": "The first screen: the headline \"Don't merge d9ec79fd as it is: it breaks scripts that read glab token list JSON\", then the same token shown in two side-by-side blocks, \"The same token on main\" and \"On this branch\", with the fields lined up.",
+      "file": "P/01.png"
+    },
+    "why": "The headline answers my question, and the paired JSON lets me see the break for myself before reading any argument. Further down, it shows the one swapped line that causes it (apiTokens to outputTokens), gives the tried fix as a patch I can open, and has a table of what was run and what wasn't. That table includes the new test failing on main, which proves the bug is real. It also offers sending the change back to the author, which is a normal outcome for a maintainer.",
+    "missing": "Q has no option to send the change back to the author. The line that causes the break isn't shown open, only described. The fix is a four-line excerpt for user tokens, not the full patch that was tried. The checks are cut to a two-sentence footnote, with nothing about running the new test against main.",
+    "in_the_way_P": "The JSON blocks sit between the question and its answers, so the options run off the first screen and the recommended one is only visible after scrolling. \"Merge it as it is\" comes first although the advice is not to. The bullets under finding 1 partly repeat what the JSON blocks already showed. The page is longer, with two similar-looking folded file lists.",
+    "in_the_way_Q": "The paragraph under the question says the script prints 2 on main but leaves what it prints on the branch to a small tag on an option. The JSON samples inside the options are wrapped one-liners, harder to compare than aligned fields, and the field table then covers the same ground again. Otherwise little: having both options and their consequences on the first screen was quicker than P."
+  }
+}

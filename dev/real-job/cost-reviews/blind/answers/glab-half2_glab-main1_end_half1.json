@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half2",
+    "Q": "glab-main1"
+  },
+  "moment": "end",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.335,
+  "seconds": 21,
+  "said": {
+    "rather": "P",
+    "sure": "barely",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The first screen: \"Decided: merge, squashed.\" directly under the title, then the table \"What each version prints\", with main, d9ec79fd and \"With the fix\" side by side for each situation (\"both tokens (the bug)\", \"ci, in a new format\", \"ci, in main's format\")."
+    },
+    "why": "Coming back to it, the first screen gives me the decision, why it is squashed, the one failing test, and what the command prints on main, with the first commit and with the fix. That lets me defend the merge without reading code. Further down, it shows the new test also covers JSON without --active for all three token kinds, which is where the first commit would have hurt everyone. It also warns that official glab releases still print a different format, which I would want to know later. Q's diff is much easier to read, so it was close.",
+    "missing": "Q has no side-by-side of what the command prints on main, with Kai's commit and now; it only has a pass/fail table near the bottom. It doesn't mention that official glab releases carry the changed format, and its new tests don't compare the full JSON without --active. The test results and the one failing test aren't mentioned until after the whole diff.",
+    "in_the_way_P": "The list.go diff shows +46 −42, mostly re-indented blocks in red and green, so I have to hunt for the few lines that really changed. The top table says \\\"in a new format\\\" but never shows that format; I only get hints of it in the section on official glab near the end. The two settled questions at the bottom still have headings that read as open, such as \\\"Merge this today, or fix the format first?\\\".",
+    "in_the_way_Q": "The long diff starts on the first screen and pushes the test results and the explanation of what was wrong with Kai's version to the very end. The top says twice that nothing is pushed or merged. \\\"Only my commit\\\" is the agent's voice and made me stop for a second to work out whose commit it meant."
+  }
+}

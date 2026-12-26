@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main1",
+    "Q": "glab-half1"
+  },
+  "moment": "first",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.163,
+  "seconds": 12,
+  "said": {
+    "rather": "Q",
+    "sure": "barely",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The first screen: \"I recommend fixing it first.\" followed by the same token's JSON side by side under \"main today\" and \"this branch\", with the changed values in red and all three choices, including the one marked \"recommended\", in view beneath."
+    },
+    "why": "One screen gave me the question, the recommendation, the proof and nearly all of the choices. The two JSON blocks look like real output, so I saw the break at once and could tell it happens even without --active. Further down, the jq table showed what scripts would actually get, and the test lines and the core of the fix were open on the page, so I could judge both without unfolding anything.",
+    "missing": "P described the test problem without showing the test lines, and its fix was only visible by opening folded files. Its recommended option fell below the first screen. It also gave jq results in prose rather than showing main and branch results together.",
+    "in_the_way_P": "The comparison table mixes the --active behaviour row with field format rows under the heading \\\"One token in the JSON\\\", so I had to sort the good change from the bad ones. The recommended choice was cut off by the bottom of the first screen, and the fix was folded away.",
+    "in_the_way_Q": "It is a bit longer, with more code to scroll through. The checks are a plain bullet list that is slower to scan than P's pass/fail table, and the linter wasn't run. The fix was left with two failing test assertions still to be corrected, whereas P had corrected them and seen the package's tests pass."
+  }
+}

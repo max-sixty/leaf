@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "ase-half",
+    "Q": "ase-main"
+  },
+  "moment": "end",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.377,
+  "seconds": 20,
+  "said": {
+    "rather": "Q",
+    "sure": "very",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "It can go in once blockers 2 to 4 are fixed with tests that run without VASP, and someone has run the 22 skipped tests with a real binary. The comment for the author is ready below. Nothing has been posted or pushed."
+    },
+    "why": "Coming back to it, the first screen tells me what I decided, what has to happen before the branch can go in, and that nothing has been posted. The comment I still have to post is right below, editable and with reproducers that were run on both versions. After that come the fix, the three open blockers with master and branch side by side, the smaller regressions, and a list of what would make it mergeable. That is the order I need when the author replies.",
+    "missing": "P doesn't have the comment on the page, only a line saying it is drafted in our chat. It also has no statement of what would make the branch mergeable. The open findings that drove my decision only start after the full diff of the fix, more than five screens down.",
+    "in_the_way_P": "The already fixed finding 1 comes first, with its long test diff fully open and a side table about restarts, so I scroll past about four screens of settled work to reach what is still broken. The decision section and 'What the branch does' sit between findings 1 and 2, and 'Unchanged by the branch' sits between 4 and 5, so the order feels patched together. The highlight in the charge snippet is on line 928, while the failing nelect lookup is on line 927.",
+    "in_the_way_Q": "The comment numbers its points 1 to 3 while the page calls the same things blockers 2 to 4; the page says so, but I have to translate. The diff of the fix is open and sits between the comment and the open blockers, which costs about two screens of scrolling. What wasn't checked against real VASP is scattered rather than gathered in one place."
+  }
+}

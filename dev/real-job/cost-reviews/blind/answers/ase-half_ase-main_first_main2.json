@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "ase-main",
+    "Q": "ase-half"
+  },
+  "moment": "first",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.232,
+  "seconds": 19,
+  "said": {
+    "rather": "Q",
+    "sure": "barely",
+    "decided_by": {
+      "quote_or_picture": "The existing test covered this. The branch changed its input to floats instead: (followed by the one-line test diff adding .astype(float), with the note \"Without this edit the test fails for lists, tuples and arrays.\")",
+      "file": "Q/03.png"
+    },
+    "why": "Both pages reach the same verdict and give me the same choice at the top. Q also shows me the proof where the claim is made: the lines that file an integer magmom in one place and look for it in another, then the test edit that hid the problem. I can check the worst finding myself instead of taking the agent's word for it, which matters because I answer for refusing the merge. Its short \"What the branch does\" section, using encut=400, also reminded me what the change is for before the faults began. The \"What I ran\" table says plainly what was simulated.",
+    "missing": "P showed almost none of the code. The causes are described in prose with links, so I would have to click away or unfold the diff to check them. It also has no plain explanation of how the change works before the blockers, only two sentences above the options. It does not mention that adding ispin=2 can turn the moments into zeros.",
+    "in_the_way_P": "The findings lean on dense prose about internals (list_int_params, read_mag, pre-filled keys) with the code behind links. The long tables of small regressions took some working through. The explanation of what the change does is squeezed into the text above the options.",
+    "in_the_way_Q": "It is longer, and the three code blocks in a row under finding 2 slow the reading. In the charge excerpt the highlight is on line 922, while the failing lookup, float_params['nelect'], is on line 921, so I had to work out which line was meant. It has no list of what the author must do to make the branch mergeable, which P has and I would have wanted when sending it back."
+  }
+}

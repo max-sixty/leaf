@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half1",
+    "Q": "glab-main2"
+  },
+  "moment": "end",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.205,
+  "seconds": 18,
+  "said": {
+    "rather": "P",
+    "sure": "barely",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The first screen holds the heading \"Decided: the fixed --active branch gets merged\", the note that the fix \"needs pushing before the merge\", the small main / before the fix / now table with \"id\": 1, \"ID\": \"1\", \"id\": 1, and the whole \"What I checked\" list, with the diffs folded below."
+    },
+    "why": "Coming back to it, one screen tells me what I decided, what I still have to do (push), what the behaviour was and is now, and what was and wasn't checked, including no live server. The three-column table shows the problem and the repair in actual output, without my reading code. The diffs are there, both the fix alone and everything that would merge, but folded until I want them. Q has the better evidence, but I have to scroll past about six screens of code to reach it.",
+    "missing": "Q never shows openly what the broken JSON looked like: that is in a closed fold at the very bottom. Its best table, which tests pass on main, on the first commit and with the fix, and its line that integration tests and a live GitLab are untested, come after the full test diff instead of near the top.",
+    "in_the_way_P": "The page doesn't say that the first version changed the JSON even without --active, nor that the output without --active has no exact-format test; I only got that in the chat. The folded list.go shows +46 −42, which looks like a big rewrite, with nothing to say whether much of it is just indentation. The \\\"Settled / Merge the original commit?\\\" part at the end is leftover history.",
+    "in_the_way_Q": "The whole diff is open in the middle of the page, with about 145 added test lines, so the test table and the untested note are pushed far down. The opening paragraph is dense with commit hashes. The decision is spread over the top, \\\"Settled: Commit it to review\\\" and \\\"Decided: fix it on this branch before merging\\\", and the last two are history by now. The short list.go diff with whitespace hidden was useful, though."
+  }
+}

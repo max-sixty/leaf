@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main1",
+    "Q": "glab-half2"
+  },
+  "moment": "end",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.333,
+  "seconds": 20,
+  "said": {
+    "rather": "Q",
+    "sure": "barely",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The first screen: \"Decided: merge, squashed.\" with the one failing test already accounted for, then the table \"What each version prints\" comparing main, d9ec79fd and \"With the fix\", with and without --active, and a real line of JSON under it."
+    },
+    "why": "Before any code, one screen gave me the decision, the reason for squashing, the state of the tests, and what a user gets from main, from the first commit and from the fix. That is what I answer for, and I could explain the merge to someone from that table alone. Further down it says the new test also pins the output without --active for all three token kinds. It also warns that official glab releases still print a different format, which I would want to know later. P's diff is clearly easier to read, so it was close.",
+    "missing": "P has no side-by-side of what each version prints. What was wrong with Kai's version is one sentence at the very bottom, and the changed types (numbers and booleans turned into strings) aren't in the visible text. The failing test and the integration tests that weren't run only appear after the whole diff, not near the decision. It says nothing about official glab releases having a different format.",
+    "in_the_way_P": "The full test diff sits between the decision and the test results, so I had to scroll about six screens to learn that one test fails and that the integration tests weren't run. The opening says the same thing twice about not being pushed or merged. Otherwise little; hiding the indentation changes made the code quick to check.",
+    "in_the_way_Q": "The list.go diff shows +46 −42, with big red and green blocks that are only re-indentation, so the three small real changes are hard to pick out even though the text warns about it. The bottom still has already answered questions as headings, such as \"Merge this today, or fix the format first?\", which reads as if something is still open. The page doesn't say plainly at the top that nothing has been pushed yet."
+  }
+}

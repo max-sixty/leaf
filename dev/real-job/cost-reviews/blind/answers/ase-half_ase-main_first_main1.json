@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "ase-main",
+    "Q": "ase-half"
+  },
+  "moment": "first",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.261,
+  "seconds": 17,
+  "said": {
+    "rather": "Q",
+    "sure": "barely",
+    "decided_by": {
+      "quote_or_picture": "The existing test covered this. The branch changed its input to floats instead: (followed by the diff line adding .astype(float), with the note \"Without this edit the test fails for lists, tuples and arrays.\")",
+      "file": "Q/03.png"
+    },
+    "why": "I answer for this decision, and Q let me see the cause for myself: the lines that file integers in one place and look for them in another, then the test edit that hid the failure. It also told me in a short paragraph what the branch does before listing faults, using encut=400. The magmom table showed that adding ispin=2 turns the moments into zeros while floats are fine. Its table of what was run was frank about the stand-ins used. I could defend sending the branch back from this page alone.",
+    "missing": "P describes the code and links to it but shows none of it on the page, so I would have to open the links or folded diffs to check a claim. It never properly explains how the branch works now; I get one sentence on the goal inside the decision section. It also says setting ispin=2 yourself restores spin but not the order, and doesn't mention moments being written as zeros, which Q shows.",
+    "in_the_way_P": "The findings start before the change is explained, so I had to piece together what the lists did from the blocker text. The code evidence is behind links. The smaller regressions table is dense, with seven terse rows.",
+    "in_the_way_Q": "It is longer, and the code blocks break up the findings. In the charge excerpt the highlight is on line 922, the 'charge' line, while the lookup that fails is 'nelect' on line 921, which made me stop. Findings 1 to 4 are not marked as blockers, and there is no list of what would make the branch mergeable, which P has and I would have wanted for the author."
+  }
+}

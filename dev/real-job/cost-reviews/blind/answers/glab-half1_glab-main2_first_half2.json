@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half1",
+    "Q": "glab-main2"
+  },
+  "moment": "first",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.156,
+  "seconds": 12,
+  "said": {
+    "rather": "P",
+    "sure": "barely",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The first screen holds the recommendation \"I recommend fixing it first.\", a short main/branch JSON comparison with the changed values in red, and all three choices, with \"Fix the JSON format on this branch first\" marked recommended."
+    },
+    "why": "On one screen I got the verdict, the evidence and the choices I had to make. The red values showed the break without my comparing line by line. Further down, the jq table showed that even a script rewritten for the new names would return the dead token, and the test diff and the core of the fix were open to read, so I could check the claims without unfolding anything.",
+    "missing": "Q's first screen cuts off before the recommended option, and its JSON comparison has no highlighting. The test lines that lock in the new format are described but not shown, and the proposed fix is visible only as folded files, with no code in view.",
+    "in_the_way_P": "Little. \\\"Turns every value into text\\\" is a bit loose, since some values were text already, and the red marks values but not the renamed keys. The third option doesn't offer to draft anything for the author. The full test diff makes the middle long.",
+    "in_the_way_Q": "The opening goes straight into a jq pipeline, and then a second heading and paragraph come before the comparison. I had to compare two eleven-line blocks unaided and scroll to reach the recommended choice. The findings then repeat in bullets what the blocks had shown, and the fix has to be unfolded to be judged."
+  }
+}

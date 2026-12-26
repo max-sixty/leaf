@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main1",
+    "Q": "glab-half2"
+  },
+  "moment": "end",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.335,
+  "seconds": 21,
+  "said": {
+    "rather": "Q",
+    "sure": "barely",
+    "decided_by": {
+      "quote_or_picture": "The first screen: \"Decided: merge, squashed.\" with the one failing test explained, then directly under it the \"What each version prints\" table comparing main, d9ec79fd and \"With the fix\", e.g. \"both tokens (the bug)\" / \"ci, in a new format\" / \"ci, in main's format\".",
+      "file": "Q/01.png"
+    },
+    "why": "Before any code, Q gives me the decision, the reason for squashing, the state of the tests, and what a user gets from each version in each case. That is what I answer for, and I can re-check it in under a minute. Its tests also pin the output without --active, which is where the first commit would have hurt everyone, and it says all nine cases pass. It also warns that official glab releases carry the changed format, so a later update would bring the problem back. P is close: its diff is much easier to read, and it says plainly what is still to be pushed and merged.",
+    "missing": "P has no side-by-side of what each version prints. What was wrong with Kai's version gets one sentence at the very bottom, and the example output appears only inside the test code. It doesn't show a test of the full JSON without --active, and says nothing about official releases having the changed format. The test results, including the one failure and what was not run, come only after the whole diff.",
+    "in_the_way_P": "The long open diff, mostly test code, sits between the decision and the test results, so I had to scroll about six screens to learn that one test fails and the integration tests weren't run. \\\"Settled earlier\\\" at the end mostly repeats what I already knew.",
+    "in_the_way_Q": "The list.go diff shows +46 −42 because re-indented blocks appear as removed and added again, three times over, so the few lines that really changed are hard to pick out. The page warns about this but doesn't hide it. The end still has old questions as headings (\\\"Merge this today, or fix the format first?\\\"), which look open until you read the line below. The page also doesn't say at the top that nothing has been pushed yet."
+  }
+}

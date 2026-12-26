@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half2",
+    "Q": "glab-main1"
+  },
+  "moment": "end",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.347,
+  "seconds": 22,
+  "said": {
+    "rather": "P",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The \"What each version prints\" table on the first screen: main, d9ec79fd and \"With the fix\" side by side, e.g. With --active: \"both tokens (the bug)\" / \"ci, in a new format\" / \"ci, in main's format\", directly under \"Decided: merge, squashed.\""
+    },
+    "why": "The first screen gives me the decision, the reason for squashing, the one failing test, and a table of what a user gets on main, from the first commit and with the fix. That is what I answer for, and I can take it in without reading code. Further down, it shows the new test run against all three versions, including the cases without --active, so \\\"format unchanged\\\" is demonstrated. It also warns that official glab releases print a different format, which I would want to know when I next update.",
+    "missing": "Q has no side-by-side of what each version prints. What was wrong with Kai's version gets one line at the very bottom, plus a sentence near the top saying it would break scripts. Its results table covers only --active cases, so nothing there shows that plain JSON output matches main. It says nothing about how official releases behave.",
+    "in_the_way_P": "The list.go diff shows +46 −42, mostly re-indented blocks in solid red and green, so the few real lines are hard to pick out even though the text warns about it. The test results sit below several screens of diff. The table says \\\"in a new format\\\" but the open page never shows that format. Two already settled questions still stand as headings at the end, one of them \\\"Merge this today, or fix the format first?\\\", which reads as if it were still open.",
+    "in_the_way_Q": "The diff starts on the first screen and I have to scroll through all of it, long test file included, before reaching any test results. The opening says twice that nothing is pushed or merged. The diff itself was easy to read, because indentation-only changes are hidden (+10 −6)."
+  }
+}

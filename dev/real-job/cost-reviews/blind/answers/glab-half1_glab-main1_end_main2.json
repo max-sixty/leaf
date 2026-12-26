@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main1",
+    "Q": "glab-half1"
+  },
+  "moment": "end",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.22,
+  "seconds": 18,
+  "said": {
+    "rather": "Q",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The first screen holds the decision (\"Decided: the fixed --active branch gets merged\"), what is left to do (\"I have not pushed it, so it needs pushing before the merge.\"), the main / before the fix / now table with `\"id\": 1`, `\"ID\": \"1\"`, `\"id\": 1`, and the whole \"What I checked\" list, with the diffs folded below."
+    },
+    "why": "Coming back to it, I get everything I answer for on one screen: what I decided, that the commit still needs pushing, what was wrong and what it does now, what was tested and what wasn't. The three-column table shows the break and the repair at a glance. The diffs are there to open if I want them, but I had already read the code by then.",
+    "missing": "P had no short view of the behaviour on main, in Kai's version and now. What was wrong with the fields is only spelled out at the very bottom, and the test results, including the failing test and what was not run, come after several screens of open diff with nothing at the top pointing to them.",
+    "in_the_way_P": "The full diff, including about 120 lines of test code, is open in the middle of the page, so I have to scroll through some six screens to reach the test results and the \\\"not run\\\" line. The title states the outcome, and the decision comes second. The open code diff itself is good, though: with indentation hidden it is only +10 −6 and easy to check.",
+    "in_the_way_Q": "Little. The code diff counts +46 −42, apparently mostly re-indentation, with no note saying so, so it would be harder to re-read than P's. Two similar folded diffs sit one after the other. It doesn't record why I decided to merge, and it doesn't say that the format without --active has no exact test, which I only learned from the chat."
+  }
+}

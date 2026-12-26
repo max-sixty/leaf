@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half1",
+    "Q": "glab-main1"
+  },
+  "moment": "first",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.162,
+  "seconds": 12,
+  "said": {
+    "rather": "P",
+    "sure": "barely",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The first screen: \"I recommend fixing it first.\" followed by the same token as two JSON blocks side by side, \"main today\" and \"this branch\", with the changed values in red, and all three choices directly under it."
+    },
+    "why": "The title is my question and the first bold words answer it. The two JSON blocks look like the real output, so I saw the break at once, and the choices, including the recommended one, were on the same screen. Further down, the jq table, the test diff with a note on the bad assertion, and the few lines of the fix let me check the claim and judge the size of the fix without opening anything.",
+    "missing": "Q describes the fix only in prose and folds the code away, and it doesn't show the test lines that lock in the new format. Its recommended option also falls below the first screen, partly under the floating bar.",
+    "in_the_way_P": "Little. The page is somewhat long, with a test diff that runs off the right edge. The linter was not run, and the trial fix was left with two failing assertions instead of corrected tests. It doesn't name the author.",
+    "in_the_way_Q": "The question heading sits above a seven-row comparison table, so the choices come well after it and the recommended one is cut off on the first screen. The table mixes the filter behaviour with field formats under \\\"One token in the JSON\\\", which took a second look. I'd have to unfold the patch to see what the fix is."
+  }
+}

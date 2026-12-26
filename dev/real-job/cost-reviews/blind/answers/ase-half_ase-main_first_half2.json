@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "ase-half",
+    "Q": "ase-main"
+  },
+  "moment": "first",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.232,
+  "seconds": 20,
+  "said": {
+    "rather": "Q",
+    "sure": "barely",
+    "decided_by": {
+      "quote_or_picture": "What would make it mergeable",
+      "file": "Q/05.png"
+    },
+    "why": "Both pages open with the same verdict and the same choice, and both convinced me not to merge. Q separates four blockers from the smaller regressions, and shows nearly every one as master against review, so I could see quickly what holds the merge and what doesn't. It then gives five concrete things that would make the branch acceptable, which is what I need to send to the author and to check the next version against. It is also fairer: it says master only reads \"Fe\" from \"SYSTEM = Fe bulk\", and that one of the changed test results is harmless.",
+    "missing": "P has no list of what must change before the branch could be merged, only a hint about keeping a short list of types for the reader. It also doesn't say plainly which findings block the merge, and its INCAR table doesn't show what master actually gets from each line.",
+    "in_the_way_P": "The code excerpts make it long, and finding 2 packs three different crashes together, followed by two blocks of code I had to match back to the table. In the charge excerpt the highlight is on line 922, the 'charge' line, while the lookup that fails is 'nelect' on line 921, so I had to work that out myself. The merge option and the findings also don't say which items are blockers.",
+    "in_the_way_Q": "The code is behind links, so I had to take the causes on trust or click away; I missed seeing the .astype(float) test edit on the page as P shows it. There is no short plain account of what the branch does before the findings, only a couple of sentences above the options. The opening paragraph is dense, and the options run past the first screen."
+  }
+}

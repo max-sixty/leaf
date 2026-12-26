@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main1",
+    "Q": "glab-half1"
+  },
+  "moment": "first",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.162,
+  "seconds": 12,
+  "said": {
+    "rather": "Q",
+    "sure": "barely",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The first screen: \"I recommend fixing it first.\" in bold, then the same token's JSON side by side under \"main today\" and \"this branch\" with changed values in red, and the three choices nearly all visible beneath."
+    },
+    "why": "On one screen I had the recommendation, the break as real JSON output, and the choices with their consequences. Further down, the jq table showed what scripts would actually return, the offending test lines were open with a note, and the core of the fix was visible as four lines using an existing helper. I could judge both the problem and the remedy without unfolding anything.",
+    "missing": "P describes the fix only in words, with the code folded away, and doesn't show the test lines it says lock in the new format. Its jq consequences are in prose, not shown as results. The recommended option also falls under the bottom of the first screen.",
+    "in_the_way_P": "The first table mixes the --active behaviour with field-by-field format differences under the heading \\\"One token in the JSON\\\", so I had to sort out two things. It pushes the recommended choice below the first screen. The fix is behind folded rows.",
+    "in_the_way_Q": "It is longer, and the open test diff is a lot of code for a small point, with one line cut off at the right. The linter wasn't run, and the checks are a plain bullet list that is slower to scan than P's pass/fail table. The renamed keys aren't coloured, only the values."
+  }
+}

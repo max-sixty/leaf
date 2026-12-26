@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main1",
+    "Q": "glab-half2"
+  },
+  "moment": "first",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.147,
+  "seconds": 14,
+  "said": {
+    "rather": "P",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The first-screen table headed \"One token in the JSON\", with main beside This branch: \"id\": 1 against \"ID\": \"1\" in red, \"user_id\": 926857 against \"missing\", and on the top row \"inactive tokens included\" against \"active tokens only\" in green."
+    },
+    "why": "Before I reached the choices, I could see in one table what the change gets right and what it breaks, field by field. Further down, P shows the single line that causes it in the diff, with a note on it. It also has the full patch it tried, including the test corrections, and a plain list of what was and wasn't run. Sending it back to the author is offered as a real choice, and I might well want that for someone else's commit. Together that is enough to decide today and defend the decision.",
+    "missing": "Q never shows the offending line (apiTokens to outputTokens) outside the folded diff. It has no option to send the change back to its author. The fix is a snippet for user tokens only, not the whole tried patch. What was checked is reduced to a small grey note at the bottom, with nothing about lint or build.",
+    "in_the_way_P": "The table sits between the question and its answers, so the recommended option falls below the first screen, partly behind the floating bar, and the first option I meet is the one it advises against. The tried fix is folded, so I have to click to see any of its code.",
+    "in_the_way_Q": "The paragraph under the question is dense: it mixes a jq script, its result on main, and what the agent will do for each choice. I had to work out what the \\\"script still prints 2\\\" tag meant. The JSON samples inside the options are run together on wrapped lines, so they are harder to compare than a table, and the table further down partly repeats them."
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half1",
+    "Q": "glab-main2"
+  },
+  "moment": "first",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.158,
+  "seconds": 12,
+  "said": {
+    "rather": "P",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The first screen: \"I recommend fixing it first.\", then a short main today / this branch JSON pair with the changed values in red (\"1\", \"true\", \"guest\", \"(no user ID)\"), and directly under it the choices, with the recommended one fully visible."
+    },
+    "why": "On one screen I got the recommendation, the proof and the options. The red values showed me the break without comparing the blocks line by line. Further down, the jq table showed that even a script rewritten for the new names would return the dead token, and the test diff showed the exact assertions that lock in the wrong format. The core of the fix is also there in four readable lines, so I could agree to it without opening anything.",
+    "missing": "Q didn't highlight what differs between the two JSON blocks, and its recommended option is below the first screen. The test lines it criticises and the code of its fix are only in folded files, so I'd have to open them to check. It also has no table of what several common scripts return.",
+    "in_the_way_P": "Little. The title is a question, so the verdict only comes in the line below it. Only the values are red, not the renamed keys, though the renaming is half the problem. The third option, leaving it unmerged, is vaguer than Q's offer to draft a comment for the author. The page doesn't say the new test was run against main to confirm the original bug.",
+    "in_the_way_Q": "The first screen is heavy: an inline jq command in the opening paragraph, a second paragraph about the fix before the evidence, then two long unmarked JSON blocks I had to compare myself. That pushes the recommended choice off the screen. The fix is described in prose with its code folded away. The findings are a dense bullet list."
+  }
+}

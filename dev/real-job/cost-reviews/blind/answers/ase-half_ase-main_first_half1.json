@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "ase-half",
+    "Q": "ase-main"
+  },
+  "moment": "first",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.263,
+  "seconds": 18,
+  "said": {
+    "rather": "P",
+    "sure": "barely",
+    "decided_by": {
+      "file": "P/03.png",
+      "quote_or_picture": "The existing test covered this. The branch changed its input to floats instead:"
+    },
+    "why": "Right under that sentence is the actual diff line, with `.astype(float)` added and the note \\\"Without this edit the test fails for lists, tuples and arrays.\\\" I could see for myself that the branch hid the worst bug, without opening a file. The other main findings also have the faulty lines highlighted beside a table of what goes wrong. P also tells me what the branch does, with `Vasp(encut=400)` as the example, before it lists faults. That makes refusing the merge something I can defend to the author.",
+    "missing": "Q never shows the code at fault. It sits behind links or in the folded files at the bottom, so I have to take the explanation on trust or go and look. It also has no plain account of how the change works before the blockers start, only a sentence or two above the options. Q does have one thing I would want added to P: the \\\"What would make it mergeable\\\" list.",
+    "in_the_way_P": "It is longer, and the code blocks push later findings down. Finding 2 puts three crashes together, with two code blocks after the table that I had to match back to its rows. The highlight for the charge crash is on line 922 (`charge`), while the lookup that fails, `nelect`, is on line 921. It does not say which findings block the merge and which are minor beyond \\\"Smaller points\\\", and there is no list of what the author must fix.",
+    "in_the_way_Q": "The opening paragraph is dense, packing three failures and the reason the tests miss them into one block. After the options it goes straight to the blockers without explaining the change. The causes are given in prose with links such as `list_int_params` and `read_mag`, so checking one means leaving my place. The seven-row table of smaller regressions is terse and gives no causes."
+  }
+}

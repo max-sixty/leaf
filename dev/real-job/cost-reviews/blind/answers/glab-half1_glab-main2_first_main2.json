@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-main2",
+    "Q": "glab-half1"
+  },
+  "moment": "first",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.157,
+  "seconds": 12,
+  "said": {
+    "rather": "Q",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The first screen shows \"I recommend fixing it first.\", a short main/this branch JSON comparison with the changed values in red, and the three choices with \"Fix the JSON format on this branch first\" marked recommended, all practically without scrolling."
+    },
+    "why": "Q put the recommendation, the proof and the choices on one screen, so I could see what breaks and what I could do about it almost at once. Further down, the table of jq filters showed how scripts fail, including that a script rewritten for the new names returns the dead token too. The offending test lines and the core of the fix are open on the page, so I could judge both without unfolding anything.",
+    "missing": "P doesn't show the fix's code or the test assertions that lock in the new format without opening folded diffs. Its recommended option is below the first screen, and its JSON comparison doesn't mark what differs. The effect on scripts is one example in prose rather than a side-by-side table.",
+    "in_the_way_P": "The long, unhighlighted JSON blocks sit between the question and its answers and push the recommended option off the first screen. I had to compare the two blocks line by line. The proposed fix is folded away. The opening paragraph starts with a jq command before saying plainly what changed.",
+    "in_the_way_Q": "Little. The title is a question, so the verdict comes a line later than in P. The red marks the values but not the renamed keys. \\\"Leave it unmerged and unchanged\\\" is vaguer than P's offer to draft a comment for the author, and #8155 appears in an option before it is explained."
+  }
+}

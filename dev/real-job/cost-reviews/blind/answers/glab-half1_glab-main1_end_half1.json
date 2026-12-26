@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half1",
+    "Q": "glab-main1"
+  },
+  "moment": "end",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.219,
+  "seconds": 18,
+  "said": {
+    "rather": "P",
+    "sure": "barely",
+    "decided_by": {
+      "file": "P/01.png",
+      "quote_or_picture": "The first screen holds the heading \"Decided: the fixed --active branch gets merged\", the note \"I have not pushed it, so it needs pushing before the merge.\", the main / before the fix / now table, and the whole \"What I checked\" list, with the diffs folded below."
+    },
+    "why": "When I come back to do the merge, one screen gives me the decision, the step still left (push first), what changed compared with main and with the original commit, and what was and wasn't tested. The row \\\"id\\\": 1 / \\\"ID\\\": \\\"1\\\" / \\\"id\\\": 1 shows the whole problem and its repair at a glance. The code is there if I want to open it. Q has the better diff, with indentation hidden so list.go is only +10 −6, and that makes it close. But I had already decided, and on Q the test evidence sits below several screens of code.",
+    "missing": "Q has no before/after view of the output itself. That the original commit renamed the fields and dropped user_id is only spelled out at the very bottom under \\\"Settled earlier\\\". Nothing near the top says what was tested, what wasn't, or that one unrelated test fails.",
+    "in_the_way_P": "Both diffs are folded, and the full one counts +46 −42 because indentation changes are included, so the real change looks bigger than it is and is harder to check. The \\\"Settled\\\" section with \\\"Merge the original commit?\\\" at the end is leftover and reads oddly under a page that says it is decided. The table shows only the id field and doesn't mention the dropped user_id.",
+    "in_the_way_Q": "The fully open diff, mostly about 120 lines of new test code, pushes the test results some six screens down. The decision is a second heading below the result rather than the first thing. That nothing is pushed or merged is said twice. The explanation of why the zip test fails under /tmp is more than I need."
+  }
+}

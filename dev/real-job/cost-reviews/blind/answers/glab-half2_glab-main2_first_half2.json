@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "glab-half2",
+    "Q": "glab-main2"
+  },
+  "moment": "first",
+  "shown_first": "half",
+  "pictures_not_opened": [],
+  "dollars": 0.147,
+  "seconds": 13,
+  "said": {
+    "rather": "Q",
+    "sure": "fairly",
+    "decided_by": {
+      "file": "Q/01.png",
+      "quote_or_picture": "The side-by-side blocks headed \"The same token on main\" and \"On this branch\", showing one whole token in both formats, directly under the title \"Don't merge d9ec79fd as it is: it breaks scripts that read glab token list JSON\"."
+    },
+    "why": "The title gave me the answer, and the two full outputs let me see the break for myself in seconds: names, types and the missing user_id. Further down, the one line that causes it is shown in the diff with a note. The proposed fix is there as an actual patch, and a table says what was run and what wasn't, including that the new test fails on main, so the bug is real. It also offers sending the change back to the author, which is a normal thing for a maintainer to do.",
+    "missing": "P has no option to send it back to the author with a review comment. It never shows the line in list.go that causes the break outside the folded diff. The fix is only a four-line excerpt for user tokens, not the whole patch. It doesn't say the new test was run against main to prove the original bug.",
+    "in_the_way_P": "The question's introduction mixes the example script with what the agent will do for each choice, and it gives only main's result there, so I had to find the branch's result in a small tag on an option. The JSON in the options is cut short with an ellipsis and wraps mid-field. Otherwise little: it is short, and both choices with their consequences fit on the first screen.",
+    "in_the_way_Q": "The JSON blocks push the choices down, so the recommended option is below the first screen and \"Merge it as it is\" comes first. Differences between the two blocks aren't highlighted. The page is longer, the bullets partly repeat the side-by-side, and two similar folded file lists (the fix and the whole change) are easy to mix up."
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "sides": {
+    "P": "ase-main",
+    "Q": "ase-half"
+  },
+  "moment": "end",
+  "shown_first": "main",
+  "pictures_not_opened": [],
+  "dollars": 0.377,
+  "seconds": 19,
+  "said": {
+    "rather": "P",
+    "sure": "very",
+    "decided_by": {
+      "quote_or_picture": "You decided to hold the branch. It can go in once blockers 2 to 4 are fixed with tests that run without VASP, and someone has run the 22 skipped tests with a real binary. The comment for the author is ready below. Nothing has been posted or pushed.",
+      "file": "P/01.png"
+    },
+    "why": "When I come back, the first screen tells me what I decided, what would let the branch in, and that nothing has been posted. The comment I still have to post is right under it, editable and with runnable reproducers. After that come the fix with a before/after table, the three open blockers under the numbers we'd been using, and a list of what would make it mergeable. I could use this page again when the author sends a new version.",
+    "missing": "Q doesn't have the comment. It only says \"The review comment is drafted in our chat for you to post\", so I'd have to go and dig it out. It also never sets out the conditions for merging, and the top doesn't tell me what is left to do.",
+    "in_the_way_P": "The full diff of the magmom fix, tests included, sits open between the comment and the three open blockers, so I scroll about two screens of code I've already accepted. The comment's 1 to 3 are the page's blockers 2 to 4, which I have to keep translating, though the page says so. The five-item mergeable list also asks for more than the comment does, for example NumPy and None.",
+    "in_the_way_Q": "The page opens on the finding that is already fixed, then runs through about four screens of its diff and a restart side-issue before it gets to my decision and the findings that still block. A section is still headed as a question, \"What should happen to the rest of the branch?\", though I've answered it. \"Unchanged by the branch\" sits between findings 4 and 5, and the highlight in the charge snippet is on line 928 when the failing lookup is on 927."
+  }
+}

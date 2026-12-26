@@ -59,7 +59,6 @@ export interface Activation {
 export interface HeldActivation {
   readonly stamp: string;
   readonly activation: Activation;
-  readonly activeReading: LoadedRevision | null;
 }
 
 export interface ActivatedPageOptions extends PageTransactionOptions {
@@ -83,9 +82,9 @@ export interface ActivatedPageContext {
   /** `null` when `options.held` matched and `checkSource` was skipped. */
   readonly checked: SourceCheck | null;
   /**
-   * The active revision's parsed reading & metadata when already loaded
-   * (just activated, verified unchanged, or carried from `options.held`),
-   * letting callers skip a redundant `loadRevision`.
+   * The active revision's parsed reading & metadata when this call checked the source
+   * (just activated, or verified unchanged), letting callers skip a redundant
+   * `loadRevision`.
    */
   readonly activeReading: LoadedRevision | null;
 }
@@ -527,9 +526,9 @@ export const withActivatedPage = <A, E, R>(
             tx,
             stamp: postStamp,
             activation,
-            held: { stamp: postStamp, activation, activeReading: held.activeReading },
+            held: { stamp: postStamp, activation },
             checked: null,
-            activeReading: held.activeReading,
+            activeReading: null,
           });
         }
 
@@ -577,7 +576,6 @@ export const withActivatedPage = <A, E, R>(
           : {
               stamp: postStamp,
               activation: { ...activation, created: false },
-              activeReading,
             };
 
         return yield* use({

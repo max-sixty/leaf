@@ -8,7 +8,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def test_a_sample_starts_without_its_host_s_saved_chrome(browser, serve):
-    """The reader's chrome preference, the panel folded to the Leaf icon, is saved for
+    """The reader's chrome preference, the panel folded to the icon, is saved for
     every page on the origin, but an isolated sample's child page starts without
     inheriting it: the child's panel stands at its row while its host's stays folded."""
     content = (

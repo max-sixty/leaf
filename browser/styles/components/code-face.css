@@ -87,6 +87,6 @@ a[data-lf-external]::after {
   height: 0.75em;
   background: currentColor;
   mask:
-    var(--lf-external-icon) center / 0.75em no-repeat,
+    var(--lf-external-symbol) center / 0.75em no-repeat,
     linear-gradient(transparent, transparent);
 }

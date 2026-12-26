@@ -555,13 +555,13 @@ test("a delayed question reveal yields to programmatic user focus", async ({
 
   await page.keyboard.press("q");
   await revealing.waitFor("revealStarted", page);
-  await page.locator(".lf-fp-leaf").focus();
-  await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+  await page.locator(".lf-fp-icon").focus();
+  await expect(page.locator(".lf-fp-icon")).toBeFocused();
   await revealing.call("releaseReveal", page);
   await revealing.waitFor("revealSettled", page);
   await rendered(page);
 
-  await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+  await expect(page.locator(".lf-fp-icon")).toBeFocused();
   expect([null, "Question 1 of 4"]).toContain(await walkPosition(page));
 });
 

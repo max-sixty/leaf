@@ -135,7 +135,7 @@ test("a quoted widget exhibits without taking input", async ({
     await expect(controls("quoted-suggestion")).toHaveCount(0);
     await expect(controls("live-suggestion")).toHaveCount(2);
     await expect(await panelControl(page, "blanket:accept")).toContainText("1");
-    await page.locator(".lf-fp-leaf").click();
+    await page.locator(".lf-fp-icon").click();
     await expectPanelOffers(page, "blanket:accept");
   });
 

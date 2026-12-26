@@ -137,7 +137,7 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { iconSvg } from "/runtime/lib/icon-paths.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
 import {
@@ -2403,7 +2403,7 @@ const Fleet = Html.component({
     const iconNodes = exhibit
       ? []
       : (h.props.children ?? []).filter(
-          (child) => typeof child !== "string" && child.tag === "lf-leaf-icon",
+          (child) => typeof child !== "string" && child.tag === "lf-icon",
         );
     const hasSeat = iconNodes.length > 0;
     const listEmpty = loading
@@ -2584,7 +2584,7 @@ const Fleet = Html.component({
               .attr("aria-label", "New session")
               .attr("disabled", exhibit ? "" : undefined)
               .on("click", FleetMessage.OpenComposer())
-              .children(iconSvg(h, "add", "lf-action-icon"), "New"),
+              .children(symbolSvg(h, "add", "lf-action-symbol"), "New"),
           ),
           withKeys(h, shownRowKeys, (shownRow) =>
             withKeys(h, listKeys, (listing) =>

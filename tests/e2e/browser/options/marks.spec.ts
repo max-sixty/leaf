@@ -167,7 +167,7 @@ test.describe("marks at rest and picked", () => {
       const [own] = pulse.getAnimations();
       own!.pause();
       own!.currentTime = Number(own!.effect!.getTiming().duration) / 2;
-      const control = document.querySelector(".lf-fp-leaf")!;
+      const control = document.querySelector(".lf-fp-icon")!;
       control.setAttribute("aria-busy", "true");
       const [runtime] = control.getAnimations() as CSSAnimation[];
       return {

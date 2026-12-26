@@ -2760,10 +2760,10 @@ def test_antigravity_child_tracks_prompt_and_woken_turn(tmp_path, monkeypatch):
 
 def test_control_legibility_captures_real_views_from_live_dom(tmp_path):
     """Control-legibility captures real rendered Leaf views and live accessibility-tree
-    names without private `icon-paths` imports."""
+    names without private `lib/symbols` imports."""
     experiment = Path(__file__).resolve().parents[2] / "evals" / "control-legibility"
     for source in (*experiment.glob("*.py"), *experiment.glob("*.mjs")):
-        assert "icon-paths" not in source.read_text()
+        assert "lib/symbols" not in source.read_text()
 
     subprocess.run(
         [sys.executable, str(experiment / "views.py"), "--out", str(tmp_path)],
@@ -3524,7 +3524,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
     (leaf_page / "index.html").write_text(
         "<!doctype html><html><head><title>L</title></head>"
         '<body><main class="layout-column"><h1 id="h">Hi</h1>'
-        '<lf-leaf-icon id="seat"></lf-leaf-icon>'
+        '<lf-icon id="seat"></lf-icon>'
         '<lf-group id="g"><h2 id="gh">Pick</h2>'
         '<lf-options id="o"><lf-option id="a" label="Alpha">Alpha</lf-option>'
         '<lf-option id="b" label="Beta">Beta</lf-option></lf-options></lf-group>'
@@ -3535,7 +3535,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
     html_page.mkdir()
     (html_page / "index.html").write_text(
         '<!doctype html><div class="lf-floating-panel">Keep</div>'
-        "<lf-leaf-icon>Keep</lf-leaf-icon>"
+        "<lf-icon>Keep</lf-icon>"
         '<div class="lf-margin-projection">Keep</div>'
         "<script>const sheet = 1; window.__ok = sheet;</script>"
     )
@@ -3547,7 +3547,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
         "() => new Promise((r) => {"
         " const f = () => {"
         "  const panel = document.querySelector('.lf-floating-panel');"
-        "  const icon = document.querySelector('lf-leaf-icon');"
+        "  const icon = document.querySelector('lf-icon');"
         "  const margin = document.querySelector('.lf-margin-projection');"
         "  const comment = document.querySelector('.lf-group-comment');"
         "  const opt = document.querySelector('lf-option#a');"
@@ -3569,7 +3569,7 @@ def test_judge_pages_hides_leaf_session_chrome_via_init_script(tmp_path, monkeyp
     )
     read_html = (
         "() => ({panel: getComputedStyle(document.querySelector('.lf-floating-panel')).display,"
-        " icon: getComputedStyle(document.querySelector('lf-leaf-icon')).display,"
+        " icon: getComputedStyle(document.querySelector('lf-icon')).display,"
         " margin: getComputedStyle(document.querySelector('.lf-margin-projection')).display,"
         " ok: window.__ok ?? null})"
     )

@@ -108,7 +108,7 @@ import {
   draftHasContent,
   dropWritingPlace,
   loadDraft,
-  draftAtom,
+  activeDraft,
   isRewrite,
   rewriteContext,
   saveDraft,
@@ -130,7 +130,7 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import { readAtom } from "../../base/state-atom.js";
 
 
 import { sessionAt } from "../editor-sessions.js";
@@ -181,14 +181,11 @@ export const RewriteOwner = UiAtom.family(rewriteOwnerAtom, {
   name: "RewriteOwner",
 });
 
-// Rewrites whose words are on their way to the log: neither open nor kept.
-const sendingIds = createStateAtom                     (new Set());
 const keptRewriteAtom = Atom.family((id        ) =>
   Atom.make(
     (get) =>
       get(rewriteOwnerAtom(id)) === null &&
-      !get(sendingIds.atom).has(id) &&
-      Boolean(get(draftAtom(rewriteContext(id)))?.text),
+      Boolean(activeDraft(get, rewriteContext(id))?.text),
   ),
 );
 
@@ -211,15 +208,6 @@ function setOpen(id        , state                    ) {
     else next.delete(id);
     return next;
   });
-}
-
-function setSending(id        , inFlight         ) {
-  const current = sendingIds.peek();
-  if (current.has(id) === inFlight) return;
-  const next = new Set(current);
-  if (inFlight) next.add(id);
-  else next.delete(id);
-  sendingIds.set(next);
 }
 
 /** Claim a released open rewrite of `id` for `surface`. */
@@ -550,18 +538,13 @@ export async function sendRewrite(
   const ctx = rewriteContext(id);
   const deleting = !raw.trim();
   const over = rewriteBase(id, base);
-  setSending(id, true);
   const flight = sendDraft(
     ctx,
     () => rewriteWords(id, said) === raw,
     (attempt) => send(deleting ? "" : raw, { attempt, base: over }),
   );
   leave(id, false, saved, deleting ? "Message deleted" : null);
-  try {
-    await flight;
-  } finally {
-    setSending(id, false);
-  }
+  await flight;
 }
 
 /** The rewrite's editor takes the user, as ↑ or a press opening it does: the caret where

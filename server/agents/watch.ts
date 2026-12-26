@@ -12,7 +12,7 @@ import {
   Path,
   type Scope,
 } from "effect";
-import { flushCommandObservation } from "../platform/command-result";
+import { flushCommandObservation, ResultWriter } from "../platform/command-result";
 import { type FileLock, type HeldLock } from "../platform/file-lock";
 import { writeFdLine } from "../platform/fs-ops";
 import { shellQuote } from "../platform/util";
@@ -21,6 +21,7 @@ import {
   type RefusedError,
   type StructuredFinding,
   asRefusal,
+  detectStderrApart,
   findingToJson,
   formatFindingText,
 } from "../platform/refusals";
@@ -225,7 +226,6 @@ export interface CmdWaitResult {
 export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   pageDir?: string,
   options?: {
-    readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
     readonly maxPasses?: number | undefined;
   },
 ): Effect.fn.Return<
@@ -269,8 +269,10 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   const leasePaths = leasePathsFor(harness, explicit, home, pathService);
   yield* flushCommandObservation("wait");
   let findings: Array<StructuredFinding> = [];
+  const stderrApart = yield* detectStderrApart;
   const say = (finding: StructuredFinding): Effect.Effect<void> => {
     findings.push(finding);
+    if (!stderrApart) return Effect.void;
     return writeFdLine(2, finding.text).pipe(
       Effect.catchTag("BrokenPipeError", () => Effect.void),
       Effect.orDie,
@@ -440,14 +442,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 ? { findings: findings.map((f) => findingToJson(f, { text: true })) }
                 : {}),
             };
-            const emit =
-              options?.emit ??
-              ((line: string) =>
-                writeFdLine(1, line).pipe(
-                  Effect.catchTag("BrokenPipeError", () => Effect.void),
-                  Effect.orDie,
-                ));
-            yield* emit(JSON.stringify(out));
+            yield* (yield* ResultWriter)(out);
             if (harness !== null && (yield* harnesses.hooksSilent(harness))) {
               yield* wake.noteWoken(harness.session).pipe(Effect.ignore);
             }

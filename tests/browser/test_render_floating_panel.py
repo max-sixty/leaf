@@ -53,6 +53,7 @@ from render_harness import (
     clocked,
     close_panel_menu,
     consume_browser_errors,
+    copied_text,
     expect_design_mode,
     expect_panel_says,
     expect_preview_words,
@@ -1815,7 +1816,7 @@ def test_copy_link_is_one_press_in_the_leaf_s_menu(browser, serve):
     row = menu.locator('.lf-fp-item[data-lf-row="share"]')
     expect(row).to_have_text("Copy link")
     assert preview_parts(row)[-1].startswith("Grants access")
-    expect(menu.locator('.lf-fp-item[data-lf-row="inspection"]')).to_have_count(1)
+    expect(menu.locator('.lf-fp-item[data-lf-row="about"]')).to_have_count(1)
     expect(menu.locator('.lf-fp-item[data-lf-row="leaf"]')).to_have_count(0)
     row.click()
     panel_settled(page, open=False)
@@ -1835,7 +1836,7 @@ def test_a_refused_copy_leaves_the_link_to_select_in_about(browser, serve):
     page = open_page(browser, serve(LONG_PAGE), init_script=refuses)
     panel_menu(page).locator('.lf-fp-item[data-lf-row="share"]').click()
     about = page.get_by_role("dialog", name="About this page", exact=True)
-    link = about.get_by_label("Link", exact=True)
+    link = about.locator("dt:text-is('Link') + dd > span")
     expect(link).to_contain_text(re.compile(r"^http://.*[?&]t="))
     expect(about.get_by_role("button", name="Copy Link", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
@@ -4031,35 +4032,27 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     expect(dot).to_be_visible()
 
 
-def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, serve):
-    """Each error in the menu's Errors list copies itself with what a person or an
-    agent needs to look into it: its words, when, on which revision and from which
-    code it was raised, however the page has moved on since, and which Leaf runs the
-    page, but never the page's link, which grants access."""
-    url = serve(LONG_PAGE)
-    page = floating(browser, live_url(url))
+def test_an_error_copies_as_the_report_of_it_alone(browser, serve):
+    """An error in the Errors list copies as About this page's report, saying that error
+    and none of the others."""
+    page = floating(browser, serve(LONG_PAGE))
     allow_clipboard(page.context)
-    render_floating_panel.raised_from(page)
-    field(page).click()
-    page.keyboard.type("x")
-    stamp_page(
-        serve.page_dir, LONG_PAGE.replace("Paragraph 0.", "Paragraph zero."), "2"
-    )
-    wait_for_revision(page, 2)
+    for words in ("Copy failed", "Draft kept; can't be edited here"):
+        render_floating_panel.raise_error(page, words)
     panel_menu(page).locator('[data-lf-row="errors"]').click()
     listed = page.locator(panel_view("errors")).locator(".lf-fp-error")
-    listed.get_by_role(
-        "button", name=re.compile(r"^Copy with page details: Draft kept")
-    ).click()
-    expect(field(page)).to_have_attribute("placeholder", re.compile("^Error copied"))
-    raised, *details = page.evaluate("navigator.clipboard.readText()").split("\n\n")
-    assert raised.startswith("Leaf error: Draft kept; can't be edited here\nraised: ")
-    assert "\nrevision: r1\n" in raised
-    assert "raisedFrom" in raised
-    shown = next(block for block in details if block.startswith("Page version\n"))
-    assert "\nrevision: r2\n" in shown
-    assert any(block.startswith("Leaf version\n") for block in details)
-    assert not any(re.search(r"[?&]t=", block) for block in [raised, *details])
+    copied = copied_text(
+        listed.get_by_role(
+            "button", name=re.compile(r"^Copy with page details: Copy failed")
+        )
+    ).split("\n")
+    assert [line.split(" ")[0] for line in copied] == [
+        "Leaf",
+        "Chrome",
+        "Page",
+        "Error",
+    ]
+    assert re.fullmatch(r"Error at \d\d:\d\d: Copy failed", copied[-1])
 
 
 def test_a_walk_shows_its_position_in_the_panel(browser, serve):

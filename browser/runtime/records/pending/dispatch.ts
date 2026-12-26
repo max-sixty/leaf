@@ -136,11 +136,11 @@ export function createSender({
 
 export function createCommandDispatch({
   send,
-  named,
+  sent,
   withdraw,
 }: {
   send: ReturnType<typeof createSender>["send"];
-  named: (entry: DeliveryHandle, facts: { says?: string; wrote?: Wrote }) => void;
+  sent: (entry: DeliveryHandle, wrote: Wrote | undefined) => void;
   withdraw: (event: UndoCandidate) => Promise<Event | null> | null;
 }) {
   const dispatchWidget = (descriptor: WidgetDescriptor, command: WidgetCommand) => {
@@ -190,8 +190,7 @@ export function createCommandDispatch({
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    const { says, wrote } = command;
-    if (says || wrote) named(entry, { ...(says && { says }), ...(wrote && { wrote }) });
+    sent(entry, command.wrote);
     return entry.answer;
   };
   const resolveActionDescriptor = (

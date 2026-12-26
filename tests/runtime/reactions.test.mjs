@@ -9,6 +9,7 @@ import "./first-answer.mjs";
 
 const { putAwayReactions, reactionsLayer } =
   await import("/runtime/annotations/reactions.js");
+const { CommentBox } = await import("/runtime/annotations/composing/box.js");
 const { Margin } = await import("/runtime/annotations/overlay.js");
 const {
   closeReactions,
@@ -23,7 +24,13 @@ const { pageScriptsRan } = await import("/runtime/state/page-source.js");
 const { registry } = await import("/runtime/state/registry.js");
 const { handKey } = await import("/runtime/base/field-keys.js");
 const { hostKeyboard, settled } = await import("./keyboard-host.mjs");
+const { getService } = await import("/runtime/base/document-context.js");
+const { Errors } = await import("/runtime/transport/errors.js");
+const { Notifications } = await import("/runtime/transport/notifications.js");
 const { Effect, Exit, Layer, Scope } = await import("/vendor/effect-ui.js");
+const services = [CommentBox, Errors, Notifications].map((service) =>
+  Layer.succeed(service, getService(service)),
+);
 
 test("a raise the margin can't show leaves no reactions, and one it shows stands until put away", async (t) => {
   const scope = Scope.makeUnsafe();
@@ -35,7 +42,7 @@ test("a raise the margin can't show leaves no reactions, and one it shows stands
   });
   Effect.runSync(
     Layer.buildWithScope(
-      reactionsLayer.pipe(Layer.provide([margin, documentRuntime.layer])),
+      reactionsLayer.pipe(Layer.provide([margin, ...services, documentRuntime.layer])),
       scope,
     ),
   );

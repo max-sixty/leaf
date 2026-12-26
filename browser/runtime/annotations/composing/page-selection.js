@@ -46,43 +46,46 @@ import {
 } from "../../lib/shadow-tree.js";
 import {
   anchoringIsReady,
-
   rangeHoldsWords,
   visualAt,
 } from "../../readings/anchor-resolution.js";
 import { leafSurface, pageWords } from "../../readings/passages.js";
-
-import { Atom, AtomRegistry, Effect, Layer, Option } from "/vendor/effect-ui.js";
-import { standingReactions } from "../margin-reactions.js";
-import { box, boxAnchor, boxHoldsWork, HOME, stood, takingFocus } from "./box.js";
-import { openBox, putAwayBox, refreshBox, standDownBox } from "./box-acts.js";
 import {
+  Atom,
+  AtomRegistry,
+
+  Effect,
+  Layer,
+  Option,
+} from "/vendor/effect-ui.js";
+import { standingReactions } from "../margin-reactions.js";
+import {
+  boxAnchor,
+  boxElement,
+  boxHoldsWork,
+  CommentBox,
+  HOME,
+  passedOver,
+  takingFocus,
+} from "./box.js";
+import {
+  hasQuote,
   leftThePage,
   pageSelection,
+
   rememberPassage,
+  selectedWords,
   selectionAnchor,
   snapSelection,
 } from "./capture.js";
 
 
-// Any selection that stores page words: even a one-character quote carries its section
-// and exact context, so the resolver finds its occurrence without guessing from length.
-const hasQuote = (anchor                                )                   =>
-  Boolean(anchor?.quote?.trim());
 /** Whether words stand selected on the page, which a comment on the selection would
  *  quote, read through `get` without the context a capture reads around them. */
 export const holdsSelectedWords = (get          ) => {
   get(selectionAtom);
   const selection = pageSelection();
   return selection !== null && rangeHoldsWords(pageRange(selection));
-};
-/** The words selected on the page, as the passage a comment on them quotes, or null while
- *  none are or anchoring can't quote them yet. */
-export const selectedWords = (get           = readAtom) => {
-  get(selectionAtom);
-  const selection = anchoringIsReady(get) ? pageSelection() : null;
-  const anchor = selection ? selectionAnchor(selection) : null;
-  return hasQuote(anchor) ? anchor : null;
 };
 
 // What the selection keeps of the press under way, until the browser has delivered what its
@@ -132,19 +135,6 @@ const raising = createStateAtom
 
          (null);
 
-// The words selected as the open box opened, such as a stroke's, for as long as both stand.
-const passedOver = Atom.make(
-  (get)                                                                   => {
-    const draft = get(box.atom).on?.draft ?? null;
-    const words = draft === null ? null : selectedWords(get);
-    const last = Option.getOrNull(
-      get.self                                                (),
-    );
-    const stays = draft !== last?.draft || sameAnchor(words, last.words);
-    return { draft, words: stays ? words : null };
-  },
-);
-
 /** The words selected on the page that a press on the floating panel's field comments on
  *  (panel/field.js), or null: those with no box of their own that no box has
  *  opened beside, while the user isn't writing elsewhere. They stay one object while the
@@ -152,7 +142,6 @@ const passedOver = Atom.make(
  *  can drop the page's selection. */
 export const offeredWords                           = Atom.make(
   (get)                => {
-    // Followed whatever else holds, since it reads what stood as a box opened.
     const passed = get(passedOver).words;
     // The box the user is on their way to, as a press on the offer opens one, ends it.
     if (get(takingFocus)) return null;
@@ -177,9 +166,9 @@ export const selectedBox = () => {
 /** Comments on the selected words, read again where they still stand, and otherwise on
  *  the passage read when they last settled, since a field taking focus, or a tap on iOS,
  *  can drop the page's selection before the press ends. */
-export const commentOnWords = (settled                = null) => {
-  const words = selectedWords() ?? settled;
-  if (words) openBox(words);
+export const commentOnWords = (comment         , settled                = null) => {
+  const words = selectedWords(readAtom) ?? settled;
+  if (words) comment.open(words);
 };
 
 // ---------------------------------------------------------------------------
@@ -188,7 +177,7 @@ export const commentOnWords = (settled                = null) => {
 
 /** Whether the box holds the user, or focus on its way to them, read through `get`. */
 export const boxHoldsUser = (get          ) =>
-  get(takingFocus) || currentLocationIn(get, get(stood.atom)?.element ?? null);
+  get(takingFocus) || currentLocationIn(get, boxElement(get));
 /** The passage the box stands beside while the user has neither entered nor written in
  *  it, read through `get`: its box is the browser selection's, and stands only while the
  *  browser still holds those words. Focusing the field captures the passage, and a
@@ -201,34 +190,33 @@ export const barePassage = (get          ) => {
 // page search's does, ends it too, however soon focus leaves the box again. The passage's
 // own field took them if the caret is in it, though the browser can say so only once the
 // user has left it.
-const retireBarePassage = (get          ) => {
+const retireBarePassage = (get          , comment         ) => {
   const passage = barePassage(get);
   if (!passage || (pageSelection() && !anchoringIsReady())) return;
-  const box = get(stood.atom)?.element;
+  const box = boxElement(get);
   if (box && under(userCaret()?.element ?? null, box)) return;
-  if (!sameAnchor(selectedWords(), passage)) putAwayBox();
+  if (!sameAnchor(selectedWords(get), passage)) comment.putAway();
 };
 /** The box, or the offer, for the words selected now, as a completed gesture leaves them.
  *  A keyboard action can capture a completed selection before its gesture's queued update
  *  arrives, so the same passage again is no request to reopen its box. */
-export function raiseSelection() {
+export function raiseSelection(comment         ) {
   const at = boxAnchor(readAtom);
-  const words = selectedWords();
+  const words = selectedWords(readAtom);
   const beside = words !== null && sameAnchor(words, at);
   const holdsUser = boxHoldsUser(readAtom);
   const offers = coarsePointer.matches || HOME === "panel";
-  if (words && offers && !(beside && holdsUser)) return;
-  if (beside) refreshBox();
-  else if (words) openBox(words, { focus: false });
-  else if (!anchoringIsReady() || (at?.quote && !holdsUser)) putAwayBox();
+  if (beside || (words && offers)) return;
+  if (words) comment.open(words, { focus: false });
+  else if (!anchoringIsReady() || (at?.quote && !holdsUser)) comment.putAway();
 }
 /** Escape lets go of the selection and the box's captured target. */
-export function dismissSelection() {
+export function dismissSelection(comment         ) {
   const selection = pageSelection();
   const words = selection && pageRange(selection).startContainer;
   // Through the selection's own writer, so the next key reads the words gone.
   clearSelection(selection);
-  putAwayBox();
+  comment.putAway();
   // Firefox starts Tab at the selection, so taking it off sends Tab back to the page's
   // first control unless the user lands where the words stand.
   if (words && focusLost(readAtom))
@@ -303,12 +291,12 @@ function moved(ev              ) {
 }
 // A finger's or a pen's release, or a cancelled press. A mouse pointer is followed by the
 // compatibility mouseup below, which performs the sentence snap before the field opens.
-function released(ev              ) {
+function released(comment         , ev              ) {
   const intent = selecting.peek();
   if (!intent || (ev.type === "pointerup" && ev.pointerType === "mouse")) return;
   if (intent() && !presses.kept()?.claimed) {
     rememberPassage();
-    queue(raiseSelection, intent);
+    queue(() => raiseSelection(comment), intent);
   }
   selecting.set(null);
 }
@@ -316,7 +304,7 @@ function released(ev              ) {
 // inside the runtime's layer can't re-decide the box out from under an open draft, while a
 // drag that ends on a widget's control was selecting that control's label. The snap runs
 // in the same queued step that raises the field.
-function mouseReleased(ev            ) {
+function mouseReleased(comment         , ev            ) {
   const press = presses.kept();
   const intent = selecting.peek();
   // Only a gesture begun in page words owns their selection: a release from chrome, such
@@ -352,17 +340,17 @@ function mouseReleased(ev            ) {
   queue(() => {
     // A drag that crossed out before it covered anything has no passage to offer and no
     // words to put back. The browser's own selection stays, to copy.
-    if (escaped && !completed) return putAwayBox();
+    if (escaped && !completed) return comment.putAway();
     snapSelection();
     if (byGesture) rememberPassage();
-    raiseSelection();
+    raiseSelection(comment);
   }, intent);
 }
 // Touch handles and browser selection commands owe the page no mouseup or keyup. During a
 // drag the completed gesture snaps and places the passage, and a press on the box's
 // controls must not retract its own target. Words selected in a box are the box's, so one
 // holding focus offers no passage.
-function selectionChanged() {
+function selectionChanged(comment         ) {
   const automatic = programmaticSelection(getSelection());
   const press = presses.kept();
   if (press && selecting.peek()?.()) {
@@ -375,18 +363,18 @@ function selectionChanged() {
     const selection = pageSelection();
     if (coarsePointer.matches && selection && !automatic) rememberPassage(selection);
   }
-  retireBarePassage(readAtom);
+  retireBarePassage(readAtom, comment);
 }
 // Selections made from the keyboard (shift-arrows, ⌘A) deserve the same box. Typing in a
 // box never does, whatever is selected elsewhere.
-function keyReleased(ev               ) {
+function keyReleased(comment         , ev               ) {
   if (readAtom(standingReactions)) return;
   const target = eventSource(ev);
   if (takesLetters(target) || inChrome(target)) return;
   if (!pageWords(target) && !pageSelection()) return;
   if ((ev.shiftKey && CARET_KEYS.includes(ev.key)) || selectsAll(ev)) {
     rememberPassage();
-    queue(raiseSelection, retainUserIntent());
+    queue(() => raiseSelection(comment), retainUserIntent());
   }
 }
 
@@ -445,6 +433,7 @@ export const selectionLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const signal = yield* Effect.abortSignal;
     const registry = yield* AtomRegistry.AtomRegistry;
+    const comment = yield* CommentBox;
     // Followed for as long as the page stands, so it can answer with what it last did.
     yield* registered(() => registry.mount(offeredWords));
     document.addEventListener("pointerdown", pressed, { capture: true, signal });
@@ -456,7 +445,7 @@ export const selectionLayer = Layer.effectDiscard(
         const onThem = onControls.peek();
         selecting.set(null);
         onControls.set(false);
-        if (onThem) selectionChanged();
+        if (onThem) selectionChanged(comment);
       }),
     );
     document.addEventListener("pointermove", moved, { signal });
@@ -469,9 +458,11 @@ export const selectionLayer = Layer.effectDiscard(
       },
       { signal },
     );
-    document.addEventListener("pointerup", released, { signal });
-    document.addEventListener("pointercancel", released, { signal });
-    document.addEventListener("selectionchange", selectionChanged, { signal });
+    for (const type of ["pointerup", "pointercancel"]         )
+      document.addEventListener(type, (ev) => released(comment, ev), { signal });
+    document.addEventListener("selectionchange", () => selectionChanged(comment), {
+      signal,
+    });
     document.addEventListener(
       "mousedown",
       (ev) => {
@@ -480,9 +471,11 @@ export const selectionLayer = Layer.effectDiscard(
       },
       { capture: true, signal },
     );
-    document.addEventListener("mouseup", mouseReleased, { signal });
+    document.addEventListener("mouseup", (ev) => mouseReleased(comment, ev), {
+      signal,
+    });
     document.addEventListener("click", letGoAtClick, { signal });
-    document.addEventListener("keyup", keyReleased, { signal });
-    yield* registered(() => onPressAway(pressedAway, standDownBox));
+    document.addEventListener("keyup", (ev) => keyReleased(comment, ev), { signal });
+    yield* registered(() => onPressAway(pressedAway, comment.standDown));
   }),
 );

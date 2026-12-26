@@ -7,6 +7,7 @@ import type { Browser, Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
+  openDevtools,
   pageComment,
   PANEL_THREAD,
   panelField,
@@ -274,6 +275,93 @@ for (const editor of ["comment", "reply"] as const) {
     }
   });
 }
+
+test("a pasted image's tile draws at its picture's size after a garbage collection", async ({
+  page,
+  serve,
+}) => {
+  const cdp = await openDevtools(page);
+  // Each picture the upload decodes off the page waits for the test once decoded,
+  // which collects garbage in that gap before the shelf draws the picture.
+  await page.addInitScript(() => {
+    const decode = HTMLImageElement.prototype.decode;
+    const waiting: (() => void)[] = [];
+    Object.assign(window, { decodesWaiting: waiting });
+    HTMLImageElement.prototype.decode = function () {
+      const decoding = decode.call(this);
+      if (this.isConnected) return decoding;
+      return decoding.then(() => new Promise<void>((done) => waiting.push(done)));
+    };
+  });
+  await openPage(page, (await serve(LONG_PAGE)).url);
+  await page.evaluate(() => {
+    const sizes: number[][] = [];
+    Object.assign(window, { tileSizes: sizes });
+    const read = () => {
+      const tile = document.querySelector(
+        ".lf-fp-field .lf-compose-media-item > .lf-compose-media-open",
+      );
+      if (tile) {
+        const { width, height } = tile.getBoundingClientRect();
+        const last = sizes.at(-1);
+        if (!last || last[0] !== width || last[1] !== height)
+          sizes.push([width, height]);
+      }
+      requestAnimationFrame(read);
+    };
+    requestAnimationFrame(read);
+  });
+  const field = panelField(page);
+  await field.click();
+  await field.evaluate((target, encoded) => {
+    const bytes = Uint8Array.from(atob(encoded), (ch) => ch.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], "pasted.png", { type: "image/png" }));
+    const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: transfer });
+    target.dispatchEvent(paste);
+  }, examplePng(SAMPLE_PNG).toString("base64"));
+  // The pasted file's picture, then the page's copy of it, which a tile drawn without
+  // the decoded picture would fetch again: that fetch waits for two frames to pass.
+  const refetched: string[] = [];
+  cdp.on("Fetch.requestPaused", ({ requestId }) => refetched.push(requestId));
+  for (const source of ["file", "media"]) {
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as { decodesWaiting: unknown[] }).decodesWaiting.length,
+        ),
+      )
+      .toBeGreaterThan(0);
+    if (source === "media")
+      await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*/media/*.png" }] });
+    await cdp.send("HeapProfiler.collectGarbage");
+    await page.evaluate(() =>
+      (window as unknown as { decodesWaiting: (() => void)[] }).decodesWaiting
+        .splice(0)
+        .forEach((done) => done()),
+    );
+  }
+  await expect(field).not.toHaveAttribute("aria-busy", "true");
+  await oneFrame(page);
+  await oneFrame(page);
+  for (const requestId of refetched)
+    await cdp.send("Fetch.continueRequest", { requestId });
+  await cdp.send("Fetch.disable");
+  const image = page.locator(".lf-fp-field .lf-compose-media img");
+  await expect(image).toHaveAttribute("src", /\/media\//);
+  await rendered(page);
+  const sizes = await page.evaluate(
+    () => (window as unknown as { tileSizes: number[][] }).tileSizes,
+  );
+  const natural = await image.evaluate((img: HTMLImageElement) => [
+    img.naturalWidth,
+    img.naturalHeight,
+  ]);
+  expect(sizes).toHaveLength(1);
+  expect(sizes[0]![0]! / sizes[0]![1]!).toBeCloseTo(natural[0]! / natural[1]!, 1);
+});
 
 test("undo takes back a reply's picture or its removal and keeps its words", async ({
   page,

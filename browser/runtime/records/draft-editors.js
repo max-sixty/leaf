@@ -28,7 +28,7 @@ import {
   readAtom,
 
 } from "../base/state-atom.js";
-import { holdsCaret, readCaret } from "../dom/focus-targets.js";
+import { drawn, holdsCaret, readCaret } from "../dom/focus-targets.js";
 import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
@@ -206,6 +206,12 @@ export function shownIn(ctx        , get           ) {
   }
   return null;
 }
+
+/** Whether an editor's field shows, so it can take the user, read through `get`. */
+export const fieldShows = (field            , get          ) => {
+  get(boxesMoved);
+  return Boolean(drawn(field));
+};
 
 // The drafts the user has put away: listed drafts (`draftsAtom`) that no open box
 // shows. A box is open while it is in the document and rendered, even when scrolled

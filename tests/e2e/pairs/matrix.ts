@@ -130,6 +130,9 @@ export interface Arrival {
   /** Makes it arrive, and returns the ids of the user events it logged itself, or null
    *  where it turns out that it can't arrive. */
   land(rig: Rig): Promise<readonly string[] | null | void>;
+  /** Whether it puts other words in the draft they are writing. Leaf keeps both texts
+   *  then, one after the other, so words that both hold stand twice by design. */
+  readonly joins?: boolean;
   /** The ids and names of the controls in the place's block that it sets, or of what
    *  holds them. */
   readonly sets?: (subject: Subject) => readonly string[];
@@ -194,6 +197,8 @@ export interface Outcome {
   readonly drafts: readonly string[];
   readonly logged: readonly string[];
   readonly notes: readonly string[];
+  /** Whether words stand twice since Leaf kept two texts of one draft (`Arrival.joins`). */
+  readonly joined: boolean;
 }
 
 const filler = (id: string, words: string): Block => {
@@ -577,6 +582,7 @@ export async function play(
     drafts,
     logged: made.map(reads),
     notes: [...notes, ...wrong],
+    joined: doubled.length > 0 && arrival.joins === true,
   };
 }
 
@@ -607,7 +613,9 @@ export function faults(outcome: Outcome): string[] {
     ...(outcome.invented.length ? [`logged ${outcome.invented.join("; ")}`] : []),
     ...outcome.changed.map((each) => `changed ${each}`),
     ...(outcome.dropped.length ? [`dropped ${JSON.stringify(outcome.dropped)}`] : []),
-    ...(outcome.doubled.length ? [`doubled ${JSON.stringify(outcome.doubled)}`] : []),
+    ...(outcome.doubled.length && !outcome.joined
+      ? [`doubled ${JSON.stringify(outcome.doubled)}`]
+      : []),
     ...(Math.abs(outcome.moved ?? 0) > LINE ? [`moved ${outcome.moved}px`] : []),
     ...(Math.abs(outcome.line ?? 0) > LINE ? [`moved the page ${outcome.line}px`] : []),
     ...outcome.notes.filter((note) => note.startsWith("error")),

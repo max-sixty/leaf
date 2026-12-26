@@ -175,7 +175,8 @@ export const DEVICE_ANSWERS: readonly Arrival[] = [
     async next(rig) {
       await rig.page.keyboard.press("ControlOrMeta+z");
       await rig.page.waitForTimeout(300);
-      await rig.page.keyboard.press("ControlOrMeta+Shift+z");
+      // A keyboard with Shift down sends "Z"; "z" there is an undo on Linux.
+      await rig.page.keyboard.press("ControlOrMeta+Shift+Z");
       await rig.page.waitForTimeout(300);
       return [];
     },
@@ -183,7 +184,9 @@ export const DEVICE_ANSWERS: readonly Arrival[] = [
   {
     ...undoing,
     name: "answers, then undo here out of the box",
-    fits: ({ types, type, settles }) => types !== false && !type && !settles,
+    // It comes back to the box at its end, which in a file isn't where they were.
+    fits: ({ types, type, settles }, { file }) =>
+      types !== false && !type && !settles && !file,
     async next(rig) {
       const { page, place } = rig;
       const box = (await page.evaluateHandle(HELD)) as ElementHandle<HTMLElement>;

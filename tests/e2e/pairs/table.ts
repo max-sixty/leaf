@@ -18,7 +18,15 @@ const latest = new Map(
 const outcomes = [...latest.values()];
 const unique = (key: "place" | "arrival") => [...new Set(outcomes.map((o) => o[key]))];
 const mark = (o: Outcome): string =>
-  faults(o).length ? "✗" : o.verdict === "left" ? "○" : waited(o) ? "=" : "·";
+  faults(o).length
+    ? "✗"
+    : o.joined
+      ? "+"
+      : o.verdict === "left"
+        ? "○"
+        : waited(o)
+          ? "="
+          : "·";
 
 for (const engine of new Set(outcomes.map((o) => o.engine))) {
   const mine = outcomes.filter((o) => o.engine === engine);
@@ -35,6 +43,7 @@ for (const engine of new Set(outcomes.map((o) => o.engine))) {
     const cells = unique("place").map((place) =>
       mine
         .filter((o) => o.place === place && o.arrival === arrival)
+        .sort((a, b) => b.words.localeCompare(a.words))
         .map(mark)
         .join(""),
     );
@@ -42,7 +51,7 @@ for (const engine of new Set(outcomes.map((o) => o.engine))) {
   }
 }
 console.log(
-  "\n✗ a fault, ○ every letter kept but the box left them, = nothing lost since the version waited, · nothing lost. First mark: before the first letter; second: with words in it.\n",
+  "\n✗ a fault, ○ every letter kept but the box left them, = nothing lost since the version waited, + both devices' texts kept in one draft, as designed, · nothing lost. First mark: before the first letter; second: with words in it.\n",
 );
 /** The causes already traced, each with the pairs it accounts for. */
 const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
@@ -69,13 +78,16 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
     place === "text in a playground" &&
     arrival === "answers, then undo here in the box" &&
     words === "empty",
+  "a letter closes under the caret when its draft is saved on another device": ({
+    place,
+    arrival,
+    verdict,
+  }) =>
+    /^(long )?letter/.test(place) &&
+    arrival === "sends the same draft there" &&
+    verdict === "lost",
   "a comment box beside the page closes as another device sends the comment being written in it":
     ({ arrival, ran }) => arrival === "sends the same draft there" && ran !== "",
-  "Redo in a box that holds a picture takes the picture out and leaves the words gone":
-    ({ place, arrival, verdict }) =>
-      place === "comment with a picture uploading" &&
-      arrival === "answers, then undo here in the box" &&
-      verdict === "lost",
   "an input method puts its unfinished word in again after another device's words replace it":
     ({ place, arrival, doubled }) =>
       place.includes("by an input method") &&
@@ -97,10 +109,11 @@ const CAUSES: Readonly<Record<string, (o: Outcome) => boolean>> = {
   "a card that gains a heading or a message moves its reply box down while that is empty":
     ({ place, verdict, moved }) =>
       place.startsWith("reply in a card") && verdict === "kept" && (moved ?? 0) > 0,
+  "both devices' texts kept in one draft, by design": ({ joined }) => joined,
 };
 const UNTRACED = "not traced";
 const failed = Map.groupBy(
-  outcomes.filter((each) => faults(each).length),
+  outcomes.filter((each) => faults(each).length || each.joined),
   (o) => Object.keys(CAUSES).find((cause) => CAUSES[cause]!(o)) ?? UNTRACED,
 );
 for (const [cause, pairs] of failed) {
@@ -110,6 +123,6 @@ for (const [cause, pairs] of failed) {
   );
   for (const o of pairs)
     console.log(
-      `- ${o.engine}: ${o.place} × ${o.arrival} × ${o.words}: ${faults(o).join(", ")}`,
+      `- ${o.engine}: ${o.place} × ${o.arrival} × ${o.words}: ${faults(o).join(", ") || "words both held stand twice"}`,
     );
 }

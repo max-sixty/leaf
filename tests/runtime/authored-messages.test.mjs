@@ -62,7 +62,7 @@ test("adopting an edit's wording retires old widgets, keeps new index, and handl
   assert.ok(sourceNodeById(readAtom, "edited-first", sent.scope));
 
   // Overtaken preparation: never adopted and does not clobber A's index.
-  const overtaken = prepareAuthoredMessage(
+  prepareAuthoredMessage(
     {
       ...message,
       text: `Never adopted:\n\n${choice("edited-overtaken", "Overtaken")}`,

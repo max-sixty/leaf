@@ -530,9 +530,6 @@ const dispatch = async (
         loadArm<typeof RevisionsMod>(arm, "source/revisions.ts"),
         loadArm<typeof FileLockMod>(arm, "platform/file-lock.ts"),
       ]);
-      const discoverMedia: typeof RevisionsMod.discoverCandidateMedia =
-        revisionsMod.discoverCandidateMedia ??
-        (await import("../../server/source/revisions.ts")).discoverCandidateMedia;
       const layer = Layer.provideMerge(fileLockMod.FileLock.layer, BunServices.layer);
       return Effect.runPromise(
         Effect.gen(function* () {
@@ -541,7 +538,7 @@ const dispatch = async (
             throw new Error(`page candidate layer missing in ${pageDir}`);
           }
           const parsed = documents.map((html) => htmlMod.parseSourceDocument(html));
-          return yield* discoverMedia(pageDir, parsed, composed);
+          return yield* revisionsMod.discoverCandidateMedia(pageDir, parsed, composed);
         }).pipe(Effect.scoped, Effect.provide(layer)),
       );
     }

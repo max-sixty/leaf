@@ -31,7 +31,7 @@ Tend runs in `merge: yolo`, so most pull requests land on Tend's own review and 
   before the change and passes after it (a skipped or deleted test has not passed).
   Because pull request CI runs only the later-tier tests the diff edits, run any other
   claimed later-tier tests yourself (`references/ci-failures.md` covers
-  `test-macos`-only evidence). A correct partial fix still merges, with an issue opened
+  macOS-only evidence). A correct partial fix still merges, with an issue opened
   for what it leaves.
 
 ## Reviewing pull requests
@@ -152,5 +152,5 @@ Read the matching reference beside this skill when your workflow reaches these t
 - **Review-runs: benchmark costs that grow** (`references/benchmarks.md`): weighing the
   daily `ci` `bench` artifact during `tend-review-runs`.
 - **Weekly tasks** (`references/weekly.md`): `tend-weekly` maintenance — `/ui-sweep`,
-  test tier budgets and the `test-macos` cap, and browser-bundle, Dependabot, and
+  test tier budgets and the macOS caps, and browser-bundle, Dependabot, and
   `pnpm` updates.

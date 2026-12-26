@@ -8,24 +8,26 @@ interface sweep before dependency maintenance.
 Run `/ui-sweep` following its **Reconcile** route: turn reproduced defects into tested
 repairs, and leave design judgments in the run report.
 
-## Test tier budgets and `test-macos` cap
+## Test tier budgets and macOS caps
 
-Keep every test directory within its runtime budget and keep the scheduled `test-macos`
-job below its `gtimeout` cap in `.github/workflows/ci.yaml` (tests unreached when the
-cap fires go without a macOS run).
+Keep every test directory within its runtime budget and keep the scheduled macOS jobs
+below their deadlines in `.github/workflows/ci.yaml`: `test-macos`'s `gtimeout` cap and
+`test-macos-e2e`'s Playwright `--global-timeout`. Tests unreached when either fires go
+without a macOS run.
 
 - **Per-test tier budgets.** Read the latest finished daily `ci` run
   (`gh run list -w ci -e schedule`): its `test` summary lists tests over budget
   (`leaf-dev suite profile`). Ignore a single slow run (contention); once a test is
   over budget in two daily runs, move it to `tests/journeys/` or speed it up. Open one
   pull request for the moves, listing each test and its times.
-- **`test-macos` cap.** Moving tests adds to `tests/journeys/`, which has no per-test
-  budget; its budget is the scheduled `test-macos` job's `gtimeout` cap. Check that
-  job's duration against the cap and run `leaf-dev suite profile` on its
-  `pytest-results-*` artifact. When nearing the cap, open one pull request cutting
-  repeated setup (such as per-test browser launches) and cases `tests/AGENTS.md` lets
-  go (**Removing a test another covers**; **Fixtures** on second-engine cases), naming
-  the worker-minutes saved and coverage given up per cut.
+- **macOS caps.** Moving tests adds to `tests/journeys/`, which has no per-test budget;
+  its budget is these deadlines. For `test-macos`, check the job's duration against
+  its cap and run `leaf-dev suite profile` on its `pytest-results-*` artifact. For
+  `test-macos-e2e`, check the Playwright step's duration against its deadline; moving
+  tests from Python to TypeScript grows it. When either nears its deadline, open one
+  pull request cutting repeated setup (such as per-test browser launches) and cases
+  `tests/AGENTS.md` lets go (**Removing a test another covers**; **Fixtures** on
+  second-engine cases), naming the worker-minutes saved and coverage given up per cut.
 
 ## Dependencies
 

@@ -12,8 +12,9 @@ import { fieldEditor, inPanel, panelNodes,                 } from "./panel-nodes
 import { currentLocationIn, focusDestination } from "../dom/focus.js";
 import { clearPanelRow, putAwayThen } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
-import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
+import { Atom, Component,               Effect, Mount } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
+
 import {
   commentOnWords,
   offeredWords,
@@ -143,8 +144,12 @@ const REOPEN_THREAD             = {
 // The keys that would make the press's command from current focus, read through `get`
 // from the keyboard's reading (page-keys/touch-controls.ts, `pressesOf`). Keycap
 // visibility follows `advertisesKeys` separately in `CommentField` (records/comment-field.ts).
-const pressKeys = (press            , get          ) =>
-  press.command === null ? [] : pressesOf(get, press.command);
+const commandOf = ({ command }            , get          ) =>
+  typeof command === "function" ? command(get) : command;
+const pressKeys = (press            , get          ) => {
+  const command = commandOf(press, get);
+  return command === null ? [] : pressesOf(get, command);
+};
 // Whether a notice's press acts now. A Resolve chooses its Next thread as it resolves,
 // before its landing moves the user on, so the press acts only while the thread walk
 // would take them anywhere (records/walks.ts, `walkLeads`): not once the Resolve has
@@ -152,12 +157,12 @@ const pressKeys = (press            , get          ) =>
 // field readings' (`stands`); whether the notice offers it, so its words show, is
 // `noticeRuns`, which asks for a key that would make it now (`pressKeys`).
 const noticeActs = (press            , get          ) =>
-  press.command !== NEXT_THREAD.command || walkLeads(THREAD_WALK, get);
+  commandOf(press, get) !== NEXT_THREAD.command || walkLeads(THREAD_WALK, get);
 const noticeRuns = (press            , get          ) =>
   pressKeys(press, get).length > 0 && noticeActs(press, get);
 // Make the command `id`'s press, as its key would, wherever the caret stands.
-const pressCommand = (id        , binding                = null) => {
-  const at = addressOf(readAtom, id);
+const pressCommand = (id               , binding                = null) => {
+  const at = id && addressOf(readAtom, id);
   if (at) askKey(at, binding);
 };
 
@@ -184,7 +189,7 @@ export const pressReading = (
 )                                    => ({
   word: actionName(press.action),
   keys: pressKeys(press, get),
-  run: press.run ?? (() => press.command !== null && pressCommand(press.command)),
+  run: press.run ?? (() => pressCommand(commandOf(press, readAtom))),
   ...(press.anywhere ? { anywhere: true } : {}),
   ...(press.tone ? { tone: press.tone } : {}),
 });
@@ -280,11 +285,13 @@ const whereTo = (thread                              ) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
 export function createField({
+  comment,
   modes,
   threadActions,
   resumeDraft,
   showThread,
 }
+
 
 
 
@@ -796,7 +803,7 @@ export function createField({
       if (!pressedEditor(event, PAGE_BOX)) return;
       const { says, opens } = readAtom(reading);
       const quoted = says === "selection" ? readAtom(offeredWords) : null;
-      if (quoted) taken = () => commentOnWords(quoted);
+      if (quoted) taken = () => commentOnWords(comment, quoted);
       else if (says === "notice") taken = opens;
     };
     const holdWords = (event            ) => {
@@ -906,12 +913,10 @@ export function createField({
       void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });
     });
 
-  // The press at the field's end, as the field reads it now, or on the words the folded
-  // Leaf icon's peek says, whose field stands unseen.
+  // The press at the field's end, as the field reads it now.
   function pressEnd() {
-    const { end, opens } = readAtom(reading);
+    const { end } = readAtom(reading);
     if (isPress(end) && "run" in end) end.run();
-    else opens?.();
   }
   return {
     pageWaits,

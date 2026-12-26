@@ -26,7 +26,7 @@ import {
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
 import type { EventRecord } from "../records/events";
-import type { EventRefusedError } from "../records/findings";
+import { type EventRefusedError, elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
 import { answerRef } from "../records/tasks-workflows";
@@ -302,8 +302,7 @@ const answeredWidgetsAdvice = (
   }
   const out: Array<StructuredFinding> = [];
   for (const [widget, ids] of rests) {
-    const rec = drawn.byId.get(widget);
-    const at = rec !== undefined ? `<${rec.tag} id="${widget}">` : `#${widget}`;
+    const at = elementAt(drawn.byId.get(widget)!.tag, widget);
     const allKept = [...ids].every((id) => rewritten.ids.has(id));
     out.push(agentFindings.editAnsweredWidget(at, message, allKept));
   }
@@ -605,8 +604,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
           const post = (txn: PageTransactionHandle, checked: SourceCheck | null) =>
             Effect.gen(function* () {
-              const holder = yield* claims.holder(txn.pageDir);
-              const owner = holder?.claim.id ?? null;
+              // The last logical owner, even after session end or process restart;
+              // another session's claim supersedes delivered references, liveness does not.
+              const recorded = yield* claims.read(txn.pageDir);
+              const owner = recorded?.claim.id ?? null;
 
               if (address.ref !== undefined) {
                 const respondsId = address.responds ?? "";

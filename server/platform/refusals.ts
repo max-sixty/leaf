@@ -1,6 +1,15 @@
 /**
  * Canonical Leaf refusal contract, shared `StructuredFinding` shape, and
  * shared string/timestamp formatting helpers.
+ *
+ * Whether a finding refuses is decided by its code, once, beside its words: it refuses
+ * only where its entry names the guarantee it keeps (`keeps`), and is advice otherwise.
+ * The maintainer chose this, following `skills/leaf/SOUL.md`, "Let the agent decide":
+ * Leaf refuses only input that would break a guarantee whatever the agent meant, so a
+ * new check advises until its author names one. Choosing the severity where a check
+ * builds its finding, as a later change may be tempted to, lets a check refuse by
+ * default without saying what it protects, and lets one code refuse at one door and
+ * advise at another.
  */
 import {
   Clock,
@@ -12,7 +21,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { stdoutStderrApart, systemErrorMessage } from "./fs-ops";
+import { errorCode, stdoutStderrApart, systemErrorMessage } from "./fs-ops";
 
 export const SourceFindingSchema = Schema.Struct({
   code: Schema.String,
@@ -116,8 +125,16 @@ export const errorMessage = (error: unknown): string => {
       : words;
   }
   if (!(error instanceof Error)) return String(error);
+  const base =
+    error.message.length > 0
+      ? error.message
+      : error instanceof AggregateError
+        ? error.errors.map(errorMessage).filter(Boolean).join("; ") ||
+          errorCode(error) ||
+          error.name
+        : errorCode(error) || error.name;
   const cause = error.cause === undefined ? "" : errorMessage(error.cause);
-  return error.message.includes(cause) ? error.message : `${error.message}: ${cause}`;
+  return base.includes(cause) ? base : `${base}: ${cause}`;
 };
 
 export interface RefusalJson {

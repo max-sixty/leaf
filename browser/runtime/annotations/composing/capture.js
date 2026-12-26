@@ -60,6 +60,19 @@ export const pageSelection = () => {
   const sel = getSelection();
   return drawn(sel) && pageWords(sel.anchorNode) ? sel : null;
 };
+
+/** Whether a selection stores page words: even a one-character quote carries its section
+ *  and exact context, so the resolver finds its occurrence without guessing from length. */
+export const hasQuote = (anchor                                )                   =>
+  Boolean(anchor?.quote?.trim());
+/** The words selected on the page, as the passage a comment on them quotes, or null while
+ *  none are or anchoring can't quote them yet. */
+export const selectedWords = (get          ) => {
+  get(selectionAtom);
+  const selection = anchoringIsReady(get) ? pageSelection() : null;
+  const anchor = selection && selectionAnchor(selection);
+  return hasQuote(anchor) ? anchor : null;
+};
 // Whether the page holds a selection of its words, as the browser has it now; a reading
 // through `get` reads it again as the selection moves (dom/native-selection.js,
 // `selectionAtom`).

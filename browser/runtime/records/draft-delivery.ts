@@ -272,10 +272,11 @@ export function sendMessage(
 // wrote after them. A draft holding something of its own keeps its own `payload`, such
 // as the passage and mode of a comment begun since, taking only a drawing it lacks; one
 // holding nothing takes the words'. A new generation, so the log's record of the send
-// settles nothing here (`drafts.py`). They are the user's newest unsent words, so
-// Resume writing goes to their end, wherever the box stands. A comment's words, alone in
-// their box, come back `selected`: that box is down until the user next comments there,
-// when they may type without a look at it, and new words then replace the old ones.
+// settles nothing here (server/serving/drafts.ts). They are the user's newest unsent
+// words, so Resume writing goes to their end, wherever the box stands. A comment's
+// words, alone in their box, come back `selected`: that box is down until the user next
+// comments there, when they may type without a look at it, and new words then replace
+// the old ones.
 export function giveBackWords(
   ctx: string,
   text: string,
@@ -294,7 +295,10 @@ export function giveBackWords(
   // Giving back nothing, as a reaction with no reply begun under it does, leaves the
   // draft and Resume writing as they stand.
   if (!text && !reply?.text && !draftDrawing(payload)) return;
-  const words = [text, reply?.text, own?.text].filter(Boolean).join("\n\n");
+  const back = [text, reply?.text].filter(Boolean).join("\n\n");
+  // Another tab that took the same gesture back has given these words already.
+  const given = own && `${own.text}\n\n`.startsWith(`${back}\n\n`);
+  const words = given ? own.text : [back, own?.text].filter(Boolean).join("\n\n");
   const kept = joinedDraftPayload(own?.payload, payload);
   // The box the user writes in takes the words in ahead of its own (`ahead`).
   const ahead = own?.text ? words.slice(0, words.length - own.text.length) : undefined;

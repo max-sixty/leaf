@@ -1437,6 +1437,8 @@ test("words typed on one device are the answer of the device that sends them", a
   await page.locator("#tin .lf-pick").click();
   await roundTrip(page);
   await phone.context().setOffline(false);
+  await new Promise((r) => setTimeout(r, 6000));
+  console.log("DBG", JSON.stringify((await served.readEvents()).map(({ kind, seq, verb, detail, attempt }: any) => ({ kind, seq, verb, detail, attempt }))), await field(phone).evaluate((e: any) => e.value), await field(page).evaluate((e: any) => e.value));
   await expect(panelField(phone)).toHaveAttribute(
     "placeholder",
     "Not saved — Changed elsewhere",

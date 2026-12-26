@@ -5,10 +5,12 @@ import { readExample, serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import type { ServeFixture } from "../../harness/serve.ts";
 import {
+  holdRoutes,
   openPage,
   rendered,
   rootOverflow,
   scrollSettled,
+  waitUntilReady,
 } from "../../harness/waits.ts";
 import { DESKTOP, PHONE } from "./helpers.ts";
 
@@ -351,12 +353,16 @@ test(
       reducedMotion: "no-preference",
       nativeFrames: true,
     } as const;
-    // Opened at the source rather than by its link: the film's autoplay delay runs in
-    // real time while the page loads, and a click after a slow load would follow it.
-    const page = await openPage(
-      await watchedBrowser.newPage(phone),
-      `${served.url}#sort-source-pane`,
-    );
+    // Opened at the source rather than by its link, since a click after a slow load could
+    // follow the film's autoplay delay. The source's own widget comes late, so the film is
+    // drawn, and its delay passes, before the page has moved to the source.
+    const page = await watchedBrowser.newPage(phone);
+    await holdRoutes(page, "**/lf-code.js*", async (held) => {
+      await Promise.all([held, page.goto(`${served.url}#sort-source-pane`)]);
+      await expect(page.locator("#sort-film .sort-play")).toBeVisible();
+      await page.clock.runFor(2500);
+    });
+    await waitUntilReady(page);
     await scrollSettled(page);
     await page.clock.runFor(2500);
     await rendered(page);

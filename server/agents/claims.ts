@@ -334,7 +334,12 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
 
           let session = lifecycles.get(claim.id);
           if (session === undefined) {
-            session = yield* sessions.readLifecycle(claim.id);
+            const readSession = sessions.readLifecycle(claim.id);
+            session = yield* sessionId === undefined
+              ? readSession.pipe(
+                  Effect.catchTag("RecordCorruptError", () => Effect.succeed(null)),
+                )
+              : readSession;
             lifecycles.set(claim.id, session);
           }
           resolved.push({ claim, session });

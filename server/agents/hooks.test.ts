@@ -8,6 +8,7 @@ import {
   Effect,
   Fiber,
   FileSystem,
+  Layer,
   Option,
   Path,
   PubSub,
@@ -48,6 +49,7 @@ import {
   SESSION_LIFECYCLE,
   type SessionLifecycle,
 } from "./schemas";
+import { ServerControl } from "./server-control";
 import { isSessionLive, isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
 import { claimPage, makeAgentTestLayer } from "./test-helpers";
 import {
@@ -1055,6 +1057,96 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
   );
 
   it.live(
+    "SessionStart resume skips takeover and still revives held pages when owner env is missing",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-resume-no-owner-",
+        });
+        const stateHome = pathService.join(dir, "state");
+        const pageDir = pathService.join(dir, "page");
+        const harness = {
+          name: "claude-code" as const,
+          session: "sess-resume-no-owner",
+          agent: "Claude",
+        };
+
+        const page = yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          const pageServices = yield* PageServices;
+          yield* cmdInit(pageDir, { selected: [] });
+          const canonical = yield* canonicalPath(pageDir);
+          yield* pageServices.writeService(canonical, {
+            host: "127.0.0.1",
+            bind: "127.0.0.1",
+            port: 8000,
+            enabled: true,
+            lifetime: "session",
+            runtime: {},
+            serverId: "srv-prior",
+          });
+          yield* claims.publish(
+            canonical,
+            yield* claims.prepare(harness, canonical, dir),
+          );
+          return canonical;
+        }).pipe(
+          Effect.provide(
+            makeAgentTestLayer({
+              XDG_STATE_HOME: stateHome,
+              CLAUDE_CODE_SESSION_ID: harness.session,
+              CLAUDE_PID: String(process.ppid),
+              LEAF_DELIVERS: String(process.ppid),
+            }),
+          ),
+        );
+
+        const revived: Array<string> = [];
+        yield* Effect.gen(function* () {
+          const hooks = yield* Hooks;
+          const sessions = yield* Sessions;
+          yield* hooks.cmdHook("claude-code", {
+            hook_event_name: "SessionStart",
+            session_id: harness.session,
+            source: "resume",
+          });
+          assert.deepStrictEqual(
+            (yield* sessions.readLifecycle(harness.session))?.owner,
+            { kind: "pid", pid: process.ppid },
+          );
+          assert.deepStrictEqual(revived, [page]);
+        }).pipe(
+          Effect.provide(
+            makeAgentTestLayer(
+              {
+                XDG_STATE_HOME: stateHome,
+                CLAUDE_CODE_SESSION_ID: harness.session,
+                CLAUDE_PID: undefined,
+                CLAUDE_JOB_DIR: undefined,
+                CLAUDE_CODE_HOST_SESSION_ID: undefined,
+              },
+              {
+                serverControl: Layer.succeed(
+                  ServerControl,
+                  ServerControl.of({
+                    revive: (p) =>
+                      Effect.sync(() => {
+                        revived.push(p);
+                        return undefined;
+                      }),
+                    moveServer: () => Effect.void,
+                  }),
+                ),
+              },
+            ),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
     "takeMoved preserves the prior session and fails when owner lookup fails",
     () =>
       Effect.gen(function* () {
@@ -1099,6 +1191,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           ),
         );
 
+        // 1. Real Claude Code harness: missing job state propagates from `movedFrom`.
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
           const sessions = yield* Sessions;
@@ -1121,6 +1214,41 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
               CLAUDE_PID: String(process.pid),
               LEAF_DELIVERS: String(process.pid),
             }),
+          ),
+        );
+
+        // 2. Direct reorder check: `movedFrom` resolves `"sess-old"`, then `owner` fails
+        //    before `endSession("sess-old")` would run.
+        yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          const sessions = yield* Sessions;
+          const reconnect = yield* Reconnect;
+
+          const err = yield* reconnect
+            .takeMoved(newHarness, yield* Clock.currentTimeMillis, dir)
+            .pipe(Effect.flip);
+          assert.instanceOf(err, RefusedError);
+          assert.include(err.reason, "owner unavailable");
+          assert.isTrue(isSessionLive(yield* sessions.readLifecycle("sess-old")));
+          assert.strictEqual((yield* claims.holder(page))?.claim.id, "sess-old");
+          assert.isNull(yield* sessions.readLifecycle("sess-new"));
+        }).pipe(
+          Effect.provide(
+            makeAgentTestLayer(
+              {
+                XDG_STATE_HOME: stateHome,
+                CLAUDE_CODE_SESSION_ID: "sess-new",
+              },
+              {
+                wrapHarnesses: (real) =>
+                  Harnesses.of({
+                    ...real,
+                    movedFrom: () => Effect.succeed("sess-old"),
+                    owner: () =>
+                      Effect.fail(new RefusedError({ reason: "owner unavailable" })),
+                  }),
+              },
+            ),
           ),
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

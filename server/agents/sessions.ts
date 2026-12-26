@@ -202,6 +202,10 @@ const hasStateFields = (state: SessionState): boolean =>
 
 /**
  * The claims that name `sessionId`, found by its links, or every claim on the machine.
+ * Machine-wide scans (`sessionId === undefined`, used by `leaf page list` and
+ * `knownPages`) skip individual corrupt claims so one damaged file neither fails other
+ * sessions' listings nor drops all claimed pages from housekeeping; session-scoped reads
+ * propagate `RecordCorruptError`.
  */
 export const readClaims = Effect.fn("sessions.readClaims")(function* (
   home: StateHome["Service"],
@@ -220,13 +224,16 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
   ).pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed([])));
   const claims = yield* Effect.forEach(names, (name) => {
     const payloadPath = pathService.join(home.claimsHome, pathService.basename(name));
-    return PAGE_CLAIM.read(payloadPath).pipe(
+    const read = PAGE_CLAIM.read(payloadPath).pipe(
       Effect.map((claim) =>
         claim !== undefined && (sessionId === undefined || claim.id === sessionId)
           ? [{ payloadPath, claim }]
           : [],
       ),
     );
+    return sessionId === undefined
+      ? read.pipe(Effect.catchTag("RecordCorruptError", () => Effect.succeed([])))
+      : read;
   });
   return claims.flat();
 });

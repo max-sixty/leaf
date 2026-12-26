@@ -74,7 +74,7 @@ export interface ReconnectService {
   readonly serveResumed: (
     harness: HarnessInstance,
     options?: { readonly startedMs?: number | undefined },
-  ) => Effect.Effect<void, DeliveryWriteError>;
+  ) => Effect.Effect<void, LockedRecordError>;
 }
 
 export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
@@ -376,9 +376,13 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         const holder = isSessionLive(record) ? record.owner : undefined;
         // A prompt that came first may have begun a generation nothing owns yet.
         if (record !== null && holder?.kind !== "unowned") {
-          const owner = yield* harnesses.owner(harness);
+          // Missing owner env skips takeover rather than failing the hook, matching
+          // UserPromptSubmit, so `toServe` still revives the session's pages.
+          const owner = yield* harnesses
+            .owner(harness)
+            .pipe(Effect.catchTag("RefusedError", () => Effect.undefined));
           // Compares owners, since another program can now have the old one's pid.
-          if (!Equal.equals(holder, owner)) {
+          if (owner !== undefined && !Equal.equals(holder, owner)) {
             yield* sessions.takeUp(record, owner);
             if (record.providerNamedTurns) {
               yield* sessions.recordHookSeen(harness.session);

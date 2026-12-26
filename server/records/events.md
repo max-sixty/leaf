@@ -197,7 +197,8 @@ it:
 
 The user may withdraw any event of their own that they haven't withdrawn already and
 whose kind `$events.kinds` marks `undoable`, however far the agent has got with it. An
-undo can't be withdrawn.
+undo can't be withdrawn. A message with an edit in force is withdrawn only after the edit
+is, so a page that hadn't heard of the edit doesn't take its words away.
 
 `undo` names the event it withdraws, and both stay in the log. Every reading skips the
 withdrawn event, so the page shows what its remaining events and the revision's markup

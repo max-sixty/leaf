@@ -1,6 +1,10 @@
 """Version corpus, registry, message, and export tests."""
 
+import contextlib
 import json
+import re
+import urllib.request
+from urllib.parse import urljoin
 
 import click
 import pytest
@@ -8,42 +12,42 @@ from interact_support import (
     PAGE,
     ROOT,
     append_carried_log_record,
-    check,
-    comment,
-    found,
-    markup_findings,
     page_packages,
-    page_state,
     response_reference,
     served_thread,
     stamp_version,
 )
 from leaf_support import read_events, run_leaf
+from render_harness import TOKEN
 
-import leaf.pages.validation.command as checking_command
-from leaf.log.events import logged_fragment
-from leaf.source import vocabulary as vocabulary_model
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import (
-    leaf_in_process,
     prepare_page,
     read_event_lines,
     read_fixture,
 )
 
 
+def prepared_by(*args: str, input_text: str | None = None) -> None:
+    """The `LeafRunner` that runs the `leaf` command."""
+    run_leaf(*args, input=input_text)
+
+
 def test_a_settled_group_keeps_an_id_but_an_unreferenced_group_may_leave(page_dir):
     """A settled group needs an id for its disclosure state, as every group does,
     but the whole unreferenced group may leave a later revision."""
-    registry = vocabulary_model.load_registry(page_dir)
-    assert found(
-        markup_findings(
-            '<lf-options settled><lf-option id="o1" label="A"><strong>A</strong></lf-option></lf-options>',
-            registry,
-        ),
-        "attribute-schema",
-        keyword="required",
+    unnamed = (
+        '<lf-options settled><lf-option id="o1" label="A"><strong>A</strong>'
+        "</lf-option></lf-options>"
     )
+    (page_dir / "index.html").write_text(PAGE.replace("</main>", unnamed + "</main>"))
+    refused = run_leaf("page", "check", page_dir, check=False)
+    assert refused.returncode != 0
+    assert [
+        finding["values"]["keyword"]
+        for finding in json.loads(refused.stdout)["findings"]
+        if finding["code"] == "attribute-schema"
+    ] == ["required"]
 
     group = (
         '<lf-group id="pick-decision" label="Which one?">'
@@ -58,10 +62,10 @@ def test_a_settled_group_keeps_an_id_but_an_unreferenced_group_may_leave(page_di
     (page_dir / "index.html").write_text(
         PAGE.replace("</main>", group.format(" settled", " selected") + "</main>")
     )
-    assert checking_command.cmd_check(page_dir)["status"] == 0
+    run_leaf("page", "check", page_dir)
 
     (page_dir / "index.html").write_text(PAGE)
-    assert checking_command.cmd_check(page_dir)["status"] == 0
+    run_leaf("page", "check", page_dir)
 
 
 PAGE_FIXTURES = (
@@ -97,15 +101,15 @@ def test_page_fixtures_pass_check(example, tmp_path, monkeypatch, initialized_pa
     )
 
     def checked(version):
-        result = check(d)
-        assert result.exit_code == 0, f"{version.name}: {result.output}"
+        result = run_leaf("page", "check", d, check=False)
+        assert result.returncode == 0, f"{version.name}: {result.stdout}{result.stderr}"
 
     # Every authored version, not only the current one: a fault in a prior
     # version stops preview and the site build, a slow way to hear it.
     prepare_page(
         d,
         fixture,
-        leaf_in_process,
+        prepared_by,
         initialize=False,
         each_version=checked,
     )
@@ -142,7 +146,7 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
         fragments = [
             event
             for event in read_event_lines(seed_log(example))
-            if logged_fragment(event) or event.get("question")
+            if re.search(r"<[a-z]", event.get("text", "")) or event.get("question")
         ]
         if not fragments:
             continue
@@ -150,10 +154,12 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
         # Published, because the door is only open on a page a user could be
         # holding — which is the state every one of these seeds is written for.
         # The seed itself stays out: its fragments go through the door below.
-        prepare_page(d, read_fixture(example), leaf_in_process, seed_log=False)
-        opened = comment(d, "--text", "what a user would ask")
-        assert opened.exit_code == 0, opened.output
-        root = json.loads(opened.output)["id"]
+        prepare_page(d, read_fixture(example), prepared_by, seed_log=False)
+        opened = run_leaf(
+            *("thread", "create", d, "--title", "Agent thread"),
+            *("--text", "what a user would ask"),
+        )
+        root = json.loads(opened.stdout)["id"]
         for event in fragments:
             read += 1
             run_leaf(
@@ -245,19 +251,19 @@ def test_a_seed_no_writer_could_send_stops_the_page_it_seeds(tmp_path, monkeypat
         json.dumps(stored, ensure_ascii=False) + "\n"
     )
     with pytest.raises(click.ClickException, match="attention"):
-        prepare_page(tmp_path / "page", read_fixture(source), leaf_in_process)
+        prepare_page(tmp_path / "page", read_fixture(source), prepared_by)
     del stored["attention"]
     source.with_suffix(".jsonl").write_text(
         json.dumps(stored, ensure_ascii=False) + "\n"
     )
     page = tmp_path / "admitted"
-    prepare_page(page, read_fixture(source), leaf_in_process)
+    prepare_page(page, read_fixture(source), prepared_by)
     [seeded] = [e for e in read_events(page) if e["kind"] == "comment"]
     assert seeded["attention"] is True
     assert seeded["text"] == stored["text"]
 
 
-def test_the_wire_ships_a_message_as_logged(page_dir):
+def test_the_wire_ships_a_message_as_logged(page_dir, _bun_leaf_host):
     """The wire adds nothing to the log: text is Markdown the page's vendored runtime
     renders (test_render holds that side), markup is the fragment the CLI gate
     validated, and the only vocabulary a page's frozen layer has to keep speaking is
@@ -279,7 +285,10 @@ def test_the_wire_ships_a_message_as_logged(page_dir):
         "--text",
         'Fixed in `poll()`.\n\n<lf-diagram id="fix">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>',
     )
-    state = page_state(page_dir)
+    with contextlib.closing(_bun_leaf_host.serve(page_dir)) as server:
+        address = urljoin(server.url, f"api/state?t={TOKEN}")
+        with urllib.request.urlopen(address) as answer:
+            state = json.load(answer)
     [thread] = served_thread(state["browser"])["threads"]
     comment, reply = thread["msgs"]
     assert comment["text"] == "two things:\n\n- one\n- **two**"

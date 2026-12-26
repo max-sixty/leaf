@@ -1,0 +1,67 @@
+#ops, Mon 21 Dec 2026 (times are GMT)
+
+21:32 Dana: quiet so far. orders steady, nothing in the queue
+21:34 Kofi: last posting day for Christmas is tomorrow so tonight's the big one
+21:51 Kofi: order emails backing up a bit, looking
+21:58 Kofi: caught up, it was the 21:45 gift card batch
+22:12 Rasmus: stock 3.14.0 is through review, putting it out before I finish for the night. availability now takes open reservations into account so we stop overselling
+22:13 Dana: ok. anything to watch?
+22:13 Rasmus: no, it's a read change. tests pass, looked fine on staging
+22:36 Rasmus: stock 3.14.0 is out
+22:39 Rasmus: health checks green. I'm off, night all
+22:41 Mira: night! I've got checkout 8.2.1 ready, the new address lookup. one box first
+22:42 Dana: go on then, just the one tonight
+22:44 Mira: 8.2.1 is on co-1 only. 8.2.0 stays on co-2 and co-3
+22:46 Mira: addresses coming back fine on co-1
+22:50 Dana: just been paged, checkout error rate
+22:51 Dana: Mira is that yours?
+22:51 Mira: could be, timing fits. looking
+22:52 Owen: support here, two people on chat saying they get "something went wrong" when they press Place order
+22:53 Mira: seeing 503s
+22:54 Owen: five people now
+22:56 Dana: paged again, orders per minute
+22:57 Dana: Mira roll it back please, we can ask why later
+22:58 Mira: want one minute to check it isn't the lookup vendor
+23:00 Owen: are people being charged? someone's asking
+23:01 Dana: checking
+23:03 Dana: no. it fails before we get to payment, there are no charges for the failed ones
+23:03 Owen: thanks, telling them
+23:04 Mira: lookup vendor's fine. rolling back
+23:06 Mira: co-1 is back on 8.2.0
+23:08 Owen: just had one go through!
+23:09 Mira: 🎉
+23:11 Dana: still seeing errors
+23:12 Dana: a lot of errors actually
+23:12 Mira: on co-1?
+23:13 Dana: on all three. it was all three before as well
+23:14 Mira: co-2 and co-3 never had 8.2.1
+23:14 Dana: right. so not that
+23:15 Kofi: I'm around if you need hands
+23:16 Dana: yes please. can you look at payments, volume's dropped off a cliff
+23:18 Kofi: payments looks healthy, it's just not being asked for anything
+23:19 Kofi: a few retries to the card provider but we had those before ten as well
+23:21 Mira: it's timing out on stock. "stock.reserve timed out after 5000ms"
+23:22 Dana: what's up with stock
+23:23 Kofi: stock db is flat out. CPU's pinned
+23:24 Kofi: loads of slow availability queries, 4 million rows each
+23:25 Dana: did anything change there?
+23:26 Kofi: 3.14.0, 22:36. Rasmus
+23:26 Dana: ringing him
+23:28 Dana: no answer. can we roll it back without him?
+23:28 Kofi: think so. no migration in it that I can see, just a view
+23:29 Dana: do it
+23:32 Kofi: 3.13.2 is back on stock
+23:34 Kofi: db coming down
+23:35 Mira: orders going through on all three
+23:36 Dana: watching for a few minutes
+23:39 Owen: so I'll tell people checkout was down from about ten to eleven until the rollback just after eleven, that right?
+23:40 Dana: orders per minute back to normal
+23:41 Owen: 👍 posted on the status page
+23:43 Kofi: there was a warning about stock latency before any of this. it only goes to the alerts mailbox
+23:44 Dana: nobody reads that at night
+23:45 Kofi: nobody reads it in the day
+23:47 Dana: right. write-up tomorrow, I'm presenting at ten. leave everything where it is
+23:48 Mira: sorry for the red herring
+23:49 Dana: don't be, I sent us down there too
+23:51 Kofi: I'll stay on till half twelve
+00:24 Kofi: all quiet. night

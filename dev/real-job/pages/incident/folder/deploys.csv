@@ -1,0 +1,13 @@
+deployed_at,service,version,by,note
+2026-12-21T09:18:05Z,web,41.6.0,Mira,gift wrap banner
+2026-12-21T10:02:41Z,payments,5.4.3,Kofi,log the provider's request id
+2026-12-21T11:27:19Z,worker,2.9.0,Kofi,gift card batch every 45 minutes
+2026-12-21T13:40:52Z,checkout,8.2.0,Mira,show last posting date
+2026-12-21T14:55:08Z,web,41.6.1,Mira,banner fix for small screens
+2026-12-21T16:11:33Z,stock,3.13.2,Rasmus,return shop name with stock levels
+2026-12-21T17:29:47Z,worker,2.9.1,Kofi,retry order emails once
+2026-12-21T19:06:14Z,web,41.6.2,Mira,opening hours for 24 December
+2026-12-21T22:35:48Z,stock,3.14.0,Rasmus,availability counts open reservations
+2026-12-21T22:44:12Z,checkout,8.2.1,Mira,new address lookup (co-1 only)
+2026-12-21T23:05:37Z,checkout,8.2.0,Mira,roll back 8.2.1 (co-1)
+2026-12-21T23:31:22Z,stock,3.13.2,Kofi,roll back 3.14.0

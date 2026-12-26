@@ -1,0 +1,10 @@
+fired,cleared,service,alert,level,sent_to
+2026-12-21 10:00:10,2026-12-21 10:41:55,web,certificate expires in 21 days,warning,mailbox
+2026-12-21 15:07:30,2026-12-21 16:20:12,worker,disk over 75%,warning,mailbox
+2026-12-21 22:51:20,2026-12-21 22:58:20,worker,order emails waiting over 100,warning,mailbox
+2026-12-21 23:40:05,2026-12-22 00:36:05,stock,slowest 5% of queries over 1s,warning,mailbox
+2026-12-21 23:42:35,2026-12-22 00:34:35,stock,database CPU over 90%,warning,mailbox
+2026-12-21 23:48:40,2026-12-22 00:36:40,checkout,slowest 5% of requests over 3s,warning,mailbox
+2026-12-21 23:50:15,2026-12-22 00:37:15,checkout,error rate over 5% for 2 minutes,critical,pager
+2026-12-21 23:56:10,2026-12-22 00:39:10,checkout,orders per minute under 2 for 10 minutes,critical,pager
+2026-12-21 23:57:05,2026-12-22 00:40:05,payments,charges per minute under 2 for 10 minutes,warning,mailbox

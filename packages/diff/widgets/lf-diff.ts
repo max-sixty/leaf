@@ -45,7 +45,7 @@
  * comment's passage reach all of its words; a line longer than Pierre's tokenize limit
  * draws uncoloured, since highlighting a minified line can take seconds. A press on a
  * separator leaves the user on what it showed once those rows arrive, while the press's
- * gesture still stands (`pressed`, held as a step's is by keyed Subscriptions). A revision keeps a
+ * gesture still stands (`pending`, held as a step's is by keyed Subscriptions). A revision keeps a
  * file's rendering where its parse is unchanged. A changed open file shows its previous
  * rows until its current ones arrive, so the reader's place holds. A closed or
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
@@ -90,7 +90,7 @@
  *
  * Keys and walks. `]` and `[` step through hunks, `}` and `{` through files, `/` goes
  * to the filter and Escape clears it, then leaves it. A step starts in the file the user
- * is in (`FindStep`) and lands at once where its destination is drawn. One that reaches
+ * is in (`FindPlace`) and lands at once where its destination is drawn. One that reaches
  * a closed or rendering file opens it and keeps its destination in the Model; keyed
  * Subscriptions hold the pressing gesture's intent (`retainUserIntent`) and report
  * whether it still stands once the destination is drawn, and only then does the step
@@ -1306,13 +1306,23 @@ function keptExpanded(kept: unknown): Record<string, readonly LineRange[]> {
 }
 
 const Unit = Schema.Literals(["hunk", "file"]);
-/** A step whose destination is still to be drawn, numbered so the Mount that holds its
- *  gesture's intent tells one step from the next. */
+/** A stop of a walk, numbered so one step tells itself from the next. */
 const Step = Schema.Struct({
   id: Schema.Number,
   unit: Unit,
   path: Schema.String,
   key: Schema.String,
+});
+/** A press on a separator. */
+const Press = Schema.Struct({
+  id: Schema.Number,
+  path: Schema.String,
+  // The parse the pressed separator was drawn from.
+  fileKey: Schema.NullOr(Schema.String),
+  gapKey: Schema.String,
+  direction: ExpansionDirection,
+  start: Schema.Number,
+  end: Schema.Number,
 });
 
 // `query` is the filter's words and `hold` the height the files keep while it applies;
@@ -1322,9 +1332,9 @@ const Step = Schema.Struct({
 // while the user reads or replies); `active` the file `view="file"` shows; `rendered`
 // and `refused` what Pierre made of each file's parse; `highlighted` the parses, by
 // `fileKey`, whose colours came ready after their plain rows, in the order they did;
-// `step` a step awaiting its
-// destination, `pressed` a separator press awaiting the rows it showed, and `walk` the
-// stop the last step reached, numbered from one count (`steps`); `trip` the last trip
+// `pending` a step awaiting its destination or a separator press awaiting the rows it
+// showed, whichever the user made last, since either ends the other's gesture, and `walk`
+// the stop the last step reached, numbered from one count (`steps`); `trip` the last trip
 // to a file or line of the diff (`WidgetReveal`); `arrived` whether the files have
 // stood drawn, after which the author's patch never shows in their place again.
 const DiffModel = Schema.Struct({
@@ -1340,22 +1350,10 @@ const DiffModel = Schema.Struct({
     Schema.String,
     Schema.Struct({ fileKey: Schema.String, message: Schema.String }),
   ),
-  step: Schema.NullOr(Step),
   steps: Schema.Number,
   walk: Schema.NullOr(Step),
   trip: Schema.NullOr(Schema.Struct({ id: Schema.Number, key: Schema.String })),
-  pressed: Schema.NullOr(
-    Schema.Struct({
-      id: Schema.Number,
-      path: Schema.String,
-      // The parse the pressed separator was drawn from.
-      fileKey: Schema.NullOr(Schema.String),
-      gapKey: Schema.String,
-      direction: ExpansionDirection,
-      start: Schema.Number,
-      end: Schema.Number,
-    }),
-  ),
+  pending: Schema.NullOr(Schema.Union([Step, Press])),
   arrived: Schema.Boolean,
 });
 type DiffModel = typeof DiffModel.Type;
@@ -1386,9 +1384,15 @@ export const DiffMessage = UiSchema.TaggedEnum({
   PressedLineComment: { path: Schema.String, key: Schema.String },
   PressedFileComment: { path: Schema.String },
   PressedStep: { unit: Unit, back: Schema.Boolean },
-  FoundStep: { unit: Unit, path: Schema.String, key: Schema.String },
+  FoundPlace: {
+    unit: Unit,
+    back: Schema.Boolean,
+    path: Schema.NullOr(Schema.String),
+    on: Schema.NullOr(Schema.String),
+    next: Schema.NullOr(Schema.Struct({ path: Schema.String, key: Schema.String })),
+  },
   CheckedStep: { id: Schema.Number, stands: Schema.Boolean },
-  Landed: { words: Schema.String, unit: Unit, path: Schema.String, key: Schema.String },
+  Landed: { unit: Unit, path: Schema.String, key: Schema.String },
   DrewFiles: {},
   Revised: {},
 });
@@ -1689,10 +1693,6 @@ const headerOf = (file: Element) =>
   file.querySelector<HTMLElement>(
     ":scope > .lf-diff-fold > .lf-diff-head, :scope > .lf-diff-metadata",
   );
-const headsIn = (file: Element) => [
-  ...file.querySelectorAll<HTMLElement>("[data-lf-hunk-head]"),
-];
-
 // With nothing focused inside the diff — the element itself is focused, which is where
 // an in-page link to the diff's id lands — every hunk counts as beyond, in either
 // direction, so a backward walk lands on the last hunk.
@@ -1702,11 +1702,6 @@ const beyond = (node: Node, here: Node | null, back: boolean) =>
     here.compareDocumentPosition(node) &
     (back ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING),
   );
-
-// The place a step landed at among `stops`, as a listener hears it, "Hunk 2 of 5".
-function placeWords(noun: string, stops: readonly Element[], stop: Element) {
-  return `${noun} ${stops.indexOf(stop) + 1} of ${stops.length}`;
-}
 
 // Arrival: scrolled to the band the document declares landable, which the pinned
 // header's own room has been added to, and then the focus without the browser
@@ -1719,61 +1714,21 @@ function land(box: Element, node: Element) {
   focusDestination(node, "move");
 }
 
-// The files' entries, the body's children, those the filter hides included where
-// `every` is set.
-const filesIn = (body: Element, every: boolean) =>
-  [...body.querySelectorAll<HTMLElement>(":scope > .lf-diff-file")].filter(
-    (file) => every || !file.hidden,
-  );
-
 // A file's entry. Each entry is drawn by a component of its own (`DiffFile`), and a
 // ref resolves only within the instance that drew it, so the diff's Commands find a
 // file's nodes here. The path is compared as written, since a selector can't name
 // every path a document may carry, such as one holding a NUL.
 const fileIn = (body: Element | null, path: string) =>
-  (body && filesIn(body, true).find((file) => file.dataset.lfPath === path)) ?? null;
+  [...(body?.querySelectorAll<HTMLElement>(":scope > .lf-diff-file") ?? [])].find(
+    (file) => file.dataset.lfPath === path,
+  ) ?? null;
 
-/** Land on the hunk head `key` or the file `path` heads, and say where. */
-function landOn(
-  body: Element,
-  unit: "hunk" | "file",
-  path: string,
-  key: string,
-  every: boolean,
-) {
-  const file = fileIn(body, path);
-  if (!file) return null;
-  if (unit === "hunk") {
-    const stops = headsIn(file);
-    const head = stops.find((node) => node.dataset.lfDatum === key);
-    if (!head) return null;
-    land(head, head);
-    return `${placeWords("Hunk", stops, head)}: ${path}`;
-  }
-  land(file, headerOf(file) ?? file);
-  return `${placeWords("File", filesIn(body, every), file)}: ${path}`;
-}
-
-/** Where `]`, `[`, `}` or `{` goes from where the user is: landed at once where the
- *  destination is drawn, and otherwise named for the update to open and wait on. */
-export const FindStep = Command.make(
-  "FindDiffStep",
-  {
-    args: {
-      unit: Unit,
-      back: Schema.Boolean,
-      every: Schema.Boolean,
-      files: Schema.Array(
-        Schema.Struct({
-          path: Schema.String,
-          drawn: Schema.Boolean,
-          first: Schema.NullOr(Schema.String),
-          last: Schema.NullOr(Schema.String),
-        }),
-      ),
-    },
-  },
-  ({ unit, back, every, files }) =>
+/** Where the user is as they press `]`, `[`, `}` or `{`: the file they are in, the hunk
+ *  head they stand on, and the nearest one drawn beyond them. */
+export const FindPlace = Command.make(
+  "FindDiffPlace",
+  { args: { unit: Unit, back: Schema.Boolean } },
+  ({ unit, back }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const body = Option.getOrNull(yield* refs.lookup(BodyRef));
@@ -1786,79 +1741,43 @@ export const FindStep = Command.make(
           : null;
       // Where the user is in the diff, past the element itself (`beyond`).
       const here = active !== host && host?.contains(active) ? active : null;
-      const nodes = filesIn(body, true);
-      const nodeOf = (path: string) =>
-        nodes.find((node) => node.dataset.lfPath === path) ?? null;
-      const order = back ? [...files].reverse() : files;
-      const at = here
-        ? order.findIndex(({ path }) => nodeOf(path)?.contains(here))
-        : -1;
-      // A step lands where it says, and a step with nowhere further to go stands again
-      // on the stop the user is still on, saying no words, and on none where they stand
-      // on no stop of the list.
-      const landed = (unit: typeof Unit.Type, path: string, key: string) => {
-        const words = landOn(body, unit, path, key, every);
-        return words === null
-          ? Component.noop
-          : DiffMessage.Landed({ words, unit, path, key });
-      };
-      const around = here ? nodes.find((node) => node.contains(here)) : null;
-      const stays = (unit: typeof Unit.Type, key: string) =>
-        around?.dataset.lfPath === undefined
-          ? Component.noop
-          : DiffMessage.Landed({ words: "", unit, path: around.dataset.lfPath, key });
-      if (unit === "file") {
-        // The whole file is the unit, so a step out of one starts past it, and a user
-        // in the tools row, which belongs to no file, steps to the first or the last.
-        const next = order[at + 1];
-        if (!next)
-          return around && filesIn(body, every).includes(around)
-            ? stays("file", "")
-            : Component.noop;
-        return next.drawn
-          ? landed("file", next.path, "")
-          : DiffMessage.FoundStep({ unit, path: next.path, key: "" });
-      }
-      // The walk starts in the file the user is in and goes on through the ones after
-      // it, so a closed file opens only once the step has reached it: a user on the
-      // last hunk of the third file opens the fourth and stops.
-      for (const file of order.slice(Math.max(at, 0))) {
-        const node = nodeOf(file.path);
-        if (!node || file.first === null) continue;
-        if (file.drawn) {
-          const stops = back ? headsIn(node).reverse() : headsIn(node);
-          const head = stops.find((stop) => beyond(stop, here, back));
-          if (!head?.dataset.lfDatum) continue;
-          return landed("hunk", file.path, head.dataset.lfDatum);
-        }
-        const key = back ? file.last : file.first;
-        if (key) return DiffMessage.FoundStep({ unit, path: file.path, key });
-      }
-      const head =
-        around && here ? headsIn(around).find((stop) => stop === here) : null;
-      return head?.dataset.lfDatum
-        ? stays("hunk", head.dataset.lfDatum)
-        : Component.noop;
+      const stopOf = (node: Element | null | undefined) => ({
+        path: node?.closest<HTMLElement>(".lf-diff-file")?.dataset.lfPath ?? null,
+        key: node?.closest<HTMLElement>("[data-lf-hunk-head]")?.dataset.lfDatum ?? null,
+      });
+      const heads = [
+        ...body.querySelectorAll(".lf-diff-file:not([hidden]) [data-lf-hunk-head]"),
+      ];
+      const { path, key } = stopOf(
+        (back ? heads.reverse() : heads).find((head) => beyond(head, here, back)),
+      );
+      return DiffMessage.FoundPlace({
+        unit,
+        back,
+        path: stopOf(here).path,
+        on: here?.matches("[data-lf-hunk-head]") ? stopOf(here).key : null,
+        next: path !== null && key !== null ? { path, key } : null,
+      });
     }),
 );
 
-/** Land a step whose destination has since been drawn. */
+/** Land a step on the hunk head `key`, or on the file `path` where it names none. */
 export const Land = Command.make(
   "LandDiffStep",
-  {
-    args: {
-      unit: Unit,
-      path: Schema.String,
-      key: Schema.String,
-      every: Schema.Boolean,
-    },
-  },
-  ({ unit, path, key, every }) =>
+  { args: { unit: Unit, path: Schema.String, key: Schema.String } },
+  ({ unit, path, key }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const body = Option.getOrNull(yield* refs.lookup(BodyRef));
-      const words = body && landOn(body, unit, path, key, every);
-      return words ? DiffMessage.Landed({ words, unit, path, key }) : Component.noop;
+      const file = fileIn(Option.getOrNull(yield* refs.lookup(BodyRef)), path);
+      const box =
+        unit === "file"
+          ? file
+          : file?.querySelector(
+              `[data-lf-hunk-head][data-lf-datum="${CSS.escape(key)}"]`,
+            );
+      if (!file || !box) return Component.noop;
+      land(box, unit === "file" ? (headerOf(file) ?? file) : box);
+      return DiffMessage.Landed({ unit, path, key });
     }),
 );
 
@@ -1906,35 +1825,32 @@ export const ReturnFocus = Command.make(
 // Mounts: what the view's nodes hear and what Leaf reads off the element
 // ---------------------------------------------------------------------------
 
-// A step or separator press waiting on its destination: its id, whether its destination
-// stands drawn, and the Model's record of it (`step` or `pressed`).
-type Step = { readonly id: number; readonly ready: boolean; readonly held: object };
-
-// The gesture behind a step or separator press waiting on its destination, by the
-// Model's record of it, captured synchronously as the step starts (`hold`) and asked
-// once the destination stands drawn — or is gone — (`check`) so it lands only while
-// that gesture still stands.
+// The gesture behind the step or separator press that waits, by the Model's record of it
+// (`pending`), captured synchronously as it starts (`hold`) and asked once its file's
+// current rows stand, or nothing will draw them (`check`), so it lands only while that
+// gesture still stands.
 const stepIntents = new WeakMap<object, ReturnType<typeof retainUserIntent>>();
 function stepSubscriptions(
-  kind: "step" | "press",
-  pending: Step | null,
+  { pending }: DiffModel,
+  { entries }: Derived,
 ): readonly Subscription.Subscription<DiffMessage>[] {
   if (!pending) return [];
-  const { id, ready, held } = pending;
+  const { id, path } = pending;
+  const entry = entries.find((entry) => entry.path === path);
   return [
-    Subscription.direct(`${kind}-hold`, id, undefined, () => {
-      stepIntents.set(held, retainUserIntent());
+    Subscription.direct("step-hold", id, undefined, () => {
+      stepIntents.set(pending, retainUserIntent());
       return () => {
-        stepIntents.delete(held);
+        stepIntents.delete(pending);
       };
     }),
-    ...(ready
+    ...(!entry?.wanted || entry.current
       ? [
-          Subscription.make(`${kind}-check`, id, () =>
+          Subscription.make("step-check", id, () =>
             Stream.fromEffect(
               Effect.sync(() => {
-                const stands = stepIntents.get(held)?.() ?? false;
-                stepIntents.delete(held);
+                const stands = stepIntents.get(pending)?.() ?? false;
+                stepIntents.delete(pending);
                 return DiffMessage.CheckedStep({ id, stands });
               }),
             ),
@@ -1943,6 +1859,9 @@ function stepSubscriptions(
       : []),
   ];
 }
+
+const isPress = (pending: DiffModel["pending"]) =>
+  pending !== null && "gapKey" in pending;
 
 /** Each file as the view drew it. */
 const ConnectFile = Schema.Struct({
@@ -2007,7 +1926,7 @@ const answering = ({ type, target }: Event) => {
 // evidence turns between a pure rename and a change, whose head is another element,
 // else on the head of the nearest file still shown, after theirs where there is one, so
 // the keys that walk the diff go on from there. A separator press takes away the control
-// it was made on too, and lands the user itself once its rows stand (`pressed`), so
+// it was made on too, and lands the user itself once its rows stand (`pending`), so
 // while one waits (`pressing`) the user is left where the draw put them.
 const Connect = Mount.makeStream(
   "ConnectDiff",
@@ -3043,29 +2962,6 @@ function keysOf(
   };
 }
 
-// A step's destination is drawn once its file is shown and drawn from its current
-// parse, open for a hunk step.
-function stepReady(step: DiffModel["step"], derived: Derived): Step | null {
-  if (!step) return null;
-  const entry = derived.entries.find(({ path }) => path === step.path);
-  const ready =
-    !entry ||
-    (!entry.filtered &&
-      (step.unit === "file"
-        ? !entry.wanted || entry.current
-        : entry.open && entry.current));
-  return { id: step.id, ready, held: step };
-}
-
-// Whether the rows a press asked for stand, or nothing will draw them: the file is gone,
-// closed, filtered out or refused.
-function pressReady(pressed: DiffModel["pressed"], derived: Derived): Step | null {
-  if (!pressed) return null;
-  const entry = derived.entries.find(({ path }) => path === pressed.path);
-  const ready = !entry || entry.filtered || !entry.wanted || entry.current;
-  return { id: pressed.id, ready, held: pressed };
-}
-
 // What refuses the whole diff, its markup or its source, with the patch text the box
 // quotes; a manifest or two compared texts have none to quote.
 function refusalOf(props: DiffProps, derived: Derived) {
@@ -3204,7 +3100,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
     .attr("data-lf-gen", "1")
     .attr("data-lf-pinned", props.pinned ? "" : undefined)
     .style({ minBlockSize: model.hold })
-    .onMount(Connect({ files: shown, pressing: model.pressed !== null }));
+    .onMount(Connect({ files: shown, pressing: isPress(model.pending) }));
   const drawn = (keys: WidgetKeys) =>
     failed
       ? body.children(files(h, props, model, derived, places))
@@ -3387,7 +3283,7 @@ const inView = (props: DiffProps, model: DiffModel, paths: readonly string[]) =>
  *  lines for another step, since the pressed control goes; on the first line the press
  *  showed where the gap is gone; and where the pressed control stays, on it. */
 function pressedFocus(
-  { path, gapKey, direction, start, end }: NonNullable<DiffModel["pressed"]>,
+  { path, gapKey, direction, start, end }: typeof Press.Type,
   rendering: Rendering,
 ) {
   const remaining = rendering.rows.find(
@@ -3411,7 +3307,7 @@ function pressedFocus(
  *  where the gesture no longer stands, or where the file's rows are not yet current or
  *  are of another parse than the rows the press was made on. */
 export function pressLanding(
-  pressed: NonNullable<DiffModel["pressed"]>,
+  pressed: typeof Press.Type,
   entry: Pick<Entry, "current" | "rendering"> | undefined,
   stands: boolean,
 ) {
@@ -3502,6 +3398,31 @@ function setFold($: DiffUpdate, path: string, open: boolean) {
   return write ? next.run(write) : next;
 }
 
+// The stop a step reached, which the view stands Leaf's walk stop on, numbered from the
+// steps' count so a step onto the stop the last one reached is a step of its own.
+function stand($: DiffUpdate, unit: typeof Unit.Type, path: string, key: string) {
+  const id = $.model.steps + 1;
+  return $.evolve({ walk: { id, unit, path, key }, steps: id });
+}
+
+// Take a step to its stop: at once where it is `drawn`, and otherwise by showing its file,
+// open, and keeping the stop until its rows stand.
+function go(
+  $: DiffUpdate,
+  unit: typeof Unit.Type,
+  path: string,
+  key: string,
+  drawn: boolean,
+) {
+  if (drawn) return $.run(Land.make({ unit, path, key }));
+  const id = $.model.steps + 1;
+  return $.combine(
+    ($) => $.evolve({ pending: { id, unit, path, key }, steps: id }),
+    ($) => setActive($, path),
+    ($) => setFold($, path, true),
+  );
+}
+
 function mergeThreadExpanded(
   props: DiffProps,
   current: Record<string, FileExpansion>,
@@ -3579,11 +3500,10 @@ export const Diff = Html.component({
     rendered: {},
     highlighted: [],
     refused: {},
-    step: null,
     steps: 0,
     walk: null,
     trip: null,
-    pressed: null,
+    pending: null,
     arrived: false,
   }),
   // A revision of the files, unresolved threads, or view mode may take away the walk
@@ -3610,8 +3530,7 @@ export const Diff = Html.component({
           ...(plain ? [highlightOne(source)] : []),
         ];
       }),
-      ...stepSubscriptions("step", stepReady($.model.step, derived)),
-      ...stepSubscriptions("press", pressReady($.model.pressed, derived)),
+      ...stepSubscriptions($.model, derived),
     ];
   },
   update: {
@@ -3687,7 +3606,7 @@ export const Diff = Html.component({
       const next = $.evolve({
         expanded,
         steps: id,
-        pressed: { id, path, fileKey, gapKey, direction, start, end },
+        pending: { id, path, fileKey, gapKey, direction, start, end },
       });
       const write = keepDiff($.props, "expanded", expanded);
       return write ? next.run(write) : next;
@@ -3703,69 +3622,59 @@ export const Diff = Html.component({
     PressedLineComment: ($, { key }) => $.run(ComposeThread.make({ datum: key })),
     PressedFileComment: ($, { path }) =>
       $.run(ComposeThread.make({ datum: fileKey(path) })),
-    PressedStep: ($, { unit, back }) => {
-      const derived = derive($.props, $.model);
-      return $.run(
-        FindStep.make({
-          unit,
-          back,
-          every: $.props.singleFile,
-          files: walked($.props, derived).map((entry) => {
-            const parsed = "file" in entry.source ? entry.source.file : null;
-            const found =
-              parsed && entry.textual && !entry.error ? hunkHeads(parsed) : [];
-            return {
-              path: entry.path,
-              drawn:
-                !entry.filtered && (unit === "file" || (entry.open && entry.current)),
-              first: found[0] ?? null,
-              last: found.at(-1) ?? null,
-            };
-          }),
-        }),
-      );
+    PressedStep: ($, step) => $.run(FindPlace.make(step)),
+    // The walk starts in the file the user is in and goes on through the ones after it,
+    // so a closed file opens only once the step has reached it: a user on the last hunk
+    // of the third file opens the fourth and stops. A step with nowhere further to go
+    // stands again on the stop the user is still on, saying no words. The whole file is
+    // a file step's unit, so one starts past the file, and from the tools row, which
+    // belongs to no file, goes to the first or the last.
+    FoundPlace: ($, { unit, back, path, on, next }) => {
+      const files = walked($.props, derive($.props, $.model));
+      const order = back ? files.toReversed() : files;
+      const at = order.findIndex((entry) => entry.path === path);
+      if (unit === "file") {
+        const to = order[at + 1];
+        if (to) return go($, unit, to.path, "", !to.filtered);
+        return path !== null && at >= 0 ? stand($, unit, path, "") : $;
+      }
+      for (const entry of order.slice(Math.max(at, 0))) {
+        const heads =
+          "file" in entry.source && !entry.error ? hunkHeads(entry.source.file) : [];
+        const first = heads.at(back ? -1 : 0);
+        if (first === undefined) continue;
+        const drawn = !entry.filtered && entry.open && entry.current;
+        if (!drawn) return go($, unit, entry.path, first, false);
+        if (next?.path === entry.path) return go($, unit, next.path, next.key, true);
+      }
+      return path !== null && on !== null ? stand($, unit, path, on) : $;
     },
-    FoundStep: ($, { unit, path, key }) =>
-      $.combine(
-        ($) =>
-          $.evolve({
-            step: { id: $.model.steps + 1, unit, path, key },
-            steps: (steps) => steps + 1,
-          }),
-        ($) => setActive($, path),
-        ($) => setFold($, path, true),
-      ),
     CheckedStep: ($, { id, stands }) => {
-      const { step, pressed } = $.model;
+      const { pending } = $.model;
+      if (pending?.id !== id) return $;
+      const cleared = $.evolve({ pending: null });
+      if ("unit" in pending) {
+        const { unit, path, key } = pending;
+        return stands ? cleared.run(Land.make({ unit, path, key })) : cleared;
+      }
       // A press's rows stand: where its gesture still does, they leave the user on what
       // the press showed.
-      if (pressed?.id === id) {
-        const cleared = $.evolve({ pressed: null });
-        const entry = derive($.props, $.model).entries.find(
-          ({ path }) => path === pressed.path,
-        );
-        const focus = pressLanding(pressed, entry, stands);
-        return focus ? cleared.run(focus) : cleared;
-      }
-      if (step?.id !== id) return $.model;
-      const cleared = $.evolve({ step: null });
-      return stands
-        ? cleared.run(
-            Land.make({
-              unit: step.unit,
-              path: step.path,
-              key: step.key,
-              every: $.props.singleFile,
+      const entry = derive($.props, $.model).entries.find(
+        ({ path }) => path === pending.path,
+      );
+      const focus = pressLanding(pending, entry, stands);
+      return focus ? cleared.run(focus) : cleared;
+    },
+    Landed: ($, { unit, path, key }) => {
+      const next = stand($, unit, path, key);
+      const placed = walkAt($.props, derive($.props, $.model), next.model.walk);
+      return placed
+        ? next.run(
+            Announce.make({
+              words: `${placed.noun} ${placed.position} of ${placed.total}: ${path}`,
             }),
           )
-        : cleared;
-    },
-    // The stop a step reached, which the view stands Leaf's walk stop on, numbered from
-    // the steps' count so a step onto the stop the last one reached is a step of its own.
-    Landed: ($, { words, unit, path, key }) => {
-      const id = $.model.steps + 1;
-      const next = $.evolve({ walk: { id, unit, path, key }, steps: id });
-      return words ? next.run(Announce.make({ words })) : next;
+        : next;
     },
     DrewFiles: ($) => ($.model.arrived ? $.model : $.evolve({ arrived: true })),
   },

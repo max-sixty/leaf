@@ -19,6 +19,9 @@ const PROBE_POLL_MS = 4;
 const UNSHOWN_STALL_MS = 20_000;
 const PROBE_ROUTE = "/probes/index.js";
 const STAGE_READ_MS = 5_000;
+// Playwright waits without end on an `evaluate` in a page whose script never returns.
+// This is longer than every limit the calls below give Playwright themselves.
+const PLAYWRIGHT_CALL_LIMIT = "5 minutes";
 const DOCUMENT_REPLACED = "Execution context was destroyed";
 
 /** Structural view of browser globals inside serialized Playwright evaluate functions. */
@@ -158,7 +161,18 @@ export const tryPlaywright = <A>(
         isTimeout: isPlaywrightTimeout(cause),
         cause,
       }),
-  });
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: PLAYWRIGHT_CALL_LIMIT,
+      orElse: () =>
+        Effect.fail(
+          new PlaywrightOpError({
+            message: "the page stopped answering",
+            isTimeout: true,
+          }),
+        ),
+    }),
+  );
 
 const probeAssetPath = (fileName: string) =>
   Effect.gen(function* () {
@@ -197,12 +211,15 @@ const readProbeAsset = (fileName: string) =>
 export const askedAgain = (url: string): string =>
   `${url}${url.includes("?") ? "&" : "?"}_leaf-recovered`;
 
+/** Close a page or context, giving up on a browser that no longer answers, whose own
+ *  end (`endBrowser`) takes what it holds. */
+const closeWithin = (close: () => Promise<unknown>): Effect.Effect<void> =>
+  Effect.tryPromise(close).pipe(Effect.timeout("10 seconds"), Effect.ignore);
+
 const closeRenderPage = (page: Playwright.Page): Effect.Effect<void> =>
-  Effect.promise(async () => {
+  closeWithin(async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
-    if (!page.isClosed()) {
-      await page.close().catch(() => undefined);
-    }
+    await page.close();
   });
 
 export const scopedRenderContext = (
@@ -215,7 +232,7 @@ export const scopedRenderContext = (
       context.setDefaultTimeout(SERVED_TIMEOUT_MS);
       return context;
     }),
-    (context) => Effect.promise(() => context.close().catch(() => undefined)),
+    (context) => closeWithin(() => context.close()),
   );
 
 export const scopedRenderPage = (
@@ -869,7 +886,7 @@ const showFrame = (
         () => Effect.void,
       ),
       Effect.ensuring(
-        Effect.promise(async () => {
+        tryPlaywright(async () => {
           for (const boxes of held) {
             await boxes.evaluate(putBackFn).catch(() => undefined);
             await boxes.dispose().catch(() => undefined);
@@ -877,7 +894,7 @@ const showFrame = (
           for (const el of elements) {
             await el.dispose().catch(() => undefined);
           }
-        }),
+        }).pipe(Effect.ignore),
       ),
     );
   });

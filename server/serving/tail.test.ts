@@ -3,7 +3,6 @@
  * `Object.prototype` keys (`__proto__`, `constructor`, `toString`,
  * `hasOwnProperty`) add, modify, and delete cleanly in objects and list items.
  */
-import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { type TailPatchOp, makeTailStore } from "./tail";
 
@@ -40,63 +39,48 @@ describe("server/serving/tail prototype-key safety", () => {
     "toString",
     "hasOwnProperty",
   ] as const) {
-    it(`adds, modifies, and deletes own "${key}" key`, async () => {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const store = yield* makeTailStore();
-          const first = yield* store.formatDelivery(reading(1, {}));
-          const key1 = (
-            first["browser"] as { readonly basis: { readonly key: string } }
-          ).basis.key;
+    it(`adds, modifies, and deletes own "${key}" key`, () => {
+      const store = makeTailStore();
+      const first = store.formatDelivery(reading(1, {}));
+      const key1 = (first["browser"] as { readonly basis: { readonly key: string } })
+        .basis.key;
 
-          const step = (
-            seq: number,
-            value: Record<string, unknown>,
-            heldBasis: string,
-          ) =>
-            store
-              .formatDelivery(reading(seq, value), { heldBasis })
-              .pipe(Effect.map((res) => res["patch"] as ReadonlyArray<TailPatchOp>));
+      const step = (seq: number, value: Record<string, unknown>, heldBasis: string) =>
+        store.formatDelivery(reading(seq, value), { heldBasis })[
+          "patch"
+        ] as ReadonlyArray<TailPatchOp>;
 
-          const addPatch = yield* step(2, withOwnKey(key, { n: 1 }), key1);
-          expect(addPatch).toContainEqual({
-            at: ["browser", "value", key],
-            value: { n: 1 },
-          });
-          expect(addPatch).toContainEqual({
-            at: ["browser", "questions"],
-            by: "id",
-            changed: [
-              ["widget:typed", [{ at: ["answer", "value", key], value: { n: 1 } }]],
-            ],
-          });
+      const addPatch = step(2, withOwnKey(key, { n: 1 }), key1);
+      expect(addPatch).toContainEqual({
+        at: ["browser", "value", key],
+        value: { n: 1 },
+      });
+      expect(addPatch).toContainEqual({
+        at: ["browser", "questions"],
+        by: "id",
+        changed: [
+          ["widget:typed", [{ at: ["answer", "value", key], value: { n: 1 } }]],
+        ],
+      });
 
-          const modPatch = yield* step(
-            3,
-            withOwnKey(key, { n: 2 }),
-            patchKey(addPatch),
-          );
-          expect(modPatch).toContainEqual({
-            at: ["browser", "value", key, "n"],
-            value: 2,
-          });
-          expect(modPatch).toContainEqual({
-            at: ["browser", "questions"],
-            by: "id",
-            changed: [
-              ["widget:typed", [{ at: ["answer", "value", key, "n"], value: 2 }]],
-            ],
-          });
+      const modPatch = step(3, withOwnKey(key, { n: 2 }), patchKey(addPatch));
+      expect(modPatch).toContainEqual({
+        at: ["browser", "value", key, "n"],
+        value: 2,
+      });
+      expect(modPatch).toContainEqual({
+        at: ["browser", "questions"],
+        by: "id",
+        changed: [["widget:typed", [{ at: ["answer", "value", key, "n"], value: 2 }]]],
+      });
 
-          const delPatch = yield* step(4, {}, patchKey(modPatch));
-          expect(delPatch).toContainEqual({ at: ["browser", "value", key] });
-          expect(delPatch).toContainEqual({
-            at: ["browser", "questions"],
-            by: "id",
-            changed: [["widget:typed", [{ at: ["answer", "value", key] }]]],
-          });
-        }),
-      );
+      const delPatch = step(4, {}, patchKey(modPatch));
+      expect(delPatch).toContainEqual({ at: ["browser", "value", key] });
+      expect(delPatch).toContainEqual({
+        at: ["browser", "questions"],
+        by: "id",
+        changed: [["widget:typed", [{ at: ["answer", "value", key] }]]],
+      });
     });
   }
 });

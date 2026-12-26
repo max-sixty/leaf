@@ -745,10 +745,6 @@ PAGE = f"""<!doctype html>
 </body>
 </html>
 """
-# PAGE's Plan section stands in a named group, so a widget a test writes there asks a
-# question (`question_sources.widget_groups`); a test opening the section matches
-# this.
-PLAN_OPENING = '<section id="plan">'
 # A test about a data widget's body, its visual parts, or the section one supplies
 # starts from FLOW_PAGE, which closes the Plan section with a diagram.
 FLOW_PAGE = PAGE.replace(
@@ -1222,12 +1218,6 @@ def acknowledged_through(page_dir):
     return transaction_model.acknowledged(read_events(page_dir))
 
 
-def acknowledge_through(page_dir, seq):
-    """Acknowledge the page's input through `seq`, as an ack does."""
-    with transaction_model.PageTransaction(page_dir) as page:
-        delivery_model.record_ack(page, seq)
-
-
 def read_record(path):
     """A page's record as Leaf reads it, or None where Leaf reads none."""
     return _page_record(path).read(path)
@@ -1318,10 +1308,6 @@ def release_held(host):
     """Let an `under_codex` harness held with `finished` exit, by giving its
     shell the line it waits for. The pipe stays open for `communicate`."""
     os.write(host.stdin.fileno(), b"\n")
-
-
-def live_versions(d):
-    return sorted(version_revisions(read_events(d)))
 
 
 def markup_findings(html, registry):
@@ -1604,58 +1590,6 @@ def assert_revendor_serializes_writer(page_dir, monkeypatch, kind, write):
     return written, refusal
 
 
-def _mutated_registry_check(page_dir, mutate):
-    declare_on_page(page_dir, mutate)
-    return check_findings(page_dir)
-
-
-def _report_body_record(registry):
-    registry["lf-test-task"]["verbs"]["status"]["record"] = {"kind": "body"}
-
-
-def _report_position_record(registry):
-    registry["lf-test-task"]["verbs"]["status"]["record"] = {
-        "kind": "position",
-        "within": "lf-column",
-    }
-
-
-def _report_no_record(registry):
-    del registry["lf-test-task"]["verbs"]["status"]["record"]
-
-
-def _report_undeclared_attr(registry):
-    registry["lf-test-task"]["verbs"]["status"]["record"]["attr"] = "phase"
-
-
-def _report_authored_detail(registry):
-    registry["lf-test-task"]["verbs"]["status"]["detail"] = {
-        "type": "object",
-        "additionalProperties": False,
-    }
-
-
-def _report_without_module(registry):
-    registry["lf-test-bare"] = {
-        **deepcopy(registry["lf-test-task"]),
-        "example": '<lf-test-bare id="bare"></lf-test-bare>',
-    }
-
-
-def _user_verb_text(registry):
-    registry["lf-options"]["verbs"]["choose"]["text"] = True
-
-
-def _agent_verb_answers(registry):
-    choose = registry["lf-options"]["verbs"]["choose"]
-    del choose["words"]
-    choose["writer"] = "agent"
-
-
-def _body_record_with_prose(registry):
-    registry["lf-draft"]["content"] = "markup"
-
-
 # A holder/slot family core has never heard of. <lf-trial> is decided by `adopt`,
 # `shelve` or `pause`: `adopt` retires the <lf-current> it would replace, `shelve` the
 # <lf-proposed> it offers, `pause` nothing, and taking an undecided one back leaves the
@@ -1771,15 +1705,6 @@ def styled(css, body='<svg width="10" height="10"></svg>'):
 # The key is the machine's and minted on the first serve; fixed here so a test
 # can build a URL for a server it did not start.
 TOKEN = "test-page-key"
-
-
-def break_state(monkeypatch):
-    """Have the server fail to read any page's state, as where a fold of its log raises."""
-
-    def unreadable(*_args, **_kwargs):
-        raise RuntimeError("the page's state can't be read")
-
-    monkeypatch.setattr(served_page, "read_served_page", unreadable)
 
 
 @pytest.fixture
@@ -2771,12 +2696,6 @@ DRAFTED = PAGE.replace(
     "<h2>Plan</h2>",
     '<h2>Plan</h2>\n  <lf-draft id="note"><pre>\nAdds --dry-run to every mutating command.\n  </pre></lf-draft>',
 )
-
-
-def drafted(page_dir):
-    """A stamped v1 carrying the note draft, its body still Claude's."""
-    (page_dir / "index.html").write_text(DRAFTED)
-    return stamped(page_dir)
 
 
 def edit(page_dir, text, widget="note", version=1):

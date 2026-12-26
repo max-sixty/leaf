@@ -432,17 +432,15 @@ test(
   "the later clicks of a triple click leave the words typed in the thread its first opened",
   ENGINES,
   async ({ page, serve }) => {
-    const filler = "<p>Filler words here.</p>".repeat(40);
+    // Words taller than the window, so their thread opens over the words clicked.
+    const words = "Everything follows the plan. ".repeat(160);
     const served = await serve(
-      leafPage(
-        "Triple click",
-        `<h1>Triple click</h1>${filler}<p id="words">Everything follows the plan.</p>${filler}`,
-      ),
+      leafPage("Triple click", `<h1>Triple click</h1><p id="words">${words}</p>`),
     );
     await page.setViewportSize({ width: 420, height: 800 });
     await openPage(page, served.url);
-    const words = page.locator("#words");
-    await words.click({ position: { x: 30, y: 8 }, clickCount: 3 });
+    const passage = page.locator("#words");
+    await passage.click({ position: { x: 30, y: 8 }, clickCount: 3 });
     await page.keyboard.press("c");
     await page.keyboard.type("Which plan?");
     await page.keyboard.press("Enter");
@@ -455,12 +453,12 @@ test(
     await page.mouse.click(414, 400);
     await expect(field).toHaveCount(0);
     await rendered(page);
-    await words.evaluate((at) =>
-      scrollBy({ top: at.getBoundingClientRect().top - 720, behavior: "instant" }),
+    await passage.evaluate((at) =>
+      scrollBy({ top: at.getBoundingClientRect().bottom - 742, behavior: "instant" }),
     );
     await scrollSettled(page);
-    const at = await words.boundingBox();
-    await page.mouse.move(at!.x + 30, at!.y + 8);
+    const at = await passage.boundingBox();
+    await page.mouse.move(at!.x + 10, at!.y + at!.height - 14);
     for (const clickCount of [1, 2, 3]) {
       await page.mouse.down({ clickCount });
       await page.mouse.up({ clickCount });

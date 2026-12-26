@@ -161,10 +161,10 @@ const told = createStateAtom<Move>({
   arrival: NOWHERE.arrival,
 });
 
-// What the user last did: a press, a Tab until its task ends, or any other key. A press
-// holds the nodes under it, and those from the nearest that focus goes to on, read as it
-// lands, since a click can take that one off the page. A press in the document this one
-// replaced was on nothing here.
+// What the user last did: a press, a Tab or an Escape until its task ends, any other key,
+// or a Back that followed a key (`requestedClose`). A press holds the nodes under it, and
+// those from the nearest that focus goes to on, read as it lands, since a click can take
+// that one off the page. A press in the document this one replaced was on nothing here.
 type Pressed = readonly WeakRef<EventTarget>[];
 type Press = Readonly<{ on: Pressed; focuses: Pressed }>;
 const weakly = (path: readonly EventTarget[]): Pressed =>
@@ -175,8 +175,11 @@ const pressOn = (path: readonly EventTarget[]): Press => {
   );
   return { on: weakly(path), focuses: nearest < 0 ? [] : weakly(path.slice(nearest)) };
 };
-const latestInput = createStateAtom<Press | "tab" | "key">("key");
-const pressLedAtom = Atom.make((get) => typeof get(latestInput.atom) !== "string");
+const latestInput = createStateAtom<Press | "tab" | "escape" | "key" | "back">("key");
+const pressedAtom = Atom.make((get) => typeof get(latestInput.atom) !== "string");
+const pressLedAtom = Atom.make(
+  (get) => get(pressedAtom) || get(latestInput.atom) === "back",
+);
 
 // ---------- reading them ----------
 
@@ -304,12 +307,20 @@ export const steppedOnto = async (node: Element) => {
   return readAtom(here.atom) === place && userAt() === node;
 };
 
-/** Whether the user's latest input was a press rather than a key. No input reads as none. */
+/** Whether the user's latest input was a press, or Android's Back, rather than a key. No
+ *  input reads as none. */
 export const pressLed = () => readAtom(pressLedAtom);
-/** Whether the user's latest input was a finger's press. */
-export const fingerLed = (get: AtomRead) => get(pressLedAtom) && coarsePointer.matches;
+/** Whether the user's latest input, leaving out any Back, was a finger's press. */
+export const fingerLed = (get: AtomRead) => get(pressedAtom) && coarsePointer.matches;
 /** Take the user's latest input as a press in the document this one replaced. */
 export const resumePress = () => void latestInput.set(pressOn([]));
+/** Hear the platform's close request. One that no Escape asked for is Android's Back, a
+ *  gesture, so where it puts the user shows no keyboard focus, though they typed on the
+ *  screen's keyboard before it. It is no finger's press (`fingerLed`): as one it would take
+ *  away the step it is asking for (panel/page-keys/page.ts, `escapeAt`). */
+export const requestedClose = () => {
+  if (readAtom(latestInput.atom) === "key") latestInput.set("back");
+};
 
 // The browser rings `:focus-visible`. Leaf's text field exposes only a host that never
 // matches it, so its `:focus` answers, and a frame never matches it either, so it shows
@@ -504,17 +515,20 @@ export function focusDestination(
 }
 
 // Focus shows after a key, and in a field that takes typing. After a press it is asked to
-// stay unseen only where the browser would show it: after focus that showed, after a press
-// in an earlier document, which it knows nothing of, and after a press that left nothing
-// focused, as one on an answer's words does. An explicit `focusVisible: false` also keeps
-// the user's next key from showing it in Chromium.
+// stay unseen only where the browser would show it: after focus that showed, after a Back
+// or a press in an earlier document, which it knows nothing of, and after a press that left
+// nothing focused, as one on an answer's words does. An explicit `focusVisible: false` also
+// keeps the user's next key from showing it in Chromium.
 function placeOn(node: Element, showFocus: boolean): Element | null {
   const input = readAtom(latestInput.atom);
   const at = browserAt();
   const visible =
-    showFocus || typeof input === "string" || typesText(node)
+    showFocus || !pressLed() || typesText(node)
       ? true
-      : input.on.length === 0 || !at || at.matches(SHOWS_FOCUS)
+      : typeof input === "string" ||
+          input.on.length === 0 ||
+          !at ||
+          at.matches(SHOWS_FOCUS)
         ? false
         : undefined;
   const options = {
@@ -675,7 +689,7 @@ export const currentLocationLayer = Layer.effectDiscard(
           } else if (event instanceof KeyboardEvent) {
             const { key, altKey, ctrlKey, metaKey } = event;
             const tab = key === "Tab" && !altKey && !ctrlKey && !metaKey;
-            latestInput.set(tab ? "tab" : "key");
+            latestInput.set(tab ? "tab" : key === "Escape" ? "escape" : "key");
           }
           // Acting with nothing focused is going on from where they are, so nothing puts
           // them back where a change dropped them.
@@ -685,7 +699,8 @@ export const currentLocationLayer = Layer.effectDiscard(
           if (type === "keydown" || type === "pointerdown")
             setTimeout(() => {
               look(read);
-              if (read(latestInput.atom) === "tab") latestInput.set("key");
+              const input = read(latestInput.atom);
+              if (input === "tab" || input === "escape") latestInput.set("key");
             });
         },
         capture,

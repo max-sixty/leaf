@@ -30,6 +30,7 @@ import { contents } from "../../lib/effect-helpers.js";
 import { composingKey } from "../../lib/keys.js";
 import { offlineInteractive } from "../../state/context.js";
 import { MODIFIER_KEYS } from "../control-selectors.js";
+import { requestedClose } from "../focus.js";
 import { QuickShortcuts, bindingEnabledFor, pressesOf } from "./bindings.js";
 import { hearHandedKeys } from "../../base/field-keys.js";
 import { KeyLocationShare, scopesAround } from "./key-location.js";
@@ -344,6 +345,7 @@ const closeRequests = (layers: number) =>
         const watcher = new window.CloseWatcher();
         watcher.addEventListener("close", () => {
           held = hold();
+          requestedClose();
           ask();
         });
         return watcher;

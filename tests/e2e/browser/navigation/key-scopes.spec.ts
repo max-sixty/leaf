@@ -30,6 +30,7 @@ import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
 import {
   availableCommands,
+  backGesture,
   draftControl,
   expectPanelSays,
   holdRoutes,
@@ -1902,6 +1903,76 @@ for (const owner of ["draft", "rewrite"] as const) {
     await expect(message.locator(".lf-msg-edit")).toBeFocused();
   });
 }
+
+test("back returns someone who typed with no keyboard ring, and escape with one", async ({
+  browser,
+  serve,
+}) => {
+  const phone = async (url: string) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    await page.addInitScript(BROWSER_BACK);
+    return openPage(page, url);
+  };
+
+  await test.step("a draft", async () => {
+    const served = await serve(
+      leafPage(
+        "Back in a draft",
+        '<h1>Back in a draft</h1><lf-draft id="d"><pre>Saved words.</pre></lf-draft>',
+      ),
+    );
+    const page = await phone(served.url);
+    const draft = page.locator("#d");
+    const typeThen = async (close: () => Promise<void>) => {
+      await draftControl(page, "edit", "d").tap();
+      await expect(draft.locator("leaf-text")).toBeFocused();
+      await page.keyboard.type("More. ");
+      await close();
+      await expect(draft).toBeFocused();
+      return currentLocationRing(page);
+    };
+
+    // Leaf hears the first Escape itself. `backGesture` keeps the second from Leaf's
+    // commands and not from its record of the latest input, so the watcher answers it.
+    expect(await typeThen(() => page.keyboard.press("Escape"))).not.toBeNull();
+    expect(await typeThen(() => backGesture(page))).not.toBeNull();
+
+    expect(await typeThen(() => backGestureWithBrowserBack(page))).toBeNull();
+    await page.keyboard.press("Tab");
+    await expect(draftControl(page, "edit", "d")).toBeFocused();
+
+    // The next Back lets go of the draft, and the one after leaves the page.
+    expect(await typeThen(() => backGestureWithBrowserBack(page))).toBeNull();
+    await backGestureWithBrowserBack(page);
+    await expect(draft).not.toBeFocused();
+    expect(await keyScopesInPage.call("browserBacks", page)).toBe(0);
+    await backGestureWithBrowserBack(page);
+    await keyScopesInPage.waitFor("browserBacks", page, { polling: PROBE_POLL_MS });
+  });
+
+  await test.step("the pencil of a sent message", async () => {
+    const served = await serve(THREAD_DIFF_PAGE);
+    const mine = appendComment(served, "Fit the north bracket.");
+    appendAgentReply(served, mine, "Fitted.", { responds: mine });
+    const page = await phone(served.url);
+    const thread = await openPanelThread(page, mine);
+    const message = thread.locator(`.lf-msg[data-lf-event="${mine}"]`);
+    const typeThen = async (close: () => Promise<void>) => {
+      await message.locator(".lf-msg-text").dblclick();
+      await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+      await page.keyboard.type("More. ");
+      await close();
+      await expect(message.locator(".lf-msg-edit")).toBeFocused();
+      return currentLocationRing(page);
+    };
+    expect(await typeThen(() => page.keyboard.press("Escape"))).not.toBeNull();
+    expect(await typeThen(() => backGestureWithBrowserBack(page))).toBeNull();
+  });
+});
 
 test("a questions pick stays a place to stand after the answer", async ({
   page,

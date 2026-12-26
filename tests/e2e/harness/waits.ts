@@ -998,8 +998,9 @@ export function rootOverflow(page: Page): Promise<number> {
   return evaluateProbe<number>(page, "rootOverflow");
 }
 
-/** Simulate Android's back gesture (an Escape keydown bypassing page listeners so the
- *  browser's `CloseWatcher` handles it). */
+/** A close request the browser's `CloseWatcher` hears, asked for by an Escape that no
+ *  command of Leaf's or the page's hears. Leaf still takes that Escape as the user's latest
+ *  input, so where Leaf tells Android's back from a key, use `browser_back.js`. */
 export async function backGesture(page: Page): Promise<void> {
   await page.evaluate(
     () =>

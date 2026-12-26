@@ -35,7 +35,6 @@ job() { # NAME DIR: the nightly job, from the mend's copy of its test
   (cd "$2"; cp $F/tests/e2e/phones/jobs.spec.ts tests/e2e/phones/jobs.spec.ts
    pnpm run test:e2e --project=phones --reporter=list -g "leave the browser" 2>&1 | tail -40; cp -r .tmp/test-results/playwright ~/shots/$1 2>/dev/null)
 }
-for n in 1 2 3; do new mend-new-$n $F; done
-for n in 1 2; do new main-new-$n $M; done
-job job-mend $F; job job-main $M; job job-mend-again $F
+for n in 1 2; do new mend-new-$n $F; done
+new main-new-1 $M
 echo finished

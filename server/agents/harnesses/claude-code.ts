@@ -587,13 +587,11 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
 
     const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> =>
       Effect.gen(function* () {
-        const prompt =
-          typeof payload["prompt_id"] === "string" ? payload["prompt_id"] : "";
-        if (!prompt || payload["hook_event_name"] === "SessionStart") {
+        const prompt = payload.prompt_id ?? "";
+        if (!prompt || payload.hook_event_name === "SessionStart") {
           return payload;
         }
-        const sid =
-          typeof payload["session_id"] === "string" ? payload["session_id"] : "";
+        const sid = payload.session_id ?? "";
         const record = sid
           ? yield* sessions.readLifecycle(sid).pipe(Effect.orElseSucceed(() => null))
           : null;
@@ -606,14 +604,14 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       expected: SessionLifecycle | null,
     ): Effect.Effect<SessionLifecycle | null> =>
       Effect.gen(function* () {
-        const turn = typeof payload["turn_id"] === "string" ? payload["turn_id"] : "";
+        const turn = payload.turn_id ?? "";
         const expectedTurnId =
           expected !== null && expected.turn.kind !== "unstarted"
             ? expected.turn.id
             : null;
         if (
           !turn ||
-          payload["hook_event_name"] === "UserPromptSubmit" ||
+          payload.hook_event_name === "UserPromptSubmit" ||
           expectedTurnId === turn
         ) {
           return expected;
@@ -659,8 +657,8 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       marker: string,
     ): Effect.Effect<ReadonlyArray<string>> =>
       Effect.gen(function* () {
-        const rawPath = payload["transcript_path"];
-        if (typeof rawPath !== "string" || rawPath.length === 0) return [];
+        const rawPath = payload.transcript_path;
+        if (rawPath == null || rawPath.length === 0) return [];
         const lines = yield* linesHolding(rawPath, marker);
         return parseClaudeEnteredLines(lines);
       });

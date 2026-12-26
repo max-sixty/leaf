@@ -782,7 +782,10 @@ const testFollowerMovedOn = (moved: "protocol" | "removed") =>
             }).pipe(Effect.provideContext(movedCtx), Effect.ignore),
         })
         .pipe(Effect.flip);
-      assert.deepStrictEqual([exit._tag, exit.exitCode], ["ExitStatusError", 75]);
+      assert.deepStrictEqual(
+        exit._tag === "ExitStatusError" ? [exit._tag, exit.exitCode] : [exit._tag],
+        ["ExitStatusError", 75],
+      );
       assert.isFalse(
         yield* leases.leaseSpeaksHere(home.sessionLeasePath(sid, "fork-lane")),
       );

@@ -653,8 +653,7 @@ export class HookTransport extends Context.Service<
           return false;
         }
 
-        const payloadTurnId =
-          typeof payload["turn_id"] === "string" ? payload["turn_id"] : undefined;
+        const payloadTurnId = payload.turn_id ?? undefined;
         if (
           payloadTurnId !== undefined &&
           plans.some((plan) => turnIdOf(plan.lifecycle) !== payloadTurnId)
@@ -662,11 +661,11 @@ export class HookTransport extends Context.Service<
           return false;
         }
 
-        const repeated = event === "Stop" && Boolean(payload["stop_hook_active"]);
+        const repeated = event === "Stop" && Boolean(payload.stop_hook_active);
         const prompted = event === "UserPromptSubmit";
-        if (prompted && expected !== null && typeof payload["prompt"] === "string") {
+        if (prompted && expected !== null && payload.prompt != null) {
           const named = yield* delivery
-            .pointedDelivery(payload["prompt"])
+            .pointedDelivery(payload.prompt)
             .pipe(Effect.orElseSucceed(() => null));
           if (named !== null) {
             const rem = Math.max(0, deadlineMs - (yield* Clock.currentTimeMillis));

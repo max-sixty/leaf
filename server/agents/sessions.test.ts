@@ -61,7 +61,7 @@ const writeClaim = Effect.fnUntraced(function* (claim: PageClaim) {
 
 describe("agents/sessions", () => {
   it("computes pure phase, wake, pointed-pages, and CAS stamp", () => {
-    assert.isUndefined(sessionPhase(null));
+    assert.isNull(sessionPhase(null));
     assert.strictEqual(
       sessionPhase({
         id: "s1",

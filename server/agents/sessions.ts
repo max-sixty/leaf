@@ -24,6 +24,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
+import { isTurnClosed, isTurnOpen, sessionPhase } from "../records/activity";
 import {
   canonicalPath,
   installedProtocol,
@@ -54,41 +55,13 @@ import {
   type TurnState,
 } from "./schemas";
 
-export type SessionPhase = "unstarted" | "open" | "closed" | "ended";
-
-/** Pure phase reading for a `SessionLifecycle`. */
-export const sessionPhase = (
-  record: SessionLifecycle | null | undefined,
-): SessionPhase | undefined => {
-  if (record === null || record === undefined) return undefined;
-  if (record.endedAt !== null) return "ended";
-  return record.turn.kind;
-};
+export { isTurnClosed, isTurnOpen, sessionPhase };
 
 /** Whether `record` names a session that has not ended. */
 export const isSessionLive = (
   record: SessionLifecycle | null | undefined,
 ): record is SessionLifecycle =>
-  record !== null && record !== undefined && record.endedAt === null;
-
-/** Whether `record`'s latest turn is open (and matches `turnId` if provided). */
-export const isTurnOpen = (
-  record: SessionLifecycle | null | undefined,
-  turnId?: string,
-): boolean =>
-  isSessionLive(record) &&
-  record.turn.kind === "open" &&
-  (turnId === undefined || record.turn.id === turnId);
-
-/** Whether `record`'s latest turn is closed (and matches `turnId` if provided). */
-export const isTurnClosed = (
-  record: SessionLifecycle | null | undefined,
-  turnId?: string,
-): boolean =>
-  record !== null &&
-  record !== undefined &&
-  record.turn.kind === "closed" &&
-  (turnId === undefined || record.turn.id === turnId);
+  record !== null && record !== undefined && sessionPhase(record) !== "ended";
 
 /** Timestamp of the session's last unanswered wake when the harness is idle again. */
 export const unansweredWake = (

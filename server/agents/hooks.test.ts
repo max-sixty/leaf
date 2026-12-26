@@ -35,13 +35,22 @@ import { needsTurn, recordTaken, waitingDelivery } from "./codex";
 import { runAdapter } from "./codex-adapter";
 import { Delivery, inlineDelivery, pointedDeliveryId } from "./delivery";
 import { Harnesses } from "./harnesses/index";
+import { decodeHookPayloadJson } from "./harnesses/types";
 import { HookTransport, stopContinues } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { makeHooksLayer } from "./hooks-test-helpers";
 import { readEvents } from "../records/events";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
-import type { SessionLifecycle } from "./schemas";
+import {
+  CHANGES_SUFFIX,
+  LIFECYCLE_SUFFIX,
+  SESSION_CHANGES,
+  SESSION_LIFECYCLE,
+  SESSION_STATE,
+  STATE_SUFFIX,
+  type SessionLifecycle,
+} from "./schemas";
 import { isTurnClosed, Sessions } from "./sessions";
 import {
   checkServerState,
@@ -1103,5 +1112,134 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.effect(
+    "decodes HookPayload via Schema preserving extra harness keys and rejecting bad shapes",
+    () =>
+      Effect.gen(function* () {
+        const decoded = yield* decodeHookPayloadJson(
+          JSON.stringify({
+            session_id: "s-1",
+            hook_event_name: "PreToolUse",
+            cwd: null,
+            terminationReason: null,
+            tool_name: "Bash",
+            tool_input: { command: "ls" },
+            basis: { kind: "check", extra_basis: 42 },
+          }),
+        );
+        assert.strictEqual(decoded.session_id, "s-1");
+        assert.strictEqual(decoded.hook_event_name, "PreToolUse");
+        assert.isNull(decoded.cwd);
+        assert.isNull(decoded.terminationReason);
+        assert.strictEqual(decoded.basis?.kind, "check");
+        assert.strictEqual(decoded["tool_name"], "Bash");
+        assert.deepStrictEqual(decoded["tool_input"], { command: "ls" });
+
+        for (const bad of [
+          "{not json",
+          "[]",
+          "null",
+          '"string"',
+          JSON.stringify({ ended_at: "not-a-number" }),
+          JSON.stringify({ basis: "not-an-object" }),
+        ]) {
+          const failure = yield* decodeHookPayloadJson(bad).pipe(Effect.flip);
+          assert.strictEqual(failure._tag, "RefusedError");
+          assert.include(
+            failure.reason,
+            "hook expects the harness's JSON payload on stdin",
+          );
+        }
+      }),
+  );
+
+  it.live(
+    "surfaces RecordCorruptError for corrupt session records at the hook boundary while tolerating an absent cwd",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hook-corrupt-" });
+        const stateHome = pathService.join(dir, "state");
+        const pageDir = pathService.join(dir, "page");
+
+        const layer = makeHooksLayer({
+          XDG_STATE_HOME: stateHome,
+          CLAUDE_CODE_SESSION_ID: "sess-corrupt-ok",
+          CLAUDE_PID: String(process.pid),
+          LEAF_DELIVERS: String(process.pid),
+        });
+
+        yield* Effect.gen(function* () {
+          const hooks = yield* Hooks;
+          const home = yield* StateHome;
+          const claims = yield* Claims;
+          const harnesses = yield* Harnesses;
+
+          yield* cmdInit(pageDir, { selected: [] });
+          const page = yield* canonicalPath(pageDir);
+          yield* fs.writeFileString(
+            pathService.join(page, "index.html"),
+            "<!doctype html><html><head><title>C</title></head><body><p>Hi</p></body></html>",
+          );
+          yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
+
+          // 1. Corrupt lifecycle record surfaces RecordCorruptError on UserPromptSubmit.
+          const corruptLifecyclePath = SESSION_LIFECYCLE.file(
+            home.sessionFile("sess-corrupt-lc", LIFECYCLE_SUFFIX),
+            pathService,
+          );
+          yield* fs.writeFileString(corruptLifecyclePath, "{corrupt lifecycle");
+          const lcErr = yield* hooks
+            .dispatchHook("claude-code", {
+              session_id: "sess-corrupt-lc",
+              hook_event_name: "UserPromptSubmit",
+            })
+            .pipe(Effect.flip);
+          assert.strictEqual(lcErr._tag, "RecordCorruptError");
+
+          // 2. Corrupt session-state record surfaces RecordCorruptError on recordHookSeen.
+          const corruptStatePath = SESSION_STATE.file(
+            home.sessionFile("sess-corrupt-state", STATE_SUFFIX),
+            pathService,
+          );
+          yield* fs.writeFileString(corruptStatePath, "{corrupt state");
+          const stateErr = yield* hooks
+            .dispatchHook("claude-code", {
+              session_id: "sess-corrupt-state",
+              hook_event_name: "UserPromptSubmit",
+            })
+            .pipe(Effect.flip);
+          assert.strictEqual(stateErr._tag, "RecordCorruptError");
+
+          // 3. A valid claimed session tolerates a vanished cwd in UserPromptSubmit,
+          //    while a corrupt session-changes record surfaces RecordCorruptError.
+          const harness = (yield* harnesses.fromEnv)!;
+          yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
+          yield* hooks.dispatchHook("claude-code", {
+            session_id: harness.session,
+            hook_event_name: "UserPromptSubmit",
+            prompt_id: "p-missing-cwd",
+            cwd: pathService.join(dir, "no-such-directory"),
+          });
+
+          const corruptChangesPath = SESSION_CHANGES.file(
+            home.sessionFile(harness.session, CHANGES_SUFFIX),
+            pathService,
+          );
+          yield* fs.writeFileString(corruptChangesPath, "{corrupt changes");
+          const changesErr = yield* hooks
+            .dispatchHook("claude-code", {
+              session_id: harness.session,
+              hook_event_name: "UserPromptSubmit",
+              prompt_id: "p-corrupt-changes",
+              cwd: dir,
+            })
+            .pipe(Effect.flip);
+          assert.strictEqual(changesErr._tag, "RecordCorruptError");
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

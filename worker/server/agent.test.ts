@@ -37,6 +37,8 @@ import {
   FAILURE_ANSWERS,
   HOSTED_MODEL,
   HOSTED_TURN_RECORDS,
+  HostedHarnessClosedError,
+  HostedServerSpawnError,
   THREAD_CONFIG,
   WebsiteCodexHarness,
   makeWebsiteCodexHarness,
@@ -1296,7 +1298,7 @@ describe("worker/server/agent", () => {
     );
   });
 
-  it("ignores prewarm after its scope closes without reviving App Server", async () => {
+  it("rejects attach with HostedHarnessClosedError and ignores prewarm after its scope closes without reviving App Server", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1306,12 +1308,16 @@ describe("worker/server/agent", () => {
             prefix: "leaf-web-agent-closed-",
           });
           const site = pathService.join(tmp, "site");
+          const pageDir = pathService.join(site, "page");
           const stateRoot = pathService.join(tmp, "state");
           yield* fs.makeDirectory(site, { recursive: true });
 
           let spawns = 0;
           const layer = makeIsolatedWebsiteLayer({ stateRoot });
           yield* Effect.gen(function* () {
+            yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+            const comment = yield* appendUserComment(pageDir, "After close");
+
             const harnessScope = yield* Scope.make();
             const harness = yield* makeWebsiteCodexHarness({
               siteRoot: site,
@@ -1328,7 +1334,111 @@ describe("worker/server/agent", () => {
 
             yield* Scope.close(harnessScope, Exit.void);
             yield* harness.prewarm;
+            const err = yield* harness.attach(pageDir, comment.id).pipe(Effect.flip);
+            expect(err).toBeInstanceOf(HostedHarnessClosedError);
             expect(spawns).toBe(0);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("invalidates a dead App Server via RcRef, closes its scope before respawning, and wraps spawn failures as HostedServerSpawnError", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const tmp = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-agent-respawn-",
+          });
+          const stateRoot = pathService.join(tmp, "state");
+          const socketPath = pathService.join(tmp, "app-server.sock");
+          const pageDir = pathService.join(tmp, "page");
+          const layer = makeIsolatedWebsiteLayer({ stateRoot });
+
+          yield* Effect.gen(function* () {
+            yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+            let turnCount = 0;
+            const mockServer = yield* startMockUnixAppServer(
+              socketPath,
+              (msg, sock) => {
+                const method = msg["method"];
+                const id = msg["id"];
+                if (method === "initialize") {
+                  sock.send({ id, result: { ok: true } });
+                } else if (method === "thread/start" || method === "thread/resume") {
+                  sock.send({
+                    id,
+                    result: {
+                      thread: { id: "respawn-thread", status: { type: "idle" } },
+                    },
+                  });
+                } else if (method === "turn/start") {
+                  turnCount += 1;
+                  const turnId = `turn-${turnCount}`;
+                  sock.send({ id, result: { turn: { id: turnId } } });
+                  sock.send({
+                    method: "turn/completed",
+                    params: {
+                      threadId: "respawn-thread",
+                      turn: { id: turnId, status: "completed" },
+                    },
+                  });
+                }
+              },
+            );
+
+            let spawns = 0;
+            let releasedScopes = 0;
+            let firstAlive = true;
+
+            const harness = yield* makeWebsiteCodexHarness({
+              siteRoot: tmp,
+              spawnServer: () =>
+                Effect.suspend(() => {
+                  spawns += 1;
+                  if (spawns === 1) {
+                    return Effect.fail(
+                      new SimulatedTestError({ message: "spawn boom" }),
+                    );
+                  }
+                  const generation = spawns;
+                  return Effect.acquireRelease(
+                    Effect.succeed({
+                      endpoint: mockServer.endpoint,
+                      pid: process.pid,
+                      isRunning: Effect.sync(() =>
+                        generation === 2 ? firstAlive : true,
+                      ),
+                    }),
+                    () =>
+                      Effect.sync(() => {
+                        releasedScopes += 1;
+                      }),
+                  );
+                }),
+            });
+
+            // 1. Spawn error surfaces as typed HostedServerSpawnError.
+            const c1 = yield* appendUserComment(pageDir, "First attempt");
+            const spawnErr = yield* harness.attach(pageDir, c1.id).pipe(Effect.flip);
+            expect(spawnErr).toBeInstanceOf(HostedServerSpawnError);
+            expect(spawns).toBe(1);
+
+            // 2. Retry spawns generation 2 and completes cleanly.
+            expect(yield* harness.attach(pageDir, c1.id)).toBe("respawn-thread");
+            yield* harness.awaitFollowers;
+            expect(spawns).toBe(2);
+            expect(releasedScopes).toBe(0);
+
+            // 3. When generation 2 dies, next attach invalidates, closes its scope, and spawns generation 3.
+            firstAlive = false;
+            const c2 = yield* appendUserComment(pageDir, "After server crash");
+            expect(yield* harness.attach(pageDir, c2.id)).toBe("respawn-thread");
+            yield* harness.awaitFollowers;
+            expect(releasedScopes).toBe(1);
+            expect(spawns).toBe(3);
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),

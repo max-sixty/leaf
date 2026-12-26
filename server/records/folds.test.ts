@@ -48,6 +48,8 @@ import {
   formatMomentIso,
   goneElement,
   handover,
+  isTurnClosed,
+  isTurnOpen,
   lined,
   nudgeDue,
   parseMoment,
@@ -58,7 +60,6 @@ import {
   sourceHandedOver,
   startHolds,
   takesInput,
-  turnOpen,
   unreadOpenThreads,
   viewThreadLeading,
   workLists,
@@ -801,7 +802,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(termTurn.step).toBe(TERMINAL);
     expect(takesInput(terminalPresent, termTurn)).toBe(true);
     expect(nudgeDue(terminalPresent, termTurn)).toBe(false);
-    expect(turnOpen(terminalPresent, "t1")).toBe(true);
+    expect(isTurnOpen(terminalPresent, "t1")).toBe(true);
 
     const bgPresent: PresenceReading = {
       ...terminalPresent,
@@ -1076,6 +1077,20 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(sessionPhase({ turn_closed: NOW })).toBe("closed");
     expect(sessionPhase({ turn: "t1", turn_closed: null })).toBe("open");
     expect(sessionPhase({ turn: null, turn_closed: null })).toBe("unstarted");
+    expect(isTurnClosed({ turn: "t1", turn_closed: NOW }, "t1")).toBe(true);
+    expect(isTurnClosed({ turn: "t1", turn_closed: null }, "t1")).toBe(false);
+    expect(
+      sessionPhase({
+        endedAt: null,
+        turn: { kind: "open", id: "t2" },
+      }),
+    ).toBe("open");
+    expect(isTurnOpen({ endedAt: null, turn: { kind: "open", id: "t2" } }, "t2")).toBe(
+      true,
+    );
+    expect(
+      isTurnClosed({ endedAt: NOW, turn: { kind: "closed", id: "t2" } }, "t2"),
+    ).toBe(true);
 
     const livePresent: PresenceReading = {
       session_alive: true,

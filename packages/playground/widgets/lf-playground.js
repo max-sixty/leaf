@@ -819,7 +819,14 @@ const labelOn = (button                   ) =>
  *  without a word: a field that isn't held as they wrote it, and a preset or an output
  *  that names what isn't there. */
 function check(host             ) {
-  const wrong = (text        ) => reportError(new Error(text));
+  const wrong = (text        ) =>
+    host.dispatchEvent(
+      new ErrorEvent("error", {
+        error: new Error(text),
+        bubbles: true,
+        composed: true,
+      }),
+    );
   const fields = fieldsIn(host);
   for (const [name, all] of fields) {
     const again = all.find(

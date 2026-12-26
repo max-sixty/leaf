@@ -500,14 +500,11 @@ test(
     const links = page.locator('link[href$="/page/style.css"]');
     const waiting = page.locator('link[media="not all"]');
 
+    const colored = (red: number) => `${ICON_SIZE} p { color: rgb(${red}, 0, 0); }`;
     const writeColor = async (red: number) => {
       const before =
         (await waiting.count()) > 0 ? ((await waiting.getAttribute("href")) ?? "") : "";
-      fs.writeFileSync(
-        stylePath,
-        `${ICON_SIZE} p { color: rgb(${red}, 0, 0); }`,
-        "utf8",
-      );
+      fs.writeFileSync(stylePath, colored(red), "utf8");
       await expect(waiting).not.toHaveAttribute("href", before);
       await expect(links).toHaveCount(2);
     };
@@ -532,22 +529,22 @@ test(
       await told(page);
       await expect(links).toHaveCount(1);
       expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)"]);
-
-      await writeColor(4);
-      await writeColor(5);
     } finally {
-      // WebKit answers a restyled link from the cache that any route turns off.
       await page.unrouteAll();
       for (const route of heldRoutes.splice(0)) {
         await route.continue().catch(() => {});
       }
     }
 
+    // WebKit asks again for a sheet as its `media` changes, and its cache answers. A route
+    // turns the cache off, and `unrouteAll` lets the held sheets load before the cache is
+    // back, so one drawn then would flash. The sheet drawn here is written after.
+    fs.writeFileSync(stylePath, colored(4), "utf8");
     await told(page);
-    await expect(page.locator("#line-12")).toHaveCSS("color", "rgb(5, 0, 0)");
+    await expect(page.locator("#line-12")).toHaveCSS("color", "rgb(4, 0, 0)");
     await expect(links).toHaveCount(1);
     expect(await links.getAttribute("media")).toBeNull();
-    expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)", "rgb(5, 0, 0)"]);
+    expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)", "rgb(4, 0, 0)"]);
   },
 );
 

@@ -9,6 +9,7 @@
 import { BunServices } from "@effect/platform-bun";
 import {
   ConfigProvider,
+  DateTime,
   Deferred,
   Duration,
   Effect,
@@ -25,11 +26,23 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vitest";
+import { PAGE_CLAIM } from "../agents/schemas";
+import { Sessions } from "../agents/sessions";
 import { FileLock } from "../platform/file-lock";
 import { appendFdAtomic } from "../platform/fs-ops";
-import { appendObservations, clientInteractionRecords } from "../records/observations";
+import { Leases } from "../platform/leases";
 import { readEvents } from "../records/events";
-import { EVENTS_FILE, pluginRoot, startLog, statIfExists } from "../storage/files";
+import { appendObservations, clientInteractionRecords } from "../records/observations";
+import { observeReader } from "../records/reader";
+import { FILE_BINDINGS_RECORD, hostBindingsPath } from "../source/file-bindings";
+import {
+  EVENTS_FILE,
+  FILE_BINDINGS_FILE,
+  canonicalPath,
+  pluginRoot,
+  startLog,
+  statIfExists,
+} from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   WATCH_FALLBACK_INTERVAL,
@@ -37,6 +50,7 @@ import {
   openWatchFeed,
   pageReading,
   sourceReading,
+  unleasedPageReadingMeta,
 } from "./page-inputs";
 
 describe("server/serving/page-inputs", () => {
@@ -467,21 +481,32 @@ describe("server/serving/page-inputs", () => {
           yield* feed.sync({ pageDirs: [pageA] });
           yield* feed.reset;
 
-          // 4. Nested data/ directory created after open is watched on the directory wake
-          //    and subsequent saves inside it wake the feed.
-          yield* fs.makeDirectory(pathService.join(pageA, "data"), {
+          // 4. Nested directories created or moved into data/ and page/ after open are
+          //    watched on the directory wake and subsequent saves inside them wake the feed.
+          const deepInner = pathService.join(pageA, "page", "modules", "deep", "inner");
+          const outside = pathService.join(dir, "outside");
+          yield* fs.makeDirectory(pathService.join(outside, "inner"), {
             recursive: true,
           });
-          const wokeDataDir = yield* feed.awaitChange(Duration.seconds(5));
-          expect(wokeDataDir).toBe(true);
-          expect(watchedDirs.has(pathService.join(pageA, "data"))).toBe(true);
-          yield* feed.reset;
-          yield* fs.writeFileString(
-            pathService.join(pageA, "data", "metrics.json"),
-            '{"v":1}\n',
-          );
-          const wokeDataFile = yield* feed.awaitChange(Duration.seconds(5));
-          expect(wokeDataFile).toBe(true);
+          const movedDeep = pathService.join(pageA, "page", "modules", "moved");
+          const movedInner = pathService.join(movedDeep, "inner");
+          for (const [targetDir, leafFile, arrive] of [
+            [
+              pathService.join(pageA, "data"),
+              "metrics.json",
+              fs.makeDirectory(pathService.join(pageA, "data"), { recursive: true }),
+            ],
+            [deepInner, "module.js", fs.makeDirectory(deepInner, { recursive: true })],
+            [movedInner, "module.js", fs.rename(outside, movedDeep)],
+          ] as const) {
+            yield* feed.reset;
+            yield* arrive;
+            expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+            expect(watchedDirs.has(targetDir)).toBe(true);
+            yield* feed.reset;
+            yield* fs.writeFileString(pathService.join(targetDir, leafFile), "1\n");
+            expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+          }
 
           // 5. A browser's feed hears a saved draft
           const drafts = yield* Queue.unbounded<void>();
@@ -668,6 +693,197 @@ await Effect.runPromise(
             const events = yield* readEvents(pageDir);
             expect(events.at(-1)?.text).toBe("half");
           }).pipe(Effect.provide(stateLayer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("agrees between unleasedPageReadingMeta and openWatchFeed across page inputs, bound files, claim transfers, and unwatched noise", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-watch-agree-",
+          });
+          const envLayer = ConfigProvider.layer(
+            ConfigProvider.fromEnvRecord({
+              XDG_STATE_HOME: pathService.join(dir, "state"),
+            }),
+          );
+          const stateLayer = StateHome.layer.pipe(Layer.provide(envLayer));
+          const sessionsLayer = Sessions.layer.pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(stateLayer, FileLock.layer, Leases.layer, envLayer),
+            ),
+          );
+
+          yield* Effect.gen(function* () {
+            const home = yield* StateHome;
+            const sessions = yield* Sessions;
+            const rawPage = pathService.join(dir, "my-page");
+            const folder = pathService.join(dir, "notes");
+            const target = pathService.join(folder, "notes.txt");
+            for (const d of [
+              pathService.join(rawPage, "page", "nested"),
+              pathService.join(rawPage, "data", "nested"),
+              pathService.join(rawPage, "revisions"),
+              folder,
+            ]) {
+              yield* fs.makeDirectory(d, { recursive: true });
+            }
+            yield* fs.writeFileString(pathService.join(rawPage, "events.jsonl"), "");
+            yield* fs.writeFileString(
+              pathService.join(rawPage, "index.html"),
+              "<p>hi</p>",
+            );
+            yield* fs.writeFileString(
+              pathService.join(rawPage, "page", "nested", "input.txt"),
+              "authored",
+            );
+            yield* fs.writeFileString(
+              pathService.join(rawPage, "data", "nested", "input.txt"),
+              "metrics",
+            );
+            yield* fs.writeFileString(
+              pathService.join(rawPage, "revisions", "history.html"),
+              "history",
+            );
+            yield* fs.writeFileString(target, "hello\n");
+
+            const pageDir = yield* canonicalPath(rawPage);
+            const boundTarget = yield* canonicalPath(target);
+            const bindingsPath = yield* hostBindingsPath(pageDir);
+            yield* fs.makeDirectory(pathService.dirname(bindingsPath), {
+              recursive: true,
+            });
+            yield* FILE_BINDINGS_RECORD.write(
+              pathService.join(pageDir, FILE_BINDINGS_FILE),
+              { bindings: { notes: boundTarget } },
+            );
+            yield* FILE_BINDINGS_RECORD.write(bindingsPath, {
+              bindings: { notes: boundTarget },
+            });
+
+            const writeClaim = (id: string, acquisition: string) =>
+              Effect.gen(function* () {
+                const sess = yield* sessions.ensure(id, {
+                  kind: "pid",
+                  pid: process.pid,
+                });
+                yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+                  page: pageDir,
+                  ts: yield* DateTime.now,
+                  id,
+                  generation: sess.generation,
+                  acquisition,
+                  harness: "claude-code",
+                  agent: "Claude",
+                  cwd: dir,
+                });
+              });
+            yield* writeClaim("owner-a", "acq-1");
+
+            const watchedDirs = new Set<string>();
+            const trackingFs = FileSystem.FileSystem.of({
+              ...fs,
+              watch: (watched, options) => {
+                watchedDirs.add(watched);
+                return fs.watch(watched, options);
+              },
+            });
+
+            const metaOf = unleasedPageReadingMeta(pageDir, { canonical: true });
+            const feed = yield* openWatchFeed({
+              pageDirs: [pageDir],
+              files: (yield* metaOf).files,
+            }).pipe(Effect.provideService(FileSystem.FileSystem, trackingFs));
+            expect(watchedDirs.has(pathService.join(pageDir, "revisions"))).toBe(false);
+
+            const check = <E, R>(
+              action: Effect.Effect<unknown, E, R>,
+              expected: readonly [boolean, boolean],
+              resync = false,
+            ) =>
+              Effect.gen(function* () {
+                const before = yield* metaOf;
+                if (resync)
+                  yield* feed.sync({ pageDirs: [pageDir], files: before.files });
+                while (yield* feed.awaitChange(Duration.millis(120))) yield* feed.reset;
+                yield* action;
+                const woke = yield* feed.awaitChange(
+                  expected[0] ? Duration.seconds(5) : Duration.millis(150),
+                );
+                const after = yield* metaOf;
+                expect([woke, after.reading !== before.reading]).toEqual(expected);
+              });
+
+            for (const quietAction of [
+              observeReader(pageDir, {
+                viewport: { width: 900, height: 700 },
+                color_scheme: "light",
+                user_agent: "Chrome",
+              }),
+              fs.writeFileString(
+                pathService.join(pageDir, "revisions", "history.html"),
+                "updated",
+              ),
+              fs.writeFileString(
+                pathService.join(pageDir, ".leaf-staging.tmp"),
+                "staging",
+              ),
+              fs.readFileString(pathService.join(pageDir, "index.html")),
+            ]) {
+              yield* check(quietAction, [false, false]);
+            }
+
+            for (const activeAction of [
+              fs.writeFileString(
+                pathService.join(pageDir, "events.jsonl"),
+                '{"id":"e1"}\n',
+              ),
+              fs.writeFileString(
+                pathService.join(pageDir, "page", "nested", "input.txt"),
+                "authored-2",
+              ),
+              fs.writeFileString(
+                pathService.join(pageDir, "data", "nested", "input.txt"),
+                "metrics-2",
+              ),
+              fs.writeFileString(pathService.join(pageDir, "page", "extra.css"), "p{}"),
+              fs.writeFileString(boundTarget, "edited outside Leaf\n"),
+              fs.rename(folder, pathService.join(dir, "moved")),
+            ]) {
+              yield* check(activeAction, [true, true]);
+            }
+
+            yield* check(sessions.endSession("owner-a"), [true, true], true);
+            yield* check(writeClaim("owner-b", "acq-2"), [true, true], true);
+            yield* check(sessions.closeTurn("owner-b"), [true, true], true);
+          }).pipe(Effect.provide(sessionsLayer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("arms an extraDir created after openWatchFeed starts", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-watch-later-",
+          });
+          const futureDir = pathService.join(dir, "future-partition");
+          const feed = yield* openWatchFeed({ extraDirs: [futureDir] });
+
+          yield* fs.makeDirectory(futureDir);
+          expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+          yield* feed.reset;
+          yield* fs.writeFileString(pathService.join(futureDir, "locator.json"), "{}");
+          expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );

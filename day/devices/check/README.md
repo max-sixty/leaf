@@ -2,7 +2,7 @@
 
 Both faults are gone. No comment, reply or answer was lost or sent twice between two
 devices. One thing is new: when both devices send the same answer at the same moment, one
-of them says "Not saved — Changed elsewhere" although that answer is saved.
+of them usually says "Not saved — Changed elsewhere" although that answer is saved.
 
 A made-up page with one of everything, fresh each time, server and page both from the
 commit. The laptop is Firefox at 1440x900. The phone is WebKit at 390x844 or Chromium at a
@@ -29,7 +29,7 @@ laptop did should then stand, and the phone should say what didn't go in.
 
 | Where | At once | No signal | No signal, laptop changes the same thing |
 | --- | --- | --- | --- |
-| Comment on a sentence | once, 3 of 3 | once, 3 of 3 | phone's words sent once, laptop's longer words kept as a draft, 2 of 2 |
+| Comment on a sentence | once, 3 of 3 | once, 2 of 2 | phone's words sent once, laptop's longer words kept as a draft, 2 of 2 |
 | Reply | once, 3 of 3 | once, 4 of 4 | the same, 3 of 3 |
 | Message rewritten with Edit | once, 3 of 3 | once, 4 of 4 | laptop's stands, 3 of 3; phone: "Edit not saved — The message cha…" |
 | Comment on a table row's cell | once, 3 of 3 | once, 4 of 4 | as the comment, 3 of 3 |
@@ -53,13 +53,14 @@ Two things in the third column, on the branch:
 
 | | Branch | Today | Old |
 | --- | --- | --- | --- |
-| Question with one answer | one answer, 10 of 10; **false "Not saved", 10 of 10** | one answer, no notice, 3 of 3 | one answer, no notice, 3 of 3 |
+| Question with one answer | one answer, 10 of 10; **false "Not saved", 7 of 10** | one answer, no notice, 3 of 3 | one answer, no notice, 3 of 3 |
 | Own words, then Done | one answer, 10 of 10; **false "Not saved", 10 of 10** | one answer, "Not saved" 3 of 3 | Done logged twice with the same content, no notice, 3 of 3 |
 | Comment | one, 10 of 10 | one, 3 of 3 | one, 3 of 3 |
 
-The false notice stands on the slower device, right under the same words marked as saved.
-In 4 of the 10 the words also stay in the empty field as something still to send, in 2 of
-those doubled ("old carpit", twice). Picture: `same-moment-branch.jpg`. For the question
+The false notice stands on one of the two devices, right under the same words marked as
+saved. In 4 of the 10, the words sent as the one answer also stay in its field as something
+still to send, in 2 of those doubled ("old carpit", twice). On today's Leaf and the old one
+the field was empty each time. Picture: `same-moment-branch.jpg`. For the question
 with one answer, the notice is new on this branch.
 
 ## 4. One browser with two tabs

@@ -307,40 +307,10 @@ def parse_window(value: str) -> Window:
     return Window((int(width), int(height)))
 
 
-def tab_options(command):
-    """Give a command `tab`'s window and scheme as `--viewport`, `--touch` and
-    `--scheme`. The command receives `viewport`, the window `--viewport` gives, and
-    `touch`, the pointer `--touch` or `--no-touch` gives, each None unless given, and
-    opens each tab in the window `chosen_window` makes of them."""
-    command = click.option(
-        "--touch/--no-touch",
-        default=None,
-        help="Show the page under a finger (a coarse pointer and mobile emulation), "
-        "or under a mouse with --no-touch, in place of the window's own pointer.",
-    )(command)
-    command = click.option(
-        "--scheme",
-        type=click.Choice(["light", "dark"]),
-        default="light",
-        help="The colour scheme the page is shown in.",
-    )(command)
-    named = ", ".join(
-        f"{name} ({each.size[0]}x{each.size[1]}{', touch' if each.touch else ''})"
-        for name, each in WINDOWS.items()
-    )
-    return click.option(
-        "--viewport",
-        metavar="WIDTHxHEIGHT|NAME",
-        callback=lambda c, p, value: value and parse_window(value),
-        help="By default the state's own window, macbook unless it names another. "
-        f"A NAME is one of the windows {named}; a WIDTHxHEIGHT window has a mouse.",
-    )(command)
-
-
 def chosen_window(own: Window, viewport: Window | None, touch: bool | None) -> Window:
-    """The window a tab opens in when its command (`tab_options`) would open `own`:
-    the window `--viewport` gave, if any, in its place, and under a finger or a mouse
-    where `--touch` or `--no-touch` says so."""
+    """The window a tab opens in when its command would open `own`: the window
+    `--viewport` gave, if any, in its place, and under a finger or a mouse where
+    `--touch` or `--no-touch` says so."""
     window = viewport or own
     return window if touch is None else replace(window, touch=touch)
 

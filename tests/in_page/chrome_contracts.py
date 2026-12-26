@@ -4,6 +4,7 @@
 from leaf_dev.in_page import InPage
 
 page_name = InPage("tests/in_page/chrome_contracts.js", "pageName")
+height_shown = InPage("tests/in_page/chrome_contracts.js", "heightShown")
 delivered_sheets = InPage("tests/in_page/chrome_contracts.js", "deliveredSheets")
 stack_level = InPage("tests/in_page/chrome_contracts.js", "stackLevel")
 offer_actions = InPage("tests/in_page/chrome_contracts.js", "offerActions")

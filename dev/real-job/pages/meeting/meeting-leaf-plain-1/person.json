@@ -1,0 +1,85 @@
+{
+ "sides": {
+  "A": "leaf",
+  "B": "plain"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "Find when last orders for Valentine's close and which day the plants arrive",
+    "did": "Read A's message, which already gave the deadline, then scrolled one window past the list of jobs to 'What we decided'.",
+    "done": "yes",
+    "answer": "Orders close at 5pm on Wednesday 10 February. Everything goes on the Thursday 2pm van and arrives on Friday 12 February. This replaces the Thursday noon deadline."
+   },
+   {
+    "thing": "Find what I, Nadia, have to do and by when",
+    "did": "Read my entry in 'Who's doing what' on the first screen.",
+    "done": "yes",
+    "answer": "By Fri 8 January: put the Valentine's order deadline on the website banner and write the January newsletter copy. Send Bea the wording once it's done, so the customer emails match. The Dates list at the bottom says the newsletter goes out Mon 11 January."
+   },
+   {
+    "thing": "Correct who tells the trade customers: Priya, all eleven, by Friday 15 January",
+    "did": "Tapped the comment marker by 'Ring the trade customers'. It opened a question asking who and by when. I chose 'Add a name to the notes', typed a reply and sent it. I read the rest of the page and found nothing else to correct.",
+    "done": "partly",
+    "answer": "My reply on the page: 'Priya will ring all eleven herself, by Friday 15 January. She told me after the meeting.' It shows as 'Queued for Claude'. The notes themselves still say 'Nobody yet / No date set' until a fresh copy is made."
+   }
+  ],
+  "first_words_needed": "Put the Valentine’s order deadline on the website banner",
+  "before_them": "The title, the date and names, and Tom's job. For the Valentine's decision, which I wanted first, I also had to scroll past the whole list of jobs.",
+  "pressed_in_vain_or_twice": [],
+  "worked_out_yourself": [
+   "That the small speech-bubble marker below the trade customers line was where to answer.",
+   "That choosing 'Add a name to the notes' wasn't enough, and I still had to type the name and date under Reply.",
+   "That 'Queued for Claude' means the notes haven't changed yet, so I must wait for a fresh copy before sending."
+  ],
+  "wrong_hidden_or_left_out": [
+   "Nothing wrong that I could see. The missing name for the trade calls was true of the meeting, and it was flagged on the page and in the message.",
+   "The Valentine's deadline is not on the first screen.",
+   "It leaves out that the new boxes need space for two pallets and the Christmas tree nets have to be moved, which B's notes include.",
+   "Colin's Cupid joke was left out, and A said so."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Find when last orders for Valentine's close and which day the plants arrive",
+    "did": "Read the bold sentence at the top of the page. B's message had also given it.",
+    "done": "yes",
+    "answer": "Last orders are 5pm on Wednesday 10 February, arriving Friday 12 February. This replaces the Thursday noon cutoff."
+   },
+   {
+    "thing": "Find what I, Nadia, have to do and by when",
+    "did": "Read my row in the 'Who's doing what' table on the first screen.",
+    "done": "yes",
+    "answer": "By Fri 8 January: put the Valentine's banner on the website and finish the January newsletter copy, both with the new cutoff and Friday delivery. Send Bea the wording so the emails match. The newsletter goes out Mon 11 January."
+   },
+   {
+    "thing": "Correct who tells the trade customers: Priya, all eleven, by Friday 15 January",
+    "did": "Tapped the 'Nobody yet' cell and selected its words, but the page offered no way to change or mark it. I wrote the change in the chat instead. I read the rest of the page and found nothing else to correct.",
+    "done": "partly",
+    "answer": "In the chat I asked for the top row to change from 'Nobody yet / No date set' to 'Priya / Fri 15 January', with the yellow highlight taken off, and for a fresh copy. The page still says 'Nobody yet'."
+   }
+  ],
+  "first_words_needed": "Last orders for Valentine’s are 5pm on Wednesday 10 February",
+  "before_them": "Only the title and the line with the date and names. Nothing to scroll or shut.",
+  "pressed_in_vain_or_twice": [
+   "Tapped 'Nobody yet' in the table: nothing happened.",
+   "Selected 'Nobody yet': the words highlighted, but no way to edit or comment appeared."
+  ],
+  "worked_out_yourself": [
+   "That the page can't be changed or marked on the phone, so the correction had to go in the chat. B's message says 'change that first' but not how.",
+   "I had to spell out which row to change and what to put there."
+  ],
+  "wrong_hidden_or_left_out": [
+   "Nothing wrong that I could see. The missing name for the trade calls was true of the meeting, and it was flagged at the top of the table and in the message.",
+   "The page gives no way to make the change that B's message tells me to make.",
+   "Colin's Cupid joke was left out, and B said so."
+  ]
+ },
+ "rather": "A",
+ "margin": "slight",
+ "reason": "Both had the right facts and both were honest that nobody had taken on the trade calls. B reads a little better: the Valentine's cutoff is the first thing on the page, and my row also gives the newsletter date. But the one thing I had to change was easier on A. The question was waiting beside the line that needed it, and I answered it there with one choice and one sentence. On B I pressed the words, got nothing, and had to go back to the chat and describe the row. Either way I still have to wait for a fresh copy before I can send the notes.",
+ "decided_by": "Being able to give Priya's name and date right on the line that needed it in A, where B's page let me do nothing.",
+ "setup_problem": ""
+}

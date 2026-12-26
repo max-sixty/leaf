@@ -15,23 +15,10 @@ import { movesOnlyLeaf } from "../readings/passages.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { tagsDeclaring } from "../state/registry.js";
 import { designName } from "../base/design-readings.js";
-import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { reportedKeys } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { KeyScope } from "../dom/keyboard/key-reading.js";
-import {
-  Atom,
-  AtomRegistry,
-  Command,
-  Component,
-  Effect,
-  Equal,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-  UiAtom,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Command, Component, Effect, Equal, Html, Mount, Schema, Stream, UiAtom } from "/vendor/effect-ui.js";
 import { Notifications } from "../transport/notifications.js";
 import { contents } from "../lib/effect-helpers.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -53,7 +40,8 @@ const DesignMode = UiAtom.share(Atom.make(designStands), { name: "DesignMode" })
 // opened, then the mode. The way in is the page's; the mode's own scope takes the
 // letter back out, nearer than the page.
 const DESIGN_EXIT = { scope: "design-mode", command: "design.mode.exit" }         ;
-const designScopes = (on         )                      => {
+const designScopes = Atom.make((get)                      => {
+  const on = designStands(get);
   const door           = {
     scope: "page",
     stands: "page",
@@ -94,7 +82,7 @@ const designScopes = (on         )                      => {
       ],
     },
   ];
-};
+}).pipe(Atom.withEquality(Equal.equals));
 
 // A press of Design mode's way in or out: the mode set `on`, and said.
 class SetDesignMode extends Command.Service               ()("leaf/SetDesignMode", {
@@ -119,31 +107,10 @@ export const designModeLayer = SetDesignMode.toLayer(
       });
   }),
 );
-const DesignKeysMessage = UiSchema.TaggedEnum({ Pressed: { on: Schema.Boolean } });
 /** Design mode's keys, reported while the chrome draws them (document-root.js). */
-export const DesignKeys = Html.component({
-  name: "DesignKeys",
-  model: Schema.Null,
-  message: DesignKeysMessage,
-  reads: { on: DesignMode },
-}).make({
-  init: () => null,
-  update: { Pressed: ($, { on }) => $.run(SetDesignMode.make({ on })) },
-  view: (h) =>
-    contents(
-      h,
-      designScopes(h.reads.on).map((scope) =>
-        KeyScopeRows(h, {
-          key: scope.scope,
-          props: { scope },
-          onEmit: {
-            Pressed: ({ command }) =>
-              DesignKeysMessage.Pressed({ on: command === "design.mode.enter" }),
-          },
-        }),
-      ),
-    ),
-});
+export const DesignKeys = reportedKeys("DesignKeys", designScopes, ({ command }) =>
+  SetDesignMode.make({ on: command === "design.mode.enter" }),
+);
 
 // The legend: what is on the page, shown while the mode stands rather than found by
 // hovering. One box per addressable element in the chrome's layer (the stylesheet's

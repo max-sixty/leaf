@@ -239,13 +239,16 @@ for (const direction of DIRECTIONS) {
           { head: `<style>main {direction:${direction}}</style>` },
         ),
       );
-      for (const width of [1440, 390]) {
+      for (const [width, gutter] of [
+        [1440, 24],
+        [390, 16],
+      ] as const) {
         await resized(page, width, 900);
         const at = await boxes(page, [
           ...(["prose", "wide", "available", "holder", "nested"] as const),
           ...(["grid", "cell"] as const),
         ]);
-        expectClose(at.available.width, width - 48, 1);
+        expectClose(at.available.width, width - 2 * gutter, 1);
         expect(at.wide.width).toBeGreaterThanOrEqual(at.prose.width);
         expectClose(at.nested.left, at.holder.left, 1);
         expectClose(at.nested.right, at.holder.right, 1);

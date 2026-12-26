@@ -16,7 +16,6 @@
    message like any other, and what a reply or resolution addresses as its `parent`. A
    thread this tab opened goes by its pending message's id until the log answers. */
 import { PENDING } from "./identity.js";
-import { isThreadEvent } from "../pending/model.js";
 import type { Question, Task } from "../work/source.js";
 import type {
   Anchor,
@@ -297,7 +296,8 @@ export function foldThreads(
   const opened: Thread[] = [];
   for (const gesture of gestures) {
     const taken = undone.get(gesture.id);
-    if (taken && (taken.unsent || !isThreadEvent(gesture))) continue;
+    const isMessage = gesture.kind === "comment" || gesture.kind === "reply";
+    if (taken && (taken.unsent || !isMessage)) continue;
     if (gesture.kind === "comment") {
       const thread: Thread = {
         id: gesture.id,

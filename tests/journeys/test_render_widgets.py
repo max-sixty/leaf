@@ -1723,13 +1723,15 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     playground = page.locator("#ring-playground")
     child_button = page.frame_locator("#ring-sample iframe").locator("#child-button")
     focused = "button => button.matches(':focus') && document.hasFocus()"
+    # Presses go to the labels, since a radio itself is an invisible 2px box at its corner.
+    thin_label, thick_label = page.locator("#ring-thin"), page.locator("#ring-thick")
 
     def values():
         return _field_values(playground)
 
     child_button.focus()
     assert child_button.evaluate(focused)
-    page.get_by_role("radio", name="Thick", exact=True).click()
+    thick_label.click()
     assert values()["ring"] == "thick"
     assert child_button.evaluate(focused)
 
@@ -1749,7 +1751,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     # The same holds in the preview's own light DOM.
     preview_button = page.locator("#preview-button")
     preview_button.focus()
-    page.get_by_role("radio", name="Thick", exact=True).click()
+    thick_label.click()
     expect(preview_button).to_be_focused()
 
     # A text control is operated from focus, so a press there takes it.
@@ -1758,10 +1760,8 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     expect(note).to_be_focused()
 
     # From outside the preview, a click takes the user to the control, and the next
-    # key acts there. The press is on the label, since the radio itself is an invisible
-    # 2px box at its corner.
+    # key acts there.
     thin = page.get_by_role("radio", name="Thin", exact=True)
-    thin_label = page.locator("#ring-thin")
     thin_label.click()
     expect(thin).to_be_focused()
     page.keyboard.press("ArrowRight")

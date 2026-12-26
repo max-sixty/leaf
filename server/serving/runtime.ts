@@ -434,64 +434,64 @@ export interface ServingRuntimeService {
   >;
 }
 
-const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(
-  function* (explicitRootDir?: string) {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const rootDir = explicitRootDir ?? (yield* pluginRoot());
-    const assetsDir = yield* canonicalPath(pathService.join(rootDir, "browser"));
-    const bundledPackagesDir = yield* canonicalPath(
-      pathService.join(rootDir, "packages"),
-    );
+const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(function* (
+  explicitRootDir?: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const rootDir = explicitRootDir ?? (yield* pluginRoot());
+  const assetsDir = yield* canonicalPath(pathService.join(rootDir, "browser"));
+  const bundledPackagesDir = yield* canonicalPath(
+    pathService.join(rootDir, "packages"),
+  );
 
-    const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS);
-    const kernelBrowserFiles = new Map<string, Uint8Array>();
-    const kernelWidgets = new Map<string, Uint8Array>();
-    for (const rel of yield* readPackageFiles(assetsDir, KERNEL_BROWSER_FILES, [
-      "widgets",
-    ])) {
-      const data = yield* fs.readFile(pathService.join(assetsDir, rel));
-      kernelBrowserFiles.set(rel, data);
-      if (rel.startsWith("widgets/")) kernelWidgets.set(rel, data);
-    }
-    yield* collectImportedSheets(assetsDir, kernelBrowserFiles);
-    const { kernel, replaces } = yield* readKernelIfCurrent(
-      rootDir,
-      source,
-      kernelWidgets,
-    );
+  const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS);
+  const kernelBrowserFiles = new Map<string, Uint8Array>();
+  const kernelWidgets = new Map<string, Uint8Array>();
+  for (const rel of yield* readPackageFiles(assetsDir, KERNEL_BROWSER_FILES, [
+    "widgets",
+  ])) {
+    const data = yield* fs.readFile(pathService.join(assetsDir, rel));
+    kernelBrowserFiles.set(rel, data);
+    if (rel.startsWith("widgets/")) kernelWidgets.set(rel, data);
+  }
+  yield* collectImportedSheets(assetsDir, kernelBrowserFiles);
+  const { kernel, replaces } = yield* readKernelIfCurrent(
+    rootDir,
+    source,
+    kernelWidgets,
+  );
 
-    const identityInputs = new Map<string, Uint8Array>();
-    for (const [logical, resource] of source) {
-      identityInputs.set(logical, resource.data);
+  const identityInputs = new Map<string, Uint8Array>();
+  for (const [logical, resource] of source) {
+    identityInputs.set(logical, resource.data);
+  }
+  if (kernel !== undefined) {
+    for (const [logical, resource] of kernel) {
+      identityInputs.set(`kernel:${logical}`, resource.data);
     }
-    if (kernel !== undefined) {
-      for (const [logical, resource] of kernel) {
-        identityInputs.set(`kernel:${logical}`, resource.data);
-      }
+  }
+  const kernelName = pathService.basename(assetsDir);
+  for (const [rel, data] of kernelBrowserFiles) {
+    identityInputs.set(`layer:/${kernelName}/${rel}`, data);
+  }
+  const pkgEntries = yield* fs
+    .readDirectoryEntries(bundledPackagesDir)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
+  for (const pkgName of pkgEntries
+    .filter((entry) => entry.type === "Directory")
+    .map((entry) => entry.name)
+    .sort()) {
+    const bytes = yield* readBrowserFiles(
+      pathService.join(bundledPackagesDir, pkgName),
+    );
+    for (const [rel, data] of bytes) {
+      identityInputs.set(`layer:/${pkgName}/${rel}`, data);
     }
-    const kernelName = pathService.basename(assetsDir);
-    for (const [rel, data] of kernelBrowserFiles) {
-      identityInputs.set(`layer:/${kernelName}/${rel}`, data);
-    }
-    const pkgEntries = yield* fs
-      .readDirectoryEntries(bundledPackagesDir)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-    for (const pkgName of pkgEntries
-      .filter((entry) => entry.type === "Directory")
-      .map((entry) => entry.name)
-      .sort()) {
-      const bytes = yield* readBrowserFiles(
-        pathService.join(bundledPackagesDir, pkgName),
-      );
-      for (const [rel, data] of bytes) {
-        identityInputs.set(`layer:/${pkgName}/${rel}`, data);
-      }
-    }
-    const identity = filesIdentity(identityInputs).slice(7, 23);
-    return { rootDir, source, kernel, replaces, identity };
-  },
-);
+  }
+  const identity = filesIdentity(identityInputs).slice(7, 23);
+  return { rootDir, source, kernel, replaces, identity };
+});
 
 /** Current serving runtime identity read fresh from disk (browser + bundled packages). */
 export const readServingIdentity: Effect.Effect<

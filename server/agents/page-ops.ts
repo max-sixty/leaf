@@ -48,16 +48,10 @@ import {
   unsent,
 } from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
-import { drawnReadings, readContracts, readData } from "../source/data";
+import { drawnReadings, readData, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
 import { readPageCandidate } from "../source/layer";
-import {
-  type Passages,
-  collapse,
-  drawnMarkup,
-  pagePassages,
-  valueCopies,
-} from "../source/passages";
+import { type Passages, collapse, drawnMarkup, valueCopies } from "../source/passages";
 import { type SourceReading, asks } from "../source/reading";
 import {
   type ComposedRegistry,
@@ -167,7 +161,7 @@ export const taskFields = (
 };
 
 // ============================================================================
-// Canonical agent/command findings (`src/leaf/base/findings.py`)
+// Canonical agent/command findings
 // ============================================================================
 
 const KEEPS_NAMES = "each write acts on the item its id names";
@@ -539,14 +533,6 @@ export const agentFindings = {
       `${file}: ${JSON.stringify(specifier)}: a layer module imports from another server, which the export leaves to load from there, so the file needs the network to draw`,
       { file, specifier },
     ),
-  newWords: (lines: ReadonlyArray<string>): StructuredFinding =>
-    makeStructuredFinding(
-      "new-words",
-      "advice",
-      "since the user wrote, the page has come to say the lines below. Where one says what a change of yours does, try a case that its words cover and you haven't tried. Where the case fails, or you can't try it, correct the page and your answer.\n" +
-        lines.map((line) => `- ${line}`).join("\n"),
-      { lines },
-    ),
 };
 
 export const refusedFromFindings = (
@@ -622,7 +608,7 @@ const matchesClause = (
 
 /**
  * Matching `$events.handling[kind]` and `$events.answering[answer.kind]`
- * clauses from the page's composed `registry` (`contract.event_clauses`).
+ * clauses from the page's composed `registry`.
  */
 export const eventClauses = (
   entry: Readonly<Record<string, unknown>>,
@@ -647,17 +633,18 @@ export const eventClauses = (
 export const notePages = Effect.fn("pageOps.notePages")(function* (
   pageDirs: ReadonlyArray<string>,
   entry: Readonly<Record<string, unknown>>,
+  options?: { readonly wait?: boolean },
 ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
   if (pageDirs.length === 0) return;
   const stamped = { observation: randomHex(16), ...entry };
   for (const dir of pageDirs) {
-    yield* noteObservation(dir, stamped);
+    yield* noteObservation(dir, stamped, options);
   }
 });
 
 /**
  * Record a completed CLI invocation's `leaf_command` observation across every
- * initialized page it acted on (`observation_log.record_command`). Swallows all
+ * initialized page it acted on. Swallows all
  * errors so diagnostic writes never affect a command's outcome.
  */
 export const recordCommandObservation = Effect.fn("pageOps.recordCommandObservation")(
@@ -892,7 +879,7 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
     registry,
     page: pageDoc,
     priorIds: new Set(events.flatMap((event) => event.replaced?.ids ?? [])),
-    contracts: yield* readContracts(canonical),
+    supplied: yield* suppliedSources(canonical),
     threadId: options?.threadId ?? null,
     replacing: options?.replacing ?? null,
   });
@@ -1095,7 +1082,7 @@ export const newestInputPlace = (
   return { places: walked.places, newest: maxPlace };
 };
 
-/** Render `passages` with one block per line using UTF-16 `passages.breaks` (`page_repair.lines`). */
+/** Render `passages` with one block per line using UTF-16 `passages.breaks`. */
 export const passagesLines = (passages: Passages): string => {
   if (passages.breaks.size === 0) return passages.text;
   const sorted = [...passages.breaks]
@@ -1115,23 +1102,13 @@ export const passagesLines = (passages: Passages): string => {
 
 /** Render the active revision's readable page passages one block per line (empty when unactivated). */
 export const pagePassagesText = (reading: PageWorkReading): string => {
-  if (reading.active === null) return "";
   const page = reading.work.durable.page;
-  const words = page !== null ? loggedWords(page.projection) : undefined;
-  const passages = pagePassages(
-    reading.active.reading.document,
-    reading.active.reading.registry,
-    {
-      decided: words?.decided,
-      rewrites: words?.rewrites,
-    },
-  );
-  return passagesLines(passages);
+  return page === null ? "" : passagesLines(page.passages());
 };
 
 /**
  * Resolve `name` to a thread, widget, or element subject on `work` using
- * canonical `idSubject` (`work.page_subject`).
+ * canonical `idSubject`.
  */
 export const pageSubject = (
   work: WorkState,
@@ -1163,7 +1140,7 @@ export const pageSubject = (
 };
 
 /**
- * The message id an event written into `thread` hangs from (`thread_context.thread_message`):
+ * The message id an event written into `thread` hangs from:
  * `name` itself when `name` is a message in `thread`, else the thread's opening comment id.
  */
 export const threadMessage = (
@@ -1173,7 +1150,7 @@ export const threadMessage = (
 ): string => (threadNames(events).get(name) === thread ? name : thread);
 
 // ============================================================================
-// Standing actions & user changes (`delivery.actions_in_force`, `changes_since`)
+// Standing actions & user changes
 // ============================================================================
 
 /**
@@ -1218,11 +1195,10 @@ export const actionsInForce = (
 };
 
 /**
- * What the user changed through widgets on the page or in threads since `toldSeq`
- * (`delivery.changes_since`): each standing non-unsent non-exhibit action that
- * differs from `toldSeq`, plus the `undo` of each action standing at `toldSeq`
- * that was undone. An action marked for the agent's attention is none once `toldSeq`
- * passes it, since it went as input of its own.
+ * What the user changed through widgets on the page or in threads since `toldSeq`: each
+ * standing non-unsent non-exhibit action that differs from `toldSeq`, plus the `undo` of
+ * each action standing at `toldSeq` that was undone. An action marked for the agent's
+ * attention is none once `toldSeq` passes it, since it went as input of its own.
  */
 export const changesSince = (
   events: ReadonlyArray<EventRecord>,
@@ -1303,7 +1279,7 @@ export const editedTexts = (
   return out;
 };
 
-/** Format unanswered user items (`activity.unanswered`). */
+/** Format unanswered user items. */
 export const formatUnanswered = (
   items: ReadonlyArray<ServedAnswer>,
   pageDir: string,
@@ -1316,7 +1292,7 @@ export const formatUnanswered = (
   return `${items.length} ${which}${updates} with no answer (${commands})`;
 };
 
-/** Format due own-task choices for wake/hook reminders (`activity.own_task_choices`). */
+/** Format due own-task choices for wake/hook reminders. */
 export const formatOwnTaskChoices = (
   tasks: ReadonlyArray<OwnTaskRecord>,
   pageDir: string,

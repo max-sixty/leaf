@@ -1,16 +1,30 @@
 /**
  * Unit tests for `server/serving/page-inputs.ts`:
  * - `isPageInput` classification across watched inputs vs `UNWATCHED` noise
- * - `openWatchFeed`: subscribe-before-read (zero missed writes), filtered noise
- *   (zero spurious wakes), dynamic `sync`, and EMFILE defect
- *   fallback without hanging.
+ * - `openWatchFeed`: direct `fs.watch` fast path, filtered noise (zero spurious
+ *   wakes), dynamic `sync`, 2s stamp re-read recovery for silent/refused watches,
+ *   replaced folders, prefix-watched session files, dropped bursts, and EMFILE
+ *   fallback, and clean handle release on scope close.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Duration, Effect, Exit, FileSystem, Path, Queue, Scope, Stream } from "effect";
+import {
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Queue,
+  Scope,
+  Stream,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vitest";
-import { pluginRoot } from "../storage/files";
-import { isPageInput, openWatchFeed } from "./page-inputs";
+import { pluginRoot, statIfExists } from "../storage/files";
+import { WATCH_FALLBACK_INTERVAL, isPageInput, openWatchFeed } from "./page-inputs";
 
 describe("server/serving/page-inputs", () => {
   it("classifies watched page inputs vs UNWATCHED noise and staged files", async () => {
@@ -83,11 +97,12 @@ describe("server/serving/page-inputs", () => {
     );
   });
 
-  it("opens immediately and falls back to 1s polling when fs.watch throws synchronously (EMFILE defect)", async () => {
+  it("opens immediately and recovers via 2s stamp re-read when fs.watch throws synchronously (EMFILE defect)", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const realFs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
           const dir = yield* realFs.makeTempDirectoryScoped({
             prefix: "leaf-watch-emfile-",
           });
@@ -107,21 +122,38 @@ describe("server/serving/page-inputs", () => {
             Effect.provideService(FileSystem.FileSystem, throwingFs),
           );
           expect(watchCalls).toBeGreaterThanOrEqual(1);
-          const wokeByFallback = yield* feed.awaitChange(Duration.millis(1500));
+          yield* realFs.writeFileString(pathService.join(dir, "c1.json"), "{}");
+          const wokeByFallback = yield* feed.awaitChange(Duration.seconds(4));
           expect(wokeByFallback).toBe(true);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );
   });
 
-  it("looks every second while a watch the system refused says nothing", async () => {
+  it("recovers within ~2s via stamp re-read when watches are silent, refused, or pinned to a replaced folder", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const realFs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
           const dir = yield* realFs.makeTempDirectoryScoped({
             prefix: "leaf-watch-silent-",
           });
+          const pageDir = pathService.join(dir, "page");
+          const files = pathService.join(pageDir, "page");
+          const parts = pathService.join(files, "parts");
+          const style = pathService.join(parts, "style.css");
+          const extraDir = pathService.join(dir, "claims");
+          const sessionsDir = pathService.join(dir, "sessions");
+          const sessionPrefix = pathService.join(sessionsDir, "sess-1");
+          const boundFile = pathService.join(dir, "external.md");
+          yield* realFs.makeDirectory(parts, { recursive: true });
+          yield* realFs.writeFileString(style, "");
+          yield* realFs.makeDirectory(extraDir, { recursive: true });
+          yield* realFs.makeDirectory(sessionsDir, { recursive: true });
+          yield* realFs.writeFileString(boundFile, "v1\n");
+
+          const drafts = yield* Queue.unbounded<void>();
           const silentFs = FileSystem.FileSystem.of({
             ...realFs,
             watch: (_path, options) =>
@@ -130,58 +162,68 @@ describe("server/serving/page-inputs", () => {
               ),
           });
 
-          const feed = yield* openWatchFeed({ pageDirs: [dir] }).pipe(
-            Effect.provideService(FileSystem.FileSystem, silentFs),
-          );
-          expect(yield* feed.awaitChange()).toBe(true);
-          expect(yield* feed.awaitChange()).toBe(true);
-          expect(yield* realFs.readDirectory(dir)).toEqual([]);
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
-
-  it("looks every second again when dropping a watch leaves the remaining ones silent", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const realFs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* realFs.makeTempDirectoryScoped({
-            prefix: "leaf-watch-drop-",
-          });
-          const pageA = pathService.join(dir, "page-a");
-          const pageB = pathService.join(dir, "page-b");
-          yield* realFs.makeDirectory(pageA, { recursive: true });
-          yield* realFs.makeDirectory(pageB, { recursive: true });
-
-          const told = yield* Queue.unbounded<FileSystem.WatchEvent>();
-          const drafts = yield* Queue.unbounded<void>();
-          // Models macOS silencing remaining watches after a watch closes:
-          // `pageA` delivers before `pageB` is dropped, then stays open and silent.
-          const silentAfterDropFs = FileSystem.FileSystem.of({
-            ...realFs,
-            watch: (watched, options) =>
-              Stream.fromEffect(Effect.sync(() => options?.onReady?.())).pipe(
-                Stream.flatMap(() =>
-                  watched === pageA ? Stream.fromQueue(told) : Stream.never,
-                ),
-              ),
-          });
-
           const feed = yield* openWatchFeed({
-            pageDirs: [pageA, pageB],
+            pageDirs: [pageDir],
+            extraDirs: [extraDir],
+            files: [boundFile, sessionPrefix],
             onDrafts: Queue.offer(drafts, undefined),
-          }).pipe(Effect.provideService(FileSystem.FileSystem, silentAfterDropFs));
+          }).pipe(Effect.provideService(FileSystem.FileSystem, silentFs));
 
-          yield* Queue.offer(told, { _tag: "Update", path: "drafts.json" });
-          yield* Queue.take(drafts);
-
-          yield* feed.sync({ pageDirs: [pageA] });
-          yield* feed.reset;
-
+          // 1. Page input write recovers via 2s stamp re-read without writing into pageDir.
+          yield* realFs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            "<p>1</p>",
+          );
           expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
-          expect(yield* realFs.readDirectory(pageA)).toEqual([]);
+          expect((yield* realFs.readDirectory(pageDir)).sort()).toEqual([
+            "index.html",
+            "page",
+          ]);
+
+          // 2. Replaced nested folder recovers across repeated saves.
+          yield* realFs.rename(files, pathService.join(dir, "aside"));
+          yield* realFs.makeDirectory(parts, { recursive: true });
+          for (const body of ["a", "bb"]) {
+            yield* feed.reset;
+            yield* realFs.writeFileString(style, body);
+            expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+          }
+
+          // 3. Drafts callback fires on the 2s look without waking the main queue.
+          yield* feed.reset;
+          yield* Queue.clear(drafts);
+          yield* realFs.writeFileString(
+            pathService.join(pageDir, "drafts@73.json"),
+            '{"version":1}\n',
+          );
+          const gotDraft = yield* Queue.take(drafts).pipe(
+            Effect.timeoutOption(Duration.seconds(5)),
+          );
+          expect(gotDraft._tag).toBe("Some");
+          expect(yield* feed.awaitChange(Duration.millis(200))).toBe(false);
+
+          // 4. Extra dir, exact file, and prefix-watched session file recover (while
+          //    unrelated sibling files in sessions/ do not wake).
+          yield* feed.reset;
+          yield* realFs.writeFileString(pathService.join(extraDir, "c1.json"), "{}");
+          expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+
+          yield* feed.reset;
+          yield* realFs.writeFileString(boundFile, "v2 (longer)\n");
+          expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+
+          yield* feed.reset;
+          yield* realFs.writeFileString(
+            pathService.join(sessionsDir, "other-sess.lifecycle@42.json"),
+            "{}",
+          );
+          expect(yield* feed.awaitChange(Duration.millis(2500))).toBe(false);
+
+          yield* realFs.writeFileString(
+            `${sessionPrefix}.lifecycle@42.json`,
+            '{"rev":1}',
+          );
+          expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );
@@ -212,7 +254,7 @@ describe("server/serving/page-inputs", () => {
             );
             let read = 0;
             while (read < written) {
-              yield* feed.awaitChange();
+              expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
               read = Number((yield* fs.stat(log)).size);
             }
           }
@@ -221,84 +263,125 @@ describe("server/serving/page-inputs", () => {
     );
   });
 
-  it("hears a folder that is replaced just before its watch is set", async () => {
+  it("re-arms native watches when folders are replaced in place without waiting for the 2s look, and skips redundant look wakes after native events", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
+          const realFs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-watch-gap-" });
+          const dir = yield* realFs.makeTempDirectoryScoped({
+            prefix: "leaf-watch-rearm-",
+          });
           const pageDir = pathService.join(dir, "trip");
           const files = pathService.join(pageDir, "page");
           const parts = pathService.join(files, "parts");
           const style = pathService.join(parts, "style.css");
-          yield* fs.makeDirectory(files, { recursive: true });
+          const copied = pathService.join(dir, "copied");
+          yield* realFs.makeDirectory(parts, { recursive: true });
+          yield* realFs.writeFileString(style, "");
+          yield* realFs.copy(files, copied);
 
-          let replaced = false;
-          const replacingFs = FileSystem.FileSystem.of({
-            ...fs,
+          const dirId = (target: string) =>
+            statIfExists(target).pipe(
+              Effect.provideService(FileSystem.FileSystem, realFs),
+              Effect.map((info) =>
+                info === undefined
+                  ? null
+                  : [
+                      info.dev,
+                      Option.getOrUndefined(info.ino),
+                      Option.getOrUndefined(info.birthtime)?.getTime(),
+                    ].join(":"),
+              ),
+              Effect.orElseSucceed(() => null),
+            );
+
+          // Models Linux inotify inode-pinned watches: an open watch receives events
+          // only while the path still resolves to the folder identity it opened on.
+          const openWatches = new Set<{
+            readonly watched: string;
+            readonly id: string | null;
+            readonly events: Queue.Queue<FileSystem.WatchEvent>;
+          }>();
+          const inodePinnedFs = FileSystem.FileSystem.of({
+            ...realFs,
             watch: (watched, options) =>
               Stream.unwrap(
                 Effect.gen(function* () {
-                  if (watched === files && !replaced) {
-                    replaced = true;
-                    yield* fs.rename(files, pathService.join(dir, "aside"));
-                    yield* fs.makeDirectory(parts, { recursive: true });
-                    yield* fs.writeFileString(style, "");
-                  }
-                  return fs.watch(watched, options);
+                  const id = yield* dirId(watched);
+                  const events = yield* Queue.unbounded<FileSystem.WatchEvent>();
+                  const handle = { watched, id, events };
+                  openWatches.add(handle);
+                  options?.onReady?.();
+                  return Stream.fromQueue(events).pipe(
+                    Stream.ensuring(
+                      Effect.sync(() => {
+                        openWatches.delete(handle);
+                      }),
+                    ),
+                  );
                 }),
               ),
           });
-          const feed = yield* openWatchFeed({ pageDirs: [pageDir] }).pipe(
-            Effect.provideService(FileSystem.FileSystem, replacingFs),
-          );
-          expect(replaced).toBe(true);
-          for (let save = 1; save <= 10; save++) {
-            yield* fs.writeFileString(style, "+".repeat(save));
-            yield* feed.awaitChange();
-          }
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
+          const emitOnCurrentInode = (watched: string, relPath: string) =>
+            Effect.gen(function* () {
+              const cur = yield* dirId(watched);
+              for (const handle of openWatches) {
+                if (handle.watched === watched && handle.id === cur) {
+                  yield* Queue.offer(handle.events, { _tag: "Update", path: relPath });
+                }
+              }
+            });
+          const awaitNative = Effect.gen(function* () {
+            const waiting = yield* Effect.forkChild(
+              feed.awaitChange(Duration.millis(50)),
+            );
+            yield* TestClock.adjust(Duration.millis(10));
+            yield* TestClock.adjust(Duration.millis(10));
+            yield* TestClock.adjust(Duration.millis(40));
+            return yield* Fiber.join(waiting);
+          });
 
-  it("hears a folder that is replaced when only its removal is told", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-watch-told-" });
-          const pageDir = pathService.join(dir, "trip");
-          const files = pathService.join(pageDir, "page");
-          const style = pathService.join(files, "style.css");
-          yield* fs.makeDirectory(files, { recursive: true });
-
-          const told = yield* Queue.unbounded<FileSystem.WatchEvent>();
           const feed = yield* openWatchFeed({ pageDirs: [pageDir] }).pipe(
-            Effect.provideService(
-              FileSystem.FileSystem,
-              FileSystem.FileSystem.of({
-                ...fs,
-                watch: (watched, options) =>
-                  watched === pageDir
-                    ? Stream.fromEffect(Effect.sync(() => options?.onReady?.())).pipe(
-                        Stream.flatMap(() => Stream.fromQueue(told)),
-                      )
-                    : fs.watch(watched, options),
-              }),
-            ),
+            Effect.provideService(FileSystem.FileSystem, inodePinnedFs),
           );
-          yield* fs.rename(files, pathService.join(dir, "aside"));
-          yield* fs.makeDirectory(files);
-          yield* Queue.offer(told, { _tag: "Remove", path: "page" });
-          for (let save = 1; save <= 10; save++) {
-            yield* fs.writeFileString(style, "+".repeat(save));
-            yield* feed.awaitChange();
-          }
+
+          // 1. Rename-swap: moving `page/` aside and moving another in re-arms `parts/`
+          //    on the parent wake so the next save wakes via native watch (no 2s look).
+          yield* realFs.rename(files, pathService.join(dir, "aside"));
+          yield* realFs.rename(copied, files);
+          yield* emitOnCurrentInode(pageDir, "page");
+          expect(yield* awaitNative).toBe(true);
+
+          yield* realFs.writeFileString(style, "after-rename-swap");
+          yield* emitOnCurrentInode(parts, "style.css");
+          expect(yield* awaitNative).toBe(true);
+
+          // 2. rm + mkdir: removing and recreating `page/parts/` re-arms `parts/`
+          //    immediately so the next save wakes via native watch (no 2s look).
+          yield* realFs.remove(parts, { recursive: true });
+          yield* realFs.makeDirectory(parts);
+          yield* emitOnCurrentInode(files, "parts");
+          expect(yield* awaitNative).toBe(true);
+
+          yield* realFs.writeFileString(style, "after-rm-mkdir");
+          yield* emitOnCurrentInode(parts, "style.css");
+          expect(yield* awaitNative).toBe(true);
+
+          // 3. No redundant wake on the next 2s `look` after a native wake already
+          //    delivered the save; a dropped write still wakes on the following `look`.
+          yield* TestClock.adjust(WATCH_FALLBACK_INTERVAL);
+          yield* TestClock.withLive(Effect.sleep("50 millis"));
+          expect(yield* awaitNative).toBe(false);
+
+          yield* realFs.writeFileString(style, "dropped-event-write");
+          yield* TestClock.adjust(WATCH_FALLBACK_INTERVAL);
+          yield* TestClock.withLive(Effect.sleep("50 millis"));
+          expect(yield* awaitNative).toBe(true);
         }),
-      ).pipe(Effect.provide(BunServices.layer)),
+      ).pipe(
+        Effect.provide(TestClock.layer().pipe(Layer.provideMerge(BunServices.layer))),
+      ),
     );
   });
 
@@ -317,9 +400,17 @@ describe("server/serving/page-inputs", () => {
           yield* fs.makeDirectory(pageB, { recursive: true });
           yield* fs.writeFileString(pathService.join(pageA, "events.jsonl"), "");
 
+          const watchedDirs = new Set<string>();
+          const trackingFs = FileSystem.FileSystem.of({
+            ...fs,
+            watch: (watched, options) => {
+              watchedDirs.add(watched);
+              return fs.watch(watched, options);
+            },
+          });
           const feed = yield* openWatchFeed({
             pageDirs: [pageA],
-          });
+          }).pipe(Effect.provideService(FileSystem.FileSystem, trackingFs));
 
           // 1. Write landing after reset & BEFORE awaitChange is buffered -> 0 missed sends!
           yield* feed.reset;
@@ -327,11 +418,12 @@ describe("server/serving/page-inputs", () => {
             pathService.join(pageA, "events.jsonl"),
             '{"id":"ev1"}\n',
           );
-          const wokeAfterWrite = yield* feed.awaitChange(Duration.millis(500));
+          const wokeAfterWrite = yield* feed.awaitChange(Duration.seconds(5));
           expect(wokeAfterWrite).toBe(true);
 
           // 2. Unwatched writes (observations, drafts, reader, staged tmp) produce 0 spurious
           //    wakes, once the write above has said all it will
+          yield* feed.sync({ pageDirs: [pageA] });
           while (yield* feed.awaitChange(Duration.millis(150))) yield* feed.reset;
           yield* fs.writeFileString(
             pathService.join(pageA, "observations.jsonl"),
@@ -357,23 +449,25 @@ describe("server/serving/page-inputs", () => {
             pathService.join(pageB, "index.html"),
             "<!doctype html><html><body>hi</body></html>",
           );
-          const wokePageB = yield* feed.awaitChange(Duration.millis(500));
+          const wokePageB = yield* feed.awaitChange(Duration.seconds(5));
           expect(wokePageB).toBe(true);
           yield* feed.sync({ pageDirs: [pageA] });
           yield* feed.reset;
 
-          // 4. Nested data/ directory created after open is watched automatically
+          // 4. Nested data/ directory created after open is watched on the directory wake
+          //    and subsequent saves inside it wake the feed.
           yield* fs.makeDirectory(pathService.join(pageA, "data"), {
             recursive: true,
           });
-          const wokeDataDir = yield* feed.awaitChange(Duration.millis(500));
+          const wokeDataDir = yield* feed.awaitChange(Duration.seconds(5));
           expect(wokeDataDir).toBe(true);
+          expect(watchedDirs.has(pathService.join(pageA, "data"))).toBe(true);
           yield* feed.reset;
           yield* fs.writeFileString(
             pathService.join(pageA, "data", "metrics.json"),
             '{"v":1}\n',
           );
-          const wokeDataFile = yield* feed.awaitChange(Duration.millis(500));
+          const wokeDataFile = yield* feed.awaitChange(Duration.seconds(5));
           expect(wokeDataFile).toBe(true);
 
           // 5. A browser's feed hears a saved draft

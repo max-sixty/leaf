@@ -379,7 +379,6 @@ def reply_breakdown(
     }
 
 
-WAIT_CAUSES = ("working", "woken", "nudged", "prompted", "other", "started")
 ORIGIN_CAUSES = {"leaf_wake": "woken", "leaf_nudge": "nudged", "human": "prompted"}
 
 

@@ -11,12 +11,12 @@ from playwright.sync_api import expect
 from render_harness import (
     LONG_PAGE,
     open_page,
+    rendered,
     resized,
     scroll_settled,
     write,
 )
 
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import slow_cpu
 
 

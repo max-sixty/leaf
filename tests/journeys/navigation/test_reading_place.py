@@ -1,9 +1,7 @@
 """Fast keys use the same focus and scroll position as keys separated by a paint."""
 
 import pytest
-from render_harness import LONG_PAGE, held_frames, open_page, scroll_settled
-
-from leaf.source.render_probes import rendered
+from render_harness import LONG_PAGE, held_frames, open_page, rendered, scroll_settled
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -89,7 +87,7 @@ for (const kind of ["scrollend", "focusin"]) {
 
 
 # Daily, by the user's choice: each case fits the browser tier's budget,
-# but together they take minutes of CPU, which each push to main would pay.
+# but together they take minutes of CPU, which each run of main's suite would pay.
 @pytest.mark.parametrize("move", MOVES)
 @pytest.mark.parametrize(("engine", "follow"), PRESSES)
 def test_a_key_after_a_move_acts_from_the_landing(engine, move, follow, request, serve):

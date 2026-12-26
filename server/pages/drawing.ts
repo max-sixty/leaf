@@ -17,7 +17,7 @@ import {
   walkParse5Elements,
 } from "../records/markup-checks";
 import { type DrawnVisual, writeVisuals } from "../records/render-reading";
-import { liveOtherPageOrigins } from "../render/console";
+import { liveOtherPageOrigins } from "../render/check";
 import { readDrawnVisuals } from "../render/drawn-anchor";
 import {
   type FormattedRenderFinding,

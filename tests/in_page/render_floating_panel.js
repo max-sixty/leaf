@@ -83,12 +83,6 @@ export function clearError(text        )       {
   error.clear();
 }
 
-/** Raise an error from a function of this name, which the error's copy names among
- *  where it was raised. */
-export function raisedFrom()       {
-  raise("Draft kept; can't be edited here");
-}
-
 /** Stand a widget's walk stop on `stop` (`WalkStop`) for its step's moment, at
  *  `position` of `total` stops whose first and last are the elements `ends` names by
  *  id. It stands until the page goes, as a part some other widget still applies

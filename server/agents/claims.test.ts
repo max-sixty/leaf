@@ -285,6 +285,7 @@ describe("agents/claims", () => {
             sessionsDir: "/state/leaf/sessions",
             claimsHome: "/state/leaf/claims",
             claimsLockPath: "/state/leaf/claims.lock",
+            pagesDir: "/state/leaf/pages",
             pageListingsDir: "/state/leaf/page-listings",
             deliveriesDir: "/state/leaf/deliveries",
             packagesDir: "/state/leaf/packages",

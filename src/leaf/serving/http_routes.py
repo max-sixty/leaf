@@ -53,7 +53,6 @@ from leaf.serving.http_connections import ConnectionError, fetch
 from leaf.serving.http_security import parse_posted_json, parse_uploaded_media
 from leaf.serving.media import MediaUploadError, store_uploaded_media
 from leaf.serving.news import news_route
-from leaf.serving.page_inspection import inspect_artifact
 from leaf.serving.reader import observe_reader
 from leaf.serving.revision_delivery import DeliveryAddress, deliver_resource
 from leaf.serving.samples import Samples
@@ -407,19 +406,6 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
         except ValueError as error:
             return endpoint.json({"error": str(error)}, 400)
         return endpoint.json(comparison)
-    if path == "/api/inspect":
-        try:
-            revision = requested_view_revision(endpoint.query, endpoint.headers)
-            if revision is None:
-                raise ValueError("view revision is required")
-            if revision not in endpoint.source.revision_names:
-                raise ValueError(f"unknown view revision r{revision}")
-        except ValueError as error:
-            return endpoint.json({"error": str(error)}, 400)
-        artifact = endpoint.source.artifact(revision)
-        report = inspect_artifact(artifact, revision)
-        endpoint.response_layer = revision_layer(endpoint.source, revision)
-        return endpoint.json(report)
     # Browsers ask for this unprompted, and go on asking where nothing in the
     # markup names an icon — the runtime's link is written as the chrome is built,
     # which is after the parse. Answering "no content" rather than letting it fall

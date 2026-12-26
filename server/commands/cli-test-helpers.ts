@@ -13,31 +13,31 @@ export const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
 
 export interface RunProcessOptions {
   readonly cwd?: string | undefined;
-  readonly env?: Record<string, string | undefined> | undefined;
+  readonly env?: Readonly<Record<string, string | undefined>> | undefined;
   readonly extendEnv?: boolean | undefined;
   readonly stdin?: string | Uint8Array | undefined;
 }
 
+/** Run a program to its end; given `env`, over this process's own environment unless `extendEnv` is `false`. */
 export const runProcess = (
-  cmd: string,
+  command: string,
   args: ReadonlyArray<string>,
   options?: RunProcessOptions,
 ) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const stdin = options?.stdin;
     const handle = yield* spawner.spawn(
-      ChildProcess.make(cmd, args, {
+      ChildProcess.make(command, args, {
         ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
         ...(options?.env !== undefined
           ? { env: options.env, extendEnv: options.extendEnv ?? true }
           : {}),
         stdin:
-          options?.stdin === undefined
+          stdin === undefined
             ? "ignore"
             : Stream.make(
-                typeof options.stdin === "string"
-                  ? utf8Encoder.encode(options.stdin)
-                  : options.stdin,
+                typeof stdin === "string" ? utf8Encoder.encode(stdin) : stdin,
               ),
         stdout: "pipe",
         stderr: "pipe",
@@ -55,26 +55,23 @@ export const runProcess = (
     return { exitCode, stdout, stderr };
   });
 
+const runMain = (
+  args: ReadonlyArray<string>,
+  options?: Parameters<typeof runProcess>[2],
+) =>
+  getMainTs.pipe(
+    Effect.flatMap((mainTs) =>
+      runProcess(process.execPath, ["--no-install", mainTs, ...args], options),
+    ),
+  );
+
 export const runMainCli = (
   args: ReadonlyArray<string>,
   options?: { readonly env?: Record<string, string | undefined> },
-) =>
-  Effect.gen(function* () {
-    const mainTs = yield* getMainTs;
-    return yield* runProcess(process.execPath, ["--no-install", mainTs, ...args], {
-      env: options?.env,
-    });
-  });
+) => runMain(args, { env: options?.env });
 
 export const runMainCliWithStdin = (
   args: ReadonlyArray<string>,
   stdin: string | Uint8Array,
   options?: { readonly env?: Record<string, string | undefined> },
-) =>
-  Effect.gen(function* () {
-    const mainTs = yield* getMainTs;
-    return yield* runProcess(process.execPath, ["--no-install", mainTs, ...args], {
-      env: { [STDIN_PIPED_ENV]: "1", ...options?.env },
-      stdin,
-    });
-  });
+) => runMain(args, { env: { [STDIN_PIPED_ENV]: "1", ...options?.env }, stdin });

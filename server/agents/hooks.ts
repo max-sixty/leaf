@@ -1,6 +1,12 @@
 /**
  * Unified agent-harness hook dispatcher: `cmdHook`, `reloadSkill`, `cmdWatch`,
  * `cmdPages`, `cmdFork`, and `dispatchHook`.
+ *
+ * When an update or a merge changes Leaf's skill under a running session, Leaf tells
+ * the agent nothing, and the harness's own means, such as Claude Code's
+ * `/reload-skills`, pick the change up. The maintainer chose that over a notice from
+ * each hook: the skill changes often, so a notice would come with most updates, and it
+ * would need a change for each way a copy of Leaf can change.
  */
 import {
   Clock,
@@ -228,6 +234,19 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const hooked = yield* harnesses.fromHook(harnessName, sid);
           const spec = harnesses.specFor(hooked.name);
           const silent = yield* harnesses.hooksSilent(hooked);
+          if (!silent && payload["hook_event_name"] === "UserPromptSubmit") {
+            const last = yield* sessions
+              .readLifecycle(sid)
+              .pipe(Effect.orElseSucceed(() => null));
+            // A new process forgets the hooks recorded so far, so it takes over first. A
+            // session that never held a page has no owner to take over from.
+            if (last !== null && last.owner.kind !== "unowned") {
+              yield* harnesses.owner(hooked).pipe(
+                Effect.flatMap((owner) => sessions.ensure(sid, owner)),
+                Effect.ignore,
+              );
+            }
+          }
           const moved =
             !silent &&
             (yield* sessions

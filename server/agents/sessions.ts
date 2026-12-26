@@ -596,6 +596,8 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             }
             const opened = yield* DateTime.now;
             const next = makeNewSession(sessionId, owner, opened);
+            // Hooks that ran in an earlier process say nothing of this one's.
+            yield* pruneStateForRestartLocked(sessionId);
             return yield* writeLifecycleLocked(
               {
                 ...next,

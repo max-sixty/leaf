@@ -1,7 +1,5 @@
 /**
- * Pure document-under-vocabulary readings (`src/leaf/source/reading.py`,
- * `src/leaf/source/question_sources.py`, and data-binding extraction for
- * `replaced_revisions`).
+ * Pure document-under-vocabulary readings, and data-binding extraction.
  *
  * Zero global caches and zero filesystem I/O: each `SourceReading` memoizes
  * derived passages, spoken spans, and asking widgets only for its own
@@ -118,7 +116,7 @@ export const questionSources = (
 
 /**
  * Ids of widgets in `sources` that ask the user: each outside an exhibit whose
- * markup makes it ask (`question_sources.asking_ids`).
+ * markup makes it ask.
  */
 export const askingIds = (
   sources: QuestionSources,

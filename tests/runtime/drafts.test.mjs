@@ -280,9 +280,9 @@ const keptInBrowser = () =>
 // store that replaced this one takes them in as unsent where it didn't.
 test("a page going away leaves the browser the saved words it is sending", async () => {
   saveDraft("reply:leaving", "Words sent as the page went away.");
-  for (let turn = 0; draftsWaiting() && turn < 100; turn += 1)
+  for (let turn = 0; draftsWaiting().length && turn < 100; turn += 1)
     await new Promise((resolve) => setTimeout(resolve));
-  assert.equal(draftsWaiting(), 0);
+  assert.equal(draftsWaiting().length, 0);
   assert.equal(keptInBrowser().has("reply:leaving"), false);
   void sendDraft(
     "reply:leaving",
@@ -300,12 +300,12 @@ test("a page going away leaves the browser the saved words it is sending", async
 // server has taken leave quietly.
 test("leaving asks first while words wait that no write carries", async () => {
   await writesSettled();
-  const waiting = draftsWaiting();
+  const waiting = draftsWaiting().length;
   assert.equal(leave(), true);
   unreachable = true;
   saveDraft("reply:stranded", "Words typed while the server was away.");
   await writesSettled();
-  assert.equal(draftsWaiting(), waiting + 1);
+  assert.equal(draftsWaiting().length, waiting + 1);
   assert.equal(leave(), false);
   unreachable = false;
   saveDraft("reply:stranded", "Words typed while the server was away, and after.");
@@ -314,7 +314,7 @@ test("leaving asks first while words wait that no write carries", async () => {
     server.get("reply:stranded")?.text,
     "Words typed while the server was away, and after.",
   );
-  assert.equal(draftsWaiting(), waiting);
+  assert.equal(draftsWaiting().length, waiting);
   assert.equal(leave(), true);
 });
 
@@ -335,12 +335,12 @@ test("leaving asks first while a gesture has no answer", async () => {
 // so leaving before the server takes the draft or the send must still ask first.
 test("leaving asks first while an unsaved draft is waiting to send offline", async () => {
   await writesSettled();
-  const waiting = draftsWaiting();
+  const waiting = draftsWaiting().length;
   assert.equal(leave(), true);
   unreachable = true;
   saveDraft("reply:stranded-send", "Words sent while the server was away.");
   await writesSettled();
-  assert.equal(draftsWaiting(), waiting + 1);
+  assert.equal(draftsWaiting().length, waiting + 1);
   let resolveSend = () => {};
   const sending = sendDraft(
     "reply:stranded-send",
@@ -352,7 +352,7 @@ test("leaving asks first while an unsaved draft is waiting to send offline", asy
   resolveSend(true);
   await sending;
   await writesSettled();
-  assert.equal(draftsWaiting(), waiting);
+  assert.equal(draftsWaiting().length, waiting);
   assert.equal(leave(), true);
 });
 
@@ -361,18 +361,18 @@ test("leaving asks first while an unsaved draft is waiting to send offline", asy
 test("leaving asks first while a drawing waits that no write carries", async () => {
   const payload = comment(ink);
   await writesSettled();
-  const waiting = draftsWaiting();
+  const waiting = draftsWaiting().length;
   assert.equal(leave(), true);
   unreachable = true;
   saveDraft("comment:drawn", "", payload);
   await writesSettled();
-  assert.equal(draftsWaiting(), waiting + 1);
+  assert.equal(draftsWaiting().length, waiting + 1);
   assert.equal(leave(), false);
   unreachable = false;
   saveDraft("comment:drawn", "", payload);
   await writesSettled();
   assert.deepEqual(server.get("comment:drawn")?.payload, payload);
-  assert.equal(draftsWaiting(), waiting);
+  assert.equal(draftsWaiting().length, waiting);
   assert.equal(leave(), true);
 });
 

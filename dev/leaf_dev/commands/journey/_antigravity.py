@@ -45,10 +45,6 @@ from urllib.parse import urlsplit
 
 import click
 
-from leaf.base.harnesses.antigravity import antigravity_endpoint
-from leaf.base.server import read_service, running_server
-from leaf.base.service import claim_is_active, page_claim
-from leaf.base.sessions import session_record, turn_open
 from leaf_dev import ROOT
 from leaf_dev.arms import environment
 from leaf_dev.commands.journey._journey import (
@@ -60,6 +56,7 @@ from leaf_dev.commands.journey._journey import (
     user_at,
 )
 from leaf_dev.review_scenario import SLEEP, USER_TURN, prepare, require
+from leaf_dev.serving import read_page_state
 from leaf_dev.traces import now
 
 
@@ -68,9 +65,16 @@ class Antigravity(Terminal):
     driving prompts as a client terminal."""
 
     def __init__(
-        self, executable: str, cwd: Path, log: Path, *, sandbox: bool = False
+        self,
+        executable: str,
+        cwd: Path,
+        page: Path,
+        log: Path,
+        *,
+        sandbox: bool = False,
     ) -> None:
         super().__init__()
+        self.page = page
         argv = [
             executable,
             "acp",
@@ -203,13 +207,28 @@ class Antigravity(Terminal):
                 return message.get("result")
         raise click.ClickException(f"agy acp did not answer `{method}`")
 
+    def _page_state(self) -> dict:
+        return read_page_state(ROOT, None, self.page)
+
     def idle(self) -> bool:
-        return self.pending_prompt_id is None and not turn_open(
-            session_record(self.session)
+        if self.pending_prompt_id is not None:
+            return False
+        state = self._page_state()
+        return not (
+            state["claim_session"] == self.session
+            and state["session_alive"] is True
+            and state["turn"] is not None
+            and state["turn_closed"] is None
         )
 
     def listening(self) -> bool:
-        return antigravity_endpoint(self.session) is not None
+        state = self._page_state()
+        return (
+            state["claim_session"] == self.session
+            and state["session_alive"] is True
+            and state["turn_closed"] is not None
+            and state["activity"]["presence"] == "here"
+        )
 
     def say(self, text: str) -> None:
         mid = next(self.ids)
@@ -268,15 +287,17 @@ def steps(agy: Antigravity, user: User, place: Isolation) -> None:
     agy.mid_turn(user, page)
     step("mid-turn", started, "mid-turn")
 
+    def running_server_state() -> dict | None:
+        return read_page_state(ROOT, None, page)["server"]
+
     started = time.monotonic()
     before = require(
-        running_server(page), "in-place-update: no running server before swap"
+        running_server_state(), "in-place-update: no running server before swap"
     )
     if socket.has_dualstack_ipv6():
-        service = require(read_service(page), "in-place-update: missing service record")
         require(
-            service["bind"] == "::",
-            f"in-place-update: expected wildcard bind `::`, got {service['bind']!r}",
+            before["bind"] == "::",
+            f"in-place-update: expected wildcard bind `::`, got {before['bind']!r}",
         )
     parts = urlsplit(before["url"])
     assert parts.hostname is not None and parts.port is not None
@@ -292,7 +313,7 @@ def steps(agy: Antigravity, user: User, place: Isolation) -> None:
         user.comment("reconnect")
         agy.until(
             lambda: (
-                (current := running_server(page)) is not None
+                (current := running_server_state()) is not None
                 and current["server_id"] != before["server_id"]
             ),
             "in-place-update: page server did not restart onto the replaced plugin copy",
@@ -300,7 +321,7 @@ def steps(agy: Antigravity, user: User, place: Isolation) -> None:
     finally:
         connection.close()
     after = require(
-        running_server(page), "in-place-update: page server missing after swap"
+        running_server_state(), "in-place-update: page server missing after swap"
     )
     require(
         after["url"] == before["url"],
@@ -315,10 +336,9 @@ def steps(agy: Antigravity, user: User, place: Isolation) -> None:
     started = time.monotonic()
     agy.leave()
     require(
-        not claim_is_active(page_claim(page)),
+        not read_page_state(ROOT, None, page)["session_alive"],
         "quit: the ended session's claim on the page is still active",
     )
-    require(not agy.listening(), "quit: Antigravity endpoint stayed live after exit")
     user.passed("quit", started)
 
 
@@ -364,7 +384,11 @@ def answering(
     with isolated("antigravity", isolated_environment) as place:
         prepare(ROOT, place.state, place.page)
         agy = Antigravity(
-            executable, place.work, place.evidence / "agy-acp.log", sandbox=sandbox
+            executable,
+            place.work,
+            place.page,
+            place.evidence / "agy-acp.log",
+            sandbox=sandbox,
         )
         try:
             started = time.monotonic()

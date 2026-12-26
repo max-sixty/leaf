@@ -27,10 +27,11 @@
  * reads the page again once the root has drawn the revision, and its marks stand until
  * the new reading replaces them.
  *
- * Executable identity (`revision_artifact.py`) selects the install. An unchanged package
- * selection, page declarations, module graph and script elements permit an in-place
- * revision, which Leaf's root draws; changed executable inputs require a fresh document.
- * Prose, styles, and media can change without reloading.
+ * Executable identity (`executableIdentity` in server/source/revisions.ts) selects the
+ * install. An unchanged package selection, page declarations, module graph and script
+ * elements permit an in-place revision, which Leaf's root draws; changed executable
+ * inputs require a fresh document. Prose, styles, and media can change without
+ * reloading.
  *
  * A revision waits while the user moves the pointer or presses (`handsUnderWay`), which
  * the panel says nothing of since the wait ends by itself, and while they are
@@ -75,12 +76,13 @@ import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
 import { focused, midUse } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import { pressHeld } from "../dom/press.js";
+import { claimReleaseClick, onPress, pressHeld } from "../dom/press.js";
 import { handsBusy } from "../dom/user-inputs.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { PageModes,                                      } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
+import { registered } from "../lib/effect-helpers.js";
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
@@ -89,6 +91,7 @@ import {
   authoredRootOf,
   pageSourceAtom,
   pageSourceDrawn,
+  sealed,
   sourceParentsOf,
 
 
@@ -96,7 +99,7 @@ import {
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
-import { recentPlaceInput } from "../readings/user-place.js";
+import { recentPlaceInput, underPointer } from "../readings/user-place.js";
 import { captureCarry, pageState, restoreCarry } from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import {
@@ -220,6 +223,9 @@ export function captureInitialDocument() {
     declared.innerHTML = root.innerHTML;
     copy.prepend(declared);
   }
+  inert.head.replaceChildren(
+    ...[...document.head.children].map((node) => inert.importNode(node, true)),
+  );
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
     source,
@@ -266,6 +272,53 @@ async function authoredDocument(url        , signal              ) {
     parsed.body.replaceWith(holder);
   }
   return parsed;
+}
+
+
+
+
+
+
+
+/** The revision showing, as its author wrote it: `<body>` in a document of its own whose
+ *  `<html>` and head are that revision's too (`source`), the head's nodes it brought
+ *  (`headNodes`), and the delivery root removed when comparing it with the next (`root`).
+ *  `Versions` alone writes it, as it starts and as it installs each revision. */
+const shownRevision = Atom.make                      (null).pipe(Atom.keepAlive);
+
+/** What a frame running `authoredPage` runs first. It shares this page's origin, so a
+ *  script of the author's that saves as fields change would save this page's: the frame's
+ *  scripts read and write a copy of what is stored, which goes with the frame. */
+function storeApart() {
+  for (const name of ["localStorage", "sessionStorage"]         ) {
+    const { get } = Object.getOwnPropertyDescriptor(window, name) ;
+    let copy                                    ;
+    const methods = {
+      getItem: (key        ) => copy [key] ?? null,
+      setItem: (key        , value         ) => void (copy [key] = `${value}`),
+      removeItem: (key        ) => void delete copy [key],
+      clear: () => Object.keys(copy ).forEach(methods.removeItem),
+    };
+    Object.defineProperty(window, name, {
+      get: () => (copy ??= Object.assign(Object.create(methods), get .call(window))),
+    });
+  }
+}
+
+/** The revision showing as its author wrote it, inert, with the scripts and styles a
+ *  frame needs to run it apart from this page (as its `srcdoc`) and none of Leaf's own
+ *  scripts, so nothing there reaches the log, and what its scripts store stays there.
+ *  Leaf's elements stay undrawn there. */
+export function authoredPage(get          )           {
+  const page = get(shownRevision) .source.ownerDocument.cloneNode(true)            ;
+  for (const script of page.querySelectorAll(
+    'script[data-lf-runtime]:not([type="importmap"])',
+  ))
+    script.remove();
+  const first = page.createElement("script");
+  first.textContent = `(${storeApart})()`;
+  page.head.prepend(first);
+  return page;
 }
 
 const authoredDocumentEffect = (
@@ -322,7 +375,7 @@ function reviseAttributes(
 function activateHead(
   doc          ,
   revision                ,
-  authoredHeadNodes              ,
+  authoredHeadNodes                      ,
   sheets                          ,
 ) {
   const leaving = [...authoredHeadNodes];
@@ -374,10 +427,10 @@ export const versionToken = (currentStamp               ) =>
 //
 // Identity across revisions is the id — the fact threads and reading position already
 // ride, and the same lookup the state half of `diffWith` resolves its units by. A block
-// with no id names nothing in the base document, so the comparison holds no earlier
-// words for it, and the block it replaced reads as taken out. An opaque widget holds
-// nothing either: what the user reads there is its module's rendering, not the source
-// words the two revisions hold.
+// with no id names nothing in the base document, so it holds earlier words only where it
+// keeps most of those of the block it replaced (`pairByWords`), and that block otherwise
+// reads as taken out. An opaque widget holds how its source differs, since what the user
+// reads there is its module's rendering, which the comparison can't draw as it was.
 
 const NOTHING_COMMITTED            = Object.freeze({
   marked: new Set         (),
@@ -588,7 +641,7 @@ export function toggleChangeCard(change        ) {
     return null;
   const opened = current.opened === change ? null : change;
   compare({ ...current, opened });
-  return opened ? "showing the change" : "change hidden";
+  return opened ? "Change shown" : "Change hidden";
 }
 
 export function closeChangeCard() {
@@ -785,6 +838,11 @@ export class RevisionHost extends Context.Service                               
 const handsUnderWay = (get          ) =>
   pressHeld(get) || (handsBusy(get) && recentPlaceInput() === "pointer");
 
+// How long after a revision puts another control under a resting pointer a press there
+// is still for what stood there before: twice what it takes a person to see the change
+// and stop a press they had begun.
+const UNSEEN_MS = 1000;
+
 // The hold the newest revision waits on, whose end `rereads` follows: `hands` where it
 // ends by itself as the user's hands rest.
 const heldBy = Atom.make                                     (null).pipe(
@@ -870,16 +928,27 @@ export class Versions extends Context.Service                           ()(
           }),
         );
 
-        // The revision showing, as its author wrote it: `<body>` in a document of its own
-        // whose `<html>` holds that revision's attributes too (`source`), the head's
-        // nodes it brought (`headNodes`), and the delivery root removed when comparing
-        // it with the next (`root`), beside every root a revision has been served from.
-        let shown = {
+        let unseen                                                       = null;
+        yield* registered(() =>
+          onPress((start, path) => {
+            if (
+              unseen &&
+              path.includes(unseen.control) &&
+              start.timeStamp < unseen.since + UNSEEN_MS
+            )
+              claimReleaseClick();
+          }),
+        );
+
+        const shown = () => registry.get(shownRevision) ;
+        const show = (next               ) => registry.set(shownRevision, sealed(next));
+        show({
           source: initialDocument.source,
           headNodes: initialDocument.authoredHeadNodes,
           root: layerRoot(document),
-        };
-        const seenAssetRoots           = shown.root ? [shown.root] : [];
+        });
+        // Every root a revision has been served from.
+        const seenAssetRoots           = [shown().root].filter((root) => root !== null);
         // The newest revision's document, loading or loaded (`RevisionSource`).
         let arriving
 
@@ -909,7 +978,7 @@ export class Versions extends Context.Service                           ()(
           const source = pageDocument(doc);
           warmWidgetModules(source);
           const nodes = buildPageSource(source);
-          const held = [...shown.headNodes];
+          const held = [...shown().headNodes];
           const links = [...doc.head.querySelectorAll                 (PAGE_SHEET)];
           const sheets = yield* Effect.forEach(
             links.filter((link) => !held.some((node) => node.isEqualNode(link))),
@@ -949,11 +1018,12 @@ export class Versions extends Context.Service                           ()(
           const view = continuity.captureView();
           const editingContinuity = continuity.captureEditingContinuity();
           const live = pageDocument();
-          const outgoing = shown;
+          const outgoing = shown();
           const outgoingNodes = registry.get(pageSourceAtom);
           const source = pageDocument(doc);
           const carry = captureCarry(live, outgoing.source);
           const restoreSelection = keepSelectionAcross();
+          const pointedAt = underPointer();
           if (outgoing.root && !seenAssetRoots.includes(outgoing.root))
             seenAssetRoots.push(outgoing.root);
           const prior = readApplication().document;
@@ -1018,10 +1088,10 @@ export class Versions extends Context.Service                           ()(
                 "data-lf-layout",
                 doc.documentElement.getAttribute("data-lf-layout"),
               );
-              shown = {
+              show({
                 ...outgoing,
                 headNodes: activateHead(doc, target, outgoing.headNodes, sheets),
-              };
+              });
               // The revision holds its region until the root says it has drawn the
               // revision's source (`pageSourceDrawn`). The wait resumes on Effect UI's
               // sync Scheduler, in the task of the root's flush, so `placeAgain` and the
@@ -1048,7 +1118,7 @@ export class Versions extends Context.Service                           ()(
                 carry.held,
                 currentIntent.handoff,
               );
-              shown = { ...shown, source, root: layerRoot(doc) };
+              show({ ...shown(), source, root: layerRoot(doc) });
             }),
             land: () =>
               continuity.landContinuity(async () => {
@@ -1058,6 +1128,11 @@ export class Versions extends Context.Service                           ()(
                 if (currentIntent()) {
                   continuity.restoreView(view, currentIntent);
                   restoreCarryScroll();
+                  const control = underPointer();
+                  unseen =
+                    control && control !== pointedAt
+                      ? { control, since: performance.now() }
+                      : null;
                   await continuity.restoreEditingContinuity(
                     editingContinuity,
                     currentIntent,
@@ -1099,10 +1174,10 @@ export class Versions extends Context.Service                           ()(
         // failed to load, which is reported; the commit's own render then lights the
         // chip as the way to try again. A new package selection arrives here as a
         // revision whose executable changed, since the server answers this tab in its
-        // revision's layer (http.py, `_named_layer`). Where a package of that layer was
-        // installed or copied anew, this page can't read the answer, and the probe of
-        // the document source has it reload (transport/server-client.js,
-        // `sourceMovedOn`).
+        // revision's layer (`resolveNamedLayer` in server/serving/page-server.ts).
+        // Where a package of that layer was installed or copied anew, this page can't
+        // read the answer, and the probe of the document source has it reload
+        // (transport/server-client.js, `sourceMovedOn`).
         // Whether the move happens now is asked at the commit: an unresolved delivery
         // holds it, and so does what the user is doing (`engaged`), unless they asked
         // for the latest (`latestAsked`). The hold that keeps it out is the reading
@@ -1187,7 +1262,7 @@ export class Versions extends Context.Service                           ()(
           return () => {
             if (superseded()) return null;
             const plan = planRevision(registry.get(pageSourceAtom), nodes, {
-              held: shown.root,
+              held: shown().root,
               arriving: layerRoot(doc),
               pageRoot: PAGE_ROOT,
               priorRoots: seenAssetRoots,
@@ -1226,7 +1301,7 @@ export class Versions extends Context.Service                           ()(
           installArrival: continuity.installArrival,
           captureView: continuity.captureView,
           captureControls: () =>
-            continuity.departing(pageState(pageDocument(), shown.source)),
+            continuity.departing(pageState(pageDocument(), shown().source)),
         };
       }),
     );

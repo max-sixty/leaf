@@ -165,7 +165,7 @@ export interface OffersHandle {
 }
 
 /**
- * Stateful offer controller for one Codex task (`codex_adapter.Offers`).
+ * Stateful offer controller for one Codex task.
  *
  * Offers at most one delivery pointer per idle turn, retrying unwritten queue
  * pickup records before queueing anything new.
@@ -235,7 +235,7 @@ const makeOffers = (codexPath: string, harness: HarnessInstance): OffersHandle =
   return { sessionId, step, settle };
 };
 
-/** Spawn detached `leaf codex run` inheriting `lock` (`codex_adapter.start_adapter`). */
+/** Spawn detached `leaf codex run` inheriting `lock`. */
 const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
   harness: HarnessInstance,
   codexPath: string,
@@ -278,7 +278,7 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
 
 /**
  * Acquire the session start lock and ensure a live Codex delivery adapter is
- * running while the caller commits page ownership (`codex_adapter.preparing_adapter`).
+ * running while the caller commits page ownership.
  */
 export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(function* (
   harness: HarnessInstance,
@@ -308,22 +308,6 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
   const harnesses = yield* Harnesses;
   const claims = yield* Claims;
 
-  const waitLive = yield* leases.leaseSpeaksHere(
-    home.sessionLeasePath(harness.session, "wait"),
-  );
-  const adapterLeasePath = home.sessionLeasePath(harness.session, "adapter");
-  const adapterLive = yield* fileLock
-    .probeHeld(adapterLeasePath)
-    .pipe(Effect.orElseSucceed(() => false));
-  if (waitLive && !adapterLive) return;
-
-  const executable = yield* findExecutable("codex");
-  if (executable === undefined) {
-    return yield* new RefusedError({
-      reason: "cannot find the `codex` executable on PATH",
-    });
-  }
-
   const startLock = yield* fileLock
     .acquireForStart(home.sessionStartLockPath(harness.session), { deadline })
     .pipe(
@@ -336,8 +320,21 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
       ),
     );
 
-  const runningLeaf = yield* leases.readAdapterLeaf(adapterLeasePath);
-  if (runningLeaf !== undefined && (yield* isRunningLeaf(runningLeaf))) return;
+  const runningLeaf = yield* leases.readAdapterLeaf(
+    home.sessionLeasePath(harness.session, "adapter"),
+  );
+  const delivering =
+    runningLeaf === undefined
+      ? yield* leases.leaseSpeaksHere(home.sessionLeasePath(harness.session, "wait"))
+      : yield* isRunningLeaf(runningLeaf);
+  if (delivering) return;
+
+  const executable = yield* findExecutable("codex");
+  if (executable === undefined) {
+    return yield* new RefusedError({
+      reason: "cannot find the `codex` executable on PATH",
+    });
+  }
 
   const held = yield* claims.held(harness.session);
   if (held.length === 0) {
@@ -354,7 +351,7 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
 });
 
 /**
- * Run the long-lived Codex delivery adapter loop (`codex_run.run_adapter`),
+ * Run the long-lived Codex delivery adapter loop,
  * superseding any earlier wait lease, taking the adapter lease, tracking
  * terminal dialogs, and offering waiting deliveries between turns.
  */

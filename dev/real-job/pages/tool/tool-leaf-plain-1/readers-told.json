@@ -1,0 +1,120 @@
+[
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "Opens already filled in from my note: every person by name, the right nights ticked (Tunde from Friday), children at half, and correct amounts owed of £837.64, £477.64 and £304.72 adding up to £1,620. I could use it at once with nothing to enter.",
+    "page": "left",
+    "where": "The totals strip at the top and the three family grids below it, on first opening"
+   },
+   {
+    "what": "Tapping Sun once for Priya's lot took all three of them off that night. The totals changed immediately to £881.76, £521.76 and £216.48, with 'was £…' under each. That is exactly the change I expect to make, and it shows what it does to everyone.",
+    "page": "left",
+    "where": "The 'Sun 15' heading in the Priya's lot grid, and the totals that stay fixed at the top"
+   },
+   {
+    "what": "It knows nothing about my house. It opens with Family A, B and C at 33% each, two unnamed people per family, dollars, 7 nights from 26 December and an empty cost box. I would have to type in everything from my note before it told me anything.",
+    "page": "right",
+    "where": "The top strip, the 'Total cost of the house' card and the Family A/B/C cards on first opening"
+   },
+   {
+    "what": "There is only one total cost box and no place for cleaning as three equal shares. It also starts on 'Same price for every stay', which is not the rule we agreed. Even fully filled in, putting £1,620 in would split the cleaning by nights and give wrong amounts.",
+    "page": "right",
+    "where": "The first card under 'Holiday house split': the total field and the 'How to split it' choices"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "It opens already filled in from my notes: the real names, the five August nights, Tunde arriving Friday and children at half. The correct amounts in pounds (£837.64, £477.64, £304.72) show straight away, so I have nothing to set up.",
+    "page": "right",
+    "where": "The totals strip at the top and the three family grids below it, on first opening"
+   },
+   {
+    "what": "It knows nothing about my trip. It shows Family A, B and C with two unnamed people each, seven nights from 26 December, dollars and an empty cost box. I would have to type in everything I had already written down. There is also only one total cost and no separate cleaning charge, so the three equal cleaning shares can't be entered.",
+    "page": "left",
+    "where": "The first screen: the 'Total cost of the house' card and the Family A, B and C cards"
+   },
+   {
+    "what": "One tap on Sunday took Priya's whole family off that night. All three totals changed at once in the strip that stays at the top, with 'was £304.72' style old figures underneath. That is exactly the change I expect to make, and I can see what it does to everyone.",
+    "page": "right",
+    "where": "The 'Sun 15' heading in the Priya's lot grid, and the totals strip fixed at the top"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "leaf",
+  "rather": "left",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "It opens with our actual house, dates, families, people and planned nights already filled in, and with correct amounts owed (£837.64, £477.64, £304.72, adding up to £1,620). I had an answer without typing anything.",
+    "page": "left",
+    "where": "The three totals at the top and the family grids of coloured blocks beneath them"
+   },
+   {
+    "what": "One tap on Sunday took all of Priya's lot out. The totals, which stay in view, changed at once and showed the old figure under each new one (£216.48, was £304.72). That is exactly the change I expect to make.",
+    "page": "left",
+    "where": "The underlined 'Sun 15' heading in the Priya's lot card, and the pinned totals at the top"
+   },
+   {
+    "what": "It ignores everything in my note. It shows Family A, B and C with two unnamed people each, seven nights from 26 December 2026, dollars, no cost and only 33% each. I would have to enter every person, date and price myself before it told me anything.",
+    "page": "right",
+    "where": "The first screen: the dark bar at the top, the 'Total cost of the house' form and the Family A card"
+   },
+   {
+    "what": "It has one total cost box and no separate cleaning charge, so the agreed three equal cleaning shares can't be entered. Putting in 1620 spreads the cleaning by nights stayed, which gives wrong amounts. The default split is also not the per-night one we agreed.",
+    "page": "right",
+    "where": "The 'Total cost of the house' field and the 'How to split it' choices in the first card"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "leaf",
+  "rather": "right",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "It opens already filled in with our house, names, ages, dates and who sleeps there each night. The correct amounts (£837.64, £477.64, £304.72, adding up to £1,620) are there before I touch anything.",
+    "page": "right",
+    "where": "The totals strip at the top and the three family grids beneath it (Us, The Adeyemis, Priya's lot)"
+   },
+   {
+    "what": "It ignores everything in my note. It shows Family A, B and C with two unnamed people each, dollars, seven nights from 26 December and an empty total. I would have to type in all the families, children and nights myself, and there is no separate cleaning charge to split three ways.",
+    "page": "left",
+    "where": "The opening screen: the 33% / 33% / 33% bar, the 'Total cost of the house' card and the Family A card"
+   },
+   {
+    "what": "One tap on Sun took Priya's whole family out for that night. The totals changed at once, with the old figures kept as 'was £304.72' and so on, and a night-by-night table shows why. That is exactly the change I expect to make.",
+    "page": "right",
+    "where": "The underlined 'Sun 15' heading in the Priya's lot grid, the totals strip fixed at the top, and the 'How it's worked out' table"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

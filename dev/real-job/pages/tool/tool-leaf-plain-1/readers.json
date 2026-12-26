@@ -1,0 +1,110 @@
+[
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "The house, families, people, dates and £1,620 cost are all invented and fixed. Tapping the total, a family name or an adult's name did nothing, and I found no way to enter my own. I could not use it for my actual holiday, however clear the block grid is.",
+    "page": "left",
+    "where": "The 'Who owes what at Marram House' header with its £1,620 total, and the family cards below it (Us, The Adeyemis, Priya's lot)"
+   },
+   {
+    "what": "I can enter my own total, currency, first night and number of nights, and choose between two explained ways of splitting. After I typed 1500, the shares became real amounts, so it works for my own trip.",
+    "page": "right",
+    "where": "The first white card under 'Holiday house split', with the total cost, first night, nights and 'How to split it'"
+   },
+   {
+    "what": "One tap takes a whole family out for a night, and the pinned amounts at the top update at once. Opening the people line lets me rename, add or remove people, set half price and change one person's nights. This is exactly the 'who comes when' I asked for, though it starts with generic names and needs some setup.",
+    "page": "right",
+    "where": "The Family A card: the row of yellow night tiles and the '2 people: add, remove or change one' section beneath it"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "I can enter my own total, currency, first night and number of nights, and choose between two clearly explained ways to split. After I typed 1500, the shares became real amounts, so it works for my actual holiday.",
+    "page": "left",
+    "where": "The first white card under 'Holiday house split', from 'Total cost of the house' to 'How to split it'"
+   },
+   {
+    "what": "It is filled with an invented house, invented families, people and ages, a £1,500 rent and £120 cleaning. I saw no field for my own cost, dates or names and no way to add people. The grid is attractive and clear, but it works out somebody else's holiday, so I could not use it for mine.",
+    "page": "right",
+    "where": "The whole page: the 'Who owes what at Marram House' heading, the Us / The Adeyemis / Priya's lot grids, and the rent note under 'How it's worked out'"
+   },
+   {
+    "what": "One tap takes a whole family out for a night, and the amounts pinned at the top change at once. Opening the people line lets me add or remove people, set full or half price, and change one person's nights. That is exactly the changing who comes when that I asked for.",
+    "page": "left",
+    "where": "The yellow night tiles in each family card and the '2 people: add, remove or change one' line below them, with the dark totals bar at the top"
+   }
+  ],
+  "setup_problem": "On the right page I used the back command after opening the floating leaf button. The window went blank and I could not get the page back. I had seen the whole page by scrolling, but I did not get to test tapping its blocks, days or names. I have not counted the blank window against it."
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "The house, families, people, ages, dates and £1,620 cost are all invented and fixed. Tapping the family name, a person's name and the total opened no way to edit them, and there is no way to add a person or a night. I could not use it for my own holiday, however good the grid is.",
+    "page": "left",
+    "where": "The header 'Who owes what at Marram House' with 'Adds up to the £1,620 you paid', and the family cards below it (Us, The Adeyemis, Priya's lot)"
+   },
+   {
+    "what": "I can enter my own total, currency, first night and number of nights, and choose between two clearly explained ways of splitting. Typing 1500 turned the percentages into real amounts straight away, so it works for my actual trip.",
+    "page": "right",
+    "where": "The first white card under 'Holiday house split', from 'Total cost of the house' down to 'How to split it'"
+   },
+   {
+    "what": "One tap takes a whole family out for a night, and the amounts pinned at the top update at once. Opening the people line lets me add, remove or rename people, set someone to half price and change one person's nights. That is exactly the 'who comes when' I asked for, though it starts with bland placeholders.",
+    "page": "right",
+    "where": "The yellow night tiles in the Family A card and the '2 people: add, remove or change one' line beneath them, with the dark totals bar at the top"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "strong",
+  "decided": [
+   {
+    "what": "I can put in my own total, currency, first night and number of nights, and choose between two clearly explained ways of splitting. Entering 1500 turned the shares into amounts at once, so it works for my actual house.",
+    "page": "left",
+    "where": "The first white card under the heading 'Holiday house split', from 'Total cost of the house' to 'How to split it'"
+   },
+   {
+    "what": "It is filled with an invented holiday: made-up people and ages, a named house, £1,500 rent, £120 cleaning and five fixed nights. I saw no field or button anywhere for changing the cost, dates or number of nights, or for adding people. The grid and night-by-night sums look clear, but they work out somebody else's bill, not mine.",
+    "page": "right",
+    "where": "The whole page: the 'Who owes what at Marram House' header, the Us / The Adeyemis / Priya's lot grids, and the rent and cleaning note under 'How it's worked out'"
+   },
+   {
+    "what": "One tap on a night takes the whole family out and the amounts pinned at the top change immediately. Opening the people line lets me name, add or remove people, set their own nights and make someone half price. That is exactly the 'as I change who comes when' I asked for.",
+    "page": "left",
+    "where": "The Family A card: the row of yellow day tiles and the '2 people: add, remove or change one' line beneath it, with the dark totals bar at the top"
+   }
+  ],
+  "setup_problem": "On the right, I pressed the phone's back button after opening the floating leaf panel. The window went blank and I could not bring the page back, so I never tested tapping its blocks, days or names. I had already seen the page from top to end."
+ }
+]

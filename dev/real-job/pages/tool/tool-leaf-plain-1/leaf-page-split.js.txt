@@ -1,0 +1,74 @@
+const NIGHTS = ["wed", "thu", "fri", "sat", "sun"];
+const DAY = { wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+const FAMILIES = ["jo", "ade", "pri"];
+const RENT = 30000, CLEANING = 4000, PAID = 162000; // pence
+const $ = (id) => document.getElementById(id);
+const gbp = (p, dp = 2) => "£" + (p / 100).toLocaleString("en-GB", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+const set = (id, text) => { const el = $(id); if (el.textContent !== text) el.textContent = text; };
+const now = (box) => box.checked;
+const planned = (box) => box.dataset.plan === "1";
+
+// Share a night's rent in whole pence, so every row adds up to exactly £300.
+function shareNight(weights) {
+  const all = weights.reduce((a, b) => a + b, 0);
+  if (!all) return weights.map(() => 0);
+  const out = weights.map((w) => Math.floor((RENT * w) / all));
+  const order = weights.map((w, i) => i).sort((a, b) => ((RENT * weights[b]) % all) - ((RENT * weights[a]) % all));
+  let left = RENT - out.reduce((a, b) => a + b, 0);
+  for (const i of order) if (left > 0) { out[i]++; left--; }
+  return out;
+}
+
+// Weights are in half-shares: an adult is 2, a child 1.
+function work(on) {
+  const nights = {}, totals = FAMILIES.map(() => CLEANING);
+  for (const d of NIGHTS) {
+    const weights = FAMILIES.map((f) => {
+      let w = 0;
+      for (const row of document.querySelectorAll(`#family-${f} [data-person]`)) {
+        const half = $(`half-${row.dataset.person}`);
+        if (on($(`${row.dataset.person}-${d}`))) w += half && on(half) ? 1 : 2;
+      }
+      return w;
+    });
+    const parts = shareNight(weights);
+    parts.forEach((p, i) => (totals[i] += p));
+    nights[d] = { parts, all: weights.reduce((a, b) => a + b, 0) };
+  }
+  return { nights, totals };
+}
+
+function draw() {
+  if (!$("plan")) return;
+  const { nights, totals } = work(now), before = work(planned).totals;
+  FAMILIES.forEach((f, i) => {
+    set(`total-${f}`, gbp(totals[i]));
+    set(`foot-${f}`, gbp(totals[i]));
+    set(`was-${f}`, totals[i] === before[i] ? "" : `was ${gbp(before[i])}`);
+    for (const d of NIGHTS) {
+      set(`${d}-${f}`, nights[d].parts[i] ? gbp(nights[d].parts[i]) : "–");
+      const boxes = [...document.querySelectorAll(`#family-${f} input[value="${d}"]`)];
+      const n = boxes.filter(now).length;
+      $(`all-${f}-${d}`).setAttribute("aria-pressed", n === 0 ? "false" : n === boxes.length ? "true" : "mixed");
+    }
+  });
+  for (const d of NIGHTS) set(`rate-${d}`, nights[d].all ? `${gbp((RENT * 2) / nights[d].all)} an adult` : "nobody there");
+  const empty = NIGHTS.filter((d) => !nights[d].all);
+  $("cover").classList.toggle("gap", empty.length > 0);
+  set("cover", !empty.length ? `Adds up to the ${gbp(PAID, 0)} you paid`
+    : empty.length === 1 ? `Nobody’s there ${DAY[empty[0]]}, so ${gbp(RENT, 0)} is unshared`
+    : `${empty.length} nights are empty, so ${gbp(RENT * empty.length, 0)} is unshared`);
+}
+
+document.body.addEventListener("click", (e) => {
+  const day = e.target.closest("#plan .day");
+  if (!day) return;
+  const boxes = [...day.closest(".family").querySelectorAll(`input[value="${day.dataset.day}"]`)];
+  const to = !boxes.every(now);
+  for (const b of boxes) b.checked = to;
+  boxes[0].dispatchEvent(new Event("input", { bubbles: true }));
+});
+document.body.addEventListener("input", (e) => { if (e.target.closest("#house")) draw(); });
+document.body.addEventListener("reset", (e) => { if (e.target.id === "plan") setTimeout(draw); });
+document.addEventListener("lf-page-interface", draw);
+draw();

@@ -1,0 +1,102 @@
+{
+ "sides": {
+  "A": "leaf",
+  "B": "plain"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "Tunde comes on the Thursday",
+    "did": "Tapped Tunde's empty Thu 12 block once.",
+    "done": "yes",
+    "answer": "Block filled in. Adeyemis went from £477.64 to £507.64, with the old figure shown underneath."
+   },
+   {
+    "thing": "Priya and Leo don't sleep there on Sunday night; Dan stays",
+    "did": "Scrolled down one swipe, then tapped Priya's and Leo's Sun 15 blocks. Left Dan's alone.",
+    "done": "yes",
+    "answer": "Priya's lot went from £304.72 to £259.34."
+   },
+   {
+    "thing": "Read off what each family owes, with Sam as a child",
+    "did": "Checked Sam: already '16, half', with a note saying Sam is counted as a child. Nothing to fix. Read the totals at the top.",
+    "done": "yes",
+    "answer": "Adeyemis owe £530.33, Priya's lot owe £259.34, my own share £830.33. Adds up to the £1,620 I paid, cleaning included."
+   },
+   {
+    "thing": "Send the result to the other two families",
+    "did": "Looked to the bottom of the page, then in the leaf button's panel and its menu. Found only 'Copy link', which I did not press because the chat said the link only opens on this computer. Selecting a total only offered to comment on it. Asked in the chat for a copy or share button.",
+    "done": "no",
+    "answer": "No words were copied or shared. I would have to type the two amounts into the group chat myself."
+   }
+  ],
+  "first_words_needed": "Tap a block to change one person’s night",
+  "before_them": "The chat message, then only the title and the three totals at the top of the page. No scrolling and nothing to shut.",
+  "pressed_in_vain_or_twice": [
+   "The leaf button and its Menu: they opened, but had no way to send the result, so I shut them again.",
+   "Selecting the totals: my first try, with the label and amount together, did not match the words in the window; selecting '£530.33' alone worked but only offered a comment."
+  ],
+  "worked_out_yourself": [
+   "That coming on the Thursday means filling the Thu 12 block, and going home on Sunday means emptying Sun 15.",
+   "That there is no way to send the result; the page doesn't say so."
+  ],
+  "wrong_hidden_or_left_out": [
+   "No button to copy or share what each family owes in words.",
+   "The link only opens on this computer until I say yes to opening it to my phone, and then only on the same network while the computer is running.",
+   "The leaf button covers part of the page, including Priya's lot's Sunday heading, until you scroll."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Tunde comes on the Thursday",
+    "did": "First had to enter the cost, currency, dates, nights, way of splitting, family names, all eleven people, and who is half price. Set Tunde as not there on Thursday, then tapped his Thu 12 to put him in.",
+    "done": "yes",
+    "answer": "Adeyemis went from £437.65 to £467.65, without cleaning."
+   },
+   {
+    "thing": "Priya and Leo don't sleep there on Sunday night; Dan stays",
+    "did": "In the opened list of people under Priya's lot, tapped Sun 15 for Priya and for Leo.",
+    "done": "yes",
+    "answer": "Priya's lot went from £264.70 to £219.33, without cleaning. The table shows 1 person from them on Sunday."
+   },
+   {
+    "thing": "Read off what each family owes, with Sam as a child",
+    "did": "Sam did not exist until I added him; I set him to 'Half price'. Read the totals, then added £40 cleaning per family in my head.",
+    "done": "partly",
+    "answer": "Page says Adeyemis £490.33, Priya's lot £219.33, Us £790.34, out of £1,500. With £40 cleaning each, which the page has no place for: £530.33, £259.33 and £830.34."
+   },
+   {
+    "thing": "Send the result to the other two families",
+    "did": "Pressed 'Copy a summary to send' once; the button changed to 'Copied'. Asked in the chat for a flat charge per family.",
+    "done": "partly",
+    "answer": "Copied: 'Holiday house, 5 nights from Wednesday, August 11 / Us: £790.34 (20 overnight stays) / Adeyemis: £490.33 (16 overnight stays) / Priya's lot: £219.33 (7 overnight stays) / Total: £1,500.00'. Each amount is £40 short because cleaning is missing, so I would have to correct it before sending."
+   }
+  ],
+  "first_words_needed": "Total cost of the house",
+  "before_them": "A long chat message about how to use it and how to split. On the page, only a bar showing 33% each and the title. Then the whole set-up had to be done before I could make my first change.",
+  "pressed_in_vain_or_twice": [
+   "Nothing I pressed did nothing.",
+   "Pressed minus on Nights twice to get from 7 to 5.",
+   "Did the same add, name and set-to-half-price steps over and over for the families."
+  ],
+  "worked_out_yourself": [
+   "All the details of the house and who sleeps there when, which I had to put in myself. I already had them in front of me from A's page.",
+   "That 'Split each night separately' was the one that matches our arrangement; the page starts on the other.",
+   "To enter £1,500 rent without the cleaning, and add £40 to each family by hand.",
+   "That single people are changed inside the closed 'people: add, remove or change one' line."
+  ],
+  "wrong_hidden_or_left_out": [
+   "Started blank with Families A, B and C, two people each, in dollars, from today's date.",
+   "No place for a flat charge such as the £120 cleaning, so the totals and the copied words are £40 short per family.",
+   "The copied words don't say who is staying which nights, or that anyone owes me; they call my own family 'Us'.",
+   "The chat says that on an iPhone the buttons may not work when the file is opened."
+  ]
+ },
+ "rather": "A",
+ "margin": "clear",
+ "reason": "A already had our families, nights, children and cleaning in it, so three taps gave me the right amounts. B made me type in everything first and still left out the cleaning, so its totals and its copied message are £40 short for each family. B's copy button is what I miss in A, but typing two correct amounts into the chat is easier than correcting a wrong message. A's link not opening on my phone yet does count against it.",
+ "decided_by": "A was filled in with my own house and gave the full, correct amounts after three taps; B needed a long set-up and had no place for the cleaning charge.",
+ "setup_problem": ""
+}

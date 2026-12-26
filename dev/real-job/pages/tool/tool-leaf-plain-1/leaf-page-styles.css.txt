@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#eef3f5, #10191f);
+  --lf-ink: light-dark(#16262f, #e4edf1);
+  --lf-accent: light-dark(#1c5f8c, #7cbbe6);
+  --soft: light-dark(#4d616c, #a3b5bf);
+  --face: light-dark(#ffffff, #1a262e);
+  --edge: light-dark(#b9c8d0, #40525d);
+  --jo: light-dark(#1c6ca3, #64aee0);
+  --ade: light-dark(#c23f4c, #f0838c);
+  --pri: light-dark(#1f7d62, #5fc4a3);
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 1rem/1.4 "Avenir Next", Avenir, "Segoe UI", Roboto, system-ui, sans-serif; }
+main { max-width: 31rem; margin: 0 auto; padding: .75rem .75rem 6rem; }
+main h1 { font-size: 1.2rem; line-height: 1.25; margin: 0 0 .4rem; }
+main h2 { font-size: 1rem; line-height: 1.15; margin: 0; }
+main p { margin: 0; }
+#house { display: block; }
+.jo { --hue: var(--jo); } .ade { --hue: var(--ade); } .pri { --hue: var(--pri); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.owed { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--lf-paper); margin: 0 -.75rem; padding: .4rem .75rem .5rem; border-bottom: 1px solid var(--edge); }
+.sum { display: grid; align-content: end; min-width: 0; }
+.sum > span { font-size: .8rem; line-height: 1.2; color: var(--hue); font-weight: 600; }
+.sum strong { font-size: clamp(1.2rem, 6vw, 1.7rem); line-height: 1.25; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.sum small { font-size: .8rem; line-height: 1.2rem; min-height: 1.2rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+#cover { grid-column: 1 / -1; font-size: .85rem; color: var(--soft); }
+#cover.gap { color: light-dark(#a3262f, #ff9da4); font-weight: 700; }
+
+#plan { margin: 0; }
+.how, #rules, .note { font-size: .875rem; color: var(--soft); }
+main .how { margin: .75rem 0; }
+.family { background: var(--face); border-radius: .75rem; padding: .35rem .4rem .4rem .75rem; margin-bottom: .75rem; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, clamp(2.5rem, 12.2vw, 3.25rem)); align-items: center; }
+.family h2 { color: var(--hue); }
+.day { all: unset; box-sizing: border-box; cursor: pointer; min-height: 2.75rem; display: grid; place-content: center; text-align: center; line-height: 1.15; border-radius: .4rem; }
+.day b { font-size: .875rem; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
+.day span { font-size: .8rem; color: var(--soft); }
+.who { min-height: 2.75rem; display: grid; align-content: center; line-height: 1.2; }
+.who.child { cursor: pointer; }
+.wt { font-size: .8rem; color: var(--soft); }
+.wt .h, .wt .f { text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
+.who:has(:checked) .f, .who.child:not(:has(:checked)) .h { display: none; }
+.cell { position: relative; display: block; height: 2.75rem; cursor: pointer; }
+.cell input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.bed { position: absolute; inset: 3px; border-radius: .4rem; border: 1.5px solid var(--edge); pointer-events: none; }
+.cell input:checked + .bed { border-color: var(--hue); background: var(--hue); }
+.row:has(.child :checked) .cell input:checked + .bed { background: linear-gradient(to top, var(--hue) 50%, transparent 50%); }
+.cell input:focus-visible + .bed, .day:focus-visible, .who:has(:focus-visible) { outline: 3px solid var(--lf-accent); outline-offset: 1px; }
+main .note { padding: .3rem .35rem .2rem 0; }
+.reset { font: inherit; font-weight: 600; color: var(--lf-ink); background: none; border: 1.5px solid var(--edge); border-radius: .6rem; min-height: 2.75rem; width: 100%; cursor: pointer; }
+
+.workings { margin-top: 1.75rem; }
+#split { width: 100%; border-collapse: collapse; margin: .4rem 0 .75rem; font-size: .9rem; font-variant-numeric: tabular-nums; }
+#split th, #split td { padding: .4rem 0; text-align: right; border-bottom: 1px solid var(--edge); vertical-align: top; }
+#split th:first-child { text-align: left; }
+#split small { display: block; font-weight: 400; color: var(--soft); font-size: .8rem; }
+#split tfoot :is(th, td) { font-weight: 700; border-bottom: 0; }
+@media (min-width: 62rem) {
+  main { max-width: 60rem; }
+  .body { display: grid; grid-template-columns: 31rem 1fr; gap: 2.5rem; }
+  .workings { margin-top: .75rem; }
+}

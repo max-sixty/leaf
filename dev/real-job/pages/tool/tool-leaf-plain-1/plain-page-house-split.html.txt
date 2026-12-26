@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Holiday house split</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#edf1f6; --card:#fff; --ink:#16233a; --soft:#56647b; --line:#cbd4e0; --field:#8391a7;
+  --bar:#16233a; --bar-ink:#fff; --bar-soft:#b6c3d8;
+  --off:#dde4ed; --off-ink:#526077; --lit:#ffcf4d; --some:#ffebae; --lit-ink:#33270a; --link:#1f55a8;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1626; --card:#18233a; --ink:#eaf0f9; --soft:#a4b2c9; --line:#33425e; --field:#7787a3;
+  --bar:#060b16; --off:#293652; --off-ink:#b4c0d5; --lit:#f7c53f; --some:#b99a55; --link:#9cc2ff;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.45 ui-rounded,system-ui,sans-serif;
+  -webkit-text-size-adjust:100%;padding-bottom:calc(2rem + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit;touch-action:manipulation}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.wrap{max-width:34rem;margin:0 auto;padding:0 1rem}
+
+.bar{position:sticky;top:0;z-index:2;background:var(--bar);color:var(--bar-ink);
+  padding:calc(.75rem + env(safe-area-inset-top)) 0 .75rem}
+.owes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;margin:0}
+.owes dt{font-size:.875rem;color:var(--bar-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.owes dd{margin:0;font-weight:700;font-size:clamp(1rem,5vw,1.5rem);line-height:1.25;font-variant-numeric:tabular-nums}
+.note{margin:.35rem 0 0;font-size:.875rem;color:var(--bar-soft)}
+
+h1{font-size:1.5rem;line-height:1.2;margin:1.25rem 0 .75rem}
+h2{font-size:1.125rem;margin:0}
+section{background:var(--card);border-radius:14px;padding:1rem;margin-bottom:1rem}
+label,.lab{display:block;font-size:.875rem;color:var(--soft);margin-bottom:.25rem}
+.field,select{width:100%;min-width:0;height:46px;padding:0 .7rem;border:1px solid var(--field);border-radius:9px;background:var(--card)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.75rem;margin-top:.9rem}
+.money{display:grid;grid-template-columns:4.5rem 1fr;gap:.5rem}
+.step{display:grid;grid-template-columns:46px 1fr 46px;align-items:center;text-align:center;border:1px solid var(--field);border-radius:9px;height:46px;overflow:hidden}
+.step button{height:100%;border:0;background:var(--off);font-size:1.35rem}
+.step button:disabled{opacity:.4}
+.step output{font-weight:700}
+fieldset{border:0;padding:0;margin:1rem 0 0}
+legend{font-size:.875rem;color:var(--soft);padding:0}
+.rule{display:grid;grid-template-columns:1.4rem 1fr;gap:.5rem;align-items:start;padding:.55rem 0;margin:0;color:var(--ink);font-size:1rem}
+.rule input{width:1.2rem;height:1.2rem;margin:.15rem 0 0;accent-color:var(--link)}
+.rule small{display:block;color:var(--soft);font-size:.875rem}
+
+.name{width:100%;min-width:0;height:44px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:0}
+.fam>.name{font-size:1.25rem;font-weight:700}
+.hint{font-size:.875rem;color:var(--soft);margin:.5rem 0}
+.nights{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.n{border:0;border-radius:7px;padding:.35rem 0;min-height:62px;background:var(--off);color:var(--off-ink);
+  font-size:.75rem;line-height:1.25;text-align:center}
+.n b{display:block;font-size:1.0625rem;line-height:1.3}
+.n span{display:block}
+.n[aria-pressed=true]{background:var(--lit);color:var(--lit-ink)}
+.n[aria-pressed=mixed]{background:var(--some);color:var(--lit-ink)}
+details{margin-top:.75rem;border-top:1px solid var(--line)}
+summary{padding:.75rem 0;color:var(--link);font-weight:600;cursor:pointer}
+section>details:last-child{margin-bottom:-.75rem}
+.person{padding:.25rem 0 1rem}
+.head{display:grid;grid-template-columns:1fr auto auto;gap:.5rem;align-items:center;margin-bottom:.5rem}
+.btn{min-height:44px;padding:0 .8rem;border:1px solid var(--field);border-radius:9px;background:none}
+.head .btn{font-size:.875rem}
+.wide{width:100%;margin-bottom:.75rem}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.875rem;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:.45rem .3rem;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left;padding-left:0;white-space:nowrap}
+thead th{color:var(--soft);font-weight:600;max-width:5rem;overflow:hidden;text-overflow:ellipsis}
+tfoot td{font-weight:700;border-bottom:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+</head>
+<body>
+<div class="bar"><div class="wrap">
+  <dl class="owes" id="owes"></dl>
+  <p class="note" id="note" role="status"></p>
+</div></div>
+
+<main class="wrap">
+  <h1>Holiday house split</h1>
+
+  <section>
+    <label for="cost">Total cost of the house</label>
+    <div class="money">
+      <select id="cur" aria-label="Currency"><option>£</option><option>€</option><option>$</option></select>
+      <input class="field" id="cost" inputmode="decimal" autocomplete="off" placeholder="Enter the total">
+    </div>
+    <div class="two">
+      <div><label for="start">First night</label><input class="field" type="date" id="start"></div>
+      <div><span class="lab">Nights</span>
+        <div class="step"><button id="less" aria-label="One night fewer">−</button><output id="count"></output><button id="more" aria-label="One night more">+</button></div>
+      </div>
+    </div>
+    <fieldset>
+      <legend>How to split it</legend>
+      <label class="rule"><input type="radio" name="rule" value="stay"><span>Same price for every stay
+        <small>One person staying one night always costs the same, however full the house is.</small></span></label>
+      <label class="rule"><input type="radio" name="rule" value="night"><span>Split each night separately
+        <small>Each night costs the same, shared by whoever is there. Quiet nights cost more each.</small></span></label>
+    </fieldset>
+  </section>
+
+  <div id="fams"></div>
+
+  <section>
+    <h2>Night by night</h2>
+    <p class="hint" id="explain"></p>
+    <div class="scroll"><table id="table"></table></div>
+  </section>
+
+  <button class="btn wide" id="copy">Copy a summary to send</button>
+  <button class="btn wide" id="reset">Start over</button>
+</main>
+
+<script>
+const KEY='house-split-v1', MAX=28;
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+function el(tag,props={},...kids){
+  const e=document.createElement(tag);
+  for(const [k,v] of Object.entries(props)) k.includes('-')?e.setAttribute(k,v):e[k]=v;
+  e.append(...kids); return e;
+}
+// away[i] is true when the person is NOT there on night i
+const person=n=>({name:'Person '+n,half:false,away:[]});
+function fresh(){
+  const d=new Date(), region=(navigator.language||'').split('-')[1];
+  return {cost:'',cur:region==='GB'?'£':['US','CA','AU','NZ'].includes(region)?'$':'€',
+    start:`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,nights:7,rule:'stay',
+    fams:['A','B','C'].map(x=>({name:'Family '+x,people:[person(1),person(2)]}))};
+}
+let s=fresh(), saves=true;
+try{const old=JSON.parse(localStorage.getItem(KEY)); if(old&&old.fams&&old.fams.length===3) s=old;}catch(e){saves=false}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){saves=false}}
+
+// Understands 1200, 1,200, 1,200.50 and 1.200,50. Returns whole pence/cents, or null.
+function cents(text){
+  let t=text.replace(/[^\d.,-]/g,'');
+  if(!/\d/.test(t)||t.includes('-')) return null;
+  const m=t.match(/^(.*)[.,](\d{0,2})$/);
+  const whole=(m?m[1]:t).replace(/[.,]/g,'')||'0';
+  return Math.round(Number(whole+'.'+((m&&m[2])||'0'))*100);
+}
+const money=c=>s.cur+(c/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+const famName=i=>s.fams[i].name.trim()||'Family '+'ABC'[i];
+const nights=()=>[...Array(s.nights).keys()];
+function day(i){const [y,m,d]=s.start.split('-').map(Number);return new Date(y,m-1,d+i)}
+const fmt=(i,o)=>day(i).toLocaleDateString(undefined,o);
+const longDay=i=>fmt(i,{weekday:'long',day:'numeric',month:'long'});
+
+function work(){
+  const total=cents(s.cost);
+  const heads=nights().map(i=>s.fams.map(f=>f.people.filter(p=>!p.away[i]).length));
+  const weight=nights().map(i=>s.fams.map(f=>f.people.reduce((t,p)=>t+(p.away[i]?0:p.half?.5:1),0)));
+  const sum=a=>a.reduce((x,y)=>x+y,0);
+  const perNight=weight.map(sum), all=sum(perNight), used=perNight.filter(Boolean).length;
+  // price of one full share on each night, as a fraction of the total
+  const price=perNight.map(w=>!w?0:s.rule==='stay'?1/all:1/used/w);
+  const share=s.fams.map((_,f)=>sum(weight.map((w,i)=>w[f]*price[i])));
+  let owed=null;
+  if(total!==null&&all){
+    // round down, then hand leftover pennies out so it adds up to the exact total
+    const raw=share.map(x=>x*total); owed=raw.map(x=>Math.floor(x+1e-6));
+    const order=[0,1,2].sort((a,b)=>(raw[b]-owed[b])-(raw[a]-owed[a]));
+    const left=total-sum(owed);
+    for(let k=0;k<left;k++) owed[order[k%3]]++;
+  }
+  return {total,heads,price,share,owed,all,used,stays:s.fams.map((_,f)=>sum(heads.map(h=>h[f])))};
+}
+
+function chip(i,label){
+  return el('button',{className:'n',type:'button'},el('span',{textContent:fmt(i,{weekday:'short'})}),
+    el('b',{textContent:day(i).getDate()}),el('span',{className:'v'}));
+}
+let painters=[];
+function build(){ // rebuild the family cards; only when people or nights change
+  const open=[...document.querySelectorAll('.fam details')].map(d=>d.open);
+  painters=[]; $('fams').textContent='';
+  s.fams.forEach((f,fi)=>{
+    const strip=el('div',{className:'nights'});
+    nights().forEach(i=>{
+      const b=chip(i);
+      b.onclick=()=>{const allIn=f.people.every(p=>!p.away[i]);f.people.forEach(p=>p.away[i]=allIn);paint()};
+      painters.push(()=>{
+        const n=f.people.filter(p=>!p.away[i]).length;
+        b.setAttribute('aria-pressed',!n?'false':n===f.people.length?'true':'mixed');
+        b.setAttribute('aria-label',`${famName(fi)}, ${longDay(i)}: ${n} of ${f.people.length} staying`);
+        b.lastChild.textContent=n||'–';
+      });
+      strip.append(b);
+    });
+    const list=el('div');
+    f.people.forEach((p,pi)=>{
+      const half=el('button',{className:'btn',type:'button'});
+      half.onclick=()=>{p.half=!p.half;paint()};
+      const name=el('input',{className:'name',value:p.name,'aria-label':'Person’s name'});
+      name.oninput=()=>{p.name=name.value;paint()};
+      const del=el('button',{className:'btn',type:'button',textContent:'Remove',disabled:f.people.length===1});
+      del.onclick=()=>{f.people.splice(pi,1);build()};
+      const row=el('div',{className:'nights'});
+      nights().forEach(i=>{
+        const b=chip(i);
+        b.onclick=()=>{p.away[i]=!p.away[i];paint()};
+        painters.push(()=>{
+          b.setAttribute('aria-pressed',String(!p.away[i]));
+          b.setAttribute('aria-label',`${p.name||'Person'}, ${longDay(i)}`);
+          b.lastChild.textContent=p.away[i]?'–':'✓';
+        });
+        row.append(b);
+      });
+      painters.push(()=>{
+        half.textContent=p.half?'Half price':'Full price';
+        half.setAttribute('aria-label',`${p.name||'Person'} pays ${p.half?'half':'full'} price. Tap to change`);
+        del.setAttribute('aria-label','Remove '+(p.name||'person'));
+      });
+      list.append(el('div',{className:'person'},el('div',{className:'head'},name,half,del),row));
+    });
+    const add=el('button',{className:'btn wide',type:'button',textContent:'Add a person'});
+    add.onclick=()=>{
+      f.people.push(person(f.people.length+1)); build();
+      const names=$('fams').children[fi].querySelectorAll('.person .name'), last=names[names.length-1];
+      last.focus(); last.select();
+    };
+    const fname=el('input',{className:'name',value:f.name,'aria-label':'Family name'});
+    fname.oninput=()=>{f.name=fname.value;paint()};
+    const det=el('details',{open:!!open[fi]},el('summary',{textContent:plural(f.people.length,'person').replace('persons','people')+': add, remove or change one'}),list,add);
+    $('fams').append(el('section',{className:'fam'},fname,
+      el('p',{className:'hint',textContent:'Tap a night to switch the whole family in or out.'}),strip,det));
+  });
+  $('count').textContent=s.nights; $('less').disabled=s.nights<=1; $('more').disabled=s.nights>=MAX;
+  paint();
+}
+
+function paint(){ // refresh everything that depends on the numbers
+  painters.forEach(p=>p());
+  const r=work();
+  $('owes').replaceChildren(...s.fams.map((_,i)=>el('div',{},el('dt',{textContent:famName(i)}),
+    el('dd',{textContent:r.owed?money(r.owed[i]):r.all?Math.round(r.share[i]*100)+'%':'–'}))));
+  $('note').textContent=!r.all?'Nobody is staying yet. Tap some nights below.'
+    :r.total===null?(s.cost.trim()?'That cost doesn’t look like a number.':'Enter the cost to turn these shares into amounts.')
+    :`Adds up to ${money(r.total)}`;
+  const empty=s.nights-r.used, anyHalf=s.fams.some(f=>f.people.some(p=>p.half));
+  $('explain').textContent='How many are staying from each family, and the price per person.'
+    +(anyHalf?' Anyone on half price pays half of it.':'')
+    +(empty&&r.all?` The cost of the ${plural(empty,'empty night')} is spread over the others.`:'');
+  const row=(cells,tag='td')=>el('tr',{},...cells.map(c=>el(tag,{textContent:c})));
+  $('table').replaceChildren(
+    el('thead',{},row(['Night',...s.fams.map((_,i)=>famName(i)),'Each'],'th')),
+    el('tbody',{},...nights().map(i=>row([fmt(i,{weekday:'short',day:'numeric',month:'short'}),
+      ...r.heads[i].map(h=>h||'–'),r.owed&&r.price[i]?money(r.price[i]*r.total):'–']))),
+    el('tfoot',{},row(['Total stays',...r.stays,''])));
+  save();
+}
+
+$('cost').oninput=e=>{s.cost=e.target.value;paint()};
+$('cur').onchange=e=>{s.cur=e.target.value;paint()};
+$('start').onchange=e=>{if(e.target.value){s.start=e.target.value;build()}else e.target.value=s.start};
+$('less').onclick=()=>{s.nights--;build()};
+$('more').onclick=()=>{s.nights++;build()};
+document.querySelectorAll('[name=rule]').forEach(x=>x.onchange=()=>{s.rule=x.value;paint()});
+$('reset').onclick=()=>{if(confirm('Clear everything and start over?')){s=fresh();fill();scrollTo(0,0)}};
+$('copy').onclick=async()=>{
+  const r=work(), b=$('copy');
+  const text=[`Holiday house, ${plural(s.nights,'night')} from ${longDay(0)}`,
+    ...s.fams.map((_,i)=>`${famName(i)}: ${r.owed?money(r.owed[i]):Math.round(r.share[i]*100)+'%'} (${plural(r.stays[i],'overnight stay')})`),
+    ...(r.owed?[`Total: ${money(r.total)}`]:[])].join('\n');
+  let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true}catch(e){
+    const t=el('textarea',{value:text,className:'sr'});document.body.append(t);t.select();
+    try{ok=document.execCommand('copy')}catch(e){} t.remove();
+  }
+  if(!ok) return void prompt('Copy this:',text);
+  b.textContent='Copied'; setTimeout(()=>b.textContent='Copy a summary to send',1800);
+};
+function fill(){
+  $('cost').value=s.cost; $('cur').value=s.cur; $('start').value=s.start;
+  document.querySelectorAll('[name=rule]').forEach(x=>x.checked=x.value===s.rule);
+  build();
+  if(!saves) $('reset').insertAdjacentHTML('afterend','<p class="hint">This browser won’t save your changes, so they’ll be lost when you close the page.</p>');
+}
+fill();
+</script>
+</body>
+</html>

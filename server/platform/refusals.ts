@@ -19,6 +19,7 @@ import {
   Option,
   PlatformError,
   Predicate,
+  Runtime,
   Schema,
 } from "effect";
 import { errorCode, stdoutStderrApart, systemErrorMessage } from "./fs-ops";
@@ -175,7 +176,12 @@ export class ExitStatusError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("ExitStatusError", {
   exitCode: Schema.Int,
-}) {}
+}) {
+  get [Runtime.errorExitCode](): number {
+    return this.exitCode;
+  }
+  readonly [Runtime.errorReported] = false;
+}
 
 export const toRefusalJson = (refusal: RefusedError): RefusalJson => ({
   error: refusal.reason,

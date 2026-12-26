@@ -37,6 +37,7 @@ import {
   installedProtocol,
   isAbsentError,
   isPermissionDenied,
+  launcher,
   pluginRoot,
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -354,7 +355,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 : undefined;
             yield* sessions.closeTurn(sid, {
               turnId,
-              expected: expected ?? undefined,
+              expected,
               endedAt,
             });
             return;
@@ -376,7 +377,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             if (event === "Stop") {
               yield* sessions.closeTurn(sid, {
                 turnId,
-                expected: expected ?? undefined,
+                expected,
               });
             }
             return;
@@ -397,7 +398,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (ended) {
             yield* sessions.closeTurn(sid, {
               turnId,
-              expected: expected ?? undefined,
+              expected,
             });
             const watchesBetween = yield* harnesses.watchesBetweenTurns(hooked);
             const wakes = yield* harnesses.inputWakes(hooked);
@@ -438,7 +439,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           Effect.catchIf(isAbsentError, () => Effect.undefined),
         );
         if (root === undefined) return true;
-        if (!(yield* isExecutable(pathService.join(root, "bin", "leaf")))) return true;
+        if (!(yield* isExecutable(yield* provide(launcher(root))))) return true;
         const onDisk = yield* provide(installedProtocol(root));
         return onDisk !== undefined && onDisk !== KERNEL_PROTOCOL;
       });

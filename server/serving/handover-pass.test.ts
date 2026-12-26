@@ -14,6 +14,7 @@ import {
   Path,
   Stream,
 } from "effect";
+import { ChildProcessSpawner } from "effect/process";
 import { Delivery, inlineDelivery } from "../agents/delivery";
 import type { HarnessName } from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
@@ -30,7 +31,7 @@ import {
 } from "../commands/page-state";
 import { LiveLayer } from "../live-layer";
 import { cmdClose } from "../pages/hosting";
-import { handoverOutcomeFromExitStatus } from "../pages/page-check";
+import { overranPass, READ_DEADLINE } from "../pages/page-check";
 import { cmdInit } from "../pages/vendoring";
 import { activateSource } from "../records/activation";
 import { handover, parseMoment, sourceHandedOver } from "../records/activity";
@@ -50,12 +51,12 @@ import { formatRenderFinding } from "../render/format-finding";
 import { readData } from "../source/data";
 import { readPageCandidate } from "../source/layer";
 import { latestRevision, loadRevision, RevisionCache } from "../source/revisions";
-import { readAndTell, startHandoverPass, untold } from "./handover";
+import { readAndTell, type RenderPass, startHandoverPass, untold } from "./handover";
 import { startListingPublisher } from "./listing-publisher";
 import { makeLivePageSource } from "./page-source";
 import { ServingRuntime } from "./runtime";
 import { PageServices } from "./service-record";
-import { HandoverRunner, WakeNotifier } from "./services";
+import { WakeNotifier } from "./services";
 
 const FLOW =
   "<!doctype html><html><head><title>F</title></head><body><section id='plan'>" +
@@ -84,13 +85,20 @@ const DRAWN: Readonly<Record<string, DrawnVisual>> = {
     whole: false,
   },
 };
-const EMPTY = {
-  outcome: "read" as const,
+const EMPTY: RenderPass = {
+  outcome: "read",
   dataVersion: null,
-  findings: [] as ReadonlyArray<Readonly<Obj>>,
-  visuals: {} as Readonly<Record<string, DrawnVisual>>,
-  findingCodes: [] as ReadonlyArray<string>,
+  findings: [],
+  visuals: {},
+  findingCodes: [],
 };
+type Draw = (page: string) => Effect.Effect<RenderPass>;
+const found = (findings: RenderPass["findings"]) =>
+  Effect.succeed<RenderPass>({
+    ...EMPTY,
+    findings,
+    findingCodes: findings.map((f) => String(f["code"])),
+  });
 const NOOP_WAKE: WakeNotifier["Service"] = {
   wakePage: () => Effect.void,
   wakeInterrupted: () => Effect.void,
@@ -99,17 +107,41 @@ const NOOP_WAKE: WakeNotifier["Service"] = {
   titleUntitledThreads: () => Effect.succeed(true),
 };
 
+/** Answers `leaf page _read PAGE` by taking the pass here with `draw`, and runs every
+ *  other command. */
+const readHere = (draw: Draw) =>
+  Layer.effect(
+    ChildProcessSpawner.ChildProcessSpawner,
+    Effect.gen(function* () {
+      const real = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const deps =
+        yield* Effect.context<Effect.Services<ReturnType<typeof readAndTell<never>>>>();
+      return ChildProcessSpawner.make((command) => {
+        const args = command._tag === "StandardCommand" ? command.args.map(String) : [];
+        const [page, verb] = args.toReversed();
+        if (verb !== "_read") return real.spawn(command);
+        return readAndTell(page!, draw(page!)).pipe(
+          Effect.provideContext(deps),
+          Effect.orDie,
+          Effect.as({
+            exitStatus: Effect.succeed({
+              _tag: "Exited",
+              code: ChildProcessSpawner.ExitCode(0),
+            }),
+          } as Partial<ChildProcessSpawner.ChildProcessHandle> as ChildProcessSpawner.ChildProcessHandle),
+        );
+      });
+    }),
+  );
+
 const makeLive = (
   env: Record<string, string | undefined>,
-  runRenderPass: HandoverRunner["Service"]["runRenderPass"] = () =>
-    Effect.succeed(EMPTY),
+  draw: Draw = () => Effect.succeed(EMPTY),
   wake: Partial<WakeNotifier["Service"]> = {},
 ) =>
-  Layer.mergeAll(
-    ServingRuntime.layer,
-    Layer.succeed(HandoverRunner, { runRenderPass }),
-    Layer.succeed(WakeNotifier, { ...NOOP_WAKE, ...wake }),
-  ).pipe(
+  readHere(draw).pipe(
+    Layer.provideMerge(ServingRuntime.layer),
+    Layer.provideMerge(Layer.succeed(WakeNotifier, { ...NOOP_WAKE, ...wake })),
     Layer.provideMerge(LiveLayer),
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
     Layer.provideMerge(BunServices.layer),
@@ -401,38 +433,18 @@ describe("serving/handover-pass contracts", () => {
       withDir("leaf-hp-race-", (dir, _fs, p) =>
         Effect.gen(function* () {
           const env = { XDG_STATE_HOME: p.join(dir, "state"), LEAF_RENDER_PASS: "off" };
-          const inner = makeLive(env, () =>
-            Effect.succeed({
-              ...EMPTY,
-              findings: [FAILURE],
-              findingCodes: ["past-column"],
-            }),
-          );
           yield* Effect.gen(function* () {
             const p1 = yield* setupClaimed(p.join(dir, "p1"));
             yield* save(p1, "read twice");
-            yield* readAndTell(p1);
+            const beside = readAndTell(p1, found([FAILURE])).pipe(Effect.orDie);
+            yield* readAndTell(p1, Effect.andThen(beside, found([ADVICE])));
             const renders = yield* rendersOf(p1);
             assert.strictEqual(renders.length, 1);
             assert.deepStrictEqual(
               renders[0]!.findings.map((f) => f.text),
               [FAILURE.text],
             );
-          }).pipe(
-            Effect.provide(
-              makeLive(env, (page) =>
-                readAndTell(page).pipe(
-                  Effect.provide(inner),
-                  Effect.orDie,
-                  Effect.as({
-                    ...EMPTY,
-                    findings: [ADVICE],
-                    findingCodes: ["shrunk-labels"],
-                  }),
-                ),
-              ),
-            ),
-          );
+          }).pipe(Effect.provide(makeLive(env)));
 
           let alarmCalls = 0;
           yield* Effect.gen(function* () {
@@ -463,10 +475,7 @@ describe("serving/handover-pass contracts", () => {
               makeLive(env, () =>
                 Effect.sync(() => {
                   alarmCalls += 1;
-                  return handoverOutcomeFromExitStatus({
-                    _tag: "Signaled",
-                    signal: "SIGALRM",
-                  });
+                  return overranPass(READ_DEADLINE);
                 }),
               ),
             ),
@@ -481,23 +490,16 @@ describe("serving/handover-pass contracts", () => {
             );
             yield* Effect.gen(function* () {
               const page = yield* setupClaimed(p.join(dir, `u-${code}`));
-              yield* readAndTell(page);
+              yield* readAndTell(
+                page,
+                Effect.succeed({ ...EMPTY, outcome: "unread", findingCodes: [code] }),
+              );
               const [run] = yield* readObservations(page, { types: ["render_pass"] });
               assert.strictEqual(run!["outcome"], "unread");
               assert.deepStrictEqual(run!["findingCodes"], [code]);
               assert.strictEqual(run!["told"], 0);
               assert.isNull(yield* readRenderReading(page));
-            }).pipe(
-              Effect.provide(
-                makeLive(env, () =>
-                  Effect.succeed({
-                    ...EMPTY,
-                    outcome: "unread" as const,
-                    findingCodes: [code],
-                  }),
-                ),
-              ),
-            );
+            }).pipe(Effect.provide(makeLive(env)));
           }
         }),
       ),
@@ -507,7 +509,6 @@ describe("serving/handover-pass contracts", () => {
     "failure wakes while advice-only rides with next delivery and wakes via no route",
     () =>
       withDir("leaf-hp-wake-", (dir, _fs, p) => {
-        let nextFindings: ReadonlyArray<Readonly<Obj>> = [];
         const woke: Array<string> = [];
         const layer = makeLive(
           {
@@ -515,12 +516,7 @@ describe("serving/handover-pass contracts", () => {
             CLAUDE_CODE_SESSION_ID: "s1",
             CLAUDE_PID: String(process.pid),
           },
-          () =>
-            Effect.succeed({
-              ...EMPTY,
-              findings: nextFindings,
-              findingCodes: nextFindings.map((f) => String(f["code"])),
-            }),
+          undefined,
           { wakePage: (_d, ev) => Effect.sync(() => void woke.push(ev.id)) },
         );
 
@@ -536,9 +532,8 @@ describe("serving/handover-pass contracts", () => {
             );
           const tell = (page: string, findings: ReadonlyArray<Readonly<Obj>>) =>
             Effect.gen(function* () {
-              nextFindings = findings;
               yield* save(page, "v1");
-              yield* readAndTell(page);
+              yield* readAndTell(page, found(findings));
               return (yield* rendersOf(page))[0]!;
             });
           const batch0 = (d: Obj) => (d["batches"] as Array<Obj>)[0]!;
@@ -695,9 +690,7 @@ describe("serving/handover-pass contracts", () => {
         );
 
         const stateHome = p.join(dir, "state");
-        let runFn: HandoverRunner["Service"]["runRenderPass"] = () =>
-          Effect.succeed(EMPTY);
-        const layer = makeLive({ XDG_STATE_HOME: stateHome }, (pg) => runFn(pg));
+        const layer = makeLive({ XDG_STATE_HOME: stateHome });
 
         return Effect.gen(function* () {
           const tell = (
@@ -707,13 +700,7 @@ describe("serving/handover-pass contracts", () => {
           ) =>
             Effect.gen(function* () {
               yield* save(page, tag);
-              runFn = () =>
-                Effect.succeed({
-                  ...EMPTY,
-                  findings,
-                  findingCodes: findings.map((f) => String(f["code"])),
-                });
-              yield* readAndTell(page);
+              yield* readAndTell(page, found(findings));
               return (yield* rendersOf(page)).length;
             });
 
@@ -733,13 +720,14 @@ describe("serving/handover-pass contracts", () => {
             findingCodes: ["past-column"],
           });
           const p5 = yield* setupClaimed(p.join(dir, "p5"));
-          runFn = (page) =>
+          yield* readAndTell(
+            p5,
             Effect.gen(function* () {
-              yield* writeUnread(page, "saved as check began");
-              const checked = yield* checkSource(page, yield* readEvents(page));
+              yield* writeUnread(p5, "saved as check began");
+              const checked = yield* checkSource(p5, yield* readEvents(p5));
               return failRes(checked.artifact!.digest);
-            }).pipe(Effect.provide(layer), Effect.orDie);
-          yield* readAndTell(p5);
+            }).pipe(Effect.orDie),
+          );
           assert.strictEqual(
             (yield* rendersOf(p5))[0]!["revision"],
             latestRevision(yield* readEvents(p5)),
@@ -751,13 +739,10 @@ describe("serving/handover-pass contracts", () => {
 
           const p6 = yield* setupClaimed(p.join(dir, "p6"));
           const stale = yield* readDigest(p6);
-          runFn = (page) =>
-            save(page, "moved on").pipe(
-              Effect.provide(layer),
-              Effect.orDie,
-              Effect.as(failRes(stale)),
-            );
-          yield* readAndTell(p6);
+          yield* readAndTell(
+            p6,
+            save(p6, "moved on").pipe(Effect.orDie, Effect.as(failRes(stale))),
+          );
           assert.deepStrictEqual(yield* rendersOf(p6), []);
           assert.strictEqual(yield* tell(p6, "next", [FAILURE]), 1);
           assert.strictEqual(
@@ -784,13 +769,13 @@ describe("serving/handover-pass contracts", () => {
                 DRAWN,
               );
             });
-          runFn = (page) =>
-            dataVer(page).pipe(
-              Effect.provide(BunServices.layer),
+          yield* readAndTell(
+            pv,
+            dataVer(pv).pipe(
               Effect.orDie,
               Effect.map((dv) => ({ ...EMPTY, dataVersion: dv, visuals: DRAWN })),
-            );
-          yield* readAndTell(pv);
+            ),
+          );
           assert.deepStrictEqual(yield* flowParts(pv), DRAWN["flow"]!.parts);
           yield* save(pv, "later");
           assert.isUndefined(yield* flowParts(pv));

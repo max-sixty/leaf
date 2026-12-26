@@ -52,12 +52,7 @@ import { unleasedPageReadingMeta } from "./page-inputs";
 import { type PageHttpApp, makePageHttpApp, startPageServer } from "./page-server";
 import { type ExecutingArtifact, ServingRuntime } from "./runtime";
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
-import {
-  NoopWakeLayer,
-  UnreadHandoverLayer,
-  noopWakeLayer,
-  openSseReader,
-} from "./serving-test-helpers";
+import { NoopWakeLayer, noopWakeLayer, openSseReader } from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -119,12 +114,9 @@ const makeTestLayer = (overrides?: {
         )
       : Layer.empty;
 
-  return Layer.mergeAll(
-    ServingRuntime.layer,
-    wakeLayer,
-    UnreadHandoverLayer,
-    inferenceOverride,
-  ).pipe(Layer.provideMerge(base));
+  return Layer.mergeAll(ServingRuntime.layer, wakeLayer, inferenceOverride).pipe(
+    Layer.provideMerge(base),
+  );
 };
 
 const makeInProcessFetcher = Effect.fnUntraced(function* (
@@ -1203,7 +1195,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
             Layer.provideMerge(LiveAgentsLayer),
             Layer.provideMerge(slow),
             Layer.provideMerge(BunServices.layer),
@@ -1234,7 +1226,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
             Layer.provideMerge(LiveAgentsLayer),
             Layer.provideMerge(BunServices.layer),
           ),
@@ -1315,7 +1307,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* fs.remove(pathService.join(pageDir, "data"), { recursive: true });
 
           const preview = yield* startPageServer({
-            snapshot: captured.sourceInput,
+            snapshot: captured.source,
           });
           const opened = yield* Effect.promise(() =>
             fetch(`${preview.origin}${preview.pageRoot}/api/samples`, {
@@ -1359,7 +1351,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           });
 
           const preview = yield* startPageServer({
-            snapshot: captured.sourceInput,
+            snapshot: captured.source,
           });
           const cookieHeader = `${preview.cookieName}=${preview.token}`;
 

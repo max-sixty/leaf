@@ -103,12 +103,8 @@ export const recordSince = (name: string): number | undefined => {
   return match === null ? undefined : Number.parseInt(match[2]!, 10);
 };
 
-/**
- * Filenames in a page directory owned solely by Leaf.
- * A symbolic link under any of these names (including shaped `@<since>` forms)
- * is refused so Leaf never writes outside the page directory.
- */
-const PAGE_WRITTEN: ReadonlySet<string> = new Set([
+/** State and lock filenames Leaf writes in a page directory (`schema.PAGE_STATE_FILES`). */
+export const PAGE_STATE_FILES: ReadonlySet<string> = new Set([
   "layer.json",
   EVENTS_FILE,
   OBSERVATIONS_FILE,
@@ -121,20 +117,31 @@ const PAGE_WRITTEN: ReadonlySet<string> = new Set([
   "service.json",
   "server.lock",
   "preview.json",
+]);
+
+/**
+ * Filenames in a page directory owned solely by Leaf.
+ * A symbolic link under any of these names (including shaped `@<since>` forms)
+ * is refused so Leaf never writes outside the page directory.
+ */
+const PAGE_WRITTEN: ReadonlySet<string> = new Set([
+  ...PAGE_STATE_FILES,
   "revisions",
   "media",
-  "data",
+  DATA_DIR,
   "package-copies",
   OBSERVATIONS_ARCHIVE_DIR,
 ]);
 
 /** Path to this Leaf install's `bin/leaf` launcher. */
-export const launcher = Effect.fn("files.launcher")(function* (): Effect.fn.Return<
+export const launcher = Effect.fn("files.launcher")(function* (
+  rootDir?: string,
+): Effect.fn.Return<
   string,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const root = yield* pluginRoot();
+  const root = rootDir ?? (yield* pluginRoot());
   const pathService = yield* Path.Path;
   return pathService.join(root, "bin", "leaf");
 });

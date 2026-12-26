@@ -1,6 +1,6 @@
 /**
- * Transport-neutral `PageSource` unifying live page directories (`makeLivePageSource`)
- * and frozen preview/publication snapshots (`makeSnapshotPageSource`).
+ * Transport-neutral `PageSource`, which a live page directory (`makeLivePageSource`) and
+ * a frozen preview or publication (`capturePageSnapshot`) both provide.
  *
  * `makeLivePageSource` holds a scoped `HeldActivation` ref, `RevisionCache`,
  * `TailStore`, `openWatchFeed`-driven change buses, and `RcRef`-managed
@@ -8,14 +8,12 @@
  */
 import {
   Clock,
-  type Context,
   Effect,
   Equal,
   FileSystem,
   Option,
   Path,
   type PlatformError,
-  Predicate,
   PubSub,
   RcRef,
   Ref,
@@ -131,7 +129,6 @@ export interface PageSource {
   readonly writable: boolean;
   readonly producer: PayloadProvenance;
   readonly dataResources: ReadonlyMap<string, ServingResource>;
-  readonly boundFilePaths: ReadonlyMap<string, string>;
   readonly activeRevision: Effect.Effect<number | null, PageSourceError>;
   readonly revisionNames: Effect.Effect<ReadonlyMap<number, string>, PageSourceError>;
   readonly versionRevisionsMap: Effect.Effect<
@@ -202,7 +199,7 @@ export interface PageSource {
   readonly watchChanges: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
 }
 
-const revisionNamesMap = (
+export const revisionNamesMap = (
   events: ReadonlyArray<EventRecord>,
 ): ReadonlyMap<number, string> => {
   const out = new Map<number, string>();
@@ -212,21 +209,39 @@ const revisionNamesMap = (
   return out;
 };
 
-const loadNeededRevisions = Effect.fnUntraced(function* (
-  pageDir: string,
-  cache: Context.Service.Shape<typeof RevisionCache>,
-  events: ReadonlyArray<EventRecord>,
-  revisionsToLoad: ReadonlyArray<number>,
-): Effect.fn.Return<
-  Map<number, LoadedRevision>,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const loaded = new Map<number, LoadedRevision>();
-  for (const rev of revisionsToLoad) {
-    loaded.set(rev, yield* cache.load(pageDir, rev, events));
-  }
-  return loaded;
+/** The revisions and work that a state of the page is built from. */
+export const readBase = Effect.fnUntraced(function* <E, R>(from: {
+  readonly pageDir: string;
+  readonly events: ReadonlyArray<EventRecord>;
+  readonly allRevs: ReadonlySet<number>;
+  readonly activeRev: number | null;
+  readonly viewRevision: number | undefined;
+  readonly publication: ServedReading["publication"] | undefined;
+  readonly present: Effect.Success<ReturnType<Presence["Service"]["presence"]>>;
+  readonly now: string;
+  readonly load: (revision: number) => Effect.Effect<LoadedRevision, E, R>;
+}) {
+  const { allRevs, activeRev, viewRevision, events } = from;
+  const shown =
+    activeRev !== null && viewRevision !== undefined && allRevs.has(viewRevision)
+      ? viewRevision
+      : activeRev;
+  const wanted = neededRevisions(events, activeRev, {
+    viewRevision: shown,
+    publication: from.publication,
+  });
+  const loadedRevs = new Map<number, LoadedRevision>();
+  for (const rev of wanted) loadedRevs.set(rev, yield* from.load(rev));
+  const activeLoaded = activeRev !== null ? (loadedRevs.get(activeRev) ?? null) : null;
+  const work = workState(
+    from.pageDir,
+    events,
+    activeLoaded?.reading ?? null,
+    activeRev,
+    from.present,
+    from.now,
+  );
+  return { shown, loadedRevs, activeLoaded, work };
 });
 
 interface NewsSnapshot {
@@ -243,6 +258,15 @@ const draftsSummary = (drafts: DraftsSummary): DraftsSummary => ({
 
 const newsJson = (reading: string, drafts: DraftsSummary): string =>
   JSON.stringify({ reading, drafts: draftsSummary(drafts) });
+
+/** The one reading of a frozen page's news. */
+export const frozenNews =
+  (reading: string, drafts: DraftsSummary): PageSource["subscribeNews"] =>
+  ({ includePages }) =>
+    Stream.fromIterable<NewsFrame>([
+      { event: "news", data: newsJson(reading, drafts) },
+      ...(includePages ? [{ event: "pages" as const, data: EMPTY_PAGES_JSON }] : []),
+    ]);
 
 const pagesJson = (listed: ReadonlyArray<Readonly<Record<string, unknown>>>): string =>
   JSON.stringify({ reading: pagesReading(listed), pages: listed });
@@ -547,46 +571,20 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     Effect.gen(function* () {
       const allRevs = new Set(listRevisions(events));
       const activeRev = activation.revision;
-      const shown =
-        activeRev === null
-          ? null
-          : viewRevision !== undefined && allRevs.has(viewRevision)
-            ? viewRevision
-            : activeRev;
-      const wanted = neededRevisions(events, activeRev, {
-        viewRevision: shown,
-        publication: options.publication,
-      });
-      const loadedRevs = yield* loadNeededRevisions(
-        canonicalDir,
-        revisionCache,
-        events,
-        wanted,
-      );
-      const activeLoaded =
-        activeRev !== null ? (loadedRevs.get(activeRev) ?? null) : null;
       const now = yield* localNowIso;
       const present = yield* presence.presence(canonicalDir, events);
-      const work = workState(
-        canonicalDir,
-        events,
-        activeLoaded?.reading ?? null,
-        activeRev,
-        present,
-        now,
-      );
-      return {
-        files,
+      const base = yield* readBase({
+        pageDir: canonicalDir,
         events,
         allRevs,
         activeRev,
-        shown,
-        loadedRevs,
-        activeLoaded,
-        now,
+        viewRevision,
+        publication: options.publication,
         present,
-        work,
-      };
+        now,
+        load: (rev) => revisionCache.load(canonicalDir, rev, events),
+      });
+      return { files, events, allRevs, activeRev, now, present, ...base };
     });
 
   const stateFor = (
@@ -745,7 +743,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     writable: true,
     producer,
     dataResources: new Map(),
-    boundFilePaths: new Map(),
     activeRevision: loadEvents.pipe(Effect.map(latestRevision)),
     revisionNames: loadEvents.pipe(Effect.map(revisionNamesMap)),
     versionRevisionsMap: loadEvents.pipe(Effect.map(versionRevisions)),
@@ -807,107 +804,4 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       Effect.map((pageSub) => Stream.fromSubscription(pageSub)),
     ),
   };
-});
-
-export interface SnapshotSourceInput {
-  readonly pageDir: string;
-  readonly producer?: PayloadProvenance | undefined;
-  readonly activeRevision: number | null;
-  readonly revisionNames: ReadonlyMap<number, string>;
-  readonly versionRevisions: ReadonlyMap<number, number>;
-  readonly stampedVersions: ReadonlyMap<number, number>;
-  readonly reading: string;
-  readonly candidate: ExecutingArtifact;
-  readonly drafts: DraftsReading;
-  readonly events: ReadonlyArray<EventRecord>;
-  readonly data: StoredData;
-  readonly dataResources: ReadonlyMap<string, ServingResource>;
-  readonly boundFilePaths: ReadonlyMap<string, string>;
-  readonly artifactFor: (
-    revision: number,
-  ) => Effect.Effect<ExecutingArtifact, RefusedError>;
-  readonly stateFor: (
-    viewRevision: number | undefined,
-  ) => Effect.Effect<ServedState, RefusedError>;
-  readonly viewComparison: (
-    revision: number,
-    throughSeq: number,
-  ) => Effect.Effect<ServedViewResponse, RefusedError>;
-}
-
-/**
- * Construct a read-only `PageSource` from a frozen `SnapshotSourceInput`
- * (used by preview, hosted publication, and export snapshots).
- */
-export const makeSnapshotPageSource = (snapshot: SnapshotSourceInput): PageSource => ({
-  pageDir: snapshot.pageDir,
-  writable: false,
-  producer: snapshot.producer ?? {},
-  dataResources: snapshot.dataResources,
-  boundFilePaths: snapshot.boundFilePaths,
-  activeRevision: Effect.succeed(snapshot.activeRevision),
-  revisionNames: Effect.succeed(snapshot.revisionNames),
-  versionRevisionsMap: Effect.succeed(snapshot.versionRevisions),
-  stampedVersionFor: (rev) => Effect.succeed(snapshot.stampedVersions.get(rev) ?? null),
-  executingFor: (rev) => snapshot.artifactFor(rev),
-  executingByIdentity: (identity) =>
-    Effect.gen(function* () {
-      if (snapshot.candidate.identity === identity) return snapshot.candidate;
-      const revs = [...snapshot.revisionNames.keys()].sort((a, b) => b - a);
-      for (const rev of revs) {
-        const res = yield* snapshot.artifactFor(rev).pipe(Effect.result);
-        if (res._tag === "Success" && res.success.identity === identity) {
-          return res.success;
-        }
-      }
-      return undefined;
-    }),
-  layerFor: (rev) =>
-    rev !== null
-      ? snapshot.artifactFor(rev).pipe(
-          Effect.map((exec) => ({
-            packages: exec.artifact.packages,
-            identity: exec.layerIdentity,
-          })),
-        )
-      : Effect.succeed({
-          packages: snapshot.candidate.artifact.packages,
-          identity: snapshot.candidate.layerIdentity,
-        }),
-  events: Effect.succeed(snapshot.events),
-  drafts: Effect.succeed(snapshot.drafts),
-  otherPages: Effect.succeed([]),
-  newsToken: Effect.succeed(snapshot.reading),
-  stateFor: (viewRevision) => snapshot.stateFor(viewRevision),
-  formatStateDelivery: (state, opts) => {
-    const heldDataVersion = opts?.heldDataVersion;
-    if (
-      heldDataVersion !== undefined &&
-      Predicate.isObject(state["data"]) &&
-      state["data"]["version"] === heldDataVersion
-    ) {
-      return Effect.succeed({ ...state, data: { version: heldDataVersion } });
-    }
-    return Effect.succeed(state);
-  },
-  viewComparison: (rev, throughSeq) => snapshot.viewComparison(rev, throughSeq),
-  pageListing: Effect.fail(
-    new RefusedError({ reason: "snapshots do not publish page listings" }),
-  ),
-  sampleInputs: (rev) =>
-    snapshot.artifactFor(rev).pipe(
-      Effect.map((exec) => ({
-        executing: exec,
-        events: snapshot.events,
-        data: snapshot.data,
-      })),
-    ),
-  notifyChanged: Effect.void,
-  notifyDrafts: () => Effect.void,
-  subscribeNews: ({ includePages }) =>
-    Stream.fromIterable<NewsFrame>([
-      { event: "news", data: newsJson(snapshot.reading, snapshot.drafts) },
-      ...(includePages ? [{ event: "pages" as const, data: EMPTY_PAGES_JSON }] : []),
-    ]),
-  watchChanges: Effect.succeed(Stream.empty),
 });

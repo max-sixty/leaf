@@ -112,7 +112,7 @@ _COPY_SCRIPT = """
 const button = document.querySelector("pre button");
 const icon = button.firstElementChild;
 const say = (symbol, words) => {
-  setIcon(icon, symbol);
+  setSymbol(icon, symbol);
   button.title = words;
 };
 let reset;
@@ -135,13 +135,13 @@ def _no_key_html(page_dir: Path, server_id: str) -> bytes:
     service = read_service(page_dir)
     if service and service["server_id"] == server_id:
         command = html.escape(link_command(service["host"], service["port"]))
-        icons = serving_runtime().source["/runtime/lib/icon-paths.js"].data.decode()
+        symbols = serving_runtime().source["/runtime/lib/symbols.js"].data.decode()
         ask = (
             "Ask your agent, or run this on the machine Leaf runs on to print one:</p>"
             f"<pre><code>{command}</code>"
             "<button type=button><svg viewBox='0 0 16 16' aria-hidden=true></svg>"
             "</button></pre>"
-            f"<script type=module>{icons}{_COPY_SCRIPT}</script>"
+            f"<script type=module>{symbols}{_COPY_SCRIPT}</script>"
         )
     else:
         ask = "Ask your agent.</p>"

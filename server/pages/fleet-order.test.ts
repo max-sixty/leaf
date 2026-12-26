@@ -15,7 +15,7 @@ import { pageListingPath } from "../serving/listing-publisher";
 import { startPageServer } from "../serving/page-server";
 import { makeLivePageSource } from "../serving/page-source";
 import { ServingRuntime } from "../serving/runtime";
-import { NoopWakeLayer, UnreadHandoverLayer } from "../serving/serving-test-helpers";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { readDataPublication } from "../source/data";
 import {
   DATA_DIR,
@@ -58,7 +58,6 @@ const makeLiveLayer = (stateHome: string) => {
     BunHttpPlatform.layer,
     ServingRuntime.layer,
     NoopWakeLayer,
-    UnreadHandoverLayer,
   ).pipe(Layer.provideMerge(agents));
 };
 

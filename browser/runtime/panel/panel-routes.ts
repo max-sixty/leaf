@@ -44,8 +44,8 @@ export const TABBED_VIEWS: ReadonlySet<PanelRoute["view"]> = new Set([
 
 // Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
-// The Leaf icon's press by key (leaf-press.js, `press`); the icon itself is the finger's route to it.
-export const LEAF = "panel.floating.leaf";
+// The icon's press by key (icon-press.js, `press`); the icon itself is the finger's route to it.
+export const ICON = "panel.floating.icon";
 // Versions' own `l` and `v`: the live latest revision, and the comparison with the
 // version the user is on.
 export const LATEST_VERSION_COMMAND = "panel.floating.versions.latest";

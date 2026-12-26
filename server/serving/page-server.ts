@@ -58,12 +58,7 @@ import {
 } from "./context";
 import { CACHE_CONTROL, SAMPLE_POLICY, sampleCorsHeaders } from "./http-policy";
 import { noteServerFault, pageScope as computePageScope } from "./lifetime";
-import {
-  type PageSource,
-  type SnapshotSourceInput,
-  makeLivePageSource,
-  makeSnapshotPageSource,
-} from "./page-source";
+import { type PageSource, makeLivePageSource } from "./page-source";
 import { PageRoutesLayer, exactRouter } from "./routes";
 import { ServingRuntime, type ServingResource } from "./runtime";
 import { makeSampleRegistry } from "./samples";
@@ -455,7 +450,7 @@ export type StartPageServerOptions = StartPageServerCommonOptions &
         readonly snapshot?: undefined;
         readonly preview?: PreviewRecord | undefined;
       }
-    | { readonly snapshot: SnapshotSourceInput }
+    | { readonly snapshot: PageSource }
   );
 
 export interface PageServerHandle {
@@ -506,8 +501,8 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   let source: PageSource;
   let canonicalDir: string;
   if (options.snapshot !== undefined) {
-    canonicalDir = yield* canonicalPath(options.snapshot.pageDir);
-    source = makeSnapshotPageSource({ ...options.snapshot, pageDir: canonicalDir });
+    source = options.snapshot;
+    canonicalDir = source.pageDir;
   } else {
     canonicalDir = yield* canonicalPath(options.pageDir);
     yield* judgePage(canonicalDir);
@@ -599,16 +594,16 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
           const service = yield* pageServices
             .readService(source.pageDir)
             .pipe(Effect.orElseSucceed(() => undefined));
-          const iconRes = runtime.source.get("/runtime/lib/icon-paths.js");
-          const iconText =
-            iconRes !== undefined
-              ? Result.getOrElse(decodeUtf8Strict(iconRes.data), () => "")
+          const symbolRes = runtime.source.get("/runtime/lib/symbols.js");
+          const symbolText =
+            symbolRes !== undefined
+              ? Result.getOrElse(decodeUtf8Strict(symbolRes.data), () => "")
               : undefined;
           const html = noKeyHtml(
             service !== undefined && service.serverId === serverId
               ? {
                   linkCommand: pageServices.linkCommand(service.host, service.port),
-                  iconPathsScript: iconText,
+                  symbolsScript: symbolText,
                 }
               : undefined,
           );

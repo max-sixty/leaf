@@ -144,7 +144,7 @@ def test_the_runtime_does_not_replace_a_pages_keyframes(browser, serve):
         pageAnimation.currentTime = pageAnimation.effect.getTiming().duration / 2;
         const transform = getComputedStyle(document.getElementById("page-pulse")).transform;
 
-        const control = document.querySelector(".lf-fp-leaf");
+        const control = document.querySelector(".lf-fp-icon");
         control.setAttribute("aria-busy", "true");
         const runtimeAnimation = control.getAnimations()[0];
         return {
@@ -1301,7 +1301,7 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     assert suggestion_control(page, "quoted-suggestion", visible=False).count() == 0
     accept_all = panel_control(page, "blanket:accept")
     expect(accept_all).to_contain_text("1")
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     expect_panel_offers(page, "blanket:accept")
 
     # The control: the same markup unquoted wires all of it.

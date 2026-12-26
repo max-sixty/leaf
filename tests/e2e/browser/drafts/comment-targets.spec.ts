@@ -553,7 +553,7 @@ test("Alt-clicking another passage from an open draft opens an empty draft and a
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
   const field = page.locator(BOX);
-  const mark = page.locator(".lf-fp-leaf");
+  const mark = page.locator(".lf-fp-icon");
 
   await chooseCommentTarget(page, "#p9");
   await writeField(field, "About the ninth paragraph.");
@@ -568,7 +568,7 @@ test("Alt-clicking another passage from an open draft opens an empty draft and a
   await expect(mark).toHaveAccessibleName(/1 draft unsent/);
 });
 
-test("Threads order, Leaf icon dot count, margin draft ink, reply/rewrite face, and live Page Map", async ({
+test("Threads order, icon dot count, margin draft ink, reply/rewrite face, and live Page Map", async ({
   page,
   serve,
 }) => {
@@ -580,21 +580,21 @@ test("Threads order, Leaf icon dot count, margin draft ink, reply/rewrite face, 
   );
   await openPage(page, served.url);
   const field = page.locator(BOX);
-  const mark = page.locator(".lf-fp-leaf");
-  const leafDot = mark.locator(".lf-fp-news-dot");
+  const mark = page.locator(".lf-fp-icon");
+  const iconDot = mark.locator(".lf-fp-news-dot");
   const drafts = page.locator('.lf-margin-face[data-lf-kinds="draft"]');
   const ninth = "About the ninth paragraph.";
   const ninthUpdated = `${ninth} More words added later.`;
 
-  await expect(leafDot).toBeHidden();
+  await expect(iconDot).toBeHidden();
   await chooseCommentTarget(page, "#p9");
   await writeField(field, ninth);
-  await expect(leafDot).toBeHidden();
+  await expect(iconDot).toBeHidden();
   await expect(drafts).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expectPanelSays(page, "Draft kept");
-  await expect(leafDot).toBeVisible();
-  await expect(leafDot).toHaveAttribute("data-lf-drafts", "");
+  await expect(iconDot).toBeVisible();
+  await expect(iconDot).toHaveAttribute("data-lf-drafts", "");
   await expect(mark).toHaveAccessibleName(/1 draft unsent/);
   await expect(drafts).toHaveCount(1);
   await expect(drafts).toHaveAccessibleName(/^Draft.*Paragraph 9/);
@@ -650,10 +650,10 @@ test("Threads order, Leaf icon dot count, margin draft ink, reply/rewrite face, 
   await expect(thread).toHaveAccessibleName(/\bDraft\b/);
 
   const threadInk = await thread.evaluate(
-    (n) => getComputedStyle(n.querySelector(".lf-margin-entry-icon")!).color,
+    (n) => getComputedStyle(n.querySelector(".lf-margin-entry-symbol")!).color,
   );
   const draftInks = await drafts.evaluateAll((ns) =>
-    ns.map((n) => getComputedStyle(n.querySelector(".lf-margin-entry-icon")!).color),
+    ns.map((n) => getComputedStyle(n.querySelector(".lf-margin-entry-symbol")!).color),
   );
   expect(draftInks).not.toContain(threadInk);
 

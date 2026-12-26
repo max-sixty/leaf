@@ -483,7 +483,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
   });
 });
 
-describe("a comment taken back after the agent posted a progress line", () => {
+describe("a comment the agent posted a progress line under", () => {
   const said = (
     kind: string,
     id: string,
@@ -503,44 +503,44 @@ describe("a comment taken back after the agent posted a progress line", () => {
     turn: "t1",
   });
   const undo = said("undo", "u1", 9, "user", { undoes: "c1" });
+  const present: PresenceReading = {
+    session_alive: true,
+    listening: false,
+    turn_takes_input: true,
+    input_wakes: false,
+    claim_session: "s1",
+    claimed_at: "2026-12-24T11:00:00.000+00:00",
+    session_began: "2026-12-24T11:00:00.000+00:00",
+    turn: "t1",
+    turn_opened: "2026-12-24T11:55:00.000+00:00",
+    turn_closed: null,
+    handover: {},
+    unanswered_wake: null,
+    live_turn: { state: "busy", since: "2026-12-24T11:58:00.000+00:00" },
+    cursor: 10,
+  };
+  const source = createSourceReading(
+    parseSourceDocument("<main><p>Words</p></main>"),
+    BOARD_AND_DRAFT_REG,
+  );
+  const pickup = said("pickup", "k1", 1.5, "page", {
+    phase: "opened",
+    events: ["c1"],
+    session: "s1",
+    turn: "t1",
+  });
   const messages = (events: ReadonlyArray<EventRecord>) =>
     buildThreads(events, { within: new Map() })
       .get("c1")
       ?.msgs.map((message) => [message.id, message.withdrawn !== undefined]);
 
-  test("the line doesn't hold the thread, and leaves the agent no work there", () => {
+  test("taken back, the line doesn't hold the thread, and leaves the agent no work there", () => {
     expect(messages([comment, line])).toEqual([
       ["c1", false],
       ["p1", false],
     ]);
     expect(messages([comment, line, undo])).toBeUndefined();
 
-    const present: PresenceReading = {
-      session_alive: true,
-      listening: false,
-      turn_takes_input: true,
-      input_wakes: false,
-      claim_session: "s1",
-      claimed_at: "2026-12-24T11:00:00.000+00:00",
-      session_began: "2026-12-24T11:00:00.000+00:00",
-      turn: "t1",
-      turn_opened: "2026-12-24T11:55:00.000+00:00",
-      turn_closed: null,
-      handover: {},
-      unanswered_wake: null,
-      live_turn: { state: "busy", since: "2026-12-24T11:58:00.000+00:00" },
-      cursor: 10,
-    };
-    const source = createSourceReading(
-      parseSourceDocument("<main><p>Words</p></main>"),
-      BOARD_AND_DRAFT_REG,
-    );
-    const pickup = said("pickup", "k1", 1.5, "page", {
-      phase: "opened",
-      events: ["c1"],
-      session: "s1",
-      turn: "t1",
-    });
     const work = (events: ReadonlyArray<EventRecord>) =>
       workState("/tmp/p", events, source, 1, present, NOW);
     expect(work([comment, pickup, line]).answers.map((item) => item.input)).toEqual([
@@ -549,6 +549,20 @@ describe("a comment taken back after the agent posted a progress line", () => {
     const after = work([comment, pickup, line, undo]);
     expect(after.answers).toEqual([]);
     expect(after.workflows).toEqual([]);
+  });
+
+  test("an update under the line waits on a dialog the claimant's terminal shows", () => {
+    const standing = (state: "busy" | "terminal") =>
+      workState(
+        "/tmp/p",
+        [comment, pickup, line],
+        source,
+        1,
+        { ...present, live_turn: { ...present.live_turn!, state } },
+        NOW,
+      ).workflows.map((item) => [item.state, item.reason]);
+    expect(standing("busy")).toEqual([["running", null]]);
+    expect(standing("terminal")).toEqual([["running", "terminal"]]);
   });
 
   test("a real reply holds the thread, and so does the user's reply to the line", () => {

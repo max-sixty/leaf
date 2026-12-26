@@ -15,7 +15,6 @@ import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { cmdInit } from "../pages/vendoring";
 import { ServingRuntime } from "../serving/runtime";
-import { HandoverRunner } from "../serving/services";
 import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import {
   type ComposedRegistry,
@@ -98,16 +97,6 @@ export const makeServingTestLayer = (
   Layer.mergeAll(
     ServingRuntime.layer,
     NoopWakeLayer,
-    Layer.succeed(HandoverRunner, {
-      runRenderPass: () =>
-        Effect.succeed({
-          outcome: "unread",
-          dataVersion: null,
-          findings: [],
-          visuals: {},
-          findingCodes: [],
-        }),
-    }),
   ).pipe(Layer.provideMerge(makeTestAgentsLayer(stateHome, env)));
 
 export interface InitializedPageContext {

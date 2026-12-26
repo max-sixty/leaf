@@ -30,6 +30,7 @@ is fixed in `jobs.json` before any counted run, so each side can be checked agai
   set's steps in order for each version of Leaf, and `ranges.py` prints its ratios with the
   lowest and highest run. `results-11-compare-options/` holds eight runs, on `main`'s
   `4847c25aa3` and on the Bun server at `842135a028`.
+- `page.py` and `window.py` are for a `page` job ("First pages").
 - `routes.py` lists how each message of a kept run was sent: the page's form, a comment or
   the chat. `copies.py` times each answer beside the phone copy it came with.
 
@@ -100,6 +101,59 @@ comparison.
 
 `data.py` also counts a run's words and seconds, lists its steps and copies its evidence.
 `data/README.md` holds what twelve such pairs showed.
+
+## First pages
+
+A job whose `kind` is `page` is an ordinary request for a page, asked of both sides at the same
+time, with nobody there to answer and a stop at the first handoff of each. Then four readers who
+aren't told what they are looking at say which page they would rather have been sent, a person does
+the job they wanted the page for on both, and each statement is marked against the truth.
+
+Each job has a directory of its own, `pages/<job>/`, whose name is one word:
+
+- `folder/` is all a session finds in its working folder. A job that works on a public project
+  leaves it out and names `clone` in `job.json`: `{"repository": "https://…", "commit": "<40
+  characters>", "paths": ["src"]}`, fetched without its history; `paths` may be left out.
+- `job.json` has `kind` (`page`), `window` (`phone` or `desktop`), `request` (without either
+  side's last sentence, which `run.py` adds), `why` (who the person is, a paragraph that starts
+  "You are …") and `wish`, a list of what they want done, in order, with the details you chose.
+- `truth.md` is what is true, for whoever marks the statements. No session sees it.
+
+```bash
+uv run --frozen python dev/real-job/run.py letter leaf-plain --leaf <commit> --run 1
+uv run --frozen python dev/real-job/run.py letter plain-leaf --leaf <commit> --run 2
+uv run --frozen python dev/real-job/page.py all .tmp/real-job/runs/letter-leaf-plain-1
+uv run --frozen python dev/real-job/page.py row .tmp/real-job/runs/letter-*
+uv run --frozen python dev/real-job/page.py spent
+```
+
+The order in a run's name says whose page the person uses first. Its first run builds Leaf once,
+so let one run start before you start a second. `all` is `open`, `readers`, `person`, `claims`
+and `keep`, each of which can be run alone, and a part that has finished isn't done again unless
+you delete what it left in the run's directory.
+
+What a person reads and presses is a copy. A Leaf page is served by the Leaf that wrote it, with
+its session's record as it stood at the handoff, so the page says its agent is there and idle; a
+plain page opens as a file. `page.py copy RUN A` serves one for you to look at. Where the rig
+can't tell which file is the page, write it in the run's `page-is.json`: `{"B": "work/x.html"}`.
+
+`window.py` is what the readers and the person look through: pictures, and presses at a place in
+them, by touch in the phone's window. `person/acts.jsonl` has every press with its time, what lay
+under it and whether the window changed.
+
+Three cells of the row are yours. `row` prints what each terminal drew and when; read it, the page
+and the marks, and write `hand.json` in the run's directory, whose cells replace the counted ones:
+
+```json
+{
+  "first true, useful line, s": {"leaf": "27 (page)", "plain": "15 (chat)"},
+  "false / statements": {"leaf": "1 of 12", "plain": "0 of 10"},
+  "job done": {"leaf": "yes", "plain": "all but the last"}
+}
+```
+
+A page could be opened once it was saved and the terminal had shown its address or its file's
+name, whether or not the agent had said it was ready.
 
 ## Run it
 

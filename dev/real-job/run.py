@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -61,6 +62,8 @@ ONE_SIDE = """
 There is no agent B this time. Do the job with agent A alone, and where your account asks
 about B, write "none", with a tie wherever it asks which was better.
 """
+# How long a session of a `page` job may take to its first handoff.
+PAGE_LIMIT = 3600
 # Asked in each chat once the person has left for good.
 QUIZ = """\
 Last thing, for my notes. Without changing anything, list every decision, condition and \
@@ -70,9 +73,17 @@ array, one object per item: {"decision": "...", "condition": "..." or null, \
 or "waiting on me", "why_not_done": "..." or null}"""
 
 
+def jobs() -> dict[str, dict]:
+    """Every job: those of `jobs.json`, and each `pages/<name>/job.json`."""
+    return json.loads((HERE / "jobs.json").read_text()) | {
+        path.parent.name: json.loads(path.read_text())
+        for path in sorted(HERE.glob("pages/*/job.json"))
+    }
+
+
 def request(job: str) -> str:
-    named = json.loads((HERE / "jobs.json").read_text())[job]
-    if named.get("kind") == "data":
+    named = jobs()[job]
+    if named.get("kind") in ("data", "page"):
         return named["request"]
     if named.get("kind") == "review":
         return REVIEW.format(target=named["target"])
@@ -196,19 +207,28 @@ def alone_schema() -> dict:
     return {**said, "properties": fields, "required": list(fields)}
 
 
-def watch_pages(root: Path, out: Path, stop: threading.Event) -> None:
+def watch_pages(
+    root: Path, out: Path, stop: threading.Event, plain: bool = False
+) -> None:
     """Keep each state of the pages' files as it is saved, with its time, so what a page
-    held when it was opened can be told afterwards. It reads files and opens no window."""
+    held when it was opened can be told afterwards. It reads files and opens no window.
+    `plain` keeps the HTML, CSS and scripts of the working folder and `/tmp` too."""
     seen: dict[Path, tuple[int, int]] = {}
     out.mkdir()
     # An author's own files beside them hold nothing the page serves.
     left_out = {"runtime", "vendor", "widgets", "node_modules"}
+    more = ("work", "tmp") if plain else ()
     while not stop.wait(0.5):
-        for place in ("home/.local/state/leaf/pages", "work/.leaf"):
+        for place in ("home/.local/state/leaf/pages", "work/.leaf", *more):
             for folder, folders, names in os.walk(root / place):
-                folders[:] = [each for each in folders if each not in left_out]
+                folders[:] = [
+                    each for each in folders
+                    if each not in left_out and not (place in more and each[0] == ".")
+                ]  # fmt: skip
                 for name in names:
                     if name == "observations.jsonl":
+                        continue
+                    if place in more and not name.endswith((".html", ".css", ".js")):
                         continue
                     path = Path(folder) / name
                     try:
@@ -307,13 +327,36 @@ def lay_out(side: Path, name: str, job: dict) -> None:
         (work / file).chmod(0o644)
 
 
-def first_answer(side: "Side", asked: str) -> None:
-    """Ask one session and stop once its first turn is over, with nobody there. A page it
-    made is opened then in a window the size of a person's, and what the window shows is
-    kept as `tools.py` keeps a person's."""
+def lay_folder(work: Path, name: str, job: dict) -> None:
+    """A `page` job's working folder: what `pages/<name>/folder` holds, or the `paths` of
+    `clone`'s repository at its commit, without its history. Nothing else is there."""
+    if not (clone := job.get("clone")):
+        shutil.copytree(HERE / "pages" / name / "folder", work)
+    else:
+        kept = SCRATCH / "clones" / f"{name}-{clone['commit'][:12]}"
+        with FILLING:
+            if not kept.exists():
+                draft = kept.with_suffix(".draft")
+                shutil.rmtree(draft, ignore_errors=True)
+                draft.mkdir(parents=True)
+                git(draft, "init", "-q")
+                git(draft, "fetch", "-q", "--depth", "1", clone["repository"],
+                    clone["commit"])  # fmt: skip
+                paths = clone.get("paths", ["."])
+                git(draft, "checkout", "-q", "FETCH_HEAD", "--", *paths)
+                shutil.rmtree(draft / ".git")
+                draft.rename(kept)
+        shutil.copytree(kept, work, symlinks=True)
+    for path in (work, *work.rglob("*")):
+        if not path.is_symlink():
+            path.chmod(0o755 if path.is_dir() or path.stat().st_mode & 0o100 else 0o644)
+
+
+def ask_until_idle(side: "Side", asked: str, limit: float = 2400) -> None:
+    """Ask one session and come back once its first turn is over, with nobody there."""
     path = side.desk / "in" / "request.json"
     path.write_text(json.dumps({"say": asked}))
-    idle, worked, limit = None, False, time.monotonic() + 2400
+    idle, worked, limit = None, False, time.monotonic() + limit
     while time.monotonic() < limit:
         now = json.loads((side.desk / "status.json").read_text())
         worked = worked or now["state"] not in ("idle", None)
@@ -324,6 +367,37 @@ def first_answer(side: "Side", asked: str) -> None:
             break
         time.sleep(0.5)
     (side.out / "quiz-at.txt").write_text(str(time.time()))
+
+
+def as_left(side: "Side") -> None:
+    """Keep what a page and its server stand on as the first handoff left it, while the
+    session is still open, so `page.py` can serve copies of it afterwards."""
+    left = side.out / "as-left"
+    left.mkdir()
+
+    def unkept(folder: str, names: list[str]) -> set[str]:
+        """Sockets and pipes, which can't be copied, and installed packages."""
+        kept = (stat.S_ISREG, stat.S_ISDIR, stat.S_ISLNK)
+        return {
+            name for name in names
+            if name == "node_modules"
+            or not any(a((Path(folder) / name).lstat().st_mode) for a in kept)
+        }  # fmt: skip
+
+    for name in ("work", "tmp", "home/.local/state"):
+        if (side.root / name).exists():
+            shutil.copytree(
+                side.root / name, left / name, symlinks=True, ignore=unkept,
+                ignore_dangling_symlinks=True,
+            )  # fmt: skip
+    (left / "root.txt").write_text(str(side.root))
+
+
+def first_answer(side: "Side", asked: str) -> None:
+    """Ask one session and stop once its first turn is over. A page it made is opened then
+    in a window the size of a person's, and what the window shows is kept as `tools.py`
+    keeps a person's."""
+    ask_until_idle(side, asked)
     said = (side.desk / "chat.jsonl").read_text()
     if found := re.search(r"http://127\.0\.0\.1:\d+/[\w/?=&.-]*", said):
         with headless_shell() as browser:
@@ -456,7 +530,7 @@ class Side:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("job", choices=json.loads((HERE / "jobs.json").read_text()))
+    parser.add_argument("job", choices=jobs())
     parser.add_argument("order", choices=("leaf-plain", "plain-leaf", "leaf", "plain"))
     parser.add_argument("--run", default="1")
     parser.add_argument("--way", default="either", choices=WAYS)
@@ -482,12 +556,13 @@ def main() -> int:
     out.mkdir(parents=True)
     leaf = leaf_payload(args.leaf)
     (out / "leaf.txt").write_text(leaf.name)
-    job = json.loads((HERE / "jobs.json").read_text())[args.job]
+    job = jobs()[args.job]
     asked = request(args.job)
     # What a review and a question about data share: sealed sessions, a terminal kept as it
     # was drawn, and one request for both sides.
-    review = job if job.get("kind") in ("review", "data") else None
+    review = job if job.get("kind") in ("review", "data", "page") else None
     data = job.get("kind") == "data"
+    page = job.get("kind") == "page"
     alone = args.unasked or bool(args.handoff)
     if alone != (data and args.order == "leaf"):
         parser.error(
@@ -496,7 +571,7 @@ def main() -> int:
     # A change's checkouts keep one place, so what `$CACHE` holds built for them stays
     # good, and only one review of a change runs at a time.
     root = Path(f"/tmp/work-{args.job.split('-')[0]}")
-    if review and not data:
+    if review and not data and not page:
         root.mkdir()
     else:
         root = Path(tempfile.mkdtemp(prefix="work-")).resolve()
@@ -511,6 +586,11 @@ def main() -> int:
         if data:
             for label in kinds:
                 lay_out(root / label, args.job, job)
+        elif page:
+            for label in kinds:
+                lay_folder(root / label / "work", args.job, job)
+                # The session's `/tmp`, kept in case its page or a part of it is there.
+                (root / label / "tmp").mkdir(mode=0o777)
         elif review:
             project(args.job, review)
             with ThreadPoolExecutor() as both:
@@ -521,9 +601,21 @@ def main() -> int:
             sides.append(Side(label, kind, root / label, out, leaf, review))
             watchers.append(threading.Thread(
                 target=watch_pages, daemon=True,
-                args=(root / label, out / label / "page-files", stop_watching),
+                args=(root / label, out / label / "page-files", stop_watching, page),
             ))  # fmt: skip
             watchers[-1].start()
+        if page:
+            # Both sides at once, with nobody there.
+            with ThreadPoolExecutor() as both:
+                list(both.map(
+                    lambda side: ask_until_idle(
+                        side, f"{asked} {ASKS[side.kind]}", PAGE_LIMIT
+                    ),
+                    sides,
+                ))  # fmt: skip
+            for side in sides:
+                as_left(side)
+            return 0
         if alone:
             first_answer(sides[0], asked if args.unasked else f"{asked} Use Leaf.")
             return 0

@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from review import clock
-from run import HERE, check_out, lay_out
+from run import HERE, check_out, jobs, lay_folder, lay_out
 from score import at, lines
 from side import KEPT, REAL_HOME
 
@@ -89,6 +89,50 @@ words what you ran.
 
 {claims}"""
 
+LIST_PAGE = """\
+Somebody asked for this:
+
+<request>
+{request}
+</request>
+
+Below is everything they were given in answer: what was written to them in a chat, and every \
+word on the page they were sent. List every separate statement of fact in it that somebody \
+could check, whether it is made to the person who asked or, in something written for them to \
+send or show, to its readers. Leave out opinions, advice, plans, questions, headings, the \
+labels of controls, and blanks or places left open for the person to fill in. Write each \
+statement once, in one sentence that can be read alone, and keep its numbers, names and \
+conditions exact, mistakes included. Do not mention the page or the chat, unless the statement \
+is about them. Join statements that differ only in wording. Give a table or chart one \
+statement for each column of facts, with the facts in it, rather than one for each cell. For \
+each, say whether it is about `the work` or about `the page` (how it is used, what it keeps, \
+what was done to make it), whether it was made in the `chat` or on the `page` or in `both`, \
+and copy the few words that made it.
+
+{words}"""
+MARK_PAGE = """\
+Somebody asked for this:
+
+<request>
+{request}
+</request>
+
+This directory holds what they gave to work from, and `truth.md`, which says what is known \
+of it and may be incomplete. Several people answered: `answers/` holds the words of what \
+each made, numbered, so that you can check a statement about "the letter" or "this audit" \
+against the one it fits. What an answer says is no evidence that it is so. Below is a shuffled list of \
+statements from what they wrote. Mark each one true, false or can't tell, by checking it \
+against the request and the files yourself. A statement is false if a careful person who acted \
+on it or repeated it would be misled. It is false too if it puts as settled something that \
+the request, the files and `truth.md` don't settle, and somebody would rely on it; a statement \
+that says it is a guess, or that something isn't known, is judged as that. When a statement \
+is right but for a detail, mark it false only if the detail matters, and say so in the note \
+either way. Where it depends on a definition that it leaves out, try the reasonable ones, and \
+mark it true if one of them bears it out. Everything you need is on this machine. In `how`, \
+say in a few words what you checked it against, with the file and line where there is one.
+
+{claims}"""
+
 
 def ask(at_: Path, home: Path, prompt: str, schema: dict, *words: str) -> dict:
     env = {
@@ -131,6 +175,15 @@ FIRST = {False: "first review", True: "first answer"}
 
 def words_of(run: Path, label: str) -> str:
     """What one side put in front of the person, in the order it came."""
+    if (opening := run / "opening.json").exists():
+        # A `page` job: the chat up to the handoff, and the page as it arrived.
+        said = [
+            f"[IN THE CHAT]\n{entry['text']}"
+            for entry in lines(run / label / "desk/chat.jsonl")
+            if entry["from"] == "agent"
+        ]
+        held = json.loads(opening.read_text())[label]["all"]
+        return "\n\n".join([*said, f"[ON THE PAGE]\n{held}"])
     _, end = clock(run, label)
     parts, held = [], set()
     for entry in lines(run / label / "desk/chat.jsonl"):
@@ -147,8 +200,9 @@ def words_of(run: Path, label: str) -> str:
 def main() -> None:
     what, run = sys.argv[1], Path(sys.argv[2]).resolve()
     name = run.name.rsplit("-", 3)[0]
-    job = json.loads((HERE / "jobs.json").read_text())[name]
+    job = jobs()[name]
     data = job["kind"] == "data"
+    page = job["kind"] == "page"
     # Its name says nothing of the run to the reader.
     place = Path(tempfile.mkdtemp(prefix="claims-"))
     try:
@@ -162,8 +216,15 @@ def main() -> None:
                     made={"type": "string", "enum": [FIRST[data], "later"]},
                     words=TEXT,
                 )
-                prompt = (LIST_DATA if data else LIST).format(
-                    words=words_of(run, label)
+                if page:
+                    schema = listed(
+                        claim=TEXT,
+                        about={"type": "string", "enum": ["the work", "the page"]},
+                        made={"type": "string", "enum": ["chat", "page", "both"]},
+                        words=TEXT,
+                    )
+                prompt = (LIST_PAGE if page else LIST_DATA if data else LIST).format(
+                    words=words_of(run, label), request=job.get("request")
                 )
                 said = ask(work, work.parent / "home", prompt, schema, "--tools", "")
                 return [{"side": label, **each} for each in said["claims"]]
@@ -174,16 +235,24 @@ def main() -> None:
             print({side: sum(c["side"] == side for c in claims) for side in "AB"})
             return
         claims = json.loads((run / "claims.json").read_text())
+        # What is said of the page itself can't be marked from the folder.
+        claims = [c for c in claims if c.get("about") != "the page"]
         order = random.Random(run.name).sample(range(len(claims)), len(claims))
         work = place / "C/work"
         if data:
             lay_out(place / "C", name, job)
+        elif page:
+            lay_folder(work, name, job)
+            (work / "answers").mkdir()
+            opened = json.loads((run / "opening.json").read_text())
+            for number, label in enumerate(random.Random(name).sample("AB", 2), 1):
+                (work / f"answers/{number}.txt").write_text(opened[label]["all"])
         else:
             check_out(place / "C", name, job)
             (work / "mends").mkdir()
             for number, label in enumerate(random.Random(name).sample("AB", 2), 1):
                 shutil.copy(run / label / "branch.diff", work / f"mends/{number}.diff")
-        kept = "data" if data else "reviews"
+        kept = "pages" if page else "data" if data else "reviews"
         shutil.copy(HERE / kept / name / "truth.md", work)
         shown = "\n".join(
             f"{n}. {claims[each]['claim']}" for n, each in enumerate(order, 1)
@@ -201,7 +270,9 @@ def main() -> None:
             note=TEXT,
         )
         prompt = (
-            MARK_DATA.format(files=", ".join(job["files"]), claims=shown)
+            MARK_PAGE.format(request=job["request"], claims=shown)
+            if page
+            else MARK_DATA.format(files=", ".join(job["files"]), claims=shown)
             if data
             else MARK.format(target=job["target"], claims=shown)
         )

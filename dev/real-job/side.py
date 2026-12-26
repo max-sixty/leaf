@@ -120,9 +120,11 @@ def sealed(root: Path) -> list[str]:
     """`root` alone under an empty `/tmp`, without this checkout or this machine's own
     Claude Code sessions, which hold what is known of the change."""
     hidden = [Path("/tmp"), ROOT.parent, *REAL_HOME.glob(".claude/projects")]
+    # A `page` job keeps what the session leaves in its `/tmp`.
+    kept = ("--bind", str(root / "tmp"), "/tmp") if (root / "tmp").is_dir() else ()
     return [
         "bwrap", "--die-with-parent", "--dev-bind", "/", "/",
-        *(arg for path in hidden for arg in ("--tmpfs", str(path))),
+        *(arg for path in hidden for arg in ("--tmpfs", str(path))), *kept,
         "--bind", str(root), str(root), "--",
         # `run.py` keeps its evidence private, and a developer's files aren't.
         "bash", "-c", 'umask 022; exec "$@"', "--",

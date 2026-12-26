@@ -43,7 +43,6 @@ from pytest_regtest.snapshot_handler import (
     SnapshotHandlerRegistry,
 )
 
-
 ROOT = Path(__file__).parent.parent
 # The checkout and the payload a harness installs are one tree; PLUGIN_ROOT still
 # names the role a path plays — "what a harness runs" — for the tests built on that.

@@ -459,13 +459,13 @@ import json, sys
 from datetime import UTC, datetime
 from pathlib import Path
 from leaf_dev.example_data import named_source
-from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
+from leaf_dev.page_fixtures import leaf_subprocess, prepare_page, read_fixture
 
 source_arg, target_arg = sys.argv[1], sys.argv[2]
 source = Path(source_arg) if Path(source_arg).is_file() else named_source(source_arg)
 target = Path(target_arg)
 fixture = read_fixture(source)
-prepare_page(target, fixture, leaf_in_process, current_note="t", earlier_note="t")
+prepare_page(target, fixture, leaf_subprocess, current_note="t", earlier_note="t")
 log = target / "events.jsonl"
 lines = log.read_text(encoding="utf-8").splitlines()
 for index in range(len(lines) - 1, -1, -1):

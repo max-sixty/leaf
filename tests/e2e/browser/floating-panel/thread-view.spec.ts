@@ -37,7 +37,6 @@ import {
   opening,
   PAGE_ANNOTATED,
   panel,
-  postReply,
   press,
   pressAndHead,
   pressOn,
@@ -739,6 +738,7 @@ for (const pressBy of ["pointer", "key"] as const) {
 
 test("New reply leads to the reply once one follows work under way", async ({
   isolatedSession,
+  leafHost,
   page,
   serve,
 }) => {
@@ -753,7 +753,7 @@ test("New reply leads to the reply once one follows work under way", async ({
   await settled(page);
 
   const say = async (text: string, opts?: Readonly<Record<string, unknown>>) => {
-    await postReply(
+    await leafHost.postReply(
       served.pageDir,
       { responds: turn },
       text,
@@ -1123,6 +1123,7 @@ for (const pressBy of ["pointer", "key"] as const) {
 
 test("reply widgets stand in cards and thread messages read in one face across card and panel", async ({
   isolatedSession,
+  leafHost,
   page,
   serve,
 }) => {
@@ -1130,7 +1131,7 @@ test("reply widgets stand in cards and thread messages read in one face across c
   const root = appendComment(served, "Which job should come first?", {
     anchor: { element: "p3", quote: "Paragraph 3." },
   });
-  await postReply(
+  await leafHost.postReply(
     served.pageDir,
     { responds: root },
     'Choose the first job.\n\n<lf-group id="first-job-decision" label="Which job first?">\n<h3 id="first-job-decision-h">Which job first?</h3>' +

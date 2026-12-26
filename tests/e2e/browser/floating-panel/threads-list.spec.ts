@@ -31,7 +31,6 @@ import {
   fromBody,
   headOf,
   leafBtn,
-  postReply,
   press,
   QUESTION_PAGE,
   renderFloatingPanel,
@@ -90,10 +89,10 @@ test(
 test(
   "a wheel as the thread gives up room moves it as far as without",
   { tag: "@firefox" },
-  async ({ isolatedSession, page, serve }) => {
+  async ({ isolatedSession, leafHost, page, serve }) => {
     const served = await serve(LONG_PAGE);
     const root = appendComment(served, "Which job comes first?");
-    await postReply(
+    await leafHost.postReply(
       served.pageDir,
       { responds: root },
       "The mounts come first. ".repeat(120),
@@ -459,13 +458,14 @@ test("a thread row and its passage light each other on hover and keyboard focus"
 
 test("Threads search finds quotes, rendered messages, and summaries while preserving drafts", async ({
   isolatedSession,
+  leafHost,
   page,
   serve,
 }) => {
   const served = await serve(AGENDA_PAGE);
   agendaThreads(served);
   const root = appendComment(served, "Where should we meet?");
-  const reply = await postReply(
+  const reply = await leafHost.postReply(
     served.pageDir,
     { responds: root },
     'The **room** photo.\n\n<lf-group id="crop" label="Should I reshoot it wider?">\n<h3 id="crop-h">Should I reshoot it wider?</h3>' +

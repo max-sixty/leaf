@@ -1,9 +1,7 @@
 /** Shared fixtures, panel/motion probes, and CLI/session helpers for
  *  `tests/e2e/browser/floating-panel/` specs. */
-import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { promisify } from "node:util";
 import type {
   Browser,
   BrowserContextOptions,
@@ -28,7 +26,7 @@ import {
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../../harness/serve.ts";
-import { REPO_ROOT, SERVED_TIMEOUT_MS, VENV_PYTHON } from "../../harness/session.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   evaluateProbe,
   openPage,
@@ -42,7 +40,6 @@ import {
 import { appendComment } from "../threads/support.ts";
 import { HOLD_MOTION, widgetFixture } from "../widgets/helpers.ts";
 
-const execFileAsync = promisify(execFile);
 const PANEL_SEL = ".lf-floating-panel";
 
 export const renderFloatingPanel = inPage<typeof RenderFloatingPanel>(
@@ -416,60 +413,29 @@ export async function leafJson<T = Record<string, unknown>>(
   return JSON.parse((await runLeaf(args, env)).trim().split("\n").at(-1)!) as T;
 }
 
-export async function runPy<T = unknown>(
-  code: string,
+/** Hold the page for the test's session, as an agent does. */
+export const claimPage = (pageDir: string, env: NodeJS.ProcessEnv) =>
+  runLeaf(["page", "claim", "--alongside", pageDir], env);
+
+/** Take `task` in hand with `line` as its status, opening one on the page where none
+ *  is named, and return its id. */
+export async function startWork(
+  pageDir: string,
+  line: string,
   env: NodeJS.ProcessEnv,
-  args: readonly string[] = [],
-): Promise<T> {
-  const { stdout } = await execFileAsync(VENV_PYTHON, ["-P", "-c", code, ...args], {
-    cwd: REPO_ROOT,
-    env,
-    timeout: SERVED_TIMEOUT_MS,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  return stdout.trim() ? (JSON.parse(stdout) as T) : (undefined as T);
+  task?: string,
+): Promise<string> {
+  const id =
+    task ??
+    (
+      await leafJson<{ id: string }>(
+        ["task", "create", pageDir, "page", "--title", line.slice(0, 80)],
+        env,
+      )
+    ).id;
+  await runLeaf(["task", "status", pageDir, id, "running", "--text", line], env);
+  return id;
 }
-
-const CLAIM_PY = `import json,secrets,sys; from pathlib import Path; from leaf.base import harness,service,sessions,state
-p=json.loads(sys.argv[1]); page,fields=Path(p["d"]),p["f"]
-obs=sessions.session_record(fields.get("id","s1")); obs=obs if obs and obs["provider"] else None
-r={"page":str(page.resolve()),"id":"s1","harness":harness.HARNESSES["claude-code"].name,"pid":p["pid"],"agent":"Claude","cwd":str(Path.cwd()),"ts":state.now_iso(),"turn":obs["turn"] if obs else "turn-1","turn_opened":obs["turn_opened"] if obs else state.now_iso(),"turn_closed":obs["turn_closed"] if obs else None,**fields}
-s=sessions.write_session({**sessions.ensure_session(r["id"],{"pid":r["pid"]}),**{k:r[k] for k in ("turn","turn_opened","turn_closed")}})
-c={k:v for k,v in r.items() if k not in ("pid","turn","turn_opened","turn_closed")}; c["generation"]=s["generation"]; c["acquisition"]=fields.get("acquisition",secrets.token_hex(16))
-service.publish_claim(page,c); print(json.dumps(service.page_claim(page)))`;
-
-export const recordClaim = (
-  pageDir: string,
-  env: NodeJS.ProcessEnv,
-  fields?: Readonly<Record<string, unknown>>,
-) =>
-  runPy<Record<string, unknown>>(CLAIM_PY, env, [
-    JSON.stringify({ d: pageDir, f: fields ?? {}, pid: process.pid }),
-  ]);
-
-const WORKING_PY = `import json,sys; from pathlib import Path; from click.testing import CliRunner
-from leaf.log import event_log; from leaf.records.tasks import TaskReading; from leaf.commands import cli
-d,line=Path(sys.argv[1]),sys.argv[2]; r=CliRunner()
-t=next((x for x in TaskReading(event_log.read_events(d)).open_own_tasks if x["source"]["subject"]=={"kind":"page"}),None)
-if t is None:
- res=r.invoke(cli.cli,["task","create",str(d),"page","--title",line[:80]]); assert res.exit_code==0,res.output; t=json.loads(res.output.splitlines()[-1])
-res=r.invoke(cli.cli,["task","status",str(d),t["id"],"running","--text",line]); assert res.exit_code==0,res.output`;
-
-export const working = (pageDir: string, line: string, env: NodeJS.ProcessEnv) =>
-  runPy<void>(WORKING_PY, env, [pageDir, line]);
-
-export const postReply = (
-  pageDir: string,
-  address: Readonly<Record<string, string>>,
-  text: string,
-  env: NodeJS.ProcessEnv,
-  opts?: Readonly<Record<string, unknown>>,
-) =>
-  runPy<{ readonly id: string; readonly ts: string }>(
-    `import json,sys; from pathlib import Path; from leaf.agents import thread; p=json.loads(sys.argv[1]); print(json.dumps(thread.post_reply(Path(p["d"]),p["a"],p["t"],**p["o"])))`,
-    env,
-    [JSON.stringify({ d: pageDir, a: address, t: text, o: opts ?? {} })],
-  );
 
 export const decodePngRgba = (page: Page, png: Uint8Array) =>
   page.evaluate(async (encoded: string) => {

@@ -47,11 +47,9 @@ import {
   openWithScript,
   panel,
   panelMenuAt,
-  postReply,
   press,
   QUESTION_PAGE,
-  recordClaim,
-  runPy,
+  claimPage,
   settled,
   showDone,
   tabBtn,
@@ -59,7 +57,7 @@ import {
   UNDO_PAGE,
   userSaid,
   viewOf,
-  working,
+  startWork,
 } from "./helpers.ts";
 
 const menuRow = (menu: Locator, id: string) =>
@@ -529,8 +527,8 @@ test("the Leaf menu states agent status once in ink and holds rows still under a
 }) => {
   await test.step("states working status once in ink beside tab counts", async () => {
     const served = await serve(QUESTION_PAGE);
-    await recordClaim(served.pageDir, isolatedSession.env);
-    await working(served.pageDir, "Drafting the rollout", isolatedSession.env);
+    await claimPage(served.pageDir, isolatedSession.env);
+    await startWork(served.pageDir, "Drafting the rollout", isolatedSession.env);
     await floating(page, served.url);
     const head = (await panelMenu(page)).locator(".lf-fp-state");
     const summary = head.locator("> .lf-fp-summary");
@@ -545,10 +543,7 @@ test("the Leaf menu states agent status once in ink and holds rows still under a
 
   await test.step("news under open menu moves neither head nor rows until reopened", async () => {
     const served = await serve(LONG_PAGE);
-    await recordClaim(served.pageDir, isolatedSession.env, {
-      turn_opened: "2026-01-01T00:00:00+00:00",
-      turn_closed: "2026-01-01T00:00:00+00:00",
-    });
+    await claimPage(served.pageDir, isolatedSession.env);
     await floating(page, served.url);
     const menu = await panelMenu(page);
     const head = menu.locator(".lf-fp-state");
@@ -567,11 +562,12 @@ test("the Leaf menu states agent status once in ink and holds rows still under a
         }),
       );
     const before = await readBoxes();
+    let task: string | undefined;
     for (const line of [
       "Drafting the rollout plan for the schema migration across every cluster",
       "Checking",
     ]) {
-      await working(served.pageDir, line, isolatedSession.env);
+      task = await startWork(served.pageDir, line, isolatedSession.env, task);
       await expect(head.locator("span").first()).toContainText(line);
       expect(await readBoxes()).toEqual(before);
     }
@@ -1025,11 +1021,12 @@ test("Tasks lists work in hand, stalled, queued, and done or summarizes it acros
 }) => {
   const served = await serve(LONG_PAGE);
   const dir = served.pageDir;
-  const claim = await recordClaim(dir, isolatedSession.env);
+  const session = "restarted";
   const env: NodeJS.ProcessEnv = {
     ...isolatedSession.env,
-    CLAUDE_CODE_SESSION_ID: String(claim["id"]),
+    CLAUDE_CODE_SESSION_ID: session,
   };
+  await claimPage(dir, env);
   const add = async (title: string, ...extra: string[]) =>
     (
       await leafJson<{ id: string }>(
@@ -1048,12 +1045,8 @@ test("Tasks lists work in hand, stalled, queued, and done or summarizes it acros
   const tidied = await add("Tidy the wording");
   await mark(tidied, "done");
   await mark(stalled, "running", "--text", "Replaying the trace");
-  await runPy(
-    `import sys; from leaf.base import sessions; sessions.end_session(sys.argv[1])`,
-    env,
-    [String(claim["id"])],
-  );
-  await recordClaim(dir, env, { turn: "turn-after-restart" });
+  await runLeaf(["session", "end", session], env);
+  await claimPage(dir, env);
   await mark(drafting, "running", "--text", "Drafting the note's first line");
 
   await floating(page, served.url);
@@ -1125,6 +1118,7 @@ test("Tasks lists work in hand, stalled, queued, and done or summarizes it acros
 test("arriving answers and badge counts move nothing under mouse or finger", async ({
   browser,
   isolatedSession,
+  leafHost,
   serve,
 }) => {
   const questionMarkup =
@@ -1135,7 +1129,7 @@ test("arriving answers and badge counts move nothing under mouse or finger", asy
     await test.step(`answers line keeps height (${touch ? "touch" : "mouse"})`, async () => {
       const served = await serve(LONG_PAGE);
       const root = appendComment(served, "Should the rollout wait?");
-      await postReply(
+      await leafHost.postReply(
         served.pageDir,
         { responds: root },
         questionMarkup,
@@ -1178,7 +1172,7 @@ test("arriving answers and badge counts move nothing under mouse or finger", asy
       await boxOf(page.locator(".lf-fp-field")),
       await boxOf(leafBtn(page)),
     ];
-    await postReply(
+    await leafHost.postReply(
       served.pageDir,
       { responds: root },
       questionMarkup,

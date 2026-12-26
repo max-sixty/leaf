@@ -39,13 +39,13 @@ import {
   press,
   QUESTION_PAGE,
   raisedErrors,
-  recordClaim,
+  claimPage,
   renderFloatingPanel,
   settled,
   shownWindow,
   viewOf,
   walkWords,
-  working,
+  startWork,
   writeHandoverAndTell,
 } from "./helpers.ts";
 
@@ -302,8 +302,8 @@ test("working status sheen animates words only and responds to media preferences
     ) => Promise<void>,
   ) => {
     const served = await serve(html);
-    await recordClaim(served.pageDir, isolatedSession.env);
-    await working(served.pageDir, "Drafting the rollout", isolatedSession.env);
+    await claimPage(served.pageDir, isolatedSession.env);
+    await startWork(served.pageDir, "Drafting the rollout", isolatedSession.env);
     const page = await openWithScript(browser, served.url, EDITOR_ROOTS);
     await fn(page, inField(page, ".lf-compose-placeholder-words"), served);
   };
@@ -426,8 +426,8 @@ test("a refused key stands as an error in the field and menu", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  await recordClaim(served.pageDir, isolatedSession.env);
-  await working(served.pageDir, "Drafting the rollout", isolatedSession.env);
+  await claimPage(served.pageDir, isolatedSession.env);
+  await startWork(served.pageDir, "Drafting the rollout", isolatedSession.env);
   await floating(page, served.url);
   const words = page.locator(".lf-fp-field .lf-compose-placeholder-words");
   const peek = page.locator(".lf-fp-peek");

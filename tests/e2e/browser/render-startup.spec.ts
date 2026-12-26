@@ -294,7 +294,7 @@ test("a page reopened from the browser's store waits for its server", async ({
   const port = Number(new URL(served.baseUrl).port);
   await served.stop();
   await page.goBack({ waitUntil: "load" });
-  const offline = /Lost the connection/;
+  const offline = /Not up to date/;
   const leaf = page.locator(".lf-fp-leaf");
   await expect(leaf).toHaveAttribute("aria-label", offline);
   await page.locator("#br-cedar .lf-pick").dispatchEvent("click");

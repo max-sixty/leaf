@@ -16,7 +16,7 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import { cmdInit } from "../pages/vendoring";
 import { cmdStamp } from "./stamping";
 import { ServingRuntime } from "../serving/runtime";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { NoopWakeLayer, UnreadHandoverLayer } from "../serving/serving-test-helpers";
 import {
   type ComposedRegistry,
   type RegistryObject,
@@ -91,25 +91,6 @@ export const makeTestAgentsLayer = (
 
 export const SIMPLE_PAGE =
   '<!doctype html><html lang="en"><head><title>t</title></head><body><main><section id="plan"><h2>Plan</h2><p>Body.</p></section></main></body></html>';
-
-export const NoopWakeLayer = Layer.succeed(WakeNotifier, {
-  wakePage: () => Effect.void,
-  wakeInterrupted: () => Effect.void,
-  wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
-});
-
-export const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
 
 export const makeServingTestLayer = (
   stateHome: string,

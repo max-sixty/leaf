@@ -9,8 +9,15 @@ const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
 const { Effect, Equal } = await import("/vendor/effect-ui.js");
 const { threadLeading } = await import("/runtime/records/thread/workflow.js");
-const { threadName, prepareAuthoredMessage, messageReading, threadPassage, movedOff } =
-  await import("/runtime/records/thread/messages.js");
+const {
+  threadName,
+  threadHeadingWords,
+  prepareAuthoredMessage,
+  messageReading,
+  threadPassage,
+  movedOff,
+} = await import("/runtime/records/thread/messages.js");
+const { pageClaimedAtom, reachAtom } = await import("/runtime/state/semantic-state.js");
 const { inlineText } = await import("/runtime/lib/inline.js");
 const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
@@ -92,6 +99,24 @@ test("a thread is about the words its opening comment named, wherever a move put
   assert.equal(movedOff(standing(elsewhere, element)), false);
   assert.equal(threadPassage(standing(null, element)), element);
   assert.equal(threadPassage({ root: {}, anchor: elsewhere }), elsewhere);
+});
+
+test("a name is on its way once the server has a thread's opening words", () => {
+  const inputs = new Map([
+    [pageClaimedAtom, true],
+    [reachAtom, { reach: "reached" }],
+  ]);
+  const naming = (...unsent) =>
+    threadHeadingWords((atom) => inputs.get(atom), {
+      id: "opening",
+      title: null,
+      root: { text: "Why oak?" },
+      leading: { next_actor: "agent", state: "waiting", source: { kind: "update" } },
+      workflows: unsent.map((input) => ({ input, unsent: true })),
+    }).pending;
+  assert.equal(naming("opening"), false);
+  assert.equal(naming(), true);
+  assert.equal(naming("a-reply"), true);
 });
 
 test("a thread's unread is the server reading less what this tab is acknowledging", () => {

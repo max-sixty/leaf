@@ -29,6 +29,7 @@ import {
   Layer,
   Option,
   Path,
+  Ref,
   Scope,
   Stream,
 } from "effect";
@@ -37,6 +38,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../../../../server/agents/claims.ts";
 import { Harnesses } from "../../../../server/agents/harnesses/index.ts";
 import type { PageClaim } from "../../../../server/agents/schemas.ts";
+import { PageInitResultSchema } from "../../../../server/commands/page-export.ts";
 import { LiveLayer } from "../../../../server/live-layer.ts";
 import {
   cmdStop,
@@ -64,7 +66,6 @@ import {
 } from "../../../../server/records/activation.ts";
 import { writeAuthoredFiles } from "../../../../server/records/stamping.ts";
 import { withPageTransaction } from "../../../../server/records/transaction.ts";
-import type { PageServerHandle } from "../../../../server/serving/page-server.ts";
 import {
   readServingIdentity,
   ServingRuntime,
@@ -79,7 +80,13 @@ import { LAYER_FILE, layerRoots } from "../../../../server/source/layer.ts";
 import { PACKAGES_DIR } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
 import { armCommit, extractCommittedArm } from "../../lib/arms.ts";
-import { asUserError, evidenceDirectory, tryUser, userError } from "../../lib/cli.ts";
+import {
+  asUserError,
+  decodeJson,
+  evidenceDirectory,
+  tryUser,
+  userError,
+} from "../../lib/cli.ts";
 import {
   copyMedia,
   type DataOperation,
@@ -232,260 +239,276 @@ const printRefused = (reason: unknown): false => {
 };
 
 /**
- * The preview's server: a process-owned temporary `PageServer` on a retained
+ * The preview's server: either a process-owned temporary `PageServer` on a retained
  * `(port, token)`, or for `--user` the page's claimed durable service.
  */
-export class PreviewService {
-  readonly page: string;
+export interface PreviewService {
   readonly user: boolean;
-  readonly launcher: string;
-  readonly checkout: string;
-  readonly devtools: DevToolsOverlay | undefined;
+  readonly start: Effect.Effect<string, CliError.UserError, PreviewServices>;
+  readonly reading: (
+    url: string,
+  ) => Effect.Effect<string, CliError.UserError, PreviewServices>;
+  readonly serveAgain: Effect.Effect<void, never, PreviewServices>;
+  readonly clearRefused: Effect.Effect<void>;
+  readonly replacing: <A, E, R>(
+    initializing: boolean,
+    body: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E | CliError.UserError, R | PreviewServices>;
+  readonly running: Effect.Effect<boolean, never, PreviewServices>;
+  readonly ended: Effect.Effect<boolean, never, PreviewServices>;
+}
 
-  private tempScope: Scope.Closeable | undefined;
-  private tempHandle: PageServerHandle | undefined;
-  private tempRunning = false;
-  private address: { port?: number; token?: string } = {};
-  private startFindings: ReadonlyArray<StructuredFinding> = [];
+interface TemporaryPreviewState {
+  readonly scope: Scope.Closeable | undefined;
+  readonly running: boolean;
+  readonly address: { readonly port?: number; readonly token?: string };
+}
 
-  refused = false;
-  claim: PageClaim | null = null;
-
-  constructor(
+/**
+ * Scope-managed temporary preview server retaining its `(port, token)` across
+ * restarts and shutting down cleanly when the owning `Scope` closes.
+ */
+export const makeTemporaryPreview = Effect.fn("preview.makeTemporaryPreview")(
+  function* (
     page: string,
-    user: boolean,
-    launcher: string,
-    runtime: string,
     devtools?: DevToolsOverlay | undefined,
-  ) {
-    this.page = page;
-    this.user = user;
-    this.launcher = launcher;
-    this.checkout = runtime;
-    this.devtools = devtools;
-  }
+  ): Effect.fn.Return<PreviewService, never, Scope.Scope> {
+    const stateRef = yield* Ref.make<TemporaryPreviewState>({
+      scope: undefined,
+      running: false,
+      address: {},
+    });
 
-  private startTemporary(): Effect.Effect<string, CliError.UserError> {
-    const self = this;
-    return Effect.gen(function* () {
-      const childScope = yield* Scope.make();
-      const servingLayer = Layer.mergeAll(
-        ServingRuntime.layer,
-        WakeNotifier.liveLayer,
-      ).pipe(Layer.provideMerge(PreviewLiveLayer));
+    const closeTemporary: Effect.Effect<void> = Effect.gen(function* () {
+      const prev = yield* Ref.getAndUpdate(stateRef, (s) => ({
+        ...s,
+        scope: undefined,
+        running: false,
+      }));
+      if (prev.scope !== undefined) {
+        yield* Scope.close(prev.scope, Exit.void);
+      }
+    });
 
-      const started = yield* startTemporaryPageServer(self.page, {
-        ...(self.address.port !== undefined ? { port: self.address.port } : {}),
-        ...(self.address.token !== undefined ? { token: self.address.token } : {}),
-        ...(self.devtools !== undefined
-          ? {
-              extraHead: self.devtools.extraHead,
-              extraResources: self.devtools.extraResources,
-            }
-          : {}),
-      }).pipe(
-        Effect.provide(servingLayer),
-        Scope.provide(childScope),
-        Effect.onError(() => Scope.close(childScope, Exit.void)),
-        Effect.mapError(asUserError),
-      );
+    yield* Effect.addFinalizer(() => closeTemporary);
 
-      self.tempScope = childScope;
-      self.tempHandle = started;
-      self.tempRunning = true;
-      self.address = { port: started.port, token: started.token };
-      yield* Effect.forkIn(
-        started.awaitShutdown.pipe(
-          Effect.tap(() =>
-            Effect.sync(() => {
-              self.tempRunning = false;
-            }),
+    const startTemporary: Effect.Effect<string, CliError.UserError> = Effect.gen(
+      function* () {
+        const { address } = yield* Ref.get(stateRef);
+        const childScope = yield* Scope.make();
+        const servingLayer = Layer.mergeAll(
+          ServingRuntime.layer,
+          WakeNotifier.liveLayer,
+        ).pipe(Layer.provideMerge(PreviewLiveLayer));
+
+        const started = yield* startTemporaryPageServer(page, {
+          ...(address.port !== undefined ? { port: address.port } : {}),
+          ...(address.token !== undefined ? { token: address.token } : {}),
+          ...(devtools !== undefined
+            ? {
+                extraHead: devtools.extraHead,
+                extraResources: devtools.extraResources,
+              }
+            : {}),
+        }).pipe(
+          Effect.provide(servingLayer),
+          Scope.provide(childScope),
+          Effect.onError(() => Scope.close(childScope, Exit.void)),
+          Effect.mapError(asUserError),
+        );
+
+        yield* Ref.set(stateRef, {
+          scope: childScope,
+          running: true,
+          address: { port: started.port, token: started.token },
+        });
+        yield* Effect.forkIn(
+          started.awaitShutdown.pipe(
+            Effect.tap(() => Ref.update(stateRef, (s) => ({ ...s, running: false }))),
+          ),
+          childScope,
+        );
+        return started.url;
+      },
+    );
+
+    const running: Effect.Effect<boolean> = Ref.get(stateRef).pipe(
+      Effect.map((s) => s.running),
+    );
+
+    return {
+      user: false,
+      start: startTemporary,
+      reading: () => Effect.succeed(WATCHER_NOTE),
+      serveAgain: Effect.void,
+      clearRefused: Effect.void,
+      replacing: (_initializing, body) =>
+        closeTemporary.pipe(
+          Effect.andThen(
+            body.pipe(
+              Effect.onExit((exit) => {
+                if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) {
+                  return Effect.void;
+                }
+                const restart = startTemporary.pipe(Effect.asVoid);
+                return Exit.isFailure(exit)
+                  ? restart.pipe(
+                      Effect.catch((err) =>
+                        Effect.sync(() => {
+                          printRefused(err);
+                        }),
+                      ),
+                    )
+                  : restart;
+              }),
+            ),
           ),
         ),
-        childScope,
-      );
-      return started.url;
-    });
-  }
+      running,
+      ended: running.pipe(Effect.map((isRunning) => !isRunning)),
+    };
+  },
+);
 
-  private closeTemporary(): Effect.Effect<void> {
-    const self = this;
-    return Effect.gen(function* () {
-      const scope = self.tempScope;
-      self.tempScope = undefined;
-      self.tempHandle = undefined;
-      self.tempRunning = false;
-      if (scope !== undefined) {
-        yield* Scope.close(scope, Exit.void);
-      }
-    });
-  }
+interface UserPreviewState {
+  readonly claim: PageClaim | null;
+  readonly startFindings: ReadonlyArray<StructuredFinding>;
+  readonly refused: boolean;
+}
 
-  /** Serve the page, claiming it for a `--user` preview. */
-  start(): Effect.Effect<string, CliError.UserError, PreviewServices> {
-    const self = this;
-    return Effect.gen(function* () {
-      if (!self.user) {
-        return yield* self.startTemporary();
-      }
+/**
+ * Scope-managed `--user` preview server backed by the page's claimed durable
+ * service, stopping and withdrawing only its own claim when the `Scope` closes.
+ */
+export const makeUserPreview = Effect.fn("preview.makeUserPreview")(function* (
+  page: string,
+  launcher: string,
+  checkout: string,
+): Effect.fn.Return<PreviewService, never, Scope.Scope | PreviewServices> {
+  const stateRef = yield* Ref.make<UserPreviewState>({
+    claim: null,
+    startFindings: [],
+    refused: false,
+  });
+
+  yield* Effect.addFinalizer(() =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const leases = yield* Leases;
+        const claims = yield* Claims;
+        const { claim } = yield* Ref.get(stateRef);
+        yield* leases.acquireServing(page);
+        const resolved = yield* claims.read(page);
+        const held = resolved?.claim ?? null;
+        if (held === null || sameClaim(held, claim)) {
+          yield* endServer(page, { stopping: true });
+          yield* withPageTransaction(page, {}, () => claims.remove(page)).pipe(
+            Effect.ignore,
+          );
+        }
+      }),
+    ).pipe(Effect.ignore),
+  );
+
+  const running: Effect.Effect<boolean, never, PreviewServices> = PageServices.use(
+    (svc) => svc.runningServer(page),
+  ).pipe(
+    Effect.map((rec) => rec !== undefined),
+    Effect.orElseSucceed(() => false),
+  );
+
+  return {
+    user: true,
+    start: Effect.gen(function* () {
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
       const harness = yield* harnesses.fromEnv;
-      if (harness !== null) {
-        self.claim = yield* claims
-          .prepare(harness, self.page, process.cwd())
-          .pipe(Effect.mapError(asUserError));
-      }
+      const claim =
+        harness !== null
+          ? yield* claims
+              .prepare(harness, page, process.cwd())
+              .pipe(Effect.mapError(asUserError))
+          : null;
+      yield* Ref.update(stateRef, (s) => ({ ...s, claim }));
       const { value: started, findings } = yield* collectFindings(
-        startPage(self.page, {
+        startPage(page, {
           alongside: true,
-          claim: self.claim,
+          claim,
           harness,
         }),
       ).pipe(Effect.mapError(asUserError));
-      self.startFindings = findings;
+      yield* Ref.update(stateRef, (s) => ({
+        ...s,
+        startFindings: findings,
+      }));
       return started.url;
-    });
-  }
-
-  /** Describe the committed service at `url` (JSON line for `--user`, note otherwise). */
-  reading(url: string): Effect.Effect<string, CliError.UserError, PreviewServices> {
-    const self = this;
-    return Effect.gen(function* () {
-      if (!self.user) return WATCHER_NOTE;
-      const reading = yield* serverReading(self.page).pipe(
-        Effect.mapError(asUserError),
-      );
-      const record: Record<string, unknown> = { url, ...reading };
-      if (self.startFindings.length > 0) {
-        record["findings"] = self.startFindings.map((f) =>
-          findingToJson(f, { text: true }),
-        );
-      }
-      return JSON.stringify(record);
-    });
-  }
-
-  /** Put an enabled-but-down `--user` service back up once per edit cycle. */
-  serveAgain(): Effect.Effect<void, never, PreviewServices> {
-    const self = this;
-    return Effect.gen(function* () {
-      if (self.refused) return;
+    }),
+    reading: (url) =>
+      Effect.gen(function* () {
+        const { startFindings } = yield* Ref.get(stateRef);
+        const reading = yield* serverReading(page).pipe(Effect.mapError(asUserError));
+        const record: Record<string, unknown> = { url, ...reading };
+        if (startFindings.length > 0) {
+          record["findings"] = startFindings.map((f) =>
+            findingToJson(f, { text: true }),
+          );
+        }
+        return JSON.stringify(record);
+      }),
+    serveAgain: Effect.gen(function* () {
+      const { refused, claim } = yield* Ref.get(stateRef);
+      if (refused) return;
       const harnesses = yield* Harnesses;
-      const claimHarness = harnesses.fromClaim(self.claim);
+      const claimHarness = harnesses.fromClaim(claim);
       yield* Effect.gen(function* () {
-        yield* runLeaf(self.launcher, self.checkout, ["page", "init", self.page]);
-        if (!(yield* self.running())) {
-          yield* revivePage(self.page, claimHarness).pipe(Effect.mapError(asUserError));
+        yield* runLeaf(launcher, checkout, ["page", "init", page]);
+        if (!(yield* running)) {
+          yield* revivePage(page, claimHarness).pipe(Effect.mapError(asUserError));
         }
       }).pipe(
         Effect.catch((error) =>
-          Effect.sync(() => {
-            self.refused = true;
-            const detail =
-              error instanceof ExitStatusError ? "" : `: ${errorMessage(error)}`;
-            process.stderr.write(
-              `The preview's server is down${detail}. It is tried again after the next edit; restart this preview to try sooner.\n`,
-            );
-          }),
+          Ref.update(stateRef, (s) => ({ ...s, refused: true })).pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                const detail =
+                  error instanceof ExitStatusError ? "" : `: ${errorMessage(error)}`;
+                process.stderr.write(
+                  `The preview's server is down${detail}. It is tried again after the next edit; restart this preview to try sooner.\n`,
+                );
+              }),
+            ),
+          ),
         ),
       );
-    });
-  }
-
-  /** Hold the server down across a layer/runtime change and bring it back. */
-  replacing<A, E, R>(
-    initializing: boolean,
-    body: Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, E | CliError.UserError, R | PreviewServices> {
-    const self = this;
-    return Effect.gen(function* () {
-      if (self.user) {
+    }),
+    clearRefused: Ref.update(stateRef, (s) => ({ ...s, refused: false })),
+    replacing: (initializing, body) =>
+      Effect.gen(function* () {
         if (initializing) return yield* body;
         const leases = yield* Leases;
         return yield* Effect.scoped(
           Effect.gen(function* () {
-            const lock = yield* leases.acquireServing(self.page);
-            return yield* withRestartingServer(self.page, lock, body);
+            const lock = yield* leases.acquireServing(page);
+            return yield* withRestartingServer(page, lock, body);
           }),
         ).pipe(Effect.mapError(asUserError));
-      }
-      yield* self.closeTemporary();
-      return yield* body.pipe(
-        Effect.onExit((exit) => {
-          if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) {
-            return Effect.void;
-          }
-          const restart = self.startTemporary().pipe(Effect.asVoid);
-          return Exit.isFailure(exit)
-            ? restart.pipe(
-                Effect.catch((err) =>
-                  Effect.sync(() => {
-                    printRefused(err);
-                  }),
-                ),
-              )
-            : restart;
-        }),
-      );
-    });
-  }
-
-  /** Stop serving and withdraw this preview's claim, keeping any successor's. */
-  stop(): Effect.Effect<void, never, PreviewServices> {
-    const self = this;
-    return Effect.gen(function* () {
-      if (!self.user) {
-        yield* self.closeTemporary();
-        return;
-      }
-      const leases = yield* Leases;
-      const claims = yield* Claims;
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          yield* leases.acquireServing(self.page);
-          const resolved = yield* claims.read(self.page);
-          const held = resolved?.claim ?? null;
-          if (held === null || sameClaim(held, self.claim)) {
-            yield* endServer(self.page, { stopping: true });
-            yield* withPageTransaction(self.page, {}, () =>
-              claims.remove(self.page),
-            ).pipe(Effect.ignore);
-          }
-        }),
-      ).pipe(Effect.ignore);
-    });
-  }
-
-  running(): Effect.Effect<boolean, never, PreviewServices> {
-    if (!this.user) {
-      return Effect.sync(() => this.tempHandle !== undefined && this.tempRunning);
-    }
-    return PageServices.use((svc) => svc.runningServer(this.page)).pipe(
-      Effect.map((rec) => rec !== undefined),
-      Effect.orElseSucceed(() => false),
-    );
-  }
-
-  ended(): Effect.Effect<boolean, never, PreviewServices> {
-    const self = this;
-    return Effect.gen(function* () {
-      if (!self.user) return !(yield* self.running());
+      }),
+    running,
+    ended: Effect.gen(function* () {
+      const { claim } = yield* Ref.get(stateRef);
       const pageServices = yield* PageServices;
       const claims = yield* Claims;
       const service = yield* pageServices
-        .readService(self.page)
+        .readService(page)
         .pipe(Effect.orElseSucceed(() => undefined));
       if (!service || !service.enabled) return true;
-      const resolved = yield* claims
-        .read(self.page)
-        .pipe(Effect.orElseSucceed(() => null));
-      if (!sameClaim(resolved?.claim ?? null, self.claim)) return true;
+      const resolved = yield* claims.read(page).pipe(Effect.orElseSucceed(() => null));
+      if (!sameClaim(resolved?.claim ?? null, claim)) return true;
       if (resolved !== null && !(yield* claims.isActive(resolved))) return true;
       return false;
-    });
-  }
-}
+    }),
+  };
+});
 
 export const sourceRoots = (
   source: string,
@@ -550,13 +573,18 @@ export const refreshPreview = (
       ...selectionArgs,
       pageDir,
     ]);
-    const planned = JSON.parse(plannedRaw) as { readonly changed: boolean };
+    const planned = yield* decodeJson(
+      PageInitResultSchema,
+      plannedRaw,
+      "page init --dry-run",
+    );
+    const layerChanged = planned.changed === true;
 
     const serving = yield* readServingIdentity.pipe(Effect.mapError(asUserError));
-    if (planned.changed || serving !== state.serving) {
+    if (layerChanged || serving !== state.serving) {
       yield* service.replacing(
-        planned.changed,
-        planned.changed
+        layerChanged,
+        layerChanged
           ? leafRunner(["page", "init", ...selectionArgs, pageDir]).pipe(Effect.asVoid)
           : Effect.void,
       );
@@ -680,154 +708,143 @@ export const servePreview = (
         state.authored = record.input.authored;
       }
 
-      let service: PreviewService | undefined;
+      yield* compileTypescript(runtime);
+      state.serving = yield* readServingIdentity.pipe(Effect.mapError(asUserError));
 
-      yield* Effect.gen(function* () {
-        yield* compileTypescript(runtime);
-        state.serving = yield* readServingIdentity.pipe(Effect.mapError(asUserError));
+      const devtools =
+        options.devtoolsPort !== undefined
+          ? yield* startDevTools(REPO_ROOT, options.devtoolsPort)
+          : undefined;
 
-        const devtools =
-          options.devtoolsPort !== undefined
-            ? yield* startDevTools(REPO_ROOT, options.devtoolsPort)
-            : undefined;
-
-        let prepared:
-          | { readonly dataSources: number; readonly versions: number }
-          | undefined;
-        if (resumed) {
-          service = new PreviewService(pageDir, user, launcher, runtime, devtools);
-          yield* refreshPreview(source, pageDir, launcher, runtime, state, service);
-        } else {
-          mkdirSync(path.dirname(pageDir), { recursive: true });
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const raw = yield* fs
-                .makeTempDirectoryScoped({
-                  directory: path.dirname(pageDir),
-                  prefix: ".leaf-preview-",
-                })
-                .pipe(Effect.mapError(asUserError));
-              const staged = path.join(raw, "page");
-              const fixture = yield* readFixture(source, {
-                runtime,
-                runLeaf: leafRunner,
-              });
-              prepared = yield* preparePage(staged, fixture, leafRunner);
-              state.seeds = literalSeeds(fixture);
-              yield* markPreview(source, staged, runtime, user, state.authored);
-              renameSync(staged, pageDir);
-            }),
-          );
-          service = new PreviewService(pageDir, user, launcher, runtime, devtools);
-        }
-
-        yield* recordRunContext(pageDir, {
-          purpose: user ? "user-review" : "author-preview",
-          run: pageDir,
-          authoredSource: source,
-        });
-
-        const url = yield* service.start();
-        let roots = yield* sourceRoots(source, runtime);
-        let watched = yield* watchPaths(source, runtime, roots);
-        options.onWatchPaths?.(watched);
-        let snapshot = snapshotWatched(watched);
-
-        const header =
-          prepared !== undefined
-            ? preparationNote(source, prepared.dataSources, prepared.versions)
-            : `resumed ${fileStem(source)}`;
-        process.stdout.write(`${header}\n\n`);
-        const readingLine = yield* service.reading(url);
-        process.stdout.write(`${url}\n${readingLine}\n`);
-        if (devtools !== undefined) {
-          process.stdout.write(
-            `devtools ${devtools.url}\nmcp      ${devtools.mcpUrl}\n`,
-          );
-        }
-        process.stdout.write(
-          `Watching ${source} and ${runtime}; feedback stays in ${pageDir}\n`,
+      let prepared:
+        | { readonly dataSources: number; readonly versions: number }
+        | undefined;
+      let service: PreviewService;
+      if (resumed) {
+        service = yield* makeUserPreview(pageDir, launcher, runtime);
+        yield* refreshPreview(source, pageDir, launcher, runtime, state, service);
+      } else {
+        mkdirSync(path.dirname(pageDir), { recursive: true });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const raw = yield* fs
+              .makeTempDirectoryScoped({
+                directory: path.dirname(pageDir),
+                prefix: ".leaf-preview-",
+              })
+              .pipe(Effect.mapError(asUserError));
+            const staged = path.join(raw, "page");
+            const fixture = yield* readFixture(source, {
+              runtime,
+              runLeaf: leafRunner,
+            });
+            prepared = yield* preparePage(staged, fixture, leafRunner);
+            state.seeds = literalSeeds(fixture);
+            yield* markPreview(source, staged, runtime, user, state.authored);
+            renameSync(staged, pageDir);
+          }),
         );
+        service = user
+          ? yield* makeUserPreview(pageDir, launcher, runtime)
+          : yield* makeTemporaryPreview(pageDir, devtools);
+      }
 
-        while (true) {
-          yield* nextTick();
-          if (yield* service.ended()) return;
-          if (service.user && !(yield* service.running())) {
-            yield* service.serveAgain();
-          }
-          const next = snapshotWatched(watched);
-          const reported = diffSnapshots(snapshot, next);
-          snapshot = next;
-          if (reported.size === 0) continue;
-          if (reported.isDisjointFrom(watched.paths)) {
-            const current = yield* watchPaths(source, runtime, roots).pipe(
-              Effect.tap((w) => Effect.sync(() => options.onWatchPaths?.(w))),
-              Effect.catch((error) => {
-                printRefused(error);
-                return Effect.succeed<Watched | undefined>(undefined);
-              }),
-            );
-            if (current === undefined || reported.isDisjointFrom(current.paths)) {
-              continue;
-            }
-          }
+      yield* recordRunContext(pageDir, {
+        purpose: user ? "user-review" : "author-preview",
+        run: pageDir,
+        authoredSource: source,
+      });
 
-          service.refused = false;
-          const workerChanged = yield* tryUser(
-            () => readWorker(runtime) !== loaded,
-          ).pipe(
-            Effect.catch((error) => {
-              printRefused(error);
-              return Effect.succeed<boolean | undefined>(undefined);
-            }),
-          );
-          if (workerChanged === undefined) continue;
-          if (workerChanged) {
-            process.stderr.write(
-              "Leaf TypeScript, schemas or dependencies changed; restart this preview. The current page remains served.\n",
-            );
-            continue;
-          }
+      const url = yield* service.start;
+      let roots = yield* sourceRoots(source, runtime);
+      let watched = yield* watchPaths(source, runtime, roots);
+      options.onWatchPaths?.(watched);
+      let snapshot = snapshotWatched(watched);
 
-          const refreshed = yield* refreshPreview(
-            source,
-            pageDir,
-            launcher,
-            runtime,
-            state,
-            service,
-          );
-          roots = yield* sourceRoots(source, runtime).pipe(
-            Effect.catch((error) => {
-              printRefused(error);
-              return Effect.succeed(roots);
-            }),
-          );
-          const rebuilt = yield* watchPaths(source, runtime, roots).pipe(
+      const header =
+        prepared !== undefined
+          ? preparationNote(source, prepared.dataSources, prepared.versions)
+          : `resumed ${fileStem(source)}`;
+      process.stdout.write(`${header}\n\n`);
+      const readingLine = yield* service.reading(url);
+      process.stdout.write(`${url}\n${readingLine}\n`);
+      if (devtools !== undefined) {
+        process.stdout.write(`devtools ${devtools.url}\nmcp      ${devtools.mcpUrl}\n`);
+      }
+      process.stdout.write(
+        `Watching ${source} and ${runtime}; feedback stays in ${pageDir}\n`,
+      );
+
+      while (true) {
+        yield* nextTick();
+        if (yield* service.ended) return;
+        if (!(yield* service.running)) {
+          yield* service.serveAgain;
+        }
+        const next = snapshotWatched(watched);
+        const reported = diffSnapshots(snapshot, next);
+        snapshot = next;
+        if (reported.size === 0) continue;
+        if (reported.isDisjointFrom(watched.paths)) {
+          const current = yield* watchPaths(source, runtime, roots).pipe(
             Effect.tap((w) => Effect.sync(() => options.onWatchPaths?.(w))),
             Effect.catch((error) => {
               printRefused(error);
               return Effect.succeed<Watched | undefined>(undefined);
             }),
           );
-          if (rebuilt !== undefined) {
-            reconcileSnapshot(snapshot, watched, rebuilt);
-            watched = rebuilt;
-          }
-          if (service.user && !(yield* service.running())) {
-            yield* service.serveAgain();
-          }
-          if (refreshed && (yield* service.running())) {
-            process.stdout.write(`Updated ${fileStem(source)}\n`);
+          if (current === undefined || reported.isDisjointFrom(current.paths)) {
+            continue;
           }
         }
-      }).pipe(
-        Effect.ensuring(
-          Effect.gen(function* () {
-            if (service !== undefined) yield* service.stop();
+
+        yield* service.clearRefused;
+        const workerChanged = yield* tryUser(() => readWorker(runtime) !== loaded).pipe(
+          Effect.catch((error) => {
+            printRefused(error);
+            return Effect.succeed<boolean | undefined>(undefined);
           }),
-        ),
-      );
+        );
+        if (workerChanged === undefined) continue;
+        if (workerChanged) {
+          process.stderr.write(
+            "Leaf TypeScript, schemas or dependencies changed; restart this preview. The current page remains served.\n",
+          );
+          continue;
+        }
+
+        const refreshed = yield* refreshPreview(
+          source,
+          pageDir,
+          launcher,
+          runtime,
+          state,
+          service,
+        );
+        roots = yield* sourceRoots(source, runtime).pipe(
+          Effect.catch((error) => {
+            printRefused(error);
+            return Effect.succeed(roots);
+          }),
+        );
+        const rebuilt = yield* watchPaths(source, runtime, roots).pipe(
+          Effect.tap((w) => Effect.sync(() => options.onWatchPaths?.(w))),
+          Effect.catch((error) => {
+            printRefused(error);
+            return Effect.succeed<Watched | undefined>(undefined);
+          }),
+        );
+        if (rebuilt !== undefined) {
+          reconcileSnapshot(snapshot, watched, rebuilt);
+          watched = rebuilt;
+        }
+        if (!(yield* service.running)) {
+          yield* service.serveAgain;
+        }
+        if (refreshed && (yield* service.running)) {
+          process.stdout.write(`Updated ${fileStem(source)}\n`);
+        }
+      }
     }),
   );
 

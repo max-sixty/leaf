@@ -6,6 +6,7 @@ import path from "node:path";
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
 import { asBrowserFn, inPage, panelView, textField } from "../browser.ts";
+import { decodeDeliveryJson } from "../cli.ts";
 import type * as RaisedErrorsMod from "../../../leaf_dev/in_page/raised_errors.ts";
 import type * as StateDrivesMod from "../../../leaf_dev/in_page/state_drives.ts";
 import type * as ThreadsInPanelMod from "../../../leaf_dev/in_page/threads_in_panel.ts";
@@ -262,38 +263,14 @@ export async function summarizePlanBackups(ctx: DriveContext): Promise<void> {
   );
 }
 
-const findFirstAnswerRef = (node: unknown): string | undefined => {
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      const found = findFirstAnswerRef(item);
-      if (found !== undefined) return found;
-    }
-    return undefined;
-  }
-  if (typeof node === "object" && node !== null) {
-    const rec = node as Record<string, unknown>;
-    const answer = rec["answer"];
-    if (
-      typeof answer === "object" &&
-      answer !== null &&
-      typeof (answer as Record<string, unknown>)["ref"] === "string"
-    ) {
-      return (answer as Record<string, unknown>)["ref"] as string;
-    }
-    for (const value of Object.values(rec)) {
-      const found = findFirstAnswerRef(value);
-      if (found !== undefined) return found;
-    }
-  }
-  return undefined;
-};
-
 /** Answer the user's waiting turn with a long agent reply through `leaf wait`. */
 export async function answerTheTurn(ctx: DriveContext): Promise<void> {
   const served = ctx.requireServed();
-  const delivery = JSON.parse(await ctx.leaf(["wait", served.directory])) as unknown;
+  const delivery = await ctx.run(
+    decodeDeliveryJson(await ctx.leaf(["wait", served.directory])),
+  );
   const ref = assertPresent(
-    findFirstAnswerRef(delivery),
+    delivery.batches.flatMap((b) => b.events).find((ev) => ev.answer?.ref)?.answer?.ref,
     "delivery held no answer ref",
   );
   await ctx.leaf([

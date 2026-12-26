@@ -3555,10 +3555,12 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
 
             if (mode === "missing-package" || mode === "malformed-clause") {
               const explicitErr = yield* cmdWait(broken).pipe(Effect.flip);
+              assert.instanceOf(explicitErr, RefusedError);
               assert.include(explicitErr.reason, "leaf page init --package");
 
               yield* claims.remove(sibling);
               const fallbackErr = yield* cmdWait(undefined).pipe(Effect.flip);
+              assert.instanceOf(fallbackErr, RefusedError);
               assert.include(fallbackErr.reason, "leaf page init --package");
             }
           }).pipe(

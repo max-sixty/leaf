@@ -28,6 +28,7 @@ import {
 } from "../../harness/serve.ts";
 import {
   draftControl,
+  holdMatching,
   openPage,
   panelControl,
   panelView,
@@ -176,6 +177,10 @@ const unanswered = (page: Page, count = 1) =>
       Object.keys(localStorage).filter((k) => k.includes("lf-unsent:")).length === n,
     count,
   );
+const keptActs = (page: Page) =>
+  page.evaluate(
+    () => Object.keys(localStorage).filter((k) => k.includes("lf-unsent-act:")).length,
+  );
 const nothingKept = (page: Page) => unanswered(page, 0);
 
 async function toDone(page: Page, card: string) {
@@ -201,14 +206,17 @@ async function leftBehind(
   await watcher.route("**/*", (route) => route.fulfill({ body: "" }));
   await watcher.goto(`http://127.0.0.1:${port}/`);
   const handle = await watcher.waitForFunction(
-    ([needle, n]: readonly [string, number]) =>
-      Object.entries(localStorage)
-        .filter(([k, v]) => k.includes("lf-unsent-acts") && v.includes(needle))
-        .map(([, v]) => JSON.parse(v) as unknown[])
-        .find((acts) => acts.length === n),
+    ([needle, n]: readonly [string, number]) => {
+      const kept = Object.entries(localStorage)
+        .filter(([k]) => k.includes("lf-unsent-act:"))
+        .map(([, v]) => JSON.parse(v) as { attempt: string; words: string });
+      return kept.length === n && kept.some((act) => act.words.includes(needle))
+        ? kept
+        : null;
+    },
     [words, count] as const,
   );
-  const kept = (await handle.jsonValue()) as { readonly attempt: string }[];
+  const kept = (await handle.jsonValue())!;
   await handle.dispose();
   await watcher.close();
   return kept;
@@ -811,7 +819,9 @@ test.describe(
         isolatedSession.env,
         TRIP_PAGE,
         async ({ served, user, port, baseUrl, outage, reopen }) => {
-          const page = await openPage(await user.newPage(), served.baseUrl);
+          const page = await user.newPage();
+          await page.addInitScript(ENDED);
+          await openPage(page, served.baseUrl);
           await sending(page, "the first pick", () => pick(page, "south"));
           await outage([page], async () => {
             await pick(page, "north");
@@ -843,6 +853,42 @@ test.describe(
           await expect(p.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
         },
       ));
+
+    test("pick on its way is named by another tab only once its own is gone", async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(TRIP_PAGE);
+      const port = Number(new URL(served.baseUrl).port);
+      await withContext(browser, async (user) => {
+        const page = await openPage(await user.newPage(), served.url);
+        const posts = await holdMatching(page, () => true);
+        await pick(page, "north");
+        const answered = await posts.next();
+        await leftBehind(user, port, "North");
+
+        const other = await openPage(await user.newPage(), served.url);
+        await expect(lost(other)).toHaveCount(0);
+        await answered.continue();
+        await expect(other.locator("#north")).toHaveAttribute("selected", "");
+        await expect(lost(other)).toHaveCount(0);
+        expect(await keptActs(other)).toBe(0);
+
+        await posts.release();
+        await user.route("**/api/event", refuse);
+        await page.bringToFront();
+        await pick(page, "june");
+        const third = await openPage(await user.newPage(), served.url);
+        await expect(lost(third)).toHaveCount(0);
+        await page.close();
+        await expect(lost(third)).toContainText("Not sent: Chose “June”");
+        await user.unroute("**/api/event", refuse);
+        await pick(third, "june");
+        await expect(lost(third)).toHaveCount(0);
+        await roundTrip(third);
+        await expect.poll(() => keptActs(third)).toBe(0);
+      });
+    });
 
     test("playground sent while server gone is named by its button", ({
       browser,
@@ -1040,7 +1086,8 @@ test.describe(
             await expect(page.locator("#june")).not.toHaveAttribute("selected", "");
             for (const option of ["south", "july", "train"]) await pick(page, option);
           });
-          const [south] = await leftBehind(user, port, "Train", 3);
+          const acts = await leftBehind(user, port, "Train", 3);
+          const south = acts.find(({ words }) => words.includes("South"));
           await postUserEvent(baseUrl(), {
             kind: "action",
             revision: 1,

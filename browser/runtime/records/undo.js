@@ -155,7 +155,7 @@ import {
   stateApplying,
 } from "../state/semantic-state.js";
 import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
-import { annotationsHiddenAtom, browserStore, tabEntry } from "../state/storage.js";
+import { annotationsHiddenAtom, unsentActStore, tabEntry } from "../state/storage.js";
 import { ServerClient } from "../transport/server-client.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { sourceNodeById } from "../state/widget-output.js";
@@ -166,6 +166,7 @@ import {
   Command,
   Effect,
   Equal,
+  FiberMap,
   FiberSet,
   Html,
   KeyValueStore,
@@ -820,22 +821,23 @@ export const UndoKeys = Html.component({
     ),
 });
 
-// What the user did that the log hadn't answered for as the page went, kept by this
-// browser until the page next opens here, which names each one the log doesn't hold. An
-// act and its undo cancel out, and words come back as a draft instead
-// (records/drafts.js, `tellUnsent`). A later act in the same `place`, the part of a
-// widget whose state the act set, stands instead of it.
-const Unsent = Schema.Array(
-  Schema.Struct({
-    attempt: Schema.String,
-    widget: Schema.optional(Schema.String),
-    place: Schema.String,
-    // The act itself, whose place the error's press goes to.
-    act: Schema.Record(Schema.String, Schema.Unknown),
-    words: Schema.String,
-  }),
-);
-const UNSENT = "lf-unsent-acts";
+// What the user did that the log hasn't answered for, an entry each, which this browser
+// keeps from the act until its answer, since a tab can end without a word to its page.
+// The tab holds the entry's lock (`lockOf`) all that time, so another opening of the page
+// names an act the log doesn't hold only once the tab still sending it is gone. An act and
+// its undo cancel out, and words come back as a draft instead (records/drafts.js,
+// `tellUnsent`). A later act in the same `place`, the part of a widget whose state the
+// act set, stands instead of it.
+const Unsent = Schema.Struct({
+  attempt: Schema.String,
+  widget: Schema.optional(Schema.String),
+  place: Schema.String,
+  // The act itself, whose place the error's press goes to.
+  act: Schema.Record(Schema.String, Schema.Unknown),
+  words: Schema.String,
+  at: Schema.Number,
+});
+const lockOf = (attempt        ) => `lf-unsent-act:${attempt}`;
 
 const undoes = ({ event }            ) => (event.kind === "undo" ? event.undoes : null);
 
@@ -867,6 +869,7 @@ const notSent = (get          , one            )                 => {
     place: projection?.coordinate ?? what,
     act,
     words: `${undone ? "Not undone" : "Not sent"}: ${what}`,
+    at: Date.now(),
   };
 };
 // The answer `widget` still stands on, which the agent has in place of one it was never
@@ -890,12 +893,29 @@ const unsentLayer = (show                                                 ) =>
         Unsent,
       );
       const run = yield* FiberSet.makeRuntime       ();
-      const left = Option.getOrNull(
-        yield* browser.get(UNSENT).pipe(Effect.orElseSucceed(() => Option.none())),
-      );
+      const attempts = yield* browser.keys.pipe(Effect.orElseSucceed(() => []));
+      const keptAct = (attempt        ) =>
+        browser.get(attempt).pipe(Effect.orElseSucceed(() => Option.none         ()));
+      const left = (yield* Effect.forEach(attempts, keptAct))
+        .flatMap(Option.toArray)
+        .sort((a, b) => a.at - b.at);
 
-      let kept = false;
-      const lost                                 = [];
+      const keeping = yield* FiberMap.make        ();
+      const runKeeping = yield* FiberMap.runtime(keeping)       ();
+      // A page with no locks, as at a plain `http` address on the network, still keeps
+      // the entry, which another opening then names while the act is on its way.
+      const holdLock = (attempt        ) =>
+        Effect.tryPromise((signal) => {
+          const { promise, resolve } = Promise.withResolvers      ();
+          signal.addEventListener("abort", () => resolve());
+          return navigator.locks.request(lockOf(attempt), () => promise);
+        });
+      const keepUntilAnswered = (act         ) =>
+        Effect.acquireUseRelease(
+          Effect.ignore(browser.set(act.attempt, act)),
+          () => Effect.andThen(Effect.ignore(holdLock(act.attempt)), Effect.never),
+          () => Effect.ignore(browser.remove(act.attempt)),
+        );
       const keep = () => {
         const { unresolved } = readApplication();
         const acts = unresolved.flatMap((one) => {
@@ -908,30 +928,19 @@ const unsentLayer = (show                                                 ) =>
               : notSent((atom) => registry.get(atom), one);
           return act ? [act] : [];
         });
-        // What an earlier visit lost is named at each one until the user has gone to it.
-        const waits = registry.get(errorsAtom).filter(({ passed }) => !passed);
-        const all = [
-          ...lost.flatMap(({ id, act }) => (waits.some((e) => e.id === id) ? act : [])),
-          ...acts,
-        ];
-        const last = all.filter(
-          ({ place }, at) => !all.slice(at + 1).some((act) => act.place === place),
-        );
-        if (last.length) run(Effect.ignore(browser.set(UNSENT, last)));
-        else if (kept) run(Effect.ignore(browser.remove(UNSENT)));
-        kept = last.length > 0;
+        const last = new Map(acts.map((act) => [act.place, act]));
+        const standing = new Set([...last.values()].map(({ attempt }) => attempt));
+        for (const [attempt] of keeping)
+          if (!standing.has(attempt)) run(FiberMap.remove(keeping, attempt));
+        for (const act of last.values())
+          runKeeping(act.attempt, keepUntilAnswered(act), { onlyIfMissing: true });
       };
-      yield* registered(() => {
-        const onVisibility = () => document.visibilityState === "hidden" && keep();
-        addEventListener("pagehide", keep);
-        document.addEventListener("visibilitychange", onVisibility);
-        return () => {
-          window.removeEventListener("pagehide", keep);
-          document.removeEventListener("visibilitychange", onVisibility);
-        };
-      });
+      // A send names its draft just after its gesture joins the ledger, in the same task.
+      yield* registered(() =>
+        registry.subscribe(runtimeAtoms.unresolved, () => queueMicrotask(keep)),
+      );
 
-      if (!left) return;
+      if (!left.length) return;
       const ask = (path        ) =>
         requestJsonEffect             (
           pageUrl(path),
@@ -945,42 +954,64 @@ const unsentLayer = (show                                                 ) =>
         const own = sessionIsActive()
           ? state
           : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
-        void afterPresentation(() => {
-          kept = true;
-          const read           = (atom) => registry.get(atom);
-          for (const one of left) {
-            const { attempt, widget, place, words } = one;
-            const act = one.act             ;
-            if (own.events.some((event) => event.attempt === attempt)) continue;
-            const { id, clear } = errors.raiseError(
-              `${words}${widget ? standingAnswer(read, widget) : ""}`,
-              {
-                line: true,
-                press: {
-                  action: "show",
-                  command: null,
-                  stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
-                  // The error then waits in the menu, as one the user has come to.
-                  run: () => {
-                    errors.passErrors([id]);
-                    return show(act, retainUserIntent());
-                  },
+        const read           = (atom) => registry.get(atom);
+        const name = (one         ) => {
+          const { attempt, widget, place, words } = one;
+          const act = one.act             ;
+          const forget = () => run(Effect.ignore(browser.remove(attempt)));
+          const logged = (state                                    ) =>
+            state?.events.some((event) => event.attempt === attempt);
+          if (logged(own) || logged(read(runtimeAtoms.state))) return forget();
+          const { id, clear } = errors.raiseError(
+            `${words}${widget ? standingAnswer(read, widget) : ""}`,
+            {
+              line: true,
+              press: {
+                action: "show",
+                command: null,
+                stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
+                // The error then waits in the menu, as one the user has come to.
+                run: () => {
+                  errors.passErrors([id]);
+                  return show(act, retainUserIntent());
                 },
               },
-            );
-            lost.push({ id, act: one });
-            // The log can take it late, and the user can act there again.
-            const over = (get          ) =>
-              get(runtimeAtoms.state)?.events.some(
-                (event) => event.attempt === attempt,
-              ) ||
-              get(runtimeAtoms.unresolved).some(
-                (one) => notSent(get, one)?.place === place,
-              ) ||
-              null;
-            void until(over).then(clear);
-          }
+            },
+          );
+          // Each later opening names it too, until the user has gone to it.
+          void until(
+            (get) =>
+              !get(errorsAtom).some((error) => error.id === id && !error.passed) || null,
+          ).then(forget);
+          // The log can take it late, and the user can act there again.
+          const over = (get          ) =>
+            logged(get(runtimeAtoms.state)) ||
+            get(runtimeAtoms.unresolved).some(
+              (one) => notSent(get, one)?.place === place,
+            ) ||
+            null;
+          void until(over).then(clear);
+        };
+        const locks                      = yield* Effect.tryPromise(() =>
+          navigator.locks.query(),
+        ).pipe(Effect.orElseSucceed(()                      => ({})));
+        const beingSent = ({ attempt }         ) =>
+          locks.held?.some((lock) => lock.name === lockOf(attempt));
+        void afterPresentation(() => {
+          for (const one of left) if (!beingSent(one)) name(one);
         });
+        yield* Effect.forEach(
+          left.filter(beingSent),
+          ({ attempt }) =>
+            Effect.gen(function* () {
+              yield* Effect.tryPromise(() =>
+                navigator.locks.request(lockOf(attempt), () => {}),
+              );
+              const still = yield* keptAct(attempt);
+              if (Option.isSome(still)) void afterPresentation(() => name(still.value));
+            }),
+          { concurrency: "unbounded", discard: true },
+        );
       }).pipe(Effect.ignore, Effect.forkScoped);
     }),
   );
@@ -1263,7 +1294,7 @@ export function createUndo({
     // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
       Layer.effectDiscard(registered(registerRow)),
-      unsentLayer(show).pipe(Layer.provide(browserStore)),
+      unsentLayer(show).pipe(Layer.provide(unsentActStore)),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
     ),

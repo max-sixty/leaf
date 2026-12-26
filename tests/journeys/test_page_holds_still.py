@@ -1999,7 +1999,9 @@ def revision_between(page, built, target, place):
 def passage_goes(becomes):
     def make(page, built, target, place):
         """A revision rewrites or takes out the paragraph the card's thread quotes."""
-        html = built.source.replace(QUOTED_PARAGRAPH, becomes + '<p id="after">End.</p>')
+        html = built.source.replace(
+            QUOTED_PARAGRAPH, becomes + '<p id="after">End.</p>'
+        )
         revised(page, built, place, html, "#after")
 
     return make

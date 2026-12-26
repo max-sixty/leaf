@@ -44,7 +44,7 @@ function sessionPages(
 ): Record<string, unknown>[] {
   return Object.entries(marks).map(
     ([title, { questions = 0, unread = 0, terminal = false }], n) => {
-      const key = String(n).repeat(32);
+      const key = n.toString(16).repeat(32);
       return {
         page_key: key,
         url: `${origin}/api/samples/${key}/`,
@@ -142,6 +142,35 @@ const boxes = (parts: Locator) =>
   parts.evaluateAll((all) =>
     all.map((part) => part.getBoundingClientRect().toJSON() as DOMRectReadOnly),
   );
+
+test("the sidebar's head keeps its grouping on one line and drops a count with no room", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
+  const twelve = Array.from({ length: 12 }, (_, n) => [`Nest box ${n + 1}`, {}]);
+  await listPages(
+    page,
+    sessionPages(new URL(served.url).origin, Object.fromEntries(twelve)),
+  );
+  const head = page.locator("lf-fleet .lf-fleet-rail-head");
+  const count = head.locator(".lf-fleet-total");
+
+  // The narrowest the docked sidebar gets.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openPage(page, served.url);
+  await expect(count).toHaveText("12");
+  const [bar] = await boxes(head);
+  const [attention, repo] = await boxes(head.getByRole("radio"));
+  expect(attention!.top).toBeGreaterThanOrEqual(bar!.top);
+  expect(repo!.top).toBe(attention!.top);
+  expect(repo!.right).toBeLessThanOrEqual(bar!.right);
+  await expect(count).not.toBeInViewport();
+
+  // The widest has room for the count.
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect(count).toBeInViewport({ ratio: 1 });
+});
 
 test("a page's row holds its marks still as its menu button shows", async ({
   page,

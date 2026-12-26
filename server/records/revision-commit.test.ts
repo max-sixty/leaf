@@ -18,7 +18,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Thread } from "../agents/thread";
 import { decodeExportBundle } from "../pages/export-test-helpers";
-import { StaticExportBrowser, cmdExport } from "../pages/exporting";
+import { cmdExport } from "../pages/exporting";
 import { cmdInit } from "../pages/vendoring";
 import * as fsOps from "../platform/fs-ops";
 import { makeLivePageSource } from "../serving/page-source";
@@ -84,11 +84,7 @@ beforeAll(async () => {
 const makeLayer = (
   fsWrap?: Layer.Layer<FileSystem.FileSystem, never, FileSystem.FileSystem>,
 ) =>
-  Layer.mergeAll(
-    Layer.fresh(LiveAgentsLayer),
-    StaticExportBrowser.liveLayer,
-    runtimeLayer,
-  ).pipe(
+  Layer.mergeAll(Layer.fresh(LiveAgentsLayer), runtimeLayer).pipe(
     Layer.provideMerge(
       fsWrap ? fsWrap.pipe(Layer.provideMerge(BunServices.layer)) : BunServices.layer,
     ),

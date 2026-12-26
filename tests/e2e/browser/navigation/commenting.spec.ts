@@ -14,7 +14,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { PANEL_PAGE } from "../../harness/pages.ts";
+import { PANEL_PAGE, TARGETS_PAGE } from "../../harness/pages.ts";
 import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
@@ -47,7 +47,6 @@ import {
   INLINE_PAGE,
   showDone,
   SQUEEZED_BOARD_PAGE,
-  TARGETS_PAGE,
   WHERE_I_STAND_PAGE,
 } from "./helpers.ts";
 

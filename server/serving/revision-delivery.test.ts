@@ -7,7 +7,7 @@ import { Base64 } from "effect/encoding";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { decodeExportBundle } from "../pages/export-test-helpers";
-import { StaticExportBrowser, cmdExport } from "../pages/exporting";
+import { cmdExport } from "../pages/exporting";
 import { cmdInit } from "../pages/vendoring";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
@@ -94,7 +94,7 @@ beforeAll(async () => {
 });
 
 const makeLayer = () =>
-  Layer.mergeAll(LiveAgentsLayer, StaticExportBrowser.liveLayer, runtimeLayer).pipe(
+  Layer.mergeAll(LiveAgentsLayer, runtimeLayer).pipe(
     Layer.provideMerge(BunServices.layer),
   );
 type Env = Layer.Success<ReturnType<typeof makeLayer>>;

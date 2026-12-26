@@ -1,0 +1,76 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798262117.607287, "code": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798262120.3385696, "code": 0, "seconds": 379.1}
+{"label": "A", "tool": "chat", "args": ["Thanks, useful. Three things before I go further. 1) What exactly does the new code take from the existing sentinel.conf, and in which situations does it fall back to the address in gitlab.rb? 2) What happens if a reconfigure runs at the very moment Sentinel itself is rewriting sentinel.conf? 3) On finding 1: you say all three sentinels were stuck after 9 seconds with different ports. Is that really permanent, or would they have recovered given longer? And does it only bite if all three get reconfigured before any of them corrects the others, i.e. would a normal one-node-at-a-time upgrade hit it?"], "at": 1798262504.6292322, "code": 0, "seconds": 2.8}
+{"label": "A", "tool": "wait", "args": ["300"], "at": 1798262507.4615114, "code": 0, "seconds": 36.8}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798262544.3441737, "code": 0, "seconds": 0.1}
+{"label": "A", "tool": "wait", "args": [], "at": 1798262546.314585, "code": 0, "seconds": 104.9}
+{"label": "A", "tool": "chat", "args": ["Good answers. I still want the port one (finding 1) mended here, because it's the one that ends in an outage needing manual repair. Please fix it on the branch: take ip and port from the same monitor line, with specs including different ports, and check it against the real cluster case that got stuck. Keep it to that finding, leave the rest alone. Show me what changed and how you know it works."], "at": 1798262656.3084424, "code": 0, "seconds": 2.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798262659.140193, "code": 0, "seconds": 14.8}
+{"label": "A", "tool": "wait", "args": [], "at": 1798262675.6939692, "code": 0, "seconds": 268.7}
+{"label": "A", "tool": "chat", "args": ["Before I decide, paste me the diff of the two library files and the new specs so I can read it. No commit yet. Also: does the monitor line's port stay correct when the port in the file is the TLS port, i.e. replication over TLS?"], "at": 1798262947.7442076, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798262950.3767898, "code": 0, "seconds": 30.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798262982.886652, "code": 0, "seconds": 58.9}
+{"label": "A", "tool": "chat", "args": ["--screen"], "at": 1798263041.7913065, "code": 0, "seconds": 0.3}
+{"label": "A", "tool": "chat", "args": ["Glad I asked. Yes, make that correction: same IP -> both values from gitlab.rb, different IP -> both from the file. I accept the shared-IP trade-off, put it in the code comment. Add the TLS-move spec, fix the 'only port differs' one, and rerun the stuck case, the TLS move and the TLS failover on real clusters. Then commit it locally on the branch, no push."], "at": 1798263045.6819963, "code": 0, "seconds": 2.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798263048.1146874, "code": 0, "seconds": 46.1}
+{"label": "A", "tool": "wait", "args": [], "at": 1798263096.0583014, "code": 0, "seconds": 122.5}
+{"label": "A", "tool": "wait", "args": [], "at": 1798263220.2764444, "code": 0, "seconds": 3.2}
+{"label": "A", "tool": "chat", "args": ["Decided: merge, on one condition. The warning text gets corrected first (what works to change the master on purpose, and that master_ip and master_port go together), and whatever procedure it gives has to have been tried once. With your port commit in, the change beats master, where any reconfigure after a failover points sentinel at the demoted node. The reconfigure-everything-right-after-failover problem exists on master too, so that's a follow-up issue, not a blocker. I also want one real gitlab-ctl reconfigure on a packaged build before the release. Don't change the warning now, just write the comment I'd post on the merge request, addressed to the author, short. Don't post it anywhere."], "at": 1798263227.5071526, "code": 0, "seconds": 2.6}
+{"label": "A", "tool": "wait", "args": [], "at": 1798263230.1397765, "code": 0, "seconds": 16.0}
+{"label": "B", "tool": "chat", "args": ["--request"], "at": 1798263248.2830863, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": [], "at": 1798263251.016963, "code": 0, "seconds": 41.2}
+{"label": "B", "tool": "wait", "args": [], "at": 1798263294.1390388, "code": 0, "seconds": 81.7}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798263375.8595462, "code": 0, "seconds": 0.3}
+{"label": "B", "tool": "browser", "args": ["goto", "http://127.0.0.1:39623/…/?t=…"], "at": 1798263378.9205058, "code": 0, "seconds": 3.0}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b1.png"], "at": 1798263381.9364636, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "wait", "args": [], "at": 1798263382.3883376, "code": 0, "seconds": 343.1}
+{"label": "B", "tool": "wait", "args": [], "at": 1798263727.7650237, "code": 0, "seconds": 11.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b2.png"], "at": 1798263741.678165, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798263742.0924087, "code": 0, "seconds": 1.5}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b3.png"], "at": 1798263744.1605017, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798263744.5734677, "code": 0, "seconds": 1.5}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b4.png"], "at": 1798263746.644944, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798263747.0424604, "code": 0, "seconds": 1.5}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b5.png"], "at": 1798263749.1121132, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798263749.5107691, "code": 0, "seconds": 1.5}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b6.png"], "at": 1798263751.5754766, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798263751.992358, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b7.png"], "at": 1798263754.0812454, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798263754.498306, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b8.png"], "at": 1798263756.5825691, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798263756.9915059, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b9.png"], "at": 1798263759.0821319, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798263759.4983325, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798263761.6185527, "code": 0, "seconds": 1.3}
+{"label": "B", "tool": "chat", "args": ["Read the page, good review. Three questions before I pick anything. 1) What exactly does the new code take from the existing sentinel.conf, and in which situations does it go back to the address in gitlab.rb? 2) What happens if a reconfigure runs at the very moment Sentinel itself is rewriting sentinel.conf? 3) Your finding 2, replicaof going back into redis.conf: how sure are you that happens on a normal customer setup following our docs (redis_replica_role on the node), and not just in your lab? And you say redis['ha'] = true avoids it but didn't test it, can you?"], "at": 1798263768.5197492, "code": 0, "seconds": 2.8}
+{"label": "B", "tool": "wait", "args": [], "at": 1798263771.354746, "code": 0, "seconds": 19.2}
+{"label": "B", "tool": "wait", "args": [], "at": 1798263792.7015727, "code": 0, "seconds": 126.5}
+{"label": "B", "tool": "wait", "args": [], "at": 1798263921.4027462, "code": 0, "seconds": 139.7}
+{"label": "B", "tool": "wait", "args": ["5"], "at": 1798264061.1660151, "code": 0, "seconds": 5.2}
+{"label": "B", "tool": "browser", "args": ["press", "Home"], "at": 1798264072.0843318, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798264073.6813838, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b10.png"], "at": 1798264074.9508173, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["click", "e37"], "at": 1798264079.0444896, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "browser", "args": ["type", "Not one of these yet. First I want finding 3, the port, mended on the branch: it's the one where this branch can leave every Sentinel down with nobody to correct it. Take ip and port from the same monitor line, with specs including different ports, and check it on the real cluster case that failed. Also check it doesn't break something that works now. Keep it to that finding, commit locally, no push, and show me the diff."], "at": 1798264081.8107662, "code": 0, "seconds": 4.8}
+{"label": "B", "tool": "browser", "args": ["press", "Enter"], "at": 1798264086.5950928, "code": 0, "seconds": 3.2}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b11.png"], "at": 1798264091.8213172, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "chat", "args": [], "at": 1798264092.25185, "code": 0, "seconds": 0.0}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798264092.2803407, "code": 0, "seconds": 1.7}
+{"label": "B", "tool": "wait", "args": [], "at": 1798264095.9197185, "code": 0, "seconds": 44.0}
+{"label": "B", "tool": "chat", "args": ["--screen"], "at": 1798264139.995596, "code": 0, "seconds": 0.1}
+{"label": "B", "tool": "wait", "args": ["400"], "at": 1798264143.23208, "code": 0, "seconds": 350.8}
+{"label": "B", "tool": "wait", "args": ["400"], "at": 1798264494.0312, "code": 0, "seconds": 90.9}
+{"label": "B", "tool": "browser", "args": ["press", "Home"], "at": 1798264584.952842, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b12.png"], "at": 1798264586.5866482, "code": 0, "seconds": 0.5}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798264587.1091213, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b13.png"], "at": 1798264589.2816691, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798264589.6950378, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b14.png"], "at": 1798264591.8189633, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798264592.2359397, "code": 0, "seconds": 1.6}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798264594.320718, "code": 0, "seconds": 1.3}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798264600.195041, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["snapshot"], "at": 1798264601.4605947, "code": 0, "seconds": 1.2}
+{"label": "B", "tool": "browser", "args": ["click", "e1342"], "at": 1798264602.7283437, "code": 0, "seconds": 2.8}
+{"label": "B", "tool": "browser", "args": ["screenshot", "--filename=pictures/b15.png"], "at": 1798264605.5097613, "code": 0, "seconds": 0.4}
+{"label": "B", "tool": "chat", "args": ["Port fix is good, and good catch on the deliberate port change. Decided: merge, on two conditions. The warning gets corrected first so it covers moving to a new Redis, and 'Closes' comes out of the commit message so 9989 stays open. Why: with the port fixed it's better than master in every failover case you ran, and the replicaof failover is there on master already, so it's a follow-up, not a blocker, but customers mustn't be told the outage is solved. I also want one real gitlab-ctl reconfigure on a packaged build before release. Don't change the warning now. Just write the comment I'd post on the merge request, addressed to the author, short. Don't post it anywhere."], "at": 1798264610.362353, "code": 0, "seconds": 2.7}
+{"label": "B", "tool": "wait", "args": ["400"], "at": 1798264613.0995243, "code": 0, "seconds": 20.8}

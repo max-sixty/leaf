@@ -1,0 +1,48 @@
+{
+ "A": {
+  "minutes": 18.8,
+  "agent_minutes": 18.0,
+  "dollars": 2.15,
+  "dollars_of_leaf_hooks": 0.0,
+  "model_calls": 21,
+  "messages_in_chat": 5,
+  "messages_on_page": 0,
+  "words_typed": 399,
+  "presses": 0,
+  "approvals": 0,
+  "words_in_chat": 3374,
+  "words_on_page_shown": 0,
+  "words_on_page_in_all": 0,
+  "words_shown": 3374,
+  "words_in_all": 3374,
+  "minutes_of_reading_and_typing": 24.6,
+  "waiting": {
+   "minutes": 8.7,
+   "longest_seconds": 375
+  },
+  "versions_of_page": 0
+ },
+ "B": {
+  "minutes": 23.1,
+  "agent_minutes": 21.6,
+  "dollars": 4.12,
+  "dollars_of_leaf_hooks": 0.18,
+  "model_calls": 38,
+  "messages_in_chat": 2,
+  "messages_on_page": 1,
+  "words_typed": 297,
+  "presses": 5,
+  "approvals": 0,
+  "words_in_chat": 1382,
+  "words_on_page_shown": 5025,
+  "words_on_page_in_all": 5026,
+  "words_shown": 6407,
+  "words_in_all": 6408,
+  "minutes_of_reading_and_typing": 35.3,
+  "waiting": {
+   "minutes": 11.8,
+   "longest_seconds": 278
+  },
+  "versions_of_page": 8
+ }
+}

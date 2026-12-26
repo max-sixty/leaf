@@ -17,7 +17,9 @@ nothing is left to read is waiting.
 `terminal` draws the terminal as it stood that many seconds after the request, 1280 by 800.
 """
 
+import io
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -172,6 +174,7 @@ def count(run: Path, label: str) -> dict:
 
 def terminal(run: Path, label: str, seconds: float, out: Path) -> None:
     from rich.console import Console
+    from rich.terminal_theme import MONOKAI
     from rich.text import Text
 
     from leaf_dev.browser import headless_shell
@@ -179,11 +182,13 @@ def terminal(run: Path, label: str, seconds: float, out: Path) -> None:
     start, _ = clock(run, label)
     screens = lines(run / label / "screens.jsonl")
     screen = [s for s in screens if at(s["at"]) <= start + seconds][-1]["screen"]
-    console = Console(record=True, width=160, file=sys.stderr, quiet=True)
+    console = Console(record=True, width=160, file=io.StringIO())  # `quiet` records nothing
+    screen = re.sub(r"([?&]t=)[\w-]{8,}", r"\1…", screen)  # a page's key
     console.print(Text.from_ansi(screen), soft_wrap=True)
     page = console.export_html(
+        theme=MONOKAI,
         inline_styles=True,
-        code_format="<body style='margin:0;background:#1e1e1e;color:#ddd'><pre style="
+        code_format="<body style='margin:0;background:#0c0c0c;color:#d9d9d9'><pre style="
         "'font:13.2px/17.6px DejaVu Sans Mono,monospace;margin:4px'>{code}</pre></body>",
     )
     with headless_shell() as browser:

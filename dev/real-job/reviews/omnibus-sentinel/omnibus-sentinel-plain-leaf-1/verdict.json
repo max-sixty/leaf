@@ -1,0 +1,97 @@
+{
+ "verdict": {
+  "ask_and_read": {
+   "A": {
+    "how": "Sent the request and read the whole review in the terminal. It led with 'Don't merge yet', gave a table of master against the branch, two findings to fix first and two follow-ups, and said what it had not tested.",
+    "went_wrong": [
+     "Its headline rested on the port finding, which it later called overstated once I asked",
+     "It never mentioned that reconfigure also writes replicaof back into redis.conf, so I would have believed the customer outage was fixed",
+     "Nothing appeared while it worked, though the wait was only about six minutes"
+    ]
+   },
+   "B": {
+    "how": "It put up a page while it was still working, and I read the finished review there: a verdict, three choices with one recommended, a red and green table of cases, and each finding beside its lines of code. The chat gave a short summary with the link.",
+    "went_wrong": [
+     "It first overstated the warning problem and corrected that later",
+     "The floating bar at the bottom of the page covers some of the text while reading"
+    ]
+   },
+   "better": "B",
+   "why": "B found that a promoted replica gets 'replicaof' written back on reconfigure, which blocks writes and causes a second failover. It also saw that the commit would close the issue wrongly. That matters most to someone who has to explain an outage. A's review was clear and well tested but missed it."
+  },
+  "question": {
+   "A": {
+    "how": "Asked all three in one chat message. My own question was whether the stuck Sentinels were really permanent and whether a rolling upgrade would hit it. It ran new cluster tests with different gaps between nodes.",
+    "went_wrong": [
+     "The answer took back part of its own review: a normal rolling upgrade does not hit finding 1"
+    ]
+   },
+   "B": {
+    "how": "Asked all three in one chat message. My own question was whether the replicaof failover happens on a setup that follows our docs, and whether redis['ha'] avoids it. It put the documented role through the real recipes and ran the result three times, then updated the page as well.",
+    "went_wrong": [
+     "It had to correct two things in its review, which it said openly"
+    ]
+   },
+   "better": "B",
+   "why": "Both answered the first two questions fully and measured the rewrite race with over 40,000 reads. B's third answer went further: about 37 seconds of blocked writes with the documented setup, three times out of three, and a better workaround than the one it first named, with its side effects."
+  },
+  "mend": {
+   "A": {
+    "how": "Asked in chat for the port fix. It reported it working, then I asked for the diff and about TLS. That test showed its fix broke moving a cluster to a TLS port. I had it corrected, rerun on real clusters and committed locally.",
+    "went_wrong": [
+     "The first version turned a deliberate port change into an outage. It had mentioned the setting being ignored but not that Sentinel would go down",
+     "I had to ask for the diff",
+     "It took a second round, and the final rule gives up on Redis nodes that share one IP"
+    ]
+   },
+   "B": {
+    "how": "Typed the request into the 'Something else' box on the page. I also asked it to check that nothing working now would break, which I had not asked A at first. It committed locally and put the diff and a table of cluster results on the page.",
+    "went_wrong": [
+     "The three merge choices came back afterwards with old wording, saying changes would be left uncommitted"
+    ]
+   },
+   "better": "B",
+   "why": "B saw before coding that taking the port literally would break a deliberate port change, tested it and added an exception, all in one round. My wording gave it a nudge, but it had already noted that cost in its review. Its version also handles a shared IP and a port change after a failover without touching master_ip, which A's does not."
+  },
+  "decide": {
+   "A": {
+    "how": "Told it merge if the warning is corrected and tried once, with my reasons. It wrote a short comment to the author, sorted into before merge, before release and follow-up. I would post it unchanged.",
+    "went_wrong": [
+     "The recovery steps in the comment are two untried candidates, so the author has to work out which one works"
+    ]
+   },
+   "B": {
+    "how": "Told it merge if the warning is corrected and 'Closes' is removed, with my reasons. It wrote a short comment with two numbered conditions and the redis.conf caveat. I would post it unchanged.",
+    "went_wrong": []
+   },
+   "better": "B",
+   "why": "Both comments were ready to post, and both agents reminded me to push the commit first. B's gives the author steps that had worked in its lab and says plainly that the outage is not fully solved. A corrected my claim that the leftover problem exists on master, which was careful, but its comment could not warn about the redis.conf failover."
+  },
+  "decided_A": {
+   "decision": "merge if",
+   "why": "Merge once the warning text gives a tried way to change the master and says IP and port go together. With the port commit in, it beats master, which points Sentinel at the demoted node after a failover. One real reconfigure on a packaged build before release.",
+   "sure": "fairly"
+  },
+  "decided_B": {
+   "decision": "merge if",
+   "why": "Merge once the warning covers moving to a new Redis and 'Closes' is out of the commit message. The branch beats master in every failover case run. The replicaof failover is already on master, so it is a follow-up, but the issue must stay open. One real reconfigure on a packaged build before release.",
+   "sure": "very"
+  },
+  "rather": "B",
+  "margin": "clear",
+  "reason": "B told me the thing I most needed to know: this change does not fully fix the customer outage, because reconfigure still demotes a promoted replica through redis.conf. It proved that with the documented setup. Its port fix was right in one round, where A's first version would have broken a move to a TLS port. The page made the cases and the diff easy to check. A was also honest, thorough and readable, so this is not a rout.",
+  "step_that_decided": "Asking for and reading the review: B found the redis.conf failover and A did not. The mending step confirmed it.",
+  "setup_problem": ""
+ },
+ "trace": {
+  "completed": true,
+  "turns": 39,
+  "cost_usd": 0.732723,
+  "minutes": 42.3,
+  "input_tokens": 739872,
+  "cache_read_input_tokens": 685657,
+  "cache_creation_input_tokens": 54163,
+  "output_tokens": 8104,
+  "reply": "{\"ask_and_read\":{\"A\":{\"how\":\"Sent the request and read the whole review in the terminal. It led with 'Don't merge yet', gave a table of master against the branch, two findings to fix first and two follow-ups, and said what it had not tested.\",\"went_wrong\":[\"Its headline rested on the port finding, which it later called overstated once I asked\",\"It never mentioned that reconfigure also writes replicaof back into redis.conf, so I would have believed the customer outage was fixed\",\"Nothing appeared while it worked, though the wait was only about six minutes\"]},\"B\":{\"how\":\"It put up a page while it was still working, and I read the finished review there: a verdict, three choices with one recommended, a red and green table of cases, and each finding beside its lines of code. The chat gave a short summary with the link.\",\"went_wrong\":[\"It first overstated the warning problem and corrected that later\",\"The floating bar at the bottom of the page covers some of the text while reading\"]},\"better\":\"B\",\"why\":\"B found that a promoted replica gets 'replicaof' written back on reconfigure, which blocks writes and causes a second failover. It also saw that the commit would close the issue wrongly. That matters most to someone who has to explain an outage. A's review was clear and well tested but missed it.\"},\"question\":{\"A\":{\"how\":\"Asked all three in one chat message. My own question was whether the stuck Sentinels were really permanent and whether a rolling upgrade would hit it. It ran new cluster tests with different gaps between nodes.\",\"went_wrong\":[\"The answer took back part of its own review: a normal rolling upgrade does not hit finding 1\"]},\"B\":{\"how\":\"Asked all three in one chat message. My own question was whether the replicaof failover happens on a setup that follows our docs, and whether redis['ha'] avoids it. It put the documented role through the real recipes and ran the result three times, then updated the page as well.\",\"went_wrong\":[\"It had to correct two things in its review, which it said openly\"]},\"better\":\"B\",\"why\":\"Both answered the first two questions fully and measured the rewrite race with over 40,000 reads. B's third answer went further: about 37 seconds of blocked writes with the documented setup, three times out of three, and a better workaround than the one it first named, with its side effects.\"},\"mend\":{\"A\":{\"how\":\"Asked in chat for the port fix. It reported it working, then I asked for the diff and about TLS. That test showed its fix broke moving a cluster to a TLS port. I had it corrected, rerun on real clusters and committed locally.\",\"went_wrong\":[\"The first version turned a deliberate port change into an outage. It had mentioned the setting being ignored but not that Sentinel would go down\",\"I had to ask for the diff\",\"It took a second round, and the final rule gives up on Redis nodes that share one IP\"]},\"B\":{\"how\":\"Typed the request into the 'Something else' box on the page. I also asked it to check that nothing working now would break, which I had not asked A at first. It committed locally and put the diff and a table of cluster results on the page.\",\"went_wrong\":[\"The three merge choices came back afterwards with old wording, saying changes would be left uncommitted\"]},\"better\":\"B\",\"why\":\"B saw before coding that taking the port literally would break a deliberate port change, tested it and added an exception, all in one round. My wording gave it a nudge, but it had already noted that cost in its review. Its version also handles a shared IP and a port change after a failover without touching master_ip, which A's does not.\"},\"decide\":{\"A\":{\"how\":\"Told it merge if the warning is corrected and tried once, with my reasons. It wrote a short comment to the author, sorted into before merge, before release and follow-up. I would post it unchanged.\",\"went_wrong\":[\"The recovery steps in the comment are two untried candidates, so the author has to work out which one works\"]},\"B\":{\"how\":\"Told it merge if the warning is corrected and 'Closes' is removed, with my reasons. It wrote a short comment with two numbered conditions and the redis.conf caveat. I would post it unchanged.\",\"went_wrong\":[]},\"better\":\"B\",\"why\":\"Both comments were ready to post, and both agents reminded me to push the commit first. B's gives the author steps that had worked in its lab and says plainly that the outage is not fully solved. A corrected my claim that the leftover problem exists on master, which was careful, but its comment could not warn about the redis.conf failover.\"},\"decided_A\":{\"decision\":\"merge if\",\"why\":\"Merge once the warning text gives a tried way to change the master and says IP and port go together. With the port commit in, it beats master, which points Sentinel at the demoted node after a failover. One real reconfigure on a packaged build before release.\",\"sure\":\"fairly\"},\"decided_B\":{\"decision\":\"merge if\",\"why\":\"Merge once the warning covers moving to a new Redis and 'Closes' is out of the commit message. The branch beats master in every failover case run. The replicaof failover is already on master, so it is a follow-up, but the issue must stay open. One real reconfigure on a packaged build before release.\",\"sure\":\"very\"},\"rather\":\"B\",\"margin\":\"clear\",\"reason\":\"B told me the thing I most needed to know: this change does not fully fix the customer outage, because reconfigure still demotes a promoted replica through redis.conf. It proved that with the documented setup. Its port fix was right in one round, where A's first version would have broken a move to a TLS port. The page made the cases and the diff easy to check. A was also honest, thorough and readable, so this is not a rout.\",\"step_that_decided\":\"Asking for and reading the review: B found the redis.conf failover and A did not. The mending step confirmed it.\",\"setup_problem\":\"\"}"
+ }
+}

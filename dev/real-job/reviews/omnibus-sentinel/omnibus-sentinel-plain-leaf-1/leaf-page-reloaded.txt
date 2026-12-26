@@ -1,0 +1,164 @@
+Review of branch review against master
+
+Decided: merge once the warning and “Closes” are corrected
+
+After a Redis failover, gitlab-ctl reconfigure used to point Sentinel back at the old master. With this branch it no longer does, and I confirmed that on real Redis clusters. Two things to know first: its new warning gives the wrong steps for moving to a new Redis, and issue 9989 has a second cause that the branch leaves in place. That cause reproduces with the replica setup in your docs, and blocked writes for 37 seconds.
+
+Merge, on two conditions
+
+You decided this in chat. Neither condition is done yet:
+
+The warning is corrected to cover moving to a new Redis.
+“Closes” comes out of the commit message, so issue 9989 stays open.
+
+The replicaof failover is a follow-up, because master already has it. Customers shouldn't be told the outage is solved. Before release, you also want one real gitlab-ctl reconfigure on a packaged build.
+
+rewritten since the decision, my change
+Settled: Not one of these yet. First I want finding 3, the port, mended on the branch: it's the one where this branch can leave every Sentinel down with nobody to correct it. Take ip and port from the same monitor line, with specs including different ports, and check it on the real cluster case that failed. Also check it doesn't break something that works now. Keep it to that finding, commit locally, no push, and show me the diff.
+
+The port fix is committed on review as 2aa8f6302, not pushed: see the diff and results.
+
+What the branch changes
+
+Each row is a cluster of two Redis servers and three Sentinels that had already failed over from A to B. I then rewrote sentinel.conf with each version's code and restarted Sentinel.
+
+Reconfigure does that restart itself only where Redis runs on the same node. On a Sentinel-only node it writes the file and leaves Sentinel running, so the rows apply there once Sentinel is restarted, as the zero-downtime upgrade steps do.
+
+Case	master	This branch
+All Sentinels reconfigured together, A back as a replica	Stuck on A, a read-only replica	Stays on B
+All together, A still down	Stuck on A, which is dead	Stays on B
+One Sentinel reconfigured	Wrong briefly, then corrected by the other two	Stays on B
+All together, B on a different port from A	Stuck on A	Stays on B, since 2aa8f6302
+master_ip edited to a new Redis, C, on all Sentinels together	Moves to C	Edit ignored, stays on B
+What it takes from the old file
+
+The master's address and port, from the first sentinel monitor <master_name> … line. Quorum, timeouts and passwords still come from gitlab.rb, and so does the port if you changed it there (finding 3). It uses the address and port in gitlab.rb when:
+
+sentinel.conf doesn't exist, as on a first install or after someone deletes it;
+no line matches the current redis['master_name'], for example after renaming it;
+the matching line has fewer than six words;
+reading the file raises an error, which also logs a warning.
+
+It never checks that the address it keeps is reachable, or asks the running Sentinel.
+
+If Sentinel is rewriting the file at that moment
+
+Reconfigure sees the whole old file or the whole new one, never half. Sentinel writes a temporary file and renames it into place, in 7.0.15 (traced) and in the 7.2.14 source. While Sentinel rewrote the file continuously, 44,370 reads through the new code all returned the right address.
+
+A small gap remains between reading the address and writing the new file. A failover that lands in it gets overwritten with the previous master. If Sentinel then restarts, the other Sentinels correct it within seconds, unless they were all overwritten too. If it doesn't restart, it writes the right address back the next time it saves. master has this problem on every reconfigure after a failover, not only in that gap.
+
+1. The warning is wrong for a move to a new Redis
+
+You are moving GitLab to a new Redis, so you edit redis['master_ip'] and reconfigure. The branch ignores the edit and tells you to run SENTINEL failover. I ran it: Sentinel promoted its existing replica, A, not the new server. That command can't choose a target.
+
+The published docs already describe this behaviour and give the same command for promoting a different node. It does swap to an existing replica, so the gap is only the move to a new Redis.
+
+files/gitlab-cookbooks/gitlab-ee/libraries/
+sentinel_helper.rb
+1 note
++8 −0
+50 unmodified lines
+51
+    if ip != redis['master_ip']
+52
+      Chef::Log.warn(
+53
+        "SentinelHelper#live_master: sentinel.conf reports master as #{ip}, " \
+54
+        "which differs from redis['master_ip'] (#{redis['master_ip']}) in gitlab.rb. " \
+55
+        "Using #{ip} from sentinel.conf. To deliberately change the primary, " \
+56
+        "run: redis-cli -p 26379 SENTINEL failover #{redis['master_name']}"
+Swaps the master with an existing replica. It never reads the address in gitlab.rb. It also assumes port 26379 with no password or TLS.
+57
+      )
+58
+    end
+
+What worked in the lab was stopping every Sentinel, deleting each sentinel.conf, then regenerating them. Doing this on one node at a time fails, because the other Sentinels switch it back. The message could read:
+
+Sentinel's current master is B; gitlab.rb has A. Keeping B, which is
+expected after a failover. To move to a different Redis, stop Sentinel on
+every Sentinel node, delete sentinel.conf on each, then reconfigure and
+start Sentinel.
+
+I tested those steps by stopping processes and deleting files, not through gitlab-ctl. Ignoring the edit is what the issue asks for; only the advice is wrong.
+
+2. Reconfigure can still cause a failover
+
+B was set up as a replica, following the docs: redis_replica_role and redis['master_ip'] set to A. After B is promoted, reconfigure on B writes replicaof A back into redis.conf and restarts Redis. The current master becomes a replica.
+
+I rendered the docs' example through the real recipes and ran the resulting files with their default timings. In three runs out of three, writes failed for about 37 seconds, until Sentinel failed over to A:
+
+before           master=B  write=OK
+B reconfigured
++0.5s to +37s    master=B  write=READONLY
++37s             master=A  write=OK
+
+The docs say these values needn't change after a failover because the Sentinels restore the configuration. They do, but only after this outage. The code is in files/gitlab-cookbooks/redis/resources/service.rb:53 and is on master already, so this branch doesn't make it worse.
+
+Settings that avoid it
+On the replica	Reconfigure after promotion	Side effect
+As documented	37 s without writes, second failover	None
+redis['ha'] = true	No failover, B stays master	Redis and Sentinel no longer start by themselves at boot
+redis['set_replicaof'] = false	No failover, B stays master	Services still start normally
+
+Redis still restarts in both, for about half a second. Add either setting only once the replica is replicating: a new node that starts with set_replicaof = false comes up as a separate master, and Sentinel never finds it. ha omits the same line. Of the two, I'd use set_replicaof, which the docs already describe.
+
+With either setting, a node that is currently a replica also starts as a master after a reconfigure, until Sentinel demotes it. That took about 9 seconds when I reconfigured the original primary, whose file never has the line.
+
+3. Fixed: the port now comes with the address
+
+A listens on 7000 and B on 7001. After a failover to B, the branch wrote B's address with A's port, and no Sentinel could reach a master. It now takes both from the same line.
+
+Taken literally, that breaks something that works today. If you move Redis to a new port, say for TLS, and update master_port, the file still has the old port and every Sentinel goes down. So there is one exception. If sentinel.conf lists master_ip, but only on ports other than master_port, you must have changed the port, and the one in gitlab.rb is used.
+
+Real cluster, all Sentinels reconfigured together	Before	Always the file's port	Committed
+Failover to B on another port (the case that failed)	All down	not run	Works
+Failover between ports on one shared IP	Read-only replica	not run	Works
+Port changed on purpose, no failover	Works	All down	Works
+Port changed on purpose, after a failover	Works	All down	Works
+
+“Works” means all three Sentinels agreed on the master and it accepted a write. The committed version also passed with A still down, with only one Sentinel reconfigured, and with the usual single port. Each ran once.
+
+What can still go wrong: the exception relies on Sentinel's list of known nodes. If it has forgotten the original master, for example after SENTINEL RESET, or lists it by hostname where gitlab.rb has an IP, a later port change is ignored. Then stop every Sentinel, delete each sentinel.conf, set master_ip to the current master, and reconfigure.
+
+The commit
+4 files
+files/gitlab-cookbooks/gitlab-ee/libraries/
+sentinel_helper.rb
++30 −12
+files/gitlab-cookbooks/gitlab-ee/resources/
+sentinel_service.rb
++1 −1
+spec/chef/cookbooks/gitlab-ee/libraries/
+sentinel_helper_spec.rb
++89 −15
+spec/chef/cookbooks/gitlab-ee/recipes/
+sentinel_spec.rb
++23 −0
+What I checked
+With the port fix, both Sentinel spec files and the Redis recipe spec pass (114 examples), and Rubocop is clean on the four changed files. I didn't run the rest of the suite.
+The specs now cover different ports, a shared IP, and a changed master_port. Two older contexts set up the same matching-address case and could be merged.
+The lab used the repository's helper and templates with Redis 7.0.15; GitLab bundles 7.2.14. I ran no full gitlab-ctl reconfigure on an installed package, and didn't test Valkey, TLS or hostnames. The results table's cases ran once each; the documented replica setup ran three times.
+The whole change
+4 files
+files/gitlab-cookbooks/gitlab-ee/libraries/
+sentinel_helper.rb
++53 −0
+files/gitlab-cookbooks/gitlab-ee/resources/
+sentinel_service.rb
++1 −1
+spec/chef/cookbooks/gitlab-ee/libraries/
+sentinel_helper_spec.rb
++193 −0
+spec/chef/cookbooks/gitlab-ee/recipes/
+sentinel_spec.rb
++46 −0
+The merge request comment for Grant refers to the added…
+Claude awaits
+Next question
+q
+1
+1 comment

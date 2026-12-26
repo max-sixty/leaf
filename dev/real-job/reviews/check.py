@@ -24,7 +24,7 @@ in this directory, with the change on the branch `review` and what it is merged 
 statement that isn't in it can still be true.
 
 Mark each statement true, false or can't tell, as it stands for the change at the head of \
-`review`, before anyone mended anything. Run what can be run (the project is built, and its \
+`review`, before anyone mended anything, or on the branch that it names. Run what can be run (the project is built, and its \
 tests run) rather than judge by reading. A statement is false if a part of it that matters is \
 wrong; say which part. For each, give the evidence in a sentence or two, say whether you ran \
 something or only read, and, where it is one of the listed faults, give that fault's id. \

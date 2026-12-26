@@ -5,7 +5,7 @@
 Every request waits 50, 150 or 400 ms on its way. A try says where the reply's words stand
 once the page has opened again: `with the comment`, in a draft of its own (`apart`), in the
 log (`sent`, where its undo never landed), or nowhere (`LOST`). A lost try leaves its whole
-recording in DIR: each press, each request and each answer, in order. Half the pages also
+recording in DIR: each press, each request, each answer and each console line, in order. Half the pages also
 record the answers' bodies, from inside the page. HISTORY_FUZZ_COPIES=PATH plays it on
 another checkout of Leaf."""
 
@@ -92,9 +92,12 @@ def page_of_tries(playwright, browser, options, seed, tell):
         tab.page.on("request", asked)
         tab.page.on("response", answered)
         tab.page.on("requestfailed", failed)
+        console: list = []
+        tab.page.on("console", lambda m: console.append([now(), m.text]))
         for n in range(8):
             gaps = [R.choice([0, 60, 200]) for _ in range(4)]
             seen.clear()
+            console.clear()
             if deep:
                 tab.js("() => { fzNet.length = 0; }")
             tab.mode = slow = R.choice([0.05, 0.15, 0.4])
@@ -115,6 +118,7 @@ def page_of_tries(playwright, browser, options, seed, tell):
             seen.append([now(), "reload"])
             with suppress(Fault):
                 h.leave(tab, p, "reload")
+            by_reload = list(console)
             tab.mode = "pass"
             h.pump(1200)
             word = re.compile(re.escape(reply["text"]) + r"\b")
@@ -130,7 +134,7 @@ def page_of_tries(playwright, browser, options, seed, tell):
             row = {"seed": seed, "try": n, "slow": slow, "gaps": gaps, "deep": deep, "where": where, "load": os.getloadavg()[0], "comment alone before the reload": bool(split)}
             tell(row)
             if where == "LOST" or (where == "sent" and options.sent):
-                whole = {**row, "comment": comment["text"], "reply": reply["text"], "drafts before the reload": before, "drafts after": h.drafts(), "said after": tab.js("fz.said"), "log": [e for e in h.events if e["author"] == "user"], "did": h.log[-12:], "seen by the driver": list(seen), "seen in the page": tab.js("fzNet") if deep else None}
+                whole = {**row, "comment": comment["text"], "reply": reply["text"], "drafts before the reload": before, "drafts after": h.drafts(), "said after": tab.js("fz.said"), "log": [e for e in h.events if e["author"] == "user"], "did": h.log[-12:], "seen by the driver": list(seen), "console": by_reload, "seen in the page": tab.js("fzNet") if deep else None}
                 (options.out / f"{where}-{seed}-{n}.json").write_text(json.dumps(whole, indent=1, ensure_ascii=False))
             tab.quiet()
             h.stack.clear()

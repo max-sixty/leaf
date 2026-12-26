@@ -107,13 +107,17 @@ Newest first within each part. Each command runs from the root of this branch;
   or Firefox, and also so on 9537fda3a7. Play it with
   `python dev/history_fuzz/reader.py --replay dev/history_fuzz/cases/fail-1101110006.json`.
 
-## Not judged
+## The player's mistake
 
-- **A version that holds no one save.** On 8ee276d821 the saved histories 5100781 and
-  5101530 each stopped once with `version-holds-what-was-saved`, among four at once. 5100781
-  then stopped in 1 of 9 more plays and 5101530 in none of 3. Both held on 6867695ba. The player saves
-  several files with the server stopped by a signal, which can catch Leaf halfway through
-  reading them, so this may be the player's doing. It is on the agent's side.
+- **A version that holds no one save** (`version-holds-what-was-saved`, 5100781 and
+  5101530). On 40a93bbb5a, one job at a time, 5100781 stopped in 2 of 7 plays and 5101530
+  in 0 of 6. The player writes two saves 5 ms apart, each of several files, and stops the
+  server with a signal during each. Leaf, let go between them, reads `index.html` of the
+  first save, is stopped again, and then reads the second save's `page/pic.svg`. That
+  mixture goes live as version 3, and the second save whole as version 4 about 60 ms
+  later. An author who saves the picture before the page makes the same version, and Leaf
+  promises nothing about several files saved apart. The player's rule is too strict. The
+  logs, files and digests are in `recordings/two-saves-5100781-1` and `-7`.
 
 ## What ran
 

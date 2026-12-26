@@ -32,3 +32,15 @@ the reload came before the undo was sent, so the reply still stands in the log.
 
 `python dev/history_fuzz/shortest.py reply-undone-as-its-comment-lands --window phone`
 plays the one undo alone, at seven gaps after the answer.
+
+## How to replay
+
+- `ru.py`, the probe of losses 2 and 3, beside its helper `probe.py`. It loops for 85 s:
+  `HISTORY_FUZZ_COPIES=PATH uv run python recordings/ru.py chromium phone 3012`, where
+  `PATH` is the checkout of Leaf to play on, with its `node_modules`. A loss prints
+  `RES CAUGHT` or a `RES` line holding `False`.
+- `dev/history_fuzz/taken_back.py` plays the same steps, counts the tries and keeps each
+  loss's requests and console: `HISTORY_FUZZ_COPIES=PATH uv run python
+  dev/history_fuzz/taken_back.py --tries 250 --jobs 8 --losses 1 --sent --out DIR`.
+- For checking a mend, the one undo in `shortest.py` (above) is the quickest: on
+  337ec4550f it lost words in 4 of 5 plays with `--window phone`, in about 2 minutes.

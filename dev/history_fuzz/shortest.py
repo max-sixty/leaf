@@ -174,7 +174,7 @@ def reply_undone_as_its_comment_lands(h, tab):
         kept = [d["text"] for d in h.drafts().values() if words in d["text"]]
         log = [e["kind"] for e in h.standing() if e.get("text") == words]
         if not kept and not log:
-            lost.append([f"{gap} ms", words, tab.js("fz.said")])
+            lost.append([f"{gap} ms", words, tab.js("fz.said.slice(-2)"), tab.js("window.fzWhy?.at(-1)")])
         tab.quiet()
         h.stack.clear()
     return lost

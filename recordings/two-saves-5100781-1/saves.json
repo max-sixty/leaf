@@ -1,0 +1,26 @@
+[
+ {
+  "at": "2026-12-26T13:15:33.371+00:00",
+  "server stopped": false,
+  "files": {
+   "index.html": "d203e0b8d6cdc51c"
+  }
+ },
+ {
+  "at": "2026-12-26T13:15:43.886+00:00",
+  "server stopped": true,
+  "files": {
+   "index.html": "eeda439d0ec55995",
+   "page/sub/notes.txt": "828cdcaa7a5f9daf"
+  }
+ },
+ {
+  "at": "2026-12-26T13:15:43.891+00:00",
+  "server stopped": true,
+  "files": {
+   "index.html": "de38f323b55ff1ec",
+   "page/pic.svg": "d7568ad5416a4e8d",
+   "page/sub/notes.txt": "828cdcaa7a5f9daf"
+  }
+ }
+]

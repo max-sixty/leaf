@@ -12,7 +12,7 @@ const SESSION_ID = /^[0-9a-f]{32}$/;
 const SCOPE = /^\d{1,4}\.\d{1,4}$/;
 const SAMPLE_ROUTE = /^api\/samples\/[a-f0-9]{32}~([a-f0-9]{64})(?:\/|$)/;
 
-// The manifest `leaf-dev site build` writes beside the assets (`dev/leaf_dev/commands/site/_build.py`), which
+// The manifest `leaf-dev site build` writes beside the assets (`dev/ts/commands/_site/build.ts`), which
 // ships in the same release as this Worker. The build constructs each field: the asset
 // path from the release, the state from the page's current revision, the image from a
 // media file `check_links` proves resolves, and the title and description from the

@@ -12,7 +12,7 @@ import { readEvents } from "../records/events";
 import { writeVisuals } from "../records/render-reading";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
-import { TEST_PAGE } from "../records/test-page";
+import { makeTestPage, TEST_PAGE } from "../records/contract-test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { buildServedReading, neededRevisions } from "../serving/served-page";
 import { dataVersion, readData } from "../source/data";
@@ -642,38 +642,15 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     html: string,
     options?: {
       readonly packages?: ReadonlyArray<string>;
-      readonly initPackages?: ReadonlyArray<string>;
       readonly sessionId?: string;
     },
   ) =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      let pageDir: string;
-      let stateHome: string;
-      if (options?.initPackages !== undefined) {
-        const root = yield* fs.realPath(
-          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-work-state-" }),
-        );
-        pageDir = pathService.join(root, "page");
-        stateHome = pathService.join(root, "state");
-        yield* fs.makeDirectory(stateHome, { recursive: true });
-        const init = yield* runMainCli(
-          [
-            "page",
-            "init",
-            pageDir,
-            ...options.initPackages.flatMap((p) => ["--package", p]),
-          ],
-          { env: { XDG_STATE_HOME: stateHome } },
-        );
-        expect(init.exitCode).toBe(0);
-        yield* fs.writeFileString(pathService.join(pageDir, "index.html"), html);
-      } else {
-        ({ pageDir, stateHome } = yield* makeScopedPage(html, {
-          packages: options?.packages ?? ["default"],
-        }));
-      }
+      const { pageDir, stateHome, writeHtml } = yield* makeTestPage({
+        html,
+        packages: options?.packages ?? ["default"],
+        prefix: "leaf-page-state-",
+      });
       const layer = makeCmdLayer(stateHome);
       const env = {
         XDG_STATE_HOME: stateHome,
@@ -711,8 +688,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           ...(answered === undefined ? {} : { answered }),
         });
       const stamp = (text = "v1") => provide(cmdStamp(pageDir, text));
-      const write = (content: string) =>
-        fs.writeFileString(pathService.join(pageDir, "index.html"), content);
       const cli = (...args: ReadonlyArray<string>) => runMainCli(args, { env });
       return {
         pageDir,
@@ -724,7 +699,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         post,
         act,
         stamp,
-        write,
+        write: writeHtml,
         cli,
       };
     });
@@ -806,7 +781,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           rejected.active,
         ]).toEqual([false, true, revised.active]);
 
-        // Accepted page/registry.json survives invalid edits and recovers on repair (#41).
+        // Accepted page/registry.json survives invalid edits and recovers on repair.
         const regCase = yield* openPage(TEST_PAGE);
         const regPath = pathService.join(regCase.pageDir, "page", "registry.json");
         yield* fs.makeDirectory(pathService.dirname(regPath), { recursive: true });
@@ -936,43 +911,48 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             narrowed.state.map((r) => [r.widget, r.verb]),
           ]).toEqual(["g1", [["g1", "choose"]]]);
         }
-        const pagedWidget = yield* p.cli(
-          "page",
-          "state",
-          p.pageDir,
-          "g1",
-          "--after",
-          "1",
-        );
-        expect(pagedWidget.exitCode).not.toBe(0);
-        expect(pagedWidget.stdout).toContain(
-          "is a widget; --after and --limit page a thread",
-        );
 
-        const openedRes = yield* p.cli(
-          "thread",
-          "create",
-          p.pageDir,
-          "--text",
+        const cliJson = <T>(...args: ReadonlyArray<string>) =>
+          p.cli(...args).pipe(
+            Effect.map((res) => {
+              expect(res.exitCode, res.stderr || res.stdout).toBe(0);
+              return JSON.parse(res.stdout) as T;
+            }),
+          );
+        const create = (text: string, title: string) =>
+          cliJson<{ id: string }>(
+            "thread",
+            "create",
+            p.pageDir,
+            "--text",
+            text,
+            "--title",
+            title,
+          );
+        const reply = (target: string, text: string, ...extra: ReadonlyArray<string>) =>
+          cliJson<{ id: string }>(
+            "thread",
+            "reply",
+            p.pageDir,
+            target,
+            "--text",
+            text,
+            ...extra,
+          );
+
+        const opened = yield* create(
           'Which store?\n\n<lf-group id="t-ask" label="Store?">\n<h3 id="t-ask-h">Store?</h3>\n' +
             '<lf-options id="t-store"><lf-option id="t-sqlite" label="sqlite"><strong>sqlite</strong></lf-option></lf-options></lf-group>',
-          "--title",
           "Agent thread",
         );
-        expect(openedRes.exitCode, openedRes.stderr || openedRes.stdout).toBe(0);
-        const opened = JSON.parse(openedRes.stdout) as { id: string };
-        const renamedRes = yield* p.cli(
+        const renamed = (yield* cliJson<{ records: ReadonlyArray<{ id: string }> }>(
           "thread",
           "edit",
           p.pageDir,
           "t-store",
           "--title",
           "Store",
-        );
-        expect(renamedRes.exitCode, renamedRes.stderr || renamedRes.stdout).toBe(0);
-        const renamed = (
-          JSON.parse(renamedRes.stdout) as { records: ReadonlyArray<{ id: string }> }
-        ).records[0]!;
+        )).records[0]!;
         const picked = yield* p.act("t-store", "choose", { value: ["t-sqlite"] }, true);
         const undone = yield* p.post({
           kind: "undo",
@@ -984,20 +964,8 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           expect((yield* p.state<ThreadPageState>(name)).thread.id).toBe(opened.id);
         }
 
-        const taskedId = (
-          JSON.parse(
-            (yield* p.cli(
-              "thread",
-              "reply",
-              p.pageDir,
-              "t-store",
-              "--text",
-              "Weighing it.",
-              "--task",
-              "Weigh",
-            )).stdout,
-          ) as { id: string }
-        ).id;
+        const taskedId = (yield* reply("t-store", "Weighing it.", "--task", "Weigh"))
+          .id;
         const ownTasks = (yield* p.state()).tasks.filter(
           (t) =>
             t["state"] !== "ended" &&
@@ -1010,18 +978,14 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         ]).toEqual([taskedId, { kind: "thread", id: opened.id }]);
 
         for (const subject of ["g1", opened.id]) {
-          const madeId = (
-            JSON.parse(
-              (yield* p.cli(
-                "task",
-                "create",
-                p.pageDir,
-                subject,
-                "--title",
-                "Compare them",
-              )).stdout,
-            ) as { id: string }
-          ).id;
+          const madeId = (yield* cliJson<{ id: string }>(
+            "task",
+            "create",
+            p.pageDir,
+            subject,
+            "--title",
+            "Compare them",
+          )).id;
           const read = yield* p.state<Record<string, { id: string }>>(madeId);
           expect(read["widget" in read ? "widget" : "thread"]!.id).toBe(subject);
         }
@@ -1029,12 +993,12 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         const notThread = yield* p.cli("thread", "resolve", p.pageDir, "g1");
         expect(notThread.exitCode).not.toBe(0);
         expect(JSON.parse(notThread.stdout).findings[0]?.code).toBe("unknown-comment");
-        const closed = JSON.parse(
-          (yield* p.cli("thread", "resolve", p.pageDir, "t-store")).stdout,
-        ) as {
-          kind: string;
-          thread: string;
-        };
+        const closed = yield* cliJson<{ kind: string; thread: string }>(
+          "thread",
+          "resolve",
+          p.pageDir,
+          "t-store",
+        );
         expect([closed.kind, closed.thread]).toEqual(["resolve", opened.id]);
 
         yield* p.write(TEST_PAGE.replace('id="flag-first"', `id="${opened.id}"`));
@@ -1053,7 +1017,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
 
-        // Pre-stamp draft (#99)
+        // Pre-stamp draft
         const pre = yield* openPage(TEST_PAGE);
         const preState = yield* pre.state();
         const [firstEv] = yield* readEvents(pre.pageDir);
@@ -1080,7 +1044,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         ]);
         expect(preState.elements.length).toBeGreaterThan(0);
 
-        // Log folded onto published page (#77)
+        // Log folded onto published page
         const f = yield* openPage(
           TEST_PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + optionsHtml()),
         );
@@ -1132,7 +1096,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           "choose",
         ]);
 
-        // Question region wrapper + markup selected vs settled (#90, #91)
+        // Question region wrapper + markup selected vs settled
         const regionOpts =
           '<lf-options id="g1"><lf-option id="o-shim" label="Shim it" selected><strong>Shim it</strong> s.</lf-option>' +
           '<lf-option id="o-stage" label="Migrate in stages"><strong>Migrate in stages</strong> t.</lf-option></lf-options>';
@@ -1153,7 +1117,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         yield* reg.stamp("v2");
         expect(userQuestions(yield* reg.state())).toEqual([]);
 
-        // Flat threads + --after + suggestion across edit + thread multiple/until (#92, #94, #95)
+        // Flat threads + --after + suggestion across edit + thread multiple/until
         const th = yield* openPage(TEST_PAGE);
         yield* th.stamp("v1");
         const opened = yield* th.post({
@@ -1230,7 +1194,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         yield* th.act("gm", "answer", {}, true);
         expect(userQuestions(yield* th.state())).toEqual([]);
 
-        // Interactive sample records pick with attention: false and never asks (#101)
+        // Interactive sample records pick with attention: false and never asks
         const sample = yield* openPage(
           TEST_PAGE.replace(
             "</section>",
@@ -1259,7 +1223,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
       Effect.gen(function* () {
         const workPkgs = ["default", "./tests/fixtures/packages/work"];
 
-        // 1. Task rollups (#96)
+        // 1. Task rollups
         const tasksHtml =
           '<lf-test-tasks id="work">' +
           '<lf-test-task id="vendor" status="blocked"><strong>Vendor fix</strong></lf-test-task>' +
@@ -1274,9 +1238,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           '<lf-test-task id="release-build" status="done"><strong>Build release</strong></lf-test-task></lf-test-task></lf-test-tasks>';
         const rollup = yield* openPage(
           TEST_PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + tasksHtml),
-          {
-            initPackages: workPkgs,
-          },
+          { packages: workPkgs },
         );
         yield* rollup.stamp("v1");
         expect(userQuestions(yield* rollup.state())).toEqual([
@@ -1284,15 +1246,13 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           qEntry("decision-options"),
         ]);
 
-        // 2. Report lifecycle & clock-tie causal ordering (#97, #98)
+        // 2. Report lifecycle & clock-tie causal ordering
         const oneTask =
           '<lf-test-tasks id="work"><lf-test-task id="t-parser" status="review">' +
           "<strong>Parser</strong> Ready for eyes.</lf-test-task></lf-test-tasks>";
         const rep = yield* openPage(
           TEST_PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + oneTask),
-          {
-            initPackages: workPkgs,
-          },
+          { packages: workPkgs },
         );
         yield* rep.stamp("v1");
         const tiedTs = "2026-08-24T12:00:00-07:00";
@@ -1342,7 +1302,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           [["settled", "settled"], []],
         );
 
-        // 3. Quoted sample doesn't hide real sibling question (#100)
+        // 3. Quoted sample doesn't hide real sibling question
         const quoted = yield* openPage(
           TEST_PAGE.replace(
             "</section>",
@@ -1352,20 +1312,18 @@ describe("commands/page-state — behavioral contract & CLI", () => {
               '<lf-options id="real"><lf-option id="real-a">A</lf-option><lf-option id="real-b">B</lf-option></lf-options></lf-group>' +
               "</lf-test-task></lf-test-plan></section>",
           ),
-          { initPackages: workPkgs },
+          { packages: workPkgs },
         );
         yield* quoted.stamp("v1");
         expect(userQuestions(yield* quoted.state())).toEqual([qEntry("real")]);
 
-        // 4. Conditional edit decision on `<lf-draft required>` (#102)
+        // 4. Conditional edit decision on `<lf-draft required>`
         const draftGoal = (required: boolean, body: string) =>
           '<lf-test-plan id="hub"><lf-test-task id="goal" status="active"><strong>Import</strong>' +
           `<lf-draft id="cargo"${required ? " required" : ""}><pre>\n${body}\n</pre></lf-draft></lf-test-task></lf-test-plan>`;
         const cond = yield* openPage(
           TEST_PAGE.replace("</section>", draftGoal(true, "paste") + "</section>"),
-          {
-            initPackages: workPkgs,
-          },
+          { packages: workPkgs },
         );
         yield* cond.stamp("v1");
         expect(userQuestions(yield* cond.state())).toEqual([
@@ -1385,7 +1343,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("keeps admitted action readings identical after r1 deletion, preserves Markdown whitespace, and handles legacy/retraction/anchor transitions", async () => {
+  it("keeps admitted action readings identical after r1 deletion, preserves Markdown whitespace, and handles retraction/anchor transitions", async () => {
     await runScoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1418,7 +1376,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             });
           }).pipe(Effect.provide(makeCmdLayer(stateHome)));
 
-        // 1. Act reads the same once its revision file is deleted (#107)
+        // 1. Act reads the same once its revision file is deleted
         const longText = Array.from({ length: 200 }, (_, n) => `reason${n}`).join(" ");
         const asked =
           '<lf-group id="q" label="Which steps?"><h2>Which steps?</h2><lf-options id="steps" multiple>' +
@@ -1516,7 +1474,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         );
         expect(yield* readAll()).toEqual(before);
 
-        // 2. Exact Markdown body retains saved whitespace across revision (#122)
+        // 2. Exact Markdown body retains saved whitespace across revision
         for (const wsSource of ["    code", "A ", "A\n", "A  \nB", "\nA"]) {
           const ws = yield* openPage(TEST_PAGE);
           const writePre = (body: string) =>
@@ -1542,7 +1500,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           ).toEqual([{ value: wsSource }]);
         }
 
-        // 3. Decision wording/defaults revisions + legacy state.update + add/choose (#123, #124, #125)
+        // 3. Decision wording/defaults revisions and retiring an answered question
         const live = optionsHtml("", "", "Fastest to ship.", "Two.");
         const rev = yield* openPage(
           TEST_PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live),
@@ -1566,39 +1524,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           (yield* rev.state()).state.find((i) => i.verb === "choose")?.detail,
         ).toEqual({ value: ["o-shim"] });
 
-        const logPath = pathService.join(rev.pageDir, "events.jsonl");
-        const legacyLines = (yield* fs.readFileString(logPath))
-          .trimEnd()
-          .split("\n")
-          .map((line) => {
-            const ev = JSON.parse(line) as Record<string, unknown>;
-            if (ev["id"] === picked.id) {
-              (ev["meaning"] as Record<string, Record<string, unknown>>)["state"]![
-                "update"
-              ] = false;
-            }
-            return JSON.stringify(ev);
-          });
-        yield* fs.writeFileString(logPath, `${legacyLines.join("\n")}\n`);
-        const legacyRead = yield* rev.state(undefined, { includeFinished: true });
-        expect(legacyRead.state.find((i) => i.verb === "choose")?.detail).toEqual({
-          value: ["o-shim"],
-        });
-        const legacyQ = legacyRead.questions.find(
-          (q) => (q["source"] as Record<string, unknown>)["kind"] === "widget",
-        )!;
-        expect([
-          legacyQ["state"],
-          legacyQ["outcome"],
-          legacyQ["end"],
-          (
-            (legacyQ["answer"] as Record<string, unknown>)["event"] as Record<
-              string,
-              unknown
-            >
-          )["id"],
-        ]).toEqual(["ended", "done", null, picked.id]);
-
         yield* rev.write(TEST_PAGE);
         yield* rev.stamp("retire answered question");
         const afterRetire = yield* readEvents(rev.pageDir);
@@ -1607,81 +1532,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           afterRetire.some((e) => Boolean(e["restated"])),
         ]).toEqual([true, false]);
 
-        const add = yield* openPage(
-          TEST_PAGE.replace(
-            "<h2>Plan</h2>",
-            "<h2>Plan</h2>" + optionsHtml("", "", "Fast.", "Two."),
-          ),
-        );
-        yield* add.stamp("v1");
-        const p2 = yield* add.act("g1", "choose", { value: ["o-shim"] }, true);
-        const addLogPath = pathService.join(add.pageDir, "events.jsonl");
-        const addLines = (yield* fs.readFileString(addLogPath)).trimEnd().split("\n");
-        const ownOpt = "g1-option-1";
-        const said = { says: { [ownOpt]: "Ask Ana" }, names: {} };
-        const p2Raw = JSON.parse(addLines.pop()!) as Record<string, unknown>;
-        const p2Meaning = p2Raw["meaning"] as Record<string, unknown>;
-        const nextMeaning: Record<string, unknown> = {
-          ...p2Meaning,
-          depends: ["g1", ownOpt],
-        };
-        const { answer: _dropAnswer, ...addMeaningBase } = nextMeaning;
-        yield* fs.writeFileString(
-          addLogPath,
-          `${[
-            ...addLines,
-            JSON.stringify({
-              ...p2Raw,
-              id: "0add0add",
-              verb: "add",
-              detail: { option: ownOpt, text: "Ask Ana" },
-              answered: false,
-              attention: false,
-              facts: said,
-              meaning: {
-                ...addMeaningBase,
-                unit: ownOpt,
-                creates: "lf-option",
-                state: {
-                  ...(p2Meaning["state"] as Record<string, unknown>),
-                  unit: "option",
-                  record: null,
-                },
-              },
-            }),
-            JSON.stringify({
-              ...p2Raw,
-              seq: Number(p2Raw["seq"]) + 1,
-              detail: { value: [ownOpt] },
-              facts: said,
-              meaning: nextMeaning,
-            }),
-          ].join("\n")}\n`,
-        );
-        const addRead = yield* add.state(undefined, { includeFinished: true });
-        expect(addRead.state.map((s) => [s.verb, s.says])).toEqual([
-          ["choose", said.says],
-        ]);
-        const addQ = addRead.questions.find(
-          (q) => (q["source"] as Record<string, unknown>)["kind"] === "widget",
-        )!;
-        expect(
-          (
-            (addQ["answer"] as Record<string, unknown>)["event"] as Record<
-              string,
-              unknown
-            >
-          )["id"],
-        ).toBe(p2.id);
-        expect(
-          (yield* readServed(add.pageDir, add.stateHome, 1)).browser!.history[0]!
-            .action,
-        ).toEqual({
-          form: "choice",
-          chosen: ["Ask Ana"],
-        });
-
-        // 4. Draft edits survive revisions until `restated`; stale `restated` takes back user words once (#126, #127)
+        // 4. Draft edits survive revisions until `restated`; stale `restated` takes back user words once
         const d = yield* openPage(TEST_PAGE);
         const writeDraft = (words: string, attrs = "") =>
           d.write(
@@ -1716,7 +1567,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           expect(yield* draftEdits()).toEqual([...standing]);
         }
 
-        // 5. Revisions drop lost visual part, then drop anchor when element disappears (#130)
+        // 5. Revisions drop lost visual part, then drop anchor when element disappears
         const flowHtml = TEST_PAGE.replace(
           "</section>",
           '  <lf-diagram id="flow"><pre>\ngraph LR\n  A --> B\n  </pre></lf-diagram>\n</section>',

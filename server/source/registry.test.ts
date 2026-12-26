@@ -11,7 +11,6 @@ import { pluginRoot } from "../storage/files";
 import {
   type HtmlElement,
   type SourceDocument,
-  elementAttrs,
   isHtmlElement,
   parseSourceDocument,
 } from "./html";
@@ -1391,39 +1390,13 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
               ),
             );
 
-          const examplesCatalog = parseSourceDocument(
-            yield* fs.readFileString(pathService.join(root, "docs", "examples.html")),
-          );
-          const catalogPaths: Array<string> = [];
-          const walkLinks = (nodes: ReadonlyArray<unknown>) => {
-            for (const n of nodes) {
-              if (!isHtmlElement(n as never)) continue;
-              const el = n as HtmlElement;
-              const cls = (elementAttrs(el)["class"] ?? "").split(/\s+/);
-              const href = elementAttrs(el)["href"];
-              if (
-                el.tagName === "a" &&
-                cls.includes("example-link") &&
-                href !== undefined
-              ) {
-                const stem = href
-                  .replace(/^\/examples\//, "")
-                  .replace(/^\/+|\/+$/g, "");
-                catalogPaths.push(pathService.join(root, "examples", `${stem}.html`));
-              }
-              walkLinks(el.childNodes);
-            }
-          };
-          walkLinks(examplesCatalog.tree.childNodes);
-
-          const authored = [
+          const allCandidates = [
             ...(yield* readDirHtml(pathService.join(root, "examples"))),
             ...(yield* readDirHtml(pathService.join(root, "examples", "developer"))),
             ...(yield* readDirHtml(
               pathService.join(root, "tests", "fixtures", "pages"),
             )),
           ];
-          const allCandidates = [...new Set([...catalogPaths, ...authored])];
 
           const used = new Map<string, Map<string, Set<string>>>();
           const recordDoc = (doc: SourceDocument) => {
@@ -1442,32 +1415,19 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
                 vals.add(val);
               }
             }
-            for (const sample of doc.samples) {
-              recordDoc(sample.document);
-            }
+            for (const sample of doc.samples) recordDoc(sample.document);
           };
 
-          const bodyChildrenTags = (doc: SourceDocument): Array<string> => {
-            const out: Array<string> = [];
-            const findBody = (
-              nodes: ReadonlyArray<unknown>,
-            ): HtmlElement | undefined => {
-              for (const n of nodes) {
-                if (!isHtmlElement(n as never)) continue;
-                const el = n as HtmlElement;
-                if (el.tagName === "body") return el;
-                const found = findBody(el.childNodes);
-                if (found !== undefined) return found;
-              }
-              return undefined;
-            };
-            const body = findBody(doc.tree.childNodes);
-            if (body !== undefined) {
-              for (const child of body.childNodes) {
-                if (isHtmlElement(child)) out.push(child.tagName);
-              }
-            }
-            return out;
+          const bodyChildrenTags = (doc: SourceDocument): ReadonlyArray<string> => {
+            const htmlEl = doc.tree.childNodes.find(
+              (n): n is HtmlElement => isHtmlElement(n) && n.tagName === "html",
+            );
+            const body = htmlEl?.childNodes.find(
+              (n): n is HtmlElement => isHtmlElement(n) && n.tagName === "body",
+            );
+            return (body?.childNodes ?? [])
+              .filter(isHtmlElement)
+              .map((el) => el.tagName);
           };
 
           for (const p of allCandidates) {

@@ -5,6 +5,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { getMainTs } from "../commands/cli-test-helpers";
+import { SESSIONLESS_ENV } from "../records/contract-test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { KERNEL_PROTOCOL } from "../storage/files";
 import { RevisionCache } from "../source/revisions";
@@ -255,20 +256,15 @@ runMain(program, { disableErrorReporting: true });
         ) =>
           Effect.promise(async () => {
             const chunks: Array<Uint8Array> = [];
-            const baseEnv: Record<string, string | undefined> = {
-              ...process.env,
-              XDG_STATE_HOME: stateHome,
-              CLAUDE_CODE_SESSION_ID: undefined,
-              CODEX_THREAD_ID: undefined,
-              PI_SESSION_ID: undefined,
-              ANTIGRAVITY_CONVERSATION_ID: undefined,
-              LEAF_AGENT: undefined,
-              ...extraEnv,
-            };
-            const env: Record<string, string> = {};
-            for (const [k, v] of Object.entries(baseEnv)) {
-              if (v !== undefined) env[k] = v;
-            }
+            const env = Object.fromEntries(
+              Object.entries({
+                ...process.env,
+                ...SESSIONLESS_ENV,
+                XDG_STATE_HOME: stateHome,
+                LEAF_AGENT: undefined,
+                ...extraEnv,
+              }).filter((entry): entry is [string, string] => entry[1] !== undefined),
+            );
             const proc = Bun.spawn(
               [process.execPath, "--no-install", mainTs, ...args],
               {
@@ -282,17 +278,9 @@ runMain(program, { disableErrorReporting: true });
                 },
               },
             );
-            const exitCode = await proc.exited;
-            const total = chunks.reduce((n, c) => n + c.length, 0);
-            const merged = new Uint8Array(total);
-            let offset = 0;
-            for (const chunk of chunks) {
-              merged.set(chunk, offset);
-              offset += chunk.length;
-            }
             return {
-              exitCode,
-              text: new TextDecoder().decode(merged).replace(/\r\n/g, "\n"),
+              exitCode: await proc.exited,
+              text: Buffer.concat(chunks).toString("utf8").replace(/\r\n/g, "\n"),
             };
           });
 

@@ -18,13 +18,15 @@ import {
   textMediaErrors,
 } from "./source-checks";
 import { cmdStamp } from "./stamping";
-import { TEST_PAGE, TEST_PAGE_GROUP } from "./test-page";
+import { makeTestPage, TEST_PAGE, TEST_PAGE_GROUP } from "./contract-test-helpers";
 
 const runScoped = <A, E>(
   effect: Effect.Effect<
     A,
     E,
-    FileSystem.FileSystem | Path.Path | RevisionCache | import("effect/Scope").Scope
+    | Layer.Success<typeof BunServices.layer>
+    | RevisionCache
+    | import("effect/Scope").Scope
   >,
 ) =>
   Effect.runPromise(
@@ -441,17 +443,14 @@ describe("records/markup-checks & records/source-checks", () => {
         // 1. Self-closing tags (widget + plain HTML) halt downstream widget checks
         const link =
           '<a href="https://example.test/jobs/backfill.py#L88"><code>jobs/backfill.py:88</code></a>';
-        const selfClose = yield* checkSource(
-          yield* makeTempPage(
-            TEST_PAGE.replace(
-              link,
-              '<lf-gloss id="short-gloss"/><figure/><lf-bogus></lf-bogus>',
-            ).replace(
-              "</main>",
-              '<lf-options id="loose"><lf-option id="loose-a">A</lf-option></lf-options></main>',
-            ),
+        const selfClose = yield* checkHtml(
+          TEST_PAGE.replace(
+            link,
+            '<lf-gloss id="short-gloss"/><figure/><lf-bogus></lf-bogus>',
+          ).replace(
+            "</main>",
+            '<lf-options id="loose"><lf-option id="loose-a">A</lf-option></lf-options></main>',
           ),
-          [],
         );
         expect(
           matchFindings(selfClose.errors, "self-closing").map((f) => f.at),
@@ -460,15 +459,12 @@ describe("records/markup-checks & records/source-checks", () => {
         expect(matchFindings(selfClose.errors, "unnamed-question")).toEqual([]);
 
         // Self-closed <script/> closed by later </script> reports self-closing, not unclosed
-        const selfScript = yield* checkSource(
-          yield* makeTempPage(
-            TEST_PAGE.replace(
-              "</main>",
-              '<script type="module" src="/page/a.js"/><p>Words</p>' +
-                '<script type="module" src="/page/b.js"></script></main>',
-            ),
+        const selfScript = yield* checkHtml(
+          TEST_PAGE.replace(
+            "</main>",
+            '<script type="module" src="/page/a.js"/><p>Words</p>' +
+              '<script type="module" src="/page/b.js"></script></main>',
           ),
-          [],
         );
         expect(matchFindings(selfScript.errors, "unclosed")).toEqual([]);
         expect(
@@ -476,19 +472,16 @@ describe("records/markup-checks & records/source-checks", () => {
         ).toEqual(["<script>"]);
 
         // 2. Widget violations across diagram, column, option
-        const violations = yield* checkSource(
-          yield* makeTempPage(
-            TEST_PAGE.replace(
-              "</main>",
-              "<lf-bogus></lf-bogus>" +
-                '<lf-column id="bad-tone" label="S" tone="medium"></lf-column>' +
-                '<lf-option id="stray" label="S"><strong>S</strong></lf-option>' +
-                '<lf-diagram id="bad:id"><pre>graph LR</pre><em>x</em></lf-diagram>' +
-                '<lf-diagram id="bare-body">graph LR</lf-diagram></main>',
-            ).replace('<lf-option id="flag-first"', "<lf-option"),
-            ["default", "diagram"],
-          ),
-          [],
+        const violations = yield* checkHtml(
+          TEST_PAGE.replace(
+            "</main>",
+            "<lf-bogus></lf-bogus>" +
+              '<lf-column id="bad-tone" label="S" tone="medium"></lf-column>' +
+              '<lf-option id="stray" label="S"><strong>S</strong></lf-option>' +
+              '<lf-diagram id="bad:id"><pre>graph LR</pre><em>x</em></lf-diagram>' +
+              '<lf-diagram id="bare-body">graph LR</lf-diagram></main>',
+          ).replace('<lf-option id="flag-first"', "<lf-option"),
+          ["default", "diagram"],
         );
         expect(
           matchFindings(violations.errors, "unknown-widget", "<lf-bogus>"),
@@ -525,18 +518,15 @@ describe("records/markup-checks & records/source-checks", () => {
         ).toHaveLength(1);
 
         // 3. Self-repairing hints (package hint, required/allowed/example)
-        const hints = yield* checkSource(
-          yield* makeTempPage(
-            "<!doctype html><html><head><title>Hints</title></head><body><main>" +
-              '<lf-diagram id="flow"><pre>flowchart TD\nA-->B</pre></lf-diagram>' +
-              "<lf-bogus></lf-bogus>" +
-              '<lf-pane id="p1" bogus="1"><p>Hi</p></lf-pane>' +
-              '<lf-option id="stray" label="S"><strong>S</strong></lf-option>' +
-              '<lf-toc id="toc">unexpected</lf-toc>' +
-              '<lf-chart id="c1">not-a-pre</lf-chart></main></body></html>',
-            ["default", "reading"],
-          ),
-          [],
+        const hints = yield* checkHtml(
+          "<!doctype html><html><head><title>Hints</title></head><body><main>" +
+            '<lf-diagram id="flow"><pre>flowchart TD\nA-->B</pre></lf-diagram>' +
+            "<lf-bogus></lf-bogus>" +
+            '<lf-pane id="p1" bogus="1"><p>Hi</p></lf-pane>' +
+            '<lf-option id="stray" label="S"><strong>S</strong></lf-option>' +
+            '<lf-toc id="toc">unexpected</lf-toc>' +
+            '<lf-chart id="c1">not-a-pre</lf-chart></main></body></html>',
+          ["default", "reading"],
         );
         const [diagram] = matchFindings(hints.errors, "unknown-widget", "<lf-diagram>");
         expect(diagram?.values["packages"]).toEqual(["diagram"]);
@@ -570,26 +560,23 @@ describe("records/markup-checks & records/source-checks", () => {
         );
 
         // 4. Document text from <pre> OR binding, never both, plus lf-diff pairing rules
-        const dataBodyCheck = yield* checkSource(
-          yield* makeTempPage(
-            TEST_PAGE.replace(
-              "<h2>Plan</h2>",
-              "<h2>Plan</h2>" +
-                '<lf-text-document id="bound" source="notes"></lf-text-document>' +
-                '<lf-text-document id="written" label="CHANGELOG.md" preview="markdown"><pre>**Fixed** a crash.</pre></lf-text-document>' +
-                '<lf-text-document id="unnamed"><pre>Text</pre></lf-text-document>' +
-                '<lf-text-document id="both" source="notes"><pre>Unseen</pre></lf-text-document>' +
-                '<lf-code id="bare-code"></lf-code>' +
-                '<lf-code id="following" for="written"><pre>x = 1</pre></lf-code>' +
-                '<lf-code id="following-bare" for="written"></lf-code>' +
-                '<lf-diff id="compared" before="committed" after="current"></lf-diff>' +
-                '<lf-diff id="half" before="committed"></lf-diff>' +
-                '<lf-diff id="unpaired" after="current"></lf-diff>' +
-                '<lf-diff id="patch-too" source="patch" before="committed" after="current"></lf-diff>',
-            ),
-            ["default", "diff"],
+        const dataBodyCheck = yield* checkHtml(
+          TEST_PAGE.replace(
+            "<h2>Plan</h2>",
+            "<h2>Plan</h2>" +
+              '<lf-text-document id="bound" source="notes"></lf-text-document>' +
+              '<lf-text-document id="written" label="CHANGELOG.md" preview="markdown"><pre>**Fixed** a crash.</pre></lf-text-document>' +
+              '<lf-text-document id="unnamed"><pre>Text</pre></lf-text-document>' +
+              '<lf-text-document id="both" source="notes"><pre>Unseen</pre></lf-text-document>' +
+              '<lf-code id="bare-code"></lf-code>' +
+              '<lf-code id="following" for="written"><pre>x = 1</pre></lf-code>' +
+              '<lf-code id="following-bare" for="written"></lf-code>' +
+              '<lf-diff id="compared" before="committed" after="current"></lf-diff>' +
+              '<lf-diff id="half" before="committed"></lf-diff>' +
+              '<lf-diff id="unpaired" after="current"></lf-diff>' +
+              '<lf-diff id="patch-too" source="patch" before="committed" after="current"></lf-diff>',
           ),
-          [],
+          ["default", "diff"],
         );
         expect(
           matchFindings(dataBodyCheck.errors, "data-body").map((f) => [
@@ -614,17 +601,14 @@ describe("records/markup-checks & records/source-checks", () => {
         ]);
 
         // 5. Literal markdown advice includes **bold** and skips <samp>/<code>/globs/URLs
-        const mdAdvice = yield* checkSource(
-          yield* makeTempPage(
-            TEST_PAGE.replace(
-              "<h2>Plan</h2>",
-              "<h2>Plan</h2>\n" +
-                "<h3>Require `test` on `main` again</h3>\n" +
-                "<p>See [the issue](https://example.com/4045), <strong>**now**</strong>.</p>\n" +
-                "<p>Run <code>`x`</code>, <samp>`y`</samp> and leaf/__init__.py on *.py, or see https://example.com.</p>",
-            ),
+        const mdAdvice = yield* checkHtml(
+          TEST_PAGE.replace(
+            "<h2>Plan</h2>",
+            "<h2>Plan</h2>\n" +
+              "<h3>Require `test` on `main` again</h3>\n" +
+              "<p>See [the issue](https://example.com/4045), <strong>**now**</strong>.</p>\n" +
+              "<p>Run <code>`x`</code>, <samp>`y`</samp> and leaf/__init__.py on *.py, or see https://example.com.</p>",
           ),
-          [],
         );
         expect(mdAdvice.errors).toEqual([]);
         const [litMd] = matchFindings(mdAdvice.notes, "literal-markdown");
@@ -636,14 +620,11 @@ describe("records/markup-checks & records/source-checks", () => {
         ).toEqual(["h3", "p", "strong"]);
 
         // 6. Loose content in items container, tabs structural violations, suggestion shapes
-        const looseContainer = yield* checkSource(
-          yield* makeTempPage(
-            TEST_PAGE.replace(
-              TEST_PAGE_GROUP,
-              `${TEST_PAGE_GROUP}\nloose text\n<p>stray</p>\n<br/>`,
-            ),
+        const looseContainer = yield* checkHtml(
+          TEST_PAGE.replace(
+            TEST_PAGE_GROUP,
+            `${TEST_PAGE_GROUP}\nloose text\n<p>stray</p>\n<br/>`,
           ),
-          [],
         );
         expect(
           matchFindings(looseContainer.errors, "stray-members", "<lf-options>", {
@@ -655,16 +636,13 @@ describe("records/markup-checks & records/source-checks", () => {
           matchFindings(looseContainer.errors, "loose-text", "<lf-options>"),
         ).toHaveLength(1);
 
-        const badTabs = yield* checkSource(
-          yield* makeTempPage(
-            TEST_PAGE.replace(
+        const badTabs = yield* checkHtml(
+          TEST_PAGE.replace(
+            TEST_PAGE_GROUP,
+            '<lf-tabs id="ws">\n  loose text\n  <lf-tab id="ws-a"><p>x</p></lf-tab>\n</lf-tabs>\n' +
+              '<lf-tab id="ws-stray" label="Stray"><p>y</p></lf-tab>\n' +
               TEST_PAGE_GROUP,
-              '<lf-tabs id="ws">\n  loose text\n  <lf-tab id="ws-a"><p>x</p></lf-tab>\n</lf-tabs>\n' +
-                '<lf-tab id="ws-stray" label="Stray"><p>y</p></lf-tab>\n' +
-                TEST_PAGE_GROUP,
-            ),
           ),
-          [],
         );
         expect(
           matchFindings(badTabs.errors, "attribute-schema", "<lf-tab>", {
@@ -692,10 +670,7 @@ describe("records/markup-checks & records/source-checks", () => {
             "<lf-old>",
           ],
         ] as const) {
-          const sugCheck = yield* checkSource(
-            yield* makeTempPage(TEST_PAGE.replace(TEST_PAGE_GROUP, markup)),
-            [],
-          );
+          const sugCheck = yield* checkHtml(TEST_PAGE.replace(TEST_PAGE_GROUP, markup));
           expect(matchFindings(sugCheck.errors, code, at)).toHaveLength(1);
         }
 
@@ -736,7 +711,6 @@ describe("records/markup-checks & records/source-checks", () => {
             '<h2>Plan</h2><lf-draft id="d1" restated><pre>Words.</pre></lf-draft>',
           ),
         );
-        yield* fs.writeFileString(pathService.join(transDir, "events.jsonl"), "");
         for (const words of ["Words.", "New words."]) {
           yield* fs.writeFileString(
             pathService.join(transDir, "index.html"),
@@ -752,39 +726,14 @@ describe("records/markup-checks & records/source-checks", () => {
             Effect.provide(FileLock.layer),
           );
         }
-        yield* fs.makeDirectory(pathService.join(transDir, "page", "widgets"), {
-          recursive: true,
-        });
-        yield* fs.writeFileString(
-          pathService.join(transDir, "page", "widgets", "lf-test-task.js"),
-          "export class LfTestTask extends HTMLElement {}\n",
-        );
-        yield* fs.writeFileString(
-          pathService.join(transDir, "page", "registry.json"),
-          JSON.stringify({
-            "lf-test-tasks": { description: "Tasks", content: "members" },
-            "lf-test-task": {
-              description: "Task",
-              attributes: {
-                properties: { status: { enum: ["active", "done"] } },
-                required: ["id", "status"],
-              },
-              content: "markup",
-              owners: ["lf-test-tasks"],
-              verbs: { status: { writer: "agent", record: { attr: "status" } } },
-            },
-          }),
-        );
-        yield* fs.writeFileString(
-          pathService.join(transDir, "index.html"),
-          TEST_PAGE.replace(
+        const taskPage = yield* makeTestPage({
+          packages: ["default", "./tests/fixtures/packages/work"],
+          html: TEST_PAGE.replace(
             "<h2>Plan</h2>",
             '<h2>Plan</h2><lf-test-tasks id="work"><lf-test-task id="t1" status="active" overruled><strong>T</strong></lf-test-task></lf-test-tasks>',
           ),
-        );
-        expect(
-          (yield* checkSource(transDir, yield* readEvents(transDir))).errors,
-        ).toEqual([]);
+        });
+        expect((yield* checkSource(taskPage.pageDir, [])).errors).toEqual([]);
       }),
     );
   });
@@ -934,19 +883,17 @@ describe("records/markup-checks & records/source-checks", () => {
           ),
         ).toHaveLength(1);
 
-        const pageBtnDir = yield* makeTempPage(
+        const pageBtn = yield* checkHtml(
           TEST_PAGE.replace(
             "</main>",
             '<button commandfor="nowhere" command="seek">Go</button></main>',
           ),
         );
         expect(
-          matchFindings(
-            (yield* checkSource(pageBtnDir, [])).errors,
-            "unknown-reference",
-            undefined,
-            { attr: "commandfor", target: "nowhere" },
-          ),
+          matchFindings(pageBtn.errors, "unknown-reference", undefined, {
+            attr: "commandfor",
+            target: "nowhere",
+          }),
         ).toHaveLength(1);
 
         // Cross-message id reference refused

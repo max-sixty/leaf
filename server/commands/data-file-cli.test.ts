@@ -162,6 +162,12 @@ describe("commands/data and commands/file CLI", () => {
         const rawOut = JSON.parse(rawSet.stdout) as typeof first;
         assert.strictEqual(rawOut.contract, "text-document");
 
+        const candidate = yield* readPageCandidate(pageDir);
+        assert.isNotNull(candidate);
+        const stored = yield* readData(pageDir, candidate!.registry);
+        assert.deepStrictEqual(stored.sources["deployments"]?.value, ["api", "worker"]);
+        assert.strictEqual(stored.sources["notes"]?.value, rawText);
+
         const rawFilePath = pathService.join(dir, "raw-notes.md");
         const rawFileText = "# From file\n\nPlain UTF-8\n";
         yield* fs.writeFileString(rawFilePath, rawFileText);
@@ -174,26 +180,8 @@ describe("commands/data and commands/file CLI", () => {
           0,
           rawFromFile.stderr || rawFromFile.stdout,
         );
-        const candidate = yield* readPageCandidate(pageDir);
-        assert.isNotNull(candidate);
         const storedFromFile = yield* readData(pageDir, candidate!.registry);
         assert.strictEqual(storedFromFile.sources["notes"]?.value, rawFileText);
-
-        // Re-write via stdin so subsequent assertions check `rawText`.
-        const rawSetAgain = yield* runMainCliWithStdin(
-          ["data", "set", pageDir, "notes", "--raw", "--file", "-"],
-          rawText,
-          { env },
-        );
-        assert.strictEqual(
-          rawSetAgain.exitCode,
-          0,
-          rawSetAgain.stderr || rawSetAgain.stdout,
-        );
-
-        const stored = yield* readData(pageDir, candidate!.registry);
-        assert.deepStrictEqual(stored.sources["deployments"]?.value, ["api", "worker"]);
-        assert.strictEqual(stored.sources["notes"]?.value, rawText);
 
         // Dash-prefixed `--text` value (YAML frontmatter) is accepted cleanly.
         const frontmatter = "---\ntitle: x";

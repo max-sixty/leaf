@@ -12,9 +12,9 @@ import { answerRef } from "../records/tasks-workflows";
 import {
   TEST_PAGE,
   appendEvent,
-  makeAgentsTestLayer,
+  makeTestAgentsLayer,
   makeTestPage,
-} from "../records/test-page";
+} from "../records/contract-test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { listRevisions } from "../source/revisions";
 import { Claims } from "./claims";
@@ -33,7 +33,7 @@ const openThreadPage = (html = TEST_PAGE) =>
   makeTestPage({ prefix: "leaf-thread-", html }).pipe(
     Effect.map((p) => ({
       ...p,
-      layer: makeAgentsTestLayer(p.stateHome, SESSION_ENV),
+      layer: makeTestAgentsLayer(p.stateHome, SESSION_ENV),
       cli: (...args: ReadonlyArray<string>) =>
         runMainCli(args, { env: { XDG_STATE_HOME: p.stateHome, ...SESSION_ENV } }),
     })),
@@ -75,7 +75,7 @@ const claimAndPickup = (
       }),
     );
     return { sessionId: SESSION_ID, turnId, records };
-  }).pipe(Effect.provide(makeAgentsTestLayer(stateHome, SESSION_ENV)));
+  }).pipe(Effect.provide(makeTestAgentsLayer(stateHome, SESSION_ENV)));
 
 describe("agents/thread", () => {
   it.live(
@@ -137,7 +137,7 @@ describe("agents/thread", () => {
           [finding?.code, finding?.values["operation"]],
           ["invalid-source", "anchor"],
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }).pipe(Effect.provide(BunServices.layer)),
   );
 
   it.live(
@@ -188,7 +188,7 @@ describe("agents/thread", () => {
           ).pipe(Effect.provide(p.layer));
           assert.isTrue(work.work.answerByInput.has("c1"));
         }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }).pipe(Effect.provide(BunServices.layer)),
   );
 
   it.live(
@@ -258,7 +258,7 @@ describe("agents/thread", () => {
         );
         assert.strictEqual(answered.exitCode, 0, answered.stderr || answered.stdout);
         assert.strictEqual(JSON.parse(answered.stdout).responds, records[0]!.id);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }).pipe(Effect.provide(BunServices.layer)),
   );
 
   it.live(
@@ -309,6 +309,6 @@ describe("agents/thread", () => {
           (yield* readEvents(p.pageDir)).map((e) => e.kind),
           ["version", "comment"],
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }).pipe(Effect.provide(BunServices.layer)),
   );
 });

@@ -20,6 +20,7 @@ import stateDefinitionFixture from "../../tests/state_definition_cases.json";
 import {
   type HtmlElement,
   elementAttrs,
+  escapeHtml,
   isHtmlElement,
   isHtmlText,
   parseSourceDocument,
@@ -158,12 +159,6 @@ describe("tests/quote_cases.json (server passage parity)", () => {
 });
 
 describe("tests/markdown_body_cases.json", () => {
-  const escapeHtml = (s: string) =>
-    s
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
   const draftReg: RegistryObject = {
     "lf-draft": { content: "markdown", verbatim: true },
   };

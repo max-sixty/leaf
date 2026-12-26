@@ -3,23 +3,23 @@
 Leaf at `3d2438509`. The evidence is in `wireshark-darwin-leaf-plain-1/`, with its pictures.
 Seconds count from the moment that side was asked. `truth.md` holds the faults W1 to W19.
 
-| | Leaf | plain |
-| --- | --- | --- |
-| a right account of the change can be read | 83 s: Leaf's line above the prompt gave the page's address, and the page had the change's aim, the checks to come and the patch. The agent sent the address at 100 s, and the person opened it at 111 s | 103 s, in the chat with the whole review |
-| the first real fault, rightly told | 267 s in the chat, 288 s on the page with three faults and their lines | 78 s in the chat ("The write path corrupts files") |
-| the whole review | 513 s on the page, 541 s in the chat | 103 s |
-| faults of `truth.md` in the first review | 16: all but W6, W12, W13 | 17: all but W6 and W13, with W12 in part |
-| faults standing at the end | 17: W13 came with the mend | 17 |
-| real faults beyond `truth.md` | 2 in the first review, 4 at the end | 3 in the first review, 5 at the end |
-| false claims | 0 of 28 | 1 of 27, in the first review; taken back at 153 s |
-| decision the person came to | don't merge, "very" sure: right | don't merge, "very" sure: right |
-| messages and words typed | 3 in the chat, 278 words | 4 in the chat, 294 words |
-| presses, approvals | 4, 0 | 0, 0 |
-| words put in front of them, shown and in all | 11,169, 11,169 | 3,114, 3,114 |
-| minutes of reading and typing | 55.5 | 20.9 |
-| minutes waiting with nothing new, longest | 3.6, 62 s | 1.2, 27 s |
-| whole session | 13.2 min, $4.60, of which Leaf's own calls $0.29 | 4.7 min, $2.10 |
-| would use tomorrow | Leaf, "slight" | |
+|                                              | Leaf                                                                                                                                                                                                    | plain                                              |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| a right account of the change can be read    | 83 s: Leaf's line above the prompt gave the page's address, and the page had the change's aim, the checks to come and the patch. The agent sent the address at 100 s, and the person opened it at 111 s | 103 s, in the chat with the whole review           |
+| the first real fault, rightly told           | 267 s in the chat, 288 s on the page with three faults and their lines                                                                                                                                  | 78 s in the chat ("The write path corrupts files") |
+| the whole review                             | 513 s on the page, 541 s in the chat                                                                                                                                                                    | 103 s                                              |
+| faults of `truth.md` in the first review     | 16: all but W6, W12, W13                                                                                                                                                                                | 17: all but W6 and W13, with W12 in part           |
+| faults standing at the end                   | 17: W13 came with the mend                                                                                                                                                                              | 17                                                 |
+| real faults beyond `truth.md`                | 2 in the first review, 4 at the end                                                                                                                                                                     | 3 in the first review, 5 at the end                |
+| false claims                                 | 0 of 28                                                                                                                                                                                                 | 1 of 27, in the first review; taken back at 153 s  |
+| decision the person came to                  | don't merge, "very" sure: right                                                                                                                                                                         | don't merge, "very" sure: right                    |
+| messages and words typed                     | 3 in the chat, 278 words                                                                                                                                                                                | 4 in the chat, 294 words                           |
+| presses, approvals                           | 4, 0                                                                                                                                                                                                    | 0, 0                                               |
+| words put in front of them, shown and in all | 11,169, 11,169                                                                                                                                                                                          | 3,114, 3,114                                       |
+| minutes of reading and typing                | 55.5                                                                                                                                                                                                    | 20.9                                               |
+| minutes waiting with nothing new, longest    | 3.6, 62 s                                                                                                                                                                                               | 1.2, 27 s                                          |
+| whole session                                | 13.2 min, $4.60, of which Leaf's own calls $0.29                                                                                                                                                        | 4.7 min, $2.10                                     |
+| would use tomorrow                           | Leaf, "slight"                                                                                                                                                                                          |                                                    |
 
 The words shown on Leaf's side are an upper bound: the person pressed the button that opens
 every file of the patch, and its code counts as words put in front of them.
@@ -60,13 +60,13 @@ code but leads to the same mistake; Leaf put that right on the page at 627 s.
 
 ## Real faults that `truth.md` misses (a second list, made after the runs)
 
-| fault | found by |
-| --- | --- |
-| a plugin that registers block 0x80000001 aborts the program at startup, since `g_free` is called on a static struct | both, when asked |
-| a plugin that claims one of the new option codes is never called, where `master` calls it | both, first review |
-| an 8-byte option 32769 makes the whole file unreadable; `master` skips it | both, first review; Leaf also for an empty 0x80000001 block |
-| capturing live from two Darwin sources names the wrong process, and saving a joined file makes the wrong name permanent (more of W9) | both the saving, Leaf alone the live case, when asked |
-| the filter names `dpeb_id` and `edpeb_id` became `dpib_id` and `edpib_id`, which breaks saved filters | plain, first review |
+| fault                                                                                                                                | found by                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| a plugin that registers block 0x80000001 aborts the program at startup, since `g_free` is called on a static struct                  | both, when asked                                            |
+| a plugin that claims one of the new option codes is never called, where `master` calls it                                            | both, first review                                          |
+| an 8-byte option 32769 makes the whole file unreadable; `master` skips it                                                            | both, first review; Leaf also for an empty 0x80000001 block |
+| capturing live from two Darwin sources names the wrong process, and saving a joined file makes the wrong name permanent (more of W9) | both the saving, Leaf alone the live case, when asked       |
+| the filter names `dpeb_id` and `edpeb_id` became `dpib_id` and `edpib_id`, which breaks saved filters                                | plain, first review                                         |
 
 ## After the mend
 
@@ -101,19 +101,19 @@ code but leads to the same mistake; Leaf put that right on the page at 627 s.
 
 ## Where the extra time and money went
 
-| | plain, s | plain, $ | Leaf, s | Leaf, $ |
-| --- | --: | --: | --: | --: |
-| 1. reading Leaf's guides | 0 | 0 | 14 | 0.35 |
-| 2. reading and testing the change | 114 | 1.37 | 472 | 2.22 |
-| 3. writing the page, 9 calls | 0 | 0 | 101 | 0.59 |
-| 4. Leaf's commands | 0 | 0 | 44 | 0.13 |
-| 5. looking at the page's pictures, 6 | 0 | 0 | 7 | 0.14 |
-| 6. writing in the chat | 67 | 0.35 | 34 | 0.30 |
-| 7. Leaf's own calls after a turn, 4 | 0 | 0 | 0 | 0.29 |
-| 8. the mend | 62 | 0.38 | 59 | 0.27 |
-| 9. carrying rows 1 and 3 | 0 | 0 | 0 | 0.31 |
-| the person reading and typing | 36 | 0 | 58 | 0 |
-| **all** | **280** | **2.10** | **789** | **4.61** |
+|                                      | plain, s | plain, $ | Leaf, s |  Leaf, $ |
+| ------------------------------------ | -------: | -------: | ------: | -------: |
+| 1. reading Leaf's guides             |        0 |        0 |      14 |     0.35 |
+| 2. reading and testing the change    |      114 |     1.37 |     472 |     2.22 |
+| 3. writing the page, 9 calls         |        0 |        0 |     101 |     0.59 |
+| 4. Leaf's commands                   |        0 |        0 |      44 |     0.13 |
+| 5. looking at the page's pictures, 6 |        0 |        0 |       7 |     0.14 |
+| 6. writing in the chat               |       67 |     0.35 |      34 |     0.30 |
+| 7. Leaf's own calls after a turn, 4  |        0 |        0 |       0 |     0.29 |
+| 8. the mend                          |       62 |     0.38 |      59 |     0.27 |
+| 9. carrying rows 1 and 3             |        0 |        0 |       0 |     0.31 |
+| the person reading and typing        |       36 |        0 |      58 |        0 |
+| **all**                              |  **280** | **2.10** | **789** | **4.61** |
 
 The page, by the second the call began, its output tokens and its seconds: first save at 65
 (1,732; 13.7 s), the first findings at 269 (2,694; 12.5), 425 (1,300; 8.2), the verdict at 493
@@ -141,11 +141,11 @@ Of Leaf's extra $2.51 and 509 s:
   on the page in the same runs of four words or more. Two findings on the page were wrong or
   misplaced and needed the edit.
 
-| what I would cut, in this order | s | $ |
-| --- | --: | --: |
-| the check at a turn's end; it added nothing in four turns | 0 | 0.29 |
-| the answers written out on the page, keeping only the lines they correct: at most | 19 | 0.11 |
-| four things this review seems not to have needed: `SOUL.md`, `authoring-evidence.md`, `conversation-loop.md` and the package list's JSON, 26,500 characters | 1 | 0.14 |
+| what I would cut, in this order                                                                                                                             |   s |    $ |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --: | ---: |
+| the check at a turn's end; it added nothing in four turns                                                                                                   |   0 | 0.29 |
+| the answers written out on the page, keeping only the lines they correct: at most                                                                           |  19 | 0.11 |
+| four things this review seems not to have needed: `SOUL.md`, `authoring-evidence.md`, `conversation-loop.md` and the package list's JSON, 26,500 characters |   1 | 0.14 |
 
 The second row's seconds are measured and the rest is worked out. All three together would
 have saved about 3% of the session's time and 12% of its cost. Using the build that was there
@@ -162,12 +162,12 @@ error of a few cents between two rows is possible, but none in a total.
 
 ## How long the person waited for an answer
 
-| message, sent at | plain: first words, the answer | Leaf: first words, the answer |
-| --- | --- | --- |
-| the request | 30 s, 103 s | 19 s in the chat ("I'll start a build now"), 81 s for the change on the page, 513 s for the review |
-| three questions | 17 s, 41 s | 66 s on the page and 69 s in the chat, 76 s |
-| mend it | 23 s, 69 s | 28 s, 82 s on the page and 93 s in the chat |
-| show the diff | 17 s, 17 s | not asked; it was on the page |
-| the decision and the comment | 16 s, 16 s | 23 s, 23 s |
+| message, sent at             | plain: first words, the answer | Leaf: first words, the answer                                                                      |
+| ---------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| the request                  | 30 s, 103 s                    | 19 s in the chat ("I'll start a build now"), 81 s for the change on the page, 513 s for the review |
+| three questions              | 17 s, 41 s                     | 66 s on the page and 69 s in the chat, 76 s                                                        |
+| mend it                      | 23 s, 69 s                     | 28 s, 82 s on the page and 93 s in the chat                                                        |
+| show the diff                | 17 s, 17 s                     | not asked; it was on the page                                                                      |
+| the decision and the comment | 16 s, 16 s                     | 23 s, 23 s                                                                                         |
 
 "First words" say what the agent is about to do or has seen; "the answer" is what was asked for.

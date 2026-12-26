@@ -21,10 +21,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE.parent.parent)]
 
-from leaf_dev.arms import model_prices, price_usage  # noqa: E402
-from review import clock  # noqa: E402
-from steps import own_calls  # noqa: E402
-from score import at, lines  # noqa: E402
+from review import clock
+from score import at, lines
+from steps import own_calls
+
+from leaf_dev.arms import model_prices, price_usage
 
 ROWS = {
     1: "Leaf's guides", 2: "the change", 3: "the page", 4: "Leaf's commands",
@@ -156,7 +157,14 @@ def split(run: Path, label: str, tags: dict) -> dict:
             seconds[row] += call["took"] * part
             dollars[row] += output * part * rates["output"] / 1e6
         if (tokens := output * mine.get(3, 0)) > 0:
-            saves.append((call["n"], round(call["at"]), round(tokens), round(call["took"] * mine[3] + call["page"], 1)))
+            saves.append(
+                (
+                    call["n"],
+                    round(call["at"]),
+                    round(tokens),
+                    round(call["took"] * mine[3] + call["page"], 1),
+                )
+            )
         # What this call wrote to the cache: the last call's output, then what came in.
         left, came = wrote, defaultdict(float)
         if before:

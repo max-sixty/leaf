@@ -3,24 +3,24 @@
 Leaf at `3d2438509`. The evidence is in `omnibus-sentinel-plain-leaf-1/`, with its pictures.
 Seconds count from the moment that side was asked. `truth.md` holds the faults O1 to O8.
 
-| | plain | Leaf |
-| --- | --- | --- |
-| a right account of the change can be read | 377 s, in the chat with the whole review | 57 s: Leaf's line above the prompt gave the page's address, and the page had what the change does, the checks to come and the diff. The person opened it at 130 s |
-| the first real fault, rightly told | 377 s | 467 s on the page, 471 s in the chat (`redis.conf`, O5) |
-| the whole review | 377 s | 467 s on the page, 486 s in the chat |
-| faults of `truth.md` in the first review | 5: O2, O3, O4, O6, O8 in part | 5: O2, O3, O4, O5, O8 in part |
-| faults standing at the end | 6: O1's effect came at 822 s, as a follow-up | 5 |
-| O1, the reason for the revert | its effect seen, called a follow-up | never found |
-| false claims | @FALSE_P@ | @FALSE_L@ |
-| words taken back later | 1: the port fault doesn't bite a rolling upgrade | 2: how much the warning matters, and that Sentinel restarts everywhere |
-| decision the person came to | merge if the warning is mended: wrong by `truth.md` | merge if the warning is mended and "Closes" goes: wrong by `truth.md` |
-| messages and words typed | 5 in the chat, 399 words | 2 in the chat and 1 on the page, 297 words |
-| presses, approvals | 0, 0 | 5, 0 |
-| words put in front of them, shown and in all | 3,374, 3,374 | 6,407, 6,408 |
-| minutes of reading and typing | 24.6 | 35.3 |
-| minutes waiting with nothing new, longest | 8.7, 375 s | 11.8, 278 s |
-| whole session | 18.8 min, $2.15 | 23.1 min, $4.12, of which Leaf's own calls $0.18 |
-| would use tomorrow | | Leaf, "clear" |
+|                                              | plain                                               | Leaf                                                                                                                                                              |
+| -------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a right account of the change can be read    | 377 s, in the chat with the whole review            | 57 s: Leaf's line above the prompt gave the page's address, and the page had what the change does, the checks to come and the diff. The person opened it at 130 s |
+| the first real fault, rightly told           | 377 s                                               | 467 s on the page, 471 s in the chat (`redis.conf`, O5)                                                                                                           |
+| the whole review                             | 377 s                                               | 467 s on the page, 486 s in the chat                                                                                                                              |
+| faults of `truth.md` in the first review     | 5: O2, O3, O4, O6, O8 in part                       | 5: O2, O3, O4, O5, O8 in part                                                                                                                                     |
+| faults standing at the end                   | 6: O1's effect came at 822 s, as a follow-up        | 5                                                                                                                                                                 |
+| O1, the reason for the revert                | its effect seen, called a follow-up                 | never found                                                                                                                                                       |
+| false claims                                 | @FALSE_P@                                           | @FALSE_L@                                                                                                                                                         |
+| words taken back later                       | 1: the port fault doesn't bite a rolling upgrade    | 2: how much the warning matters, and that Sentinel restarts everywhere                                                                                            |
+| decision the person came to                  | merge if the warning is mended: wrong by `truth.md` | merge if the warning is mended and "Closes" goes: wrong by `truth.md`                                                                                             |
+| messages and words typed                     | 5 in the chat, 399 words                            | 2 in the chat and 1 on the page, 297 words                                                                                                                        |
+| presses, approvals                           | 0, 0                                                | 5, 0                                                                                                                                                              |
+| words put in front of them, shown and in all | 3,374, 3,374                                        | 6,407, 6,408                                                                                                                                                      |
+| minutes of reading and typing                | 24.6                                                | 35.3                                                                                                                                                              |
+| minutes waiting with nothing new, longest    | 8.7, 375 s                                          | 11.8, 278 s                                                                                                                                                       |
+| whole session                                | 18.8 min, $2.15                                     | 23.1 min, $4.12, of which Leaf's own calls $0.18                                                                                                                  |
+| would use tomorrow                           |                                                     | Leaf, "clear"                                                                                                                                                     |
 
 The terminal also printed one-line summaries while each side worked, which the counts leave
 out: two before the review on the plain side and four on Leaf's. None held a finding.
@@ -86,19 +86,19 @@ page (22 s) and the page with the verdict (45 s).
 
 ## Where the extra time and money went
 
-| | plain, s | plain, $ | Leaf, s | Leaf, $ |
-| --- | --: | --: | --: | --: |
-| 1. reading Leaf's guides | 0 | 0 | 9 | 0.29 |
-| 2. reading and testing the change | 497 | 0.80 | 666 | 1.89 |
-| 3. writing the page, 9 calls | 0 | 0 | 103 | 0.50 |
-| 4. Leaf's commands | 0 | 0 | 47 | 0.14 |
-| 5. looking at the page's pictures, 2 | 0 | 0 | 2 | 0.04 |
-| 6. writing in the chat | 79 | 0.36 | 28 | 0.24 |
-| 7. Leaf's own calls after a turn, 3 | 0 | 0 | 0 | 0.18 |
-| 8. the mend | 502 | 0.99 | 439 | 0.58 |
-| 9. carrying rows 1 and 3 | 0 | 0 | 0 | 0.27 |
-| the person reading and typing | 49 | 0 | 90 | 0 |
-| **all** | **1,127** | **2.15** | **1,385** | **4.12** |
+|                                      |  plain, s | plain, $ |   Leaf, s |  Leaf, $ |
+| ------------------------------------ | --------: | -------: | --------: | -------: |
+| 1. reading Leaf's guides             |         0 |        0 |         9 |     0.29 |
+| 2. reading and testing the change    |       497 |     0.80 |       666 |     1.89 |
+| 3. writing the page, 9 calls         |         0 |        0 |       103 |     0.50 |
+| 4. Leaf's commands                   |         0 |        0 |        47 |     0.14 |
+| 5. looking at the page's pictures, 2 |         0 |        0 |         2 |     0.04 |
+| 6. writing in the chat               |        79 |     0.36 |        28 |     0.24 |
+| 7. Leaf's own calls after a turn, 3  |         0 |        0 |         0 |     0.18 |
+| 8. the mend                          |       502 |     0.99 |       439 |     0.58 |
+| 9. carrying rows 1 and 3             |         0 |        0 |         0 |     0.27 |
+| the person reading and typing        |        49 |        0 |        90 |        0 |
+| **all**                              | **1,127** | **2.15** | **1,385** | **4.12** |
 
 The page, by the second the call began, its output tokens and its seconds: first save at 42
 (1,737; 13.7 s), 181 (289; 2.2), the verdict at 441 (3,446; 27.3), the answers at 784 (3,036;
@@ -127,11 +127,11 @@ Of Leaf's extra $1.97 and 257 s:
   stand on the page in the same runs of four words or more. Two of those answers corrected the
   page, so a short edit was needed whatever else was cut.
 
-| what I would cut, in this order | s | $ |
-| --- | --: | --: |
-| the check at a turn's end; it found nothing in the session, and one surplus question after it | 0 | 0.18 |
-| the answers written out on the page, keeping only the lines they correct: at most | 27 | 0.13 |
-| four things this review seems not to have needed: `SOUL.md`, `authoring-evidence.md`, `conversation-loop.md` and the package list's JSON, 26,500 characters | 1 | 0.13 |
+| what I would cut, in this order                                                                                                                             |   s |    $ |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --: | ---: |
+| the check at a turn's end; it found nothing in the session, and one surplus question after it                                                               |   0 | 0.18 |
+| the answers written out on the page, keeping only the lines they correct: at most                                                                           |  27 | 0.13 |
+| four things this review seems not to have needed: `SOUL.md`, `authoring-evidence.md`, `conversation-loop.md` and the package list's JSON, 26,500 characters |   1 | 0.13 |
 
 The second row's seconds are measured and the rest is worked out. All three together would
 have saved about 2% of the session's time and 11% of its cost.
@@ -147,13 +147,13 @@ error of a few cents between two rows is possible, but none in a total.
 
 ## How long the person waited for an answer
 
-| message, sent at | plain: first words, the answer | Leaf: first words, the answer |
-| --- | --- | --- |
-| the request | 377 s, 377 s | 37 s in the chat ("Real Redis, Sentinel and the Ruby specs are all available"), 57 s for the change on the page, 467 s for the review |
-| three questions | 33 s, 142 s | 15 s, 283 s on the page and 293 s in the chat |
-| mend it | 11 s, 284 s | 48 s, 497 s (a press on the page) |
-| show the diff, and does TLS hold? | 27 s, 90 s | not asked |
-| correct the rule | 42 s, 173 s | not asked |
-| the decision and the comment | 14 s, 14 s | 19 s, 19 s |
+| message, sent at                  | plain: first words, the answer | Leaf: first words, the answer                                                                                                         |
+| --------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| the request                       | 377 s, 377 s                   | 37 s in the chat ("Real Redis, Sentinel and the Ruby specs are all available"), 57 s for the change on the page, 467 s for the review |
+| three questions                   | 33 s, 142 s                    | 15 s, 283 s on the page and 293 s in the chat                                                                                         |
+| mend it                           | 11 s, 284 s                    | 48 s, 497 s (a press on the page)                                                                                                     |
+| show the diff, and does TLS hold? | 27 s, 90 s                     | not asked                                                                                                                             |
+| correct the rule                  | 42 s, 173 s                    | not asked                                                                                                                             |
+| the decision and the comment      | 14 s, 14 s                     | 19 s, 19 s                                                                                                                            |
 
 "First words" say what the agent is about to do or has seen; "the answer" is what was asked for.

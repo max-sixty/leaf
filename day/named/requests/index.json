@@ -1,0 +1,42 @@
+[
+ {
+  "name": "wedding-drinks",
+  "who": "A bride-to-be buying the drinks for her own reception",
+  "device": "phone"
+ },
+ {
+  "name": "garden-hens",
+  "who": "A retired bus driver thinking about keeping hens",
+  "device": "phone"
+ },
+ {
+  "name": "card-payoff",
+  "who": "A delivery driver trying to clear a credit card",
+  "device": "phone"
+ },
+ {
+  "name": "disk-filling-up",
+  "who": "A systems administrator at a small payroll software firm",
+  "device": "desktop"
+ },
+ {
+  "name": "build-machine",
+  "who": "A lead developer on a seven-person team",
+  "device": "desktop"
+ },
+ {
+  "name": "translation-deadline",
+  "who": "A freelance literary translator with a book due in February",
+  "device": "desktop"
+ },
+ {
+  "name": "nursery-days",
+  "who": "A parent going back to work after a year of leave",
+  "device": "phone"
+ },
+ {
+  "name": "hill-race-cutoffs",
+  "who": "A keen amateur runner entering a first long hill race",
+  "device": "desktop"
+ }
+]

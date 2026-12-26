@@ -80,8 +80,21 @@ export const AGENT: readonly Arrival[] = [
   {
     name: "ends the page",
     from: "agent",
-    land: async ({ served, env }) =>
-      void (await runLeaf(["page", "close", served.pageDir], env)),
+    // A page closes once its agent has read the user's answers and done what they ask.
+    async land(rig) {
+      const { served, env } = rig;
+      const events = await served.readEvents();
+      served.appendEvent({
+        kind: "ack",
+        author: "page",
+        attention: false,
+        through: Math.max(0, ...events.map(({ seq }) => seq)),
+      });
+      for (const { id, answered } of events)
+        if (answered)
+          await says(rig, "task", "status", served.pageDir, String(id), "done");
+      await runLeaf(["page", "close", served.pageDir], env);
+    },
   },
   {
     name: "asks in the thread",
@@ -142,7 +155,7 @@ export const AGENT: readonly Arrival[] = [
       own(rig, (block) => [
         {
           ...block,
-          html: `<lf-suggestion id="suggested"><lf-old>${block.html}</lf-old><lf-new>${block.reworded.replace(/ (id|for)="([^"]+)"/g, ' $1="$2-new"')}</lf-new></lf-suggestion>`,
+          html: `<lf-suggestion id="suggested"><lf-old>${block.html}</lf-old><lf-new>${block.reworded.replace(/ (id|for)="([^"]+)"/g, ' $1="$2-suggested"')}</lf-new></lf-suggestion>`,
         },
       ]),
   },

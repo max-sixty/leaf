@@ -1,6 +1,6 @@
 /**
- * Cached render-reading (`render-reading@57`) and on-demand drawn visuals
- * (`drawn-visuals@74`) in `$XDG_STATE_HOME/leaf/`.
+ * Cached render-reading (`render-reading@58`) and on-demand drawn visuals
+ * (`drawn-visuals@75`) in `$XDG_STATE_HOME/leaf/`.
  */
 import { Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
 import { canonicalPath } from "../storage/files";
@@ -12,9 +12,17 @@ const DrawnVisualPartSchema = Schema.Struct({
   label: Schema.String,
 });
 
+/** An item a widget that declares `inputs` drew, with the anchor a comment on it takes. */
+const DrawnItemSchema = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  anchor: Schema.Record(Schema.String, Schema.Unknown),
+});
+
 const DrawnVisualSchema = Schema.Struct({
   parts: Schema.Array(DrawnVisualPartSchema),
   whole: Schema.Boolean,
+  items: Schema.optionalKey(Schema.Array(DrawnItemSchema)),
 });
 
 export type DrawnVisualPart = Schema.Schema.Type<typeof DrawnVisualPartSchema>;
@@ -42,13 +50,13 @@ type DrawnVisualsRecord = Schema.Schema.Type<typeof DrawnVisualsRecordSchema>;
 
 const RENDER_READING_RECORD = defineRecord<RenderReadingRecord>({
   kind: "render-reading",
-  since: 57,
+  since: 58,
   schema: RenderReadingSchema,
 });
 
 const DRAWN_VISUALS_RECORD = defineRecord<DrawnVisualsRecord>({
   kind: "drawn-visuals",
-  since: 74,
+  since: 75,
   schema: DrawnVisualsRecordSchema,
 });
 
@@ -107,7 +115,7 @@ const readDrawnVisualsCache = Effect.fn("renderReading.readDrawnVisualsCache")(
 );
 
 /**
- * Atomically replace `<state-home>/render-readings/<page-key>@57.json`.
+ * Atomically replace `<state-home>/render-readings/<page-key>@58.json`.
  */
 export const writeRenderReading = Effect.fn("renderReading.writeRenderReading")(
   function* (
@@ -151,7 +159,7 @@ export const clearRenderReading = Effect.fn("renderReading.clearRenderReading")(
 
 /**
  * Cache single-pass drawn visuals for `(digest, data)` without altering the
- * page's full render reading (`render-reading@57`).
+ * page's full render reading (`render-reading@58`).
  */
 export const writeVisuals = Effect.fn("renderReading.writeVisuals")(function* (
   pageDir: string,
@@ -176,8 +184,8 @@ export const writeVisuals = Effect.fn("renderReading.writeVisuals")(function* (
 });
 
 /**
- * What each visual drew, by visual id, where the page's render reading or
- * on-demand visual cache matches `(digest, data)`; `{}` otherwise.
+ * What each visual, and each widget that draws data, drew, by its id, where the page's
+ * render reading or on-demand visual cache matches `(digest, data)`; `{}` otherwise.
  */
 export const drawnVisuals = Effect.fn("renderReading.drawnVisuals")(function* (
   pageDir: string,

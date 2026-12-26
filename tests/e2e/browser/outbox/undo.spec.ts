@@ -268,9 +268,7 @@ test.describe("what Undo says", () => {
     await choose(served);
     await told(page);
     row = await panelControl(page, "command:history.undo");
-    await expect(row.locator(".lf-fp-label")).toHaveText(
-      "Undo: chose “Keep the mounts” in “Should we keep the mounts?”",
-    );
+    await expect(row.locator(".lf-fp-label")).toHaveText("Undo: recorded “choose”");
     await expect(row.locator(".lf-fp-value")).toHaveText("just now");
 
     // A comment's words run past the row's line: they stand on it cut, beside the age,
@@ -289,7 +287,7 @@ test.describe("what Undo says", () => {
     );
     await expect(row.locator(".lf-fp-value")).toHaveText("just now");
     expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-    const about = await panelControl(page, "inspection");
+    const about = await panelControl(page, "about");
     expect((await row.boundingBox())!.height).toBe((await about.boundingBox())!.height);
   });
 
@@ -362,7 +360,7 @@ test.describe("what Undo says", () => {
         .__lfHeld!.slice()
         .forEach((motion) => motion.finish()),
     );
-    const said = "Undone: chose “Keep the mounts”";
+    const said = "Undone: recorded “choose”";
     await expectPanelSays(page, said);
     await page.clock.runFor((await outbox.call("noticeMs", page)) + 1000);
     await expectPanelSays(page, said);

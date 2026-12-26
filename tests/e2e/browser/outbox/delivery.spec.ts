@@ -614,7 +614,7 @@ test.describe("undo while the page is busy", () => {
     await expect(heater).toHaveCount(1);
   });
 
-  test("undo waits while the candidate is applying then reads accepted truth", async ({
+  test("undo takes the newest gesture of a reading still being applied", async ({
     page,
     serve,
   }) => {

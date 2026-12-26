@@ -6,6 +6,7 @@ import path from "node:path";
 import type {
   HostAnswer,
   HostOperation,
+  HostOutputReading,
   HostReplyAddress,
   HostReplyOptions,
 } from "../leaf-host/messages.ts";
@@ -28,7 +29,7 @@ export interface LeafHost {
   ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }>;
   /** Validate widget outputs against the served page's composed registry. */
   outputFindings(
-    outputs: readonly Readonly<Record<string, unknown>>[],
+    outputs: readonly HostOutputReading[],
     registry: Readonly<Record<string, unknown>>,
   ): Promise<
     readonly {

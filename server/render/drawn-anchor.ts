@@ -4,6 +4,7 @@
  */
 import { Effect, FileSystem, Path } from "effect";
 import type * as Playwright from "playwright-core";
+import type { DrawnVisual } from "../records/render-reading";
 import { servedJson, standInOtherPages } from "./console";
 import {
   askedAgain,
@@ -19,9 +20,7 @@ import {
 } from "./probes";
 import { elementDeclarations } from "./readings";
 
-export type DrawnVisualsMap = Readonly<
-  Record<string, Readonly<Record<string, unknown>>>
->;
+type DrawnVisualsMap = Readonly<Record<string, DrawnVisual>>;
 
 /**
  * Open a served revision once at `viewport`, bring it to settled presentation

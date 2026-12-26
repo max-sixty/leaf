@@ -5,6 +5,7 @@ import { NodeServices } from "@effect/platform-node";
 import { Effect } from "effect";
 import { type Browser, expect, type Frame, type Page } from "playwright/test";
 import type { LeafHost } from "../../harness/leaf-host.ts";
+import type { HostOutputReading } from "../../leaf-host/messages.ts";
 import {
   addTestWidgetPackage,
   leafPage,
@@ -79,7 +80,7 @@ interface ServerVersion {
       readonly findings: readonly RawFinding[];
       readonly complete: boolean;
       readonly visuals: Readonly<Record<string, DrawnVisualEntry>>;
-      readonly outputs: readonly Readonly<Record<string, unknown>>[];
+      readonly outputs: readonly HostOutputReading[];
     },
     never,
     NodeServices.NodeServices

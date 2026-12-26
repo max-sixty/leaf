@@ -43,7 +43,6 @@ import { SignalExit } from "../../../server/platform/run-main.ts";
 import { randomHex } from "../../../server/platform/util.ts";
 import { initialTailState, readTail } from "../../../server/records/events.ts";
 import { withPageTransaction } from "../../../server/records/transaction.ts";
-import type { OutputReading } from "../../../server/render/findings.ts";
 import { outputFindings } from "../../../server/render/output-findings.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
 import { WakeNotifier } from "../../../server/serving/services.ts";
@@ -134,10 +133,7 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
     case "outputFindings":
       return Effect.succeed(
         JSON.stringify(
-          outputFindings(
-            request.outputs as readonly OutputReading[],
-            request.registry as ComposedRegistry,
-          ),
+          outputFindings(request.outputs, request.registry as ComposedRegistry),
         ),
       );
     case "stop":

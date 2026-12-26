@@ -469,7 +469,8 @@ def test_the_skill_approves_only_the_commands_a_page_needs():
         # and the variable starts with one slash of its own.
         "Read(/${CLAUDE_SKILL_DIR}/**)",
     }
-    assert approved - commands.keys() == {"jq", "mktemp"}
+    # `commands` are the Python CLI's, which has no `page picture`; `bin/leaf` does.
+    assert approved - commands.keys() == {"jq", "mktemp", "leaf page picture"}
     assert {name for name in asks if not isinstance(commands[name], click.Group)} == {
         "leaf connection bind",
         "leaf file bind",

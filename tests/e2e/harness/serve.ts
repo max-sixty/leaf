@@ -13,8 +13,8 @@ import {
   type IsolatedSession,
   LEAF,
   REPO_ROOT,
-  runPythonJson,
   SERVED_TIMEOUT_MS,
+  VENV_PYTHON,
 } from "./session.ts";
 
 export const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
@@ -650,9 +650,22 @@ export function createServeFixture(
     servers,
     async authored(sourceOrName: string): Promise<ServedPage> {
       const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
-      const { versions } = await runPythonJson<{ versions: number }>(
-        PREPARE_AUTHORED_SCRIPT,
-        { args: [sourceOrName, pageDir], env },
+      const { versions } = await new Promise<{ versions: number }>(
+        (resolve, reject) => {
+          execFile(
+            VENV_PYTHON,
+            ["-P", "-c", PREPARE_AUTHORED_SCRIPT, sourceOrName, pageDir],
+            { cwd: REPO_ROOT, env, timeout: SERVED_TIMEOUT_MS },
+            (err, stdout, stderr) =>
+              err
+                ? reject(
+                    new Error(
+                      `serve.authored failed: ${stderr || stdout || err.message}`,
+                    ),
+                  )
+                : resolve(JSON.parse(stdout) as { versions: number }),
+          );
+        },
       );
       const running = await host.serve(pageDir, env);
       return wrapRunning(pageDir, running, versions);

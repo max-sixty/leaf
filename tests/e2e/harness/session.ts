@@ -1,5 +1,4 @@
 /** Per-test isolated Leaf environment and shared suite timing/path constants. */
-import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,36 +15,6 @@ export const REPO_ROOT = path.resolve(
 );
 
 export const VENV_PYTHON = path.join(REPO_ROOT, ".venv", "bin", "python");
-
-/** Run a short Python snippet inside the repo's venv and parse its JSON stdout. */
-export function runPythonJson<T>(
-  code: string,
-  options?: {
-    readonly stdin?: string;
-    readonly args?: readonly string[];
-    readonly env?: NodeJS.ProcessEnv;
-  },
-): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const child = execFile(
-      VENV_PYTHON,
-      ["-P", "-c", code, ...(options?.args ?? [])],
-      {
-        cwd: REPO_ROOT,
-        env: options?.env,
-        timeout: SERVED_TIMEOUT_MS,
-        maxBuffer: 16 * 1024 * 1024,
-      },
-      (err, stdout, stderr) =>
-        err
-          ? reject(
-              new Error(`python helper failed: ${stderr || stdout || err.message}`),
-            )
-          : resolve(JSON.parse(stdout) as T),
-    );
-    child.stdin?.end(options?.stdin);
-  });
-}
 
 export function exampleMediaDir(): string {
   const lock = JSON.parse(

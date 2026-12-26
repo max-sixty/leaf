@@ -3,6 +3,15 @@
 /** A test's environment, which stands in for that of a `leaf` process of its own. */
 export type HostSessionEnv = Readonly<Record<string, string | undefined>>;
 
+export interface HostOutputReading {
+  readonly tag: string;
+  readonly id: string;
+  readonly output: string;
+  readonly contract: string;
+  readonly value: unknown;
+  readonly document?: string;
+}
+
 export interface HostReplyAddress {
   readonly parent?: string;
   readonly responds?: string;
@@ -26,7 +35,7 @@ export type HostOperation =
   | { readonly op: "serve"; readonly pageDir: string; readonly env: HostSessionEnv }
   | {
       readonly op: "outputFindings";
-      readonly outputs: readonly Readonly<Record<string, unknown>>[];
+      readonly outputs: readonly HostOutputReading[];
       readonly registry: Readonly<Record<string, unknown>>;
     }
   | { readonly op: "events"; readonly pageDir: string; readonly env: HostSessionEnv }

@@ -810,11 +810,11 @@ describe("served-state tail patches and per-page memory isolation", () => {
     (d["browser"] as { readonly basis: { readonly key: string } }).basis.key;
   const tailBetween = (before: ServedReading, after: ServedReading) =>
     Effect.gen(function* () {
-      const store = yield* makeTailStore();
-      const heldBasis = keyOf(yield* store.formatDelivery(before as unknown as Cmd));
-      return (yield* store.formatDelivery(after as unknown as Cmd, {
+      const store = makeTailStore();
+      const heldBasis = keyOf(store.formatDelivery(before as unknown as Cmd));
+      return store.formatDelivery(after as unknown as Cmd, {
         heldBasis,
-      })) as unknown as ServedTail;
+      }) as unknown as ServedTail;
     });
 
   test("widget pick, thread reply, and per-source data write send only what changed regardless of size", () =>
@@ -941,32 +941,30 @@ describe("served-state tail patches and per-page memory isolation", () => {
           c("Why?", { attempt: "why-was-this-asked" }),
           c("And?"),
         ]) as unknown as Cmd;
-        const pageStore = yield* makeTailStore();
-        const sampleStore = yield* makeTailStore();
-        const held = keyOf(yield* pageStore.formatDelivery(first));
+        const pageStore = makeTailStore();
+        const sampleStore = makeTailStore();
+        const held = keyOf(pageStore.formatDelivery(first));
 
         for (let i = 0; i < REMEMBERED + 2; i++) {
-          yield* sampleStore.formatDelivery(
+          sampleStore.formatDelivery(
             fold(plain, [c(`Sample ${i}?`)]) as unknown as Cmd,
           );
         }
-        expect(
-          "since" in (yield* pageStore.formatDelivery(later, { heldBasis: held })),
-        ).toBe(true);
+        expect("since" in pageStore.formatDelivery(later, { heldBasis: held })).toBe(
+          true,
+        );
 
-        const freshStore = yield* makeTailStore();
-        const whole = yield* freshStore.formatDelivery(first, { heldBasis: held });
+        const freshStore = makeTailStore();
+        const whole = freshStore.formatDelivery(first, { heldBasis: held });
         expect("since" in whole).toBe(false);
         expect(
           (whole["events"] as ReadonlyArray<{ id: string }>).map((e) => e.id),
         ).toEqual(["e1"]);
         expect(
-          "since" in
-            (yield* freshStore.formatDelivery(later, { heldBasis: keyOf(whole) })),
+          "since" in freshStore.formatDelivery(later, { heldBasis: keyOf(whole) }),
         ).toBe(true);
         expect(
-          "since" in
-            (yield* pageStore.formatDelivery(first, { heldBasis: "not a key" })),
+          "since" in pageStore.formatDelivery(first, { heldBasis: "not a key" }),
         ).toBe(false);
       }),
     ));

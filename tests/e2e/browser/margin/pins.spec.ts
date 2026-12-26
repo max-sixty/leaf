@@ -4,13 +4,23 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as PinReading from "../../../../dev/leaf_dev/in_page/pin_reading.ts";
+import {
+  anchors as pinCaseAnchors,
+  CASES as PIN_CASES,
+  events as pinCaseEvents,
+  PIN_VIEWPORTS,
+  type PinReading as PinCatalogueReading,
+  source as pinCatalogueSource,
+  unaccepted as pinCaseUnaccepted,
+  VIEWPORTS as PIN_CATALOGUE_VIEWPORTS,
+} from "../../../../dev/ts/commands/_placement/pin-cases.ts";
 import type * as MarginPins from "../../../in_page/margin_pins.ts";
 import { textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { FOLDING_PAGE, PANEL_PAGE, regionsSideBySide } from "../../harness/pages.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT, runPythonJson } from "../../harness/session.ts";
+import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import {
   evaluateProbe,
   marginsLaidOut,
@@ -1100,41 +1110,26 @@ test.describe("pin seating, folding, and controls", () => {
     browser,
     serve,
   }) => {
-    const catalogue = await runPythonJson<{
-      source: string;
-      events: ReturnType<typeof commentOn>[];
-      viewports: { name: string; width: number; height: number; touch: boolean }[];
-      cases: {
-        name: string;
-        anchors: { element: string; quote?: string; says: string }[];
-      }[];
-    }>(
-      "import json; from leaf_dev.browser import WINDOWS; " +
-        "from leaf_dev.commands.placement import _pin_cases as pc; " +
-        "print(json.dumps({'source': pc.source(), 'events': pc.events(), " +
-        "'viewports': [{'name': v, 'width': WINDOWS[v].size[0], 'height': WINDOWS[v].size[1], 'touch': WINDOWS[v].touch} for v in pc.VIEWPORTS], " +
-        "'cases': [{'name': c.name, 'anchors': pc.anchors(c)} for c in pc.CASES]}))",
-    );
-    const served = await serve(catalogue.source, { events: catalogue.events });
-    for (const vp of catalogue.viewports) {
-      await test.step(vp.name, async () => {
+    const served = await serve(pinCatalogueSource(), { events: pinCaseEvents() });
+    for (const viewportName of PIN_CATALOGUE_VIEWPORTS) {
+      const vp = PIN_VIEWPORTS[viewportName];
+      await test.step(viewportName, async () => {
         const page = await openNewPage(browser, served.url, {
-          viewport: { width: vp.width, height: vp.height },
+          viewport: { width: vp.size[0], height: vp.size[1] },
           hasTouch: vp.touch,
           isMobile: vp.touch,
         });
         await marginsLaidOut(page);
-        const readings: Record<string, unknown> = {};
-        for (const item of catalogue.cases) {
-          readings[item.name] = await pinReadingInPage.call("read", page, item.anchors);
+        const faults: Record<string, ReturnType<typeof pinCaseUnaccepted>> = {};
+        for (const item of PIN_CASES) {
+          const reading = (await pinReadingInPage.call(
+            "read",
+            page,
+            pinCaseAnchors(item),
+          )) as PinCatalogueReading;
+          const found = pinCaseUnaccepted(item, reading, viewportName);
+          if (found.length > 0) faults[item.name] = found;
         }
-        const faults = await runPythonJson<Record<string, [string, string][]>>(
-          "import json, sys; from leaf_dev.commands.placement import _pin_cases as pc; " +
-            "p = json.load(sys.stdin); " +
-            "found = {c.name: pc.unaccepted(c, p['readings'][c.name], p['viewport']) for c in pc.CASES}; " +
-            "print(json.dumps({k: v for k, v in found.items() if v}))",
-          { stdin: JSON.stringify({ viewport: vp.name, readings }) },
-        );
         expect(faults).toEqual({});
       });
     }

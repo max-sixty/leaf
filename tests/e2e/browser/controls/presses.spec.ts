@@ -644,6 +644,39 @@ test(
 );
 
 test(
+  "a double tap that brings only its second click still presses a toggle",
+  ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Fast taps",
+        '<lf-group id="ask"><h1>Which branches should I delete?</h1>' +
+          '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead>' +
+          '<tbody><tr id="old"><td>old</td></tr></tbody></table></lf-table></lf-group>' +
+          '<lf-group id="roof-ask"><h2>What does the roof need?</h2><lf-options id="roof">' +
+          '<lf-option id="felt" label="Felt">Felt, tacked down</lf-option></lf-options></lf-group>',
+      ),
+      { packages: ["default", "table"] },
+    );
+    await openPage(page, served.url);
+    const keep = page.getByRole("radio", { name: "Keep: old" });
+    const done = page.locator("#branches").getByRole("button", { name: "Done" });
+    // Safari sends this for two quick taps of a finger: both presses and one click.
+    for (const [toggle, state] of [
+      [keep, "aria-checked"],
+      [done, "aria-pressed"],
+      [page.locator("#felt .lf-pick"), "aria-checked"],
+    ] as const) {
+      await toggle.hover();
+      await page.mouse.down({ clickCount: 1 });
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
+      await expect(toggle).toHaveAttribute(state, "true");
+    }
+  },
+);
+
+test(
   "Enter held down a table's rows doesn't go on to press Done",
   ENGINES,
   async ({ page, serve }) => {

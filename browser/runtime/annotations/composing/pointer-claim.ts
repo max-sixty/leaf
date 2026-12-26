@@ -158,8 +158,11 @@ export const pointerClaimLayer = Layer.effect(
     let current: { claim: Claim | null; pointer: boolean; done: boolean } | null = null;
     // Whether the press before it was taken.
     let lastClaimed = false;
-    // What the first press of a double or triple click fell on.
+    // What the first press of a double or triple click fell on, and whether it clicked.
+    // Safari leaves out the click of a finger's first tap when the next one comes fast,
+    // so the second's is the only one.
     let first: Element | string | null = null;
+    let clicked = false;
     const finish = () => {
       if (current) lastClaimed = current.claim !== null;
       current = null;
@@ -221,8 +224,10 @@ export const pointerClaimLayer = Layer.effect(
       let claim = press?.claim ?? null;
       if (!claim && pressing()?.clickClaimed) return;
       const on = placeOf(event);
-      if (event.type === "mousedown" && (event.detail <= 1 || first === null))
+      if (event.type === "mousedown" && (event.detail <= 1 || first === null)) {
         first = on;
+        clicked = false;
+      }
       // Design mode leaves a press on words to the browser, and Safari gives a link the
       // click of a tap on the words beside it.
       if (!claim && !standing && event.type === "click" && designStands())
@@ -231,7 +236,7 @@ export const pointerClaimLayer = Layer.effect(
         press &&
         !claim &&
         event.detail > 1 &&
-        (lastClaimed || !samePlace(first, on) || toggles(on)) &&
+        (lastClaimed || (clicked && (!samePlace(first, on) || toggles(on)))) &&
         (begins || event.type === "mousedown")
       ) {
         claim = press.claim = SPENT;
@@ -242,7 +247,7 @@ export const pointerClaimLayer = Layer.effect(
         if (at.on && at.arriving) comment.enter();
       }
       if (press && (event.type === "click" || event.type === "auxclick"))
-        press.done = true;
+        press.done = clicked = true;
       const modes = standing === "capture-area" || (standing && event.type === "click");
       if (claim?.drags || (!claim && modes && outside(event))) return take(event);
       if (!claim) return;

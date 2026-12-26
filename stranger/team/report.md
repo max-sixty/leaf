@@ -15,7 +15,7 @@ Over 2 minutes of home 1's wait was the project's own slow tests; the terminal n
 1. **"Leaf paused" and "Away" after installing Bun as told.** Without Bun, Leaf says so and gives the command. Once it's installed the page works, but the terminal keeps "Leaf paused" and the page says "Away". They'd think it's broken, though their pick is acted on. 2 of 2 without `/reload-plugins`, 0 of 1 with it. The code at `1469adb` pauses the same way (read, not run). **Mend before launch**: many new users won't have Bun. `4-no-bun.jpg`, `4-paused.jpg`, `4-away.jpg`
 2. **The page returns at a new address and an unsent comment stays in the old tab.** This happens if another program took the page's port while Claude was closed. The old tab says "trying again…" for good, and `docs/using.html` promises it will send. Claude noticed each time and asked for the words, so they retyped them. 1 of 3 ordinary reopenings, then 1 of 1 with the port taken on purpose. Older: 1 of 1 at `1469adb`. It can wait: several homes shared this machine's ports, so one person should rarely meet it. `5-old-tab.jpg`, `5-moved.jpg`, `6-old-version-same.jpg`
 
-Neither is mended on `origin/main` at `09729e9`. Causes, with file and line, are in the two `fault:` commits.
+Neither is mended on `origin/main` at `6b224fe`. Causes, with file and line, are in the two `fault:` commits (which name `09729e9`, my branch's base, by mistake for `309daa1`).
 
 **Smaller things, not pushed as faults**
 - The README doesn't say how to update or remove Leaf in Claude Code; `docs/how-it-works.html` does. I'd add one line before launch.

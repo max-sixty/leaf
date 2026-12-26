@@ -198,7 +198,9 @@ export function createQuestionArrival({
   // press could choose what they weren't on. Chrome keeps its own focus.
   function captureCurrentLocation() {
     const held = focused(readAtom);
-    return inChrome(held) ? null : (currentLocationQuestion(readAtom, held)?.id ?? null);
+    return inChrome(held)
+      ? null
+      : (currentLocationQuestion(readAtom, held)?.id ?? null);
   }
 
   // Someone the version left in place stays there, though it settled their question.

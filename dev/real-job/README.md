@@ -78,6 +78,23 @@ Claude Code draws words said before a slow command at once and writes them to it
 only when the command ends, so `./wait` and `./chat` give the person such words up to 30 s
 late. The counts use the time they were drawn.
 
+## Questions about data
+
+A job whose `kind` is `data` is one quick question about a file. Its person asks it, checks one
+figure, asks about one thing by pointing at it, asks one more question and says what they'll do;
+`person-data.md` is what they are told. `files` in `jobs.json` holds addresses, fetched once and
+never committed. `--unasked` runs the Leaf side alone, without "Use Leaf." and with nobody to
+answer, and stops at the first answer.
+
+```bash
+uv run --frozen python dev/real-job/run.py shop leaf-plain --leaf <commit> --run 1
+uv run --frozen python dev/real-job/run.py shop leaf --unasked --leaf <commit> --run 1
+uv run --frozen python dev/real-job/data.py story .tmp/real-job/runs/shop-leaf-plain-1
+```
+
+`data.py` also counts a run's words and seconds, lists its steps and copies its evidence.
+`data/README.md` holds what twelve such pairs showed.
+
 ## Run it
 
 `--leaf` names the commit of Leaf to run, `HEAD` unless you say:

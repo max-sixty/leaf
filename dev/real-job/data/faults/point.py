@@ -67,7 +67,9 @@ with sync_playwright() as play:
                 page.wait_for_timeout(400)
             did = " then ".join(way) or "hover"
             chosen = page.evaluate("String(getSelection())")
-            print(f"{name:22} {did:13} figures shown: {page.evaluate(TIP)!s:5} selected: {chosen!r}")
+            print(
+                f"{name:22} {did:13} figures shown: {page.evaluate(TIP)!s:5} selected: {chosen!r}"
+            )
             if way and way[-1] == "c":
                 page.keyboard.type(f"{name}, {did}")
                 page.keyboard.press("Enter")
@@ -79,4 +81,6 @@ print()
 for line in open(log):
     event = json.loads(line)
     if event.get("kind") == "comment":
-        print(f"{event['text']:36} reached the agent on: {json.dumps(event.get('anchor'))}")
+        print(
+            f"{event['text']:36} reached the agent on: {json.dumps(event.get('anchor'))}"
+        )

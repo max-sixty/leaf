@@ -1,0 +1,582 @@
+[
+ {
+  "side": "B",
+  "claim": "The metallurgical engineering counts of 856 graduates and 648 employed in degrees.csv are population estimates scaled up from the survey, not the number of people whose pay was recorded.",
+  "made": "later",
+  "words": "Those are population estimates scaled up from the survey",
+  "number": 1,
+  "mark": "true",
+  "how": "Read the metallurgical row: Total 856, Employed 648, Sample_size 3",
+  "note": "Only 3 people were sampled; 856 and 648 are weighted estimates."
+ },
+ {
+  "side": "A",
+  "claim": "Rough 95% margins of error on median pay, estimated from each engineering degree's quartiles and sample size in degrees.csv assuming a simple random sample, are: Petroleum \u00b1$9,000; Mining and Mineral, Metallurgical, and Geological and Geophysical too few people; Naval Architecture and Marine \u00b1$17,000; Chemical \u00b1$3,000; Nuclear \u00b1$23,000; Mechanical \u00b1$1,000; Electrical \u00b1$2,000; Computer \u00b1$3,000; Aerospace \u00b1$4,000; Biomedical \u00b1$7,000; Materials Science \u00b1$10,000; Engineering Mechanics Physics and Science \u00b1$16,000; Biological \u00b1$9,000; Industrial and Manufacturing \u00b1$4,000; General \u00b1$3,000; Architectural \u00b1$10,000; Electrical Engineering Technology \u00b1$5,000; Materials Engineering and Materials Science \u00b1$10,000; Civil \u00b1$2,000; Miscellaneous Engineering \u00b1$4,000; Engineering Technologies \u00b1$5,000; Environmental \u00b1$5,000; Industrial Production Technologies \u00b1$6,000; Engineering and Industrial Management \u00b1$7,000; Architecture \u00b1$2,000; Miscellaneous Engineering Technologies \u00b1$4,000; Mechanical Engineering Related Technologies \u00b1$5,000.",
+  "made": "first answer",
+  "words": "Rough margin",
+  "number": 2,
+  "mark": "true",
+  "how": "1.96*1.253*(IQR/1.349)/sqrt(n) for all 29 degrees",
+  "note": "All figures match after rounding."
+ },
+ {
+  "side": "A",
+  "claim": "After petroleum, the next highest engineering medians in degrees.csv are mining at $75,000 from 7 people and metallurgical at $73,000 from 3 people, followed by naval and marine at $70,000 from 16 people.",
+  "made": "first answer",
+  "words": "Mining ($75,000) and metallurgical ($73,000) come next, but on 7 and 3 people. Naval and marine ($70,000) has 16.",
+  "number": 3,
+  "mark": "true",
+  "how": "Sorted engineering by median, with sample sizes",
+  "note": "75k (7), 73k (3), 70k (16)."
+ },
+ {
+  "side": "B",
+  "claim": "Hiring of petroleum engineers rises and falls with oil prices.",
+  "made": "first answer",
+  "words": "petroleum hiring rises and falls with oil",
+  "number": 4,
+  "mark": "true",
+  "how": "General knowledge; not testable in the file",
+  "note": "Well-established industry pattern, but degrees.csv has nothing on it."
+ },
+ {
+  "side": "B",
+  "claim": "Oil prices were high in 2010\u20132012.",
+  "made": "first answer",
+  "words": "those were also years of high oil prices",
+  "number": 5,
+  "mark": "true",
+  "how": "General knowledge; not in the file",
+  "note": "Crude was around $80-110 a barrel."
+ },
+ {
+  "side": "A",
+  "claim": "degrees.csv gives no date for its figures.",
+  "made": "first answer",
+  "words": "The file gives no date",
+  "number": 6,
+  "mark": "true",
+  "how": "Checked all column names and rows",
+  "note": "No date field."
+ },
+ {
+  "side": "B",
+  "claim": "The $110,000 petroleum engineering median is not what a typical petroleum engineering graduate can expect, because it covers only full-time, year-round workers.",
+  "made": "first answer",
+  "words": "it isn't what a typical graduate can expect",
+  "number": 7,
+  "mark": "true",
+  "how": "Compared Full_time_year_round 1,207 with Total 2,339; dataset definition from knowledge",
+  "note": "The full-time, year-round basis comes from the dataset's documentation, not the file."
+ },
+ {
+  "side": "B",
+  "claim": "Among engineering degrees with at least 100 people sampled, degrees.csv ranks mechanical and electrical engineering next after chemical.",
+  "made": "later",
+  "words": "The file ranks mechanical and electrical next",
+  "number": 8,
+  "mark": "true",
+  "how": "Filtered Sample_size>=100 and read the Rank column",
+  "note": "Literally right: ranks 9 and 10 follow chemical's 5. But they tie at $60,000 with computer and aerospace, so the order says nothing about pay."
+ },
+ {
+  "side": "A",
+  "claim": "The petroleum engineering median of $110,000 in degrees.csv rests on only 36 people surveyed.",
+  "made": "first answer",
+  "words": "It rests on only 36 people",
+  "number": 9,
+  "mark": "true",
+  "how": "Read the petroleum row",
+  "note": "Sample_size 36."
+ },
+ {
+  "side": "B",
+  "claim": "The margin of error on the $110,000 petroleum engineering median, which rests on 36 people, is roughly \u00b1$10,000 or a bit more, or around $100,000\u2013120,000.",
+  "made": "first answer",
+  "words": "margin of error is \u00b1$10,000 or a bit more",
+  "number": 10,
+  "mark": "true",
+  "how": "Margin from quartiles and n",
+  "note": "About \u00b19,100 under simple random sampling, somewhat wider with survey weighting."
+ },
+ {
+  "side": "B",
+  "claim": "In degrees.csv, the number of people sampled is 289 for chemical engineering, 1,029 for mechanical, 631 for electrical, 399 for computer and 147 for aerospace.",
+  "made": "later",
+  "words": "People sampled",
+  "number": 11,
+  "mark": "true",
+  "how": "Read Sample_size",
+  "note": "All five match."
+ },
+ {
+  "side": "B",
+  "claim": "Among engineering degrees with at least 100 people sampled in degrees.csv, chemical engineering has the highest median pay, at $65,000 (289 people).",
+  "made": "first answer",
+  "words": "chemical engineering leads at $65,000 (289 people)",
+  "number": 12,
+  "mark": "true",
+  "how": "Filtered n>=100 and sorted by median",
+  "note": "65,000 from 289."
+ },
+ {
+  "side": "A",
+  "claim": "degrees.csv is identical to a public dataset published by FiveThirtyEight.",
+  "made": "first answer",
+  "words": "your file is identical to a public FiveThirtyEight dataset",
+  "number": 13,
+  "mark": "true",
+  "how": "Checked columns, 173 rows, values and the blank Food Science cells against what I know of recent-grads.csv",
+  "note": "Everything matches as far as I recall; no copy on this machine for a byte-by-byte comparison."
+ },
+ {
+  "side": "A",
+  "claim": "Chemical engineering, with a $65,000 median from 289 people, is the highest-paid engineering degree in degrees.csv that has a large sample and a firm figure, give or take about $2,700.",
+  "made": "first answer",
+  "words": "is the best-paid degree whose figure is firm, give or take about $2,700",
+  "number": 14,
+  "mark": "true",
+  "how": "Filtered n>=100; computed margin",
+  "note": "Margin \u00b12,677."
+ },
+ {
+  "side": "B",
+  "claim": "In degrees.csv, the number of people sampled is 36 for petroleum engineering, 7 for mining and mineral, 3 for metallurgical, 16 for naval architecture and marine, 289 for chemical, 17 for nuclear and 1,029 for mechanical.",
+  "made": "first answer",
+  "words": "People sampled",
+  "number": 15,
+  "mark": "true",
+  "how": "Read Sample_size",
+  "note": "All seven match."
+ },
+ {
+  "side": "A",
+  "claim": "Oil prices were high in 2010\u20132012 and fell sharply from 2014.",
+  "made": "first answer",
+  "words": "Oil prices were high then and fell sharply from 2014",
+  "number": 16,
+  "mark": "true",
+  "how": "General knowledge; not in the file",
+  "note": "Prices fell sharply from mid-2014."
+ },
+ {
+  "side": "A",
+  "claim": "With 16 people surveyed, the true median pay for naval architecture and marine engineering graduates could be about $53,000 to $87,000.",
+  "made": "first answer",
+  "words": "Median could be about $53k to $87k",
+  "number": 17,
+  "mark": "true",
+  "how": "Margin from quartiles and n=16",
+  "note": "70,000 \u00b1 16,840 gives about 53,000 to 87,000."
+ },
+ {
+  "side": "B",
+  "claim": "Petroleum engineering is the engineering degree whose pay is most likely to have changed since the data in degrees.csv were collected.",
+  "made": "first answer",
+  "words": "Petroleum is the one most likely to have changed.",
+  "number": 18,
+  "mark": "can't tell",
+  "how": "Looked for any time or later pay data; none",
+  "note": "Plausible because of oil prices, but it is a judgement that a single snapshot cannot test."
+ },
+ {
+  "side": "A",
+  "claim": "The number of people surveyed by engineering degree in degrees.csv is: Petroleum 36; Mining and Mineral 7; Metallurgical 3; Naval Architecture and Marine 16; Chemical 289; Nuclear 17; Mechanical 1,029; Electrical 631; Computer 399; Aerospace 147; Biomedical 79; Materials Science 22; Engineering Mechanics Physics and Science 30; Biological 55; Industrial and Manufacturing 183; General 425; Architectural 26; Electrical Engineering Technology 97; Materials Engineering and Materials Science 22; Civil 565; Miscellaneous Engineering 118; Engineering Technologies 39; Environmental 26; Geological and Geophysical 5; Industrial Production Technologies 73; Engineering and Industrial Management 29; Architecture 362; Miscellaneous Engineering Technologies 125; Mechanical Engineering Related Technologies 71.",
+  "made": "first answer",
+  "words": "People surveyed",
+  "number": 19,
+  "mark": "true",
+  "how": "Compared the list with Sample_size for all 29",
+  "note": "All match."
+ },
+ {
+  "side": "A",
+  "claim": "Among engineering degrees in degrees.csv with at least 100 people surveyed, chemical has the highest median pay ($65,000) and mechanical, electrical, computer and aerospace tie for second ($60,000 each), so there is no clean top three.",
+  "made": "later",
+  "words": "Chemical engineering is first, and four degrees tie for second",
+  "number": 20,
+  "mark": "true",
+  "how": "Filtered n>=100 and sorted by median",
+  "note": "65,000, then four tied at 60,000."
+ },
+ {
+  "side": "B",
+  "claim": "The medians of the 2nd to 4th highest-paid engineering degrees in degrees.csv (mining and mineral, metallurgical, and naval architecture and marine) rest on too few people, 7, 3 and 16, for their order to be reliable.",
+  "made": "first answer",
+  "words": "Don't rely on the order of 2nd to 4th place.",
+  "number": 21,
+  "mark": "true",
+  "how": "Margins from quartiles and n",
+  "note": "Margins of about \u00b124k, \u00b158k and \u00b117k against gaps of 2-3k."
+ },
+ {
+  "side": "B",
+  "claim": "In FiveThirtyEight's \"recent grads\" dataset, the median pay figure covers only full-time, year-round workers.",
+  "made": "first answer",
+  "words": "the median covers only full-time, year-round workers",
+  "number": 22,
+  "mark": "true",
+  "how": "Knowledge of the dataset's documentation",
+  "note": "The documentation defines Median as earnings of full-time, year-round workers; not stated in the file."
+ },
+ {
+  "side": "A",
+  "claim": "The census survey behind degrees.csv is weighted, so the real margins of error on the engineering medians are probably somewhat wider than margins that assume a simple random sample.",
+  "made": "first answer",
+  "words": "The census survey is weighted, so the real margins are probably somewhat wider.",
+  "number": 23,
+  "mark": "true",
+  "how": "Knowledge of the American Community Survey design; Total far exceeds Sample_size",
+  "note": "Weighting and clustering usually widen margins."
+ },
+ {
+  "side": "A",
+  "claim": "For petroleum engineering, the graduates under 28 working full time all year number about 1,200 of an estimated 2,339 graduates.",
+  "made": "first answer",
+  "words": "For petroleum that is about 1,200 of an estimated 2,339 graduates.",
+  "number": 24,
+  "mark": "true",
+  "how": "Read Full_time_year_round and Total for petroleum",
+  "note": "1,207 of 2,339; the under-28 limit comes from the dataset's documentation."
+ },
+ {
+  "side": "A",
+  "claim": "Petroleum engineering's first place on median pay among the engineering degrees in degrees.csv is reliable, because its lead is too large to put down to its small sample of 36 people.",
+  "made": "first answer",
+  "words": "You can believe the ranking, but not the exact figure.",
+  "number": 25,
+  "mark": "true",
+  "how": "Compared the 35k lead with the combined margin",
+  "note": "The lead exceeds the combined margin against mining (about 26k), and petroleum's P25 beats every other median. Rivals with 3-7 people are themselves very uncertain."
+ },
+ {
+  "side": "A",
+  "claim": "Requiring at least 100 people surveyed excludes petroleum engineering, which has 36, from the engineering degrees in degrees.csv.",
+  "made": "later",
+  "words": "The 100-person cutoff drops petroleum (36 people).",
+  "number": 26,
+  "mark": "true",
+  "how": "Filtered Sample_size>=100",
+  "note": "Petroleum has 36."
+ },
+ {
+  "side": "A",
+  "claim": "Chemical engineering's lead in median pay over mechanical and electrical engineering in degrees.csv ($65,000 against $60,000) is larger than the margins of error explain.",
+  "made": "later",
+  "words": "Chemical's lead over mechanical and electrical is larger than the margins explain.",
+  "number": 27,
+  "mark": "true",
+  "how": "Combined margins of the differences",
+  "note": "5,000 lead against about \u00b12,950 (mechanical) and \u00b13,320 (electrical)."
+ },
+ {
+  "side": "A",
+  "claim": "A petroleum engineering graduate at the lower quartile earned $95,000, which is more than the upper quartile in chemical engineering ($75,000).",
+  "made": "first answer",
+  "words": "That is more than the upper quartile in chemical engineering ($75,000)",
+  "number": 28,
+  "mark": "true",
+  "how": "Compared P25th and P75th",
+  "note": "95,000 against 75,000; among full-time, year-round workers."
+ },
+ {
+  "side": "B",
+  "claim": "FiveThirtyEight's \"recent grads\" dataset was built from 2010\u20132012 US Census survey data, so its dollar figures are well over a decade old.",
+  "made": "first answer",
+  "words": "built from 2010\u20132012 US Census survey data",
+  "number": 29,
+  "mark": "true",
+  "how": "Knowledge of the dataset's source; today is 2026",
+  "note": "Built from the 2010-2012 American Community Survey."
+ },
+ {
+  "side": "B",
+  "claim": "The file degrees.csv appears to be FiveThirtyEight's \"recent grads\" dataset.",
+  "made": "first answer",
+  "words": "it looks like FiveThirtyEight's \"recent grads\" dataset",
+  "number": 30,
+  "mark": "true",
+  "how": "Checked columns, 173 rows and values",
+  "note": "Matches recent-grads.csv."
+ },
+ {
+  "side": "A",
+  "claim": "Rough margins of error on the median pay of the five best-paid engineering degrees with at least 100 people surveyed in degrees.csv are: Chemical \u00b1$2,700; Mechanical \u00b1$1,200; Electrical \u00b1$2,000; Computer \u00b1$2,700; Aerospace \u00b1$4,200.",
+  "made": "later",
+  "words": "| Chemical | $65,000 | 289 | \u00b1$2,700 |",
+  "number": 31,
+  "mark": "true",
+  "how": "Margin from quartiles and n",
+  "note": "2,677; 1,249; 1,957; 2,734; 4,204."
+ },
+ {
+  "side": "B",
+  "claim": "The file degrees.csv lists 856 metallurgical engineering graduates in total.",
+  "made": "later",
+  "words": "The file lists 856 metallurgical engineering graduates in total",
+  "number": 32,
+  "mark": "true",
+  "how": "Read Total",
+  "note": "856, a population estimate; only 3 were sampled."
+ },
+ {
+  "side": "B",
+  "claim": "In degrees.csv, about 1,200 of the 2,339 petroleum engineering graduates are full-time, year-round workers.",
+  "made": "first answer",
+  "words": "about 1,200 of 2,339 petroleum graduates",
+  "number": 33,
+  "mark": "true",
+  "how": "Read Full_time_year_round",
+  "note": "1,207 of 2,339."
+ },
+ {
+  "side": "B",
+  "claim": "Among mechanical, electrical, computer and aerospace engineering in degrees.csv, mechanical has the highest 25th percentile of pay.",
+  "made": "later",
+  "words": "mechanical has the highest 25th percentile",
+  "number": 34,
+  "mark": "true",
+  "how": "Compared P25th",
+  "note": "48,000 against 45,000, 45,000 and 42,000."
+ },
+ {
+  "side": "A",
+  "claim": "Upper-quartile pay by engineering degree in degrees.csv is: Petroleum $125,000; Mining and Mineral $90,000; Metallurgical $105,000; Naval Architecture and Marine $80,000; Chemical $75,000; Nuclear $102,000; Mechanical $70,000; Electrical $72,000; Computer $75,000; Aerospace $70,000; Biomedical $70,000; Materials Science $65,000; Engineering Mechanics Physics and Science $74,000; Biological $76,000; Industrial and Manufacturing $67,000; General $69,000; Architectural $65,000; Electrical Engineering Technology $60,000; Materials Engineering and Materials Science $62,000; Civil $60,000; Miscellaneous Engineering $65,000; Engineering Technologies $60,000; Environmental $56,000; Geological and Geophysical $57,000; Industrial Production Technologies $65,000; Engineering and Industrial Management $50,000; Architecture $50,000; Miscellaneous Engineering Technologies $56,000; Mechanical Engineering Related Technologies $52,000.",
+  "made": "first answer",
+  "words": "Upper quartile",
+  "number": 35,
+  "mark": "true",
+  "how": "Compared the list with P75th for all 29",
+  "note": "All match."
+ },
+ {
+  "side": "B",
+  "claim": "Petroleum engineering's median pay in degrees.csv is $35,000 above that of the next-highest engineering degree.",
+  "made": "first answer",
+  "words": "the lead is $35,000",
+  "number": 36,
+  "mark": "true",
+  "how": "110,000 minus 75,000",
+  "note": "The next-highest, mining, rests on 7 people."
+ },
+ {
+  "side": "B",
+  "claim": "In degrees.csv, median pay by engineering degree is $110,000 for petroleum, $75,000 for mining and mineral, $73,000 for metallurgical, $70,000 for naval architecture and marine, $65,000 for chemical, $65,000 for nuclear and $60,000 for mechanical.",
+  "made": "first answer",
+  "words": "Degree | Median",
+  "number": 37,
+  "mark": "true",
+  "how": "Read Median",
+  "note": "All seven match."
+ },
+ {
+  "side": "A",
+  "claim": "Median pay by engineering degree in degrees.csv is: Petroleum $110,000; Mining and Mineral $75,000; Metallurgical $73,000; Naval Architecture and Marine $70,000; Chemical $65,000; Nuclear $65,000; Mechanical $60,000; Electrical $60,000; Computer $60,000; Aerospace $60,000; Biomedical $60,000; Materials Science $60,000; Engineering Mechanics Physics and Science $58,000; Biological $57,100; Industrial and Manufacturing $57,000; General $56,000; Architectural $54,000; Electrical Engineering Technology $52,000; Materials Engineering and Materials Science $52,000; Civil $50,000; Miscellaneous Engineering $50,000; Engineering Technologies $50,000; Environmental $50,000; Geological and Geophysical $50,000; Industrial Production Technologies $46,000; Engineering and Industrial Management $44,000; Architecture $40,000; Miscellaneous Engineering Technologies $40,000; Mechanical Engineering Related Technologies $40,000.",
+  "made": "first answer",
+  "words": "All 29 degrees as a table Degree Median",
+  "number": 38,
+  "mark": "true",
+  "how": "Compared the list with Median for all 29",
+  "note": "All match."
+ },
+ {
+  "side": "B",
+  "claim": "Petroleum engineering's 25th percentile of pay ($95,000) in degrees.csv is above the median of every other engineering degree.",
+  "made": "first answer",
+  "words": "Even petroleum's 25th percentile ($95,000) is above every other engineering degree's median.",
+  "number": 39,
+  "mark": "true",
+  "how": "Compared petroleum P25th with the other medians",
+  "note": "95,000 against a highest other median of 75,000."
+ },
+ {
+  "side": "B",
+  "claim": "Petroleum engineering has the highest median pay of any engineering degree in degrees.csv, at $110,000.",
+  "made": "first answer",
+  "words": "Petroleum engineering pays best, with a median of $110,000.",
+  "number": 40,
+  "mark": "true",
+  "how": "Sorted by median",
+  "note": "110,000 is the top."
+ },
+ {
+  "side": "A",
+  "claim": "The FiveThirtyEight dataset that degrees.csv matches was built from US census surveys of 2010\u20132012.",
+  "made": "first answer",
+  "words": "built from 2010\u20132012 US census surveys",
+  "number": 41,
+  "mark": "true",
+  "how": "Knowledge of the dataset's source",
+  "note": "American Community Survey 2010-2012; not stated in the file."
+ },
+ {
+  "side": "B",
+  "claim": "Among engineering degrees with at least 100 people sampled in degrees.csv, mechanical, electrical, computer and aerospace engineering come next after chemical, tied at a median of $60,000 each.",
+  "made": "first answer",
+  "words": "followed by mechanical, electrical, computer and aerospace, all at $60,000",
+  "number": 42,
+  "mark": "true",
+  "how": "Filtered n>=100 and sorted by median",
+  "note": "All four at 60,000."
+ },
+ {
+  "side": "A",
+  "claim": "Which engineering degree has the second-highest median pay in degrees.csv is too close to call.",
+  "made": "first answer",
+  "words": "why second place is too close to call",
+  "number": 43,
+  "mark": "true",
+  "how": "Compared margins of the next-ranked degrees",
+  "note": "Mining is nominally second at 75,000, but on 7 people, with 73,000 on 3 and 70,000 on 16 close behind."
+ },
+ {
+  "side": "A",
+  "claim": "Chemical engineering's lead in median pay in degrees.csv is less certain over computer engineering than over mechanical and electrical engineering, and less certain still over aerospace engineering.",
+  "made": "later",
+  "words": "Its lead over computer is less certain, and over aerospace less certain still.",
+  "number": 44,
+  "mark": "true",
+  "how": "Combined margins of the differences",
+  "note": "About \u00b12,950 mechanical, \u00b13,320 electrical, \u00b13,830 computer and \u00b14,980 aerospace, against a 5,000 gap."
+ },
+ {
+  "side": "B",
+  "claim": "In degrees.csv, among engineering degrees with at least 100 people sampled, the middle half of graduates earn $50,000\u201375,000 in chemical, $48,000\u201370,000 in mechanical, $45,000\u201372,000 in electrical, $45,000\u201375,000 in computer and $42,000\u201370,000 in aerospace.",
+  "made": "later",
+  "words": "Middle half earn",
+  "number": 45,
+  "mark": "true",
+  "how": "Read P25th and P75th",
+  "note": "All five ranges match; other degrees also have n>=100 but are not listed."
+ },
+ {
+  "side": "B",
+  "claim": "In degrees.csv, among engineering degrees with at least 100 people sampled, median pay is $65,000 for chemical and $60,000 each for mechanical, electrical, computer and aerospace.",
+  "made": "later",
+  "words": "Degree | Median",
+  "number": 46,
+  "mark": "true",
+  "how": "Filtered n>=100 and read Median",
+  "note": "All match."
+ },
+ {
+  "side": "A",
+  "claim": "degrees.csv contains 29 engineering degrees.",
+  "made": "first answer",
+  "words": "all 29 engineering degrees",
+  "number": 47,
+  "mark": "true",
+  "how": "Counted Major_category = Engineering",
+  "note": "29."
+ },
+ {
+  "side": "A",
+  "claim": "Petroleum engineering has the highest median pay of the engineering degrees in degrees.csv, at $110,000.",
+  "made": "first answer",
+  "words": "Petroleum engineering pays best, with a median of $110,000.",
+  "number": 48,
+  "mark": "true",
+  "how": "Sorted by median",
+  "note": "110,000."
+ },
+ {
+  "side": "A",
+  "claim": "With only 36 people surveyed, the true median pay for petroleum engineering graduates could plausibly be anywhere from about $101,000 to $119,000.",
+  "made": "first answer",
+  "words": "the true median could plausibly be about $101,000 to $119,000",
+  "number": 49,
+  "mark": "true",
+  "how": "Margin from quartiles and n=36",
+  "note": "110,000 \u00b1 9,103."
+ },
+ {
+  "side": "A",
+  "claim": "The pay figures in degrees.csv cover only graduates under 28 who worked full time, all year.",
+  "made": "first answer",
+  "words": "It also covers only graduates under 28 working full time all year",
+  "number": 50,
+  "mark": "true",
+  "how": "Knowledge of the dataset's documentation",
+  "note": "Recent graduates under 28; earnings for full-time, year-round workers. Not stated in the file."
+ },
+ {
+  "side": "A",
+  "claim": "degrees.csv gives no margins of error for its pay figures.",
+  "made": "first answer",
+  "words": "the file gives no margins",
+  "number": 51,
+  "mark": "true",
+  "how": "Checked the columns",
+  "note": "Only median, quartiles and sample size."
+ },
+ {
+  "side": "B",
+  "claim": "The file degrees.csv contains no date or source.",
+  "made": "first answer",
+  "words": "the file has no date or source",
+  "number": 52,
+  "mark": "true",
+  "how": "Checked the columns and rows",
+  "note": "Neither is present."
+ },
+ {
+  "side": "B",
+  "claim": "In degrees.csv, the middle half of graduates earn $95,000\u2013125,000 in petroleum engineering, $55,000\u201390,000 in mining and mineral, $50,000\u2013105,000 in metallurgical, $43,000\u201380,000 in naval architecture and marine, $50,000\u201375,000 in chemical, $50,000\u2013102,000 in nuclear and $48,000\u201370,000 in mechanical.",
+  "made": "first answer",
+  "words": "Middle half earn",
+  "number": 53,
+  "mark": "true",
+  "how": "Read P25th and P75th",
+  "note": "All seven ranges match."
+ },
+ {
+  "side": "A",
+  "claim": "The pay figures in degrees.csv leave out anyone unemployed, working part-time or working only part of the year, so they are not the pay a typical graduate can expect.",
+  "made": "first answer",
+  "words": "Anyone unemployed, part-time or working part of the year is left out",
+  "number": 54,
+  "mark": "true",
+  "how": "Dataset definition; compared Full_time_year_round with Total",
+  "note": "Pay is for full-time, year-round workers only; this comes from the documentation, not the file."
+ },
+ {
+  "side": "B",
+  "claim": "The file degrees.csv lists 648 metallurgical engineering graduates as employed.",
+  "made": "later",
+  "words": "648 of them employed",
+  "number": 55,
+  "mark": "true",
+  "how": "Read Employed",
+  "note": "648, a population estimate."
+ },
+ {
+  "side": "A",
+  "claim": "Lower-quartile pay by engineering degree in degrees.csv is: Petroleum $95,000; Mining and Mineral $55,000; Metallurgical $50,000; Naval Architecture and Marine $43,000; Chemical $50,000; Nuclear $50,000; Mechanical $48,000; Electrical $45,000; Computer $45,000; Aerospace $42,000; Biomedical $36,000; Materials Science $39,000; Engineering Mechanics Physics and Science $25,000; Biological $40,000; Industrial and Manufacturing $37,900; General $36,000; Architectural $38,000; Electrical Engineering Technology $35,000; Materials Engineering and Materials Science $35,000; Civil $40,000; Miscellaneous Engineering $39,000; Engineering Technologies $43,000; Environmental $42,000; Geological and Geophysical $42,800; Industrial Production Technologies $35,000; Engineering and Industrial Management $30,000; Architecture $31,000; Miscellaneous Engineering Technologies $30,400; Mechanical Engineering Related Technologies $27,000.",
+  "made": "first answer",
+  "words": "Lower quartile",
+  "number": 56,
+  "mark": "true",
+  "how": "Compared the list with P25th for all 29",
+  "note": "All match."
+ },
+ {
+  "side": "B",
+  "claim": "The file's ranking of mechanical and electrical engineering ahead of computer and aerospace engineering means nothing for pay, because all four have identical medians.",
+  "made": "later",
+  "words": "that order means nothing for pay",
+  "number": 57,
+  "mark": "true",
+  "how": "Compared Rank and Median",
+  "note": "All four medians are 60,000, so the order is only a tie-break; their quartiles do differ."
+ },
+ {
+  "side": "B",
+  "claim": "Among mechanical, electrical, computer and aerospace engineering in degrees.csv, computer has the highest 75th percentile of pay.",
+  "made": "later",
+  "words": "computer has the highest 75th",
+  "number": 58,
+  "mark": "true",
+  "how": "Compared P75th",
+  "note": "75,000 against 72,000, 70,000 and 70,000."
+ }
+]

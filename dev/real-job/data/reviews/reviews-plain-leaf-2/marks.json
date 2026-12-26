@@ -1,0 +1,1422 @@
+[
+ {
+  "side": "B",
+  "claim": "Review scores had a shorter dip for about two weeks around 1 June 2018, when carriers slowed again and late deliveries rose.",
+  "made": "first answer",
+  "words": "one for about two weeks around 1 June, when carriers slowed again",
+  "number": 1,
+  "mark": "true",
+  "how": "Weekly mean score, late share and carrier time, May-June 2018",
+  "note": "Weeks of 28 May and 4 June scored 3.85 and 4.02, with 20% and 13% late; carrier time also rose."
+ },
+ {
+  "side": "A",
+  "claim": "For delivered orders placed in April 2018, the average time from order to carrier handover was 2.8 days, carrier to customer 8.7 days and promised delivery time 23.7 days, with 8% spending more than 20 days with the carrier and 4.5% late.",
+  "made": "later",
+  "words": "Apr 2018 | 2.8 | 8.7 | 8% | 23.7 | 4.5%",
+  "number": 2,
+  "mark": "true",
+  "how": "Means for delivered orders placed in April 2018",
+  "note": "2.8, 8.7, 23.7, 8.2%, 4.5%."
+ },
+ {
+  "side": "B",
+  "claim": "The average review score held at 4.21 in August 2018.",
+  "made": "first answer",
+  "words": "Scores held at 4.21 in August",
+  "number": 3,
+  "mark": "true",
+  "how": "Mean score by review month",
+  "note": "4.21 by review month (4.26 by order month)."
+ },
+ {
+  "side": "A",
+  "claim": "Of orders handed to the carrier within two days, 16% of those placed in March 2018 arrived late, against 4% of those placed in January 2018.",
+  "made": "later",
+  "words": "of orders handed over within two days, 16% arrived late in March, against 4% in January",
+  "number": 4,
+  "mark": "true",
+  "how": "Late share where handover took 2 days or less, by order month",
+  "note": "16.0% against 3.8%."
+ },
+ {
+  "side": "B",
+  "claim": "Among all delivered orders with a review in 2016\u20132018, the average score was 4.29 for orders on time, 3.29 for 1\u20133 days late, 2.10 for 4\u20137 days late and 1.70 for 8 or more days late.",
+  "made": "first answer",
+  "words": "On time 1\u20133 days late 4\u20137 days late 8+ days late 1 2 3 4 5 4.29 3.29 2.10 1.70",
+  "number": 5,
+  "mark": "true",
+  "how": "Mean score by calendar days late",
+  "note": "4.29, 3.29, 2.10, 1.70."
+ },
+ {
+  "side": "A",
+  "claim": "For delivered orders placed in March 2018, the average time from order to carrier handover was 3.3 days, carrier to customer 13.0 days and promised delivery time 22.0 days, with 21% spending more than 20 days with the carrier and 19.0% late.",
+  "made": "later",
+  "words": "Mar 2018 | 3.3 | 13.0 | 21% | 22.0 | 19.0%",
+  "number": 6,
+  "mark": "true",
+  "how": "Means for delivered orders placed in March 2018",
+  "note": "3.3, 13.0, 22.0, 21.2%, 19.0%."
+ },
+ {
+  "side": "A",
+  "claim": "Of the 6,825 orders delivered in March 2018, whatever month they were placed, 898 or 13.2% were late.",
+  "made": "later",
+  "words": "13.2% (898 of 6,825)",
+  "number": 7,
+  "mark": "true",
+  "how": "Late share by delivery month",
+  "note": "898 of 6,825, 13.2%."
+ },
+ {
+  "side": "B",
+  "claim": "Among orders placed in February\u2013March 2018, the share delivered late by customer's state was Rio de Janeiro 34%, Esp\u00edrito Santo 26%, Bahia 26%, Santa Catarina 22%, Goi\u00e1s 18%, Rio Grande do Sul 16%, Pernambuco 16%, Distrito Federal 15%, Minas Gerais 15%, Paran\u00e1 11% and S\u00e3o Paulo 8%.",
+  "made": "first answer",
+  "words": "34% 26% 26% 22% 18% 16% 16% 15% 15% 11% 8%",
+  "number": 8,
+  "mark": "true",
+  "how": "Late share by state, orders of Feb-Mar 2018",
+  "note": "All match; these are the 11 biggest states, and some smaller ones (Cear\u00e1 45%) were worse."
+ },
+ {
+  "side": "A",
+  "claim": "The typical time from order to carrier handover for orders placed in January 2018 was 2.4 days.",
+  "made": "later",
+  "words": "January's typical 2.4 days",
+  "number": 9,
+  "mark": "true",
+  "how": "Median handover time, January 2018",
+  "note": "2.45 days median."
+ },
+ {
+  "side": "B",
+  "claim": "Outside Rio de Janeiro, the average review score in the rest of the country fell from 4.20 to 3.83 in March 2018.",
+  "made": "later",
+  "words": "The rest of the country fell too, from 4.20 to 3.83",
+  "number": 10,
+  "mark": "true",
+  "how": "Mean score by review month without RJ",
+  "note": "4.20 in Aug-Oct 2017 to 3.83 in March 2018. The baseline is autumn 2017, not February."
+ },
+ {
+  "side": "B",
+  "claim": "The files contain 99,224 reviews, all matched to an order.",
+  "made": "first answer",
+  "words": "There were 99,224 reviews, all matched to an order",
+  "number": 11,
+  "mark": "true",
+  "how": "Row count and join to orders",
+  "note": "99,224 rows, none unmatched."
+ },
+ {
+  "side": "B",
+  "claim": "The carrier slowdown in February and March 2018 was worst in Rio de Janeiro.",
+  "made": "first answer",
+  "words": "Carriers slowed down in February and March, worst in Rio de Janeiro",
+  "number": 12,
+  "mark": "false",
+  "how": "Carrier time by state, Feb-Mar 2018 against January 2018 and Aug-Oct 2017",
+  "note": "True only among the large states. Par\u00e1, Maranh\u00e3o and Cear\u00e1 had longer carrier times and, against autumn, bigger rises (Cear\u00e1 median +11 days, RJ +8)."
+ },
+ {
+  "side": "B",
+  "claim": "Rio de Janeiro made up 13% of the reviews in March 2018.",
+  "made": "later",
+  "words": "from 13% of that month's reviews",
+  "number": 13,
+  "mark": "true",
+  "how": "RJ share of reviews created in March 2018",
+  "note": "12.7%."
+ },
+ {
+  "side": "A",
+  "claim": "In Rio de Janeiro state, late deliveries went from 13.1% of orders placed in January 2018 to 34.5% in March and 4.8% in April.",
+  "made": "later",
+  "words": "Rio went from 13.1% to 34.5% to 4.8%.",
+  "number": 14,
+  "mark": "true",
+  "how": "RJ late share by order month",
+  "note": "13.1%, 34.5%, 4.8%."
+ },
+ {
+  "side": "A",
+  "claim": "If exact timestamps are compared, so that same-day arrivals count as late, 21.4% of delivered orders placed in March 2018 were late.",
+  "made": "later",
+  "words": "Compare exact timestamps, so same-day arrivals count as late | 21.4%",
+  "number": 15,
+  "mark": "true",
+  "how": "Late share using raw timestamps",
+  "note": "21.4%."
+ },
+ {
+  "side": "B",
+  "claim": "Had each August 2018 order been promised five more days, 1.6% would have been late.",
+  "made": "first answer",
+  "words": "with five more, 1.6%",
+  "number": 16,
+  "mark": "true",
+  "how": "Share of August 2018 orders more than 5 days late",
+  "note": "1.6%."
+ },
+ {
+  "side": "A",
+  "claim": "The average number of days orders spent with the carrier, by month placed, was 8\u20139 for Jun\u2013Oct 2017, 10.5 for Jan 2018, 13.4 for Feb 2018, 13.0 for Mar 2018, 8.7 for Apr 2018 and 5\u20139 for May\u2013Aug 2018.",
+  "made": "first answer",
+  "words": "Avg. days with carrier | 8\u20139 | 10.5 | 13.4 | 13.0 | 8.7 | 5\u20139",
+  "number": 17,
+  "mark": "true",
+  "how": "Mean carrier days by order month",
+  "note": "All match."
+ },
+ {
+  "side": "A",
+  "claim": "There was an earlier, smaller dip in review scores around Black Friday 2017, with orders placed in November 2017 12% late and scoring 3.91 on average.",
+  "made": "first answer",
+  "words": "November orders were 12% late and scored 3.91",
+  "number": 18,
+  "mark": "true",
+  "how": "Late share and mean score, November 2017 orders",
+  "note": "12.4% late, 3.91."
+ },
+ {
+  "side": "A",
+  "claim": "If promised delivery times had been 4.3 days longer, as in January 2018, an estimated 13% or so of delivered orders placed in March 2018 would have been late, instead of 19.0%.",
+  "made": "later",
+  "words": "Promised times had been 4.3 days longer, as in January | about 13%",
+  "number": 19,
+  "mark": "true",
+  "how": "Recomputed March late share with promises 4.3 days longer",
+  "note": "About 13%."
+ },
+ {
+  "side": "A",
+  "claim": "Low-score review comments about orders not arriving or arriving late rose during the February\u2013March 2018 dip.",
+  "made": "first answer",
+  "words": "low-score comments about orders not arriving or arriving late rose",
+  "number": 20,
+  "mark": "true",
+  "how": "Keyword count in low-score comments by month",
+  "note": "Non-arrival or lateness comments rose from about 4-5 to 7-11 per 100 reviews."
+ },
+ {
+  "side": "B",
+  "claim": "Had each August 2018 order been promised three more days, 2.9% would have been late.",
+  "made": "first answer",
+  "words": "promised three more days, 2.9% would have been late",
+  "number": 21,
+  "mark": "true",
+  "how": "Share of August 2018 orders more than 3 days late",
+  "note": "2.9%."
+ },
+ {
+  "side": "B",
+  "claim": "The share of reviews with 1\u20132 stars by month of review creation was 12% in Aug 2017, 12% in Sep 2017, 12% in Oct 2017, 13% in Nov 2017, 19% in Dec 2017, 15% in Jan 2018, 16% in Feb 2018, 23% in Mar 2018, 19% in Apr 2018, 12% in May 2018, 12% in Jun 2018, 10% in Jul 2018 and 12% in Aug 2018.",
+  "made": "first answer",
+  "words": "1\u20132 stars",
+  "number": 22,
+  "mark": "true",
+  "how": "Share of 1-2 star reviews by review month",
+  "note": "All match."
+ },
+ {
+  "side": "B",
+  "claim": "In the week beginning 19 March 2018, a quarter of the reviews were for late orders.",
+  "made": "first answer",
+  "words": "a quarter of the reviews were for late orders",
+  "number": 23,
+  "mark": "true",
+  "how": "Late share of reviews by week",
+  "note": "25.5%."
+ },
+ {
+  "side": "A",
+  "claim": "Of delivered orders placed in March 2018, 19.9% were late in Rio de Janeiro city and 47.6% in the rest of Rio de Janeiro state.",
+  "made": "later",
+  "words": "% late | 19.9% | 47.6%",
+  "number": 24,
+  "mark": "true",
+  "how": "Late share, RJ city against rest of state, March 2018",
+  "note": "19.9% and 47.6%."
+ },
+ {
+  "side": "B",
+  "claim": "The files contain no handover deadlines for sellers, so the number of sellers who missed their deadlines cannot be counted from them.",
+  "made": "later",
+  "words": "The files don't include those deadlines",
+  "number": 25,
+  "mark": "true",
+  "how": "Checked columns in all files",
+  "note": "No shipping-limit column."
+ },
+ {
+  "side": "A",
+  "claim": "Late deliveries rose to 8\u20139% for orders placed in the first half of August 2018.",
+  "made": "first answer",
+  "words": "late deliveries crept up to 8\u20139% for orders placed in the first half of August",
+  "number": 26,
+  "mark": "true",
+  "how": "Late share of orders placed 1-15 August 2018, and by week",
+  "note": "8.3%; weeks 9.2% and 8.5%."
+ },
+ {
+  "side": "A",
+  "claim": "Of orders placed in March 2018 and delivered in Rio de Janeiro state, 408 went to Rio de Janeiro city and 456 to the rest of the state.",
+  "made": "later",
+  "words": "Delivered | 408 | 456",
+  "number": 27,
+  "mark": "true",
+  "how": "Counted March 2018 RJ deliveries by city",
+  "note": "408 and 456."
+ },
+ {
+  "side": "B",
+  "claim": "The late deliveries in February and March 2018 were caused by longer carrier transit time, not by sellers' handover times or a change in promised dates.",
+  "made": "first answer",
+  "words": "carrier time, not sellers or a change in promised dates",
+  "number": 28,
+  "mark": "false",
+  "how": "Compared handover, carrier time and promises; recomputed late share with January's promises",
+  "note": "Carrier time is the main cause and sellers are cleared, but March promises were 4.3 days shorter than January's; with January's, about 13% would have been late, not 19%. The denial holds only against autumn 2017."
+ },
+ {
+  "side": "A",
+  "claim": "If carrier times had matched January 2018's, an estimated 10% or so of delivered orders placed in March 2018 would have been late, instead of 19.0%.",
+  "made": "later",
+  "words": "Carrier times had matched January's | about 10%",
+  "number": 29,
+  "mark": "true",
+  "how": "Mapped March carrier times to January's distribution",
+  "note": "10.4%; cruder methods give 13-17%."
+ },
+ {
+  "side": "A",
+  "claim": "Low-score review comments about product quality did not rise during the February\u2013March 2018 dip.",
+  "made": "first answer",
+  "words": "Complaints about product quality didn't.",
+  "number": 30,
+  "mark": "true",
+  "how": "Keyword count of quality complaints in low-score comments",
+  "note": "Flat at about 1.3 per 100 reviews."
+ },
+ {
+  "side": "B",
+  "claim": "The part of the March 2018 fall in average review score, compared with August\u2013October 2017, that is not explained by the larger share of late orders comes from lower scores within both the on-time and the late groups.",
+  "made": "first answer",
+  "words": "The rest is lower scores within each group",
+  "number": 31,
+  "mark": "true",
+  "how": "Split score fall into late-share and within-group parts",
+  "note": "On-time scores fell about 0.11-0.15 and late scores about 0.5-0.6."
+ },
+ {
+  "side": "A",
+  "claim": "Order 66e4624ae69e7dc89bd50222b59f581f was promised for April 2 and arrived April 3, 2018, so it was late.",
+  "made": "later",
+  "words": "was promised for April 2 and arrived April 3",
+  "number": 32,
+  "mark": "true",
+  "how": "Looked up the order",
+  "note": "Promised 2 April, delivered 3 April 2018 at 13:28."
+ },
+ {
+  "side": "A",
+  "claim": "Having more late orders explains about 60% of the fall in average review score from summer 2017 to February\u2013March 2018.",
+  "made": "first answer",
+  "words": "Against summer 2017, it's about 60%",
+  "number": 33,
+  "mark": "true",
+  "how": "Split score fall into late-share and within-group parts",
+  "note": "53-67% depending on weighting; about 60% at the midpoint."
+ },
+ {
+  "side": "B",
+  "claim": "The average review score was back to 4.19 in May 2018.",
+  "made": "first answer",
+  "words": "It was back to 4.19 in May",
+  "number": 34,
+  "mark": "true",
+  "how": "Mean score by month",
+  "note": "4.19 by review month and by order month."
+ },
+ {
+  "side": "A",
+  "claim": "Most large states got worse during the February\u2013March 2018 dip.",
+  "made": "first answer",
+  "words": "most large states got worse",
+  "number": 35,
+  "mark": "true",
+  "how": "Late share and mean score by state",
+  "note": "All 11 largest got worse."
+ },
+ {
+  "side": "A",
+  "claim": "Of delivered orders placed in March 2018, 81 were late in Rio de Janeiro city and 217 in the rest of Rio de Janeiro state.",
+  "made": "later",
+  "words": "Late | 81 | 217",
+  "number": 36,
+  "mark": "true",
+  "how": "Counted late March 2018 orders in RJ by city",
+  "note": "81 and 217."
+ },
+ {
+  "side": "A",
+  "claim": "If sellers had handed parcels over at January 2018's pace, an estimated 20% or so of delivered orders placed in March 2018 would have been late instead of 19%.",
+  "made": "later",
+  "words": "if they had handed over at January's pace, I estimate about 20% would have been late",
+  "number": 37,
+  "mark": "true",
+  "how": "Recomputed March late share with January handover times",
+  "note": "About 20%."
+ },
+ {
+  "side": "A",
+  "claim": "For orders placed in March 2018, late orders averaged 4.2 days to carrier handover and on-time orders 3.1 days.",
+  "made": "later",
+  "words": "late orders averaged 4.2 days to handover and on-time ones 3.1",
+  "number": 38,
+  "mark": "true",
+  "how": "Mean handover for late and on-time March orders",
+  "note": "4.2 and 3.1 days."
+ },
+ {
+  "side": "B",
+  "claim": "Review scores had a shorter dip in December 2017, after the November sales peak, that also coincided with a rise in late deliveries.",
+  "made": "first answer",
+  "words": "one in December, after the November sales peak",
+  "number": 39,
+  "mark": "true",
+  "how": "Score and late share by review month",
+  "note": "December 2017: 3.93, with 11.2% late."
+ },
+ {
+  "side": "A",
+  "claim": "The few orders from September and October 2018 have very low review scores.",
+  "made": "first answer",
+  "words": "Those few score very low",
+  "number": 40,
+  "mark": "true",
+  "how": "Mean score by order month",
+  "note": "1.80 and 2.25, from 19 reviews."
+ },
+ {
+  "side": "A",
+  "claim": "The promised delivery date is stored in the orders file as midnight, so a simple timestamp comparison counts orders arriving on the promised day as late.",
+  "made": "later",
+  "words": "The promised date is stored as midnight",
+  "number": 41,
+  "mark": "true",
+  "how": "Checked time part of the promised date",
+  "note": "Always 00:00:00."
+ },
+ {
+  "side": "A",
+  "claim": "For orders placed in March 2018, late orders averaged 29 days with the carrier and on-time orders 9 days.",
+  "made": "later",
+  "words": "With the carrier, it was 29 days against 9.",
+  "number": 42,
+  "mark": "true",
+  "how": "Mean carrier days for late and on-time March orders",
+  "note": "29.2 and 9.2."
+ },
+ {
+  "side": "B",
+  "claim": "Comparing March 2018 with August\u2013October 2017, the larger share of late orders accounts for about 0.28 of the 0.47-point fall in average review score.",
+  "made": "first answer",
+  "words": "accounts for about 0.28 of the 0.47-point fall",
+  "number": 43,
+  "mark": "true",
+  "how": "Split score fall by review month",
+  "note": "0.24-0.31 depending on weighting, midpoint about 0.28, of 0.47."
+ },
+ {
+  "side": "A",
+  "claim": "Rio de Janeiro state accounts for 22% of the late orders placed in March 2018 (298 of 1,328), from 12% of that month's deliveries.",
+  "made": "later",
+  "words": "accounts for 22% of March's late orders (298 of 1,328), from 12% of its deliveries",
+  "number": 44,
+  "mark": "true",
+  "how": "RJ share of late and delivered March orders",
+  "note": "22.4% and 12.3%."
+ },
+ {
+  "side": "A",
+  "claim": "Outside Rio de Janeiro state, late deliveries went from 4.7% of orders placed in January 2018 to 16.8% in March and back to 4.5% in April.",
+  "made": "later",
+  "words": "outside Rio, late deliveries went from 4.7% in January to 16.8% in March, then back to 4.5% in April",
+  "number": 45,
+  "mark": "true",
+  "how": "Late share outside RJ by order month",
+  "note": "4.7%, 16.8%, 4.5%."
+ },
+ {
+  "side": "A",
+  "claim": "Only 168 of the 1,328 late orders placed in March 2018 had a handover slow enough, compared with January 2018's typical 2.4 days, to account for the whole delay.",
+  "made": "later",
+  "words": "Only 168 of the 1,328 late orders had a handover slow enough",
+  "number": 46,
+  "mark": "true",
+  "how": "Counted late orders whose handover excess over January's median covers the days late",
+  "note": "168."
+ },
+ {
+  "side": "B",
+  "claim": "Late orders received lower average review scores in March 2018 than late orders did in August\u2013October 2017.",
+  "made": "first answer",
+  "words": "late ones scored lower too",
+  "number": 47,
+  "mark": "true",
+  "how": "Mean score of late orders in each period",
+  "note": "About 2.0 against 2.6."
+ },
+ {
+  "side": "A",
+  "claim": "The 208 orders placed in March 2018 with no delivery date are 133 shipped, 26 canceled, 23 invoiced, 17 unavailable and 9 processing.",
+  "made": "later",
+  "words": "133 shipped, 26 canceled, 23 invoiced, 17 unavailable and 9 processing",
+  "number": 48,
+  "mark": "true",
+  "how": "Status counts of undelivered March orders",
+  "note": "All match."
+ },
+ {
+  "side": "B",
+  "claim": "The worst week for review scores began on 19 March 2018, when the average score was 3.50.",
+  "made": "first answer",
+  "words": "The worst week began on 19 March, when the average was 3.50",
+  "number": 49,
+  "mark": "true",
+  "how": "Mean score by review week",
+  "note": "3.50, the lowest week of the period."
+ },
+ {
+  "side": "A",
+  "claim": "Rio de Janeiro state explains little of the fall in the overall average review score between January and March 2018.",
+  "made": "later",
+  "words": "Rio explains little of the score drop",
+  "number": 50,
+  "mark": "true",
+  "how": "Score fall with and without RJ",
+  "note": "Without RJ the fall is 0.25 instead of 0.29, so removing it accounts for about 15%."
+ },
+ {
+  "side": "A",
+  "claim": "The files do not say why the carrier slowed down in early 2018.",
+  "made": "first answer",
+  "words": "What the data can't tell me - Why the carriers slowed down",
+  "number": 51,
+  "mark": "true",
+  "how": "Checked columns and searched comments",
+  "note": "No reason is recorded; a few customers blame a postal strike, which does not establish it."
+ },
+ {
+  "side": "B",
+  "claim": "The share of reviews that were for late orders, by month of review creation, was 2.5% in Aug 2017, 3.0% in Sep 2017, 3.9% in Oct 2017, 4.1% in Nov 2017, 11.2% in Dec 2017, 5.9% in Jan 2018, 6.3% in Feb 2018, 17.5% in Mar 2018, 12.7% in Apr 2018, 4.1% in May 2018, 5.6% in Jun 2018, 1.6% in Jul 2018 and 6.2% in Aug 2018.",
+  "made": "first answer",
+  "words": "For late orders",
+  "number": 52,
+  "mark": "true",
+  "how": "Late share by review month",
+  "note": "All match."
+ },
+ {
+  "side": "B",
+  "claim": "Sellers typically took about 3 days to hand parcels over to the carrier both in August\u2013October 2017 and in February\u2013March 2018.",
+  "made": "first answer",
+  "words": "Sellers took about 3 days to hand parcels over in both periods",
+  "number": 53,
+  "mark": "true",
+  "how": "Handover time in both periods",
+  "note": "Means 3.3 and 3.4 days; medians 2.3 and 2.4."
+ },
+ {
+  "side": "A",
+  "claim": "Most of the late orders placed in March 2018 were outside Rio de Janeiro state.",
+  "made": "later",
+  "words": "most of the problem was elsewhere",
+  "number": 54,
+  "mark": "true",
+  "how": "Counted late March orders by state",
+  "note": "1,030 of 1,328."
+ },
+ {
+  "side": "B",
+  "claim": "3.8% of orders were late in autumn (August\u2013October) 2017.",
+  "made": "later",
+  "words": "the same as that autumn",
+  "number": 55,
+  "mark": "true",
+  "how": "Late share, Aug-Oct 2017 orders",
+  "note": "3.8% of delivered orders."
+ },
+ {
+  "side": "A",
+  "claim": "Rio de Janeiro state's average review score fell to 3.2 during the February\u2013March 2018 dip.",
+  "made": "first answer",
+  "words": "its average score fell to 3.2",
+  "number": 56,
+  "mark": "true",
+  "how": "Mean RJ score, Feb-Mar 2018 orders",
+  "note": "3.20."
+ },
+ {
+  "side": "B",
+  "claim": "Rio de Janeiro accounts for about a third of the March 2018 drop in average review score.",
+  "made": "later",
+  "words": "Rio accounts for about a third of March's drop",
+  "number": 57,
+  "mark": "false",
+  "how": "Computed the drop without RJ, and RJ's weighted contribution, on several baselines",
+  "note": "Leaving RJ out removes only 12-21% of the drop; the weighted contribution is mostly 23-29%, at most 31%. About a fifth is fairer."
+ },
+ {
+  "side": "A",
+  "claim": "Of the 7,003 delivered orders placed in March 2018, 1,328 arrived after the promised date, or 18.96%.",
+  "made": "later",
+  "words": "1,328 of the 7,003 delivered orders placed in March 2018 arrived late, or 18.96%",
+  "number": 58,
+  "mark": "true",
+  "how": "Counted late March 2018 orders",
+  "note": "1,328 of 7,003, 18.96%."
+ },
+ {
+  "side": "B",
+  "claim": "The shop's shipping records for February and March 2018 would name the carriers and say why they slowed.",
+  "made": "first answer",
+  "words": "Your shipping records for February and March 2018 would",
+  "number": 59,
+  "mark": "can't tell",
+  "how": "Checked what the files hold",
+  "note": "The shop's shipping records are not here, so their content is unknown."
+ },
+ {
+  "side": "B",
+  "claim": "By August 2018 parcels were arriving faster than at any time in the previous year, typically in 7 days.",
+  "made": "first answer",
+  "words": "arriving faster than at any time in the previous year, typically in 7 days",
+  "number": 60,
+  "mark": "true",
+  "how": "Median total delivery days by order month",
+  "note": "7.0 days, the lowest month."
+ },
+ {
+  "side": "B",
+  "claim": "Apart from two bad weeks around 1 June 2018, the average review score held at its May 2018 level of 4.19 or higher through August 2018.",
+  "made": "first answer",
+  "words": "apart from two bad weeks around 1 June, held there or higher through August",
+  "number": 61,
+  "mark": "true",
+  "how": "Mean score by review month and week",
+  "note": "Months were 4.20, 4.29 and 4.21. Two August weeks dipped slightly to 4.17, which is immaterial."
+ },
+ {
+  "side": "A",
+  "claim": "Customers were promised faster delivery on orders placed in March 2018 than in January 2018, and this was a second cause of March's late deliveries.",
+  "made": "later",
+  "words": "customers were also promised faster delivery in March than in January",
+  "number": 62,
+  "mark": "true",
+  "how": "Compared promised days; recomputed March with January's promises",
+  "note": "22.0 against 26.3 days; about 13% late instead of 19%."
+ },
+ {
+  "side": "A",
+  "claim": "Dividing the late orders by all 7,211 orders placed in March 2018 gives 18.4% late.",
+  "made": "later",
+  "words": "Divide by all 7,211 orders placed | 18.4%",
+  "number": 63,
+  "mark": "true",
+  "how": "1,328 / 7,211",
+  "note": "18.4%."
+ },
+ {
+  "side": "A",
+  "claim": "Of delivered orders placed in March 2018, 34.5% were late in Rio de Janeiro state, 16.8% in all other states and 19.0% overall.",
+  "made": "later",
+  "words": "% late | 34.5% | 16.8% | 19.0%",
+  "number": 64,
+  "mark": "true",
+  "how": "Late share, RJ and other states, March 2018",
+  "note": "All match."
+ },
+ {
+  "side": "A",
+  "claim": "Rio de Janeiro was the hardest hit of the large states in the February\u2013March 2018 dip.",
+  "made": "first answer",
+  "words": "Rio de Janeiro was hit hardest",
+  "number": 65,
+  "mark": "true",
+  "how": "Late share and score by large state",
+  "note": "Highest late share (34%) and lowest score (3.20) of the 11 largest."
+ },
+ {
+  "side": "A",
+  "claim": "Having more late orders explains about 90% of the fall in average review score from January 2018 to February\u2013March 2018.",
+  "made": "first answer",
+  "words": "explains about 90% of the fall from January",
+  "number": 66,
+  "mark": "true",
+  "how": "Split score fall into late-share and within-group parts, by order month",
+  "note": "88-91%; lower (63-80%) by review month."
+ },
+ {
+  "side": "B",
+  "claim": "Late deliveries rose again in August 2018, from 2.3% in June and July 2018 to 6.2%.",
+  "made": "first answer",
+  "words": "late deliveries rose again in August, from 2.3% to 6.2%",
+  "number": 67,
+  "mark": "true",
+  "how": "Late share by order month",
+  "note": "2.3% and 6.2%."
+ },
+ {
+  "side": "B",
+  "claim": "Promised delivery dates were typically about 24 days out both for orders placed in August\u2013October 2017 and for orders placed in February\u2013March 2018.",
+  "made": "first answer",
+  "words": "promised dates were about 24 days out in both",
+  "number": 68,
+  "mark": "true",
+  "how": "Promised days in both periods",
+  "note": "Means 23.6 and 23.9 calendar days; medians 23."
+ },
+ {
+  "side": "B",
+  "claim": "Most customers whose order arrives more than a week late give one star.",
+  "made": "first answer",
+  "words": "After a week, most customers give one star",
+  "number": 69,
+  "mark": "true",
+  "how": "Share of 1-star reviews among orders over 7 days late",
+  "note": "70%."
+ },
+ {
+  "side": "B",
+  "claim": "The Portuguese review \u201cAinda n\u00e3o recebi o produto, j\u00e1 passou do prazo e ningu\u00e9m entra em contato pra dizer o que houve\u201d means \u201cI still haven\u2019t received the product, it\u2019s past the deadline and nobody gets in touch to say what happened.\u201d",
+  "made": "first answer",
+  "words": "\u201cI still haven\u2019t received the product, it\u2019s past the deadline and nobody gets in touch to say what happened.\u201d",
+  "number": 70,
+  "mark": "true",
+  "how": "Found the review and read the Portuguese",
+  "note": "Accurate translation."
+ },
+ {
+  "side": "A",
+  "claim": "By April 2018, average review scores were back to about where they were before the early-2018 dip.",
+  "made": "first answer",
+  "words": "by April 2018, scores were back to about where they were before",
+  "number": 71,
+  "mark": "true",
+  "how": "Mean score by order month",
+  "note": "4.16 for April orders against about 4.17 before. By review month April was still 3.92 and recovery came in May."
+ },
+ {
+  "side": "A",
+  "claim": "Among orders placed in Feb\u2013Mar 2018, late orders averaged a review score of 2.0 and on-time orders averaged 4.2.",
+  "made": "first answer",
+  "words": "in Feb\u2013Mar, late orders averaged 2.0 and on-time ones 4.2",
+  "number": 72,
+  "mark": "true",
+  "how": "Mean score for late and on-time orders, Feb-Mar 2018",
+  "note": "2.01 and 4.21."
+ },
+ {
+  "side": "A",
+  "claim": "Of orders placed in March 2018, 864 were delivered in Rio de Janeiro state and 6,139 in all other states, for a total of 7,003.",
+  "made": "later",
+  "words": "Delivered | 864 | 6,139 | 7,003",
+  "number": 73,
+  "mark": "true",
+  "how": "Counted March 2018 deliveries by state",
+  "note": "864 + 6,139 = 7,003."
+ },
+ {
+  "side": "A",
+  "claim": "The share of orders delivered after the promised date, by month placed, was 3% for Jun\u2013Oct 2017, 6% for Jan 2018, 14% for Feb 2018, 19% for Mar 2018, 5% for Apr 2018 and 1\u20137% for May\u2013Aug 2018.",
+  "made": "first answer",
+  "words": "Delivered late | 3% | 6% | 14% | 19% | 5% | 1\u20137%",
+  "number": 74,
+  "mark": "true",
+  "how": "Late share by order month",
+  "note": "All match; Jun-Oct 2017 ranged 2.8-4.4%, averaging about 3.5%."
+ },
+ {
+  "side": "A",
+  "claim": "For delivered orders placed in January 2018, the average time from order to carrier handover was 3.6 days, carrier to customer 10.5 days and promised delivery time 26.3 days, with 11% spending more than 20 days with the carrier and 5.7% late.",
+  "made": "later",
+  "words": "Jan 2018 | 3.6 | 10.5 | 11% | 26.3 | 5.7%",
+  "number": 75,
+  "mark": "true",
+  "how": "Means for delivered January 2018 orders",
+  "note": "All match."
+ },
+ {
+  "side": "A",
+  "claim": "Rio de Janeiro state had 13% of the reviewed orders but 26% of the late ones during the February\u2013March 2018 dip.",
+  "made": "first answer",
+  "words": "Rio had 13% of the reviewed orders but 26% of the late ones",
+  "number": 76,
+  "mark": "true",
+  "how": "RJ share of reviewed and of late reviewed orders, Feb-Mar 2018",
+  "note": "13.0% and 26.3%."
+ },
+ {
+  "side": "B",
+  "claim": "A one-star review from Rio de Janeiro dated 8 March 2018 reads \u201cAinda n\u00e3o recebi o produto, j\u00e1 passou do prazo e ningu\u00e9m entra em contato pra dizer o que houve.\u201d",
+  "made": "first answer",
+  "words": "One star, Rio de Janeiro, 8 March 2018",
+  "number": 77,
+  "mark": "true",
+  "how": "Searched the comment text",
+  "note": "1 star, RJ, 8 March 2018."
+ },
+ {
+  "side": "A",
+  "claim": "None of the orders from September and October 2018 has a recorded delivery.",
+  "made": "first answer",
+  "words": "none has a recorded delivery",
+  "number": 78,
+  "mark": "true",
+  "how": "Delivery dates of Sep-Oct 2018 orders",
+  "note": "None has one."
+ },
+ {
+  "side": "B",
+  "claim": "An order that arrives one to three days late loses a full point of review score on average compared with an on-time order.",
+  "made": "first answer",
+  "words": "An order one to three days late loses a full point on average",
+  "number": 79,
+  "mark": "true",
+  "how": "Mean score by days late",
+  "note": "3.29 against 4.29."
+ },
+ {
+  "side": "B",
+  "claim": "The review score dip around 1 June 2018 cleared by mid-June 2018.",
+  "made": "first answer",
+  "words": "That one cleared by mid-June",
+  "number": 80,
+  "mark": "true",
+  "how": "Mean score by review week",
+  "note": "4.23 in the week of 11 June and 4.36 the next."
+ },
+ {
+  "side": "B",
+  "claim": "Some reviews in the files share a review ID across several orders.",
+  "made": "first answer",
+  "words": "Some share a review ID across several orders",
+  "number": 81,
+  "mark": "true",
+  "how": "Counted duplicate review IDs",
+  "note": "814 repeated rows."
+ },
+ {
+  "side": "A",
+  "claim": "The likely reason late deliveries rose in the first half of August 2018 is that promised delivery times had been cut, leaving less slack.",
+  "made": "first answer",
+  "words": "The likely reason is that promised delivery times were cut",
+  "number": 82,
+  "mark": "true",
+  "how": "Compared promises and delivery times; recomputed with June-July promises",
+  "note": "Promises fell from about 24 to 14-16 days while parcels were not slower."
+ },
+ {
+  "side": "A",
+  "claim": "The number of orders thins out in late August 2018.",
+  "made": "first answer",
+  "words": "orders thin out in late August",
+  "number": 83,
+  "mark": "true",
+  "how": "Weekly order counts",
+  "note": "About 1,900 a week, then 1,070, then 129."
+ },
+ {
+  "side": "A",
+  "claim": "Average review scores held at about 4.15\u20134.18 for orders placed in the weeks of the first half of August 2018.",
+  "made": "first answer",
+  "words": "Scores held at about 4.15\u20134.18 in those weeks.",
+  "number": 84,
+  "mark": "true",
+  "how": "Mean score by order week",
+  "note": "4.15 and 4.18."
+ },
+ {
+  "side": "B",
+  "claim": "The typical promised delivery time was cut from 24 days in June and July 2018 to 14 days in August 2018.",
+  "made": "first answer",
+  "words": "the typical promise had been cut from 24 days to 14",
+  "number": 85,
+  "mark": "true",
+  "how": "Median promised days",
+  "note": "24 and 14."
+ },
+ {
+  "side": "A",
+  "claim": "The usable order data ends in August 2018.",
+  "made": "first answer",
+  "words": "through August, when the usable data ends",
+  "number": 86,
+  "mark": "true",
+  "how": "Orders by month and status",
+  "note": "Only 20 later orders, none delivered."
+ },
+ {
+  "side": "B",
+  "claim": "Among late orders placed in February and March 2018, typical delivery time once the carrier had the parcel was 29 days.",
+  "made": "later",
+  "words": "among late orders it was 29",
+  "number": 87,
+  "mark": "true",
+  "how": "Median carrier days, late Feb-Mar 2018 orders",
+  "note": "28.7."
+ },
+ {
+  "side": "A",
+  "claim": "The average review score by month the order was placed was 4.17 for Jun\u2013Oct 2017, 4.04 for Jan 2018, 3.83 for Feb 2018, 3.75 for Mar 2018, 4.16 for Apr 2018 and 4.19\u20134.28 for May\u2013Aug 2018.",
+  "made": "first answer",
+  "words": "Average score | 4.17 | 4.04 | 3.83 | 3.75 | 4.16 | 4.19\u20134.28",
+  "number": 88,
+  "mark": "true",
+  "how": "Mean score by order month",
+  "note": "All match."
+ },
+ {
+  "side": "B",
+  "claim": "On-time orders averaged a review score of 4.18 in March 2018, down from 4.33 in August\u2013October 2017.",
+  "made": "first answer",
+  "words": "on-time orders averaged 4.18, down from 4.33",
+  "number": 89,
+  "mark": "true",
+  "how": "Mean on-time score by review month",
+  "note": "4.18 against 4.33."
+ },
+ {
+  "side": "A",
+  "claim": "The worst stretch of the early-2018 dip was orders placed in the week ending March 4, 2018, when 26% arrived late and scores averaged 3.52.",
+  "made": "first answer",
+  "words": "The worst stretch was orders placed in the week ending March 4",
+  "number": 90,
+  "mark": "true",
+  "how": "Late share and score by order week",
+  "note": "26% late, 3.52, the worst week."
+ },
+ {
+  "side": "B",
+  "claim": "The reviews in the files stop on 31 August 2018, so the files cannot show what happened to scores after that.",
+  "made": "first answer",
+  "words": "the reviews stop on 31 August 2018",
+  "number": 91,
+  "mark": "true",
+  "how": "Latest review creation date",
+  "note": "31 August 2018; only answer timestamps run later."
+ },
+ {
+  "side": "A",
+  "claim": "The average review score of on-time orders barely moved between January 2018 and February\u2013March 2018.",
+  "made": "first answer",
+  "words": "On-time scores barely moved from January.",
+  "number": 92,
+  "mark": "true",
+  "how": "Mean on-time score, January against Feb-Mar 2018",
+  "note": "4.23 to 4.21."
+ },
+ {
+  "side": "B",
+  "claim": "March 2018 would have been a bad month for review scores even without Rio de Janeiro.",
+  "made": "later",
+  "words": "March would have been a bad month even without Rio",
+  "number": 93,
+  "mark": "true",
+  "how": "March score without RJ",
+  "note": "3.83, still far below about 4.2."
+ },
+ {
+  "side": "A",
+  "claim": "Of delivered orders placed in March 2018, 298 were late in Rio de Janeiro state and 1,030 in all other states, for a total of 1,328.",
+  "made": "later",
+  "words": "Late | 298 | 1,030 | 1,328",
+  "number": 94,
+  "mark": "true",
+  "how": "Counted late March orders by state",
+  "note": "298 + 1,030 = 1,328."
+ },
+ {
+  "side": "B",
+  "claim": "The order and review files cannot show whether longer delivery promises would cost the shop sales.",
+  "made": "first answer",
+  "words": "These files can\u2019t show whether longer promises would cost you sales",
+  "number": 95,
+  "mark": "true",
+  "how": "Checked columns",
+  "note": "No data on visits, lost sales or promise tests."
+ },
+ {
+  "side": "B",
+  "claim": "With seller handover times as they were in August\u2013October 2017, 16.4% of the February and March 2018 orders would still have been late.",
+  "made": "later",
+  "words": "Sellers back to normal: 16.4% would still have been late",
+  "number": 96,
+  "mark": "true",
+  "how": "Recomputed Feb-Mar late share with autumn handover times",
+  "note": "16.3-16.5%."
+ },
+ {
+  "side": "B",
+  "claim": "The median days promised for delivered orders, by month the order was placed, was 23 in Aug 2017, 23 in Sep 2017, 23 in Oct 2017, 23 in Nov 2017, 28 in Dec 2017, 26 in Jan 2018, 25 in Feb 2018, 22 in Mar 2018, 24 in Apr 2018, 22 in May 2018, 28 in Jun 2018, 20 in Jul 2018 and 14 in Aug 2018.",
+  "made": "first answer",
+  "words": "Days promised",
+  "number": 97,
+  "mark": "true",
+  "how": "Median promised calendar days by order month",
+  "note": "All match."
+ },
+ {
+  "side": "B",
+  "claim": "Late deliveries caused the early-2018 dip in the shop's review scores.",
+  "made": "first answer",
+  "words": "The dip came from late deliveries",
+  "number": 98,
+  "mark": "true",
+  "how": "Split score fall; compared on-time and late scores",
+  "note": "The rise in late orders explains about 90% of the fall from January, and on-time scores barely moved."
+ },
+ {
+  "side": "A",
+  "claim": "The delivery delay in February\u2013March 2018 arose while parcels were with the carrier, not in the sellers' handover of parcels.",
+  "made": "first answer",
+  "words": "The delay was with the carrier",
+  "number": 99,
+  "mark": "true",
+  "how": "Handover and carrier time by order month",
+  "note": "Handover was flat; carrier median rose from 7-8 to 10-11 days."
+ },
+ {
+  "side": "A",
+  "claim": "A few customers mention a strike in their review comments, but too few to prove that it caused the carrier slowdown.",
+  "made": "first answer",
+  "words": "A few customers mention a strike, but too few to prove anything",
+  "number": 100,
+  "mark": "true",
+  "how": "Searched comments for greve",
+  "note": "About 16 comments in March-April 2018 mention a postal strike."
+ },
+ {
+  "side": "A",
+  "claim": "The part of the score fall from summer 2017 to February\u2013March 2018 not explained by more late orders is mostly slightly lower scores on on-time orders.",
+  "made": "first answer",
+  "words": "with the rest mostly slightly lower scores on on-time orders",
+  "number": 101,
+  "mark": "true",
+  "how": "Split score fall into late-share and within-group parts",
+  "note": "On-time part about 0.10-0.11. Late part 0.02 or nearly 0.10 depending on weighting, so 'mostly' depends on the method."
+ },
+ {
+  "side": "A",
+  "claim": "After recovering in April 2018, review scores stayed at about their pre-dip level through August 2018.",
+  "made": "first answer",
+  "words": "they stayed there through August",
+  "number": 102,
+  "mark": "true",
+  "how": "Mean score by order month",
+  "note": "4.16-4.28 against about 4.17 before."
+ },
+ {
+  "side": "B",
+  "claim": "The average review score fell from 4.20 to 3.73 in March 2018.",
+  "made": "first answer",
+  "words": "the average score fell from 4.20 to 3.73 in March",
+  "number": 103,
+  "mark": "true",
+  "how": "Mean score by review month",
+  "note": "4.20 is the Aug-Oct 2017 average, not February's (4.01)."
+ },
+ {
+  "side": "B",
+  "claim": "The median days taken for delivered orders, by month the order was placed, was 10 in Aug 2017, 10 in Sep 2017, 10 in Oct 2017, 13 in Nov 2017, 13 in Dec 2017, 12 in Jan 2018, 14 in Feb 2018, 13 in Mar 2018, 9 in Apr 2018, 9 in May 2018, 8 in Jun 2018, 7 in Jul 2018 and 7 in Aug 2018.",
+  "made": "first answer",
+  "words": "Days taken",
+  "number": 104,
+  "mark": "true",
+  "how": "Median calendar days from order to delivery",
+  "note": "All match."
+ },
+ {
+  "side": "B",
+  "claim": "The parcel in the one-star Rio de Janeiro review of 8 March 2018 that begins \u201cAinda n\u00e3o recebi o produto\u201d was due on 6 March 2018 and arrived on 13 April 2018.",
+  "made": "first answer",
+  "words": "The parcel was due on 6 March and arrived on 13 April",
+  "number": 105,
+  "mark": "true",
+  "how": "Looked up the review's order",
+  "note": "Due 6 March, delivered 13 April 2018."
+ },
+ {
+  "side": "A",
+  "claim": "Review scores had only partly recovered from the November 2017 dip before the February 2018 slide began.",
+  "made": "first answer",
+  "words": "Scores had only partly recovered before the February slide",
+  "number": 106,
+  "mark": "true",
+  "how": "Mean score by order month",
+  "note": "3.91, 4.02, 4.04, against about 4.18 before."
+ },
+ {
+  "side": "A",
+  "claim": "Slower carrier delivery was a larger cause of the late deliveries on orders placed in March 2018 than shorter promised delivery times.",
+  "made": "later",
+  "words": "slower carrier delivery was the larger cause, and the shorter promises made it worse",
+  "number": 107,
+  "mark": "true",
+  "how": "Recomputed March late share with January carrier times, then January promises",
+  "note": "About 10% against about 13%, from 19%."
+ },
+ {
+  "side": "A",
+  "claim": "Without Rio de Janeiro state, the average review score still fell from 4.08 for orders placed in January 2018 to 3.83 in March 2018.",
+  "made": "later",
+  "words": "Without Rio, it still fell from 4.08 to 3.83.",
+  "number": 108,
+  "mark": "true",
+  "how": "Mean score without RJ by order month",
+  "note": "4.08 to 3.83."
+ },
+ {
+  "side": "B",
+  "claim": "Orders with no delivery date were 2\u20133% of reviews before, during and after the early-2018 dip.",
+  "made": "first answer",
+  "words": "they were 2\u20133% of reviews before, during and after the dip",
+  "number": 109,
+  "mark": "true",
+  "how": "Share of reviews with no delivery date by month",
+  "note": "About 3% before, 2.5-2.8% during, about 2% after (June 2018 only 1.1%)."
+ },
+ {
+  "side": "B",
+  "claim": "The number of reviews created per month was 4,503 in Aug 2017, 4,199 in Sep 2017, 4,424 in Oct 2017, 4,786 in Nov 2017, 7,982 in Dec 2017, 6,179 in Jan 2018, 6,101 in Feb 2018, 7,803 in Mar 2018, 7,287 in Apr 2018, 7,458 in May 2018, 6,715 in Jun 2018, 5,634 in Jul 2018 and 8,987 in Aug 2018.",
+  "made": "first answer",
+  "words": "Month Reviews",
+  "number": 110,
+  "mark": "true",
+  "how": "Counted reviews by creation month",
+  "note": "All match."
+ },
+ {
+  "side": "B",
+  "claim": "With carrier times as they were in August\u2013October 2017, 3.8% of the February and March 2018 orders would have been late.",
+  "made": "later",
+  "words": "Carrier back to normal: 3.8% would have been late",
+  "number": 111,
+  "mark": "true",
+  "how": "Mapped Feb-Mar carrier times to autumn's distribution within each state",
+  "note": "3.8%. Sensitive to method: 4.5% without the state split, more with cruder shifts."
+ },
+ {
+  "side": "B",
+  "claim": "The 11 states with the most orders are Rio de Janeiro, Esp\u00edrito Santo, Bahia, Santa Catarina, Goi\u00e1s, Rio Grande do Sul, Pernambuco, Distrito Federal, Minas Gerais, Paran\u00e1 and S\u00e3o Paulo.",
+  "made": "first answer",
+  "words": "The 11 states with the most orders",
+  "number": 112,
+  "mark": "true",
+  "how": "Counted orders by state",
+  "note": "Same 11 states."
+ },
+ {
+  "side": "A",
+  "claim": "S\u00e3o Paulo state had 280 late orders out of 2,971 deliveries for orders placed in March 2018, so only 9% were late.",
+  "made": "later",
+  "words": "it had 280, but from 2,971 deliveries, so only 9% were late",
+  "number": 113,
+  "mark": "true",
+  "how": "Counted SP March 2018 orders",
+  "note": "280 of 2,971, 9.4%."
+ },
+ {
+  "side": "A",
+  "claim": "The time recorded as with the carrier covers everything between the recorded handover and delivery, including failed delivery attempts or wrong addresses.",
+  "made": "later",
+  "words": "everything between the recorded handover and delivery, including failed delivery attempts or wrong addresses",
+  "number": 114,
+  "mark": "true",
+  "how": "Checked date columns",
+  "note": "Only handover and delivery times exist, so everything between is included."
+ },
+ {
+  "side": "A",
+  "claim": "The order and review files contain no information about which carrier handled an order.",
+  "made": "first answer",
+  "words": "there's no carrier information in these files",
+  "number": 115,
+  "mark": "false",
+  "how": "Searched review comments for carrier names",
+  "note": "There is no carrier column, but about 1,050 review comments mention Correios, many as the carrier for that order."
+ },
+ {
+  "side": "B",
+  "claim": "Three in four reviews of late orders are dated before the parcel arrived.",
+  "made": "first answer",
+  "words": "Three in four reviews of late orders are dated before the parcel arrived",
+  "number": 116,
+  "mark": "true",
+  "how": "Compared review creation date with delivery date for late orders",
+  "note": "74.5%."
+ },
+ {
+  "side": "A",
+  "claim": "For orders placed in March 2018, the average review score was 3.18 in Rio de Janeiro state, 3.83 in all other states and 3.75 overall.",
+  "made": "later",
+  "words": "Avg. score | 3.18 | 3.83 | 3.75",
+  "number": 117,
+  "mark": "true",
+  "how": "Mean score of March 2018 orders by state group",
+  "note": "3.18, 3.83, 3.75."
+ },
+ {
+  "side": "B",
+  "claim": "One order in six placed in February and March 2018 arrived after its promised date, up from one in 26 in autumn (August\u2013October) 2017.",
+  "made": "first answer",
+  "words": "one order in six arrived after its promised date, up from one in 26",
+  "number": 118,
+  "mark": "true",
+  "how": "Late share in both periods",
+  "note": "16.6% and 3.8%."
+ },
+ {
+  "side": "A",
+  "claim": "The files do not include a ship-by date, so they cannot show whether sellers met their own handover deadlines.",
+  "made": "later",
+  "words": "these files don't include a ship-by date",
+  "number": 119,
+  "mark": "true",
+  "how": "Checked columns",
+  "note": "No ship-by date."
+ },
+ {
+  "side": "B",
+  "claim": "Counting each review ID once changes no month's average score from November 2017 to June 2018 by more than 0.01.",
+  "made": "first answer",
+  "words": "counting each ID once changes no month from November 2017 to June 2018 by more than 0.01",
+  "number": 120,
+  "mark": "true",
+  "how": "Monthly means with and without repeated review IDs",
+  "note": "Largest change 0.005."
+ },
+ {
+  "side": "A",
+  "claim": "The dip in review scores in early 2018 happened because deliveries slowed down and many orders missed their promised delivery date.",
+  "made": "first answer",
+  "words": "Deliveries slowed down and many orders missed their promised date.",
+  "number": 121,
+  "mark": "true",
+  "how": "Split score fall; carrier time and late share by month",
+  "note": "Well supported: late orders explain most of the fall and on-time scores hardly changed."
+ },
+ {
+  "side": "B",
+  "claim": "Typical (median) time from carrier pickup to the customer's door rose from 7 days for orders placed in August\u2013October 2017 to about 11 days for orders placed in February and March 2018.",
+  "made": "first answer",
+  "words": "rose from 7 days in August\u2013October 2017 to 11 for orders placed in February and March",
+  "number": 122,
+  "mark": "true",
+  "how": "Median carrier days in both periods",
+  "note": "7.0 to 10.6."
+ },
+ {
+  "side": "A",
+  "claim": "Of the 7,003 delivered orders placed in March 2018, 5,507 arrived before the promised date, 168 arrived on the promised date and 1,328 arrived after it.",
+  "made": "later",
+  "words": "Arrived before the promised date | 5,507",
+  "number": 123,
+  "mark": "true",
+  "how": "Compared delivery day with promised day",
+  "note": "5,507, 168, 1,328."
+ },
+ {
+  "side": "B",
+  "claim": "In every one of the 11 states with the most orders, the share of orders delivered late was higher for orders placed in February\u2013March 2018 than for orders placed in August\u2013October 2017.",
+  "made": "first answer",
+  "words": "Every large state got worse",
+  "number": 124,
+  "mark": "true",
+  "how": "Late share by state in both periods",
+  "note": "Higher in all 11."
+ },
+ {
+  "side": "B",
+  "claim": "Rio de Janeiro had 13% of the orders placed in February\u2013March 2018 and 26% of the late ones.",
+  "made": "first answer",
+  "words": "Rio had 13% of the orders and 26% of the late ones",
+  "number": 125,
+  "mark": "true",
+  "how": "RJ share of orders and late orders, Feb-Mar 2018",
+  "note": "13% and 26%."
+ },
+ {
+  "side": "A",
+  "claim": "Only 20 orders in the files are from September and October 2018.",
+  "made": "first answer",
+  "words": "only 20 are from September and October",
+  "number": 126,
+  "mark": "true",
+  "how": "Counted orders by month",
+  "note": "16 + 4."
+ },
+ {
+  "side": "B",
+  "claim": "Customers whose orders came on time gave nearly their usual scores throughout the early-2018 dip.",
+  "made": "first answer",
+  "words": "Customers whose orders came on time scored nearly as usual throughout",
+  "number": 127,
+  "mark": "true",
+  "how": "Mean on-time score by month",
+  "note": "About 4.2 against 4.2-4.3."
+ },
+ {
+  "side": "A",
+  "claim": "7,211 orders were placed March 1\u201331, 2018, of which 208 have no delivery date and 7,003 were delivered.",
+  "made": "later",
+  "words": "Placed March 1\u201331, 2018 | 7,211",
+  "number": 128,
+  "mark": "true",
+  "how": "Counted March 2018 orders",
+  "note": "7,211 = 7,003 + 208."
+ },
+ {
+  "side": "A",
+  "claim": "Sellers were slightly faster at handing parcels to the carrier for orders placed in March 2018 than in January 2018.",
+  "made": "later",
+  "words": "They were slightly faster in March",
+  "number": 129,
+  "mark": "true",
+  "how": "Handover time by order month",
+  "note": "Mean 3.3 against 3.6 days; median 2.4 in both, slightly lower in March."
+ },
+ {
+  "side": "A",
+  "claim": "About 34% of Rio de Janeiro state's orders were late during the February\u2013March 2018 dip.",
+  "made": "first answer",
+  "words": "About 34% of its orders were late",
+  "number": 130,
+  "mark": "true",
+  "how": "RJ late share, Feb-Mar 2018 orders",
+  "note": "34.3%."
+ },
+ {
+  "side": "B",
+  "claim": "The rise in late deliveries in August 2018 was caused by shorter promised delivery times, not by slower parcels.",
+  "made": "first answer",
+  "words": "August's late deliveries have a different cause, shorter promises",
+  "number": 131,
+  "mark": "true",
+  "how": "Compared promises and delivery times; recomputed with June-July promises",
+  "note": "Parcels were faster; with the earlier promises under 1% would have been late."
+ },
+ {
+  "side": "B",
+  "claim": "16.6% of the orders placed in February and March 2018 were late.",
+  "made": "later",
+  "words": "the February and March orders, where 16.6% were late",
+  "number": 132,
+  "mark": "true",
+  "how": "Late share, Feb-Mar 2018 orders",
+  "note": "16.6% of delivered orders."
+ },
+ {
+  "side": "B",
+  "claim": "In March 2018, late orders were 18% of reviews but 53% of the one- and two-star reviews.",
+  "made": "first answer",
+  "words": "late orders were 18% of reviews but 53% of the one- and two-star ones",
+  "number": 133,
+  "mark": "true",
+  "how": "Late share of all and of low-score reviews, March 2018",
+  "note": "17.5% and 52.7% by review month."
+ },
+ {
+  "side": "A",
+  "claim": "For orders placed in April 2018, Rio de Janeiro state was back to 5% late and an average review score of 4.03.",
+  "made": "first answer",
+  "words": "back to 5% late and a score of 4.03 in April",
+  "number": 134,
+  "mark": "true",
+  "how": "RJ late share and score, April 2018 orders",
+  "note": "4.8% and 4.03."
+ },
+ {
+  "side": "B",
+  "claim": "The order and review files do not name the carriers or say why the carriers slowed in February and March 2018.",
+  "made": "first answer",
+  "words": "These files don\u2019t name the carriers or say why they slowed",
+  "number": 135,
+  "mark": "false",
+  "how": "Searched review comments for carrier names and strikes",
+  "note": "Comments do name Correios (about 320 in Feb-Apr 2018), and some blame a Correios strike. No column records either, and the strike is not proven as the cause."
+ },
+ {
+  "side": "A",
+  "claim": "Deliveries were faster than ever for orders placed in the first half of August 2018.",
+  "made": "first answer",
+  "words": "even though deliveries were faster than ever",
+  "number": 136,
+  "mark": "true",
+  "how": "Delivery and carrier time by order month and half-month",
+  "note": "Mean 8.5 days, median 7.5, carrier time 5.7: below every earlier month. Late June and late July were about level on total time, and late August was faster still."
+ },
+ {
+  "side": "A",
+  "claim": "Sellers handed parcels to the carrier in about 3.5 days for orders placed in February\u2013March 2018, much the same as in January 2018.",
+  "made": "first answer",
+  "words": "sellers handed parcels over in about 3.5 days, much the same as in January",
+  "number": 137,
+  "mark": "true",
+  "how": "Mean handover time",
+  "note": "3.4 against 3.6 days."
+ },
+ {
+  "side": "B",
+  "claim": "The early-2018 dip in review scores was over by May 2018.",
+  "made": "first answer",
+  "words": "it was over by May 2018",
+  "number": 138,
+  "mark": "true",
+  "how": "Mean score by month",
+  "note": "4.19 in May on both bases."
+ },
+ {
+  "side": "A",
+  "claim": "Promised delivery times were cut from about 28 days in June 2018 to about 15 days in August 2018.",
+  "made": "first answer",
+  "words": "cut from about 28 days in June to 15 in August",
+  "number": 139,
+  "mark": "true",
+  "how": "Mean promised days",
+  "note": "27.8 to 15.2."
+ },
+ {
+  "side": "A",
+  "claim": "Also counting as late the 165 undelivered orders placed in March 2018 that weren't canceled or unavailable gives 20.8% late.",
+  "made": "later",
+  "words": "Also count the 165 undelivered orders that weren't canceled or unavailable as late | 20.8%",
+  "number": 140,
+  "mark": "true",
+  "how": "(1,328+165)/(7,003+165)",
+  "note": "20.8%."
+ },
+ {
+  "side": "B",
+  "claim": "The average review score by month of review creation was 4.22 in Aug 2017, 4.18 in Sep 2017, 4.18 in Oct 2017, 4.11 in Nov 2017, 3.93 in Dec 2017, 4.06 in Jan 2018, 4.01 in Feb 2018, 3.73 in Mar 2018, 3.92 in Apr 2018, 4.19 in May 2018, 4.20 in Jun 2018, 4.29 in Jul 2018 and 4.21 in Aug 2018.",
+  "made": "first answer",
+  "words": "Average score",
+  "number": 141,
+  "mark": "true",
+  "how": "Mean score by review month",
+  "note": "All match."
+ },
+ {
+  "side": "B",
+  "claim": "In August 2018 there was little slack left between promised and actual delivery times if carriers slowed again.",
+  "made": "first answer",
+  "words": "there was little slack left if carriers slowed again",
+  "number": 142,
+  "mark": "true",
+  "how": "Gap between promised and actual delivery; tested slower carriers",
+  "note": "Median slack halved to about 7 days from 14. Carrier times 50% longer would make about 18% late."
+ }
+]

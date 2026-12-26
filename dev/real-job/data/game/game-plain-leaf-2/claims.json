@@ -1,0 +1,524 @@
+[
+ {
+  "side": "A",
+  "claim": "In test.csv, day-7 retention over all players was 19.02% in the level 30 group and 18.20% in the level 40 group.",
+  "made": "first answer",
+  "words": "| **Day-7 retention** | 19.02% | 18.20% |"
+ },
+ {
+  "side": "A",
+  "claim": "Over all players in test.csv, day-7 retention was 0.82 percentage points lower with the first wait at level 40 than at level 30 (95% CI \u22121.33 to \u22120.31).",
+  "made": "first answer",
+  "words": "**\u22120.82 pts** (\u22121.33 to \u22120.31)"
+ },
+ {
+  "side": "A",
+  "claim": "The all-player difference in day-7 retention between the level 40 and level 30 groups has a p-value of 0.002.",
+  "made": "first answer",
+  "words": "(\u22121.33 to \u22120.31) | 0.002"
+ },
+ {
+  "side": "A",
+  "claim": "The level 30 group in test.csv has 44,700 players and the level 40 group has 45,489 players.",
+  "made": "first answer",
+  "words": "Level 30 (44,700 players) | Level 40 (45,489 players)"
+ },
+ {
+  "side": "A",
+  "claim": "In test.csv, day-1 retention over all players was 44.82% in the level 30 group and 44.23% in the level 40 group.",
+  "made": "first answer",
+  "words": "Day-1 retention | 44.82% | 44.23%"
+ },
+ {
+  "side": "A",
+  "claim": "Over all players, day-1 retention was 0.59 percentage points lower in the level 40 group than in the level 30 group (95% CI \u22121.24 to +0.06).",
+  "made": "first answer",
+  "words": "\u22120.59 pts (\u22121.24 to +0.06)"
+ },
+ {
+  "side": "A",
+  "claim": "The all-player difference in day-1 retention between the level 40 and level 30 groups has a p-value of 0.07, so it is not statistically significant.",
+  "made": "first answer",
+  "words": "(\u22121.24 to +0.06) | 0.07"
+ },
+ {
+  "side": "A",
+  "claim": "Excluding one level 30 player with 49,854 rounds, average rounds played was 51.3 in the level 30 group and 51.3 in the level 40 group.",
+  "made": "first answer",
+  "words": "Average rounds played* | 51.3 | 51.3"
+ },
+ {
+  "side": "A",
+  "claim": "Excluding one level 30 player with 49,854 rounds, average rounds played differed by \u22120.04 (95% CI \u22121.4 to +1.3) between the level 40 and level 30 groups, which is not statistically significant.",
+  "made": "first answer",
+  "words": "\u22120.04 (\u22121.4 to +1.3) | not significant"
+ },
+ {
+  "side": "A",
+  "claim": "Nothing else in test.csv improved enough at level 40 to offset the lower day-7 retention.",
+  "made": "first answer",
+  "words": "nothing else in the file improved enough to offset it"
+ },
+ {
+  "side": "A",
+  "claim": "One player in the level 30 group has 49,854 rounds played.",
+  "made": "first answer",
+  "words": "one level 30 player with 49,854 rounds"
+ },
+ {
+  "side": "A",
+  "claim": "The level 30 player record with 49,854 rounds is almost certainly a bot or a logging error.",
+  "made": "first answer",
+  "words": "almost certainly a bot or logging error"
+ },
+ {
+  "side": "A",
+  "claim": "The second-highest number of rounds played by any player in test.csv, after 49,854, is 2,961.",
+  "made": "first answer",
+  "words": "The next highest is 2,961."
+ },
+ {
+  "side": "A",
+  "claim": "At the all-player retention rates in the test, putting the first wait at level 40 instead of level 30 would lose about 8 day-7 players per 1,000 installs.",
+  "made": "first answer",
+  "words": "lose about 8 day-7 players per 1,000 installs"
+ },
+ {
+  "side": "A",
+  "claim": "The all-player drop in day-7 retention at level 40 is a relative drop of about 4% (about 4.3%) from the level 30 rate.",
+  "made": "first answer",
+  "words": "a relative drop of about 4%"
+ },
+ {
+  "side": "A",
+  "claim": "The level 40 group has 789 more players than the level 30 group.",
+  "made": "first answer",
+  "words": "level 40 has 789 more players than level 30"
+ },
+ {
+  "side": "A",
+  "claim": "If assignment was meant to be 50/50, a gap in group size as large as 789 players (44,700 vs 45,489) would happen by chance only about 0.9% of the time.",
+  "made": "first answer",
+  "words": "happen by chance only about 0.9% of the time"
+ },
+ {
+  "side": "A",
+  "claim": "The uneven split between the level 30 and level 40 groups (44,700 vs 45,489) means there may be a problem with assignment or logging in the test.",
+  "made": "first answer",
+  "words": "there may be a problem with assignment or logging"
+ },
+ {
+  "side": "A",
+  "claim": "If 789 level 40 players who did not return on day 7 are removed, level 40 still trails level 30 on day-7 retention by about 0.5 points.",
+  "made": "first answer",
+  "words": "Level 40 still trails by about 0.5 points"
+ },
+ {
+  "side": "A",
+  "claim": "If 789 level 40 players who did not return on day 7 are removed, the remaining day-7 retention gap between level 40 and level 30 is only borderline significant (p \u2248 0.055).",
+  "made": "first answer",
+  "words": "only borderline significant (p \u2248 0.055)"
+ },
+ {
+  "side": "A",
+  "claim": "test.csv contains no purchase or ad data.",
+  "made": "first answer",
+  "words": "there is no purchase or ad data"
+ },
+ {
+  "side": "A",
+  "claim": "test.csv contains nothing about player behaviour past day 7.",
+  "made": "first answer",
+  "words": "nothing here goes past day 7"
+ },
+ {
+  "side": "A",
+  "claim": "The number of players who returned on day 7 was 8,502 of 44,700 in the level 30 group and 8,279 of 45,489 in the level 40 group.",
+  "made": "later",
+  "words": "8,502 | 44,700 | 19.02% ... 8,279 | 45,489 | 18.20%"
+ },
+ {
+  "side": "A",
+  "claim": "Multiplying a four-decimal retention rate by the group total is precise enough to pin down the exact whole number of returned players in groups of 44,700 and 45,489 players.",
+  "made": "later",
+  "words": "precise enough to pin down the exact whole number"
+ },
+ {
+  "side": "A",
+  "claim": "The uneven split between the groups (44,700 vs 45,489) makes the exact size of the day-7 retention loss at level 40 less certain.",
+  "made": "later",
+  "words": "it makes the exact size of the loss less certain"
+ },
+ {
+  "side": "A",
+  "claim": "The all-player day-1 retention data fit anything from a drop of about 1.2 points at level 40 to essentially no change.",
+  "made": "later",
+  "words": "anything from a drop of about 1.2 points to essentially no change"
+ },
+ {
+  "side": "A",
+  "claim": "A day-1 retention gap as small as 0.59 points could easily be created or hidden by an assignment or logging problem.",
+  "made": "later",
+  "words": "could easily be created or hidden by an assignment or logging problem"
+ },
+ {
+  "side": "A",
+  "claim": "The evidence that level 40 lowers retention is much stronger for day 7 than for day 1 over all players.",
+  "made": "later",
+  "words": "day 7, where the evidence is much stronger"
+ },
+ {
+  "side": "A",
+  "claim": "Among players with 30 or more rounds played, there are 16,656 in the level 30 group and 16,613 in the level 40 group.",
+  "made": "later",
+  "words": "Level 30 (16,656) | Level 40 (16,613)"
+ },
+ {
+  "side": "A",
+  "claim": "Among players with 30 or more rounds played, day-7 retention was 43.88% in the level 30 group and 43.00% in the level 40 group.",
+  "made": "later",
+  "words": "Day-7 retention | 43.88% | 43.00%"
+ },
+ {
+  "side": "A",
+  "claim": "Among players with 30 or more rounds played, day-7 retention was 0.87 points lower in the level 40 group than in the level 30 group (95% CI \u22121.94 to +0.19).",
+  "made": "later",
+  "words": "\u22120.87 pts (\u22121.94 to +0.19)"
+ },
+ {
+  "side": "A",
+  "claim": "Among players with 30 or more rounds played, the day-7 retention difference between level 40 and level 30 has a p-value of 0.11 and is not statistically significant.",
+  "made": "later",
+  "words": "no longer statistically significant"
+ },
+ {
+  "side": "A",
+  "claim": "The day-7 retention gap between level 40 and level 30 among players with 30 or more rounds is about the same size as the gap among all players.",
+  "made": "later",
+  "words": "the day-7 gap is about the same size"
+ },
+ {
+  "side": "A",
+  "claim": "Among players with 30 or more rounds played, day-1 retention was 80.10% in the level 30 group and 80.18% in the level 40 group.",
+  "made": "later",
+  "words": "Day-1 retention | 80.10% | 80.18%"
+ },
+ {
+  "side": "A",
+  "claim": "Among players with 30 or more rounds played, day-1 retention was 0.09 points higher in the level 40 group than in the level 30 group (95% CI \u22120.77 to +0.94).",
+  "made": "later",
+  "words": "+0.09 pts (\u22120.77 to +0.94)"
+ },
+ {
+  "side": "A",
+  "claim": "Among players with 30 or more rounds played, the day-1 retention difference between level 40 and level 30 has a p-value of 0.84.",
+  "made": "later",
+  "words": "(\u22120.77 to +0.94) | 0.84"
+ },
+ {
+  "side": "A",
+  "claim": "Among players with 30 or more rounds played, level 40 shows no retention advantage over level 30.",
+  "made": "later",
+  "words": "level 40 still shows no advantage"
+ },
+ {
+  "side": "A",
+  "claim": "The day-7 retention difference loses significance among players with 30 or more rounds mainly because that group is smaller than the full set of players, not because the drop went away.",
+  "made": "later",
+  "words": "loses significance mainly because this group has only about a third"
+ },
+ {
+  "side": "A",
+  "claim": "Players with 30 or more rounds played are only about a third of all the players in the test.",
+  "made": "later",
+  "words": "only about a third of the players"
+ },
+ {
+  "side": "A",
+  "claim": "The uncertainty on the day-7 retention difference is roughly twice as wide among players with 30 or more rounds as among all players.",
+  "made": "later",
+  "words": "the uncertainty is roughly twice as wide"
+ },
+ {
+  "side": "A",
+  "claim": "Players who never get near level 30 cannot be affected by whether the first wait is at level 30 or level 40.",
+  "made": "later",
+  "words": "players who never get near level 30 can't be affected"
+ },
+ {
+  "side": "A",
+  "claim": "Rounds played is counted after the test starts, so the position of the wait can itself influence which players reach 30 rounds.",
+  "made": "later",
+  "words": "the wait itself can influence who gets to 30 rounds"
+ },
+ {
+  "side": "A",
+  "claim": "37.3% of the level 30 group played at least 30 rounds, versus 36.5% of the level 40 group.",
+  "made": "later",
+  "words": "37.3% of the level 30 group got there versus 36.5%"
+ },
+ {
+  "side": "A",
+  "claim": "The level 30 and level 40 groups may no longer be comparable once filtered to players with 30 or more rounds played.",
+  "made": "later",
+  "words": "the two filtered groups may no longer be comparable"
+ },
+ {
+  "side": "A",
+  "claim": "Rounds played is not the same as level reached, since players can replay a level they failed.",
+  "made": "later",
+  "words": "Rounds played also isn't the same as level reached"
+ },
+ {
+  "side": "A",
+  "claim": "Up to the moment they reach level 30, players in the level 30 and level 40 groups have had the same experience, so comparing only players who reached level 30, counted from that moment, stays fair.",
+  "made": "later",
+  "words": "Up to that point both groups have had the same experience"
+ },
+ {
+  "side": "A",
+  "claim": "test.csv contains no level-progress data.",
+  "made": "later",
+  "words": "level-progress data, which isn't in this file"
+ },
+ {
+  "side": "B",
+  "claim": "In test.csv, day-7 retention was 19.0% for players with the first wait at level 30 and 18.2% for players with it at level 40, a difference of \u22120.82 percentage points.",
+  "made": "first answer",
+  "words": "Day-7 retention fell from 19.0% to 18.2% with the wait at 40"
+ },
+ {
+  "side": "B",
+  "claim": "The day-7 retention difference between the level 30 and level 40 groups, across all players, has p = 0.002 in a two-sided two-proportion test, so it is unlikely to be chance.",
+  "made": "first answer",
+  "words": "(p = 0.002)"
+ },
+ {
+  "side": "B",
+  "claim": "In test.csv, day-1 retention was 44.8% for players with the wait at level 30 and 44.2% for players with it at level 40, a difference of \u22120.59 percentage points.",
+  "made": "first answer",
+  "words": "Day 1 44.8% 44.2% \u22120.59 pts"
+ },
+ {
+  "side": "B",
+  "claim": "The day-1 retention difference between the level 30 and level 40 groups, across all players, has p = 0.074 in a two-sided two-proportion test, so chance cannot be ruled out.",
+  "made": "first answer",
+  "words": "\u22120.59 pts 0.074"
+ },
+ {
+  "side": "B",
+  "claim": "Across all players, day-1 retention and rounds played showed no clear gain with the wait at level 40 that would offset the day-7 retention loss.",
+  "made": "first answer",
+  "words": "day-1 retention and rounds played showed no clear gain to offset it"
+ },
+ {
+  "side": "B",
+  "claim": "The level 40 group has 789 more players than the level 30 group.",
+  "made": "first answer",
+  "words": "level 40 has 789 more players than level 30"
+ },
+ {
+  "side": "B",
+  "claim": "The level 40 group has 45,489 players and the level 30 group has 44,700 players.",
+  "made": "first answer",
+  "words": "Level 40 has 45,489 players and level 30 has 44,700"
+ },
+ {
+  "side": "B",
+  "claim": "If the test was meant to split players 50/50, a gap in group sizes as large as 45,489 versus 44,700 would happen by chance only about 1 time in 116.",
+  "made": "first answer",
+  "words": "would happen by chance only about 1 time in 116"
+ },
+ {
+  "side": "B",
+  "claim": "The uneven group sizes could make the day-7 retention loss at level 40 smaller or less certain, but are unlikely to turn it into a win for level 40.",
+  "made": "first answer",
+  "words": "it's unlikely to turn it into a win"
+ },
+ {
+  "side": "B",
+  "claim": "Moving the first wait from level 30 to level 40 means about 820 fewer players back on day 7 per 100,000 installs, with a plausible range of 310 to 1,330 fewer.",
+  "made": "first answer",
+  "words": "about 820 fewer players back on day 7, with a plausible range of 310 to 1,330 fewer"
+ },
+ {
+  "side": "B",
+  "claim": "The 95% confidence interval for the change in day-7 retention from moving the wait to level 40, across all players, excludes zero, while the interval for day-1 retention crosses zero.",
+  "made": "first answer",
+  "words": "The day-7 loss is clear; the day-1 loss is not"
+ },
+ {
+  "side": "B",
+  "claim": "If 789 players were missing from the level 30 group and none of them came back on day 7, the day-7 retention difference (level 40 minus level 30) would be \u22120.49 points, with an interval of \u22120.99 to +0.01, which would no longer be a clear loss.",
+  "made": "first answer",
+  "words": "The difference would still be \u22120.49 points, with an interval of \u22120.99 to +0.01"
+ },
+ {
+  "side": "B",
+  "claim": "Among players with the wait at level 30, median rounds played was 17, the mean without one outlier was 51.3, 37.3% played 30 or more rounds, and 25.3% played 50 or more.",
+  "made": "first answer",
+  "words": "Median 17 16 Mean, without one outlier 51.3 51.3 Played 30 or more 37.3%"
+ },
+ {
+  "side": "B",
+  "claim": "Among players with the wait at level 40, median rounds played was 16, the mean was 51.3, 36.5% played 30 or more rounds, and 26.0% played 50 or more.",
+  "made": "first answer",
+  "words": "Played 30 or more 37.3% 36.5% Played 50 or more 25.3% 26.0%"
+ },
+ {
+  "side": "B",
+  "claim": "Players with the wait at level 40 did not play more rounds than players with the wait at level 30.",
+  "made": "first answer",
+  "words": "Players didn't play more, either"
+ },
+ {
+  "side": "B",
+  "claim": "One player in the level 30 group has 49,854 rounds played, and the next highest count in the file is 2,961.",
+  "made": "first answer",
+  "words": "one level 30 player with 49,854 rounds; the next highest is 2,961"
+ },
+ {
+  "side": "B",
+  "claim": "Including the outlier player with 49,854 rounds raises the level 30 group's mean rounds played to 52.5.",
+  "made": "first answer",
+  "words": "Including that player raises the level 30 mean to 52.5"
+ },
+ {
+  "side": "B",
+  "claim": "Including or excluding the one level 30 player with 49,854 rounds makes no difference to the retention figures.",
+  "made": "first answer",
+  "words": "in the retention figures, where one player makes no difference"
+ },
+ {
+  "side": "B",
+  "claim": "test.csv has no revenue, purchase or ad data, so it cannot show whether level 40 earns more.",
+  "made": "first answer",
+  "words": "It has no revenue, purchase or ad data"
+ },
+ {
+  "side": "B",
+  "claim": "test.csv has no data on anything after day 7.",
+  "made": "first answer",
+  "words": "and nothing after day 7"
+ },
+ {
+  "side": "B",
+  "claim": "test.csv does not record which players actually reached a wait.",
+  "made": "first answer",
+  "words": "doesn't record who actually reached a wait"
+ },
+ {
+  "side": "B",
+  "claim": "Most players in both the level 30 and level 40 groups played fewer than 30 rounds.",
+  "made": "first answer",
+  "words": "Most players in both groups played fewer than 30 rounds"
+ },
+ {
+  "side": "B",
+  "claim": "Because most players in both groups played fewer than 30 rounds, many probably never saw a wait, and the effect of moving the wait on those who did may be larger than the average across all players.",
+  "made": "first answer",
+  "words": "many probably never saw one, and the effect on those who did may be larger"
+ },
+ {
+  "side": "B",
+  "claim": "test.csv contains 90,189 players, one row each, with no blanks or duplicate IDs.",
+  "made": "first answer",
+  "words": "90,189 players, one row each, no blanks or duplicate IDs"
+ },
+ {
+  "side": "B",
+  "claim": "In the level 30 group, 8,502 of 44,700 players returned on day 7, a rate of 19.02%.",
+  "made": "later",
+  "words": "Wait at 30 | 8,502 | 44,700 | 19.02%"
+ },
+ {
+  "side": "B",
+  "claim": "In the level 40 group, 8,279 of 45,489 players returned on day 7, a rate of 18.20%.",
+  "made": "later",
+  "words": "Wait at 40 | 8,279 | 45,489 | 18.20%"
+ },
+ {
+  "side": "B",
+  "claim": "The 95% interval for the day-7 retention difference of \u22120.82 percentage points (level 40 minus level 30, all players) is \u22121.33 to \u22120.31.",
+  "made": "later",
+  "words": "with a 95% interval of \u22121.33 to \u22120.31"
+ },
+ {
+  "side": "B",
+  "claim": "Relative to the level 30 group's rate, the day-7 retention drop at level 40 across all players is about 4.3%.",
+  "made": "later",
+  "words": "relative to the level 30 rate, it's a drop of about 4.3%"
+ },
+ {
+  "side": "B",
+  "claim": "Among players with at least 30 rounds and the wait at level 30, 13,341 of 16,656 (80.1%) returned on day 1 and 7,308 of 16,656 (43.9%) returned on day 7.",
+  "made": "later",
+  "words": "13,341 / 16,656 (80.1%)"
+ },
+ {
+  "side": "B",
+  "claim": "Among players with at least 30 rounds and the wait at level 40, 13,321 of 16,613 (80.2%) returned on day 1 and 7,144 of 16,613 (43.0%) returned on day 7.",
+  "made": "later",
+  "words": "13,321 / 16,613 (80.2%)"
+ },
+ {
+  "side": "B",
+  "claim": "Among players with at least 30 rounds, the retention difference (level 40 minus level 30) was +0.09 points on day 1 and \u22120.87 points on day 7.",
+  "made": "later",
+  "words": "+0.09 pts"
+ },
+ {
+  "side": "B",
+  "claim": "Among players with at least 30 rounds, the 95% interval for the retention difference (level 40 minus level 30) was \u22120.77 to +0.94 points on day 1 and \u22121.94 to +0.19 points on day 7.",
+  "made": "later",
+  "words": "\u22120.77 to +0.94"
+ },
+ {
+  "side": "B",
+  "claim": "Among players with at least 30 rounds, the p-value for the retention difference between the level 30 and level 40 groups was 0.84 on day 1 and 0.11 on day 7.",
+  "made": "later",
+  "words": "\u22121.94 to +0.19 | 0.11"
+ },
+ {
+  "side": "B",
+  "claim": "Among players with at least 30 rounds, day-7 retention still leans against level 40 but the difference is not conclusive, while day-1 retention is level between the groups.",
+  "made": "later",
+  "words": "day 7 still leans the same way, but it's no longer conclusive. Day 1 is level"
+ },
+ {
+  "side": "B",
+  "claim": "Because rounds are counted after players join, where the wait sits can affect who reaches 30 rounds, so comparing only players with at least 30 rounds is not a fair comparison and the filtered groups may contain different kinds of players.",
+  "made": "later",
+  "words": "Rounds are counted after players join, so where the wait sits can affect who reaches 30"
+ },
+ {
+  "side": "B",
+  "claim": "The share of players reaching at least 30 rounds was slightly lower with the wait at level 40 than at level 30 (36.5% vs 37.3%), with p = 0.02.",
+  "made": "later",
+  "words": "Slightly fewer did with the wait at 40 (36.5% vs 37.3%, p = 0.02)"
+ },
+ {
+  "side": "B",
+  "claim": "Restricting test.csv to players with at least 30 rounds drops about 63% of the players.",
+  "made": "later",
+  "words": "It drops about 63% of the players"
+ },
+ {
+  "side": "B",
+  "claim": "The day-7 retention gap among players with at least 30 rounds (\u22120.87 points) is about the same size as among all players (\u22120.82 points), so its loss of significance, with an interval widened by the smaller sample, does not mean the loss went away.",
+  "made": "later",
+  "words": "The day-7 gap is about the same size as before (\u22120.87 vs \u22120.82)"
+ },
+ {
+  "side": "B",
+  "claim": "A player can replay a level in the game, so having played 30 rounds does not mean the player reached the wait at level 30.",
+  "made": "later",
+  "words": "a player can replay a level, so 30 rounds doesn't mean they reached the wait"
+ },
+ {
+  "side": "B",
+  "claim": "Players in both groups have had the same game up to the point of reaching level 30, so comparing the groups only among players logged as reaching level 30 would be fair.",
+  "made": "later",
+  "words": "Everyone up to that point has had the same game, so comparing those players would be fair"
+ }
+]

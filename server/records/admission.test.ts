@@ -897,7 +897,11 @@ describe("Event admission refusal classes & enrichment", () => {
       );
     for (const first of [tune, send])
       for (const late of [tune, send]) {
-        const result = admit(form, [logged(admit(form, [], first(by("a", "1"))))], late(phone));
+        const result = admit(
+          form,
+          [logged(admit(form, [], first(by("a", "1"))))],
+          late(phone),
+        );
         if (first === late) expectRefused(result, "unread-action");
         else logged(result);
       }

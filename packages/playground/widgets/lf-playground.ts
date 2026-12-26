@@ -1561,9 +1561,11 @@ export const Playground = Html.component({
         // An undo leaves nothing for a reload to send again.
         const held = heldIn($.props);
         const over = held && !same(held.mine, next);
-        return $.evolve({ mine: next, ...(!sent && { logged: next }), acted: false }).run(
-          ...(over ? hold($.props, undefined) : []),
-        );
+        return $.evolve({
+          mine: next,
+          ...(!sent && { logged: next }),
+          acted: false,
+        }).run(...(over ? hold($.props, undefined) : []));
       }
       // What this tab has set or put back since stands over what another one recorded.
       const merged = rebased(logged, mine, next);

@@ -10,6 +10,7 @@ import {
   EVENTS_FILE,
   statIfExists,
 } from "../../../../server/storage/files.ts";
+import { userError } from "../../lib/cli.ts";
 import {
   distribution,
   makeTranscriptLoader,
@@ -17,13 +18,7 @@ import {
   pageTimings,
   spread,
 } from "./page-timings.ts";
-import {
-  instantUs,
-  localIso,
-  timeFlag,
-  userError,
-  WAIT_CAUSES,
-} from "./reply-phases.ts";
+import { instantUs, localIso, timeFlag, WAIT_CAUSES } from "./reply-phases.ts";
 
 const MILESTONES = [
   "queued",

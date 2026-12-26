@@ -298,8 +298,8 @@ def event_clauses(entry: dict, registry: dict | None) -> list[dict]:
     leaves the event unexplained; it never substitutes instructions from a different
     layer. What each case of each kind receives from the shipped layer,
     clause by clause, is snapshotted in
-    `tests/model/interact_contract/_regtest_outputs/`, by
-    `test_each_case_of_an_event_is_told_what_the_snapshot_shows`."""
+    `server/agents/__snapshots__/layer-contract.test.ts.snap`
+    (`server/agents/layer-contract.test.ts`)."""
     from leaf.source.registry.schema import json_validator
 
     declared = (registry or {}).get("$events", {})

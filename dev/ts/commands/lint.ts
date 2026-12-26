@@ -11,7 +11,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Console, Effect } from "effect";
-import { Argument, CliError, Command } from "effect/cli";
+import { Argument, Command } from "effect/cli";
 import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
 import { readShippedBrowserFacts } from "../../../server/pages/packages.ts";
 import { analyzeCss } from "../../../server/source/css.ts";
@@ -26,6 +26,7 @@ import {
   packageLintContext,
 } from "../../../server/source/package-lint.ts";
 import type { SourceFinding } from "../../../server/source/urls.ts";
+import { userError } from "../lib/cli.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
 const STYLE_TAG_RE = /<style[^>]*>([\s\S]*?)<\/style>/gi;
@@ -282,7 +283,7 @@ export default Command.make(
   Effect.fn(function* ({ paths }) {
     yield* Effect.tryPromise({
       try: () => ensureTypescriptOutputs(REPO_ROOT),
-      catch: (cause) => new CliError.UserError({ cause, userMessage: String(cause) }),
+      catch: (cause) => userError(String(cause), cause),
     });
     const findings = yield* Effect.promise(() =>
       lintRepoFiles(

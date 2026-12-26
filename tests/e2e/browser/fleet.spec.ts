@@ -627,10 +627,12 @@ test.describe("under a finger", () => {
     await expect(poles).toContainText(line);
     expect((await boxes(poles))[0]?.top).toBe(stood?.top);
     await actions.tap();
-    await page.getByRole("button", { name: "Open answer" }).tap();
+    // A click, since Playwright's Firefox taps from a script, and the menu then closes
+    // before the thread opens.
+    await page.getByRole("button", { name: "Open answer" }).click();
     await expect(
-      page.getByText("Three commits are on no remote.").locator("visible=true").first(),
-    ).toBeVisible();
+      page.locator(".lf-fp-view", { hasText: "Three commits are on no remote." }),
+    ).toBeFocused();
 
     // Its own row says it from then on.
     await page.keyboard.press("Escape");
@@ -733,50 +735,66 @@ test(
   },
 );
 
-test(
-  "the page in the frame ends above a phone's keyboard",
-  { tag: "@webkit" },
-  async ({ page, serve }) => {
-    await page.setViewportSize({ width: 402, height: 714 });
-    await page.addInitScript(OVERLAID_KEYBOARD);
-    // Persistent servers share the host's key, whose cookie a frame can't set in WebKit.
-    const film = await serve(leafPage("Cut the film", "<h1>Cut the film</h1>"), {
-      lifetime: "persistent",
-    });
-    // Fleet's own page fills the window (packages/fleet/scripts/start.ts).
-    const start = FLEET.replace("<html", '<html class="fleet-page"').replace(
-      "</head>",
-      "<style>main { --lf-full-height: 1; display: flex; flex-direction: column; block-size: 100dvh; padding: 0 }</style></head>",
-    );
-    const fleet = await serve(start, {
-      packages: ["ui", "fleet"],
-      reading: false,
-      lifetime: "persistent",
-    });
-    const [first] = sessionPages(new URL(fleet.url).origin, { "Cut the film": {} });
-    await listPages(page, [{ ...first, url: film.baseUrl }]);
-    await openPage(page, fleet.url);
-
-    const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
-    const cover = (height: number) =>
-      page.evaluate(
-        (by) => (window as Window & { __cover?: (by: number) => void }).__cover?.(by),
-        height,
+// An iPhone's browser goes on naming what had focus in the page before the tap.
+const frameUnnamed = () => {
+  if (window !== window.top) return;
+  const { get } = Object.getOwnPropertyDescriptor(Document.prototype, "activeElement")!;
+  let last: Element | null = null;
+  Object.defineProperty(Document.prototype, "activeElement", {
+    get() {
+      const at = get!.call(this) as Element | null;
+      if (at && !at.matches("body, iframe")) last = at;
+      return last ?? at;
+    },
+  });
+};
+for (const named of [true, false])
+  test(
+    `the page in the frame ends above a phone's keyboard, where the browser ${named ? "names the frame" : "doesn't name the frame"}`,
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      await page.setViewportSize({ width: 402, height: 714 });
+      await page.addInitScript(OVERLAID_KEYBOARD);
+      if (!named) await page.addInitScript(frameUnnamed);
+      // Persistent servers share the host's key, whose cookie a frame can't set in WebKit.
+      const film = await serve(leafPage("Cut the film", "<h1>Cut the film</h1>"), {
+        lifetime: "persistent",
+      });
+      // Fleet's own page fills the window (packages/fleet/scripts/start.ts).
+      const start = FLEET.replace("<html", '<html class="fleet-page"').replace(
+        "</head>",
+        "<style>main { --lf-full-height: 1; display: flex; flex-direction: column; block-size: 100dvh; padding: 0 }</style></head>",
       );
-    const foot = () => shown.evaluate((frame) => frame.getBoundingClientRect().bottom);
-    await expect.poll(foot).toBe(714);
-    const box = shown
-      .contentFrame()
-      .locator(".lf-floating-panel leaf-text")
-      .filter({ visible: true });
-    await box.click();
-    await expect(box).toBeFocused();
-    await cover(330);
-    await expect.poll(foot).toBe(714 - 330);
-    await cover(0);
-    await expect.poll(foot).toBe(714);
-  },
-);
+      const fleet = await serve(start, {
+        packages: ["ui", "fleet"],
+        reading: false,
+        lifetime: "persistent",
+      });
+      const [first] = sessionPages(new URL(fleet.url).origin, { "Cut the film": {} });
+      await listPages(page, [{ ...first, url: film.baseUrl }]);
+      await openPage(page, fleet.url);
+
+      const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+      const cover = (height: number) =>
+        page.evaluate(
+          (by) => (window as Window & { __cover?: (by: number) => void }).__cover?.(by),
+          height,
+        );
+      const foot = () =>
+        shown.evaluate((frame) => frame.getBoundingClientRect().bottom);
+      await expect.poll(foot).toBe(714);
+      const box = shown
+        .contentFrame()
+        .locator(".lf-floating-panel leaf-text")
+        .filter({ visible: true });
+      await box.click();
+      await expect(box).toBeFocused();
+      await cover(330);
+      await expect.poll(foot).toBe(714 - 330);
+      await cover(0);
+      await expect.poll(foot).toBe(714);
+    },
+  );
 
 test(
   "Back returns to the page shown before, as the user left it",

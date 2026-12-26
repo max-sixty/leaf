@@ -102,6 +102,7 @@ const main = async () => {
       { HARNESS_SESSION_ENV_VARS },
       { stdoutIsTty, writeFdLine },
       { pluginRoot },
+      { subcommandLoaders },
       { readEnv },
     ] = await Promise.all([
       import("@effect/platform-bun"),
@@ -111,27 +112,9 @@ const main = async () => {
       import("./platform/env"),
       import("./platform/fs-ops"),
       import("./storage/files"),
+      import("./commands/loaders"),
       import("./platform/util"),
     ]);
-
-    const subcommandLoaders = {
-      server: () => import("./commands/server").then((m) => m.serverCommand),
-      page: () => import("./commands/page-events").then((m) => m.pageCommand),
-      package: () => import("./commands/package").then((m) => m.packageCommand),
-      data: () => import("./commands/data").then((m) => m.dataCommand),
-      file: () => import("./commands/file").then((m) => m.fileCommand),
-      connection: () =>
-        import("./commands/page-export").then((m) => m.connectionCommand),
-      session: () => import("./commands/session").then((m) => m.sessionCommand),
-      delivery: () => import("./commands/delivery").then((m) => m.deliveryCommand),
-      thread: () => import("./commands/thread").then((m) => m.threadCommand),
-      task: () => import("./commands/task").then((m) => m.taskCommand),
-      wait: () => import("./commands/wait").then((m) => m.waitCommand),
-      hook: () => import("./commands/hook").then((m) => m.hookCommand),
-      "session-end": () => import("./commands/hook").then((m) => m.sessionEndCommand),
-      codex: () => import("./commands/hook").then((m) => m.codexCommand),
-      mcp: () => import("./agents/mcp").then((m) => m.mcpCommand),
-    };
 
     const singleLoader =
       first !== undefined && Object.hasOwn(subcommandLoaders, first)

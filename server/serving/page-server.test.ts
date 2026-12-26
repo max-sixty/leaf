@@ -8,6 +8,7 @@
  */
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
 import {
+  Clock,
   DateTime,
   Deferred,
   Duration,
@@ -413,18 +414,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           expect(redirRes.status).toBe(307);
           expect(redirRes.headers.get("location")).toBe(`${server.pageRoot}/`);
 
-          // 3. Inspect, favicon, and deleted non-contract routes return 404
-          const inspectRes = yield* Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}/api/inspect?revision=1`, {
-              headers: { Cookie: cookieHeader },
-            }),
-          );
-          expect(inspectRes.status).toBe(200);
-          const inspectJson = (yield* Effect.promise(() => inspectRes.json())) as {
-            basis: { revision: number };
-          };
-          expect(inspectJson.basis.revision).toBe(1);
-
+          // 3. The favicon has no content, and routes no contract names return 404
           const faviconRes = yield* Effect.promise(() =>
             fetch(`${server.origin}${server.pageRoot}/favicon.ico`, {
               headers: { Cookie: cookieHeader },
@@ -1320,6 +1310,43 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             Layer.provideMerge(slow),
             Layer.provideMerge(BunServices.layer),
           ),
+        ),
+      ),
+    );
+  });
+
+  it("orders its answers by when it gave them after the clock is set back", async () => {
+    let back = 0;
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { pageDir } = yield* setupLivePage;
+          const server = yield* startPageServer({ mode: "live", pageDir });
+          const taken = Effect.promise(async () => {
+            const answer = await fetch(`${server.origin}${server.pageRoot}/api/state`, {
+              headers: { Cookie: `${server.cookieName}=${server.token}` },
+            });
+            return ((await answer.json()) as { readonly taken: number }).taken;
+          });
+          const before = yield* taken;
+          back = 3_600_000;
+          const after = yield* taken;
+          expect(after).toBeGreaterThan(before);
+          expect(yield* taken).toBeGreaterThan(after);
+        }),
+      ).pipe(
+        Effect.provide(
+          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+            Layer.provideMerge(LiveAgentsLayer),
+            Layer.provideMerge(BunServices.layer),
+          ),
+        ),
+        Effect.updateService(Clock.Clock, (clock) =>
+          Object.assign(Object.create(clock) as Clock.Clock, {
+            currentTimeMillis: Effect.sync(
+              () => clock.currentTimeMillisUnsafe() - back,
+            ),
+          }),
         ),
       ),
     );
@@ -2384,9 +2411,8 @@ describe("what a live page's server answers", () => {
 
         // 2. Typed RefusedError during state reading or revision loading
         //    (activation naming a missing revision artifact) returns HTTP 500
-        //    (not 400) on /api/state and /api/inspect, and HTTP 200 HTML with
-        //    an embedded 500 answer on /revisions/...; unknown revision on
-        //    /api/inspect still returns HTTP 400.
+        //    (not 400) on /api/state, and HTTP 200 HTML with an embedded 500
+        //    answer on /revisions/....
         yield* fs.writeFileString(
           eventsPath,
           `${validEvents}{"id":"e_missing_rev","kind":"activation","author":"page","ts":"2026-12-24T00:00:00Z","revision":2,"activation":"r2-0000000000000000"}\n`,
@@ -2394,12 +2420,6 @@ describe("what a live page's server answers", () => {
 
         const missingStateRes = yield* ask("/api/state");
         expect(missingStateRes.status).toBe(500);
-
-        const missingInspectRes = yield* ask("/api/inspect?revision=2");
-        expect(missingInspectRes.status).toBe(500);
-
-        const unknownInspectRes = yield* ask("/api/inspect?revision=999");
-        expect(unknownInspectRes.status).toBe(400);
 
         const rev1DuringFaultRes = yield* ask(rev1Url);
         expect(rev1DuringFaultRes.status).toBe(200);

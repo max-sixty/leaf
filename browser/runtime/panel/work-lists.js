@@ -17,7 +17,7 @@ import {
 import { closePanel, openPanel } from "./panel-nav.js";
 import { growView, heldHeight } from "./box-motion.js";
 
-import { Atom, Option } from "/vendor/effect-ui.js";
+import { Atom,               Option } from "/vendor/effect-ui.js";
 import { PanelAct, tellView } from "./panel-events.js";
 import {                readAtom } from "../base/state-atom.js";
 import { agentSays, runOf,               } from "../base/voice.js";
@@ -27,7 +27,7 @@ import { pressLed } from "../dom/focus.js";
 
 import { inlineText, joinInline,             } from "../lib/inline.js";
 import { capitalized } from "../lib/words.js";
-import { commentOnTarget } from "../annotations/composing/box-acts.js";
+
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
@@ -269,10 +269,12 @@ const walkedStop = (get           = readAtom) => {
 };
 
 export function createWorkLists({
+  commentOn,
   workListActions,
   withdraw,
   hasPrimaryReader,
 }
+
 
 
 
@@ -842,7 +844,7 @@ export function createWorkLists({
       const node = elementById(target);
       const at = node ? aimTargetAt(node) : null;
       closePanel();
-      if (at) commentOnTarget(at);
+      if (at) commentOn(at);
     });
   const show = (key        ) => arrive(key, closePanel);
   function undo(key        ) {

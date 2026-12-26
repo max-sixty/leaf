@@ -15,7 +15,6 @@ import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TypedDict
 from urllib.parse import urlsplit
 
 import click
@@ -32,34 +31,30 @@ def _socket_path(endpoint: str) -> Path | None:
     return Path(parsed.path) if parsed.scheme == "unix" else None
 
 
-_ConnectionOptions = TypedDict(  # noqa: UP013
-    "_ConnectionOptions",
-    {
-        "open_timeout": float,
-        "close_timeout": float,
-        "compression": None,
-        "max_size": None,
-        "max_queue": None,
-    },
-)
-
-
-def app_server_connect(endpoint: str, *, open_timeout: float = START_TIMEOUT):
+def app_server_connect(endpoint: str):
     """Open one connection to a local App Server, by socket or by loopback."""
     from websockets.sync.client import connect, unix_connect
 
     socket_path = _socket_path(endpoint)
-    options: _ConnectionOptions = {
-        "open_timeout": open_timeout,
-        "close_timeout": 1,
-        "compression": None,
-        "max_size": None,
-        "max_queue": None,
-    }
     connection = (
-        unix_connect(str(socket_path), uri="ws://localhost/rpc", **options)
+        unix_connect(
+            str(socket_path),
+            uri="ws://localhost/rpc",
+            open_timeout=START_TIMEOUT,
+            close_timeout=1,
+            compression=None,
+            max_size=None,
+            max_queue=None,
+        )
         if socket_path is not None
-        else connect(endpoint, **options)
+        else connect(
+            endpoint,
+            open_timeout=START_TIMEOUT,
+            close_timeout=1,
+            compression=None,
+            max_size=None,
+            max_queue=None,
+        )
     )
     return connection.__enter__()
 
@@ -104,19 +99,15 @@ def private_app_server(
     executable: str,
     *,
     env: dict[str, str] | None = None,
-    arguments: tuple[str, ...] = (),
     cwd: str | None = None,
-    log_path: Path | None = None,
 ) -> Generator[tuple[str, subprocess.Popen]]:
     """Run one App Server on a Unix socket only this user can reach."""
-    if log_path is not None:
-        log_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="leaf-codex-", dir="/tmp") as directory:
         path = Path(directory) / "app-server.sock"
         endpoint = f"unix://{path}"
-        with log_path.open("a+b") if log_path else tempfile.TemporaryFile() as log:
+        with tempfile.TemporaryFile() as log:
             server = subprocess.Popen(
-                [executable, "app-server", "--listen", endpoint, *arguments],
+                [executable, "app-server", "--listen", endpoint],
                 env=os.environ if env is None else env,
                 cwd=cwd,
                 stdin=subprocess.DEVNULL,
@@ -139,13 +130,11 @@ def app_server_request(
     request_id: int,
     params: dict,
     on_notification=None,
-    *,
-    silence: float | None = None,
 ) -> dict:
     """Make one request on an App Server connection and return its result."""
     socket.send(json.dumps({"method": method, "id": request_id, "params": params}))
     while True:
-        message = json.loads(socket.recv(timeout=silence))
+        message = json.loads(socket.recv())
         if message.get("id") == request_id and "method" not in message:
             if error := message.get("error"):
                 raise AppServerRequestRejected(
@@ -162,8 +151,6 @@ def app_server_handshake(
     name: str,
     title: str,
     on_notification=None,
-    *,
-    silence: float | None = None,
 ) -> None:
     """Complete the exchange every Leaf App Server connection opens with."""
     app_server_request(
@@ -175,7 +162,6 @@ def app_server_handshake(
             "capabilities": {"requestAttestation": False},
         },
         on_notification,
-        silence=silence,
     )
     socket.send(json.dumps({"method": "initialized", "params": {}}))
 

@@ -27,12 +27,6 @@ JOURNEY = json.loads(Path(__file__).with_name("fork-journey.json").read_text())
 PAGE = "/home/you/.local/state/leaf/pages/importer-review"
 THREAD = "9d3c8e8c"
 
-# The opening tags Leaf's fork prompts wrap their instructions in.
-OPENINGS = {
-    "turn-end": "<leaf-fork-check>",
-    "line": "<leaf-line-fork>",
-}
-
 
 def message(seq: int, identity: str, author: str, text: str, **more) -> dict:
     """A thread message as a delivery's thread digest carries it."""
@@ -200,13 +194,9 @@ def _rendered() -> dict[str, str]:
 
 def references() -> list[Path]:
     """The shipped references the prompts quote, which a preview follows."""
-    refs = ROOT / "skills" / "leaf" / "references"
     return [
         ROOT / "server" / "agents" / "turn-end-check.md",
-        refs / "authoring-questions.md",
-        refs / "conversation-loop.md",
-        refs / "page-authoring.md",
-        refs / "threads.md",
+        *sorted((ROOT / "skills" / "leaf" / "references").glob("*.md")),
     ]
 
 

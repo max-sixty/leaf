@@ -41,6 +41,7 @@ import {
   latestRevision,
   loadRevision,
   readRevisionManifestDigest,
+  sheetDrops,
   unansweredMedia,
   uncapturedErrors,
 } from "../source/revisions";
@@ -219,7 +220,7 @@ export const checkedText = Effect.fn("sourceChecks.checkedText")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const allowEmpty = options.allowEmpty === true;
-  if (text === undefined || (!allowEmpty && text.trim() === "")) {
+  if (text === undefined || (!allowEmpty && text.length === 0)) {
     const hint = allowEmpty ? "; pass --text '' to fold without summary prose" : "";
     return yield* new RefusedError({ reason: `empty text (${NO_BODY}${hint})` });
   }
@@ -661,6 +662,7 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
     });
     extra.push(...sampleErrs);
     extra.push(...(yield* uncapturedSampleErrors(pageDir, frag)));
+    extra.push(...sheetDrops(frag.deliveredSheets()));
 
     return yield* addUnknownWidgetHints(markupFindings(frag, registry, () => extra));
   },

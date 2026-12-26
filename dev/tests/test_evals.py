@@ -399,7 +399,7 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     # grader through the arm's Leaf.
     import os
 
-    from leaf_dev import ROOT, fork_eval, prompts
+    from leaf_dev import ROOT, fork_eval
 
     work = tmp_path / "work"
     asked = tmp_path / "prompt"
@@ -454,7 +454,7 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
         assert response["cost"] == 0.028
     else:
         assert "cost" not in response
-    opening = prompts.OPENINGS
+    opening = {"turn-end": "<leaf-fork-check>", "line": "<leaf-line-fork>"}
     assert opening[fork_eval.CASES[case]["fork"]] in asked.read_text()
     records = [
         json.loads(line)

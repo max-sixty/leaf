@@ -665,7 +665,7 @@ export const drawnReadings = Effect.fn("data.drawnReadings")(function* (
 /**
  * Digest of all current sources' contracts, revisions, runs, error presence,
  * and validity used to key `render-reading@57` and `drawn-visuals@74` caches.
- * Valid sources hash `null` in the error slot (matching Python's `None`);
+ * Valid sources hash `null` in the error slot;
  * errored sources hash `"error"` rather than runtime-specific prose.
  */
 export const dataVersion = (
@@ -722,7 +722,7 @@ export const dataErrors = (stored: StoredData): ReadonlyArray<string> => {
 export const dataRefused = (err: DataContractError): RefusedError =>
   new RefusedError({ reason: err.message });
 
-/** Subset of `stored` keeping only the sources named in `names` (`data.data_of`). */
+/** Subset of `stored` keeping only the sources named in `names`. */
 export const dataOf = (stored: StoredData, names: ReadonlySet<string>): StoredData => {
   const sources: Record<string, DataSourceEntry> = {};
   for (const [name, entry] of Object.entries(stored.sources)) {
@@ -732,7 +732,7 @@ export const dataOf = (stored: StoredData, names: ReadonlySet<string>): StoredDa
 };
 
 /**
- * Write raw data publications under `<pageDir>/data/` (`data.write_data`), used
+ * Write raw data publications under `<pageDir>/data/`, used
  * when initializing a live sample child directory from its parent's snapshot.
  */
 export const writeData = Effect.fn("data.writeData")(function* (

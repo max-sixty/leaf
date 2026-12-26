@@ -1,6 +1,8 @@
 """Developer tooling checks."""
 
 import html
+import json
+import re
 import subprocess
 from typing import cast
 
@@ -96,6 +98,25 @@ def test_internals_shows_each_prompt_as_leaf_writes_it():
         assert text is not None
         shown[slot.attrs["data-prompt"]] = text.text
     assert shown == {name: render() for name, render in prompts.PROMPTS.items()}
+
+
+def test_delivery_prompt_includes_kernel_handling_clauses_before_events():
+    """The internals delivery prompt derives real kernel handling clauses and orders
+    `handling` before `events`, matching `Delivery.batchData`."""
+    rendered = prompts.PROMPTS["delivery"]()
+    match = re.search(r"```json\n(.*?)\n```", rendered, re.DOTALL)
+    assert match is not None
+    payload = json.loads(match.group(1))
+    [batch] = payload["batches"]
+    assert isinstance(batch["handling"], dict)
+    assert "h1" in batch["handling"]
+    assert batch["events"]
+    for event in batch["events"]:
+        refs = event.get("handling") or []
+        assert refs
+        assert set(refs) <= set(batch["handling"])
+    keys = list(batch.keys())
+    assert keys.index("handling") < keys.index("events")
 
 
 def test_demo_waiter_preserves_the_reason_a_wait_delivered_nothing():

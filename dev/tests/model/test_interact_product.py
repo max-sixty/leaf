@@ -24,11 +24,7 @@ def test_corpus_is_generated_from_the_examples():
     # Composition keeps each source's outline, including the ones inside live
     # samples: the corpus tab and sample document provide their existing scopes.
     def contents(document):
-        return {
-            node["attrs"]["id"]
-            for node in document.lf_elements
-            if node["tag"] == "lf-toc"
-        }.union(*(contents(sample["document"]) for sample in document.samples))
+        return {node.attrs["id"] for node in document.tree.select("lf-toc")}
 
     expected = set().union(
         *(contents(SourceDocument(path.read_text())) for path in corpus.sources())

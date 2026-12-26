@@ -7,13 +7,12 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Effect, Layer, Result } from "effect";
+import { Effect, Layer, Result, type Scope } from "effect";
 import type * as ClaimsMod from "../../server/agents/claims.ts";
 import type * as DeliveryMod from "../../server/agents/delivery.ts";
 import type * as ForksMod from "../../server/agents/forks.ts";
 import type * as InferenceTypesMod from "../../server/agents/inference/types.ts";
 import type * as LiveLayerMod from "../../server/agents/live-layer.ts";
-import type * as PageOpsMod from "../../server/agents/page-ops.ts";
 import type * as PageRepairMod from "../../server/agents/page-repair.ts";
 import type * as PresenceMod from "../../server/agents/presence.ts";
 import type * as SummaryForkMod from "../../server/agents/summary-fork.ts";
@@ -36,10 +35,8 @@ import type * as RegistryMod from "../../server/source/registry.ts";
 import type * as RevisionsMod from "../../server/source/revisions.ts";
 import type * as UrlsMod from "../../server/source/urls.ts";
 
-const readStdinJson = async <T>(): Promise<T> => {
-  const text = await Bun.stdin.text();
-  return JSON.parse(text) as T;
-};
+const readStdinJson = async <T>(): Promise<T> =>
+  JSON.parse(await Bun.stdin.text()) as T;
 
 const isFile = (filePath: string): boolean => {
   try {
@@ -52,13 +49,25 @@ const isFile = (filePath: string): boolean => {
 const loadArm = <T>(arm: string, rel: string): Promise<T> =>
   import(path.join(arm, "server", rel)) as Promise<T>;
 
-const main = async (): Promise<void> => {
-  const [action, arm, ...rest] = process.argv.slice(2);
-  if (!action || !arm) {
-    process.stderr.write("usage: server-bridge.ts <action> <arm> [args...]\n");
-    process.exit(2);
-  }
+type AgentsContext =
+  | Layer.Success<typeof LiveLayerMod.LiveAgentsLayer>
+  | BunServices.BunServices
+  | Scope.Scope;
 
+const runWithAgents = async <A, E>(
+  arm: string,
+  program: Effect.Effect<A, E, AgentsContext>,
+): Promise<A> => {
+  const liveLayerMod = await loadArm<typeof LiveLayerMod>(arm, "agents/live-layer.ts");
+  const layer = Layer.provideMerge(liveLayerMod.LiveAgentsLayer, BunServices.layer);
+  return Effect.runPromise(program.pipe(Effect.scoped, Effect.provide(layer)));
+};
+
+const dispatch = async (
+  action: string,
+  arm: string,
+  rest: ReadonlyArray<string>,
+): Promise<unknown> => {
   switch (action) {
     case "admit": {
       const [pageDir, stampedFlag, acknowledgeFlag] = rest;
@@ -66,18 +75,13 @@ const main = async (): Promise<void> => {
       const stamped = stampedFlag === "1";
       const acknowledge = acknowledgeFlag === "1";
       const events = await readStdinJson<Array<Record<string, unknown>>>();
-      const [liveLayerMod, transactionMod, revisionsMod, deliveryMod] =
-        await Promise.all([
-          loadArm<typeof LiveLayerMod>(arm, "agents/live-layer.ts"),
-          loadArm<typeof TransactionMod>(arm, "records/transaction.ts"),
-          loadArm<typeof RevisionsMod>(arm, "source/revisions.ts"),
-          loadArm<typeof DeliveryMod>(arm, "agents/delivery.ts"),
-        ]);
-      const agentsLayer = Layer.provideMerge(
-        liveLayerMod.LiveAgentsLayer,
-        BunServices.layer,
-      );
-      const admitted = await Effect.runPromise(
+      const [transactionMod, revisionsMod, deliveryMod] = await Promise.all([
+        loadArm<typeof TransactionMod>(arm, "records/transaction.ts"),
+        loadArm<typeof RevisionsMod>(arm, "source/revisions.ts"),
+        loadArm<typeof DeliveryMod>(arm, "agents/delivery.ts"),
+      ]);
+      return runWithAgents(
+        arm,
         Effect.gen(function* () {
           const delivery = yield* deliveryMod.Delivery;
           return yield* transactionMod.withPageTransaction(pageDir, {}, (txn) =>
@@ -99,16 +103,13 @@ const main = async (): Promise<void> => {
                 count += 1;
               }
               if (acknowledge && txn.events.length > 0) {
-                const lastSeq = txn.events[txn.events.length - 1]!.seq;
-                yield* delivery.recordAck(txn, lastSeq);
+                yield* delivery.recordAck(txn, txn.events[txn.events.length - 1]!.seq);
               }
               return count;
             }),
           );
-        }).pipe(Effect.scoped, Effect.provide(agentsLayer)),
+        }),
       );
-      process.stdout.write(`${JSON.stringify(admitted)}\n`);
-      return;
     }
 
     case "admit-event": {
@@ -137,13 +138,11 @@ const main = async (): Promise<void> => {
         ),
         BunServices.layer,
       );
-      const response = await Effect.runPromise(
+      return Effect.runPromise(
         eventEndpointMod
           .acceptEvent(pageDir, rawEvent)
           .pipe(Effect.scoped, Effect.provide(endpointLayer)),
       );
-      process.stdout.write(`${JSON.stringify(response)}\n`);
-      return;
     }
 
     case "answer": {
@@ -152,17 +151,13 @@ const main = async (): Promise<void> => {
         throw new Error("answer requires <pageDir> <eventId>");
       }
       const { text } = await readStdinJson<{ text: string }>();
-      const [liveLayerMod, transactionMod, deliveryMod, threadMod] = await Promise.all([
-        loadArm<typeof LiveLayerMod>(arm, "agents/live-layer.ts"),
+      const [transactionMod, deliveryMod, threadMod] = await Promise.all([
         loadArm<typeof TransactionMod>(arm, "records/transaction.ts"),
         loadArm<typeof DeliveryMod>(arm, "agents/delivery.ts"),
         loadArm<typeof ThreadMod>(arm, "agents/thread.ts"),
       ]);
-      const agentsLayer = Layer.provideMerge(
-        liveLayerMod.LiveAgentsLayer,
-        BunServices.layer,
-      );
-      await Effect.runPromise(
+      await runWithAgents(
+        arm,
         Effect.gen(function* () {
           const delivery = yield* deliveryMod.Delivery;
           const thread = yield* threadMod.Thread;
@@ -184,10 +179,9 @@ const main = async (): Promise<void> => {
             throw new Error(`no answer ref for event ${eventId}`);
           }
           yield* thread.postAnswer(ref, { text });
-        }).pipe(Effect.scoped, Effect.provide(agentsLayer)),
+        }),
       );
-      process.stdout.write(`${JSON.stringify({ ok: true })}\n`);
-      return;
+      return { ok: true };
     }
 
     case "history": {
@@ -195,19 +189,14 @@ const main = async (): Promise<void> => {
       if (!pageDir) throw new Error("history requires <pageDir>");
       const [texts, anchor, revision] =
         await readStdinJson<[Array<string>, Record<string, unknown>, number]>();
-      const [liveLayerMod, transactionMod, deliveryMod, claimsMod, eventsMod] =
-        await Promise.all([
-          loadArm<typeof LiveLayerMod>(arm, "agents/live-layer.ts"),
-          loadArm<typeof TransactionMod>(arm, "records/transaction.ts"),
-          loadArm<typeof DeliveryMod>(arm, "agents/delivery.ts"),
-          loadArm<typeof ClaimsMod>(arm, "agents/claims.ts"),
-          loadArm<typeof EventsMod>(arm, "records/events.ts"),
-        ]);
-      const agentsLayer = Layer.provideMerge(
-        liveLayerMod.LiveAgentsLayer,
-        BunServices.layer,
-      );
-      await Effect.runPromise(
+      const [transactionMod, deliveryMod, claimsMod, eventsMod] = await Promise.all([
+        loadArm<typeof TransactionMod>(arm, "records/transaction.ts"),
+        loadArm<typeof DeliveryMod>(arm, "agents/delivery.ts"),
+        loadArm<typeof ClaimsMod>(arm, "agents/claims.ts"),
+        loadArm<typeof EventsMod>(arm, "records/events.ts"),
+      ]);
+      await runWithAgents(
+        arm,
         Effect.gen(function* () {
           const delivery = yield* deliveryMod.Delivery;
           const claims = yield* claimsMod.Claims;
@@ -250,10 +239,9 @@ const main = async (): Promise<void> => {
               );
             }),
           );
-        }).pipe(Effect.scoped, Effect.provide(agentsLayer)),
+        }),
       );
-      process.stdout.write(`${JSON.stringify({ ok: true })}\n`);
-      return;
+      return { ok: true };
     }
 
     case "look": {
@@ -262,16 +250,12 @@ const main = async (): Promise<void> => {
         throw new Error("look requires <pageDir> <sessionId>");
       }
       const waiting = await readStdinJson<Array<Record<string, unknown>>>();
-      const [liveLayerMod, transactionMod, forksMod] = await Promise.all([
-        loadArm<typeof LiveLayerMod>(arm, "agents/live-layer.ts"),
+      const [transactionMod, forksMod] = await Promise.all([
         loadArm<typeof TransactionMod>(arm, "records/transaction.ts"),
         loadArm<typeof ForksMod>(arm, "agents/forks.ts"),
       ]);
-      const agentsLayer = Layer.provideMerge(
-        liveLayerMod.LiveAgentsLayer,
-        BunServices.layer,
-      );
-      const listed = await Effect.runPromise(
+      return runWithAgents(
+        arm,
         Effect.gen(function* () {
           const [, after] = yield* forksMod.lineLook(sessionId, pageDir, null);
           yield* transactionMod.withPageTransaction(pageDir, {}, (txn) =>
@@ -283,28 +267,21 @@ const main = async (): Promise<void> => {
           );
           const [reports] = yield* forksMod.lineLook(sessionId, pageDir, after);
           return reports;
-        }).pipe(Effect.scoped, Effect.provide(agentsLayer)),
+        }),
       );
-      process.stdout.write(`${JSON.stringify(listed)}\n`);
-      return;
     }
 
     case "page-text": {
       const [sessionId] = rest;
       if (!sessionId) throw new Error("page-text requires <sessionId>");
-      const [liveLayerMod, claimsMod, presenceMod, eventsMod, turnEndMod] =
-        await Promise.all([
-          loadArm<typeof LiveLayerMod>(arm, "agents/live-layer.ts"),
-          loadArm<typeof ClaimsMod>(arm, "agents/claims.ts"),
-          loadArm<typeof PresenceMod>(arm, "agents/presence.ts"),
-          loadArm<typeof EventsMod>(arm, "records/events.ts"),
-          loadArm<typeof TurnEndCheckMod>(arm, "agents/turn-end-check.ts"),
-        ]);
-      const agentsLayer = Layer.provideMerge(
-        liveLayerMod.LiveAgentsLayer,
-        BunServices.layer,
-      );
-      const text = await Effect.runPromise(
+      const [claimsMod, presenceMod, eventsMod, turnEndMod] = await Promise.all([
+        loadArm<typeof ClaimsMod>(arm, "agents/claims.ts"),
+        loadArm<typeof PresenceMod>(arm, "agents/presence.ts"),
+        loadArm<typeof EventsMod>(arm, "records/events.ts"),
+        loadArm<typeof TurnEndCheckMod>(arm, "agents/turn-end-check.ts"),
+      ]);
+      return runWithAgents(
+        arm,
         Effect.gen(function* () {
           const claims = yield* claimsMod.Claims;
           const presence = yield* presenceMod.Presence;
@@ -314,8 +291,7 @@ const main = async (): Promise<void> => {
             const pageDir = resolved.claim.page;
             const events = yield* eventsMod.readEvents(pageDir);
             const reading = yield* presence.readWork(pageDir, events);
-            const facts = yield* turnEndMod.pageFacts(reading);
-            texts.push(facts.text);
+            texts.push((yield* turnEndMod.pageFacts(reading)).text);
           }
           if (texts.length !== 1) {
             throw new Error(
@@ -323,10 +299,8 @@ const main = async (): Promise<void> => {
             );
           }
           return texts[0]!;
-        }).pipe(Effect.scoped, Effect.provide(agentsLayer)),
+        }),
       );
-      process.stdout.write(`${JSON.stringify(text)}\n`);
-      return;
     }
 
     case "read-data": {
@@ -345,7 +319,7 @@ const main = async (): Promise<void> => {
         Layer.mergeAll(fileLockMod.FileLock.layer, revisionsMod.RevisionCache.layer),
         BunServices.layer,
       );
-      const result = await Effect.runPromise(
+      return Effect.runPromise(
         Effect.gen(function* () {
           const composed = yield* layerMod.readPageCandidate(pageDir);
           if (composed === null) {
@@ -353,28 +327,15 @@ const main = async (): Promise<void> => {
           }
           const registry = composed.registry;
           const stored = yield* dataMod.readData(pageDir, registry);
-          const events = yield* eventsMod
-            .readEvents(pageDir)
-            .pipe(Effect.orElseSucceed(() => []));
-          const inventory = yield* pageDataMod
-            .pageDataBindingInventory(pageDir, registry, events)
-            .pipe(Effect.orElseSucceed(() => ({})));
-          const bindings: Record<string, string> = {};
-          for (const [source, entry] of Object.entries(inventory)) {
-            bindings[source] = entry.contract;
-          }
-          const authored = yield* dataMod
-            .authoredReadings(pageDir, registry)
-            .pipe(Effect.orElseSucceed(() => []));
-          const merged = dataMod.mergeDataDocumentReadings(authored);
-          for (const [source, contract] of merged.bindings) {
-            bindings[source] = contract;
-          }
-          return { sources: stored.sources, bindings };
+          const events = yield* eventsMod.readEvents(pageDir);
+          const { bindings } = yield* pageDataMod.workingDataBindings(
+            pageDir,
+            registry,
+            events,
+          );
+          return { sources: stored.sources, bindings: Object.fromEntries(bindings) };
         }).pipe(Effect.scoped, Effect.provide(dataLayer)),
       );
-      process.stdout.write(`${JSON.stringify(result)}\n`);
-      return;
     }
 
     case "media-refs": {
@@ -431,8 +392,7 @@ const main = async (): Promise<void> => {
           recordTarget(ref, logical);
         }
       }
-      process.stdout.write(`${JSON.stringify([...mediaRefs].sort())}\n`);
-      return;
+      return [...mediaRefs].sort();
     }
 
     case "capture-anchor": {
@@ -455,8 +415,7 @@ const main = async (): Promise<void> => {
       if (Result.isFailure(captured)) {
         throw new Error(captured.failure.message);
       }
-      process.stdout.write(`${JSON.stringify(captured.success.anchor)}\n`);
-      return;
+      return captured.success.anchor;
     }
 
     case "sample-events": {
@@ -469,13 +428,11 @@ const main = async (): Promise<void> => {
         loadArm<typeof HtmlMod>(arm, "source/html.ts"),
         loadArm<typeof ThreadsMod>(arm, "records/threads.ts"),
       ]);
-      const result = threadsMod.sampleEvents(
+      return threadsMod.sampleEvents(
         htmlMod.parseSourceDocument(html),
         events,
         new Set(selected),
       );
-      process.stdout.write(`${JSON.stringify(result)}\n`);
-      return;
     }
 
     case "prompts": {
@@ -504,7 +461,6 @@ const main = async (): Promise<void> => {
         repairMod,
         titlesMod,
         inferenceMod,
-        pageOpsMod,
         registryMod,
       ] = await Promise.all([
         loadArm<typeof DeliveryMod>(arm, "agents/delivery.ts"),
@@ -514,61 +470,40 @@ const main = async (): Promise<void> => {
         loadArm<typeof PageRepairMod>(arm, "agents/page-repair.ts"),
         loadArm<typeof ThreadTitlesMod>(arm, "agents/thread-titles.ts"),
         loadArm<typeof InferenceTypesMod>(arm, "agents/inference/types.ts"),
-        loadArm<typeof PageOpsMod>(arm, "agents/page-ops.ts"),
         loadArm<typeof RegistryMod>(arm, "source/registry.ts"),
       ]);
-      const threadBlock = (data: DeliveryMod.DeliveryBatch): string =>
-        deliveryMod.jsonBlock({
-          page: data.page,
-          threads: data.threads,
-          events: data.events.map((ev) => {
-            const { answer: _a, handling: _h, ...cleaned } = ev;
-            return cleaned;
-          }),
-        });
-      const handledBatch = (
-        batch: DeliveryMod.DeliveryBatch,
-      ): Record<string, unknown> => {
-        const digests = new Map<string, Readonly<Record<string, unknown>>>();
-        for (const thread of batch.threads) {
-          if (typeof thread["id"] === "string") digests.set(thread["id"], thread);
-        }
-        const clauseIds = new Map<string, string>();
-        const outEvents = batch.events.map((event) => {
-          const tids = Array.isArray(event["threads"])
-            ? (event["threads"] as ReadonlyArray<string>)
-            : [];
-          const digest = tids
-            .map((tid) => digests.get(tid))
-            .find((entry) => entry !== undefined);
-          const read: Record<string, unknown> = {
-            ...event,
-            ...(batch.on_hold !== undefined ? { on_hold: batch.on_hold } : {}),
-            ...(digest !== undefined ? { thread: digest } : {}),
-          };
-          const clauses = pageOpsMod.eventClauses(
-            read,
-            registryMod.EMPTY_COMPOSED_REGISTRY,
-          );
-          const refs = clauses.map((clause) => {
-            let id = clauseIds.get(clause.text);
-            if (id === undefined) {
-              id = `h${clauseIds.size + 1}`;
-              clauseIds.set(clause.text, id);
-            }
-            return id;
-          });
-          return refs.length > 0 ? { ...event, handling: refs } : event;
-        });
-        const handling: Record<string, string> = {};
-        for (const [text, id] of clauseIds) handling[id] = text;
-        return { ...batch, handling, events: outEvents };
+      const kernelEvents = registryMod.kernelRegistry()["$events"] as Record<
+        string,
+        unknown
+      >;
+      const kernelComposed: RegistryMod.ComposedRegistry = {
+        ...registryMod.EMPTY_COMPOSED_REGISTRY,
+        $events: {
+          ...registryMod.EMPTY_COMPOSED_REGISTRY.$events,
+          handling: (kernelEvents["handling"] ??
+            {}) as RegistryMod.ComposedRegistry["$events"]["handling"],
+          answering: (kernelEvents["answering"] ??
+            {}) as RegistryMod.ComposedRegistry["$events"]["answering"],
+        },
+      };
+      const deliveryBatch = input.journey.delivery.batch;
+      const applyHandling: typeof DeliveryMod.applyHandlingClauses =
+        deliveryMod.applyHandlingClauses;
+      const handledResult = applyHandling(deliveryBatch, kernelComposed, new Set());
+      const presentedBatch = {
+        page: deliveryBatch.page,
+        ...(deliveryBatch.on_hold !== undefined
+          ? { on_hold: deliveryBatch.on_hold }
+          : {}),
+        threads: deliveryBatch.threads,
+        handling: handledResult.handling,
+        events: handledResult.events,
       };
 
-      const rendered = await Effect.runPromise(
+      return Effect.runPromise(
         Effect.gen(function* () {
           const summary = yield* summaryMod.summaryPrompt(
-            threadBlock(input.folded),
+            forksMod.threadJson(input.folded),
             input.summaryHint,
           );
           const turnEnd = yield* turnEndMod.forkPrompt(input.turnEndPages);
@@ -598,12 +533,12 @@ const main = async (): Promise<void> => {
           };
           return {
             line: forksMod.linePrompt(
-              threadBlock(input.journey.line.batch),
+              forksMod.threadJson(input.journey.line.batch),
               input.journey.line.running,
             ),
             delivery: deliveryMod.inlineContext({
               id: input.journey.delivery.id,
-              batches: [handledBatch(input.journey.delivery.batch)],
+              batches: [presentedBatch],
             }),
             summary,
             "turn-end": turnEnd,
@@ -621,8 +556,6 @@ const main = async (): Promise<void> => {
           };
         }).pipe(Effect.provide(BunServices.layer)),
       );
-      process.stdout.write(`${JSON.stringify(rendered)}\n`);
-      return;
     }
 
     default:
@@ -630,4 +563,27 @@ const main = async (): Promise<void> => {
   }
 };
 
-await main();
+const conciseError = (error: unknown): string => {
+  if (error instanceof Error) {
+    const cause = (error as { cause?: unknown }).cause;
+    if (cause instanceof Error && cause.message && !error.message) {
+      return cause.message;
+    }
+    return error.message || error.name;
+  }
+  return String(error);
+};
+
+const [action, arm, ...rest] = process.argv.slice(2);
+if (!action || !arm) {
+  process.stderr.write("usage: server-bridge.ts <action> <arm> [args...]\n");
+  process.exit(2);
+}
+
+try {
+  const result = await dispatch(action, arm, rest);
+  process.stdout.write(`${JSON.stringify(result)}\n`);
+} catch (error) {
+  process.stderr.write(`${conciseError(error)}\n`);
+  process.exit(1);
+}

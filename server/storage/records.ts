@@ -1,6 +1,6 @@
 /**
  * Persisted `@<since>` JSON record codecs, atomic writers, and directory
- * standing checks (`src/leaf/base/state.py:Record`).
+ * standing checks.
  *
  * Each record shape lives at `<stem>@<since><suffix>` carrying
  * `"format": "leaf-<kind>/<since>"`. Readers ignore records of other shapes;
@@ -33,8 +33,7 @@ export class RecordCorruptError extends Schema.TaggedError<
 }) {}
 
 /**
- * Physical path for a shaped record (`<stem>@<since><suffix>`), matching
- * Python's `path.with_name(f"{path.stem}@{since}{path.suffix}")`.
+ * Physical path for a shaped record (`<stem>@<since><suffix>`).
  */
 export const shapedPath = (
   basePath: string,
@@ -79,7 +78,7 @@ export interface DefineRecordOptions<
 
 /**
  * Declare a typed read/write/remove/others/removeAll/glob handle for one
- * `@<since>` persisted record (`state.Record`).
+ * `@<since>` persisted record.
  */
 export const defineRecord = <
   A,
@@ -283,7 +282,7 @@ export const defineRecord = <
 /**
  * Whether `pageDir` still exists as a directory, counting one this process
  * cannot stat (such as `PermissionDenied`) as standing so unreadable paths are
- * never retired (`state.page_stands`).
+ * never retired.
  */
 export const pageStands = Effect.fn("records.pageStands")(function* (
   pageDir: string,

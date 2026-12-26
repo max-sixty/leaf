@@ -8,6 +8,7 @@
  */
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
 import {
+  Clock,
   DateTime,
   Deferred,
   Duration,
@@ -34,6 +35,7 @@ import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { readReader } from "../records/reader";
+import { loggedFragment } from "../records/threads";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { withPageTransaction } from "../records/transaction";
 import { writeData } from "../source/data";
@@ -1314,6 +1316,43 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
     );
   });
 
+  it("orders its answers by when it gave them after the clock is set back", async () => {
+    let back = 0;
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { pageDir } = yield* setupLivePage;
+          const server = yield* startPageServer({ mode: "live", pageDir });
+          const taken = Effect.promise(async () => {
+            const answer = await fetch(`${server.origin}${server.pageRoot}/api/state`, {
+              headers: { Cookie: `${server.cookieName}=${server.token}` },
+            });
+            return ((await answer.json()) as { readonly taken: number }).taken;
+          });
+          const before = yield* taken;
+          back = 3_600_000;
+          const after = yield* taken;
+          expect(after).toBeGreaterThan(before);
+          expect(yield* taken).toBeGreaterThan(after);
+        }),
+      ).pipe(
+        Effect.provide(
+          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+            Layer.provideMerge(LiveAgentsLayer),
+            Layer.provideMerge(BunServices.layer),
+          ),
+        ),
+        Effect.updateService(Clock.Clock, (clock) =>
+          Object.assign(Object.create(clock) as Clock.Clock, {
+            currentTimeMillis: Effect.sync(
+              () => clock.currentTimeMillisUnsafe() - back,
+            ),
+          }),
+        ),
+      ),
+    );
+  });
+
   it("leaves the log free for a send while a snapshot's files are built", async () => {
     await Effect.runPromise(
       Effect.scoped(
@@ -2391,6 +2430,22 @@ describe("what a live page's server answers", () => {
 
         yield* fs.writeFileString(eventsPath, validEvents);
         expect((yield* ask("/api/state")).status).toBe(200);
+      }),
+    ));
+
+  it("keeps HTML typed by the user via /api/event as plain words with no logged fragment", () =>
+    onLivePage(({ pageDir, post }) =>
+      Effect.gen(function* () {
+        const res = yield* post("/api/event", {
+          kind: "comment",
+          revision: 1,
+          text: 'hi\n\n<lf-diagram id="q">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
+        });
+        expect(res.status).toBe(200);
+        const events = yield* readEvents(pageDir);
+        const message = events.at(-1)!;
+        expect(message.author).toBe("user");
+        expect(loggedFragment(message)).toBeNull();
       }),
     ));
 });

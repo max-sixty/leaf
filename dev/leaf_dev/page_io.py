@@ -13,10 +13,10 @@ import fcntl
 import functools
 import gzip
 import hashlib
+import hmac
 import json
 import os
 import re
-import shutil
 import stat
 import subprocess
 import tempfile
@@ -44,10 +44,11 @@ OBSERVATIONS_ARCHIVE_DIR = "observations"
 DATA_DIR = "data"
 MEDIA_DIR = "media"
 MEDIA_DIGEST = 16
-WAITER_LOCK = "wait.lock"
+WAITER_LOCK = "waiter.lock"
 SERVER_LOCK = "server.lock"
 DATA_SOURCE_SINCE = 16
 READER_SINCE = 1
+ACCESS_SINCE = 13
 SERVICE_SINCE = 15
 CLAIM_SINCE = 68
 SESSION_SINCE = 70
@@ -571,7 +572,7 @@ def kernel_protocol() -> int:
 
 def page_key(page_dir: Path) -> str:
     """Stable filesystem-safe prefix for state-home files naming `page_dir`."""
-    return hashlib.sha256(str(page_dir.resolve()).encode()).hexdigest()[:32]
+    return hashlib.sha256(str(page_dir.resolve()).encode()).hexdigest()
 
 
 def data_publication_path(page_dir: Path, source: str) -> Path:
@@ -597,50 +598,62 @@ def read_reader(page_dir: Path) -> dict | None:
 
 
 def session_record(session_id: str, *, state_home: Path | None = None) -> dict | None:
-    """Read `session_id`'s `@70` lifecycle record from `state_home`, or None."""
+    """Read `session_id`'s `@70` lifecycle record from `state_home`, or None,
+    with its `turn` object flattened to `turn` (id or None) and `turn_closed`."""
     home = state_home or leaf_state_home()
-    return _read_shaped_json(
+    record = _read_shaped_json(
         home / "sessions" / f"{session_key(session_id)}@{SESSION_SINCE}.lifecycle",
         "session",
         SESSION_SINCE,
     )
-
-
-def session_turn_id(record: Mapping[str, object] | None) -> str | None:
-    """The current turn id on a `@70` lifecycle record or flattened claim/state dict."""
-    if not record:
+    if record is None:
         return None
     turn = record.get("turn")
-    if isinstance(turn, Mapping):
-        if turn.get("kind") in ("open", "closed") and isinstance(turn.get("id"), str):
-            return turn["id"]
-        return None
-    return turn if isinstance(turn, str) else None
+    turn_id = (
+        turn.get("id")
+        if isinstance(turn, dict) and turn.get("kind") in ("open", "closed")
+        else None
+    )
+    turn_closed_at = (
+        turn.get("closedAt")
+        if isinstance(turn, dict) and turn.get("kind") == "closed"
+        else None
+    )
+    return {
+        **record,
+        "ended": record.get("endedAt"),
+        "turn": turn_id,
+        "turn_closed": turn_closed_at,
+    }
 
 
-def turn_open(record: Mapping[str, object] | None) -> bool:
-    """Whether `record` (`@70` lifecycle or flattened claim/state) holds an open turn."""
+def turn_open(record: Mapping[str, object] | None, turn_id: str | None = None) -> bool:
+    """Whether `record` holds an open turn (and matches `turn_id` when given)."""
+    if not record or record.get("ended") is not None:
+        return False
+    current = record.get("turn")
+    return (
+        isinstance(current, str)
+        and record.get("turn_closed") is None
+        and turn_id in (None, current)
+    )
+
+
+def turn_closed(
+    record: Mapping[str, object] | None, turn_id: str | None = None
+) -> bool:
+    """Whether `record` holds a closed turn (and matches `turn_id` when given)."""
     if not record:
         return False
-    turn = record.get("turn")
-    if isinstance(turn, Mapping):
-        return turn.get("kind") == "open"
-    return turn is not None and record.get("turn_closed") is None
-
-
-def turn_closed(record: Mapping[str, object] | None) -> bool:
-    """Whether `record` (`@70` lifecycle or flattened claim/state) holds a closed turn."""
-    if not record:
-        return False
-    turn = record.get("turn")
-    if isinstance(turn, Mapping):
-        return turn.get("kind") == "closed"
-    return record.get("turn_closed") is not None
+    return record.get("turn_closed") is not None and turn_id in (
+        None,
+        record.get("turn"),
+    )
 
 
 def page_claim(page_dir: Path, *, state_home: Path | None = None) -> dict | None:
     """Read `page_dir`'s claim (`@68`) joined with its claimant's session (`@70`),
-    exposing flattened `turn`, `turn_opened`, and `turn_closed` fields."""
+    exposing flattened `turn` and `turn_closed` fields."""
     home = state_home or leaf_state_home()
     claim = _read_shaped_json(
         home / "claims" / f"{page_key(page_dir)}@{CLAIM_SINCE}.json",
@@ -649,42 +662,39 @@ def page_claim(page_dir: Path, *, state_home: Path | None = None) -> dict | None
     )
     if claim is None:
         return None
-    result = dict(claim)
     session = session_record(claim["id"], state_home=home)
-    turn_id: str | None = None
-    turn_opened: str | None = None
-    turn_closed_at: str | None = None
-    if session is not None and isinstance(turn := session.get("turn"), dict):
-        if turn.get("kind") == "open":
-            turn_id = turn.get("id")
-            turn_opened = turn.get("openedAt")
-        elif turn.get("kind") == "closed":
-            turn_id = turn.get("id")
-            turn_opened = turn.get("openedAt")
-            turn_closed_at = turn.get("closedAt")
-    result["turn"] = turn_id
-    result["turn_opened"] = turn_opened
-    result["turn_closed"] = turn_closed_at
-    return result
+    return {
+        **claim,
+        "turn": session["turn"] if session is not None else None,
+        "turn_closed": session["turn_closed"] if session is not None else None,
+        "ended": session["ended"] if session is not None else None,
+    }
 
 
 @contextlib.contextmanager
 def take_session_lane(session_id: str, *, state_home: Path | None = None):
-    """Hold an exclusive `flock(2)` lease on `session_id`'s `fork-lane` lease file."""
+    """Take `session_id`'s `fork-lane` lease, superseding any earlier holder."""
     home = state_home or leaf_state_home()
     sessions_dir = home / "sessions"
     sessions_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = sessions_dir / f"{session_key(session_id)}.fork-lane"
-    with open(path, "a+b") as lease:
+    fd, staged_name = tempfile.mkstemp(dir=sessions_dir, prefix=f"{path.name}.")
+    staged = Path(staged_name)
+    lease = os.fdopen(fd, "w+b")
+    try:
         fcntl.flock(lease.fileno(), fcntl.LOCK_EX)
-        lease.seek(0)
-        lease.truncate()
         lease.write(str(kernel_protocol()).encode("utf-8"))
         lease.flush()
-        try:
-            yield path
-        finally:
-            fcntl.flock(lease.fileno(), fcntl.LOCK_UN)
+        os.replace(staged, path)
+    except BaseException:
+        lease.close()
+        staged.unlink(missing_ok=True)
+        raise
+    try:
+        yield path
+    finally:
+        fcntl.flock(lease.fileno(), fcntl.LOCK_UN)
+        lease.close()
 
 
 def _lock_is_held(path: Path) -> bool:
@@ -703,7 +713,7 @@ def _lock_is_held(path: Path) -> bool:
         os.close(fd)
 
 
-def running_server(page_dir: Path) -> dict | None:
+def running_server(page_dir: Path, *, state_home: Path | None = None) -> dict | None:
     """Return `page_dir`'s active service record while its incarnation holds `server.lock`."""
     lock_path = page_dir / SERVER_LOCK
     if not _lock_is_held(lock_path):
@@ -719,13 +729,22 @@ def running_server(page_dir: Path) -> dict | None:
         return None
     if held != str(service["server_id"]).encode("utf-8"):
         return None
+    home = state_home or leaf_state_home()
+    access = _read_shaped_json(
+        home / f"access@{ACCESS_SINCE}.json", "access", ACCESS_SINCE
+    )
+    token = access.get("token") if access else None
+    if isinstance(token, str) and token:
+        host = str(service["host"])
+        origin_host = f"[{host}]" if ":" in host else host
+        tag = hmac.new(
+            token.encode("utf-8"), page_key(page_dir).encode("utf-8"), "sha256"
+        ).hexdigest()[:16]
+        return {
+            **service,
+            "url": f"http://{origin_host}:{service['port']}/{tag}/?t={token}",
+        }
     return service
-
-
-def write_json(path: Path, value: object) -> None:
-    """Write `value` as formatted UTF-8 JSON to `path` atomically."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    replace_bytes([(path, (json.dumps(value, indent=2) + "\n").encode("utf-8"))])
 
 
 def successful_replies(events: list[dict], responds: str) -> list[dict]:
@@ -761,14 +780,51 @@ def requires_agent_attention(event: dict) -> bool:
     return event.get("attention") is True
 
 
+_MIN_BUN_VERSION = (1, 4, 5)
+
+
+def _bun_version(candidate: Path) -> tuple[int, ...] | None:
+    try:
+        result = subprocess.run(
+            [str(candidate), "--version"],
+            capture_output=True,
+            text=True,
+            env={**os.environ, "BUN_OPTIONS": ""},
+            check=False,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", result.stdout.strip())
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+@functools.cache
+def _resolve_bun(path_env: str, home_bin: str) -> str:
+    seen: set[Path] = set()
+    too_old: str | None = None
+    for directory in (*(p for p in path_env.split(os.pathsep) if p), home_bin):
+        candidate = Path(directory) / "bun"
+        if candidate in seen or not (
+            candidate.is_file() and os.access(candidate, os.X_OK)
+        ):
+            continue
+        seen.add(candidate)
+        version = _bun_version(candidate)
+        if version is not None and version >= _MIN_BUN_VERSION:
+            return str(candidate)
+        if version is not None and too_old is None:
+            too_old = ".".join(str(part) for part in version)
+    if too_old is not None:
+        raise RuntimeError(f"Leaf needs bun >= 1.4.5, found {too_old}")
+    raise RuntimeError("bun >= 1.4.5 not found on PATH or at ~/.bun/bin/bun")
+
+
 def bun_executable() -> str:
-    """Resolve `bun` on `PATH` or `~/.bun/bin/bun`."""
-    if found := shutil.which("bun"):
-        return found
-    candidate = Path.home() / ".bun" / "bin" / "bun"
-    if candidate.is_file():
-        return str(candidate)
-    raise RuntimeError("bun executable not found on PATH or at ~/.bun/bin/bun")
+    """Resolve the first `bun >= 1.4.5` on `PATH` or `~/.bun/bin`, matching `bin/leaf`."""
+    return _resolve_bun(os.environ.get("PATH", ""), str(Path.home() / ".bun" / "bin"))
 
 
 def bun_command(arm: Path = PLUGIN_ROOT) -> list[str]:

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from leaf_dev import ROOT, usability_fixture
+from leaf_dev import ROOT
 from leaf_dev.arms import environment, run_leaf
 from leaf_dev.eval_cases import definition
 from leaf_dev.html_source import SourceDocument
@@ -119,20 +119,16 @@ class Run:
 # Fixtures
 
 
-def arm_fixture(run: Run, action: str, *args: str) -> None:
-    """Run the fixture module against the selected arm's Bun server and isolated state."""
-    env = environment(XDG_STATE_HOME=str(run.state))
-    dispatch = {
-        "admit": usability_fixture.admit,
-        "answer": usability_fixture.answer,
-        "history": usability_fixture.history,
-    }
-    dispatch[action](*args, arm=run.payload, env=env)
-
-
 def admit(run: Run, page: Path, event: dict) -> None:
     """Admit one user move through the arm's browser door."""
-    arm_fixture(run, "admit", str(page), json.dumps(event))
+    status, body = run_server_bridge(
+        run.payload,
+        "admit-event",
+        str(page),
+        input_data=event,
+        env=environment(XDG_STATE_HOME=str(run.state)),
+    )
+    assert status == 200, body
 
 
 def build_reading(run: Run, page: Path) -> None:
@@ -229,12 +225,13 @@ def build_resume(run: Run, page: Path) -> None:
         "page", "stamp", str(page), "--text",
         inputs["rerun_stamp"], check=True,
     )  # fmt: skip
-    arm_fixture(
-        run,
+    run_server_bridge(
+        run.payload,
         "answer",
         str(page),
         rerun,
-        inputs["rerun_answer"],
+        input_data={"text": inputs["rerun_answer"]},
+        env=environment(XDG_STATE_HOME=str(run.state)),
     )
     admit(run, page, {"kind": "resolve", "thread": rerun})
     admit(run, page, {
@@ -475,17 +472,16 @@ def append_elided_history(run: Run, page: Path) -> None:
     admission and ack boundaries as the CLI and hooks.
     """
     state, document = active_document(run, page)
-    arm_fixture(
-        run,
+    run_server_bridge(
+        run.payload,
         "history",
         str(page),
-        json.dumps(
-            [
-                ELIDED_THREAD,
-                anchor(document.html, "window", "in the maintenance window"),
-                state["active"]["revision"],
-            ]
-        ),
+        input_data=[
+            ELIDED_THREAD,
+            anchor(document.html, "window", "in the maintenance window"),
+            state["active"]["revision"],
+        ],
+        env=environment(XDG_STATE_HOME=str(run.state)),
     )
 
 

@@ -57,8 +57,8 @@ const eventKindWord = (event         ) => {
 };
 
 // What an answer says of the event sent under `attempt`, read the same way by both
-// senders: the log holds it, or it is refused for good (`final`, event_endpoint.py), or
-// null where the answer says neither.
+// senders: the log holds it, or it is refused for good (`final`,
+// server/serving/event-endpoint.ts), or null where the answer says neither.
 const outcomeOf = (
   { answer }             ,
   attempt                    ,
@@ -177,6 +177,7 @@ function createDelivery({
     retrying                                           ,
   )                                =>
     attemptOnce(entry, retrying).pipe(
+      Effect.tapError(() => Effect.sync(() => ledger.miss())),
       Effect.retry(Schedule.spaced(RETRY_MS)),
       Effect.orDie,
     );
@@ -220,13 +221,13 @@ function createDelivery({
         );
 
   // A widget's refusal stands until a later gesture on the same coordinate is answered.
-  const refusals = new Map                                           ();
+  const refusals = new Map                                                  ();
 
   const drainEffect                      = Effect.gen(function* () {
     for (;;) {
       const entry = ledger.nextSending();
       if (!entry) break;
-      const thing = applicationState.entry(entry.event.attempt)?.projection?.coordinate;
+      const thing = applicationState.entry(entry.event.attempt)?.coordinate;
       const { accepted, refusal, state } = yield* deliver(entry);
       refusals.get(thing)?.clear();
       const application =

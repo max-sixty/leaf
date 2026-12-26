@@ -38,7 +38,7 @@ from leaf.source.vocabulary import load_registry
 from leaf_dev import arms, docs, leaf_assets, page_fixtures, serving
 from leaf_dev.commands import preview
 from leaf_dev.example_data import named_source
-from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
+from leaf_dev.page_fixtures import leaf_subprocess, prepare_page, read_fixture
 
 
 def test_automated_page_producers_record_the_run_before_input(tmp_path, serve, request):
@@ -177,7 +177,7 @@ def test_product_previews_prepare_the_authored_layer_and_media(
     source = named_source(name)
     page = tmp_path / "preview"
     monkeypatch.chdir(ROOT)
-    prepare_page(page, read_fixture(source), leaf_in_process)
+    prepare_page(page, read_fixture(source), leaf_subprocess)
     served = SourceDocument((page / "index.html").read_text())
     assert served.tree.select("nav.sitenav a[aria-current=page]")
     assert all(
@@ -250,14 +250,14 @@ def test_fixture_media_follows_versions_draft_assets_and_live_edits(
     (versions / "index.v1.html").write_text(markup(previous))
     source.write_text(markup(current))
     page = tmp_path / "page"
-    prepare_page(page, read_fixture(source), leaf_in_process, assets=assets)
+    prepare_page(page, read_fixture(source), leaf_subprocess, assets=assets)
     expected = {
         media_name(path.read_bytes(), path.suffix) for path in (previous, current)
     }
     assert {path.name for path in (page / "media").iterdir()} == expected
     source.write_text(markup(revised, kind="inline"))
     monkeypatch.setattr(page_fixtures, "pinned_assets", lambda root: assets)
-    preview.refresh_media(source, page, leaf_in_process)
+    preview.refresh_media(source, page, leaf_subprocess)
     expected.add(media_name(revised.read_bytes(), revised.suffix))
     assert {path.name for path in (page / "media").iterdir()} == expected
 
@@ -679,7 +679,7 @@ def test_a_page_directory_source_builds_with_the_package_copy_it_holds(
     which a build reaches from the checkout's root, where it runs `page init`."""
     source, page = held_copy_source, held_copy_source.parent
     built = tmp_path / "built"
-    prepare_page(built, read_fixture(source), leaf_in_process)
+    prepare_page(built, read_fixture(source), leaf_subprocess)
 
     assert layer_packages(built) == ["./package-copies/shortlist"]
     assert load_registry(built)["lf-shortlist"] == load_registry(page)["lf-shortlist"]

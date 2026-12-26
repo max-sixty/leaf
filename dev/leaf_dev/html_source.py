@@ -5,14 +5,10 @@ from __future__ import annotations
 
 import functools
 import re
-from html import escape
 
 import turbohtml
 
-from leaf_dev.page_io import kernel_registry
-
 _ASCII_WHITESPACE = frozenset("\t\n\f\r ")
-_PAGE_ALLOCATIONS = kernel_registry()["$authored"]["allocations"]
 
 
 def source_index(source: str):
@@ -40,13 +36,6 @@ def rel_tokens(attrs: dict) -> frozenset[str]:
     return frozenset(token.lower() for token in tokens)
 
 
-def _element_attrs(element) -> dict[str, str]:
-    return {
-        name: "" if value is None else str(value)
-        for name, value in element.attrs.items()
-    }
-
-
 class SourceDocument:
     """Structural reading of authored HTML backed by `turbohtml`."""
 
@@ -55,12 +44,6 @@ class SourceDocument:
         tree = turbohtml.parse(source, scripting=True, source_locations=True)
         assert isinstance(tree, turbohtml.Document)
         self.tree: turbohtml.Document = tree
-        self.all_ids: list[str] = []
-        self.lf_elements: list[dict] = []
-        self.samples: list[dict] = []
-        for child in tree.children:
-            if isinstance(child, turbohtml.Element):
-                self._index(child, in_svg=False)
 
     @functools.cached_property
     def _source_index(self):
@@ -84,6 +67,18 @@ class SourceDocument:
                 return " ".join(filter(None, words))
         return ""
 
+    @property
+    def all_ids(self) -> list[str]:
+        """Every non-empty authored `id` attribute outside `<template>`."""
+        return [
+            identity
+            for element in self.tree.select("[id]")
+            if element.source_location is not None
+            and not element.closest("template")
+            and isinstance(identity := element.attrs.get("id"), str)
+            and identity
+        ]
+
     def meta_content(self, name: str) -> str:
         """Trimmed `content` of the first `<meta name=…>` matching `name`."""
         target = name.lower()
@@ -93,53 +88,6 @@ class SourceDocument:
                 content = meta.attrs.get("content")
                 return content.strip() if isinstance(content, str) else ""
         return ""
-
-    def _index(self, element, *, in_svg: bool) -> None:
-        tag = element.tag
-        located = element.source_location is not None
-        if located and (tag.startswith("lf-") or element.attrs.get("id")):
-            attrs = _element_attrs(element)
-            if identity := attrs.get("id"):
-                self.all_ids.append(identity)
-            if tag.startswith("lf-"):
-                self.lf_elements.append({"tag": tag, "attrs": attrs})
-        if in_svg or (located and tag == "svg"):
-            for child in element.children:
-                if isinstance(child, turbohtml.Element):
-                    self._index(child, in_svg=True)
-            return
-        for child in element.children:
-            if isinstance(child, turbohtml.Element):
-                self._index(child, in_svg=False)
-        if located and tag == "template" and "data-sample" in element.attrs:
-            self._add_sample(element)
-
-    def _add_sample(self, template) -> None:
-        attrs = _element_attrs(template)
-        location = template.source_location
-        content_start = self._source_index(
-            location.start_tag.end_line, location.start_tag.end_col
-        )
-        content_end = (
-            self._source_index(location.end_tag.start_line, location.end_tag.start_col)
-            if location.end_tag
-            else len(self.html)
-        )
-        body = "".join(
-            f' {name}="{escape(value)}"'
-            for name, value in attrs.items()
-            if name in _PAGE_ALLOCATIONS
-        )
-        source = (
-            '<!doctype html><html lang="en"><head>'
-            '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f"<title>{escape(attrs.get('id', 'Sample'))}</title></head>"
-            f'<body{body}><main class="{escape(attrs.get("class") or "layout-column")}">'
-            + "\n" * (location.start_tag.end_line - 1)
-            + self.html[content_start:content_end]
-            + "</main></body></html>"
-        )
-        self.samples.append({"attrs": attrs, "document": SourceDocument(source)})
 
 
 @functools.cache

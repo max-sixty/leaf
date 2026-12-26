@@ -564,7 +564,6 @@ describe("commands/page-list", () => {
         const okStdout: Array<string> = [];
         const stderr: Array<string> = [];
         const okRes = yield* runLeafCommand(rootCli, ["page", "list"], {
-          version: "0.0.0-test",
           writeStdout: (line) => Effect.sync(() => void okStdout.push(line)),
           writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
         }).pipe(Effect.provide(envLayer));
@@ -574,7 +573,6 @@ describe("commands/page-list", () => {
 
         const badStdout: Array<string> = [];
         const badRes = yield* runLeafCommand(rootCli, ["page", "list", "--bogus"], {
-          version: "0.0.0-test",
           writeStdout: (line) => Effect.sync(() => void badStdout.push(line)),
           writeStderr: () => Effect.void,
         }).pipe(Effect.provide(envLayer));

@@ -35,9 +35,7 @@ from typing import IO, Self
 from leaf_dev.arms import MODELS, environment, scrub_api_keys
 from leaf_dev.page_io import (
     ANTIGRAVITY,
-    observation_time,
     session_record,
-    session_turn_id,
     turn_open,
 )
 from leaf_dev.sandbox import (
@@ -54,19 +52,6 @@ from leaf_dev.sandbox import (
 from leaf_dev.traces import now
 
 
-def _summary_instant(value: object) -> str | None:
-    if not isinstance(value, str) or not value:
-        return None
-    normalized = (
-        value.replace(" ", "T", 1) if " " in value and "T" not in value else value
-    )
-    try:
-        parsed = observation_time(normalized)
-    except ValueError:
-        return None
-    return None if parsed.year <= 1 else normalized
-
-
 def _read_antigravity_summary(session_id: str, app_data: str) -> dict | None:
     db_path = Path(app_data) / "conversation_summaries.db"
     if not db_path.is_file():
@@ -75,7 +60,7 @@ def _read_antigravity_summary(session_id: str, app_data: str) -> dict | None:
         uri = f"{db_path.resolve().as_uri()}?mode=ro"
         with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=0.5)) as conn:
             row = conn.execute(
-                "SELECT status, not_fully_idle, last_modified_time, title, "
+                "SELECT status, not_fully_idle, "
                 "CASE WHEN not_fully_idle != 0 THEN EXISTS("
                 "SELECT 1 FROM conversation_summaries "
                 "WHERE parent_conversation_id = ? AND not_fully_idle != 0"
@@ -87,21 +72,16 @@ def _read_antigravity_summary(session_id: str, app_data: str) -> dict | None:
         return None
     if row is None:
         return None
-    raw_status, raw_not_idle, raw_updated, raw_title, raw_active_child = row
+    raw_status, raw_not_idle, raw_active_child = row
     not_fully_idle = (
         bool(raw_not_idle)
         if isinstance(raw_not_idle, int | bool)
         else str(raw_not_idle).strip().lower() in ("1", "true")
     )
-    title = (
-        raw_title.strip() if isinstance(raw_title, str) and raw_title.strip() else None
-    )
     return {
         "status": raw_status if isinstance(raw_status, str) else "",
         "not_fully_idle": not_fully_idle,
         "has_active_child": bool(raw_active_child),
-        "updated": _summary_instant(raw_updated),
-        "title": title,
     }
 
 
@@ -593,7 +573,7 @@ class AntigravityChild:
         if not state_root or not self.session:
             return False, None
         record = session_record(self.session, state_home=Path(state_root) / "leaf")
-        return bool(turn_open(record)), session_turn_id(record)
+        return bool(turn_open(record)), (record["turn"] if record else None)
 
     def _summary_running(self) -> bool | None:
         if not self.session:

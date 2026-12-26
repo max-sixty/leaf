@@ -14,7 +14,7 @@ from leaf_dev.commands._preview_devtools import (
     devtools_endpoint,
 )
 from leaf_dev.example_data import named_source
-from leaf_dev.page_fixtures import leaf_in_process, prepare_page, read_fixture
+from leaf_dev.page_fixtures import leaf_subprocess, prepare_page, read_fixture
 
 
 def test_devtools_flag_rejects_incompatible_preview_modes():
@@ -69,7 +69,7 @@ def test_devtools_process_and_endpoint_inject_client_and_answer_mcp(tmp_path):
         prepare_page(
             page,
             read_fixture(named_source("triage-board"), runtime=ROOT, base=ROOT),
-            leaf_in_process,
+            leaf_subprocess,
         )
         with TemporaryPageServer(
             page,

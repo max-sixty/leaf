@@ -35,7 +35,7 @@ from leaf_dev.example_data import (
 )
 from leaf_dev.html_source import SourceDocument, rel_tokens
 from leaf_dev.page_fixtures import (
-    leaf_in_process,
+    leaf_subprocess,
     prepare_page,
     read_fixture,
     source_packages,
@@ -49,29 +49,6 @@ from leaf_dev.page_io import (
     run_server_bridge,
     thread_names,
 )
-
-_LAYER_OWNED_EVENTS = ("handling", "answering")
-_KERNEL_FACTS = frozenset({"$passages", "$names", "$marks", "$authored"})
-
-
-def _merge_layer_declarations(merged: dict, declarations: dict) -> None:
-    """Fold one package's top-level `$` registry declarations into `merged`."""
-    for name, entry in declarations.items():
-        earlier = merged.get(name)
-        if not (name.startswith("$") and earlier is not None):
-            merged[name] = entry
-            continue
-        if name in _KERNEL_FACTS:
-            continue
-        if name == "$events":
-            entry = {key: entry[key] for key in entry.keys() & _LAYER_OWNED_EVENTS}
-        combined = {**earlier, **entry}
-        for key, value in entry.items():
-            if isinstance(value, dict) and isinstance(earlier.get(key), dict):
-                combined[key] = {
-                    k: v for k, v in {**earlier[key], **value}.items() if v is not None
-                }
-        merged[name] = {k: v for k, v in combined.items() if v is not None}
 
 
 def whole_document(source: Path) -> bool:
@@ -292,12 +269,16 @@ def build_page(inputs: list[Path]) -> dict[str, bytes]:
             if registry_path.is_file()
             else {}
         )
-        owned = {tag: entry for tag, entry in registry.items() if is_element_name(tag)}
-        shared = {
-            key: entry for key, entry in registry.items() if not is_element_name(key)
-        }
-        _merge_layer_declarations(declarations, shared)
-        for tag, entry in owned.items():
+        if data := registry.get("$data"):
+            merged_data = declarations.setdefault("$data", {})
+            for key, value in data.items():
+                if key == "contracts" and isinstance(value, dict):
+                    merged_data.setdefault("contracts", {}).update(value)
+                elif value is not None:
+                    merged_data[key] = value
+        for tag, entry in registry.items():
+            if not is_element_name(tag):
+                continue
             if tag in declarations:
                 raise ValueError(f"corpus examples both declare {tag!r}")
             declarations[tag] = entry
@@ -345,7 +326,7 @@ def admitted_history(source: Path) -> list[dict]:
     with the fields admission derives, which a thread closure reads."""
     with tempfile.TemporaryDirectory(prefix="leaf-corpus-") as scratch:
         page = Path(scratch) / "page"
-        prepare_page(page, read_fixture(source), leaf_in_process)
+        prepare_page(page, read_fixture(source), leaf_subprocess)
         return read_events(page)
 
 
@@ -362,8 +343,9 @@ def build_events(inputs: list[Path]) -> str:
         document = SourceDocument(source.read_text(encoding="utf-8"))
         selected = {
             thread
-            for sample in document.samples
-            for thread in sample["attrs"].get("data-sample-threads", "").split()
+            for sample in document.tree.select("template[data-sample]")
+            if isinstance(threads := sample.attrs.get("data-sample-threads"), str)
+            for thread in threads.split()
         }
         if not selected:
             continue

@@ -271,7 +271,7 @@ class LeafRunner(Protocol):
     def __call__(self, *args: str, input_text: str | None = None) -> object: ...
 
 
-def leaf_in_process(*args: str, input_text: str | None = None) -> None:
+def leaf_subprocess(*args: str, input_text: str | None = None) -> None:
     """The `LeafRunner` that runs this checkout's `bin/leaf` launcher with the
     current environment and working directory, failing with its output."""
     result = subprocess.run(

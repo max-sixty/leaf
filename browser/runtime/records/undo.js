@@ -8,6 +8,7 @@
    that head is on its way, the newest before it among the page's own events. A logged
    gesture the list doesn't hold, such as a move a later revision's markup places, ends
    the walk, except a message in words, which the list holds only while it is the newest.
+   Where a later version replaced what that gesture set, a press says so in a notice.
    The page also takes back the edit it last discarded (below). A widget's Undo, a
    reaction chip, and a reaction strip each name an exact entry, and a notice's Undo is
    ⌘Z's own press, offered while ⌘Z would take the gesture the notice reports
@@ -675,22 +676,25 @@ const unlogged = (get          ) => {
   );
   return entry ? drawnAs(entry) : null;
 };
-// The user's newest logged gesture that no undo is taking back, where this document can
-// take it back. The server says which it is until this tab's undos on their way take
-// that one. The next is then read from the log, by the server's rule: the list leaves
-// out a message in words that isn't the newest, which this document can always take back.
-const logged = (get          ) => {
-  const list = get(runtimeAtoms.undo);
-  const [first] = list;
-  if (!first?.newest) return null;
+// The user's newest logged gesture that no undo is taking back: the one the server marks,
+// or, once this tab's undos on their way take that one, the newest left in the log.
+const newestLogged = (get          ) => {
+  if (!get(runtimeAtoms.view)) return null;
+  const [first] = get(runtimeAtoms.undo);
   const undone = new Set(get(runtimeAtoms.undone).keys());
-  if (!undone.has(first.event.id)) return first.event;
-  const newest = get(runtimeAtoms.state)?.events.findLast((event) => {
+  if (first?.newest && !undone.has(first.event.id)) return first.event;
+  return get(runtimeAtoms.state)?.events.findLast((event) => {
     if (event.kind === "undo") undone.add(event.undoes);
     return event.author === "user" && event.kind !== "undo" && !undone.has(event.id);
   });
+};
+// That gesture where this document can take it back: one the server lists, or a message in
+// words, which it lists only while that is the newest.
+const logged = (get          ) => {
+  const newest = newestLogged(get);
   return newest &&
-    (MESSAGE_KINDS.has(newest.kind) || list.some(({ event }) => event.id === newest.id))
+    (MESSAGE_KINDS.has(newest.kind) ||
+      get(runtimeAtoms.undo).some(({ event }) => event.id === newest.id))
     ? newest
     : null;
 };
@@ -743,6 +747,11 @@ const untouchedBoxes = (get          )                             => {
 // Dead while a drag is held, since the widget draws nothing until it ends
 // (dom/widget-elements.js, `dragHeld`).
 const available = (get          ) => !dragHeld(get) && get(nextAtom) !== null;
+// Whether ⌘Z takes nothing because the live version replaced what the newest gesture set.
+const replaced = (get          ) =>
+  get(nextAtom) === null &&
+  get(runtimeAtoms.revision) === get(runtimeAtoms.active)?.revision &&
+  newestLogged(get)?.kind === "action";
 const UNDO = { scope: "page", command: "history.undo" }         ;
 // The command stands on the page, and on each untouched box itself, which the keyboard
 // reads before the keys a box keeps for its typing (dom/keyboard/key-reading.ts), so
@@ -756,7 +765,7 @@ const undoScopes = Atom.make((get)                      => {
       ? inlineText(undoSays(get, "Undo", event))
       : "Undo the latest update",
     keys: UNDO_KEYS,
-    does: available(get) ? "runs" : "unavailable",
+    does: available(get) || replaced(get) ? "runs" : "unavailable",
   };
   return [
     { scope: UNDO.scope, stands: "page", title: null, rows: [row] },
@@ -1181,6 +1190,10 @@ export function createUndo({
     if (intent() && box) backgroundFlash(box);
   }
   function undoLast() {
+    if (replaced(readAtom))
+      getService(Notifications).notice("Not undone: changed in a later version", {
+        holds: true,
+      });
     const event = available(readAtom) ? readAtom(nextAtom) : null;
     if (!event) return null;
     return event.kind === "discard" ? takeDiscard(event) : walkTo(event);

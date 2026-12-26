@@ -53,8 +53,8 @@ import type {
   ServedSampleResponse,
   ServedState,
 } from "../../browser/types/contract.js";
+import { CACHE_CONTROL, sampleCorsHeaders } from "../../server/serving/http-policy";
 import {
-  CACHE_CONTROL,
   deliverDocumentAnswer,
   PageStore,
   prepareStateDelivery,
@@ -86,7 +86,6 @@ import {
   RECORD_SCOPE,
   releaseAssetRoute,
   releasedPageRoot,
-  sampleCorsHeaders,
   sampleHeaders,
   sampleObjectId,
   sessionCookie,
@@ -1286,7 +1285,7 @@ export default {
           stampPassive(headers, published, publisher, reference);
         });
         // The document carries no validator, as no Leaf server's does
-        // (`CACHE_CONTROL`, `server/serving/delivery.ts`): a copy the browser
+        // (`CACHE_CONTROL`, `server/serving/http-policy.ts`): a copy the browser
         // revalidated would give the tab the clock of the load that stored it.
         document.headers.delete("ETag");
         document.headers.set("Cache-Control", CACHE_CONTROL);

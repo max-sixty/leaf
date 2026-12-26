@@ -48,6 +48,31 @@ const CHOICE_REGISTRY: ComposedRegistry = {
   },
 };
 
+const OPTIONS_REGISTRY: ComposedRegistry = {
+  ...EMPTY_COMPOSED_REGISTRY,
+  "lf-options": {
+    content: "members",
+    attributes: { type: "object", properties: { id: { type: "string" } } },
+    awaits: { value: "choose" },
+    verbs: {
+      choose: {
+        unit: "widget",
+        record: { kind: "attribute", attr: "selected" },
+        detail: {
+          type: "object",
+          properties: { value: { type: "array", items: { type: "string" } } },
+          required: ["value"],
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  "lf-option": {
+    owners: ["lf-options"],
+    content: "prose",
+    attributes: { type: "object", properties: { id: { type: "string" } } },
+  },
+};
 const page = (alpha: string, rest = "") =>
   parseSourceDocument(`<main>${alpha}<p id="gamma">Gamma</p>${rest}</main>`);
 const ALPHA = '<p id="alpha">Alpha</p>';
@@ -346,6 +371,90 @@ describe("server/serving/served-page", () => {
     );
     expect(directBrowser).toEqual(state.browser);
   });
+
+  it.each([[["felt"]], [["cedar", "felt"]]])(
+    "leaves Undo nothing of picks %j once a revision restates the last",
+    (picks) => {
+      const roof = (felt = "", steel = "") =>
+        parseSourceDocument(
+          `<main><lf-options id="roof"><lf-option id="felt"${felt}>Felt</lf-option><lf-option id="cedar">Cedar</lf-option><lf-option id="steel"${steel}>Steel</lf-option></lf-options></main>`,
+        );
+      const documents = [roof(), roof(" restated", " selected")];
+      const view = createMemoryPageView({
+        revisions: new Map(
+          documents.map((document, at) => [
+            at + 1,
+            createSourceReading(document, OPTIONS_REGISTRY),
+          ]),
+        ),
+      });
+      const reading = createSourceReading(documents[1]!, OPTIONS_REGISTRY);
+      const activation = (revision: number, seq: number): EventRecord => ({
+        kind: "activation",
+        id: `r${revision}`,
+        seq,
+        ts: NOW,
+        author: "page",
+        attention: false,
+        revision,
+        activation: `r${revision}-0123456789abcdef`,
+        ...(revision === 2 ? { restated: ["felt"] } : {}),
+      });
+      const log: Array<EventRecord> = [activation(1, 1)];
+      const user = (event: Readonly<Record<string, unknown>>) => {
+        const admitted = admitEvents(
+          view,
+          log,
+          [{ author: "user", answered: true, ...event }],
+          { now: NOW },
+        );
+        if (Result.isFailure(admitted)) throw admitted.failure;
+        log.push(...admitted.success);
+      };
+      const pick = (value: string, revision: number, id = value) =>
+        user({
+          kind: "action",
+          id,
+          revision,
+          widget: "roof",
+          verb: "choose",
+          detail: { value: [value] },
+        });
+      const reads = () => {
+        const work = workState("/tmp/page", log, reading, 2, UNCLAIMED, NOW);
+        const { views } = buildBrowserState(
+          new Map([[2, { reading, artifact: { resources: new Map() } }]]),
+          log,
+          2,
+          new Set([2]),
+          work,
+        );
+        const { document, undo, questions } = views["2"]!;
+        return {
+          standing: document.projection.actions,
+          undo: undo.map(({ event }) => event.id),
+          answer: questions[0]?.answer?.value,
+        };
+      };
+
+      for (const value of picks) pick(value, 1);
+      log.push(activation(2, log.length + 1));
+      const markup = { standing: [], undo: [], answer: ["steel"] };
+      expect(reads()).toEqual(markup);
+      // An undo sent from a tab that hadn't seen the revision.
+      user({ kind: "undo", id: "crossing", undoes: "felt" });
+      expect(reads()).toEqual(markup);
+
+      pick("cedar", 2, "later");
+      expect(reads()).toEqual({
+        standing: ["later"],
+        undo: ["later"],
+        answer: ["cedar"],
+      });
+      user({ kind: "undo", id: "back", undoes: "later" });
+      expect(reads()).toEqual(markup);
+    },
+  );
 
   it("handles pre-revision-1 pages cleanly with browser: null", () => {
     expect(neededRevisions([], null)).toEqual([]);

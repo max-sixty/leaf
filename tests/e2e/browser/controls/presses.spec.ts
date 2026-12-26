@@ -690,9 +690,13 @@ for (const clicks of [[2], [1, 2], [2, 1]])
         }, clicks);
         await expect(toggle).toHaveAttribute(state, "true");
       }
-      await told(page);
-      const acts = (await served.readEvents()).filter(({ kind }) => kind === "action");
-      expect(acts).toHaveLength(3);
+      await expect
+        .poll(async () =>
+          (await served.readEvents()).flatMap((event) =>
+            event.kind === "action" ? [event.verb] : [],
+          ),
+        )
+        .toEqual(["answer", "done", "choose"]);
     },
   );
 

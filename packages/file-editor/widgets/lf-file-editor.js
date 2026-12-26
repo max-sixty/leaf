@@ -311,7 +311,7 @@ const wordsAtRisk = ({ open, closed, visible }       )                =>
     }),
   );
 // This document, which clears only the words it kept itself.
-const HERE = crypto.randomUUID();
+const HERE = String(crypto.getRandomValues(new Uint32Array(2)));
 export const KeepWords = Command.make(
   "KeepFileWords",
   {

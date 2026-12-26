@@ -6,10 +6,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { DateTime, Effect, FileSystem, Option } from "effect";
-import { CliError } from "effect/cli";
+import type { CliError } from "effect/cli";
 import { ChildProcess } from "effect/process";
 import { Window } from "happy-dom";
 import { SignalExit } from "../../../../server/platform/run-main.ts";
+import { userError } from "../../lib/cli.ts";
 
 export type ResultKind = "passed" | "failed" | "error" | "skipped" | "not run";
 export interface Outcome {
@@ -24,9 +25,6 @@ export interface JunitCase extends Outcome {
 // xdist's `loadgroup` appends `@<group>` to the node id of a test in an xdist_group.
 const XDIST_GROUP = /@[^@\]]+$/;
 const TEST_PLACE = /(?:^|\/)(tests\/\S+?\.py:\d+):/gm;
-
-export const userError = (userMessage: string, cause?: unknown): CliError.UserError =>
-  new CliError.UserError({ cause, userMessage });
 
 export const tryUser = <A>(fn: () => A): Effect.Effect<A, CliError.UserError> =>
   Effect.try({ try: fn, catch: (cause) => userError(String(cause), cause) });

@@ -16,6 +16,7 @@ import path from "node:path";
 import { Console, Effect, Option } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
 import { ChildProcess } from "effect/process";
+import { userError } from "../../lib/cli.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   checkout,
@@ -28,9 +29,11 @@ import {
   snapshot,
   spawnToFile,
   tryUser,
-  userError,
 } from "./runs.ts";
 
+// On a shared Mac, run copies and load loops in the background band so other work
+// isn't starved; a CI runner has no other users, so it runs at normal priority to
+// match the nightly suite's conditions on `test-macos`.
 export const BACKGROUND: ReadonlyArray<string> =
   process.platform === "darwin" && !("CI" in process.env) ? ["taskpolicy", "-b"] : [];
 

@@ -11,7 +11,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { Config, Console, Effect, Option } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
-import { junitCases, junitOutcome, userError } from "./runs.ts";
+import { userError } from "../../lib/cli.ts";
+import { junitCases, junitOutcome } from "./runs.ts";
 
 // Per-test budgets on CI's runner (seconds per case); `journeys` has no budget.
 const BUDGETS: Readonly<Record<string, number>> = {

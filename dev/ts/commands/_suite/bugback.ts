@@ -8,7 +8,8 @@
 import path from "node:path";
 import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
-import { REPO_ROOT } from "../../lib/repo.ts";
+import { userError } from "../../lib/cli.ts";
+import { mergeBase, REPO_ROOT } from "../../lib/repo.ts";
 import {
   checkout,
   collect,
@@ -19,7 +20,6 @@ import {
   runSelection,
   snapshot,
   tryUser,
-  userError,
 } from "./runs.ts";
 
 // Paths the revert keeps as the working tree has them: tests, tooling, and manifests.
@@ -38,9 +38,7 @@ export const runBugback = Effect.fn(function* (
   root: string = REPO_ROOT,
 ) {
   const kept = [".", ...KEPT.map((p) => `:(exclude)${p}`)];
-  const base = yield* tryUser(() =>
-    git(root, "merge-base", "HEAD", "origin/main").trim(),
-  );
+  const base = yield* tryUser(() => mergeBase(root));
   const changed = yield* tryUser(
     () =>
       git(root, "diff", "--name-only", base, "--", ...kept) +

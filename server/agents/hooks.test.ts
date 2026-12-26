@@ -42,13 +42,12 @@ import { readEvents } from "../records/events";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import type { SessionLifecycle } from "./schemas";
-import { isTurnClosed, Sessions } from "./sessions";
+import { isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
 import {
   checkServerState,
   laterTurnWakes,
   REVIVAL_CHECK_INTERVAL,
   shouldWake,
-  SUCCESSOR_SECONDS,
   watchBetweenTurns,
   type WatchGateConfig,
 } from "./watch";

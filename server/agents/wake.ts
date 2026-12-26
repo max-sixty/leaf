@@ -60,6 +60,7 @@ import {
   isTurnClosed,
   turnIdOf,
   unansweredWake,
+  wakeOpening,
 } from "./sessions";
 
 /** Total failed attempts for one turn ending before reaching terminal `failed`. */
@@ -544,7 +545,9 @@ export class Wake extends Context.Service<Wake, WakeService>()(
                 newestInputId !== undefined &&
                 inputWakes(state, txn.pageDir, newestInputId) === 0;
 
-              const alreadyWoken = state.lastWake?.ending === mark;
+              const alreadyWoken =
+                state.lastWake?.ending === mark ||
+                wakeOpening(current.session, state, at);
               if (
                 !wakeWasUnanswered &&
                 (alreadyWoken || !wakeDue(currentBackoff, mark, tSeconds))

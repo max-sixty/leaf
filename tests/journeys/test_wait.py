@@ -20,11 +20,10 @@ from interact_support import (
     stamp_version,
     yaml_document,
 )
+from leaf_support import lock_is_held, read_json, stop_page, write_json
 
-from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
 
 
 def test_a_user_move_no_watcher_will_pick_up_messages_its_claude_code_session(
@@ -55,11 +54,11 @@ def test_a_user_move_no_watcher_will_pick_up_messages_its_claude_code_session(
         listener.listen()
         listener.setblocking(False)
         listeners[session_id] = listener
-        cleanup_model.write_json(
+        write_json(
             config / "sessions" / f"{pid}.json",
             {"pid": pid, "sessionId": session_id, "messagingSocketPath": address},
         )
-        cleanup_model.write_json(
+        write_json(
             config / "sessions" / f"{pid}.k{pid}.key",
             {"peerToken": f"token-{session_id}"},
         )
@@ -129,12 +128,12 @@ def test_a_user_move_no_watcher_will_pick_up_messages_its_claude_code_session(
         # Another live session's socket is never a stand-in for the claimant's,
         # and input after a send nobody took tries again.
         record_path = config / "sessions" / "4101.json"
-        record = files_model.read_json(record_path)
+        record = read_json(record_path)
         record_path.unlink()
         record_claim(page_dir, turn="turn-3", turn_closed=closed)
         react("once the claimant's session has left the registry")
         assert messages("s1") is None and messages("s2") is None
-        cleanup_model.write_json(record_path, record)
+        write_json(record_path, record)
         react("once it is back")
         assert messages("s1") is not None
 
@@ -144,7 +143,7 @@ def test_a_user_move_no_watcher_will_pick_up_messages_its_claude_code_session(
         # record reads idle the input is, once for that ending and again for the
         # next interrupt under the same turn id.
         live = os.getpid()
-        cleanup_model.write_json(
+        write_json(
             config / "sessions" / f"{live}.k{live}.key", {"peerToken": "token-s1"}
         )
         opened = datetime.now().astimezone() - timedelta(minutes=20)
@@ -168,7 +167,7 @@ def test_a_user_move_no_watcher_will_pick_up_messages_its_claude_code_session(
                 sessions_model.prompt_turn("s1")
             if status is not None:
                 time.sleep(0.01)
-                cleanup_model.write_json(
+                write_json(
                     record_path,
                     {
                         **record,
@@ -237,6 +236,8 @@ def test_wait_restarts_a_server_that_died_under_it(
     )
     comment_once_served(page_dir)
     claim_page(page_dir)
+    # Switches to `leaf_support.run_leaf` once `server/agents/watch.ts` routes
+    # `server-restarted` through `tellAgent`.
     waited = CliRunner().invoke(cli_model.cli, ["wait", str(page_dir)])
     assert waited.exit_code == 0, waited.output
     info = server_model.running_server(page_dir)
@@ -249,7 +250,7 @@ def test_wait_restarts_a_server_that_died_under_it(
     )
     # The wait prints its delivery, and the agent hears the recovery it notes
     # beside it at its next step.
-    delivered = json.loads(waited.stdout)
+    delivered = json.loads(waited.output)
     assert "findings" not in delivered
     notes = [
         line.replace(f"({delivered['id']})", "(delivery-id)").replace(
@@ -284,7 +285,7 @@ def test_wait_revival_cannot_take_a_page_back_after_claim_transfer(
     spawning a server under its stale ownership decision.
     """
     page = codex_claimed_page
-    hosting_model.cmd_stop(page)
+    stop_page(page)
     hosting_model.handoff_page(page)
     selected = page.parent / "selected"
     first = under_codex(
@@ -404,7 +405,7 @@ def test_a_harness_claim_supersedes_a_bare_shell_wait(page_dir, sessionless, spa
         text=True,
     )
     wait_for(
-        lambda: leases_model.lock_is_held(page_dir / "waiter.lock"),
+        lambda: lock_is_held(page_dir / "waiter.lock"),
         bool,
         failure="the bare wait never took its lease",
     )
@@ -431,7 +432,7 @@ def test_a_harness_claim_supersedes_a_bare_shell_wait(page_dir, sessionless, spa
             and claim["id"] == "harness-owner"
             and (lease_path := leases_model.waiter_lease_path(page_dir, claim["id"]))
             is not None
-            and leases_model.lock_is_held(lease_path)
+            and lock_is_held(lease_path)
         ),
         failure="the harness wait never claimed the page and took its lease",
     )

@@ -236,7 +236,8 @@ export function runWords(range, [first, last]) {
   return open ? `over ${grouped(low)}` : `${grouped(low)}–${grouped(high)}`;
 }
 
-/** Each filter that is on, in the order the fields stand: its key and its words. */
+/** Each filter that is on, in the order the fields stand: its key and its words, a
+ *  range's unit apart from its value. */
 export function filterWords(filters) {
   const words = [];
   if (filters.name.trim())
@@ -252,7 +253,8 @@ export function filterWords(filters) {
       words.push({
         key: range.key,
         name: range.name,
-        value: `${runWords(range, run)} ${range.unit}`.trim(),
+        value: runWords(range, run),
+        unit: range.unit,
       });
   });
   return words;

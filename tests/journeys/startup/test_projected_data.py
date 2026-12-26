@@ -3,6 +3,7 @@
 import pytest
 from browser.threads import open_panel_thread
 from interact_support import WIDGET_FIXTURES
+from leaf_support import read_events, set_data
 from playwright.sync_api import expect
 from render_cases_navigation import source_revision
 from render_harness import (
@@ -13,9 +14,6 @@ from render_harness import (
     sending,
     write,
 )
-
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -79,7 +77,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
             "lf-feed.js": (WIDGET_FIXTURES / "keyed-record-feed.js").read_text()
         },
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "deployments",
         {
@@ -98,9 +96,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
     )
     with sending(page, "the keyed record comment"):
         page.keyboard.press("ControlOrMeta+Enter")
-    comment = next(
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
-    )
+    comment = next(e for e in read_events(serve.page_dir) if e["kind"] == "comment")
     assert comment["anchor"]["datum"] == "a-1"
     assert comment["anchor"]["source"] == "deployments"
     assert comment["anchor"]["identity"] == "a"
@@ -112,9 +108,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
     expect(reaction).to_be_visible()
     with sending(page, "the record reaction"):
         reaction.click()
-    marked = next(
-        e for e in events_model.read_events(serve.page_dir) if e.get("emoji") == "👍"
-    )
+    marked = next(e for e in read_events(serve.page_dir) if e.get("emoji") == "👍")
     assert marked["emoji"] == "👍"
     assert marked["anchor"]["identity"] == "a"
     assert "quote" not in marked["anchor"]
@@ -124,7 +118,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
     write(draft, "Keep this draft with the row.")
     expect(draft).to_be_focused()
 
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "deployments",
         {
@@ -156,7 +150,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
     panel_settled(page, open=False)
     drafted = next(
         e
-        for e in events_model.read_events(serve.page_dir)
+        for e in read_events(serve.page_dir)
         if e.get("text") == "Keep this draft with the row."
     )
     assert drafted["anchor"]["source_revision"] == seen
@@ -167,9 +161,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
     expect(reaction).to_have_attribute("aria-pressed", "true")
     with sending(page, "the record reaction withdrawal"):
         reaction.click()
-    withdrawn = next(
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "undo"
-    )
+    withdrawn = next(e for e in read_events(serve.page_dir) if e["kind"] == "undo")
     assert withdrawn["undoes"] == marked["id"]
 
     # A put-away draft follows the subject too: after selecting another passage opens
@@ -186,7 +178,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
     # puts it away before the row is aimed at again.
     page.keyboard.press("Escape")
     expect(draft).to_be_hidden()
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "deployments",
         {

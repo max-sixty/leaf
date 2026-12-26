@@ -17,12 +17,11 @@ from render_harness import (
     CHROME_ROOT,
     leaf_page,
     open_page,
+    rendered,
     select,
     stamp_page,
     wait_for_revision,
 )
-
-from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

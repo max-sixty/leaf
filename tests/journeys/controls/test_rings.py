@@ -5,9 +5,8 @@ import re
 import pytest
 from interact_support import WIDGET_FIXTURES, element_declaration
 from playwright.sync_api import expect
-from render_harness import leaf_page, open_page
+from render_harness import leaf_page, open_page, rendered
 
-from leaf.source.render_probes import rendered
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed

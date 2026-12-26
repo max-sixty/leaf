@@ -10,10 +10,9 @@ from render_harness import (
     margins_laid_out,
     open_page,
     pane_scroll_behavior,
+    rendered,
     resized,
 )
-
-from leaf.source.render_probes import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

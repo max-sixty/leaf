@@ -1752,11 +1752,14 @@ test("a back gesture from a reply box puts its thread away and keeps the words",
   await panelSettled(page, true, "thread");
   await page.locator(PANEL_REPLY).tap();
   await expect(page.locator(PANEL_REPLY)).toBeFocused();
-  await page.keyboard.type("It held");
+  await holdRoutes(page, "**/api/draft", async (held) => {
+    await page.keyboard.type("It held");
+    await held;
 
-  // The phone's own back has put its keyboard away before the page hears one.
-  await backGestureWithBrowserBack(page);
-  await panelSettled(page, false);
+    // The phone's own back has put its keyboard away before the page hears one.
+    await backGestureWithBrowserBack(page);
+    await panelSettled(page, false);
+  });
   expect(await keyScopesInPage.call("browserBacks", page)).toBe(0);
 
   await pin.tap();

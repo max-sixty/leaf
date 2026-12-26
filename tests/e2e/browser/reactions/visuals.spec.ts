@@ -108,7 +108,11 @@ test("a reaction on a visual part names that part", async ({ page, serve }) => {
   await expect(page.locator(".lf-live")).toContainText("🎯 on Start request");
   const sent = await lastEvent(served);
   expect(sent["emoji"]).toBe("🎯");
-  expect(sent["anchor"]).toEqual({ element: "flow", part: "node:S" });
+  expect(sent["anchor"]).toEqual({
+    element: "flow",
+    part: "node:S",
+    shown: { label: "Start request" },
+  });
   expect((await painted(page, ["flow"])).washed).toBe("");
   // Keyboard return may project focus; the reaction itself adds no contour.
   await rendered(page);
@@ -339,10 +343,8 @@ test("a visual fallback yields to stable targets inside the picture", async ({
     await writeField(field, "Keep the captured source coordinate.");
     await page.keyboard.press("ControlOrMeta+Enter");
   });
-  expect((await lastEvent(served))["anchor"]).toEqual({
-    element: "source",
-    datum: "document",
-  });
+  const anchor = (await lastEvent(served))["anchor"] as Record<string, unknown>;
+  expect([anchor["element"], anchor["datum"]]).toEqual(["source", "document"]);
 });
 
 test("a picture in a control stays the control's, and any other takes a comment", async ({

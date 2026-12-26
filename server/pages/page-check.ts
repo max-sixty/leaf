@@ -508,7 +508,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   }
 
   if (browserRun.render !== null && Object.keys(browserRun.render.visuals).length > 0) {
-    const threads = [...buildThreads(events, new Map()).values()];
+    const threads = [...buildThreads(events, result.reading).values()];
     const undrawn = undrawnThreadFindings(threads, browserRun.render.visuals);
     if (undrawn.length > 0) {
       browserRun = {

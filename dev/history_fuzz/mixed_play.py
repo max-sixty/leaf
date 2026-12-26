@@ -684,6 +684,9 @@ class Play(Troubles):
             if not wrong:
                 return
             if look == 16:
+                if any(d.js("mx.said.some((x) => x.includes('name no member of'))") for d in self.devices):
+                    for owed in self.expect.values():
+                        owed["trouble"] = "refused for an option that a version took out"
                 # What only loading the page again shows isn't lost, though it is counted.
                 self.count_as("a page that showed old answers until it was loaded again")
                 self.say("loaded again, as it shows", wrong)

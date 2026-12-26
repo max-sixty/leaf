@@ -208,6 +208,22 @@ def table(results, out, seconds):
     return "\n".join(lines)
 
 
+def compare(one, other):
+    """How far two runs of the same seeds agree, and which seeds ended otherwise."""
+    runs = [{r["seed"]: r for r in map(json.loads, (d / "seeds.jsonl").read_text().splitlines())} for d in (one, other)]
+    seeds = sorted(runs[0].keys() & runs[1].keys())
+    ends = lambda r: (r["outcome"], r.get("kinds"))
+    same = [s for s in seeds if runs[0][s]["acts"] == runs[1][s]["acts"]]
+    first = lambda a, b: next((n for n, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    shared = sum(first(runs[0][s]["acts"], runs[1][s]["acts"]) for s in seeds)
+    acts = sum(max(len(r[s]["acts"]) for r in runs) for s in seeds)
+    differ = [s for s in seeds if ends(runs[0][s]) != ends(runs[1][s])]
+    print(f"{len(seeds)} seeds in both: {len(same)} did the same acts throughout, and {shared} of {acts} acts came before the first that differed")
+    print(f"{len(seeds) - len(differ)} ended alike")
+    for s in differ:
+        print(f"seed {s}:", " | ".join(f"{r[s]['outcome']} {'; '.join(r[s].get('kinds', []))} {r[s].get('history', '')}".strip() for r in runs))
+
+
 def main():
     ask = argparse.ArgumentParser()
     ask.add_argument("--leaf", help="the Leaf to play, and one to update to, with a comma between")
@@ -218,7 +234,10 @@ def main():
     ask.add_argument("--shrink", type=int, default=120)
     ask.add_argument("--replay", type=Path)
     ask.add_argument("--times", type=int, default=1)
+    ask.add_argument("--compare", nargs=2, type=Path, metavar="DIR", help="say how two runs of the same seeds differ")
     options = ask.parse_args()
+    if options.compare:
+        return compare(*options.compare)
     if options.leaf:
         os.environ["MIXED_LEAF"] = ",".join(str(Path(p).resolve()) for p in options.leaf.split(","))
     if options.replay:

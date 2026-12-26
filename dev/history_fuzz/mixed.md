@@ -26,6 +26,8 @@ is `[name, numbers]` and plays the same whichever others are left out.
   presses undo, leaves and presses other keys, or loads the page again.
 - `both` takes one device's signal away, has both act on one thing, and brings the signal
   back while the person types in that thing on the other.
+- `asleep` takes one device's signal away as the other answers and the agent writes a
+  version, brings both to it at once, and goes on there.
 - `agent`, `undo`, `trouble` and `reload` do that alone. `rest` lets everything land and looks.
 
 ## What it holds Leaf to
@@ -38,6 +40,28 @@ has heard each act once, with its words; and that every page has come to the ser
 It doesn't look at movement, focus or what is in view.
 
 `mixed_known.py` holds what it passes by. Each is counted in the table as `KNOWN`.
+
+## What a program can read
+
+`--out DIR` holds `seeds.jsonl`, with a line for each seed as it ends: `seed`, `outcome`
+(`passed`, `failed`, or `not judged` where the player itself failed), and what it did as
+`acts`. A failed one also has its `kinds` and, as `history`, the path under DIR of the
+shortest history that was kept of it. `results.jsonl` holds the counts behind the table.
+
+    dev/history_fuzz/mixed.sh main --compare DIR DIR
+
+says which seeds of two runs ended differently, and how far they did the same.
+
+@AGREE@
+
+## What it doesn't mix
+
+The Decision Inbox, code and timelines, a long press, an on-screen keyboard, a turned phone,
+Back, closing a tab, two tabs of one browser, paste and drop, a playground's presets, and an
+agent that writes the file someone has open.
+
+`mixed_dropped_option.py` plays by hand a fault this player found: once a version takes out
+a picked option, the question refuses every later pick.
 
 ## The files, and how to add to them
 

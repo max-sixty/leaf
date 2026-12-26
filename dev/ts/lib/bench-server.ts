@@ -675,6 +675,68 @@ export const runCountMode = (plan: BenchPlan, coverage: CoverageSession) => {
         functionsBySize[String(size)]![pathName] = sample.hottest;
       };
 
+      // Warm every path once on a throwaway copy of the smallest fixture before
+      // counting any size so one-off initialization cannot inflate size 0 and
+      // flatten its path-level growth fit.
+      const firstSpec = plan.pages[0];
+      if (firstSpec !== undefined) {
+        const warmDir = path.join(plan.directory, `${firstSpec.size}-warm`);
+        const runWarm: Runner<void> = (effect) => Effect.asVoid(effect);
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* Effect.acquireRelease(
+              Effect.sync(() => {
+                fs.cpSync(countDir(firstSpec.size), warmDir, {
+                  recursive: true,
+                  verbatimSymlinks: true,
+                });
+                return warmDir;
+              }),
+              (dir) =>
+                Effect.sync(() => fs.rmSync(dir, { recursive: true, force: true })),
+            );
+            const warmPlan: BenchPlan = { ...plan, pages: [firstSpec] };
+            yield* Effect.scoped(
+              Effect.gen(function* () {
+                const { stepsBySize, sourcesBySize } = yield* makePageSteps(
+                  warmPlan,
+                  () => warmDir,
+                  runWarm,
+                  true,
+                );
+                yield* sourcesBySize.get(firstSpec.size)!.stateFor(undefined);
+                const steps = stepsBySize.get(firstSpec.size)!;
+                for (const pathName of ["append", "state"] as const) {
+                  const step = steps[pathName];
+                  if (step !== undefined) yield* step.run();
+                }
+              }),
+            );
+            yield* Effect.scoped(
+              Effect.gen(function* () {
+                const { stepsBySize } = yield* makePageSteps(
+                  warmPlan,
+                  () => warmDir,
+                  runWarm,
+                  false,
+                );
+                const steps = stepsBySize.get(firstSpec.size)!;
+                for (const pathName of [
+                  "delivery",
+                  "agent",
+                  "cold",
+                  "thread",
+                  "activate",
+                ] as const) {
+                  const step = steps[pathName];
+                  if (step !== undefined) yield* step.run();
+                }
+              }),
+            );
+          }),
+        );
+      }
+
       for (const spec of plan.pages) {
         const size = spec.size;
         yield* Effect.scoped(

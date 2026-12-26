@@ -28,6 +28,7 @@ import {
   followTurn,
   privateAppServer,
 } from "./app-server";
+import { startMockUnixAppServer } from "./app-server-test-helpers";
 import { Claims } from "./claims";
 import { Completions } from "./completions";
 import { Harnesses } from "./harnesses/index";
@@ -95,42 +96,6 @@ const makeInferenceLayer = (env: Record<string, string | undefined>) => {
   );
 };
 
-/** Start a minimal RFC 6455 JSON-RPC Unix-socket App Server stub using Bun.serve. */
-const startMockUnixAppServer = (
-  socketPath: string,
-  handler: (msg: Record<string, unknown>, send: (obj: unknown) => void) => void,
-) =>
-  Effect.acquireRelease(
-    Effect.sync(() =>
-      Bun.serve({
-        unix: socketPath,
-        fetch(req, server) {
-          if (server.upgrade(req)) return undefined;
-          return new Response("upgrade required", { status: 426 });
-        },
-        websocket: {
-          message(ws, message) {
-            const text =
-              typeof message === "string" ? message : new TextDecoder().decode(message);
-            const send = (obj: unknown) => {
-              ws.send(JSON.stringify(obj));
-            };
-            try {
-              const parsed = JSON.parse(text) as Record<string, unknown>;
-              handler(parsed, send);
-            } catch {
-              // ignore malformed test frames
-            }
-          },
-        },
-      }),
-    ),
-    (server) =>
-      Effect.sync(() => {
-        server.stop(true);
-      }),
-  );
-
 describe("agents/inference, completions, app-server, thread-titles", () => {
   it("formats answering prompts, validates JSON answers, and detects Codex 429s", () => {
     const schema = {
@@ -172,6 +137,7 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         "</message>\n\nWrite the title of this thread.",
     );
     assert.strictEqual(titleText(null, null, "September sales"), "");
+    assert.include(titleText(null, `x${"🍃".repeat(2000)}`), `x${"🍃".repeat(1999)}\n`);
   });
 
   it.live(
@@ -184,7 +150,7 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         const socketPath = pathService.join(dir, "app.sock");
         const stateHome = pathService.join(dir, "state");
 
-        yield* startMockUnixAppServer(socketPath, (msg, send) => {
+        yield* startMockUnixAppServer(socketPath, (msg, { send }) => {
           const method = msg["method"];
           const id = msg["id"];
           if (method === "initialize") {
@@ -526,7 +492,9 @@ supports_websockets = false
               Effect.timeoutOption(Duration.millis(10)),
             );
 
-          const fb = fallbackTitle(buildThreads([c2], new Map()).get(c2.id)!);
+          const fb = fallbackTitle(
+            buildThreads([c2], { within: new Map() }).get(c2.id)!,
+          );
           assert.strictEqual(fb, "Verify release checklist before shipping");
 
           // A reaction that opens a thread says no words, and a cut keeps whole characters.
@@ -552,7 +520,9 @@ supports_websockets = false
               .pipe(Effect.map((r) => r.record)),
           );
           assert.strictEqual(
-            fallbackTitle(buildThreads([opened, said], new Map()).get(opened.id)!),
+            fallbackTitle(
+              buildThreads([opened, said], { within: new Map() }).get(opened.id)!,
+            ),
             `x${"🍃".repeat(79)}…`,
           );
 

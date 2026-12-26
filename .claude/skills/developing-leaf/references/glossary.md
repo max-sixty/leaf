@@ -1,11 +1,10 @@
 # Leaf glossary
 
 The one name each concept has in Leaf's interface, CLI, code, tests and prose. Before
-naming something, search this file for the words you have in mind, wrong ones included.
-Each row is one line: the name, what it is, the words that name it in each layer (`code`
-in the event log, the served state, the CLI or a module; “quoted” on the page), and
-under **Not**, words that must not name it. The module or reference named above a table
-owns the concept's rules.
+naming something, look for its row here. Each row is one line: the name, what it is, and
+the words that name it in each layer (`code` in the event log, the served state, the CLI
+or a module; “quoted” on the page). The module or reference named above a table owns the
+concept's rules.
 
 A concept with no row takes the name the web platform or UI design already has for it,
 such as a drawer, qualified where Leaf uses that word for something else (the version
@@ -49,28 +48,28 @@ speaker, which its face shows (`base/voice.ts`):
 ## Questions and tasks
 
 The page's work is a question on the user (`server/records/questions.ts`) or a task on the
-agent (`server/records/tasks-workflows.ts`). No word names both: to speak of them together, say
-questions and tasks, and of the lists that show them, the work lists. `server/records/tasks-workflows.ts` owns goals too.
+agent (`server/records/tasks-workflows.ts`, which owns goals too). Together they are
+questions and tasks, and the lists that show them are the work lists.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Question** | What a widget or an agent's message asks the user, under a stable id; never a thread | `questions` | *obligation*, *item* |
-| **Widget question** | A widget's question, declared by `awaits`, on the page or in a message. The user's answer ends it, or a revision without the widget, or, in a message, the thread's resolution | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word | *widget decision* |
-| **Message question** | A question an agent's message asks in words. The user's next message or reaction in its thread ends it, or the thread's resolution | `question` on a `comment` or `reply`, `message:<id>`, `--question` | |
-| **Answer** | A question's current value, or the response that settles an update's task; no record of its own | `answer`; “Answered” | |
-| **Task** | Work the agent owes, under the id of the event that opened it | `tasks`, `leaf task` | *obligation*, *to-do*, *owed update*, *item* |
-| **Update's task** | A task to answer the user's update: a comment, a reply, a reaction, or a press that answers a widget's question. The agent's reply ends it, whether or not the work is done, or `task status … done` where the update is a press on a page widget. Updates waiting in one thread share one task, under the newest's id, and an edit that answers no question opens none | `source.kind: "update"`, `thread reply`; “Reply” in Tasks | *owed update* |
-| **Press on a page widget** | An update that answers a page widget's question. A press on a widget in a message isn't one, since a reply answers it | `answer.kind: "status"`, `task status`; “Answer” in Tasks | *owed page action* |
-| **Own task** | A task the agent opened itself, for work that outlasts its reply to an update. Only the agent ends it | `task`, `source.kind: "task"`, `task create`, `--task` | *promise*, *to-do*, *todo* |
-| **Answers owed** | The answers the agent owes on its open update tasks | `activity.answers` | *obligations* |
-| **Work list** | Questions, what waits on the user, or Tasks, the agent's open tasks | `work_lists.questions`, `work_lists.tasks`; “Questions”, “Tasks” | *On Me*, *On Claude*, *queue* |
-| **Done items** | Ended questions and tasks, at the foot of the tabbed view | `work_lists.done`; “Done” | |
-| **Resend** | The task of an update a harness handed back, for the user to send again | `reason: "handed_back"`; “Not answered”, “Send it again” | |
-| **Goal** | An own task that other records opened under | `parent_task`, `--parent`, `goal` | *heading* |
-| **Step** | A task or question under a goal | `steps` | |
-| **Plan** | Goals with their steps, as drawn | `lf-work-plan`; “Plan”, “Not in the plan” | |
-| **Tally** | How many of a region's questions each side has left to answer | `lf-tally`; “2 left to answer · 1 waiting on Claude” | *progress indicator*, *counter* |
-| **Deck** | Cards worked through one at a time, each with its questions | `lf-deck` | |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Question** | What a widget or an agent's message asks the user, under a stable id; never a thread | `questions` |
+| **Widget question** | A widget's question, declared by `awaits`, on the page or in a message. The user's answer ends it, or a revision without the widget, or, in a message, the thread's resolution | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word |
+| **Message question** | A question an agent's message asks in words. The user's next message or reaction in its thread ends it, or the thread's resolution | `question` on a `comment` or `reply`, `message:<id>`, `--question` |
+| **Answer** | A question's current value, or the response that settles an update's task; no record of its own | `answer`; “Answered” |
+| **Task** | Work the agent owes, under the id of the event that opened it | `tasks`, `leaf task` |
+| **Update's task** | A task to answer the user's update: a comment, a reply, a reaction, or a press that answers a widget's question. The agent's reply ends it, whether or not the work is done, or `task status … done` where the update is a press on a page widget. Updates waiting in one thread share one task, under the newest's id, and an edit that answers no question opens none | `source.kind: "update"`, `thread reply`; “Reply” in Tasks |
+| **Press on a page widget** | An update that answers a page widget's question. A press on a widget in a message isn't one, since a reply answers it | `answer.kind: "status"`, `task status`; “Answer” in Tasks |
+| **Own task** | A task the agent opened itself, for work that outlasts its reply to an update. Only the agent ends it | `task`, `source.kind: "task"`, `task create`, `--task` |
+| **Answers owed** | The answers the agent owes on its open update tasks | `activity.answers` |
+| **Work list** | Questions, what waits on the user, or Tasks, the agent's open tasks | `work_lists.questions`, `work_lists.tasks`; “Questions”, “Tasks” |
+| **Done items** | Ended questions and tasks, at the foot of the tabbed view | `work_lists.done`; “Done” |
+| **Resend** | The task of an update a harness handed back, for the user to send again | `reason: "handed_back"`; “Not answered”, “Send it again” |
+| **Goal** | An own task that other records opened under | `parent_task`, `--parent`, `goal` |
+| **Step** | A task or question under a goal | `steps` |
+| **Plan** | Goals with their steps, as drawn | `lf-work-plan`; “Plan”, “Not in the plan” |
+| **Tally** | How many of a region's questions each side has left to answer | `lf-tally`; “2 left to answer · 1 waiting on Claude” |
+| **Deck** | Cards worked through one at a time, each with its questions | `lf-deck` |
 
 ## Standing and the agent's line
 
@@ -78,19 +77,19 @@ questions and tasks, and of the lists that show them, the work lists. `server/re
 `server/records/activity.ts` what the claim and the harness add, and
 `records/thread/workflow.ts` the words on the page.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Standing** | Where a piece of work stands: its next actor, state, reason and outcome | | |
-| **Next actor** | Whose turn it is: the user's, the agent's or nobody's | `next_actor`; “Your turn”, “Waiting on me”, “Waiting on Claude” | *whose move* |
-| **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; Tasks' “Running”, “Stalled”, “Up next”, “On hold” | *lane*, *blocked*, *active*; *done* as a state |
-| **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Gone quiet”, “Still queued” | *awaiting_user* |
-| **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` | *withdrawn* |
-| **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`terminal`, `nudge`, `reclaim`); “Not answering — comment again or ask in Claude” | |
-| **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” | |
-| **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one | *working status*, *status sentence*, *working line* |
-| **Progress message** | An interim agent reply, which answers nothing | `ephemeral`, `--ephemeral`, `completed_by` | *progress line*, *progress reply*, *progress note* |
-| **Working message** | The agent's current line in a thread, shown until an answer replaces it | `detail_seq` | |
-| **Handover** | The agent's word that it has finished with the source it saved | `handover`, `leaf wait` | *declaration*, *status* |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Standing** | Where a piece of work stands: its next actor, state, reason and outcome | |
+| **Next actor** | Whose turn it is: the user's, the agent's or nobody's | `next_actor`; “Your turn”, “Waiting on me”, “Waiting on Claude” |
+| **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; Tasks' “Running”, “Stalled”, “Up next”, “On hold” |
+| **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Gone quiet”, “Still queued” |
+| **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` |
+| **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`terminal`, `nudge`, `reclaim`); “Not answering — comment again or ask in Claude” |
+| **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
+| **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
+| **Progress message** | An interim agent reply, which answers nothing | `ephemeral`, `--ephemeral`, `completed_by` |
+| **Working message** | The agent's current line in a thread, shown until an answer replaces it | `detail_seq` |
+| **Handover** | The agent's word that it has finished with the source it saved | `handover`, `leaf wait` |
 
 ## Delivery
 
@@ -98,71 +97,71 @@ questions and tasks, and of the lists that show them, the work lists. `server/re
 `server/records/tasks-workflows.ts` receipts, `server/agents/session-lifetime.md` wakes and
 nudges, and `server/agents/agent-context.md` every path into an agent's context.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick | *delivery*, *seen*, *unseen* |
-| **Delivery** | The updates handed to an agent under one id, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` | |
-| **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` | *receipt* |
-| **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` | *receipt*, *pending*, *unacked* |
-| **Transport** | A route that hands a delivery into a turn: a hook, a watch, `leaf wait`, Codex's adapter or a host | | |
-| **Adapter** | The detached process that carries updates into one Codex session's later turns | `agents/codex-adapter.ts`, `leaf codex run` | |
-| **Follower** | The process that follows a session's held pages for its hooks module | `cmdPages`, `leaf hook --pages` | *carrier* |
-| **Wake** | A line that starts a session's next turn between turns | `agents/wake.ts` | |
-| **Reminder** | A wake about what the ended turn left owed | | *idle wake* |
-| **Nudge** | A message through the harness that wakes a session no watch follows | `input_wakes` | |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick |
+| **Delivery** | The updates handed to an agent under one id, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` |
+| **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` |
+| **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` |
+| **Transport** | A route that hands a delivery into a turn: a hook, a watch, `leaf wait`, Codex's adapter or a host | |
+| **Adapter** | The detached process that carries updates into one Codex session's later turns | `agents/codex-adapter.ts`, `leaf codex run` |
+| **Follower** | The process that follows a session's held pages for its hooks module | `cmdPages`, `leaf hook --pages` |
+| **Wake** | A line that starts a session's next turn between turns | `agents/wake.ts` |
+| **Reminder** | A wake about what the ended turn left owed | |
+| **Nudge** | A message through the harness that wakes a session no watch follows | `input_wakes` |
 
 ## Sessions and turns
 
 `server/agents/session-lifetime.md` owns claims, holds, presence and turns, and
 `server/agents/agent-context.md`, "Background forks", owns forks.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Agent session** | One harness session of the agent | `session`, `claim_session`, `session_name`, `session_alive` | |
-| **Browser tab** | One tab's temporary interaction with a page: its focus, scroll and selection | `tab`, `page observations --tab`; “this tab” | *user session*, *browser session*, *view session*, *session* |
-| **Claim** | A session's record that it holds a page | `page claim`, `page release`, `page close` | *connect* |
-| **Hold** | A session holds a page while its live claim names the page | `page list` | *own* |
-| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude for it” once the server is gone too | |
-| **Harness turn** | One turn of a session's harness | `turn`, `live_turn` | |
-| **Worker** | A helper the agent starts, which writes as the agent | `report`, `page report` | *background agent*, *delegate* |
-| **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | | |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Agent session** | One harness session of the agent | `session`, `claim_session`, `session_name`, `session_alive` |
+| **Browser tab** | One tab's temporary interaction with a page: its focus, scroll and selection | `tab`, `page observations --tab`; “this tab” |
+| **Claim** | A session's record that it holds a page | `page claim`, `page release`, `page close` |
+| **Hold** | A session holds a page while its live claim names the page | `page list` |
+| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude for it” once the server is gone too |
+| **Harness turn** | One turn of a session's harness | `turn`, `live_turn` |
+| **Worker** | A helper the agent starts, which writes as the agent | `report`, `page report` |
+| **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | |
 
 ## Threads
 
 `server/records/events.md` owns threads, anchors and messages, and `leaf thread --help`
 documents each thread command.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Thread** | One conversation, keyed by the id of the comment that opened it | `threads`, `leaf thread`; “Threads” | |
-| **Message** | One comment or reply in a thread | `msgs` | *turn* |
-| **Comment** | The message that opens a thread, from either side | `comment`, `thread create` | |
-| **Reply** | A later message in a thread, from either side | `reply`, `thread reply` | |
-| **Reaction** | A comment or reply that is one emoji | `emoji`, `--emoji`; “Add reaction”, “Other responses” | *response* |
-| **Anchor** | Where a thread stands on the page | `anchor`, `--quote`, `--element`, `--part`; “§ …” | *section*, for the element an anchor names |
-| **Passage** | The text a comment points at, a list of segments (`server/source/validation.md`) | `quote`, `prefix`, `suffix`, `--quote` | |
-| **Visual part** | A declared part of a picture that a comment can point at | `anchor.part`, `--part` | *visual* |
-| **Resolution** | The closing in force on a thread | `resolve`, `Thread.resolved`, `--resolve`; “Resolve”, “Resolved” | *close*, *settle* |
-| **Reopen** | Ending a thread's resolution | `reopen`; “Reopen”, “Reply to reopen…” | *unresolve* |
-| **Page comment** | A thread about the whole page | `anchor: null`; “Comment on the page”, “The page” | *general*, *page-level*, *unanchored* |
-| **Detached thread** | A thread that claims no place on the page | `anchor.detached`, `gone_element`, `--detach`; “Not on the page now” | |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Thread** | One conversation, keyed by the id of the comment that opened it | `threads`, `leaf thread`; “Threads” |
+| **Message** | One comment or reply in a thread | `msgs` |
+| **Comment** | The message that opens a thread, from either side | `comment`, `thread create` |
+| **Reply** | A later message in a thread, from either side | `reply`, `thread reply` |
+| **Reaction** | A comment or reply that is one emoji | `emoji`, `--emoji`; “Add reaction”, “Other responses” |
+| **Anchor** | Where a thread stands on the page: an element, one of its visual parts, or a passage | `anchor`, `--quote`, `--element`, `--part`; “§ …” |
+| **Passage** | The text a comment points at, a list of segments (`server/source/validation.md`) | `quote`, `prefix`, `suffix`, `--quote` |
+| **Visual part** | A declared part of a picture that a comment can point at | `anchor.part`, `--part` |
+| **Resolution** | The closing in force on a thread | `resolve`, `Thread.resolved`, `--resolve`; “Resolve”, “Resolved” |
+| **Reopen** | Ending a thread's resolution | `reopen`; “Reopen”, “Reply to reopen…” |
+| **Page comment** | A thread about the whole page | `anchor: null`; “Comment on the page”, “The page” |
+| **Detached thread** | A thread that claims no place on the page | `anchor.detached`, `gone_element`, `--detach`; “Not on the page now” |
 
 ## Page source and versions
 
 `server/storage/page-storage.md` owns a page's files and revisions, and `server/records/events.md`
 the events that activate and stamp them.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Saved source** | The author's working `index.html` and `page/` tree | `source` | *saved edits*, *mutable source*, *current draft*, *editable source* |
-| **Activation** | Making saved source live as the page's next revision | `activation`, `active.activated_at` | *publish*, *publication* |
-| **Revision** | An activated source, numbered in order | `revision`, `--revision N`; “r8” | *version* |
-| **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” | *public version* |
-| **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` | *changelog*, *note* |
-| **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`, `page export --draft`; “Showing Draft” | *latest edit* |
-| **Last visit** | The newest draft the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” | |
-| **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number | *new version available*, *update available* |
-| **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” | |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Saved source** | The author's working `index.html` and `page/` tree | `source` |
+| **Activation** | Making saved source live as the page's next revision | `activation`, `active.activated_at` |
+| **Revision** | An activated source, numbered in order | `revision`, `--revision N`; “r8” |
+| **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” |
+| **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` |
+| **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`, `page export --draft`; “Showing Draft” |
+| **Last visit** | The newest draft the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” |
+| **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number |
+| **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” |
 
 ## Versions and identities
 
@@ -170,168 +169,168 @@ On their own, *version* and *revision* mean the page's. Name every other one wit
 thing it belongs to, as in *Leaf version*. `server/source/layer-registry.md` owns the page
 protocol and each record's format.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Leaf version** | The commit a Leaf runs, or its install time | `layer.producer`, `leaf --version`; “Leaf version” | |
-| **Runtime** | A digest of the browser files a Leaf ships | `Leaf-Runtime`, `data-lf-runtime-identity`; “Runtime” | |
-| **Page protocol** | The number of the event log's schema | `$events.protocol`; “Protocol” | *protocol version* |
-| **Record format** | The number of one kind of record's schema, beside a page's log | `format` | |
-| **Event sequence** | An event's place in the page's log | `seq`, `through_seq`, `page events --after` | |
-| **Data version** | A digest of what the page's data sources hold | `data.version`, `Leaf-Data-Version` | |
-| **Source revision** | A digest of one data source's value | `source_revision` | |
-| **Layer identity** | A digest of the packages a page's layer composes | `layer.identity`, `Leaf-Layer`, `data-lf-layer` | *layer generation* |
-| **Execution identity** | A digest of what a revision's document can load | `/revisions/<identity>/` | |
-| **Executable digest** | A digest of what an open tab can't update without reloading, such as scripts | `active.executable`, `lf-executable` | |
-| **Server incarnation** | One run of a page's server | `server_id`, `Leaf-Server` | |
-| **Release** | One build of leaf.page | `release`, `Leaf-Release` | |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Leaf version** | The commit a Leaf runs, or its install time | `layer.producer`, `leaf --version`; “Leaf version” |
+| **Runtime** | A digest of the browser files a Leaf ships | `Leaf-Runtime`, `data-lf-runtime-identity`; “Runtime” |
+| **Page protocol** | The number of the event log's schema | `$events.protocol`; “Protocol” |
+| **Record format** | The number of one kind of record's schema, beside a page's log | `format` |
+| **Event sequence** | An event's place in the page's log | `seq`, `through_seq`, `page events --after` |
+| **Data version** | A digest of what the page's data sources hold | `data.version`, `Leaf-Data-Version` |
+| **Source revision** | A digest of one data source's value | `source_revision` |
+| **Layer identity** | A digest of the packages a page's layer composes | `layer.identity`, `Leaf-Layer`, `data-lf-layer` |
+| **Execution identity** | A digest of what a revision's document can load | `/revisions/<identity>/` |
+| **Executable digest** | A digest of what an open tab can't update without reloading, such as scripts | `active.executable`, `lf-executable` |
+| **Server incarnation** | One run of a page's server | `server_id`, `Leaf-Server` |
+| **Release** | One build of leaf.page | `release`, `Leaf-Release` |
 
 ## The user's input
 
 `server/records/events.md` owns events, admission and undo.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Update** | One input the user sends the agent, of any kind | `comment`, `reply`, `edit`, `action`, `Workflow.input` | *move*, *feedback*, *gesture*, an *input* |
-| **Action** | A user's update through a widget | `action`, `verb` | *gesture* |
-| **Report** | Widget state the agent or a worker writes | `report`, `page report`; “Agent's change” | |
-| **Gesture** | Pointer or key input, in the platform's sense | | |
-| **In force** | An event that no undo, restating revision or version note has taken back (`events.InForce`) | `in_force` | *stands* |
-| **Withdrawn** | An event the user's undo took back | `withdrawn`; “Deleted”, “withdrawn”, and “undone” where Undo is refused | *taken back* |
-| **Undo** | Withdrawing one of the user's events (`records/undo.ts`) | `undo`, `undoes`; “Undo” | |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Update** | One input the user sends the agent, of any kind | `comment`, `reply`, `edit`, `action`, `Workflow.input` |
+| **Action** | A user's update through a widget | `action`, `verb` |
+| **Report** | Widget state the agent or a worker writes | `report`, `page report`; “Agent's change” |
+| **Gesture** | Pointer or key input, in the platform's sense | |
+| **In force** | An event that no undo, restating revision or version note has taken back (`events.InForce`) | `in_force` |
+| **Withdrawn** | An event the user's undo took back | `withdrawn`; “Deleted”, “withdrawn”, and “undone” where Undo is refused |
+| **Undo** | Withdrawing one of the user's events (`records/undo.ts`) | `undo`, `undoes`; “Undo” |
 
 ## Pages, packages and layers
 
 `server/storage/page-storage.md` owns the page directory, and `server/source/layer-registry.md`
 composition and the layer record.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Page** | The document the user reads and acts on | `PAGE` | |
-| **Page directory** | The directory holding a page's files | `PAGE` | |
-| **Page listing** | The record a serving page publishes for its neighbours (`serving/listing-publisher.ts`) | `page-listings/`, `LivePage`, `page list` | *row* |
-| **Package** | One composable directory of declarations and their files; a unit of reuse, not a sandbox | `layer.packages`, `leaf package`, `--package` | |
-| **Leaf layer** | One checked composition of the packages a page selects | `layer`, `page reference` | |
-| **Registry entry** | One keyed record of a layer's registry: an element type's, or an idiom's under its CSS selector | | |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Page** | The document the user reads and acts on | `PAGE` |
+| **Page directory** | The directory holding a page's files | `PAGE` |
+| **Page listing** | The record a serving page publishes for its neighbours (`serving/listing-publisher.ts`) | `page-listings/`, `LivePage`, `page list` |
+| **Package** | One composable directory of declarations and their files; a unit of reuse, not a sandbox | `layer.packages`, `leaf package`, `--package` |
+| **Leaf layer** | One checked composition of the packages a page selects | `layer`, `page reference` |
+| **Registry entry** | One keyed record of a layer's registry: an element type's, or an idiom's under its CSS selector | |
 
 ## Declarations and elements
 
 The registry's `$keys` defines what a declaration can say. For a playground's controls
 and previews, use the names in `packages/playground/instructions/author.md`.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Leaf element type** | One registered `lf-*` tag | | |
-| **Element declaration** | The registry entry for one element type | | *widget entry* |
-| **Leaf element** | One authored occurrence of a registered tag | | *instance* |
-| **Widget** | A complete user-facing feature, such as a chart, authored as Leaf elements | `defineWidget` | |
-| **Component** | A reusable part inside a widget, such as its legend | | |
-| **Compound owner**, **member** | An element whose body holds declared direct members, and one that names the owners that may hold it | `owners` | *holder* |
-| **Structural element** | A Leaf element with a declared role in reading structure | `reading-role` | |
-| **Addressable element** | An authored element with an id that a user can target | | *item* |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Leaf element type** | One registered `lf-*` tag | |
+| **Element declaration** | The registry entry for one element type | |
+| **Leaf element** | One authored occurrence of a registered tag | |
+| **Widget** | A complete user-facing feature, such as a chart, authored as Leaf elements | `defineWidget` |
+| **Component** | A reusable part inside a widget, such as its legend | |
+| **Compound owner**, **member** | An element whose body holds declared direct members, and one that names the owners that may hold it | `owners` |
+| **Structural element** | A Leaf element with a declared role in reading structure | `reading-role` |
+| **Addressable element** | An authored element with an id that a user can target | |
 
 ## Authored reading structure
 
 `skills/leaf/references/page-layout.md` owns Layouts, and `readings/passages.ts` the
 page's own boxes.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Page shell** | The `body` box, whose width sizes the page | `lf-shell` | |
-| **Page content** | `body` less Leaf's own elements, the root of authored content | `pageDocument`, `inPage` | |
-| **Layout** | A shipped class that arranges the box it is on | `layout-column`, `layout-workspace` | |
-| **Layout box** | A box carrying a page Layout; a box with no Layout of its own that holds one is its **Layout shell** | `layoutBox()`, `data-lf-layout-box`, `data-lf-layout-shell` | *content frame* |
-| **Frame** | A box sized from outside it, such as `main` or a pane, which sets its children's width | `--lf-block-frame` | |
-| **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `content`, `wide`, `available` | *surface* |
-| **Flow** | A box whose blocks stand in the column's flow and share its room | `data-lf-flow` | |
-| **Bounded block** | A block that keeps its own height and scrolls inside it | `bound`, `data-bound` | |
-| **Workspace** | A page on `main.layout-workspace` | | |
-| **Full-height** | A workspace that exactly fills the window | `--lf-full-height` | |
-| **View holder** | An element that shows one of its direct members at a time | `views`, `lf-tabs` | *view set*, *tab set* |
-| **Page views** | The panels of a view holder directly in a `main` with no Layout, each with its own page Layout; not a floating panel's **view** | | |
-| **Pane** | One reading region with an optional header, one body and an optional footer | | |
-| **Reading region** | A stable place that navigation and reading-position recovery use | | |
-| **Effective reading scroller** | The container that currently scrolls one reading region | | |
-| **Sticky header** | A sticky box covering the top of its scroller | | |
-| **Scroll behavior** | Whether a region's body scrolls on its own or its container scrolls it | `bounded`, `flow` | |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Page shell** | The `body` box, whose width sizes the page | `lf-shell` |
+| **Page content** | `body` less Leaf's own elements, the root of authored content | `pageDocument`, `inPage` |
+| **Layout** | A shipped class that arranges the box it is on | `layout-column`, `layout-workspace` |
+| **Layout box** | A box carrying a page Layout; a box with no Layout of its own that holds one is its **Layout shell** | `layoutBox()`, `data-lf-layout-box`, `data-lf-layout-shell` |
+| **Frame** | A box sized from outside it, such as `main` or a pane, which sets its children's width | `--lf-block-frame` |
+| **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `content`, `wide`, `available` |
+| **Flow** | A box whose blocks stand in the column's flow and share its room | `data-lf-flow` |
+| **Bounded block** | A block that keeps its own height and scrolls inside it | `bound`, `data-bound` |
+| **Workspace** | A page on `main.layout-workspace` | |
+| **Full-height** | A workspace that exactly fills the window | `--lf-full-height` |
+| **View holder** | An element that shows one of its direct members at a time | `views`, `lf-tabs` |
+| **Page views** | The panels of a view holder directly in a `main` with no Layout, each with its own page Layout; not a floating panel's **view** | |
+| **Pane** | One reading region with an optional header, one body and an optional footer | |
+| **Reading region** | A stable place that navigation and reading-position recovery use | |
+| **Effective reading scroller** | The container that currently scrolls one reading region | |
+| **Sticky header** | A sticky box covering the top of its scroller | |
+| **Scroll behavior** | Whether a region's body scrolls on its own or its container scrolls it | `bounded`, `flow` |
 
 ## Chrome and the floating panel
 
 `panel/panel.ts` owns the floating panel and says what each of its parts does.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Chrome** | What Leaf draws outside authored content | `.lf-chrome` | |
-| **Surface** | One of Leaf's own boxes, over the page or inside it, where the user reads or writes | `data-lf-runtime` | |
-| **Floating panel** | The box floating at the foot of the window: its **row** holds the comment field and the Leaf icon, and **folded** it is the Leaf icon alone | `panel/panel.ts` | *Leaf panel* |
-| **Leaf icon** | The control that opens Threads, puts the panel's views away, and shows the agent's state, a count and dots | `<lf-leaf-icon>`, `leaf` in identifiers | *the leaf*, *leaf button*, *leaf logo*, *square*, *trigger* |
-| **Leaf's mark** | The drawing in `browser/icon.svg`, which the Leaf icon and the **tab icon** (the favicon) wear | | |
-| **Leaf's icons** | The glyphs controls draw | `lib/icon-paths.ts` | |
-| **Leaf menu** | The tabbed view's first tab: the full status above the page's controls | “Menu” | *Page menu*, *the leaf's menu* |
-| **View** | What opens above the panel's row: a thread, the tabbed view (tabs Menu, Questions, Tasks and Threads) or Versions | “Threads”, “Versions” | |
-| **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | | *composer*, *bar*, *fab*, *response bar* |
-| **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` | |
-| **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | | |
-| **Anchored comment box** | The comment box beside selected words or the focused target; before the user writes, it **rests** there empty | `CommentBox`, `boxAnchor` in its own modules | |
-| **Thread card** | A thread open beside its words | “Open in panel”, “Show on page” | |
-| **Beacon** | The mark at the window's edge pointing to a comment box scrolled out of view | `writing-beacon.ts` | |
-| **Details shelf** | The chrome container for the notes an element names through `aria-details` | | |
-| **Layer stack** | Leaf's ordered record of the popovers and dialogs open over the page | `dom/layer-stack.ts` | |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Chrome** | What Leaf draws outside authored content | `.lf-chrome` |
+| **Surface** | One of Leaf's own boxes, over the page or inside it, where the user reads or writes | `data-lf-runtime` |
+| **Floating panel** | The box floating at the foot of the window, or at a phone's top for a thread about something low in it: its **row** holds the comment field and the icon, and **folded** it is the icon alone | `panel/panel.ts` |
+| **Icon** | The square control in the window's corner, alone or at the end of the panel's row. It opens Threads, puts the panel's views away, and shows the agent's state, a count and dots | `<lf-leaf-icon>`, `leaf` in identifiers |
+| **Leaf's mark** | The drawing in `browser/icon.svg`, which the icon and the **tab icon** (the favicon) wear | |
+| **Symbol** | The drawing on a control | `lib/icon-paths.ts` |
+| **Leaf menu** | The tabbed view's first tab: the full status above the page's controls | “Menu” |
+| **View** | What opens above the panel's row: a thread, the tabbed view (tabs Menu, Questions, Tasks and Threads) or Versions | “Threads”, “Versions” |
+| **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
+| **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
+| **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |
+| **Anchored comment box** | The comment box beside selected words or the focused target; before the user writes, it **rests** there empty | `CommentBox`, `boxAnchor` in its own modules |
+| **Thread card** | A thread open beside its words | “Open in panel”, “Show on page” |
+| **Beacon** | The mark at the window's edge pointing to a comment box scrolled out of view | `writing-beacon.ts` |
+| **Details shelf** | The chrome container for the notes an element names through `aria-details` | |
+| **Layer stack** | Leaf's ordered record of the popovers and dialogs open over the page | `dom/layer-stack.ts` |
 
 ## The margin and Page Map
 
 `features/annotation-inventory.ts` holds the page's annotations and contributed actions,
 and two views read it: the margin beside the page and the Page Map dialog.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Annotation inventory** | Every annotation and contributed action on the page, each with the element it is about | | *Page Map* |
-| **Page Map** | The searchable dialog listing the inventory | “Page Map” | |
-| **Rail** | The strip right of `main` where margin rows sit | | *gutter* |
-| **Margin row** | A row of entries tied to one target, in the `rail`, as a `pin`, or `withheld` while no part of the target shows | `MarginRow` | *margin cluster*, *margin entry* |
-| **Margin entry** | One ranked action, disclosure or status in a contribution | `ContributionEntry` | |
-| **Margin contribution** | One provider's registered bundle of margin content | `registerContribution` | |
-| **Contributed control** | A margin entry a widget adds, such as Accept | | |
-| **Marker** | The dot that leads a margin row and shows its main status | `.lf-margin-marker` | |
-| **Pin** | A margin row drawn over the page beside its target where the rail has no room; a **folded pin** shows its options toggle alone | `rowPlacement`, `data-lf-folded` | |
-| **Margin lane** | The layer holding one scroller's margin rows | | |
-| **Margin content** | Anything beside the prose: annotations, the reading map and notes | | |
-| **Margin bars** | Bars beside the blocks the agent is working on, or that changed since the comparison's base | `features/margin-bars.ts` | |
-| **Contents outline** | Navigation built from the page's headings; under a mouse, beside a column with room for it, it is the **reading map** | `lf-toc` | |
-| **Section marks** | What a contents row says of its section: questions, open threads and changes | | |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Annotation inventory** | Every annotation and contributed action on the page, each with the element it is about | |
+| **Page Map** | The searchable dialog listing the inventory | “Page Map” |
+| **Rail** | The strip right of `main` where margin rows sit | |
+| **Margin row** | A row of entries tied to one target, in the `rail`, as a `pin`, or `withheld` while no part of the target shows | `MarginRow` |
+| **Margin entry** | One ranked action, disclosure or status in a contribution | `ContributionEntry` |
+| **Margin contribution** | One provider's registered bundle of margin content | `registerContribution` |
+| **Contributed control** | A margin entry a widget adds, such as Accept | |
+| **Marker** | The dot that leads a margin row and shows its main status | `.lf-margin-marker` |
+| **Pin** | A margin row drawn over the page beside its target where the rail has no room; a **folded pin** shows its options toggle alone | `rowPlacement`, `data-lf-folded` |
+| **Margin lane** | The layer holding one scroller's margin rows | |
+| **Margin content** | Anything beside the prose: annotations, the reading map and notes | |
+| **Margin bars** | Bars beside the blocks the agent is working on, or that changed since the comparison's base | `features/margin-bars.ts` |
+| **Contents outline** | Navigation built from the page's headings; under a mouse, beside a column with room for it, it is the **reading map** | `lf-toc` |
+| **Section marks** | What a contents row says of its section: questions, open threads and changes | |
 
 ## Keyboard interactions
 
 `browser/runtime/dom/keyboard/AGENTS.md` owns the rules for keys and Escape, and
 `dom/page-modes.ts` the modes.
 
-| Name | What it is | In each layer | Not |
-|---|---|---|---|
-| **Command** | A keyboard command with a stable dotted id; HTML's `commandfor` request is an **invoker command** | | |
-| **Binding** | One key a key scope declares for a command | `keys` on a command's row | |
-| **Shortcut** | The whole key sequence a user presses, prefix included; the only word visible text uses | | |
-| **Keyboard route** | Any keyboard path to an action, Tab to a native control included | | |
-| **Key scope** | Commands an owner reports together, active around its elements or at a place in the lookup order | `data-lf-key-scope` | |
-| **Command reference** | The searchable catalog of the commands that work where it was opened | `?`; “Keyboard shortcuts” | |
-| **Mode** | What changes the meaning of the user's input until they leave it; the panel's chip names it | | *stance* |
-| **Design mode** | Input becomes design comments | `l`, `about: "design"`; “Design” | *interface comment* |
-| **Draw mode** | Pointer input becomes a drawing | `w`; “Draw” | |
-| **Changes** | The version comparison | `panel/page-walk-keys.ts`; “Changes” | *Comparison mode* |
-| **Select mode** | Shows addressable elements until the user picks one | `s`; “Select” | *target picker* |
-| **Page search** | Filters or steps through text matches | `/` | |
-| **Capture area** | The user picks an area of the window to attach as a picture | “Capture area” | *area capture* |
-| **Go-to sequence** | The `g` keys, which paint hint codes on targets and go to the one whose code the user types | `g`; “Go to” | |
-| **Annotation layer** | Everything Leaf draws over the page's content except the rail | `g H` | |
-| **Walk** | Stepping in order through one kind of destination, such as Questions (`q`), threads (`t`) or changes (`h`) | | |
-| **Travel** | One move to a place on the page: reveal, scroll, focus and history | `features/anchor-travel.ts` | |
-| **Arrival** | Where travel lands the user: focus, caret, selection and scroll | `dom/arrival-plan.ts` | |
-| **Navigation step** | The history entry a route adds once it lands | `records/history.ts` | |
-| **Current location** | The destination the user is at, directly or through a control inside it; say *focus* only for the browser's state | | |
-| **Current target** | The addressable element the user is at, whether focus is on it or on its margin row, note or thread card | `records/current-target.ts` | |
-| **Escape step** | What one Escape closes | | *dismiss*, *unwind* |
-| **Landing** | Where an Escape step leaves the user | | *focus restoration*, *floor* |
-| **Focus ring** | The one ring on whatever takes the user's next press | `--lf-focus-ring` | |
-| **Focus tiers** | The four cues for where the user is: Here, About this, Chosen and Elsewhere | `styles/tokens.css` | |
-| **Key badge** | A keycap-shaped label for a binding or a hint code; a **binding badge** shows a command's current binding | | *keycap* |
-| **Tooltip** | The label beside a control: its name, its keys and the fact it represents | `lib/tooltip.ts` | |
-| **Preview** | The card that opens on a hovered link into the page or hovered commented words | `annotations/previews.ts` | |
-| **Image viewer** | The dialog showing an image at full size | `records/media.ts`; “Image viewer” | *image preview* |
+| Name | What it is | In each layer |
+|---|---|---|
+| **Command** | A keyboard command with a stable dotted id; HTML's `commandfor` request is an **invoker command** | |
+| **Binding** | One key a key scope declares for a command | `keys` on a command's row |
+| **Shortcut** | The whole key sequence a user presses, prefix included; the only word visible text uses | |
+| **Keyboard route** | Any keyboard path to an action, Tab to a native control included | |
+| **Key scope** | Commands an owner reports together, active around its elements or at a place in the lookup order | `data-lf-key-scope` |
+| **Command reference** | The searchable catalog of the commands that work where it was opened | `?`; “Keyboard shortcuts” |
+| **Mode** | What changes the meaning of the user's input until they leave it; the panel's chip names it | |
+| **Design mode** | Input becomes design comments | `l`, `about: "design"`; “Design” |
+| **Draw mode** | Pointer input becomes a drawing | `w`; “Draw” |
+| **Changes** | The version comparison | `panel/page-walk-keys.ts`; “Changes” |
+| **Select mode** | Shows addressable elements until the user picks one | `s`; “Select” |
+| **Page search** | Filters or steps through text matches | `/` |
+| **Capture area** | The user picks an area of the window to attach as a picture | “Capture area” |
+| **Go-to sequence** | The `g` keys, which paint hint codes on targets and go to the one whose code the user types | `g`; “Go to” |
+| **Annotation layer** | Everything Leaf draws over the page's content except the rail | `g H` |
+| **Walk** | Stepping in order through one kind of destination, such as Questions (`q`), threads (`t`) or changes (`h`) | |
+| **Travel** | One move to a place on the page: reveal, scroll, focus and history | `features/anchor-travel.ts` |
+| **Arrival** | Where travel lands the user: focus, caret, selection and scroll | `dom/arrival-plan.ts` |
+| **Navigation step** | The history entry a route adds once it lands | `records/history.ts` |
+| **Current location** | The destination the user is at, directly or through a control inside it. *Focus* is the browser's own state | |
+| **Current target** | The addressable element the user is at, whether focus is on it or on its margin row, note or thread card | `records/current-target.ts` |
+| **Escape step** | What one Escape closes | |
+| **Landing** | Where an Escape step leaves the user | |
+| **Focus ring** | The one ring on whatever takes the user's next press | `--lf-focus-ring` |
+| **Focus tiers** | The four cues for where the user is: Here, About this, Chosen and Elsewhere | `styles/tokens.css` |
+| **Key badge** | A keycap-shaped label for a binding or a hint code; a **binding badge** shows a command's current binding | |
+| **Tooltip** | The label beside a control: its name, its keys and the fact it represents | `lib/tooltip.ts` |
+| **Preview** | The card that opens on a hovered link into the page or hovered commented words | `annotations/previews.ts` |
+| **Image viewer** | The dialog showing an image at full size | `records/media.ts`; “Image viewer” |

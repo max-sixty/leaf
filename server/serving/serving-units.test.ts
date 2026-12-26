@@ -3,9 +3,11 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import {
+  Clock,
   ConfigProvider,
   DateTime,
   Deferred,
+  Duration,
   Effect,
   Fiber,
   FileSystem,
@@ -592,6 +594,168 @@ describe("server/serving/listing-publisher & lifetime", () => {
     );
   });
 
+  it("ages a page listing at its canonical deadline without quiet refolds and regenerates after cache loss", async () => {
+    const noopWakeLayer = Layer.succeed(WakeNotifier, {
+      wakePage: () => Effect.void,
+      wakeInterrupted: () => Effect.void,
+      wakeRetryAt: () => Effect.succeed(null),
+      nameAdmittedThread: () => Effect.void,
+      titleUntitledThreads: () => Effect.succeed(false),
+    });
+    const startEpoch = DateTime.makeUnsafe("2026-12-24T12:00:00Z").epochMilliseconds;
+    const layer = TestClock.layer().pipe(
+      Layer.provideMerge(noopWakeLayer),
+      Layer.provideMerge(BaseDeps),
+    );
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(startEpoch);
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-aging-" });
+          const pageDir = pathService.join(temp, "page");
+          yield* cmdInit(pageDir, { selected: [] });
+          const canon = yield* canonicalPath(pageDir);
+
+          const startMs = yield* Clock.currentTimeMillis;
+          const deadlineMs = startMs + 1000;
+          const deadlineIso = DateTime.formatIso(DateTime.makeUnsafe(deadlineMs));
+          let folds = 0;
+          const settled = yield* Ref.make<Deferred.Deferred<void>>(
+            yield* Deferred.make<void>(),
+          );
+          const nextPublish = Effect.gen(function* () {
+            const d = yield* Deferred.make<void>();
+            yield* Ref.set(settled, d);
+            return d;
+          });
+
+          const live = {
+            listening: false,
+            unanswered_wake: null,
+            session_alive: null,
+            live_turn: null,
+            session_name: null,
+            input_wakes: false,
+          };
+
+          const firstDone = yield* nextPublish;
+          yield* startListingPublisher({
+            pageDir: canon,
+            serverId: "clock-server",
+            url: "http://127.0.0.1:12345/abcd/?t=tok",
+            onFileChange: Effect.succeed(Stream.never),
+            readListing: Effect.gen(function* () {
+              folds += 1;
+              const nowMs = yield* Clock.currentTimeMillis;
+              const running = nowMs < deadlineMs;
+              return {
+                reading: "r-fixed",
+                live,
+                listing: {
+                  title: "Aging",
+                  claim_session: "s1",
+                  session_name: null,
+                  session_cwd: null,
+                  agent: "Agent",
+                  activity: running
+                    ? {
+                        presence: "here" as const,
+                        state: "running" as const,
+                        reason: null,
+                        intervention: null,
+                        detail: "measuring",
+                        observed: "",
+                        observed_kind: null,
+                        counts: { running: 1, waiting: 0, stalled: 0, undelivered: 0 },
+                        ts: null,
+                        next_transition_at: deadlineIso,
+                      }
+                    : {
+                        presence: "here" as const,
+                        state: "waiting" as const,
+                        reason: null,
+                        intervention: null,
+                        detail: "",
+                        observed: "",
+                        observed_kind: null,
+                        counts: { running: 0, waiting: 1, stalled: 0, undelivered: 0 },
+                        ts: null,
+                        next_transition_at: null,
+                      },
+                  questions: [],
+                  threads: { open: 0, unread: 0 },
+                  unread_threads: [],
+                },
+              };
+            }),
+            onMoved: Ref.get(settled).pipe(
+              Effect.flatMap((d) => Deferred.succeed(d, undefined)),
+              Effect.asVoid,
+            ),
+          });
+
+          const listingPath = yield* pageListingPath(canon);
+          yield* Deferred.await(firstDone);
+          while (!(yield* fs.exists(listingPath))) {
+            yield* TestClock.withLive(Effect.sleep("10 millis"));
+          }
+          const initial = JSON.parse(yield* fs.readFileString(listingPath)) as {
+            activity: {
+              presence: string;
+              state: string;
+              reason: string | null;
+              next_transition_at: string | null;
+            };
+          };
+          expect(initial.activity.state).toBe("running");
+          expect(initial.activity.next_transition_at).toBe(deadlineIso);
+          expect(folds).toBe(1);
+
+          // Before the canonical deadline, quiet ticks do not refold the page.
+          yield* TestClock.adjust(Duration.millis(500));
+          yield* TestClock.withLive(Effect.sleep("20 millis"));
+          expect(folds).toBe(1);
+
+          // Crossing the canonical deadline ages the listing immediately without any file edit.
+          const agedDone = yield* nextPublish;
+          yield* TestClock.adjust(Duration.millis(600));
+          yield* Deferred.await(agedDone);
+          let aged = initial;
+          while (aged.activity.state !== "waiting") {
+            yield* TestClock.withLive(Effect.sleep("10 millis"));
+            aged = JSON.parse(yield* fs.readFileString(listingPath));
+          }
+          expect([
+            aged.activity.presence,
+            aged.activity.state,
+            aged.activity.reason,
+            aged.activity.next_transition_at,
+          ]).toEqual(["here", "waiting", null, null]);
+          expect(folds).toBe(2);
+
+          // Quiet tick after aging performs no refold.
+          yield* TestClock.adjust(Duration.seconds(3));
+          yield* TestClock.withLive(Effect.sleep("20 millis"));
+          expect(folds).toBe(2);
+
+          // Deleting the listing file regenerates the identical listing on the next tick.
+          yield* fs.remove(listingPath);
+          const regenDone = yield* nextPublish;
+          yield* TestClock.adjust(Duration.seconds(3));
+          yield* Deferred.await(regenDone);
+          while (!(yield* fs.exists(listingPath))) {
+            yield* TestClock.withLive(Effect.sleep("10 millis"));
+          }
+          expect(JSON.parse(yield* fs.readFileString(listingPath))).toEqual(aged);
+          expect(folds).toBe(3);
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
+
   it("names a page's threads once its session can, though no file of the page changed", async () => {
     const named = Deferred.makeUnsafe<void>();
     let asked = 0;
@@ -676,6 +840,107 @@ describe("server/serving/listing-publisher & lifetime", () => {
             onFileChange: Effect.succeed(Stream.never),
           });
           yield* Deferred.await(sentAgain);
+        }),
+      ).pipe(Effect.provide(pages)),
+    );
+  });
+
+  const quietWake = Layer.succeed(WakeNotifier, {
+    wakePage: () => Effect.void,
+    wakeInterrupted: () => Effect.void,
+    wakeRetryAt: () => Effect.succeed(null),
+    nameAdmittedThread: () => Effect.void,
+    titleUntitledThreads: () => Effect.succeed(true),
+  });
+  const commentedPage = Effect.fnUntraced(function* (agoMs: number) {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-listed-" });
+    yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
+    const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
+    yield* fs.writeFileString(
+      pathService.join(pageDir, "index.html"),
+      "<!doctype html><html><head><title>Listed</title></head><body><main><p>Hello</p></main></body></html>",
+    );
+    yield* activateSource(pageDir);
+    const sent = DateTime.subtract(yield* DateTime.now, { milliseconds: agoMs });
+    yield* fs.writeFileString(
+      pathService.join(pageDir, "events.jsonl"),
+      `${JSON.stringify({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Still there?",
+        attention: true,
+        id: "c0000001",
+        ts: DateTime.formatIso(sent),
+      })}\n`,
+      { flag: "a" },
+    );
+    return pageDir;
+  });
+  const listedActivity = Effect.fnUntraced(function* (pageDir: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const file = yield* pageListingPath(pageDir);
+    if (!(yield* fs.exists(file))) return null;
+    const { activity } = JSON.parse(yield* fs.readFileString(file)) as {
+      readonly activity: { readonly state: string; readonly reason: string | null };
+    };
+    return `${activity.state} ${activity.reason}`;
+  });
+
+  it("lists a comment as undelivered once two minutes pass, though only the clock moved", async () => {
+    const pages = Layer.mergeAll(ServingRuntime.layer, quietWake).pipe(
+      Layer.provideMerge(BaseDeps),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const pageDir = yield* commentedPage(115_000);
+          const source = yield* makeLivePageSource(pageDir);
+          yield* source.stateFor(undefined);
+          yield* startListingPublisher({
+            pageDir,
+            serverId: "srv",
+            url: "http://127.0.0.1:12345/abcd/",
+            readListing: source.pageListing,
+            onFileChange: Effect.succeed(Stream.never),
+          });
+          const seen: Array<string | null> = [];
+          while (seen.at(-1) !== "stalled undelivered") {
+            const listed = yield* listedActivity(pageDir);
+            if (listed !== (seen.at(-1) ?? null)) seen.push(listed);
+            yield* Effect.sleep("20 millis");
+          }
+          expect(seen).toEqual(["waiting null", "stalled undelivered"]);
+        }),
+      ).pipe(Effect.provide(pages)),
+    );
+  });
+
+  it("goes on listing a page after a defect in reading it", async () => {
+    const pages = Layer.mergeAll(ServingRuntime.layer, quietWake).pipe(
+      Layer.provideMerge(BaseDeps),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const pageDir = yield* commentedPage(0);
+          const source = yield* makeLivePageSource(pageDir);
+          let reads = 0;
+          yield* startListingPublisher({
+            pageDir,
+            serverId: "srv",
+            url: "http://127.0.0.1:12345/abcd/",
+            readListing: Effect.suspend(() =>
+              (reads += 1) === 1
+                ? Effect.die(new Error("the fold broke"))
+                : source.pageListing,
+            ),
+          });
+          while ((yield* listedActivity(pageDir)) === null) {
+            yield* Effect.sleep("20 millis");
+          }
         }),
       ).pipe(Effect.provide(pages)),
     );

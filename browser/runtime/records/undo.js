@@ -179,6 +179,7 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
 import { typesText } from "../dom/focus-targets.js";
 import { userInputLayer } from "../dom/user-inputs.js";
+import { valueDigest } from "../lib/digest.js";
 import { contents, registered } from "../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { PENDING } from "../state/thread/identity.js";
@@ -849,16 +850,19 @@ const Unsent = Schema.Struct({
 
 const holds = (value         ) => (words        ) =>
   JSON.stringify([value]).includes(JSON.stringify(words));
-const unsentIn = (get          , act           ) => {
-  const last = get(runtimeAtoms.state)?.events.findLast(
+const lastIn = (get          , act           ) =>
+  get(runtimeAtoms.state)?.events.findLast(
     (event) => event.widget === act.widget && unitIn(event) === unitIn(act),
   );
-  const over = [sourceNodeById(get, act.widget ?? ""), last?.id];
+const overIn = (get          , act           ) => {
+  const over = [sourceNodeById(get, act.widget ?? ""), lastIn(get, act)?.id];
+  return valueDigest(JSON.stringify(over, (key, it) => (key === "key" ? 0 : it)));
+};
+const typedIn = (act           ) => {
   const fields = `[id="${act.widget}"] :is(input, textarea)`;
-  const typed = [...document.querySelectorAll                  (fields)]
+  return [...document.querySelectorAll                  (fields)]
     .flatMap((field) => (typesText(field) && field.value ? [field.value] : []))
-    .filter((words) => holds(act.detail)(words) && !holds(last?.detail)(words));
-  return { typed, over: JSON.stringify(over, (key, it) => (key === "key" ? 0 : it)) };
+    .filter(holds(act.detail));
 };
 const notSent = (get          , one            )                 => {
   const { undoes } = one;
@@ -888,7 +892,7 @@ const notSent = (get          , one            )                 => {
     place: one.coordinate ?? what,
     act,
     words: `${undone ? "Not undone" : "Not sent"}: ${what}`,
-    ...("unsent" in (one.projection?.spec ?? {}) && unsentIn(get, act)),
+    ...("unsent" in (one.projection?.spec ?? {}) && { typed: typedIn(act) }),
     at: Date.now(),
   };
 };
@@ -935,9 +939,13 @@ const unsentLayer = (show                                             , post    
         const last = new Map(acts.map((act) => [act.undoes ?? act.place, act]));
         const standing = new Set([...last.values()].map(({ attempt }) => attempt));
         for (const attempt of kept) if (!standing.has(attempt)) forget(attempt);
-        for (const act of last.values())
-          if (![...kept, ...left.map((one) => one.attempt)].includes(act.attempt))
-            run(Effect.ignore(browser.set(act.attempt, act)));
+        for (const one of last.values()) {
+          if ([...kept, ...left.map((each) => each.attempt)].includes(one.attempt))
+            continue;
+          const over =
+            one.typed && overIn((atom) => registry.get(atom), one.act             );
+          run(Effect.ignore(browser.set(one.attempt, { ...one, over })));
+        }
         kept = standing;
       };
       // A send names its draft just after its gesture joins the ledger, in the same task.
@@ -962,7 +970,7 @@ const unsentLayer = (show                                             , post    
         void afterPresentation(() => {
           const read           = (atom) => registry.get(atom);
           const settle = async (one         , at        ) => {
-            const { attempt, undoes, widget, place, words, typed } = one;
+            const { attempt, undoes, widget, place, words } = one;
             const held = undoes && own.events.find((event) => event.attempt === undoes);
             const act = (held || one.act)             ;
             const settled = (events                       ) =>
@@ -973,16 +981,21 @@ const unsentLayer = (show                                             , post    
               forget(attempt);
               return;
             }
+            const last = lastIn(read, act)?.detail;
+            const answer = widget ? standingAnswer(read, widget) : "";
             const later = left
               .slice(at + 1)
               .some((other) => !other.undoes && other.place === place);
-            if (one.over && !later && one.over === unsentIn(read, act).over) {
+            // One that would open an answered question again is the agent's to hear of.
+            const wakes = answer && !one.act["answered"];
+            if (one.typed && one.over === overIn(read, act) && !later && !wakes) {
               const { id: _id, ts: _ts, meaning: _meaning, ...event } = one.act;
               if (await post(event                  )) return;
               run(Effect.ignore(browser.set(attempt, one)));
             }
+            const typed = (one.typed ?? []).filter((said) => !holds(last)(said));
             const { id, clear } = errors.raiseError(
-              `${typed?.length ? `Not sent: “${typed.join("”, “")}”` : words}${widget ? standingAnswer(read, widget) : ""}`,
+              `${typed.length ? `Not sent: “${typed.join("”, “")}”` : words}${answer}`,
               {
                 line: true,
                 press: {
@@ -1007,7 +1020,7 @@ const unsentLayer = (show                                             , post    
             const over = (get          ) =>
               settled(get(runtimeAtoms.state)?.events ?? []) ||
               get(runtimeAtoms.unresolved).some((one) =>
-                [place, ...(typed ?? [])].every(holds(notSent(get, one))),
+                [place, ...typed].every(holds(notSent(get, one))),
               ) ||
               null;
             void until(over).then(clear);

@@ -1,6 +1,15 @@
 /** What the agent and serving suites share: a scratch directory, a claimed page and its log. */
 import { BunServices } from "@effect/platform-bun";
-import { DateTime, Effect, FileSystem, Path, Schedule } from "effect";
+import {
+  ConfigProvider,
+  DateTime,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Schedule,
+} from "effect";
+import { LiveLayer } from "../live-layer";
 import { withPageTransaction } from "../records/transaction";
 import { canonicalPath } from "../storage/files";
 import { Claims } from "./claims";
@@ -58,3 +67,22 @@ export const eventually = <A, E, R>(read: Effect.Effect<A | undefined, E, R>) =>
     }),
     Effect.map((value) => value as A),
   );
+
+/** Fast `LiveLayer` bound to an isolated environment map. */
+export const makeFastLayer = (env: Readonly<Record<string, string | undefined>>) =>
+  LiveLayer.pipe(
+    Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
+    Layer.provideMerge(BunServices.layer),
+  );
+
+/** Reserve and immediately release an ephemeral loopback TCP port. */
+export const freeLoopbackPort = (): number => {
+  const probe = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(),
+  });
+  const port = probe.port!;
+  void probe.stop(true);
+  return port;
+};

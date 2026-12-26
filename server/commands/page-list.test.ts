@@ -293,7 +293,8 @@ describe("commands/page-list", () => {
             }),
           );
 
-          const duringLocks = yield* Effect.scoped(
+          const presence = yield* Presence;
+          const { duringLocks, midScan } = yield* Effect.scoped(
             Effect.gen(function* () {
               yield* fileLock.acquire(pathService.join(persistent, SERVING_LOCK));
 
@@ -305,7 +306,34 @@ describe("commands/page-list", () => {
               yield* fs.writeFileString(otherLockPath, "srv-other");
               yield* fileLock.acquire(otherLockPath);
 
-              return yield* pageList();
+              const initial = yield* pageList();
+
+              // Listing landing after `pageList`'s initial scan keeps `fresh` live.
+              const freshListing = home.pageListingPath(fresh);
+              const freshUrl = pageUrl(fresh, "127.0.0.1", 59102, token);
+              const publishAfterScan = Presence.of({
+                ...presence,
+                neighborCandidates: presence.neighborCandidates.pipe(
+                  Effect.tap(() =>
+                    fs.writeFileString(
+                      freshListing,
+                      JSON.stringify({
+                        page: fresh,
+                        server_id: "srv-fresh",
+                        url: freshUrl,
+                        title: "Fresh",
+                        questions: [],
+                        threads: { open: 0, unread: 0 },
+                      }),
+                    ),
+                  ),
+                ),
+              });
+              const afterMidScan = yield* pageList().pipe(
+                Effect.provideService(Presence, publishAfterScan),
+              );
+              yield* fs.remove(freshListing, { force: true });
+              return { duringLocks: initial, midScan: afterMidScan };
             }),
           );
 
@@ -326,6 +354,11 @@ describe("commands/page-list", () => {
           assert.isTrue(fEntry.restarting);
           assert.strictEqual(fEntry.url, pageUrl(fresh, "127.0.0.1", 59102, token));
           assert.isNull(fEntry.questions);
+
+          const fMid = midScan.find((entry) => entry.page === fresh)!;
+          assert.strictEqual(fMid.questions, 0);
+          assert.isFalse(fMid.restarting);
+          assert.strictEqual(fMid.url, pageUrl(fresh, "127.0.0.1", 59102, token));
 
           const oEntry = byPage.get(otherLeaf)!;
           assert.isFalse(oEntry.restarting);

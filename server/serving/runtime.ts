@@ -32,14 +32,15 @@ import {
   INSTRUCTIONS_DIR,
   isShippedPackage,
   LAYER_FILE,
+  orLayerUnavailable,
   type PackageSnapshot,
   packageStamp,
   readLayerPackages,
   readPackageFiles,
 } from "../source/layer";
 import {
+  checkLayer,
   collectImportedSheets,
-  composeLayerFiles,
   expandCssSheet,
   KERNEL_ASSET_FILES,
   type LayerFileResource,
@@ -624,7 +625,9 @@ export class ServingRuntime extends Context.Service<
                 { packages: packageNames },
                 key.pageDir,
               );
-              const files = yield* composeLayerFiles(packages);
+              const { files } = yield* checkLayer(packages, []).pipe(
+                orLayerUnavailable,
+              );
               return {
                 packages,
                 files,

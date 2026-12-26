@@ -1573,6 +1573,15 @@ test(
     await page.mouse.down();
     await sending(page, "the pick", () => page.mouse.up());
     await expectPicked(served, "approve");
+
+    await approve.hover();
+    await served.publish(3, review("approve", "change"), "swap them back");
+    await waitForRevision(page, 3);
+    await approve.hover();
+    await change.hover();
+    await page.mouse.down();
+    await sending(page, "a pick gone back to", () => page.mouse.up());
+    await expect(change.locator(".lf-pick")).toHaveAttribute("aria-checked", "true");
   },
 );
 

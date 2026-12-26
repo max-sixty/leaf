@@ -394,11 +394,12 @@ export const threadName = (thread: {
 
 // Whether a title is on its way to an untitled thread. Leaf asks the claimant's
 // harness for one as the user's words are admitted, and the agent's reply names the
-// thread (thread_titles.py), so one comes while a session holds the page's claim and
-// the agent owes the thread work. A turn that ended, stalled or was never picked up
-// sends none, and none reaches a tab that can't reach the server. On a page nobody has claimed only an agent's reply names the thread, and
-// the page can't tell whether an agent hears it, so the thread goes by its opening
-// words, and the head line over its view reads Untitled (`viewHeadingNodes`).
+// thread (server/agents/thread-titles.ts), so one comes while a session holds the
+// page's claim and the agent owes the thread work. A turn that ended, stalled or was
+// never picked up sends none, and none reaches a tab that can't reach the server. On a
+// page nobody has claimed only an agent's reply names the thread, and the page can't
+// tell whether an agent hears it, so the thread goes by its opening words, and the head
+// line over its view reads Untitled (`viewHeadingNodes`).
 const titlePending = (
   get: AtomRead,
   thread: Parameters<typeof threadName>[0] & {
@@ -913,11 +914,13 @@ export function messageReading(
     workflows,
     leaves = null,
     userTurn = false,
+    drawing = null,
   }: {
     agent: string;
     workflows: readonly Workflow[];
     leaves?: { word: Said; task: string | null } | null;
     userTurn?: boolean;
+    drawing?: { href: string; words: string } | null;
   },
 ) {
   const workflow = strongestWorkflow(workflows);
@@ -943,6 +946,8 @@ export function messageReading(
     // for a task it opened itself and has not ended (thread-card.js), with that task's
     // id.
     leaves,
+    // The link to what the message's drawing was drawn on (message-links.js).
+    drawing,
     version: message.content_version,
     // Original log order: edits move the words without moving where they were said.
     sequence: message.seq ?? Infinity,
@@ -984,7 +989,6 @@ export function messageReading(
       plainText: authored
         ? message.body.text
         : (prose?.plainText ?? message.text ?? ""),
-      drawing: Boolean(message.drawing),
       emoji: message.emoji ?? "",
       authored,
     }),

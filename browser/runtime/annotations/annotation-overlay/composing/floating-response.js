@@ -7,8 +7,8 @@
    scroll and a repaint solves nothing (`nativeAttachment`); where an edge of the room
    holds it in, it stands in that edge's plane (floating.js). It never leaves the window
    for want of room: it is held in, and sized to the room there is. An open box whose
-   subject the page doesn't draw stands at the window's top-left corner until the subject
-   is drawn again.
+   subject a decision took off the page stands beside what held it, and one whose subject
+   the page doesn't draw at the window's top-left corner until it is drawn again.
 
    The box at rest stands where its editor will, so opening it moves nothing, and only in
    the margin the rail stands in: anywhere else it would lie on the page's own words and
@@ -31,13 +31,19 @@ import {
   targetRange,
   targetSegments,
 } from "../../../readings/resolved-target.js";
-import { blockAt, quoteFrom, segmentsIn } from "../../../readings/passages.js";
+import {
+  blockAt,
+  elementById,
+  quoteFrom,
+  segmentsIn,
+  settledAway,
+} from "../../../readings/passages.js";
 import { pageSelection, selectionAnchor } from "../../composing/capture.js";
 import { drawn } from "../../../dom/focus-targets.js";
 import {                stateOf, until } from "../../../base/state-atom.js";
 import { registered } from "../../../lib/effect-helpers.js";
 import { LAYOUT } from "../../../lib/widget-events.js";
-import { under } from "../../../lib/shadow-tree.js";
+import { under, upFrom } from "../../../lib/shadow-tree.js";
 import { union } from "../../../lib/rect.js";
 import { floatingPlacement, floatingUi } from "../floating.js";
 import { surfaceGrip } from "../surface-grip.js";
@@ -408,12 +414,14 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
     // Placement needs the actual block holding the native selection, independently
     // of whether those words can be uniquely named by a durable anchor.
     const context = geometry?.contextNode;
-    const owner =
+    const named = anchor && elementById(anchor.element);
+    let owner =
       anchor &&
       (targetAt(get, anchor) ??
         blockAt(context ?? null) ??
         (context instanceof Element ? context : context?.parentElement) ??
-        null);
+        (settledAway(get, named) ? named : null));
+    while (owner && settledAway(get, owner)) owner = upFrom(owner);
     const drawnPlace =
       owner &&
       commentAttachment({

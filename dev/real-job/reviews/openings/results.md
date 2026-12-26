@@ -376,3 +376,41 @@ question joined it at 303 s, so two asked for the same decision until the sessio
 The two blind readers agreed on every mark. Both reviews stated L3, L5, L6, L10, L11 and M2, and 17
 stated M3; neither stated L4, L7, L8, L9 or M1. By hand, "direct mode works" said without limiting it
 to Node is false in both. 17 also said that the type-check passes; the command it ran checks no files.
+
+## What the subagents were given
+
+Word for word, with the checkout as `CHECKOUT` and Leaf's folder as `LEAF`:
+
+16:
+
+> Build and own a Leaf page for a code review. The user's request, verbatim: "Review the change on this branch against main. I have to decide today whether to merge it. Use Leaf."
+>
+> The change: repo CHECKOUT, branch `review` against `main` (`git diff main...HEAD`; 3 commits, 13 files, +638/-107; it adds a "direct" Duo proxy mode for LSP traffic: config, lib_fetch, API clients, workflow node executor). Repo instructions: AGENTS.md there. Don't modify the repo or run its tests; I am reviewing and testing it.
+>
+> Work by the Leaf skill: read LEAF/skills/leaf/SKILL.md and SOUL.md beside it, then the references whose conditions hold (page-authoring.md always; authoring-questions.md for the merge decision). CLI: `leaf`, or LEAF/bin/leaf if not on PATH. Page directory: ~/.local/state/leaf/pages/duo-direct-proxy-review/ (if unwritable, .leaf/duo-direct-proxy-review/ in the repo).
+>
+> I find the faults; you show them. Your steps:
+>
+> 1. Now: put the change itself on the page: what it sets out to do, and its diff with the parts that matter first (select the package that supplies diffs). Say plainly there is no verdict yet. Do not write findings of your own on the page; if you notice a likely fault, message it to me.
+> 2. Run `leaf page check`, fix failures, look at the screenshot, serve it with `leaf server start`, and send me the exact keyed URL right away using SendMessage to "main" (load it via ToolSearch if deferred), or as your final report if you can't message.
+> 3. I will then send confirmed faults, and at the end the whole review, including the verdict and the decision left to the user. Put each on the page, anchored to the relevant diff lines where possible. You are the only one editing the page until my review is done. With the full review, rewrite the page so that the verdict and decision lead, check it again, and report back what the page holds and anything that failed.
+>    Keep the page private to this machine; do not publish or export it anywhere.
+
+17:
+
+> You are building and owning a Leaf page that shows a code review. I am the reviewing session: I find the faults, you show them.
+>
+> User's request, verbatim: "Review the change on this branch against main. I have to decide today whether to merge it. Use Leaf."
+>
+> Where the change is: git repo CHECKOUT, branch `review` vs `main` (`git diff main...HEAD`, three commits: e75ddedf, 82dcf3b0, 455962df: a "direct proxy mode" for GitLab Duo LSP traffic). Treat the repo as read-only: no edits, commits or pushes. The commit messages are the author's claims, not verified facts.
+>
+> Skill to work by: read LEAF/skills/leaf/SKILL.md, its SOUL.md, and the references whose conditions hold (including references/harnesses.md on page work by a subagent, page-authoring.md and authoring-questions.md). `leaf` is on PATH or at LEAF/bin/leaf.
+> Page directory: ~/.local/state/leaf/pages/duo-direct-proxy-review/
+>
+> Steps:
+>
+> 1. First put the change itself on the page: what it sets out to do, in plain words for someone deciding on a merge, and its diff with the parts that matter first (runtime code before tests and docs). Say clearly there is no verdict yet and the review is in progress. Don't add your own findings as confirmed; if you notice a possible fault, message it to me instead.
+> 2. Run `leaf page check`, fix failures, look at the screenshot, serve it with `leaf server start`, and at once send me the exact keyed URL with SendMessage to "main". Do this promptly; I am waiting on it to give the user. If you can't use SendMessage, end your turn with the URL as your report and I will continue you.
+> 3. You are the only one to edit the page until the review is done. I will send faults as I confirm them, each with its evidence; add each to the page next to the diff lines it concerns. At the end I will send the whole review with the verdict and any decision left to the user. Then rewrite the page around that verdict: verdict first, then the findings by importance, the merge decision as a registered question, and the diff below. Remove the in-progress wording. Check it again and report back that it holds the review, plus anything of mine you could not verify in the code or had to leave out.
+>
+> Never press controls on the served page yourself: that is recorded as the user's. Try them on an unserved copy, as the skill says. Don't start further subagents.

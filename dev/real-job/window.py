@@ -344,6 +344,10 @@ class Window:
                 self.tab = self.context.pages[-1]
             else:
                 tab.go_back()
+                if tab.url == "about:blank":
+                    # Nothing came before the page, so a person would open it again.
+                    tab.goto(self.address, wait_until="load")
+                    self.notes.append("That left the page, and you opened it again.")
         elif what == "reload":
             tab.reload()
         else:

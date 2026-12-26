@@ -122,6 +122,7 @@ import {
   undoError,
   unsent,
   unshown,
+  withdrawnIds,
 } from "./threads";
 
 // ============================================================================
@@ -1155,20 +1156,9 @@ const staleDecisionError = (
   view: PageView,
   event: EventRecord,
   events: ReadonlyArray<EventRecord>,
-  through: unknown,
 ): AdmissionFinding | null => {
   if (event.kind !== "action") return null;
   const action = event;
-  const { widget, meaning, attempt = "" } = event;
-  // Another browser's, unread here. A form refused its settings would only resend them.
-  const unread = (logged: EventRecord) =>
-    logged.kind === "action" &&
-    logged.seq > Number(through) &&
-    logged.widget === widget &&
-    ![event, logged].some((each) => unsent(each) && each.meaning.unit === widget) &&
-    (meaning.unit === widget || meaning.unit === logged.meaning.unit) &&
-    logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
-  if (events.some(unread)) return makeFinding("unread-action", { widget });
   const newest =
     view.revisions.length > 0 ? view.revisions[view.revisions.length - 1]! : null;
   if (
@@ -1200,6 +1190,26 @@ const staleDecisionError = (
     revision: action.revision,
     restated,
   });
+};
+
+const unreadActionError = (
+  event: EventRecord,
+  events: ReadonlyArray<EventRecord>,
+  through: unknown,
+): AdmissionFinding | null => {
+  if (event.kind !== "action") return null;
+  const { widget, meaning, attempt = "" } = event;
+  const withdrawn = withdrawnIds(events);
+  // Another browser's, unread here. A form refused its settings would only resend them.
+  const unread = (logged: EventRecord) =>
+    logged.kind === "action" &&
+    logged.seq > Number(through) &&
+    logged.widget === widget &&
+    !withdrawn.has(logged.id) &&
+    ![event, logged].some((each) => unsent(each) && each.meaning.unit === widget) &&
+    (meaning.unit === widget || [widget, meaning.unit].includes(logged.meaning.unit)) &&
+    logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
+  return events.some(unread) ? makeFinding("unread-action", { widget }) : null;
 };
 
 const declaredReportError = (
@@ -1803,7 +1813,9 @@ export const admitEvent = (
   if (Object.keys(facts).length > 0) {
     event = Object.assign({}, event, { facts });
   }
-  const staleErr = staleDecisionError(view, event, events, through);
+  const staleErr =
+    staleDecisionError(view, event, events) ??
+    unreadActionError(event, events, through);
   if (staleErr !== null) return Result.fail(eventRefused(staleErr, event));
 
   if (opensOnNewest(event) && view.revisions.length > 0) {

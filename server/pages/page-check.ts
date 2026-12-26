@@ -267,7 +267,6 @@ export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowser
     return yield* Effect.scoped(
       Effect.gen(function* () {
         const preview = yield* startPageServer({
-          mode: "preview",
           snapshot: snapshot.source,
           host: "127.0.0.1",
           port: 0,
@@ -826,7 +825,6 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
               artifact,
             });
             const preview = yield* startPageServer({
-              mode: "preview",
               snapshot: snapshot.source,
               host: "127.0.0.1",
               port: 0,

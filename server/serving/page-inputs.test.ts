@@ -26,10 +26,11 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vitest";
+import { LiveAgentsLayer } from "../agents/live-layer";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { FileLock } from "../platform/file-lock";
-import { appendFdAtomic } from "../platform/fs-ops";
+import { appendFdAtomic, fileCtimeMs } from "../platform/fs-ops";
 import { Leases } from "../platform/leases";
 import { readEvents } from "../records/events";
 import { appendObservations, clientInteractionRecords } from "../records/observations";
@@ -38,11 +39,14 @@ import { FILE_BINDINGS_RECORD, hostBindingsPath } from "../source/file-bindings"
 import {
   EVENTS_FILE,
   FILE_BINDINGS_FILE,
+  KERNEL_PROTOCOL,
   canonicalPath,
   pluginRoot,
   startLog,
   statIfExists,
 } from "../storage/files";
+import { makeLivePageSource } from "./page-source";
+import { ServingRuntime } from "./runtime";
 import { StateHome } from "../storage/state-home";
 import {
   WATCH_FALLBACK_INTERVAL,
@@ -884,6 +888,70 @@ await Effect.runPromise(
           yield* feed.reset;
           yield* fs.writeFileString(pathService.join(futureDir, "locator.json"), "{}");
           expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("advances pageReading and live revision on a same-size mtime-restored rewrite", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-reading-ctime-",
+          });
+          const pageDir = pathService.join(dir, "page");
+          const indexPath = pathService.join(pageDir, "index.html");
+          const probePath = pathService.join(dir, "tick.tmp");
+          yield* fs.makeDirectory(pageDir, { recursive: true });
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "layer.json"),
+            JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [] }),
+          );
+          yield* startLog(pageDir);
+          yield* fs.writeFileString(
+            indexPath,
+            "<!doctype html><html><head><title>T</title></head><body><main><p>Alpha</p></main></body></html>",
+          );
+          const fixedMtime = DateTime.toDate(DateTime.makeUnsafe(1_700_000_000_000));
+          yield* fs.utimes(indexPath, fixedMtime, fixedMtime);
+
+          const liveLayer = ServingRuntime.layer.pipe(
+            Layer.provideMerge(LiveAgentsLayer),
+            Layer.provideMerge(
+              ConfigProvider.layer(
+                ConfigProvider.fromEnvRecord({
+                  XDG_STATE_HOME: pathService.join(dir, "state"),
+                }),
+              ),
+            ),
+            Layer.provideMerge(BunServices.layer),
+          );
+          yield* Effect.gen(function* () {
+            const source = yield* makeLivePageSource(pageDir);
+            expect((yield* source.stateFor(undefined)).active?.revision).toBe(1);
+            const beforeReading = yield* pageReading(pageDir);
+            const beforeCtime = (yield* fileCtimeMs(indexPath))!;
+
+            // Wait one filesystem tick so restoring mtime still advances ctimeMs.
+            let tick = beforeCtime;
+            while (tick <= beforeCtime) {
+              yield* fs.writeFileString(probePath, "x");
+              tick = (yield* fileCtimeMs(probePath)) ?? tick;
+              if (tick <= beforeCtime) yield* Effect.sleep(Duration.millis(2));
+            }
+
+            yield* fs.writeFileString(
+              indexPath,
+              "<!doctype html><html><head><title>T</title></head><body><main><p>Bravo</p></main></body></html>",
+            );
+            yield* fs.utimes(indexPath, fixedMtime, fixedMtime);
+
+            expect(yield* pageReading(pageDir)).not.toBe(beforeReading);
+            expect((yield* source.stateFor(undefined)).active?.revision).toBe(2);
+          }).pipe(Effect.provide(liveLayer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );

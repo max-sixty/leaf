@@ -21,8 +21,8 @@ import {
   DATA_SOURCE_RECORD,
   dataBindings,
   judgeDataReading,
-  readDataPublication,
   sourceReading,
+  valueRevision,
 } from "../source/data";
 import { boundPaths } from "../source/file-bindings";
 import {
@@ -354,14 +354,13 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     for (const logicalPath of publicationPaths) {
       const sourceName = pathService.parse(logicalPath).name;
       if (!read.has(sourceName)) continue;
-      const loaded = yield* readDataPublication(logicalPath).pipe(
+      const pub = yield* DATA_SOURCE_RECORD.read(logicalPath).pipe(
         Effect.catchTag("RecordCorruptError", () => Effect.undefined),
       );
-      if (loaded === undefined) continue;
-      const { publication: pub, revision } = loaded;
+      if (pub === undefined) continue;
       rawSources.set(sourceName, {
         contract: pub.contract,
-        revision,
+        revision: valueRevision(pub.value),
         updated: pub.updated,
         value: pub.value,
       });

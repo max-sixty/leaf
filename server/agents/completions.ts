@@ -55,7 +55,7 @@ const REPLY_FIELDS = new Set([
   "elapsed_ms",
 ]);
 
-class CompletionTimeoutError extends Schema.TaggedError<
+export class CompletionTimeoutError extends Schema.TaggedError<
   CompletionTimeoutError,
   { readonly brand: unique symbol }
 >()("CompletionTimeoutError", {

@@ -298,7 +298,7 @@ describe("Revendoring & vocabulary journeys", () => {
               c.pageDir,
               yield* claims.prepare(h, c.pageDir, c.dir),
             );
-            yield* startPageServer({ mode: "live", pageDir: c.pageDir });
+            yield* startPageServer({ pageDir: c.pageDir });
             const tx = { pageDir: c.pageDir, events: yield* c.events(), cursor: 0 };
             const clauses = Object.values(
               (yield* (yield* Delivery).batchData(c.pageDir, tx, [ev])).handling,
@@ -325,7 +325,7 @@ describe("Revendoring & vocabulary journeys", () => {
         yield* J.writeFiles(ov, {
           "registry.json": JSON.stringify({ "lf-board": board }),
         });
-        const srv = yield* startPageServer({ mode: "live", pageDir: p });
+        const srv = yield* startPageServer({ pageDir: p });
         const detail = { unit: "card-baffle", value: "col-doing", rank: "0i" };
         const body = {
           kind: "action",
@@ -592,7 +592,7 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
             J.PAGE.replace(/<main>[\s\S]*?<\/main>/, `<main>${board}</main>`),
           );
           yield* c.stamp();
-          const srv = yield* startPageServer({ mode: "live", pageDir: c.pageDir });
+          const srv = yield* startPageServer({ pageDir: c.pageDir });
           const detail = { unit: "card", value: "done", rank: "0i" };
           const res = yield* J.apiReq(srv, "/api/event", {
             kind: "action",

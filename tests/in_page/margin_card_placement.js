@@ -1,4 +1,4 @@
-/* Compiled from margin_card_placement.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/margin/test_card_placement.py and its journeys namesake read
+/* Compiled from margin_card_placement.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/margin/card-placement.spec.ts and its journeys namesake read
    inside the page: the gap a card keeps from what it is about, and its least width. */
 import {
   cardMinimum,

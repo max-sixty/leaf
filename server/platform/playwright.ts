@@ -126,7 +126,7 @@ const loadPlaywright = (): Effect.Effect<PlaywrightModule, BrowserLaunchError> =
     try: () => import("playwright-core"),
     catch: (cause) =>
       new BrowserLaunchError({
-        message: `Failed to load playwright-core: ${cause instanceof Error ? cause.message : String(cause)}`,
+        message: `no browser launched: Failed to load playwright-core: ${cause instanceof Error ? cause.message : String(cause)}`,
         hint: "Rebuild server vendor bundles with `pnpm run build:browser`.",
         cause,
       }),
@@ -239,15 +239,16 @@ const launchChromium = Effect.fn("playwright.launchChromium")(function* (
 > {
   const failWithHint = (err: LaunchAttemptError) =>
     browserHint().pipe(
-      Effect.flatMap((hint) =>
-        Effect.fail(
+      Effect.flatMap((hint) => {
+        const detail = firstErrorLine(err.cause).replace(/\.$/, "");
+        return Effect.fail(
           new BrowserLaunchError({
-            message: `${firstErrorLine(err.cause)} (${hint})`,
+            message: `no browser launched: ${detail}. ${hint}`,
             hint,
             cause: err.cause,
           }),
-        ),
-      ),
+        );
+      }),
     );
 
   const named = yield* namedExecutable;

@@ -1,4 +1,4 @@
-/** What a Playwright worker (`harness/leaf-host.ts`) and its host (`main.ts`) exchange. */
+/** What a test worker (`harness/leaf-host.ts` or `tests/render_harness.py`) and its host (`main.ts`) exchange. */
 
 /** A test's environment, which stands in for that of a `leaf` process of its own. */
 export type HostSessionEnv = Readonly<Record<string, string | undefined>>;
@@ -23,9 +23,17 @@ export type HostOperation =
       readonly args: readonly string[];
       readonly env: HostSessionEnv;
     }
-  | { readonly op: "serve"; readonly pageDir: string; readonly env: HostSessionEnv }
+  | {
+      readonly op: "serve";
+      readonly pageDir: string;
+      readonly env: HostSessionEnv;
+      readonly token?: string | undefined;
+      readonly port?: number | undefined;
+      readonly publication?: Readonly<{ readonly agent: string }> | undefined;
+    }
   | { readonly op: "events"; readonly pageDir: string; readonly env: HostSessionEnv }
   | { readonly op: "stop"; readonly url: string }
+  | { readonly op: "setClock"; readonly timeMs: number | null }
   | {
       readonly op: "postReply";
       readonly pageDir: string;
@@ -43,6 +51,12 @@ export type HostOperation =
       readonly op: "freezeEvent";
       readonly pageDir: string;
       readonly eventId: string;
+      readonly env: HostSessionEnv;
+    }
+  | {
+      readonly op: "pickUp";
+      readonly pageDir: string;
+      readonly eventIds: readonly string[];
       readonly env: HostSessionEnv;
     }
   | {

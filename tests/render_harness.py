@@ -37,7 +37,10 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
+import tempfile
+import threading
 import time
 import weakref
 from collections.abc import Callable, Iterable
@@ -101,7 +104,6 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from leaf.agents import presence as presence_model
 from leaf.base import leases as leases_model
 from leaf.base.findings import Finding, placed
-from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check import scheme as render_check_model
 from leaf.source import render_probes as render_probes_model
 
@@ -515,8 +517,195 @@ REPLAYED_PAGE = leaf_page(
 TOKEN = "test-page-key"
 
 
+@cache
+def _leaf_bun() -> str:
+    """The Bun executable `bin/leaf` selects (`>= 1.4.5`)."""
+    return subprocess.check_output(
+        [str(ROOT / "bin" / "leaf"), "--root"],
+        env={**os.environ, "BUN_OPTIONS": "--print process.execPath"},
+        text=True,
+        timeout=STATED_TIMEOUT,
+    ).strip()
+
+
+class _BunTemporaryPageServer:
+    """One temporary Bun page server hosted inside the worker's `leaf-host`."""
+
+    def __init__(self, host: "_BunLeafHost", url: str):
+        self._host = host
+        self.url = url
+        parts = urlsplit(url)
+        self.origin = f"{parts.scheme}://{parts.netloc}"
+
+    def close(self) -> None:
+        self._host.stop(self.url)
+
+
+class _BunLeafHost:
+    """Worker-shared Bun `tests/e2e/leaf-host/main.ts` client over stdin + reply pipe.
+
+    A dedicated reply fd keeps the NDJSON protocol immune to server logs on stdout or
+    stderr, and closing stdin (including if the pytest worker dies) ends the host cleanly.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._ids = itertools.count()
+        self._log = tempfile.TemporaryFile(mode="w+b")
+        reply_r, reply_w = os.pipe()
+        try:
+            self._process = subprocess.Popen(
+                [
+                    _leaf_bun(),
+                    "--no-install",
+                    "--no-env-file",
+                    "--config=/dev/null",
+                    str(ROOT / "tests" / "e2e" / "leaf-host" / "main.ts"),
+                    "--reply-fd",
+                    str(reply_w),
+                ],
+                cwd=ROOT,
+                stdin=subprocess.PIPE,
+                stdout=self._log,
+                stderr=subprocess.STDOUT,
+                pass_fds=(reply_w,),
+                start_new_session=True,
+            )
+        except BaseException:
+            os.close(reply_r)
+            os.close(reply_w)
+            self._log.close()
+            raise
+        os.close(reply_w)
+        self._replies = os.fdopen(reply_r, "r", encoding="utf-8")
+
+    def _log_tail(self) -> str:
+        self._log.flush()
+        self._log.seek(0)
+        return self._log.read().decode("utf-8", errors="replace")[-4000:]
+
+    def _ask(self, what: str, operation: dict) -> str:
+        with self._lock:
+            assert self._process.stdin is not None
+            req_id = next(self._ids)
+            payload = json.dumps({**operation, "id": req_id}) + "\n"
+            try:
+                self._process.stdin.write(payload.encode("utf-8"))
+                self._process.stdin.flush()
+            except BrokenPipeError as error:
+                raise RuntimeError(
+                    f"{what} failed: Bun leaf-host exited (code={self._process.poll()})\n"
+                    f"{self._log_tail()}"
+                ) from error
+            line = self._replies.readline()
+            if not line:
+                raise RuntimeError(
+                    f"{what} failed: Bun leaf-host closed reply pipe "
+                    f"(code={self._process.poll()})\n{self._log_tail()}"
+                )
+            answer = json.loads(line)
+            assert answer["id"] == req_id, (req_id, answer)
+            if "error" in answer:
+                raise RuntimeError(f"{what} failed:\n{answer['error']}")
+            return answer["value"]
+
+    def serve(
+        self,
+        page_dir: Path,
+        *,
+        token: str = TOKEN,
+        port: int = 0,
+        publication: dict | None = None,
+    ) -> _BunTemporaryPageServer:
+        operation: dict[str, object] = {
+            "op": "serve",
+            "pageDir": str(page_dir),
+            "env": dict(os.environ),
+            "token": token,
+            "port": port,
+        }
+        if publication is not None:
+            operation["publication"] = publication
+        url = self._ask(f"serving {page_dir}", operation)
+        return _BunTemporaryPageServer(self, url)
+
+    def stop(self, url: str) -> None:
+        self._ask(f"stopping {url}", {"op": "stop", "url": url})
+
+    def run(self, *args: object) -> str:
+        """What a `leaf page`, `leaf data` or `leaf thread` command prints."""
+        words = [str(arg) for arg in args]
+        return self._ask(
+            f"leaf {' '.join(words)}",
+            {"op": "run", "args": words, "env": dict(os.environ)},
+        )
+
+    def post_reply(self, page_dir: Path, address: dict, text: str, **options) -> dict:
+        """Post the agent's reply to `address` (`parent`, `responds`) and return its
+        record. `options` are `HostReplyOptions`' (tests/e2e/leaf-host/messages.ts)."""
+        return json.loads(
+            self._ask(
+                f"posting a reply on {page_dir}",
+                {
+                    "op": "postReply",
+                    "pageDir": str(page_dir),
+                    "address": address,
+                    "options": {**options, "text": text},
+                    "env": dict(os.environ),
+                },
+            )
+        )
+
+    def pick_up(self, page_dir: Path, *event_ids: str) -> None:
+        """Record that the updates reached the session holding the page."""
+        self._ask(
+            f"picking up {event_ids} on {page_dir}",
+            {
+                "op": "pickUp",
+                "pageDir": str(page_dir),
+                "eventIds": event_ids,
+                "env": dict(os.environ),
+            },
+        )
+
+    def set_clock(self, time_ms: int | None) -> None:
+        self._ask(f"setting clock to {time_ms}", {"op": "setClock", "timeMs": time_ms})
+
+    def close(self) -> None:
+        with suppress(OSError):
+            if self._process.stdin is not None:
+                self._process.stdin.close()
+        try:
+            self._process.wait(timeout=STATED_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            with suppress(ProcessLookupError, PermissionError):
+                os.killpg(self._process.pid, signal.SIGTERM)
+            with suppress(subprocess.TimeoutExpired):
+                self._process.wait(timeout=STATED_TIMEOUT)
+        with suppress(OSError):
+            self._replies.close()
+        with suppress(OSError):
+            self._log.close()
+
+
+_ACTIVE_LEAF_HOST: _BunLeafHost | None = None
+
+
+@pytest.fixture(scope="session")
+def _bun_leaf_host():
+    """One shared Bun `leaf-host` process per pytest worker for `serve`."""
+    global _ACTIVE_LEAF_HOST
+    host = _BunLeafHost()
+    _ACTIVE_LEAF_HOST = host
+    try:
+        yield host
+    finally:
+        _ACTIVE_LEAF_HOST = None
+        host.close()
+
+
 @pytest.fixture
-def serve(tmp_path, monkeypatch, initialized_page, request):
+def serve(tmp_path, monkeypatch, initialized_page, request, _bun_leaf_host):
     """Publish HTML as the newest version of a fresh page directory and serve it,
     as the real server does — vendoring included, so the assets under test are this
     repo's. Markup is one version; an example is every version it ships, stamped
@@ -548,7 +737,6 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
     which reads as a page rather than failing."""
 
     class Serving(Protocol):
-        httpd: object
         servers: list
         page_dir: Path
 
@@ -695,13 +883,12 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
             )
         if preview is not None:
             write_record(d / PREVIEW_FILE, preview)
-        server = hosting_model.TemporaryPageServer(
+        server = _bun_leaf_host.serve(
             d,
             token=token,
-            page_options={"publication": website_publication},
-        ).start()
+            publication=website_publication,
+        )
         servers.append(server)
-        serving.httpd = server.httpd
         serving.servers = servers
         serving.page_dir = d  # for tests that publish a v2 or read the event log
         # The key rides in the URL exactly as it does in a handover, so the first
@@ -712,9 +899,14 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
 
     serving = cast(Serving, go)
     servers = []
-    yield serving
-    for server in servers:
-        server.close()
+    try:
+        yield serving
+    finally:
+        try:
+            for server in servers:
+                server.close()
+        finally:
+            _bun_leaf_host.set_clock(None)
 
 
 def page_registry(page):
@@ -3024,14 +3216,20 @@ def clocked(browser, *, native_frames=False):
     return SimpleNamespace(new_page=new_page, version=getattr(browser, "version", ""))
 
 
-def hold_time_at(clock, monkeypatch, moment):
+def hold_server_time(moment):
+    """Hold the Bun page server's clock at `moment` (a timezone-aware datetime),
+    leaving timers and sleeps on real time."""
+    assert _ACTIVE_LEAF_HOST is not None, "hold_server_time requires the serve fixture"
+    _ACTIVE_LEAF_HOST.set_clock(int(moment.timestamp() * 1000))
+
+
+def hold_time_at(clock, _monkeypatch, moment):
     """Hold the browser's time and the page server's at `moment` (a timezone-aware
     datetime), with the page's timers left on real time. The page's clock follows the
     server's time, which each state reading carries (runtime/state/clock.ts), so a
     test that moved only the browser's time would have the next reading set the
     page's clock back. `clock` is a page's or a context's."""
-    now = moment.isoformat(timespec="milliseconds")
-    monkeypatch.setattr("leaf.serving.served_state.context.now_iso", lambda: now)
+    hold_server_time(moment)
     clock.set_fixed_time(moment)
 
 

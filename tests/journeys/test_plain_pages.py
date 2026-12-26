@@ -12,10 +12,9 @@ corpus (`examples/AGENTS.md`), whose sweeps also hold Leaf's own pages to the su
 rules, such as writing nothing that changes nothing (`write_watch.js`), which an
 author's script owes nobody.
 
-For each page the test asks what `page check --render` asks, through the same
-readings (`render_check.command.browser_check`): the source check, the page's code and
-the render check refuse nothing. Then it serves the page twice, as a static site and as
-the candidate the gate read, and compares what the author's CSS decides. Which
+For each page the test runs `page check --render`: the source check, the page's code and
+the render check refuse nothing. It also serves the page twice, as a static site and as
+a Leaf page, and compares what the author's CSS decides. Which
 properties those are it reads from the standalone page through the DevTools protocol:
 a property is the author's on an element when an author rule or the element's own
 style declares it there, or, for an inherited property, when the nearest ancestor
@@ -48,22 +47,19 @@ first, ready to file; when an obstacle lifts, its entries go.
 """
 
 import hashlib
+import json
 import shutil
-from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from leaf_support import read_events
-from render_harness import ROOT, render_revision, rendered, wait_until_ready
+from leaf_support import run_leaf
+from render_harness import ROOT, rendered, wait_until_ready
 
-from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_check.preview import preview_server
-from leaf.records.authored_checks.source import check_source
 from leaf_dev.browser import devtools
 
 SOURCES = sorted((ROOT / "tests" / "fixtures" / "plain").glob("*.html"))
 # The obstacles a decision has yet to lift, and below, each page's findings they
-# explain, by pin (`differences`, `checked`).
+# explain, by pin (`differences`, `refusals`).
 OBSTACLES: dict[str, str] = {}
 KNOWN: dict[str, dict[str, set[str]]] = {}
 
@@ -551,53 +547,47 @@ def site_of(source: Path, into: Path) -> Path:
     return into
 
 
-@contextmanager
-def checked(browser, page_dir: Path):
-    """What `page check --render` refuses the page for, as (code, pin, words), with the URL
-    the candidate it read is served at while the block runs, or None where the source
-    check refused it."""
-    result = check_source(page_dir, read_events(page_dir))
-    if result.errors:
-        yield [(e.code, f"{e.code} {e.at}", str(e)) for e in result.errors], None
-        return
-    snapshot = capture_page_snapshot(
-        page_dir,
-        result.document,
-        result.revision.candidate,
-        url="/",
-        artifact=result.artifact,
-    )
-    with preview_server(page_dir, snapshot) as url:
-        assert result.artifact is not None
-        page_code = []
-        reading = render_revision(
-            browser,
-            url,
-            page_code=page_code,
-        )
-        found = [*page_code, *reading.failures]
-        yield [(f.code, f"{f.code} {f.at}", str(f)) for f in found], url
+def companions(source: Path) -> dict[str, str]:
+    """The files in the page's companion directory, by the name each has there."""
+    companion = source.with_suffix(".page")
+    return {
+        path.relative_to(companion).as_posix(): path.read_text()
+        for path in companion.rglob("*")
+        if path.is_file()
+    }
+
+
+def refusals(page_dir: Path) -> list[tuple[str, str, str]]:
+    """What `page check --render` refuses the page for, as (code, pin, words)."""
+    ran = run_leaf("page", "check", page_dir, "--render", check=False)
+    report = json.loads(ran.stdout)
+    found = [
+        (finding["code"], f"{finding['code']} {finding['at']}", finding["text"])
+        for finding in report["findings"]
+        if finding["severity"] == "error"
+    ]
+    assert found or report["browser"]["ran"], report
+    return found
 
 
 @pytest.mark.parametrize("source", SOURCES, ids=lambda path: path.stem)
 def test_an_ordinary_page_is_drawn_as_written(
-    browser, initialized_page, static_site, tmp_path, source
+    browser, serve, static_site, tmp_path, source
 ):
     plain = browser.unwatched.new_page(viewport=VIEWPORT)
     plain.goto(static_site(site_of(source, tmp_path / "site")))
     plain.wait_for_function(f"document.fonts.status === 'loaded' && {LOADED}")
     alone = Arm(plain, standalone=True)
 
-    page_dir = site_of(source, initialized_page(tmp_path / "page", (), reading=False))
-    with checked(browser.unwatched, page_dir) as (found, url):
-        if url is not None:
-            page = browser.unwatched.new_page(viewport=VIEWPORT, color_scheme="light")
-            page.goto(url)
-            wait_until_ready(page)
-            page.wait_for_function(LOADED)
-            found += differences(
-                alone, Arm(page, standalone=False, scroll=alone.scroll)
-            )
+    url = serve(
+        source.read_text(), packages=(), reading=False, page_files=companions(source)
+    )
+    page = browser.unwatched.new_page(viewport=VIEWPORT, color_scheme="light")
+    page.goto(url)
+    wait_until_ready(page)
+    page.wait_for_function(LOADED)
+    found = refusals(serve.page_dir)
+    found += differences(alone, Arm(page, standalone=False, scroll=alone.scroll))
 
     known = KNOWN.get(source.stem, {})
     pinned = {pin for pins in known.values() for pin in pins}

@@ -1,7 +1,8 @@
 """Initial presentation, polling, presence, and projected-data tests."""
 
 import json
-from urllib.parse import urlparse
+import re
+from urllib.parse import urljoin, urlparse
 
 import pytest
 from in_page import render_startup
@@ -9,7 +10,7 @@ from interact_support import (
     WIDGET_FIXTURES,
     wait_for,
 )
-from leaf_support import kernel_protocol, read_events, run_leaf
+from leaf_support import kernel_protocol, read_events, read_json, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import (
     live_url,
@@ -36,10 +37,6 @@ from render_harness import (
     write,
 )
 
-from leaf.serving import reader as reader_model
-from leaf.serving.served_state import service as served_state_service
-from leaf.source.layer import running_leaf
-from leaf.source.page_inputs import page_reading, source_readings
 from leaf_dev.browser import ticked
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -69,7 +66,7 @@ def test_the_gallery_embeds_an_ordinary_stamped_page(browser, serve):
 
 
 def test_about_names_the_leaf_that_serves_the_page_and_a_preview_s_checkout(
-    browser, serve, monkeypatch
+    browser, serve
 ):
     preview = {
         "example": "triage-board",
@@ -78,33 +75,33 @@ def test_about_names_the_leaf_that_serves_the_page_and_a_preview_s_checkout(
         "started": "2026-08-31T12:00:00+00:00",
         "input": {"source": "triage-board", "authored": "test"},
     }
-    producer = {
-        "commit": "26499ea1abcd7788",
-        "dirty": True,
-        "committed": "2026-08-29T12:00:00+00:00",
-    }
+    [(commit, committed)] = re.findall(
+        r"^leaf ([0-9a-f]{12})\+?, committed ([^\s,]+)", run_leaf("--version").stdout
+    )
     row = "dt:text-is('Preview') + dd"
 
     # Every state answer names the Leaf that composed it, the one the document carries
-    # included; this one names a checkout's commit as a preview's Leaf would.
-    with monkeypatch.context() as patched:
-        patched.setattr(served_state_service, "running_leaf", lambda: producer)
-        page = open_page(
-            browser,
-            serve(leaf_page("Preview", "<h1>Preview</h1>"), preview=preview),
-        )
-        panel_control(page, "about").click()
-        about = page.get_by_role("dialog", name="About this page", exact=True)
-        expect(about.locator(row)).to_have_text("triage-board, fb77, user")
-        expect(about.locator("pre")).to_contain_text(
-            f"Leaf 26499ea1abcd, 29 Aug 2026, protocol {kernel_protocol()}\n"
-        )
-        page.close()
+    # included; this one names this checkout's commit alongside the preview metadata.
+    page = open_page(
+        browser,
+        serve(leaf_page("Preview", "<h1>Preview</h1>"), preview=preview),
+    )
+    panel_control(page, "about").click()
+    about = page.get_by_role("dialog", name="About this page", exact=True)
+    expect(about.locator(row)).to_have_text("triage-board, fb77, user")
+    committed_date = page.evaluate(
+        "at => new Date(at).toLocaleDateString('en-GB', { dateStyle: 'medium' })",
+        committed,
+    )
+    expect(about.locator("pre")).to_contain_text(
+        f"Leaf {commit}, {committed_date}, protocol {kernel_protocol()}\n"
+    )
+    page.close()
 
     ordinary = open_page(browser, serve(leaf_page("Ordinary", "<h1>Ordinary</h1>")))
     panel_control(ordinary, "about").click()
     about = ordinary.get_by_role("dialog", name="About this page", exact=True)
-    expect(about.locator("pre")).to_contain_text(running_leaf().get("commit", "Leaf"))
+    expect(about.locator("pre")).to_contain_text(commit)
     expect(about.locator(row)).to_have_count(0)
 
 
@@ -112,7 +109,7 @@ def test_more_than_six_live_documents_share_an_origin_without_stalling(browser, 
     """Live feeds leave HTTP slots available for startup, gestures and revisions.
 
     Each visible document holds one news stream, so six visible documents fill an
-    HTTP/1.1 origin's six connections, a cost `serving/news.py` accepts. Tabs of one
+    HTTP/1.1 origin's six connections, a cost `server/serving/sse.ts` accepts. Tabs of one
     window are hidden but for one, and a hidden tab holds no stream, so here every
     view but the one in front is hidden, as tabs the user opened one after another."""
     url = live_url(serve(LONG_PAGE))
@@ -214,10 +211,13 @@ def test_reader_snapshot_follows_human_tabs_without_changing_the_page(browser, s
     url = serve(source)
     directory = serve.page_dir
 
+    def reader():
+        return next(map(read_json, directory.glob("reader@*.json")), None)
+
     context = browser.new_context(viewport={"width": 1024, "height": 768})
     first = open_page(browser, url, context=context)
     seen = wait_for(
-        lambda: reader_model.read_reader(directory),
+        reader,
         bool,
         failure="the human tab never reported its reader snapshot",
     )
@@ -225,14 +225,17 @@ def test_reader_snapshot_follows_human_tabs_without_changing_the_page(browser, s
     assert seen["color_scheme"] == "light"
     assert seen["user_agent"]
     assert isinstance(seen["viewed"], float)
-    file_reading = page_reading(directory)
-    source_reading = source_readings(directory)
+
+    def freshness():
+        return first.request.get(urljoin(url, "/api/state")).json()["reading"]
+
+    fresh = freshness()
     asked = _traffic(first).asked
 
     first.set_viewport_size({"width": 600, "height": 720})
     first.emulate_media(color_scheme="dark")
     changed = wait_for(
-        lambda: reader_model.read_reader(directory),
+        reader,
         lambda record: (
             record is not None
             and record["viewport"] == {"width": 600, "height": 720}
@@ -241,8 +244,7 @@ def test_reader_snapshot_follows_human_tabs_without_changing_the_page(browser, s
         failure="resizing and changing scheme did not update reader.json",
     )
     assert changed["viewed"] >= seen["viewed"]
-    assert page_reading(directory) == file_reading
-    assert source_readings(directory) == source_reading
+    assert freshness() == fresh
     assert _traffic(first).asked == asked
 
     state = run_leaf("page", "state", directory)

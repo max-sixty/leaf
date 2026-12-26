@@ -5,7 +5,6 @@ from browser.threads import open_panel_thread
 from interact_support import WIDGET_FIXTURES
 from leaf_support import read_events, set_data
 from playwright.sync_api import expect
-from render_cases_navigation import source_revision
 from render_harness import (
     expect_comment_notes,
     leaf_page,
@@ -118,7 +117,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
     write(draft, "Keep this draft with the row.")
     expect(draft).to_be_focused()
 
-    set_data(
+    current = set_data(
         serve.page_dir,
         "deployments",
         {
@@ -127,8 +126,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
                 {"id": "a", "label": "Alpha", "updated": 2},
             ]
         },
-    )
-    current = source_revision(serve.page_dir, "deployments")
+    )["revision"]
     assert current != seen
     row = page.locator('[data-lf-datum="a-2"]')
     expect(row).to_have_attribute("data-lf-source-revision", current)
@@ -178,7 +176,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
     # puts it away before the row is aimed at again.
     page.keyboard.press("Escape")
     expect(draft).to_be_hidden()
-    set_data(
+    replaced = set_data(
         serve.page_dir,
         "deployments",
         {
@@ -187,8 +185,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
                 {"id": "a", "label": "Alpha", "updated": 2},
             ]
         },
-    )
-    replaced = source_revision(serve.page_dir, "deployments")
+    )["revision"]
     assert replaced != current
     expect(row).to_have_attribute("data-lf-source-revision", replaced)
     row.click(modifiers=["Alt"])

@@ -26,7 +26,6 @@ from render_harness import (
     wait_until_ready,
 )
 
-from leaf.records import page_data as page_data_model
 from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
 from leaf_dev.page_fixtures import example_media
@@ -420,14 +419,8 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     user.keyboard.press("t")
     expect(picture).to_have_attribute("data-lf-datum", frame)
 
-    unknown = [stream | {"monotonicTime": None} for stream in record["streams"]]
-    # Switches to `leaf_support.set_data` once `lf-trace` stops shifting axis ticks on
-    # live `data set` news after `press("t")`'s 2-frame gesture window closes.
-    page_data_model.cmd_data_set(directory, "recording", record | {"streams": unknown})
+    set_data(directory, "recording", record)
     told(user)
-    expect(
-        widget.get_by_text("Times start at the first captured event")
-    ).to_be_visible()
     expect(picture).to_have_attribute("data-lf-datum", frame)
     user.keyboard.press("Escape")
 
@@ -475,7 +468,11 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     assert next_box["height"] == pytest.approx(44, abs=0.5)
     user.close()
 
-    set_data(directory, "recording", record)
+    unknown = [stream | {"monotonicTime": None} for stream in record["streams"]]
+    set_data(directory, "recording", record | {"streams": unknown})
+    expect(
+        open_page(browser, url).get_by_text("Times start at the first captured event")
+    ).to_be_visible()
     exported = tmp_path / "recording.html"
     export_page(directory, exported)
     offline = browser.new_page()

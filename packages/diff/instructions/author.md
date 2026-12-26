@@ -33,8 +33,9 @@ leaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> r
 Given no arguments, the script reads a patch from elsewhere, such as `gh pr diff`, on
 stdin.
 
-Rerun the pipeline to refresh the open page. `references/authoring-evidence.md`, "Source
-files and media", owns when evidence follows a source and when it keeps a snapshot.
+Rerun the pipeline to refresh the open page. A widget shows its source's current value in
+every revision and thread, so give a patch that the user has reviewed a source id of its
+own, and load the mended one under another.
 
 ## Deep links
 
@@ -57,21 +58,3 @@ text as a `text-document` source and rerun after a commit:
 ```bash
 git show HEAD:README.md | jq -Rs '{name: "README.md", text: .}' | leaf data set <page> readme-committed --contract text-document
 ```
-
-## Worktree snapshots
-
-Give `lf-worktree-diffs` one `lf-worktree` per snapshot in review order (no limit on how
-many) and set `open` on the first useful snapshot. Set count attributes when the patch
-omits files (such as untracked or binary-only changes). Name the comparison and inclusion
-scope (`merge-base..HEAD` vs working tree, and how untracked files are handled).
-`status="clean"` describes that comparison, not necessarily an uncommitted working tree;
-explain an unavailable snapshot in its body. Snapshots may come from different
-repositories; label illustrative evidence as such.
-
-Inside each `lf-worktree`, open with a paragraph for the commit subject and working-tree
-state, an optional `<aside>` for commentable agent commentary (omit when the evidence
-speaks for itself), a `<details><summary>Snapshot details</summary>` listing full commit
-and comparison-base hashes, repository path (and worktree path if commentable), scope,
-and capture time, and an `lf-diff` (describing binary changes in prose when there is no
-textual patch). `lf-worktree-diffs` displays supplied snapshots; it does not discover
-directories or run Git in the browser.

@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 35,
-    "delivery_clauses_distinct_total_chars": 14810,
+    "delivery_clauses_distinct_total_chars": 14794,
     "delivery_framing_chars": {
       "cut_short": 154,
       "inline_opening": 79,
@@ -177,7 +177,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.comment",
       ],
-      "chars": 705,
+      "chars": 689,
       "opening": "A design comment is about how the page looks or behaves.",
       "when": [
         {
@@ -831,7 +831,7 @@ The backfill moves to Tuesdays.",
       },
       "total_static_chars": 7719,
       "turn_end_check_md": 5946,
-      "writer_system": 7011,
+      "writer_system": 6512,
     },
   },
   "lifecycle_notices": {

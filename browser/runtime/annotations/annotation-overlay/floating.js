@@ -407,7 +407,6 @@ export function floatingPlacement({
         stopGeometry();
       };
     },
-    follows: () => placementProof?.plane === "page",
     begin: () => ++epoch,
     current: (placement        ) => placement === epoch,
     // Computes the answer, in the window's positioning space, and the constraint

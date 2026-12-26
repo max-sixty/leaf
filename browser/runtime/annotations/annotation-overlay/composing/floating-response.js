@@ -4,7 +4,7 @@
    hides the box while no placement stands it (`data-lf-placement`).
 
    Beside its words the box hangs from a CSS anchor, so the browser carries it through a
-   scroll and a repaint solves nothing (`nativeAttachment`); where an edge of the room
+   scroll and solving it again writes nothing; where an edge of the room
    holds it in, it stands in that edge's plane (floating.js). It never leaves the window
    for want of room: it is held in, and sized to the room there is. An open box whose
    subject the page doesn't draw stands at the window's top-left corner until the subject
@@ -36,8 +36,6 @@ import { pageSelection, selectionAnchor } from "../../composing/capture.js";
 import { drawn } from "../../../dom/focus-targets.js";
 import {                stateOf, until } from "../../../base/state-atom.js";
 import { registered } from "../../../lib/effect-helpers.js";
-import { LAYOUT } from "../../../lib/widget-events.js";
-import { under } from "../../../lib/shadow-tree.js";
 import { union } from "../../../lib/rect.js";
 import { floatingPlacement, floatingUi } from "../floating.js";
 import { surfaceGrip } from "../surface-grip.js";
@@ -78,7 +76,6 @@ import {
 
 
 const pointed = Atom.make((get) => get(commentBox.atom).on?.point ?? null);
-const pageAt = Atom.make((get) => ({ moved: get(pageMoved), room: get(roomChanged) }));
 
 /** Places the floating box `boxElement` for as long as the caller's scope stands, and
  *  gives back what its view tells each subject the box draws (box.js, `standsBy`). */
@@ -98,15 +95,10 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
   // stands by too (comment-placement.js).
   const boxPlacement = commentPlacement();
   let boxPositionFrame = 0;
-  // What invalidates the placement, a scroll included, invalidates the attachment too.
   const boxPosition = floatingPlacement({
     floating: boxElement,
-    update: () => {
-      nativeAttachment = false;
-      scheduleBoxPosition();
-    },
+    update: () => scheduleBoxPosition(),
   });
-  let nativeAttachment = false;
   // Whether a placement that will stand the box is on its way, queued or being solved.
   const solving = stateOf(Atom.make(false), { registry });
   yield* Atom.mount(solving.atom);
@@ -144,7 +136,6 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
           box,
           placement: { ...boxPlacement.capture(), moved: true },
         });
-      nativeAttachment = false;
       place();
     },
   });
@@ -254,7 +245,6 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
   // would drop a user its new field has just taken in the same draw.
   function restart() {
     carry.placed();
-    nativeAttachment = false;
     boxPosition.supersede();
     editingAttachment = null;
     pointedAt = null;
@@ -305,11 +295,8 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
         isOpen() &&
         get(placed.atom) !== null &&
         entries.every(({ target }) => target === floating)
-      ) {
-        nativeAttachment = false;
-        place();
-        return;
-      }
+      )
+        return place();
       update();
     });
     sizes.observe(drawingOf(reference));
@@ -400,7 +387,6 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
     const point = get(pointed);
     if (point !== pointedAt) {
       pointedAt = point;
-      nativeAttachment = false;
       boxPlacement.forget();
     }
     const geometry = anchor && anchorGeometry(anchor);
@@ -446,12 +432,8 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
       // Its rectangles as read: `lag` measures from the anchor's box read now, which
       // the saved state has just moved, so it would count that move as a scroll.
       const frame = frameShifted({ x: 0, y: 0 });
-      if (frame) {
-        boxPlacement.adopt(frame);
-        nativeAttachment = false;
-      }
+      if (frame) boxPlacement.adopt(frame);
     }
-    if (isOpen() && nativeAttachment && geometry) return false;
     const boundary = commentBoundary({
       scroller: place.scroller,
       context: place.contextNode,
@@ -552,7 +534,6 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
       standAt(position.placement);
       keeps(boxElement, "data-lf-media-side", hang(boxPosition.clientBox(position)));
       carry.placed();
-      nativeAttachment = isOpen() && boxPosition.follows();
       solving.set(boxPositionFrame !== 0);
     };
     void land().catch((error) => {
@@ -568,25 +549,10 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
   // neither does a box whose placement failed. It keeps the watch on its target, whose
   // next change can stand it there.
   function standAside() {
-    nativeAttachment = false;
     boxPosition.supersede();
     standAt(null);
     return false;
   }
-  const signal = yield* Effect.abortSignal;
-  // Widgets declare moves inside a stable outer box here. Scroll has its own mechanical
-  // owner and never emits this geometry-invalidating publication.
-  document.addEventListener(
-    LAYOUT,
-    (event) => {
-      const anchor = subject();
-      const target = targetAt(get, anchor) ?? anchorGeometry(anchor)?.contextNode;
-      if (!anchor || !under(target, event.target)) return;
-      nativeAttachment = false;
-      scheduleBoxPosition();
-    },
-    { signal },
-  );
   // Floating, the box is carried away with its passage and comes back with it, by the
   // passage's first line, which a block taller than the window would not bring back;
   // inline, it is in flow and the browser's own reveals reach it.
@@ -649,17 +615,10 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
       if (get(commentBox.atom).on?.draft === drawnFor) place();
     }),
   );
-  // A changed room places the box at once, so it never overhangs the shell; a scroll or a
-  // shift, in the next frame's pass.
-  let { room } = registry.get(pageAt);
-  yield* registered(() =>
-    registry.subscribe(pageAt, (now) => {
-      const resized = now.room !== room;
-      room = now.room;
-      if (resized) place();
-      else if (isOpen()) scheduleBoxPosition();
-    }),
-  );
+  // A changed room places the box at once, so it never overhangs the shell; a scroll, a
+  // layout or a move a widget declares inside its own box, in the next frame's pass.
+  yield* registered(() => registry.subscribe(roomChanged, place));
+  yield* registered(() => registry.subscribe(pageMoved, scheduleBoxPosition));
   return (standsBy               ) => {
     if (standsBy === drawnFor) return;
     drawnFor = standsBy;

@@ -90,11 +90,21 @@ jobs:
       - name: Check bundles, browser, runtime and Worker
         run: pnpm run check
 
+      # The tests start Leaf thousands of times, and Bun compiles its source again each
+      # time. A pull request runs the bundle an installed copy makes of itself, and main's
+      # suites run the source, as a checkout and Codex do.
+      - name: Bundle Leaf as an installed copy does
+        if: github.event_name == 'pull_request'
+        run: |
+          bun --no-install --no-env-file --config=/dev/null server/platform/build.ts
+          test -s server/platform/start.js.jsc
+
       # On a pull request a failed step ends the job before the slower ones. A run on
-      # main goes on to them, since nobody would start it again for the rest.
+      # main goes on to them, since nobody would start it again for the rest. eatmydata is
+      # for the reason the Python tests give below.
       - name: Run Effect/Bun server tests
         if: &goes-on success() || (failure() && github.event_name != 'pull_request')
-        run: pnpm run test:server
+        run: eatmydata pnpm run test:server
 
       - name: Run Playwright E2E tests
         if: *goes-on

@@ -24,7 +24,12 @@ import {
   KERNEL_PROTOCOL,
   PACKAGES_DIR,
 } from "../storage/files";
-import { getMainTs, runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
+import {
+  getMainTs,
+  runMainCli,
+  runMainCliWithStdin,
+  runProcess,
+} from "./cli-test-helpers";
 
 const SERVED_PAGE =
   '<!doctype html><html lang="en"><head><title>P</title></head><body><main class="layout-column"><h1 id="top">P</h1><p id="words">Some words.</p></main></body></html>';
@@ -1076,6 +1081,21 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server had died; restarted at ${url}`,
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a wait prints only its JSON where stderr joins stdout", () =>
+    Effect.gen(function* () {
+      const { env, pageDir } = yield* madePage("<p>Thistle</p>");
+      const merged = yield* runProcess(
+        "sh",
+        [
+          ...["-c", 'exec "$@" 2>&1', "sh", process.execPath, yield* getMainTs],
+          ...["wait", pageDir],
+        ],
+        { env: sessionEnv(env.XDG_STATE_HOME, undefined) },
+      );
+      assert.deepStrictEqual(codes(JSON.parse(merged.stdout)), ["server-down"]);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live("a wait says at once that it started a page's server again", () =>

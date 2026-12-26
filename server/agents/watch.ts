@@ -21,6 +21,7 @@ import {
   type RefusedError,
   type StructuredFinding,
   asRefusal,
+  detectStderrApart,
   findingToJson,
   formatFindingText,
 } from "../platform/refusals";
@@ -269,8 +270,10 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   const leasePaths = leasePathsFor(harness, explicit, home, pathService);
   yield* flushCommandObservation("wait");
   let findings: Array<StructuredFinding> = [];
+  const stderrApart = yield* detectStderrApart;
   const say = (finding: StructuredFinding): Effect.Effect<void> => {
     findings.push(finding);
+    if (!stderrApart) return Effect.void;
     return writeFdLine(2, finding.text).pipe(
       Effect.catchTag("BrokenPipeError", () => Effect.void),
       Effect.orDie,

@@ -128,7 +128,10 @@ const movedOf = (events: ReadonlyArray<EventRecord>) =>
   >;
 const anchorsOf = (events: ReadonlyArray<EventRecord>) =>
   Object.fromEntries(
-    [...buildThreads(events, new Map()).entries()].map(([id, t]) => [id, t.anchor]),
+    [...buildThreads(events, { within: new Map() }).entries()].map(([id, t]) => [
+      id,
+      t.anchor,
+    ]),
   );
 
 describe("server/records/revision-commit", () => {

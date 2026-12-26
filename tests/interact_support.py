@@ -331,14 +331,6 @@ def model_layer(*packages: str) -> dict:
     return incoming_registry(layer_model.layer_inputs(packages, base=ROOT))
 
 
-def queue_board_registry(registry: dict) -> dict:
-    """A page-owned queue that asks the user to move its cards, a question over
-    a position verb whose units are the cards it holds."""
-    registry = deepcopy(registry)
-    registry["lf-board"]["awaits"] = {"value": "move"}
-    return registry
-
-
 class ModelPage:
     """A page stated rather than stored, for a rule its markup decides.
 
@@ -663,8 +655,6 @@ def declare_on_page(page_dir: Path, mutate) -> None:
     fact by the members it changes, which merge over the layer's, a map member by
     merge-patch (`registry.layer.merge_layer_declarations`). `mutate` sees the
     declarations the page already makes."""
-    from copy import deepcopy
-
     from leaf.source.registry.layer import merge_layer_declarations
 
     path = page_dir / "page" / "registry.json"
@@ -1835,14 +1825,6 @@ def serve_held(directory, host: str | None = None) -> str:
     url = hosting_model.revive(directory, holder)
     assert url is not None
     return url
-
-
-def clock_moves_on() -> None:
-    """Wait for Leaf's clock to pass the moment it reads now, so that what is stamped
-    next is later."""
-    now = now_iso()
-    while now_iso() == now:
-        time.sleep(0.001)
 
 
 def harness_says(status, *, pid=None, ago=0):
@@ -3346,17 +3328,6 @@ def _interaction_prompt_evidence(page, value):
         return item
 
     return stable(value)
-
-
-def _watched(page_dir):
-    """A claimed page this session watches, so only its debts reach the hooks."""
-    session = service_model.page_claim(page_dir)
-    assert session is not None
-    lease_path = leases_model.waiter_lease_path(page_dir, session["id"])
-    assert lease_path is not None
-    lease = leases_model.take_wait_lease(lease_path)
-    assert lease
-    return lease
 
 
 @functools.cache

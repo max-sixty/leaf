@@ -430,10 +430,7 @@ describe("delivery contracts — handling clauses & declaration survival", () =>
             ),
           );
 
-          const waited = yield* cmdWait(p.pageDir, {
-            maxPasses: 1,
-            emit: () => Effect.void,
-          });
+          const waited = yield* cmdWait(p.pageDir, { maxPasses: 1 });
           assert.strictEqual(waited.exitCode, 0);
           const envelope = waited.delivery as unknown as {
             readonly id: string;

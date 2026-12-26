@@ -1,5 +1,6 @@
+import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Fiber } from "effect";
+import { Effect, Fiber, Path } from "effect";
 import { TestClock } from "effect/testing";
 import { elementAt } from "../platform/refusals";
 import { servedJson } from "./console";
@@ -10,9 +11,14 @@ import {
   makeFinding,
   readProbeFinding,
 } from "./findings";
-import { formatRenderFinding, renderFindingToSource } from "./format-finding";
+import {
+  formatRenderFinding,
+  formatScreensJson,
+  renderFindingToJson,
+  renderFindingToSource,
+} from "./format-finding";
 import { outputFindings } from "./output-findings";
-import { tryPlaywright } from "./probes";
+import { rendered, tryPlaywright, waitUntilReady } from "./probes";
 
 describe("render/findings", () => {
   it("constructs, deduplicates order-independently via Effect Equal, and formats console summaries", () => {
@@ -211,4 +217,236 @@ describe("render/findings", () => {
     assert.deepStrictEqual(sourceFinding.widths, [360, 400]);
     assert.deepStrictEqual(sourceFinding.samples, ["demo"]);
   });
+
+  it("groups adjacent saved screens that share a view description", () => {
+    const grouped = Effect.runSync(
+      Effect.gen(function* () {
+        const pathService = yield* Path.Path;
+        return formatScreensJson(
+          {
+            directory: "/tmp/screens",
+            files: [
+              { file: "/tmp/screens/desktop-1280px-1.png", label: "desktop" },
+              { file: "/tmp/screens/desktop-1280px-2.png", label: "desktop" },
+              { file: "/tmp/screens/dark-1280px.png", label: "desktop, dark" },
+              { file: "/tmp/screens/phone-390px-1.png", label: "phone" },
+              { file: "/tmp/screens/phone-390px-2.png", label: "phone" },
+            ],
+          },
+          pathService,
+        );
+      }).pipe(Effect.provide(BunServices.layer)),
+    );
+    assert.deepStrictEqual(grouped, {
+      directory: "/tmp/screens",
+      views: [
+        {
+          shows: "desktop",
+          files: ["desktop-1280px-1.png", "desktop-1280px-2.png"],
+        },
+        { shows: "desktop, dark", files: ["dark-1280px.png"] },
+        { shows: "phone", files: ["phone-390px-1.png", "phone-390px-2.png"] },
+      ],
+    });
+  });
+
+  it("renders a finding's words, JSON shape, and guarantee suffix from its fields", () => {
+    const raw = makeFinding("past-column", {
+      at: "<div id=wide>",
+      values: { place: "#wide", past: 74 },
+      widths: [360, 400],
+    });
+    const formatted = formatRenderFinding(raw);
+    assert.strictEqual(
+      formatted.text,
+      "at 360–400px wide, <div id=wide> is set 74px past the column, out in the margin;" +
+        ' to give it more room, mark it data-width="wide" or "available" rather than' +
+        ' sizing it past the column, or scroll it sideways in a box of its own with class="lf-scroll"',
+    );
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(renderFindingToJson(formatted))), {
+      code: "past-column",
+      severity: "advice",
+      at: "<div id=wide>",
+      widths: [360, 400],
+      values: { place: "#wide", past: 74 },
+      text: formatted.text,
+    });
+
+    const unmarkable = formatRenderFinding(
+      makeFinding("unmarkable", { at: "<div id=ghost>", values: { w: 40, h: 18 } }),
+    );
+    assert.strictEqual(unmarkable.severity, "error");
+    assert.isTrue(unmarkable.refuses);
+    assert.strictEqual(
+      unmarkable.text,
+      "<div id=ghost> shows 40x18px of words, but neither it nor anything inside it" +
+        " draws a box; put the words in an element that takes a box (fails the check so" +
+        " that each comment marks and reaches the element or part it anchors to)",
+    );
+
+    const missing = formatRenderFinding(
+      makeFinding("no-browser", { values: { error: "no browser launched: none." } }),
+    );
+    assert.isTrue(missing.unread);
+    assert.isFalse(missing.refuses);
+    assert.isTrue(missing.text.startsWith("no browser launched: none. "));
+    assert.isTrue(
+      missing.text.endsWith(
+        " The browser checks did not run, so a failure only they would find shows" +
+          " when a browser first draws the page",
+      ),
+    );
+  });
+
+  it("tells boxes built by a widget module to scroll through their package instead of lf-scroll", () => {
+    const values = { across: 900, down: 0, past: 900 };
+    for (const code of ["clipped-content", "past-column"] as const) {
+      const pageText = formatRenderFinding(
+        makeFinding(code, { at: "<div id=own>", values }),
+      ).text;
+      const builtText = formatRenderFinding(
+        makeFinding(code, {
+          at: "<div> in <lf-stages id=s>",
+          values: { ...values, built: true },
+        }),
+      ).text;
+      assert.include(pageText, 'class="lf-scroll"');
+      assert.notInclude(pageText, "asReadingRegion");
+      assert.notInclude(builtText, 'class="lf-scroll"');
+      assert.include(builtText, 'asReadingRegion({ name: "" })');
+      assert.include(builtText, "package's CSS");
+    }
+  });
+
+  it("tailors past-column remedies to inline and non-root SVG elements", () => {
+    const inline = formatRenderFinding(
+      makeFinding("past-column", {
+        at: "<a> in <section id=alerts>",
+        values: { past: 8, kind: "inline" },
+      }),
+    ).text;
+    assert.strictEqual(
+      inline,
+      "<a> in <section id=alerts> is set 8px past the column, out in the margin; " +
+        "data-width does not widen an inline element — remove white-space: nowrap" +
+        " (on it or its children) if set and set overflow-wrap: anywhere so long" +
+        " tokens wrap, or fit a wide child, such as an image, to the column",
+    );
+
+    const svgChild = formatRenderFinding(
+      makeFinding("past-column", {
+        at: "<text> in <svg id=diagram>",
+        values: { past: 3, kind: "svg-child" },
+      }),
+    ).text;
+    assert.strictEqual(
+      svgChild,
+      "<text> in <svg id=diagram> is set 3px past the column, out in the margin; " +
+        "data-width does not apply inside an <svg> — widen the enclosing <svg>'s" +
+        " viewBox (or its width, if it has no viewBox) so the content fits; if the" +
+        ' <svg> then needs more room, give it data-width="wide" or "available", or' +
+        ' wrap it in a box that scrolls sideways with class="lf-scroll"',
+    );
+
+    const builtSvg = formatRenderFinding(
+      makeFinding("past-column", {
+        at: "<text> in <lf-chart id=c>",
+        values: { past: 3, kind: "svg-child", built: true },
+      }),
+    ).text;
+    assert.include(builtSvg, 'asReadingRegion({ name: "" })');
+  });
+
+  it.live(
+    "ends waitUntilReady at its bound when arrivals only swing between counts",
+    () =>
+      Effect.gen(function* () {
+        let step = 0;
+        const swingingPage = {
+          waitForFunction: async (_fn: unknown, arg: unknown) => {
+            const reading =
+              arg !== null && typeof arg === "object" && "last" in arg
+                ? (["arrived", step++ % 2 === 0 ? 2 : 3] as const)
+                : "arrived";
+            return {
+              jsonValue: async () => reading,
+              dispose: async () => undefined,
+            };
+          },
+        };
+        const err = yield* waitUntilReady(swingingPage as never, null, {
+          timeoutMs: 50,
+        }).pipe(Effect.flip);
+        assert.strictEqual(err._tag, "PageNotReadyError");
+        if (err._tag === "PageNotReadyError") {
+          assert.strictEqual(err.stage, "arrived");
+        }
+      }),
+  );
+
+  it.live("continues waitUntilReady across a document replacement mid-handover", () =>
+    Effect.gen(function* () {
+      const readings = ["replaced", "ready"];
+      const replacingPage = {
+        waitForFunction: async () => {
+          const reading = readings.shift();
+          return {
+            jsonValue: async () => {
+              if (reading === "replaced") {
+                throw new Error(
+                  "JSHandle.jsonValue: Execution context was destroyed, " +
+                    "most likely because of a navigation",
+                );
+              }
+              return reading;
+            },
+            dispose: async () => undefined,
+          };
+        },
+      };
+      yield* waitUntilReady(replacingPage as never);
+      assert.deepStrictEqual(readings, []);
+    }),
+  );
+
+  it.live("names whether a frame arrived when rendered times out", () =>
+    Effect.gen(function* () {
+      const cases = [
+        [[false], "no rendering update arrived within 50ms"],
+        [null, "no rendering update arrived within 50ms"],
+        [[true], "the page's rendering never settled within 50ms"],
+      ] as const;
+
+      for (const [presented, expected] of cases) {
+        let waits = 0;
+        const stubPage = {
+          evaluate: async () => 7,
+          waitForFunction: async () => {
+            waits++;
+            if (waits === 1) {
+              throw Object.assign(new Error("timed out"), { name: "TimeoutError" });
+            }
+            if (presented === null) {
+              throw Object.assign(new Error("wedged"), { name: "TimeoutError" });
+            }
+            return {
+              jsonValue: async () => presented,
+              dispose: async () => undefined,
+            };
+          },
+        };
+        const err = yield* rendered(stubPage as never, { timeoutMs: 50 }).pipe(
+          Effect.flip,
+        );
+        assert.strictEqual(err._tag, "ProbeTimeoutError");
+        assert.include(err.message, expected);
+        if (err._tag === "ProbeTimeoutError") {
+          assert.strictEqual(
+            err.cause instanceof Error ? err.cause.message : String(err.cause),
+            "timed out",
+          );
+        }
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
 });

@@ -24,9 +24,6 @@ from pathlib import Path
 import psutil
 import pytest
 import yaml
-from conftest import (
-    LEAF_COMMAND,
-)
 from leaf_support import (
     ASSETS,
     BUNDLED_PACKAGES,
@@ -46,8 +43,7 @@ from pytest_regtest.snapshot_handler import (
     SnapshotHandlerRegistry,
 )
 
-# Its fixtures, for the tests still running Leaf's Python server (`__getattr__`).
-pytest_plugins = ("old_server_support",)
+from leaf_dev.page_fixtures import admit_events
 
 ROOT = Path(__file__).parent.parent
 # The checkout and the payload a harness installs are one tree; PLUGIN_ROOT still
@@ -82,6 +78,19 @@ def over_current_words(events: list[dict], command: dict) -> dict:
         and event["id"] not in undone
     ]
     return {**command, "base": [command["message"], *versions][-1]}
+
+
+def append_command(page_dir: Path, command: dict) -> dict:
+    """Admit `command` through the server's own door, as a gesture on the page is, and
+    return it as the log holds it."""
+    admit_events(
+        ROOT,
+        page_dir,
+        [over_current_words(read_events(page_dir), command)],
+        log=page_dir / EVENTS_FILE,
+        env=None,
+    )
+    return read_events(page_dir)[-1]
 
 
 def append_event(page_dir: Path, event: dict) -> dict:
@@ -555,36 +564,6 @@ def server_processes(page_dir) -> list[psutil.Process]:
     ]
 
 
-@pytest.fixture
-def persistent_server(spawn, sessionless):
-    """`server run` from a bare shell — a terminal, a login item — held to what it
-    prints, the URL and the lifetime it recorded.
-
-    A persistent serve is one nothing reaps: it declines the claim, so no watcher
-    starts, and a run killed while one is up leaves a process only a person can
-    stop (tests/AGENTS.md, "Processes and servers"). A
-    child of the worker is as close as the suite gets."""
-
-    def start(page_dir):
-        process = spawn(
-            [
-                *LEAF_COMMAND,
-                "server",
-                "run",
-                str(page_dir),
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        started = json.loads(process.stdout.readline())
-        assert started["url"].startswith("http://127.0.0.1:")
-        assert started["lifetime"] == "persistent"
-        return process
-
-    return start
-
-
 # ---------- comment: the anchor written without a browser ----------
 
 
@@ -794,11 +773,3 @@ def printed(output: str) -> tuple[dict, dict, list[dict]]:
     assert payload["acknowledge"] is not None
     [batch] = payload["batches"]
     return payload, batch, batch["events"]
-
-
-def __getattr__(name: str):
-    """The helpers that still run Leaf's Python server, which a test file imports from
-    here until it stops needing them. They, and this, go with `src/leaf/`."""
-    import old_server_support
-
-    return getattr(old_server_support, name)

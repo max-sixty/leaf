@@ -12,7 +12,6 @@ from interact_support import (
     add_test_widget,
     append_carried_log_record,
     append_command,
-    refused_on,
 )
 from leaf_support import DEFAULT_PACKAGE, read_events, set_data
 from page_probes import console_finding
@@ -88,7 +87,6 @@ from render_harness import (
 
 from browser.margin import _comment_on
 from browser.threads import open_panel_thread
-from leaf.source.registry.contract import RANK
 from leaf_dev.browser import PANEL_THREAD, panel_view, threads_tab
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -794,7 +792,7 @@ def test_undo_puts_a_card_back_where_the_version_had_it(browser, serve):
     (moved,) = actions(serve.page_dir)
     rank = moved["detail"].pop("rank")
     assert moved["detail"] == {"unit": "card-baffle", "value": "col-done"}
-    assert re.fullmatch(RANK, rank)
+    assert re.fullmatch(r"[0-9a-z]*[1-9a-z]", rank)
     assert [(e["kind"], e.get("undoes")) for e in log if e["kind"] == "undo"] == [
         ("undo", moved["id"])
     ]
@@ -2212,7 +2210,8 @@ def test_an_undo_reveals_the_prior_winner_before_its_send_finishes(
         },
     )
     response, refusal = fetch_whole_state(held[0])
-    assert response.status == 400 and refused_on(refusal).code == "withdrawn-event"
+    assert response.status == 400
+    assert [finding["code"] for finding in refusal["findings"]] == ["withdrawn-event"]
     assert other_undo in refusal["state"]["events"]
     if not refusal_first:
         cut.restore()

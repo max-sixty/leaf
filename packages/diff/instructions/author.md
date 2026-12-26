@@ -33,8 +33,9 @@ leaf package run diff patch_manifest.ts <base>...<head> | leaf data set <page> r
 Given no arguments, the script reads a patch from elsewhere, such as `gh pr diff`, on
 stdin.
 
-Rerun the pipeline to refresh the open page. `references/authoring-evidence.md`, "Source
-files and media", owns when evidence follows a source and when it keeps a snapshot.
+Rerun the pipeline to refresh the open page. A widget shows its source's current value in
+every revision and thread, so give a patch that the user has reviewed a source id of its
+own, and load the mended one under another.
 
 ## Deep links
 

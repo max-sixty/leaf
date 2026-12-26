@@ -1,6 +1,6 @@
-# Options to look at or try
+# Options to compare
 
-For a question whose options are designs, wordings or behavior.
+For a question whose options are approaches, designs, wordings or behavior.
 `authoring-questions.md` covers what every question holds.
 
 ## Pictures and wording

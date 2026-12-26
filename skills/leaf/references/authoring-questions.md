@@ -19,7 +19,8 @@ what it does in words the user uses, as in “Merging #431, the retry for droppe
 
 Say above the options what you will do once the user answers, and how far that work goes,
 so they can tell before pressing whether a pick starts work: “Once you pick, I'll make the
-change with its tests and leave it uncommitted”.
+change with its tests and leave it uncommitted”, or, where they asked for a plan, “Your
+picks settle the plan; then I'll ask here whether to build it”.
 
 Each option is a result the user can pick, so its title says what choosing it does to
 the subject, including keeping today's behavior: “Generate shared types” and “Keep
@@ -33,9 +34,9 @@ position or letter.
 
 Let the user judge each option by its result rather than a description of it. Inside each
 option, show its picture, its wording as it would appear or its diff, in the same frame as
-the others; leave a non-visual choice, such as a refactor, in words. Where the options are
-designs, wordings or behavior that the user judges by looking or trying, read
-`authoring-comparisons.md` too.
+the others; leave a non-visual choice, such as a refactor, in words. Vary only what the
+choice changes. Where the user is to compare approaches, designs, wordings or behavior,
+read `authoring-comparisons.md` too.
 
 ## Asking and retiring
 
@@ -45,13 +46,13 @@ arises in a thread is asked in your reply there (`threads.md`, "Ask for a pick")
 
 Ask when it costs the user least: pair a quick follow-on question with the decision it
 depends on (“Merge the retry fix? If so, delete its branch?”), and wait when later options
-depend on an open answer. Give independent proposals their own choices beside their cases,
-and let the user pick several at once only where the picks interact, such as a cap on how
-many.
+depend on an open answer. Give independent proposals their own choices beside their cases;
+one choice for a batch works only for clear-cut ones, and says why each is. Let the user
+pick several at once only where the picks interact, such as a cap on how many.
 
-Retire a question once it stops mattering by removing its widget or adding `settled` to
-its `lf-options`; the log keeps the user's pick. If you retire one they haven't answered,
-say what made it unnecessary. Mark a widget `restated` to ask it again
+Keep a question open until the user answers or withdraws it, or until it stops mattering,
+and then say what made it unnecessary. Retire it by removing its widget or adding `settled`
+to its `lf-options`; the log keeps the user's pick. Mark a widget `restated` to ask it again
 (`authoring-revisions.md`).
 
 ## On the page
@@ -74,8 +75,8 @@ window:
 
 On a page that asks for one decision, ask it on the opening screen, after a line or two
 saying what you found and, where you recommend an answer, which. Show in its group the
-comparison that settles it, such as what each option does to the failing case, so the
-user can answer without scrolling. Put the working behind it, such as the diagnosis, the
+comparison that settles it, such as what each option does to the failing case, with its
+limits, so the user can answer without scrolling. Put the working behind it, such as the diagnosis, the
 patch or the log, below, collapsed when long. Place a question about one entry or claim
 beside it.
 

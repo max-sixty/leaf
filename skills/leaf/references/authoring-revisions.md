@@ -95,8 +95,9 @@ way. Keep the decision's result and its evidence in the reading flow while the r
 needs them. Pose anything still worth asking as a new decision with new ids. Keep a section
 open while the user is still commenting there.
 
-When a revision completes the work discussed in an open thread, reply there with the result
-and where the page shows it, so the thread is not left looking unanswered. An edit you make
+When a revision answers the question or completes the work discussed in an open thread,
+reply there with the result and where the page shows it, so the thread is not left looking
+unanswered. An edit you make
 right after the answer that promised it needs no second reply: end the answer's task.
 
 Before handing the page back, check that its status, open tasks and outstanding work

@@ -202,6 +202,8 @@ on it:
 
 - “Three ways to page the orders list are ready to compare: <url>. Pick one and I'll
   build it with tests, uncommitted. Nothing in the repository has changed yet.”
+- “The plan for paging the orders list is ready: <url>. It asks you two things. Once you've
+  answered, I'll ask there whether to build it.”
 - “Paging by cursor is built, uncommitted on `main`, and its tests pass: <url>. I haven't
   run it against the production data. The page asks whether to commit it.”
 
@@ -218,9 +220,9 @@ files it: `needs input: <what you want back>`, naming what Questions holds, or
 `result: <what you delivered>` once nothing waits on the user and no work is running.
 
 Then end your turn. Your harness watches every page this session holds and delivers
-input mid-turn or by waking an idle session, so don't run `leaf wait`. Once the user is
-done with the page, run `leaf page close <page>` (`references/page-checkpoints.md`,
-"Ending").
+input mid-turn or by waking an idle session, so don't run `leaf wait` or `leaf server
+run`, which would hold the turn. Once the user is done with the page, run
+`leaf page close <page>` (`references/page-checkpoints.md`, "Ending").
 
 ## Respond to input
 
@@ -280,8 +282,8 @@ doesn't carry its rules.
 - `references/page-authoring.md`: all of it, before writing a page or revising one.
 - `references/authoring-questions.md`: when the page or your reply leaves anything for
   the user to decide or approve, before choosing its widgets.
-- `references/authoring-comparisons.md`: when the options of a question are designs,
-  wordings or behavior that the user judges by looking or trying.
+- `references/authoring-comparisons.md`: when the user is to compare approaches, designs,
+  wordings or behavior.
 - `references/authoring-revisions.md`: before changing a handed-over page, proposing a
   rewrite, or using a user-owned draft.
 - `references/authoring-evidence.md`: only once you have a picture or recording to put on

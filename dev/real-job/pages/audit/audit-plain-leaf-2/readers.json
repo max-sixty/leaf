@@ -1,0 +1,135 @@
+[
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Each workflow has its own numbered card breaking write access down by job, with the credential used, linked line numbers and a pin count. That answers 'what can each one write to' precisely enough to check, and the Reviewed tick, shared with the 'All 30 workflows' index and its running count, suits going one by one.",
+    "page": "left",
+    "where": "The 'Workflow by workflow' cards, e.g. card 1 promote-pull-request.yml, and the 'All 30 workflows' checklist above them"
+   },
+   {
+    "what": "It followed the evidence beyond the supplied files: it read the token broker policy and the local actions in the public repo. So it can say firmly that pinning @main alone would stop report comments, and it spots a possible mismatch in the security review's allowed commit. This made me trust the audit more.",
+    "page": "left",
+    "where": "'Decisions' items 1 and 2 near the top, and 'How I checked' at the very end"
+   },
+   {
+    "what": "Every row has a Change or Keep choice with a recommendation already proposed, and Done promises to edit only the files marked Change. This turns the review directly into action and is the strongest point for this page, though opening 'Lines in the file' widened the table and pushed the Keep column out of the window.",
+    "page": "right",
+    "where": "The large workflow table under 'Which workflows should I change?', Change/Keep columns at the far right and Done at the bottom"
+   },
+   {
+    "what": "It leaves two local actions unchecked, although one runs in 48 steps including publishing jobs, and asks me to supply them. It is honest, but the pinning answer stays incomplete, and some write destinations are only 'not visible here'.",
+    "page": "right",
+    "where": "'What I couldn't check' below the table, with its 'Add the two missing actions?' comment thread, and the ci.yaml row"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "For me: each workflow has its own numbered card listing every job, what it can write, which credential allows it, and linked line numbers. This answers 'what can each one write to' precisely and suits going through them one by one.",
+    "page": "right",
+    "where": "The 'Workflow by workflow' section, e.g. card 1 promote-pull-request.yml with its Job / Can write / Using / Lines table"
+   },
+   {
+    "what": "For me: a compact index gives write targets and pinned status for all 30, with '3 not pinned' standing out in red-brown. Ticking a row updated the '1 of 30 reviewed' count and also ticked and shaded the matching card, so I can keep my place.",
+    "page": "right",
+    "where": "The 'All 30 workflows' table, with checkboxes on the left and the Actions column on the right"
+   },
+   {
+    "what": "For the left page: every workflow is one row with triggers, write targets, a plain recommendation and a Change/Keep choice, so working through the list leads straight to edits. That is the best thing about it. Against it, opening 'Lines in the file' widened the table and pushed the Change/Keep columns off the right edge.",
+    "page": "left",
+    "where": "The main table under 'Which workflows should I change?', seen in the ci.yaml row after opening 'Lines in the file'"
+   },
+   {
+    "what": "For the right page: it read the token broker policy and the local actions, so it can say pinning @main alone would stop report comments, and that the security review may be refused its token. The left page leaves the local actions and the outside services' rules unchecked, so its audit is less complete.",
+    "page": "right",
+    "where": "The numbered 'Decisions' list near the top, items 1 to 3, and 'How I checked' at the very end"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "Each workflow has its own numbered card. It lists every job, what that job can write, which credential allows it, linked line numbers and a pin count. This answers 'what can each one write to' in full and suits working through them one by one.",
+    "page": "left",
+    "where": "'Workflow by workflow' section, e.g. card 1 promote-pull-request.yml and card 2 sync_typeshed.yaml"
+   },
+   {
+    "what": "A compact index of all 30, grouped with the widest access first, has a plain 'Can write to' column and an Actions column where the unpinned ones stand out in red-brown. Ticking a row updates the reviewed count and the matching card, and the file name jumps to that card, so I can keep my place.",
+    "page": "left",
+    "where": "'All 30 workflows' table, under the '0 of 30 reviewed' line"
+   },
+   {
+    "what": "The audit went further. It read the token broker policy and the local actions from the public repo, so it can say why pinning @main alone would break report comments. It also spots a possible commit mismatch that could stop security review comments. The cost is a long stretch of prose before the list.",
+    "page": "left",
+    "where": "'Decisions' list near the top, items 1 and 2, backed by 'How I checked' at the end"
+   },
+   {
+    "what": "Every row has a Change/Keep choice with a proposed answer, and the real YAML opens in place, which is handy for acting on. But I asked for an audit to work through myself, and this makes me mark all 30 rows before Done, even read-only ones with nothing to change. Opening the lines also widens the table and pushes the Keep column off the window.",
+    "page": "right",
+    "where": "Main table under 'Which workflows should I change?', the Change/Keep columns and 'Lines in the file' in the ci.yaml row"
+   },
+   {
+    "what": "It leaves gaps in the answer: two local actions used in about 50 steps are unchecked, and some write destinations are given as 'not visible here' or 'a repo not named here'. It is honest about this, but the other page resolved these.",
+    "page": "right",
+    "where": "'What I couldn't check' below the table, and the 'Can write to' cells for ci.yaml and publish-docs.yml"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "clear",
+  "decided": [
+   {
+    "what": "A compact index of all 30 workflows, grouped by how far each can write, gives destinations and a pinned/not-pinned column. Ticking a row updates the reviewed count and its detail card. This answers both questions at a glance and suits working through them one by one.",
+    "page": "right",
+    "where": "The 'All 30 workflows' table with checkboxes, 'Can write to' and 'Actions' columns"
+   },
+   {
+    "what": "Each workflow has a card listing every job, what it can write, which credential allows it, and linked line numbers. That is the depth an audit needs, and I can verify each claim at the source.",
+    "page": "right",
+    "where": "The numbered cards under 'Workflow by workflow', such as 1 promote-pull-request.yml"
+   },
+   {
+    "what": "It went and read the token broker policy and the local actions. So it can say firmly that pinning @main alone would break report comments, and it spots a possible commit mismatch for the security review. The other page leaves these as unchecked or 'if'.",
+    "page": "right",
+    "where": "The 'Decisions' list near the top, items 1 and 2, and 'How I checked' at the end"
+   },
+   {
+    "what": "Every row has a Change/Keep choice with a proposed answer and a concrete fix, which is handy for acting on. But it turns an audit I meant to work through myself into a 30-row approval form. The wide table is dense, and opening the file lines pushes the choice columns off the right edge.",
+    "page": "left",
+    "where": "The main table under 'Which workflows should I change?', the Change and Keep columns and the 'Lines in the file' toggle in the ci.yaml row"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

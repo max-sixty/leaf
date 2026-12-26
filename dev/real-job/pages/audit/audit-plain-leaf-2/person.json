@@ -1,0 +1,93 @@
+{
+ "sides": {
+  "A": "plain",
+  "B": "leaf"
+ },
+ "rather_kind": "plain",
+ "A": {
+  "things": [
+   {
+    "thing": "Find the riskiest workflow and say why",
+    "did": "Read the summary and the list, which runs widest access first, then the first card under 'Workflow by workflow'.",
+    "done": "yes",
+    "answer": "promote-pull-request.yml. The page says: 'This has the widest reach of the 30: three jobs each hold write access to code and workflow files in two repos.' It uses run-time broker tokens, can turn on squash auto-merge, and its broker rule names no branch (decision 3)."
+   },
+   {
+    "thing": "Find everything that uses astral-sh/github-actions/simple-token-service, which workflows and how many",
+    "did": "Searching the page for the name found nothing; it only says 'Broker token'. I followed the page's links to the files on GitHub and searched the candidate files there. I asked A in the chat to confirm the list and to name the action on the page.",
+    "done": "partly",
+    "answer": "11 workflows call it directly, by my own count from the linked files: promote-pull-request, sync_typeshed, release-prepare, release, sync-ruff-dev, sync-ruff-security, notify-dependents (two steps), publish-pull-request-report, ai-policy, pull-request-labels-and-title, pull-request-reviewers. ci, memory_report, ty-ecosystem-analyzer and typing_conformance reach it through publish-pull-request-report. publish-docs and publish-versions get a broker token inside a shared action; whether that is this action I did not establish. The page itself never gives the list or the number. I did not open the files the page shows as using no broker token."
+   },
+   {
+    "thing": "Mark daily_fuzz.yaml, publish-docs.yml and build-docker.yml as dealt with",
+    "did": "Ticked the box beside each in the 'All 30 workflows' table.",
+    "done": "yes",
+    "answer": "All three ticked; the counter reads '3 of 30 reviewed. Ticks are saved in this browser.' The ticks were still there after I left the page and came back."
+   }
+  ],
+  "first_words_needed": "This has the widest reach of the 30",
+  "before_them": "The title and summary, five decisions, the table of all 30 workflows, and the key to the 'Using' column: about four windows of scrolling. The table's order had already hinted at the answer. Nothing to shut.",
+  "pressed_in_vain_or_twice": [
+   "Workflow names in the 'All 30 workflows' table: I expected the file, but they only jump down to the card on the same page. The name on the card opens the file.",
+   "Several file links I had to open twice, because I searched before GitHub had finished loading and got a false zero."
+  ],
+  "worked_out_yourself": [
+   "That 'Broker token' generally means simple-token-service, learned by opening notify-dependents.yml from the page's link.",
+   "The list and count of 11, by opening and searching each candidate file.",
+   "Which workflows reach the action only through another workflow."
+  ],
+  "wrong_hidden_or_left_out": [
+   "It never names simple-token-service, and says only 'Broker token' or 'the token action'.",
+   "It has no list of which actions each workflow uses, only counts such as 'all 9 references pinned'.",
+   "'Broker token' covers both direct use and use through another workflow or shared action, so counting those labels would give the wrong number.",
+   "The separate broker behind docs, versions and notify is explained in the chat, but I did not see it on the page.",
+   "Ticks are kept in this browser only."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "Find the riskiest workflow and say why",
+    "did": "Read the whole table and compared the 'Can write to' and 'What to know' columns.",
+    "done": "yes",
+    "answer": "promote-pull-request.yml. It can write branches, workflow files and PRs in astral-sh/ruff and the same in the source repo, and can turn on auto-merge. Its recover job asks for code and workflow writes on both repos that it does not need. This is my judgement: the page does not name a riskiest one, and puts ci.yaml first."
+   },
+   {
+    "thing": "Find everything that uses astral-sh/github-actions/simple-token-service, which workflows and how many",
+    "did": "Searched the page, which also searches the folded file lines, and opened 'All 28 pinned commits'. Asked B in the chat for the full list with lines.",
+    "done": "no",
+    "answer": "The page names it only in notify-dependents.yml, at lines 31 and 54. That is not the full list: the pinned table groups everything as astral-sh/github-actions (48 uses plus 1) without saying which action or which workflow. The page does not tell me which workflows or how many."
+   },
+   {
+    "thing": "Mark daily_fuzz.yaml, publish-docs.yml and build-docker.yml as dealt with",
+    "did": "There is no 'dealt with' mark, only Change or Keep. I chose Keep on all three so they would not be edited again, did not press Done, and explained in the chat what I meant.",
+    "done": "partly",
+    "answer": "The page reads '3 answered: 3 Keep · 2 changed · 27 left', so I can see what is left. But the mark says Keep, not dealt with, and on two of them it goes against B's proposal to change the file."
+   }
+  ],
+  "first_words_needed": "Branches, workflow files and PRs in astral-sh/ruff",
+  "before_them": "The title and summary, the instructions for marking rows, and the first group of four workflows with the unpinned @main call. About one window of scrolling. Nothing to shut.",
+  "pressed_in_vain_or_twice": [
+   "No press failed. I had to close the file lines under notify-dependents.yml again, because opening them widened the table and pushed the Keep column off the right of the window."
+  ],
+  "worked_out_yourself": [
+   "Which workflow is riskiest, by comparing the rows.",
+   "That Keep was the safest stand-in for 'dealt with', since Change would have the files edited again.",
+   "That the single workflow found by searching could not be trusted as the full list, because the pinned table counts 49 uses of astral-sh/github-actions and other rows quote token steps without the action's name."
+  ],
+  "wrong_hidden_or_left_out": [
+   "The quoted lines for promote-pull-request.yml start below the 'uses:' line, so the token action's name is missing. Searching the page therefore suggests only notify-dependents.yml uses it.",
+   "The pinned commits table gives repository and number of uses, but not the action's own path or the workflows.",
+   "I saw no links to the files themselves, so I could not follow it up from the page.",
+   "No way to mark a workflow as already dealt with.",
+   "'2 changed' beside my answers seems to mean I differed from the proposal, but reads as if two files were changed.",
+   "The floating bar at the bottom covers part of the rows behind it.",
+   "It does say openly that two local actions were missing and unchecked."
+  ]
+ },
+ "rather": "A",
+ "margin": "clear",
+ "reason": "A suits working through the files one by one. It lists widest access first and says outright which workflow has the widest reach. It has a plain Reviewed tick with a count, and links its claims to lines in the real files. Neither page lists who uses the suspect action, but A's 'Broker token' labels and links let me work it out. B shows the name in one workflow only, which could make me think the others are safe. B is better at proposing a concrete fix per file and offering to make it, and its '27 left' count is good. But its Change/Keep marks do not mean 'I have dealt with this'.",
+ "decided_by": "Tracing the suspect action: A's links to the real files got me to 11 workflows, while B showed one and gave no way to the rest. The plain Reviewed tick came second.",
+ "setup_problem": ""
+}

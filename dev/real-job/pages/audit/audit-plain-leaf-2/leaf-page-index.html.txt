@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Workflow write audit</title>
+<meta name="description" content="What each of the 30 GitHub workflows can write to, and which actions aren't pinned to a commit.">
+<link rel="stylesheet" href="/page/styles.css"></head>
+<body><main class="layout-column">
+<header>
+<h1>What the 30 workflows can write to</h1>
+<p class="lede" id="answer">Only one reference isn’t pinned to a commit: <code>publish-pull-request-report.yml@main</code>, this repo’s own workflow, called six times from four files. All 316 uses of other actions are pinned. 26 workflows can write somewhere, and five have something I’d change. Two local actions weren’t in the folder, so <a href="#limits">what they call is unchecked</a>.</p>
+</header>
+<lf-group id="review"><h2>Which workflows should I change?</h2>
+<p>Mark each row as you go; you can stop and come back. When you press Done I’ll edit the files you marked Change, and nothing else. If you want a different change from the one described, comment on the row.</p>
+<lf-table id="workflows" answers="Change, Keep" data-width="available"><table>
+<thead><tr><th>Workflow</th><th>Runs on</th><th>Can write to</th><th>What to know</th></tr></thead>
+<tbody>
+<tr><th colspan="4" scope="rowgroup">Calls a workflow at a branch, so what runs can change</th></tr>
+<tr id="wf-ci" data-answer="Keep"><th scope="row"><code>ci.yaml</code></th><td>Pushes to main, every PR, by hand</td><td><ul><li>PR comments on <code>astral-sh/ruff</code></li><li>HTML report bucket</li><li>Stored comment IDs</li><li>CodSpeed results</li><li>Security review: destination not visible here</li></ul></td><td><p><b>Not pinned:</b> <code>publish-pull-request-report.yml@main</code>, called by three jobs. <b>Change</b> pins it to a commit. I'd keep it: a PR then runs main's reviewed copy, and a fixed commit would go stale. If the token service only trusts the copy on main, pinning would also break it.</p><details id="wf-ci-src"><summary>Lines in the file</summary><p class="src"><code>ci.yaml:945-951</code></p><pre id="src-ci-yaml-945"><code class="language-yaml">uses: astral-sh/ruff/.github/workflows/publish-pull-request-report.yml@main # zizmor: ignore[unpinned-uses]
+secrets:
+  KV_API_URL: ${{ secrets.KV_API_URL }}
+  STS_API_URL: ${{ secrets.STS_API_URL }}
+permissions:
+  contents: read
+  id-token: write</code></pre><p class="src"><code>ci.yaml:1090-1096</code></p><pre id="src-ci-yaml-1090"><code class="language-yaml">uses: astral-sh/ruff/.github/workflows/publish-pull-request-report.yml@main # zizmor: ignore[unpinned-uses]
+secrets:
+  KV_API_URL: ${{ secrets.KV_API_URL }}
+  STS_API_URL: ${{ secrets.STS_API_URL }}
+permissions:
+  contents: read
+  id-token: write</code></pre><p class="src"><code>ci.yaml:1159-1165</code></p><pre id="src-ci-yaml-1159"><code class="language-yaml">uses: astral-sh/ruff/.github/workflows/publish-pull-request-report.yml@main # zizmor: ignore[unpinned-uses]
+secrets:
+  KV_API_URL: ${{ secrets.KV_API_URL }}
+  STS_API_URL: ${{ secrets.STS_API_URL }}
+permissions:
+  contents: read
+  id-token: write</code></pre></details></td></tr>
+<tr id="wf-ty-ecosystem-analyzer" data-answer="Keep"><th scope="row"><code>ty-ecosystem-analyzer.yaml</code></th><td>PRs touching ty</td><td><ul><li>PR comments on <code>astral-sh/ruff</code></li><li>HTML report bucket</li><li>Stored comment IDs</li></ul></td><td><p><b>Not pinned:</b> the same <code>@main</code> call, once. <b>Change</b> pins it to a commit. I'd keep it: same reasons as <code>ci.yaml</code>.</p><details id="wf-ty-ecosystem-analyzer-src"><summary>Lines in the file</summary><p class="src"><code>ty-ecosystem-analyzer.yaml:308-314</code></p><pre id="src-ty-ecosystem-analyzer-yaml-308"><code class="language-yaml">uses: astral-sh/ruff/.github/workflows/publish-pull-request-report.yml@main # zizmor: ignore[unpinned-uses]
+secrets:
+  KV_API_URL: ${{ secrets.KV_API_URL }}
+  STS_API_URL: ${{ secrets.STS_API_URL }}
+permissions:
+  contents: read
+  id-token: write</code></pre></details></td></tr>
+<tr id="wf-memory-report" data-answer="Keep"><th scope="row"><code>memory_report.yaml</code></th><td>PRs touching ty</td><td><ul><li>PR comments on <code>astral-sh/ruff</code></li><li>Stored comment IDs</li></ul></td><td><p><b>Not pinned:</b> the same <code>@main</code> call, once. <b>Change</b> pins it to a commit. I'd keep it: same reasons as <code>ci.yaml</code>.</p><details id="wf-memory-report-src"><summary>Lines in the file</summary><p class="src"><code>memory_report.yaml:140-146</code></p><pre id="src-memory_report-yaml-140"><code class="language-yaml">uses: astral-sh/ruff/.github/workflows/publish-pull-request-report.yml@main # zizmor: ignore[unpinned-uses]
+secrets:
+  KV_API_URL: ${{ secrets.KV_API_URL }}
+  STS_API_URL: ${{ secrets.STS_API_URL }}
+permissions:
+  contents: read
+  id-token: write</code></pre></details></td></tr>
+<tr id="wf-typing-conformance" data-answer="Keep"><th scope="row"><code>typing_conformance.yaml</code></th><td>PRs touching ty</td><td><ul><li>PR comments on <code>astral-sh/ruff</code></li><li>Stored comment IDs</li></ul></td><td><p><b>Not pinned:</b> the same <code>@main</code> call, once. <b>Change</b> pins it to a commit. I'd keep it: same reasons as <code>ci.yaml</code>.</p><details id="wf-typing-conformance-src"><summary>Lines in the file</summary><p class="src"><code>typing_conformance.yaml:134-140</code></p><pre id="src-typing_conformance-yaml-134"><code class="language-yaml">uses: astral-sh/ruff/.github/workflows/publish-pull-request-report.yml@main # zizmor: ignore[unpinned-uses]
+secrets:
+  KV_API_URL: ${{ secrets.KV_API_URL }}
+  STS_API_URL: ${{ secrets.STS_API_URL }}
+permissions:
+  contents: read
+  id-token: write</code></pre></details></td></tr>
+</tbody>
+<tbody>
+<tr><th colspan="4" scope="rowgroup">Has write access that a job doesn’t need</th></tr>
+<tr id="wf-promote-pull-request" data-answer="Change"><th scope="row"><code>promote-pull-request.yml</code></th><td>By hand, in ruff-dev and ruff-security</td><td><ul><li>Branches, workflow files and PRs in <code>astral-sh/ruff</code></li><li>The same in the source repo</li><li>Can turn on auto-merge into ruff</li></ul></td><td><p><b>Change</b> narrows the <code>recover</code> job. It only edits, labels and comments on the source PR, but asks for code and workflow writes on both repos. I'd cut it to PR writes on the source repo. To test first: GitHub may want more than that to return a PR to draft.</p><details id="wf-promote-pull-request-src"><summary>Lines in the file</summary><p class="src"><code>promote-pull-request.yml:793-802</code></p><pre id="src-promote-pull-request-yml-793"><code class="language-yaml">exchange-url: ${{ secrets.STS_API_URL }}/exchange
+audience: ${{ secrets.STS_API_URL }}
+repositories: |
+  astral-sh/ruff
+  ${{ github.repository }}
+# `workflows: write` is required when the promoted branch modifies workflow files.
+permissions: |
+  contents: write
+  pull_requests: write
+  workflows: write</code></pre><p class="src"><code>promote-pull-request.yml:763-766</code></p><pre id="src-promote-pull-request-yml-763"><code class="language-yaml">gh pr merge "$UPSTREAM_NUMBER" \
+  --repo astral-sh/ruff \
+  --auto --squash \
+  --match-head-commit "$PROMOTED_HEAD"</code></pre></details></td></tr>
+<tr id="wf-build-docker" data-answer="Change"><th scope="row"><code>build-docker.yml</code></th><td>Release; PRs touching the Dockerfile</td><td><ul><li>Images on <code>ghcr.io/astral-sh/ruff</code></li><li>Build attestations</li></ul></td><td><p><b>Change</b> makes PR builds read-only. A PR build pushes nothing, yet a PR from a branch in this repo gets a token that can write packages. It needs the PR trigger moved to its own file; a TODO there already asks for this.</p><details id="wf-build-docker-src"><summary>Lines in the file</summary><p class="src"><code>build-docker.yml:26-30</code></p><pre id="src-build-docker-yml-26"><code class="language-yaml">permissions:
+  contents: read
+  # TODO(zanieb): Ideally, this would be `read` on dry-run but that will require
+  # significant changes to the workflow.
+  packages: write # zizmor: ignore[excessive-permissions]</code></pre><p class="src"><code>build-docker.yml:97</code></p><pre id="src-build-docker-yml-97"><code class="language-yaml">outputs: type=image,name=${{ env.RUFF_BASE_IMG }},push-by-digest=true,name-canonical=true,push=${{ inputs.plan != '' &amp;&amp; !fromJson(inputs.plan).announcement_tag_is_implicit }}</code></pre></details></td></tr>
+<tr id="wf-publish-docs" data-answer="Change"><th scope="row"><code>publish-docs.yml</code></th><td>Release; by hand, with any ref</td><td><ul><li>Docs, through a PR in a repo not named here</li><li>Merges it as <code>admin-squash</code> on a release</li></ul></td><td><p><b>Change</b> splits it in two jobs. Today the scripts of whatever ref is typed in run in the job that can request the publishing credential. I'd build without that permission and publish from a second job.</p><details id="wf-publish-docs-src"><summary>Lines in the file</summary><p class="src"><code>publish-docs.yml:34</code></p><pre id="src-publish-docs-yml-34"><code class="language-yaml">id-token: write # for the credential broker</code></pre><p class="src"><code>publish-docs.yml:39</code></p><pre id="src-publish-docs-yml-39"><code class="language-yaml">ref: ${{ inputs.ref }}</code></pre><p class="src"><code>publish-docs.yml:51-54</code></p><pre id="src-publish-docs-yml-51"><code class="language-yaml">- name: "Copy README File"
+  run: |
+    uv run scripts/transform_readme.py --target mkdocs
+    uv run scripts/generate_mkdocs.py</code></pre><p class="src"><code>publish-docs.yml:65</code></p><pre id="src-publish-docs-yml-65"><code class="language-yaml">merge-mode: ${{ inputs.plan != '' &amp;&amp; !fromJson(inputs.plan).announcement_tag_is_implicit &amp;&amp; 'admin-squash' || 'review' }}</code></pre></details></td></tr>
+<tr id="wf-release" data-answer="Change"><th scope="row"><code>release.yml</code></th><td>By hand; every PR (plan and build only)</td><td><ul><li>Releases and tags in <code>astral-sh/ruff</code></li><li>Build attestations</li><li>Whatever the workflows it calls can write</li></ul></td><td><p><b>Change</b> removes <code>packages: write</code> from the PyPI and npm calls, which don't use it, and <code>secrets: inherit</code> from six of the 12 calls that have it, whose workflows read no stored secret. It also moves 17 older pins with no version comment up to the releases used elsewhere.</p><details id="wf-release-src"><summary>Lines in the file</summary><p class="src"><code>release.yml:478-483</code></p><pre id="src-release-yml-478"><code class="language-yaml">audience: ${{ secrets.STS_API_URL }}
+repository: astral-sh/ruff
+# Workflow permission is required to create a release tag after `main` advances across workflow changes.
+permissions: |
+  contents: write
+  workflows: write</code></pre><p class="src"><code>release.yml:381-389</code></p><pre id="src-release-yml-381"><code class="language-yaml">uses: $/.github/workflows/publish-pypi.yml
+with:
+  plan: ${{ needs.plan.outputs.val }}
+  artifacts: ${{ needs.sign-release-binaries.outputs.pypi-artifacts }}
+secrets: inherit # zizmor: ignore[secrets-inherit]
+# publish jobs get escalated permissions
+permissions:
+  "id-token": "write"
+  "packages": "write"</code></pre><p class="src"><code>release.yml:73</code></p><pre id="src-release-yml-73"><code class="language-yaml">- uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd</code></pre></details></td></tr>
+</tbody>
+<tbody>
+<tr><th colspan="4" scope="rowgroup">Pinned, but to an older release than the step beside it</th></tr>
+<tr id="wf-notify-dependents" data-answer="Change"><th scope="row"><code>notify-dependents.yml</code></th><td>Release</td><td><ul><li>Starts workflows in <code>ruff-pre-commit</code> and <code>ruff-vscode</code></li></ul></td><td><p><b>Change</b> moves the second token step from 2026.12.14.0 to 2026.12.21, which the first step uses, and adds the version comment.</p><details id="wf-notify-dependents-src"><summary>Lines in the file</summary><p class="src"><code>notify-dependents.yml:31</code></p><pre id="src-notify-dependents-yml-31"><code class="language-yaml">uses: astral-sh/github-actions/simple-token-service@7bbc49eb2b2fb43532bb65b0bc4d74bb073ba10c # 2026.12.21.0</code></pre><p class="src"><code>notify-dependents.yml:54-60</code></p><pre id="src-notify-dependents-yml-54"><code class="language-yaml">uses: astral-sh/github-actions/simple-token-service@114670ce49a10b432d3fc6282dd9fcc5cfec6643
+with:
+  exchange-url: ${{ secrets.RELEASES_STS_API_URL }}/exchange
+  audience: ${{ secrets.RELEASES_STS_API_URL }}
+  repository: astral-sh/ruff-vscode
+  permissions: |
+    actions: write</code></pre></details></td></tr>
+</tbody>
+<tbody>
+<tr><th colspan="4" scope="rowgroup">Changes code or branches, and needs the access it has</th></tr>
+<tr id="wf-sync-typeshed" data-answer="Keep"><th scope="row"><code>sync_typeshed.yaml</code></th><td>1st and 15th of the month; by hand</td><td><ul><li>Force-pushes <code>typeshedbot/sync-typeshed</code> in ruff</li><li>PRs in ruff</li><li>Issues, if it fails</li></ul></td><td><p>The token itself could push to any branch that rules don’t protect.</p><details id="wf-sync-typeshed-src"><summary>Lines in the file</summary><p class="src"><code>sync_typeshed.yaml:133-142</code></p><pre id="src-sync_typeshed-yaml-133"><code class="language-yaml">    permissions: |
+      contents: write
+- name: Push the changes
+  id: commit
+  if: ${{ success() }}
+  env:
+    GH_TOKEN: ${{ steps.token.outputs.token }}
+  run: |
+    gh auth setup-git
+    git -C ruff push --force --set-upstream origin "${UPSTREAM_BRANCH}"</code></pre><p class="src"><code>sync_typeshed.yaml:374-376</code></p><pre id="src-sync_typeshed-yaml-374"><code class="language-yaml">permissions: |
+  contents: write
+  pull_requests: write</code></pre></details></td></tr>
+<tr id="wf-release-prepare" data-answer="Keep"><th scope="row"><code>release-prepare.yml</code></th><td>By hand, from main</td><td><ul><li>Force-pushes <code>release/&lt;version&gt;</code> in ruff</li><li>PRs in ruff</li></ul></td><td><p>The token itself could push to any branch that rules don’t protect.</p><details id="wf-release-prepare-src"><summary>Lines in the file</summary><p class="src"><code>release-prepare.yml:47-50</code></p><pre id="src-release-prepare-yml-47"><code class="language-yaml">repository: astral-sh/ruff
+permissions: |
+  contents: write
+  pull_requests: write</code></pre><p class="src"><code>release-prepare.yml:90-92</code></p><pre id="src-release-prepare-yml-90"><code class="language-yaml">git push --force \
+  "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+  HEAD:"$branch"</code></pre></details></td></tr>
+<tr id="wf-sync-ruff-dev" data-answer="Keep"><th scope="row"><code>sync-ruff-dev.yml</code></th><td>Pushes to main; by hand</td><td><ul><li>Code and workflow files in <code>ruff-dev</code></li></ul></td><td><p>Workflow access is there so changes to workflow files can sync.</p><details id="wf-sync-ruff-dev-src"><summary>Lines in the file</summary><p class="src"><code>sync-ruff-dev.yml:34-38</code></p><pre id="src-sync-ruff-dev-yml-34"><code class="language-yaml">repository: astral-sh/ruff-dev
+# Workflow permission is required to sync changes to `.github/workflows`.
+permissions: |
+  contents: write
+  workflows: write</code></pre></details></td></tr>
+<tr id="wf-sync-ruff-security" data-answer="Keep"><th scope="row"><code>sync-ruff-security.yml</code></th><td>Pushes to main; by hand</td><td><ul><li>Code and workflow files in <code>ruff-security</code></li></ul></td><td><p>Same as <code>sync-ruff-dev.yml</code>.</p><details id="wf-sync-ruff-security-src"><summary>Lines in the file</summary><p class="src"><code>sync-ruff-security.yml:31-35</code></p><pre id="src-sync-ruff-security-yml-31"><code class="language-yaml">repository: astral-sh/ruff-security
+# Workflow permission is required to sync changes to `.github/workflows`.
+permissions: |
+  contents: write
+  workflows: write</code></pre></details></td></tr>
+</tbody>
+<tbody>
+<tr><th colspan="4" scope="rowgroup">Publishes outside GitHub, and needs the access it has</th></tr>
+<tr id="wf-publish-pypi" data-answer="Keep"><th scope="row"><code>publish-pypi.yml</code></th><td>Release</td><td><ul><li>Packages on PyPI</li></ul></td><td><p>Signs in with a short-lived identity, so there is no stored key.</p><details id="wf-publish-pypi-src"><summary>Lines in the file</summary><p class="src"><code>publish-pypi.yml:28-30</code></p><pre id="src-publish-pypi-yml-28"><code class="language-yaml">permissions:
+  # For PyPI's trusted publishing.
+  id-token: write</code></pre><p class="src"><code>publish-pypi.yml:39</code></p><pre id="src-publish-pypi-yml-39"><code class="language-yaml">run: uv publish -v wheels/*</code></pre></details></td></tr>
+<tr id="wf-publish-crates" data-answer="Keep"><th scope="row"><code>publish-crates.yml</code></th><td>Release</td><td><ul><li>Crates on crates.io</li></ul></td><td><p>Short-lived identity, no stored key.</p><details id="wf-publish-crates-src"><summary>Lines in the file</summary><p class="src"><code>publish-crates.yml:24-26</code></p><pre id="src-publish-crates-yml-24"><code class="language-yaml">permissions:
+  contents: read
+  id-token: write</code></pre><p class="src"><code>publish-crates.yml:40-42</code></p><pre id="src-publish-crates-yml-40"><code class="language-yaml">run: python3 scripts/publish-crates.py --cargo cargo +nightly-2026-06-12 --no-verify -- -Zpublish-timeout --config 'publish.timeout=600'
+env:
+  CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}</code></pre></details></td></tr>
+<tr id="wf-publish-wasm" data-answer="Keep"><th scope="row"><code>publish-wasm.yml</code></th><td>Release</td><td><ul><li>Packages on npm</li></ul></td><td><p>Short-lived identity, no stored key.</p><details id="wf-publish-wasm-src"><summary>Lines in the file</summary><p class="src"><code>publish-wasm.yml:22-24</code></p><pre id="src-publish-wasm-yml-22"><code class="language-yaml">permissions:
+  contents: read
+  id-token: write</code></pre><p class="src"><code>publish-wasm.yml:44</code></p><pre id="src-publish-wasm-yml-44"><code class="language-yaml">run: npm publish --provenance --access public pkg/</code></pre></details></td></tr>
+<tr id="wf-publish-mirror" data-answer="Keep"><th scope="row"><code>publish-mirror.yml</code></th><td>Release</td><td><ul><li>The R2 download mirror, including the latest installers</li></ul></td><td><p>Uses a stored key. The latest installers are overwritten; versioned files are skipped if they exist.</p><details id="wf-publish-mirror-src"><summary>Lines in the file</summary><p class="src"><code>publish-mirror.yml:63-78</code></p><pre id="src-publish-mirror-yml-63"><code class="language-yaml">- name: "Upload latest installers to R2"
+  if: ${{ !fromJson(inputs.plan).announcement_is_prerelease }}
+  uses: astral-sh/github-actions/upload-r2@7bbc49eb2b2fb43532bb65b0bc4d74bb073ba10c # 2026.12.21.0
+  env:
+    AWS_ACCESS_KEY_ID: ${{ secrets.MIRROR_R2_ACCESS_KEY_ID }}
+    AWS_SECRET_ACCESS_KEY: ${{ secrets.MIRROR_R2_SECRET_ACCESS_KEY }}
+  with:
+    account-id: ${{ secrets.MIRROR_R2_CLOUDFLARE_ACCOUNT_ID }}
+    bucket: ${{ secrets.MIRROR_R2_BUCKET_NAME }}
+    source-directory: artifacts
+    include: |
+      ruff-installer.sh
+      ruff-installer.ps1
+    prefix: installers/ruff/latest
+    if-exists: overwrite
+    cache-control: public, max-age=300</code></pre></details></td></tr>
+<tr id="wf-publish-playground" data-answer="Keep"><th scope="row"><code>publish-playground.yml</code></th><td>Release; by hand</td><td><ul><li>The Ruff playground on Cloudflare Pages</li></ul></td><td><p>Uses a stored Cloudflare token.</p><details id="wf-publish-playground-src"><summary>Lines in the file</summary><p class="src"><code>publish-playground.yml:73-79</code></p><pre id="src-publish-playground-yml-73"><code class="language-yaml">if: ${{ env.CF_API_TOKEN_EXISTS == 'true' }}
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+  # `github.head_ref` is only set during pull requests and for manual runs or tags we use `main` to deploy to production
+  DEPLOY_BRANCH: ${{ github.head_ref || 'main' }}
+run: ./playground/deploy/node_modules/.bin/wrangler pages deploy playground/ruff/dist --project-name=ruff-playground --branch "$DEPLOY_BRANCH" --commit-hash "$GITHUB_SHA"</code></pre></details></td></tr>
+<tr id="wf-publish-ty-playground" data-answer="Keep"><th scope="row"><code>publish-ty-playground.yml</code></th><td>Pushes to main touching ty</td><td><ul><li>The ty playground on Cloudflare Pages</li></ul></td><td><p>Uses the same stored token. It deploys on merge, with no release step.</p><details id="wf-publish-ty-playground-src"><summary>Lines in the file</summary><p class="src"><code>publish-ty-playground.yml:115-121</code></p><pre id="src-publish-ty-playground-yml-115"><code class="language-yaml">if: ${{ env.CF_API_TOKEN_EXISTS == 'true' }}
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+  # `github.head_ref` is only set during pull requests and for manual runs or tags we use `main` to deploy to production
+  DEPLOY_BRANCH: ${{ github.head_ref || 'main' }}
+run: ./playground/deploy/node_modules/.bin/wrangler pages deploy playground/ty/dist --project-name=ty-playground --branch "$DEPLOY_BRANCH" --commit-hash "$GITHUB_SHA"</code></pre></details></td></tr>
+<tr id="wf-publish-versions" data-answer="Keep"><th scope="row"><code>publish-versions.yml</code></th><td>Release</td><td><ul><li>A versions repo, through a PR</li><li>Merges it as <code>admin-squash</code> on a release</li></ul></td><td><p>The action gets its own token, so the repo and the exact access aren’t visible here.</p><details id="wf-publish-versions-src"><summary>Lines in the file</summary><p class="src"><code>publish-versions.yml:32-39</code></p><pre id="src-publish-versions-yml-32"><code class="language-yaml">- name: "Publish versions"
+  uses: astral-sh/github-actions/publish-versions@7bbc49eb2b2fb43532bb65b0bc4d74bb073ba10c # 2026.12.21
+  with:
+    project: ruff
+    release: ${{ env.VERSION }}
+    plan: ${{ inputs.plan }}
+    sts-api-url: ${{ secrets.RELEASES_STS_API_URL }}
+    merge-mode: ${{ !fromJson(inputs.plan).announcement_tag_is_implicit &amp;&amp; 'admin-squash' || 'review' }}</code></pre></details></td></tr>
+<tr id="wf-sign-release-binaries" data-answer="Keep"><th scope="row"><code>sign-release-binaries.yml</code></th><td>Release</td><td><ul><li>Signatures made with the Apple and Windows signing keys</li></ul></td><td><p>Only the two signing jobs can reach the keys, and only from main.</p><details id="wf-sign-release-binaries-src"><summary>Lines in the file</summary><p class="src"><code>sign-release-binaries.yml:126-133</code></p><pre id="src-sign-release-binaries-yml-126"><code class="language-yaml">name: "sign and notarize macos binaries"
+needs: prepare
+if: ${{ github.repository == 'astral-sh/ruff' &amp;&amp; github.event_name == 'workflow_dispatch' &amp;&amp; github.ref == 'refs/heads/main' }}
+runs-on: ${{ github.repository_owner == 'astral-sh' &amp;&amp; 'github-ubuntu-24.04-x86_64-4' || 'ubuntu-24.04' }}
+environment: release
+permissions:
+  contents: read
+  id-token: write</code></pre><p class="src"><code>sign-release-binaries.yml:172-177</code></p><pre id="src-sign-release-binaries-yml-172"><code class="language-yaml">needs: prepare
+if: ${{ github.repository == 'astral-sh/ruff' &amp;&amp; github.event_name == 'workflow_dispatch' &amp;&amp; github.ref == 'refs/heads/main' }}
+runs-on: windows-2025
+environment: release
+permissions:
+  id-token: write</code></pre></details></td></tr>
+</tbody>
+<tbody>
+<tr><th colspan="4" scope="rowgroup">Writes to PRs and issues only</th></tr>
+<tr id="wf-ai-policy" data-answer="Keep"><th scope="row"><code>ai-policy.yml</code></th><td>By hand or a bot, from main</td><td><ul><li>Issues and PRs in ruff</li></ul></td><td><p>One of its two labels closes the issue or PR.</p><details id="wf-ai-policy-src"><summary>Lines in the file</summary><p class="src"><code>ai-policy.yml:62-64</code></p><pre id="src-ai-policy-yml-62"><code class="language-yaml">permissions: |
+  issues: write
+  pull_requests: write</code></pre></details></td></tr>
+<tr id="wf-pull-request-labels-and-title" data-answer="Keep"><th scope="row"><code>pull-request-labels-and-title.yml</code></th><td>By hand or a bot, from main</td><td><ul><li>PR labels and titles in ruff</li></ul></td><td><details id="wf-pull-request-labels-and-title-src"><summary>Lines in the file</summary><p class="src"><code>pull-request-labels-and-title.yml:57-59</code></p><pre id="src-pull-request-labels-and-title-yml-57"><code class="language-yaml">repository: astral-sh/ruff
+permissions: |
+  pull_requests: write</code></pre></details></td></tr>
+<tr id="wf-pull-request-reviewers" data-answer="Keep"><th scope="row"><code>pull-request-reviewers.yml</code></th><td>By hand or a bot, from main</td><td><ul><li>PR reviewers in ruff</li><li>Stored reviewer rota</li></ul></td><td><details id="wf-pull-request-reviewers-src"><summary>Lines in the file</summary><p class="src"><code>pull-request-reviewers.yml:76-78</code></p><pre id="src-pull-request-reviewers-yml-76"><code class="language-yaml">repository: astral-sh/ruff
+permissions: |
+  pull_requests: write</code></pre></details></td></tr>
+<tr id="wf-publish-pull-request-report" data-answer="Keep"><th scope="row"><code>publish-pull-request-report.yml</code></th><td>Called by the four workflows at the top</td><td><ul><li>PR comments in ruff</li><li>HTML report bucket</li><li>Stored comment IDs</li></ul></td><td><p>This is the file they call at <code>@main</code>. Its own actions are pinned. It skips PRs from forks.</p><details id="wf-publish-pull-request-report-src"><summary>Lines in the file</summary><p class="src"><code>publish-pull-request-report.yml:84-86</code></p><pre id="src-publish-pull-request-report-yml-84"><code class="language-yaml">permissions: |
+  actions: read
+  pull_requests: write</code></pre></details></td></tr>
+<tr id="wf-daily-fuzz" data-answer="Keep"><th scope="row"><code>daily_fuzz.yaml</code></th><td>Every night; by hand; PRs touching the fuzzer</td><td><ul><li>Issues in ruff, if the nightly run fails</li></ul></td><td><details id="wf-daily-fuzz-src"><summary>Lines in the file</summary><p class="src"><code>daily_fuzz.yaml:101-102</code></p><pre id="src-daily_fuzz-yaml-101"><code class="language-yaml">permissions:
+  issues: write</code></pre></details></td></tr>
+</tbody>
+<tbody>
+<tr><th colspan="4" scope="rowgroup">Reads only</th></tr>
+<tr id="wf-build-binaries" data-answer="Keep"><th scope="row"><code>build-binaries.yml</code></th><td>Release; PRs touching the build</td><td><span class="none">Nothing</span></td><td><details id="wf-build-binaries-src"><summary>Lines in the file</summary><p class="src"><code>build-binaries.yml:27-28</code></p><pre id="src-build-binaries-yml-27"><code class="language-yaml">permissions:
+  contents: read</code></pre></details></td></tr>
+<tr id="wf-build-wasm" data-answer="Keep"><th scope="row"><code>build-wasm.yml</code></th><td>Release; PRs touching the build</td><td><span class="none">Nothing</span></td><td><details id="wf-build-wasm-src"><summary>Lines in the file</summary><p class="src"><code>build-wasm.yml:22-23</code></p><pre id="src-build-wasm-yml-22"><code class="language-yaml">permissions:
+  contents: read</code></pre></details></td></tr>
+<tr id="wf-build-playground" data-answer="Keep"><th scope="row"><code>build-playground.yml</code></th><td>Release</td><td><span class="none">Nothing</span></td><td><details id="wf-build-playground-src"><summary>Lines in the file</summary><p class="src"><code>build-playground.yml:19-20</code></p><pre id="src-build-playground-yml-19"><code class="language-yaml">permissions:
+  contents: read</code></pre></details></td></tr>
+<tr id="wf-update-pull-request-parent" data-answer="Keep"><th scope="row"><code>update-pull-request-parent.yml</code></th><td>Called by <code>promote-pull-request.yml</code></td><td><span class="none">Nothing</span></td><td><p>It rebases locally and hands the result over as an artifact.</p><details id="wf-update-pull-request-parent-src"><summary>Lines in the file</summary><p class="src"><code>update-pull-request-parent.yml:50</code></p><pre id="src-update-pull-request-parent-yml-50"><code class="language-yaml">contents: read</code></pre></details></td></tr>
+</tbody>
+</table></lf-table></lf-group>
+<section id="limits"><h2>What I couldn’t check</h2>
+<ul>
+<li id="limit-setup"><b>Two local actions are missing from this folder.</b> <code>.github/actions/setup-ruff-workspace</code> runs in 48 steps, some in jobs that publish or can push code, and <code>python/py-fuzzer</code> runs in two. If either calls an unpinned action, it isn’t counted here.</li>
+<li id="limit-broker"><b>The outside services’ own rules.</b> Most workflows swap a GitHub identity for a token elsewhere. I list what each one asks for; the service may allow less.</li>
+<li id="limit-local"><b>The <code>$/</code> prefix.</b> I read it as “this repo, same commit”, because jobs use it without checking the repo out first. I couldn’t reach GitHub’s documentation to confirm.</li>
+</ul></section>
+<section id="pins"><h2>Pinned actions</h2>
+<p>I looked up every pinned commit in the action’s own repository, and each one matches a release tag.</p>
+<details id="pins-all"><summary>All 28 pinned commits</summary><div class="lf-scroll"><table id="pin-table"><thead><tr><th>Repository</th><th>Commit</th><th>Release</th><th class="n">Uses</th></tr></thead><tbody><tr><td><code>actions/attest</code></td><td><code>1e69f48acb82</code></td><td>v4.2.2</td><td class="n">3</td></tr><tr><td><code>actions/attest-build-provenance</code></td><td><code>a2bbfa25375f</code></td><td>v4.1.0</td><td class="n">1</td></tr><tr><td><code>actions/cache</code></td><td><code>55cc8345863c</code></td><td>v6.1.0</td><td class="n">1</td></tr><tr><td><code>actions/checkout</code></td><td><code>3d3c42e5aac5</code></td><td>v7.0.1</td><td class="n">70</td></tr><tr><td><code>actions/checkout</code></td><td><code>de0fac2e4500</code></td><td>v6.0.2</td><td class="n">4</td></tr><tr><td><code>actions/download-artifact</code></td><td><code>9000827ccba6</code></td><td>v8.0.2</td><td class="n">35</td></tr><tr><td><code>actions/download-artifact</code></td><td><code>3e5f45b2cfb9</code></td><td>v8.0.1</td><td class="n">7</td></tr><tr><td><code>actions/github-script</code></td><td><code>3a2844b7e9c4</code></td><td>v9.0.0</td><td class="n">3</td></tr><tr><td><code>actions/setup-go</code></td><td><code>d8cbb8045d7f</code></td><td>v7.1.0</td><td class="n">1</td></tr><tr><td><code>actions/setup-node</code></td><td><code>949feb2413d6</code></td><td>v7.1.0</td><td class="n">8</td></tr><tr><td><code>actions/setup-python</code></td><td><code>6d4fd22b2046</code></td><td>v7.1.0</td><td class="n">15</td></tr><tr><td><code>actions/upload-artifact</code></td><td><code>cf430e030ddb</code></td><td>v7.0.2</td><td class="n">49</td></tr><tr><td><code>actions/upload-artifact</code></td><td><code>bbbca2ddaa5d</code></td><td>v7.0.0</td><td class="n">5</td></tr><tr><td><code>astral-sh/github-actions</code></td><td><code>7bbc49eb2b2f</code></td><td>2026.12.21</td><td class="n">48</td></tr><tr><td><code>astral-sh/github-actions</code></td><td><code>114670ce49a1</code></td><td>2026.12.14.0</td><td class="n">1</td></tr><tr><td><code>astral-sh/setup-uv</code></td><td><code>36300bab3f61</code></td><td>v10.4.2</td><td class="n">1</td></tr><tr><td><code>aws-actions/configure-aws-credentials</code></td><td><code>e1253824e5c1</code></td><td>v6.3.0</td><td class="n">1</td></tr><tr><td><code>CodSpeedHQ/action</code></td><td><code>ca909ca8b604</code></td><td>v5.8.1</td><td class="n">4</td></tr><tr><td><code>docker/build-push-action</code></td><td><code>c3c9e263c25d</code></td><td>v7.4.0</td><td class="n">2</td></tr><tr><td><code>docker/login-action</code></td><td><code>8aa5831fb8d4</code></td><td>v4.8.0</td><td class="n">4</td></tr><tr><td><code>docker/metadata-action</code></td><td><code>dc8028041006</code></td><td>v6.2.0</td><td class="n">4</td></tr><tr><td><code>docker/setup-buildx-action</code></td><td><code>f87e5991a6d7</code></td><td>v4.4.1</td><td class="n">4</td></tr><tr><td><code>jetli/wasm-bindgen-action</code></td><td><code>20b33e205958</code></td><td>v0.2.0</td><td class="n">4</td></tr><tr><td><code>jetli/wasm-pack-action</code></td><td><code>0d096b08b4e5</code></td><td>v0.4.0</td><td class="n">2</td></tr><tr><td><code>PyO3/maturin-action</code></td><td><code>e83996d12963</code></td><td>v1.51.0</td><td class="n">10</td></tr><tr><td><code>rust-lang/crates-io-auth-action</code></td><td><code>3268eb413133</code></td><td>v1.0.6</td><td class="n">1</td></tr><tr><td><code>SebRollen/toml-action</code></td><td><code>b1b3628f55fc</code></td><td>v1.2.0</td><td class="n">1</td></tr><tr><td><code>Swatinem/rust-cache</code></td><td><code>d1527c8f67ef</code></td><td>v2.9.3</td><td class="n">27</td></tr></tbody></table></div></details>
+</section>
+</main></body></html>

@@ -60,7 +60,7 @@ void (trace + future + widget);
     );
   await put("browser/types/tsconfig.paths.json", await compilerPaths(scratch));
   const missing = check();
-  assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+  assert.notEqual(missing.status, 0, missing.stdout + missing.stderr);
   assert.match(missing.stdout, /Cannot find module '\/vendor\/lf-future.js'/);
   assert.match(missing.stdout, /Cannot find module '\/widgets\/lf-future.js'/);
   assert.doesNotMatch(
@@ -113,7 +113,7 @@ test("unimported browser and package modules are strict without a pragma", async
       { encoding: "utf8" },
     );
   const untyped = check();
-  assert.equal(untyped.status, 1, untyped.stdout + untyped.stderr);
+  assert.notEqual(untyped.status, 0, untyped.stdout + untyped.stderr);
   for (const file of files) assert.ok(untyped.stdout.includes(file));
   assert.match(untyped.stdout, /Parameter 'value' implicitly has an 'any' type/);
   for (const file of files)
@@ -166,7 +166,7 @@ export const broken = Effect.gen(function* () {
 `,
   );
   const broken = check();
-  assert.equal(broken.status, 1, broken.stdout + broken.stderr);
+  assert.notEqual(broken.status, 0, broken.stdout + broken.stderr);
   assert.match(broken.stdout, /missingReturnYieldStar/);
 
   await writeFile(

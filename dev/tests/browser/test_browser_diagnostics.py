@@ -16,7 +16,7 @@ from leaf_dev.website import observe_startup
 def test_uncaught_errors_keep_the_throw_site_in_each_document(browser, collector):
     """Identical messages in separate documents must keep their distinct call sites."""
     page = browser.unwatched.new_page()
-    errors = collector(page)
+    stacks = collector(page)
     page.route(
         "https://diagnostics.test/**",
         lambda route: route.fulfill(
@@ -32,8 +32,9 @@ def test_uncaught_errors_keep_the_throw_site_in_each_document(browser, collector
             )
     if collector is watched:
         errors = take_browser_errors(page)
-    stacks = [error.values["text"] for error in errors]
-    assert [error.code for error in errors] == ["page-exception"] * 2, stacks
+        assert [error.code for error in errors] == ["page-exception"] * 2, errors
+        stacks = [error.values["text"] for error in errors]
+    assert len(stacks) == 2, stacks
     assert all("camera failed" in stack for stack in stacks)
     assert "readCamera" in stacks[0], stacks
     assert "readChildCamera" in stacks[1], stacks

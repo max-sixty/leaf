@@ -18,7 +18,6 @@ from browser.threads import (
 from in_page import render_threads
 from interact_support import (
     append_carried_log_record,
-    append_command,
 )
 from leaf_support import read_events
 from PIL import Image
@@ -722,8 +721,7 @@ def test_a_settlement_in_a_reply_leaves_its_own_anchor_on_the_page(browser, serv
                     "anchor": {"element": wid},
                 },
             )
-        append_command(
-            d,
+        serve.post_event(
             {
                 "kind": "action",
                 "author": "user",

@@ -1,13 +1,16 @@
 """Fixture-builder corpus and companion-seed validation tests."""
 
 import json
+import re
 
 import click
 import pytest
-from interact_support import PAGE, ROOT, check, comment
+from interact_support import (
+    PAGE,
+    ROOT,
+)
 from leaf_support import read_events, run_leaf
 
-from leaf.log.events import logged_fragment
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import (
     leaf_subprocess,
@@ -49,8 +52,8 @@ def test_page_fixtures_pass_check(example, tmp_path, monkeypatch, initialized_pa
     )
 
     def checked(version):
-        result = check(d)
-        assert result.exit_code == 0, f"{version.name}: {result.output}"
+        result = run_leaf("page", "check", d, check=False)
+        assert result.returncode == 0, f"{version.name}: {result.stdout}{result.stderr}"
 
     # Every authored version, not only the current one: a fault in a prior
     # version stops preview and the site build, a slow way to hear it.
@@ -94,7 +97,7 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
         fragments = [
             event
             for event in read_event_lines(seed_log(example))
-            if logged_fragment(event) or event.get("question")
+            if re.search(r"<[a-z]", event.get("text", "")) or event.get("question")
         ]
         if not fragments:
             continue
@@ -103,9 +106,11 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
         # holding — which is the state every one of these seeds is written for.
         # The seed itself stays out: its fragments go through the door below.
         prepare_page(d, read_fixture(example), leaf_subprocess, seed_log=False)
-        opened = comment(d, "--text", "what a user would ask")
-        assert opened.exit_code == 0, opened.output
-        root = json.loads(opened.output)["id"]
+        opened = run_leaf(
+            *("thread", "create", d, "--title", "Agent thread"),
+            *("--text", "what a user would ask"),
+        )
+        root = json.loads(opened.stdout)["id"]
         for event in fragments:
             read += 1
             run_leaf(

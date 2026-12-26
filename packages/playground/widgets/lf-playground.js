@@ -181,7 +181,7 @@ const chosenIn = (controls                    ) =>
 const enabled = (control         ) => !control.matches(":disabled");
 
 const optionsIn = (controls                    ) =>
-  kindOf(controls) !== "boxes"
+  !["one", "boxes"].includes(kindOf(controls))
     ? []
     : controls.flatMap((control) =>
         isSelect(control)
@@ -298,6 +298,9 @@ const settingsOf = (
       if (kind === "box" && /^(true|false)$/.test(given[0] ))
         return [[name, given[0] === "true"]];
       if (kind === "number") return [[name, given[0] ? Number(given[0]) : null]];
+      // Nothing given clears the pick, unless an option of its own holds nothing.
+      if (kind === "one")
+        return [[name, given[0] || (options.includes("") ? "" : null)]];
       return [[name, given[0] ]];
     }),
   );

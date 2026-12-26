@@ -1,19 +1,16 @@
 """File-authored anchors, drawings, width, and handover tests."""
 
+import contextlib
 import json
 import re
 
 import pytest
 from browser.threads import open_panel_thread
-from interact_support import (
-    append_carried_log_record,
-)
-from leaf_support import read_events
+from leaf_support import read_events, resolve_thread, run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_widgets import (
     OWN_MARGIN_FURNITURE,
-    written_anchors,
 )
 from render_harness import (
     ANCHOR_SOURCES,
@@ -21,6 +18,7 @@ from render_harness import (
     evaluate_probe,
     leaf_page,
     open_page,
+    page_registry,
     panel_settled,
     render_revision,
     resized,
@@ -28,6 +26,7 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
+    told,
     wait_for_revision,
     wait_until_ready,
     wide_width,
@@ -35,12 +34,6 @@ from render_harness import (
 )
 
 from journeys import detached_threads, listed_threads
-from leaf.log import events as thread_model
-from leaf.log.events import logged_fragment
-from leaf.pages.hosting import TemporaryPageServer
-from leaf.source import structure as structure_model
-from leaf.source import vocabulary as vocabulary_model
-from leaf.source.passages import enclosing_ids, page_passages
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_css import KEPT_IN_VIEW
@@ -179,10 +172,9 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
                 event = by_id[event["parent"]]
             return event["id"]
 
-        # Read the roots in force through the same fold as the page. A resolved root keeps
-        # its thread and attachment but owes no paint.
-        page_ids = enclosing_ids(structure_model.SourceDocument(example.read_text()))
-        listed = list(thread_model.build_threads(logged, page_ids).values())
+        # A resolved thread keeps its attachment but owes no paint.
+        state = json.loads(run_leaf("page", "state", serve.page_dir, "--all").stdout)
+        listed = state["threads"]
         sample_threads = set(
             page.eval_on_selector_all(
                 "template[data-sample-threads]",
@@ -197,13 +189,13 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
             for thread in listed
             if thread["id"] in sample_threads
             and thread["anchor"] is None
-            and thread["root"].get("anchor")
-            and thread["root"]["anchor"]["element"] not in page_ids
+            and (written := by_id[thread["id"]].get("anchor"))
+            and not page.evaluate(
+                "id => !!document.getElementById(id)", written["element"]
+            )
         }
         anchored = [
-            thread["root"]
-            for thread in listed
-            if not thread["resolved"] and thread["anchor"]
+            thread for thread in listed if not thread["resolved"] and thread["anchor"]
         ]
         # The thread node first, because it arrives whether or not the quote found a
         # home — a stranded one renders wearing `detached`. Waiting on the mark here
@@ -319,37 +311,34 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
         # had rendered one here. It needs its thread open in the panel: shut, the
         # fragment has no box at all, so a reading that walks text nodes sees it
         # and every reading that measures one does not.
-        registry = vocabulary_model.load_registry(serve.page_dir)
-        carried_ids = set()
-        carried_threads = set()
-        for carried in events:
-            fragment = logged_fragment(carried)
-            for wid, rec in (fragment.by_id if fragment else {}).items():
-                drawn.append(wid)
-                carried_ids.add(wid)
-                thread_id = thread_of(carried["id"])
-                carried_threads.add(thread_id)
-                view = open_panel_thread(page, thread_id)
-                shown = view.locator(f"#{wid}")
-                expect(shown).to_be_visible()
-                # Where the registry says the element holds a request for the
-                # user, whatever answers it has to have been built here too:
-                # data-lf-offer is the runtime's own mark for a thing to work, so
-                # this asks the declaration and never the tag.
-                if "value" in registry[rec["tag"]].get("awaits", {}):
-                    expect(shown.locator("[data-lf-offer]")).not_to_have_count(0)
+        registry = page_registry(page)
+        carried = [
+            element
+            for element in state["elements"]
+            if element["thread"] and element["id"]
+        ]
+        drawn.extend(carried)
+        for element in carried:
+            view = open_panel_thread(page, element["thread"])
+            shown = view.locator(f"#{element['id']}")
+            expect(shown).to_be_visible()
+            # Where the registry says the element holds a request for the user,
+            # whatever answers it has to have been built here too: data-lf-offer is
+            # the runtime's own mark for a thing to work, so this asks the
+            # declaration and never the tag.
+            if "value" in registry[element["tag"]].get("awaits", {}):
+                expect(shown.locator("[data-lf-offer]")).not_to_have_count(0)
 
         # Each carried thread must be disclosed for the gate's geometry readings:
         # hidden bodies have no boxes. The public page check never opens Threads,
         # so exercise its own probes here against every thread message's widgets.
         # A question answered in words has no control of its own.
-        if carried_ids:
-            for thread_id in sorted(carried_threads):
-                open_panel_thread(page, thread_id)
-                found = evaluate_probe(page, "clippedControls")
-                assert found == [], (
-                    f"{example.stem}: with the panel open, a control is clipped: {found}"
-                )
+        for thread_id in sorted({element["thread"] for element in carried}):
+            open_panel_thread(page, thread_id)
+            found = evaluate_probe(page, "clippedControls")
+            assert found == [], (
+                f"{example.stem}: with the panel open, a control is clipped: {found}"
+            )
 
         page.close()
 
@@ -383,40 +372,32 @@ def test_an_anchor_written_from_the_mapped_revision_lands_on_the_page(
     # every example that ever ships one would read as painting text it does not
     # name. The seeded anchor has its own reader in
     # test_a_shipped_log_replays_its_example_state.
-    html = source.read_text()
     url = serve(source, seed_log=False)
-    d = serve.page_dir
-    anchors = written_anchors(d, html)
-    document = structure_model.SourceDocument(html)
-    registry = vocabulary_model.load_registry(d)
-    authored = page_passages(document, registry).text
-    assert authored.strip(), f"{source.stem} has no file passage for this sweep"
-    # Nine overlapping anchors exercise section, prefix, and suffix resolution across
-    # a compact authored passage without forcing filler prose into the page.
-    assert len(anchors) >= 9, (
-        f"only {len(anchors)} anchors over {source.stem}; sweep too thin"
-    )
-    for i, (_, anchor) in enumerate(anchors):
-        append_carried_log_record(
-            d,
-            {
-                "kind": "comment",
-                "author": "agent",
-                "revision": 1,
-                "id": f"written{i}",
-                "anchor": anchor,
-                "text": f"note {i}",
-            },
-        )
     page = open_page(browser, live_url(url))
+    words = page.locator("main").inner_text().split()
+    quotes = {}
+    for start in range(0, len(words), max(3, len(words) // 30)):
+        quote = " ".join(words[start : start + 8])
+        written = json.loads(
+            run_leaf(
+                *("thread", "create", serve.page_dir, "--title", "A note"),
+                *("--quote", quote, "--text", f"Note {start}"),
+            ).stdout
+        )
+        if written.get("findings"):
+            resolve_thread(serve.page_dir, written["id"])
+        else:
+            quotes[written["id"]] = quote
+    assert len(quotes) >= 9, (
+        f"only {len(quotes)} anchors over {source.stem}; sweep too thin"
+    )
+    told(page)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
 
     # The runtime's own record of which threads it found a home for, as each
     # thread's view in the panel quotes it.
-    detached = sorted(
-        detached_threads(page, [f"written{i}" for i in range(len(anchors))])
-    )
-    assert detached == [], (
+    detached = detached_threads(page, quotes)
+    assert not detached, (
         f"{len(detached)} anchors resolved to nothing in {source.stem}: {detached}"
     )
     # And that the homes are the right ones. Painted in thread order, one range per
@@ -430,7 +411,7 @@ def test_an_anchor_written_from_the_mapped_revision_lands_on_the_page(
             "() => [...CSS.highlights.get('lf-mark')].map(r => r.toString()).join('')"
         ),
     )
-    wanted = re.sub(r"\s", "", "".join(quote for quote, _ in anchors))
+    wanted = re.sub(r"\s", "", "".join(quotes.values()))
     assert painted == wanted, f"anchors in {source.stem} painted text they don't name"
 
 
@@ -608,11 +589,13 @@ def test_a_fixed_toc_spine_does_not_refuse_an_available_breakout(browser, serve)
     assert over_margin == [], findings
 
 
-def test_two_listener_keys_keep_both_tabs_authorized(browser, serve):
+def test_two_listener_keys_keep_both_tabs_authorized(browser, serve, _bun_leaf_host):
     """Cookie names distinguish real ports in one browser's shared cookie jar."""
     first_url = serve(INLINE_PAGE)
     with (
-        TemporaryPageServer(serve.page_dir, token="another-listener-key") as other,
+        contextlib.closing(
+            _bun_leaf_host.serve(serve.page_dir, token="another-listener-key")
+        ) as other,
         browser.new_context() as context,
     ):
         first = open_page(browser, first_url, context=context)

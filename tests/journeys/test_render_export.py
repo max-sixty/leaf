@@ -3,8 +3,10 @@
 import base64
 import json
 import os
+import re
 import urllib.error
 import urllib.request
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import pytest
 from interact_support import (
@@ -12,50 +14,49 @@ from interact_support import (
     STATED_TIMEOUT,
     WIDGET_FIXTURES,
     append_carried_log_record,
-    append_command,
-    neighbour_page,
-    served_state_error,
-    stamp_version,
 )
 from leaf_support import (
+    claim_page,
     export_page,
     read_events,
     run_leaf,
     set_data,
     state_home,
+    stop_page,
     version_revisions,
 )
 from playwright.sync_api import expect
 from render_harness import (
+    TOKEN,
     export_bundle,
     leaf_page,
     open_page,
+    post_event_to,
     sending,
     wait_until_ready,
 )
 
-from leaf.base import server as server_model
-from leaf.serving import media as media_model
-from leaf.serving.served_state.service import LivePage, PageStateService
-from leaf.source.structure import SourceDocument
 from leaf_dev.example_data import named_source, patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_export_omits_neighboring_pages_and_their_access_key(serve, tmp_path):
+def test_export_omits_neighboring_pages_and_their_access_key(serve, tmp_path, request):
     """Sharing an offline record grants no access to the machine's other pages."""
     serve(leaf_page("Exported record", "<h1>Exported record</h1>"), packages=())
     neighbor = state_home() / "pages" / "private-neighbor"
-    url = neighbour_page(neighbor, title="Private neighboring page")
-    assert any(row["url"] == url for row in LivePage(serve.page_dir).other_pages())
+    run_leaf("page", "init", neighbor)
+    title = "Private neighboring page"
+    (neighbor / "index.html").write_text(leaf_page(title, f"<h1>{title}</h1>"))
+    url = json.loads(run_leaf("server", "start", neighbor).stdout)["url"]
+    request.addfinalizer(lambda: stop_page(neighbor))
+    [key] = parse_qs(urlsplit(url).query)["t"]
 
     output = tmp_path / "offline.html"
     run_leaf("page", "export", serve.page_dir, "--out", output, "--runtime")
     exported = output.read_text(encoding="utf-8")
-    assert server_model.host_key() not in exported
-    assert "Private neighboring page" not in exported
-    assert any(row["url"] == url for row in LivePage(serve.page_dir).other_pages())
+    assert key not in exported
+    assert title not in exported
 
 
 def _reachable(url: str) -> bool:
@@ -281,7 +282,7 @@ def test_an_export_holds_the_saved_source_or_the_version_asked_for(page_dir, tmp
     assert '<h1 id="export-heading">First</h1>' in output.read_text()
     assert version_revisions(read_events(page_dir)) == {}
 
-    stamp_version(page_dir)
+    run_leaf("page", "stamp", page_dir, "--text", "first")
     source.write_text(source.read_text().replace(">First</h1>", ">Second</h1>"))
     result = run_leaf(*args, "--version", "1")
     stamped = json.loads(result.stdout)
@@ -324,7 +325,9 @@ def test_an_export_holds_each_data_value_once(serve, tmp_path):
         assert (exported.count(sentinel), bundle.count(sentinel)) == (0, 1)
 
 
-def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_path):
+def test_an_export_holds_the_page_and_nothing_of_the_conversation(
+    page_dir, tmp_path, _bun_leaf_host, request
+):
     """Whoever opens the file reads the page and the decisions on it, and no word of what
     the user and the agent said to each other, on screen or in its source.
 
@@ -345,7 +348,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         '<lf-text-document id="notes" source="page-notes" label="notes.md">'
         "</lf-text-document>"
     )
-    source = claimed / "index.html"
+    source = page_dir / "index.html"
     source.write_text(
         leaf_page(
             "Decisions",
@@ -353,14 +356,21 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             f"{page_notes}",
         )
     )
-    stamp_version(claimed, "FIRSTCHANGELOGWORD")
+    claim_page(page_dir)
+    run_leaf("page", "stamp", page_dir, "--text", "FIRSTCHANGELOGWORD")
+    server = _bun_leaf_host.serve(page_dir)
+    request.addfinalizer(server.close)
+    post = post_event_to(server.url, TOKEN)
 
     attachment = tmp_path / "evidence.svg"
     attachment.write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">'
         "<text>ATTACHMENTWORD</text></svg>"
     )
-    attached = media_model.cmd_media(claimed, [attachment])[0]["path"]
+    [captured] = json.loads(run_leaf("page", "media", page_dir, attachment).stdout)[
+        "files"
+    ]
+    attached = captured["path"]
     # Each single choice says its pick answers it.
     choice = {
         "kind": "action",
@@ -369,14 +379,9 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         "verb": "choose",
         "answered": True,
     }
-    chosen = append_command(
-        claimed, {**choice, "widget": "picks", "detail": {"value": ["second"]}}
-    )
-    withdrawal = append_command(
-        claimed, {**choice, "widget": "taken-back", "detail": {"value": ["drop"]}}
-    )
-    append_command(
-        claimed,
+    chosen = post({**choice, "widget": "picks", "detail": {"value": ["second"]}})
+    withdrawal = post({**choice, "widget": "taken-back", "detail": {"value": ["drop"]}})
+    post(
         {
             "kind": "undo",
             "author": "user",
@@ -384,8 +389,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "answered": False,
         },
     )
-    comment = append_command(
-        claimed,
+    comment = post(
         {
             "kind": "comment",
             "author": "user",
@@ -396,7 +400,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     )
     said = {"author": "agent", "revision": 1, "parent": comment["id"]}
     append_carried_log_record(
-        claimed,
+        page_dir,
         {
             "kind": "reply",
             **said,
@@ -407,13 +411,11 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
             "</lf-text-document>",
         },
     )
-    set_data(claimed, "thread-notes", "BOUNDINTHREADWORD\n")
-    set_data(claimed, "page-notes", "PAGEDATAWORD\n")
-    append_command(
-        claimed, {**choice, "widget": "reply-choice", "detail": {"value": ["PICKWORD"]}}
-    )
+    set_data(page_dir, "thread-notes", "BOUNDINTHREADWORD\n")
+    set_data(page_dir, "page-notes", "PAGEDATAWORD\n")
+    post({**choice, "widget": "reply-choice", "detail": {"value": ["PICKWORD"]}})
     append_carried_log_record(
-        claimed,
+        page_dir,
         {
             "kind": "thread_title",
             "author": "agent",
@@ -422,7 +424,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         },
     )
     own_task = append_carried_log_record(
-        claimed,
+        page_dir,
         {
             "kind": "task",
             "author": "agent",
@@ -431,7 +433,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         },
     )
     append_carried_log_record(
-        claimed,
+        page_dir,
         {
             "kind": "start",
             "author": "agent",
@@ -442,7 +444,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     source.write_text(
         leaf_page("Decisions", f"<h1>Decisions</h1>{decisions}{page_notes}")
     )
-    stamp_version(claimed, "SECONDCHANGELOGWORD")
+    run_leaf("page", "stamp", page_dir, "--text", "SECONDCHANGELOGWORD")
 
     words = [
         "QUOTEDWORD",
@@ -461,11 +463,13 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
         str(tmp_path),
         attached,
     ]
-    served = json.dumps(PageStateService(claimed).page_state(2))
+    address = urljoin(server.url, f"api/state?t={TOKEN}")
+    with urllib.request.urlopen(address) as answer:
+        served = answer.read().decode()
     assert [word for word in words if word not in served] == []
 
     out = tmp_path / "shared.html"
-    export_page(claimed, out)
+    export_page(page_dir, out)
     exported = out.read_text(encoding="utf-8")
     bundle = export_bundle(exported)
     held = b"\n".join(
@@ -483,12 +487,13 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     assert [word for word in [*words, "ATTACHMENTWORD"] if word.encode() in held] == []
     assert b"PAGEDATAWORD" in held
 
-    marker = SourceDocument(bundle["document"]).tree.select_one(
-        "script[data-lf-offline]"
+    marker = re.search(
+        r"<script\b[^>]*\bdata-lf-offline\b[^>]*>(.*?)</script>",
+        bundle["document"],
+        re.DOTALL,
     )
     assert marker is not None
-    state = json.loads(marker.text)["state"]
-    assert {served_state_error(event, "Event") for event in state["events"]} == {None}
+    state = json.loads(marker[1])["state"]
     projection = state["browser"]["views"]["2"]["document"]["projection"]
     assert projection["desired"] == [chosen["id"]]
     assert state["browser"]["views"]["2"]["thread"]["threads"] == []

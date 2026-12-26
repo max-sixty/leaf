@@ -80,16 +80,25 @@ async function pausedAfterTick(page: Page): Promise<void> {
   throw new Error("the page's clock never ticked");
 }
 
+/** Waits for `done` with the page's clock short of its next tick, 2 s after the last. */
 async function beforeNextTick(
   page: Page,
   done: () => Promise<boolean>,
-): Promise<boolean> {
+  message: string,
+): Promise<void> {
+  let left = 1_500;
   try {
-    for (let i = 0; i < 30; i += 1) {
-      if (await done()) return true;
-      await page.clock.runFor(50);
-    }
-    return await done();
+    await expect
+      .poll(
+        async () => {
+          if (await done()) return true;
+          if (left > 0) await page.clock.runFor(50);
+          left -= 50;
+          return false;
+        },
+        { message, intervals: [50] },
+      )
+      .toBe(true);
   } finally {
     await page.clock.resume();
   }
@@ -1654,13 +1663,11 @@ test("revision held by comment anchor scope installs immediately on Escape befor
 
   await pausedAfterTick(page);
   await editor.press("Escape");
-  expect(
-    await beforeNextTick(
-      page,
-      async () => (await page.locator("#subject p").count()) === 2,
-    ),
+  await beforeNextTick(
+    page,
+    async () => (await page.locator("#subject p").count()) === 2,
     "the revision waited for the clock after the box was put away",
-  ).toBe(true);
+  );
   await expect(page.locator(".lf-fp-icon")).toHaveAttribute(
     "aria-label",
     /^Threads · 1 question, 1 draft unsent · /,
@@ -1693,14 +1700,12 @@ test("revision held by a selection installs immediately when the selection clear
 
   await pausedAfterTick(page);
   await page.evaluate(() => getSelection()!.empty());
-  expect(
-    await beforeNextTick(
-      page,
-      async () =>
-        (await page.locator("#subject").textContent()) === "Work settled on Tuesday.",
-    ),
+  await beforeNextTick(
+    page,
+    async () =>
+      (await page.locator("#subject").textContent()) === "Work settled on Tuesday.",
     "the revision waited for the clock after the selection went",
-  ).toBe(true);
+  );
 });
 
 test("live revision preserves unchanged authored textarea and defers attribute changes until blur", async ({

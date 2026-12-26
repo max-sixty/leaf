@@ -42,7 +42,7 @@ const escapeRegex = (value: string): string =>
 
 /**
  * Answer a child frame targeting another live Leaf page on this machine with a
- * stand-in document (`scheme.py:stand_in_other_pages`).
+ * stand-in document.
  *
  * Uses Chromium CDP `Fetch.enable` scoped to `Document` requests so module/asset
  * requests stay cached and unpaused. Falls back to `page.route` on Firefox.

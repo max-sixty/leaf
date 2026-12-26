@@ -1,15 +1,16 @@
 /* Compiled from undo.ts by build/typescript.mjs; edit that file. */ /* Undo: the ⌘Z walk and the one door every withdrawal goes through.
 
    The server's view of the shown revision lists, newest first, the user's gestures this
-   document can take back (`served_state/document.py`); nothing here judges an entry
-   of it again. ⌘Z (Ctrl+Z off a Mac) takes the head of that list only when the server
-   marks it `newest`, the user's newest gesture, so a gesture the list doesn't hold,
-   such as a move a later revision's markup places, ends the walk. Outside the list, ⌘Z
-   takes only a gesture this page holds and the list doesn't: an action still in this
-   page's ledger, or the edit it last discarded (below). A widget's Undo, a reaction
-   chip, and a reaction strip each name an exact entry, and a notice's Undo is ⌘Z's own
-   press, offered while ⌘Z would take the gesture the notice reports (`offerUndo`).
-   Every withdrawal from the log goes through `withdraw`.
+   document can take back (`browserUndoCandidates` in server/serving/served-page.ts);
+   nothing here judges an entry of it again. ⌘Z (Ctrl+Z off a Mac) takes the head of
+   that list only when the server marks it `newest`, the user's newest gesture, so a
+   gesture the list doesn't hold, such as a move a later revision's markup places, ends
+   the walk. Outside the list, ⌘Z takes only a gesture this page holds and the list
+   doesn't: an action still in this page's ledger, or the edit it last discarded
+   (below). A widget's Undo, a reaction chip, and a reaction strip each name an exact
+   entry, and a notice's Undo is ⌘Z's own press, offered while ⌘Z would take the gesture
+   the notice reports (`offerUndo`). Every withdrawal from the log goes through
+   `withdraw`.
 
    ⌘Z says what it takes and how long ago that was made, in the command reference, the
    floating panel's menu row and the notice its undo leaves ("Undo: resolved “Rollout

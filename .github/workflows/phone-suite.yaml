@@ -3,7 +3,7 @@ name: phone-suite
 # What people do on Leaf pages with a phone (`tests/e2e/phones/jobs.spec.ts`), done each
 # night on a simulated iPhone and a simulated Android phone. It finds what faults have come
 # in, and no change waits for it. Tend looks into a night that fails, which blames Leaf, so
-# a night whose phone never started ends without failing, and its summary says so.
+# a night whose phone never started ends without failing, with a warning that says so.
 on:
   schedule:
     - cron: "43 10 * * *"
@@ -49,8 +49,7 @@ jobs:
         if: steps.iphone.outcome == 'failure' || steps.android.outcome == 'failure'
         env:
           PHONE: ${{ matrix.phone }}
-        run: |
-          echo "The $PHONE never started, so nothing was tried on it." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "::warning::The $PHONE never started, so nothing was tried on it."
 
       - name: Do the jobs
         if: steps.iphone.outcome == 'success' || steps.android.outcome == 'success'

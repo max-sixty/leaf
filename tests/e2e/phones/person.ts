@@ -84,9 +84,8 @@ export const near = (box: Box | undefined, stood: Box | undefined) =>
 const sure = <Result>(does: Promise<Result>): Promise<Result> =>
   does.catch((error: Error) => {
     if (base.info().retry > 0) {
-      const summary = process.env["GITHUB_STEP_SUMMARY"];
       const said = `Couldn't tell for “${base.info().title}”: ${error.message}`;
-      if (summary) fs.appendFileSync(summary, `- ${said}\n`);
+      console.log(`::warning::${said}`);
       base.skip(true, said);
     }
     throw error;

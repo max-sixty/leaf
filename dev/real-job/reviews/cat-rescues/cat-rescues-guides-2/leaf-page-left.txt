@@ -1,0 +1,226 @@
+London firefighters are called out to cats about 300 times a year
+
+The number barely moved for a decade, then rose in 2020 and was still rising when the file ends, in May 2021. It can’t show what has happened since, so the campaign uses dated figures.
+
+How many
+293 a year
+average for 2016–2020; 338 in 2020
+What it costs
+£112,000 a year
+same five years, about £380 a call-out; £136,000 in 2020
+Is it going up?
+Yes, from 2020
+flat from 2009 to 2019, so it is a recent rise, not a long trend
+2020 was the busiest full year in the file
+
+From 2009 to 2019 the yearly total stayed between 258 and 313. In 2020 it reached 338, up from 269 the year before.
+
+Cat call-outs per year, full years only
+
+0
+100
+200
+300
+↑ call-outs
+2009
+2010
+2011
+2012
+2013
+2014
+2015
+2016
+2017
+2018
+2019
+2020
+263
+313
+258
+269
+338
+Early 2021 was higher again
+
+The file covers only January to May of 2021, so the fair comparison is the same five months of each year. 2021 had 151 call-outs, against 122 in 2020 and a previous high of 131 in 2011.
+
+Cat call-outs, January to May of each year
+
+0
+50
+100
+150
+↑ call-outs
+2009
+2010
+2011
+2012
+2013
+2014
+2015
+2016
+2017
+2018
+2019
+2020
+2021
+131
+122
+151
+
+The file doesn’t say why. Call-outs to other animals also rose in 2020, from 335 to 420, so the cause may not be particular to cats.
+
+Cost has grown mainly because the hourly rate has
+
+The yearly cost averaged £85,000 in 2009–2011 and £116,000 in 2018–2020, a rise of 36%. Hours spent on cats rose only 5%. The Brigade’s hourly rate went from £255 at the start of 2009 to £346 by the end of 2020.
+
+Cost of cat call-outs per year, not adjusted for inflation
+
+0
+£50k
+£100k
+↑ cost
+2009
+2010
+2011
+2012
+2013
+2014
+2015
+2016
+2017
+2018
+2019
+2020
+£77k
+£113k
+£136k
+
+These are “notional” costs: hours multiplied by a standard hourly rate. They put a value on crews’ time. They don’t show extra money spent, or a bill sent to owners.
+
+Newham and Haringey have had the most
+
+Newham had 178 cat call-outs and Haringey 176 over the whole list, with Lambeth, Southwark and Hackney next. No borough dominates: the top eight of 32 account for 35% of the total.
+
+Cat call-outs by borough, January 2009 to May 2021
+
+Newham
+Haringey
+Lambeth
+Southwark
+Hackney
+Croydon
+Lewisham
+Tower Hamlets
+Enfield
+Greenwich
+Camden
+Wandsworth
+Islington
+Ealing
+Barnet
+Waltham Forest
+Bromley
+Redbridge
+Kensington and Chelsea
+Westminster
+Brent
+Hammersmith and Fulham
+Barking and Dagenham
+Hounslow
+Hillingdon
+Richmond upon Thames
+Bexley
+Sutton
+Havering
+Merton
+Harrow
+Kingston upon Thames
+178
+176
+167
+160
+154
+152
+148
+144
+139
+127
+126
+126
+125
+122
+119
+117
+108
+108
+105
+104
+102
+99
+98
+91
+83
+82
+81
+77
+70
+66
+56
+55
+
+These are totals, not rates. A borough with more homes or more cats would be expected to have more call-outs, so this shows where crews go most, not where a cat is likeliest to need them. One call-out has no borough recorded and is left out.
+
+For the campaign
+
+Decided: the leaflet money goes to Newham, Haringey and Lambeth, starting in March. new
+
+Those are the top three over the whole list. Newham and Haringey also lead in recent years, but Lambeth doesn’t: from 2016 to 2020 it was sixth with 59, just behind Hackney (61), Lewisham (60) and Enfield (60).
+
+Spring is a good moment. Call-outs average 16 in February and 29 in April, then stay high all summer, peaking at 34 in July (2009–2020).
+
+The file supports these lines:
+
+“London firefighters were called out to cats 338 times in 2020, more than in any of the previous 11 years.”
+“Cat call-outs took up an estimated £136,000 of London Fire Brigade time in 2020.” reworded For the press release: “cost the Brigade £136,000” would read as extra money spent, which the figure doesn’t show.
+“Cat call-outs climb in spring and peak in July.”
+
+It doesn’t support “rising every year”, or any claim about what happened after May 2021. You chose to go ahead with this list, so the campaign keeps to dated lines like these and doesn’t say call-outs are rising now.
+
+How I counted
+
+I counted every row of animal_rescues.csv marked “Cat”, including 17 typed as “cat”: 3,666 call-outs out of 7,544 for all animals, from 1 January 2009 to 31 May 2021. Each row is one call-out, which may involve more than one cat or not end in a rescue. 19 cat rows have no cost, so the cost totals are very slightly low.
+
+All the yearly figures
+Do you want to keep Lambeth as the third borough for the…
+Keep Lambeth as the third leaflet borough?
+
+London firefighters are called out to cats about 300 times… › For the campaign
+
+from 2016 to 2020 it was sixth with 59
+Claude
+5m ago
+
+Do you want to keep Lambeth as the third borough for the leaflet money, or switch to one that ranks higher in recent years? Newham and Haringey aren't in question.
+
+I'd keep Lambeth: third to sixth place are only two call-outs apart, so it is still a reasonable choice. Just don't describe it as one of the top three "in recent years"; "since 2009" is accurate up to May 2021.
+
+Keep Lambeth
+The decision stands as it is. Lambeth is third over the whole list, 2009 to May 2021, with 167 call-outs.
+Switch to Hackney
+It is third for 2016 to 2020, and fifth over the whole list with 154.
+Reply…
+⏎
+1
+1 comment
+1 comment
+Respond to chart · 2020 was the busiest full year in the file
+Respond to y axis, call-outs
+Respond to x axis
+Respond to chart · Early 2021 was higher again
+Respond to y axis, call-outs
+Respond to x axis
+Respond to chart · Cost has grown mainly because the hourly rate has
+Respond to y axis, cost
+Respond to x axis
+Respond to chart · Newham and Haringey have had the most
+Respond to y axis

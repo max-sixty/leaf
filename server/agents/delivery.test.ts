@@ -921,11 +921,51 @@ describe("what the user changed beside an open question", () => {
     ),
   );
 
+  it.live("brings a late reading the pick that replaced the one it names", () =>
+    onLedger(
+      (p) =>
+        Effect.gen(function* () {
+          const { cmdDeliveryRead } = yield* Delivery;
+          yield* p.ledger("pick", "a", false);
+          const { id } = yield* p.frozen;
+          const second = yield* p.ledger("pick", "b", false);
+          assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [second]);
+          assert.deepStrictEqual(yield* p.deliverable, []);
+        }),
+      "pick",
+    ),
+  );
+
+  // Leaf marks the tick for the agent because it reopens the question.
+  it.live("hands a tick that reopened its question over once", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        yield* p.tick;
+        yield* p.done;
+        yield* p.heard;
+        const reopened = yield* p.tick;
+        assert.deepStrictEqual(yield* p.heard, [reopened]);
+        const next = yield* p.tick;
+        let asked = yield* p.comment;
+        assert.deepStrictEqual(yield* p.heard, [asked]);
+        yield* p.undo(next, false);
+        asked = yield* p.comment;
+        assert.deepStrictEqual(yield* p.heard, [asked]);
+      }),
+    ),
+  );
+
   // An agent never told of the later pick has nothing left to do; one that was may have
   // acted on it.
-  for (const handed of [false, true])
+  for (const [told, before, after] of [
+    ["never heard of", [], []],
+    ["heard of", ["opened"], []],
+    ["heard of late", ["queued"], ["opened"]],
+    ["was to hear of and couldn't", ["queued", "failed"], []],
+  ] as const) {
+    const owed = [...before, ...after].includes("opened" as never);
     it.live(
-      `${handed ? "owes a finished pick again" : "leaves a finished pick done"} once a later one the agent ${handed ? "had" : "never had"} is taken back`,
+      `${owed ? "owes a finished pick again" : "leaves a finished pick done"} once a later one the agent ${told} is taken back`,
       () =>
         onLedger((p) =>
           Effect.gen(function* () {
@@ -939,17 +979,79 @@ describe("what the user changed beside an open question", () => {
               state: "done",
             });
             const second = yield* p.ledger("pick", "b", true);
-            if (handed) yield* p.heard;
+            const pickup = (phase: string) =>
+              p.post({
+                kind: "pickup",
+                author: "page",
+                events: [second],
+                phase,
+                session: "sess-ledger",
+                turn: null,
+                ...(phase === "failed" && { failure: "the harness gave up" }),
+              });
+            yield* Effect.forEach(before, pickup);
             yield* p.undo(second, true);
+            yield* Effect.forEach(after, pickup);
             const { work } = yield* presence.readWork(
               p.pageDir,
               yield* readEvents(p.pageDir),
             );
             assert.deepStrictEqual(
               work.answers.map(({ input }) => input),
-              handed ? [first] : [],
+              owed ? [first] : [],
             );
           }),
         ),
     );
+  }
+
+  it.live("delivers a rewrite with the words it replaced when the user made it", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        const message = yield* p.comment;
+        const rewrite = (base: string, text: string) =>
+          p.post({ kind: "edit", message, base, text });
+        const second = yield* rewrite(message, "B.");
+        const third = yield* rewrite(second, "C.");
+        yield* p.undo(second);
+        const { batches } = yield* p.frozen;
+        const event = batches[0]!.events.find(({ id }) => id === third)!;
+        assert.deepStrictEqual([event["text"], event["was"]], ["C.", "B."]);
+      }),
+    ),
+  );
+
+  it.live("keeps the newest exchange out of the suggested summary once rewritten", () =>
+    onLedger((p) =>
+      Effect.gen(function* () {
+        const delivery = yield* Delivery;
+        const opened = yield* p.comment;
+        const reply = { kind: "reply", parent: opened, revision: 1 };
+        const said = [opened];
+        const answers: Array<string> = [];
+        for (const n of [1, 2, 3]) {
+          const answer = { author: "agent", text: `A${n}`, responds: said.at(-1)! };
+          answers.push(yield* p.post({ ...reply, ...answer }));
+          if (n < 3) said.push(yield* p.post({ ...reply, text: `U${n}` }));
+        }
+        const newest = said.at(-1)!;
+        const suggested = Effect.fnUntraced(function* (id: string) {
+          const log = (yield* readPageLog(p.pageDir))!;
+          const event = log.events.find((e) => e.id === id)!;
+          const batch = yield* delivery.batchData(p.pageDir, log, [event]);
+          const { from, through } = batch.threads[0]!["summary_hint"] as {
+            readonly from: string;
+            readonly through: string;
+          };
+          return [from, through];
+        });
+        assert.deepStrictEqual(yield* suggested(newest), [opened, answers[1]]);
+        const edit = { kind: "edit", message: newest, base: newest, text: "Again" };
+        assert.deepStrictEqual(yield* suggested(yield* p.post(edit)), [
+          opened,
+          answers[1],
+        ]);
+      }),
+    ),
+  );
 });

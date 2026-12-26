@@ -4482,6 +4482,51 @@ test("an explorer's settings show on the user's other device", async ({
   await expect(first.getByLabel("Points")).toHaveValue("64");
 });
 
+for (const reloads of [false, true])
+  test(`a setting that reaches the server late leaves the words typed on another device (reloads=${reloads})`, async ({
+    browser,
+    page,
+    serve,
+  }) => {
+    const served = await openDoc(
+      serve,
+      page,
+      "Shed",
+      `<lf-playground id="shed" label="Which shed?"><form>
+<label><input type="checkbox" name="lit"> Lit</label>
+<label><input type="checkbox" name="wide"> Wide</label>
+<label>Note <input name="note"></label>
+<button>Build it</button></form></lf-playground>`,
+    );
+    const phone = await (await browser.newContext()).newPage();
+    await openPage(phone, served.baseUrl);
+    const note = page.getByLabel("Note");
+    await note.fill("Side");
+    await expect(phone.getByLabel("Note")).toHaveValue("Side");
+
+    await phone.route("**/api/event", refuse);
+    for (const name of ["Lit", "Wide"]) {
+      await phone.getByLabel(name).check();
+      await expect
+        .poll(async () => (await readTraffic(phone)).sends, {
+          message: `${name} was never sent`,
+        })
+        .toBeGreaterThan(0);
+    }
+    await sending(page, "the note", () => note.fill("Side door"));
+    if (reloads) await reloadReady(phone);
+    await phone.unroute("**/api/event", refuse);
+
+    const all = { lit: true, wide: true, note: "Side door" };
+    await expect.poll(() => lastValues(served)).toEqual([all]);
+    for (const device of [page, phone]) {
+      await expect(device.getByLabel("Note")).toHaveValue("Side door");
+      for (const name of ["Lit", "Wide"])
+        await expect(device.getByLabel(name)).toBeChecked();
+    }
+    if (!reloads) await consumeBrowserErrors(phone, httpErrorConsole(400));
+  });
+
 test("undo takes back one change in an explorer", async ({ page, serve }) => {
   await openLive(serve, page, ringExplorers("one", "user:1", 128));
   const says = page.locator(".lf-live");

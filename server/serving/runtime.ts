@@ -409,6 +409,10 @@ class ExecCacheKey extends Data.Class<{
   readonly pkgStamp: string;
 }> {}
 
+class PendingArtifact extends Context.Service<PendingArtifact, RevisionArtifact>()(
+  "leaf/server/serving/PendingArtifact",
+) {}
+
 export interface ServingRuntimeService {
   readonly identity: string;
   readonly source: ReadonlyMap<string, ServingResource>;
@@ -721,20 +725,13 @@ export class ServingRuntime extends Context.Service<
 
       // Bounded execution cache shared across every page source, snapshot
       // capture, live shell, and prewarm on this serving runtime.
-      const pendingArtifacts = new Map<string, RevisionArtifact>();
       const execCache = yield* Cache.make({
         capacity: 64,
-        lookup: (key: ExecCacheKey) => {
-          const artifact = pendingArtifacts.get(key.digest);
-          if (artifact === undefined) {
-            return Effect.fail(
-              new RefusedError({
-                reason: `missing artifact for cache key ${key.digest}`,
-              }),
-            );
-          }
-          return computeExecuting(artifact, key.canonicalDir, key.pkgStamp);
-        },
+        requireServicesAt: "lookup",
+        lookup: (key: ExecCacheKey) =>
+          Effect.flatMap(PendingArtifact, (artifact) =>
+            computeExecuting(artifact, key.canonicalDir, key.pkgStamp),
+          ),
       });
 
       const executing = Effect.fn("ServingRuntime.executing")(function* (
@@ -753,18 +750,11 @@ export class ServingRuntime extends Context.Service<
           digest: artifact.digest,
           pkgStamp,
         });
-        pendingArtifacts.set(artifact.digest, artifact);
         return yield* cacheGetOrLast(
           execCache,
           key,
           (a, b) => a.canonicalDir === b.canonicalDir && a.digest === b.digest,
-        ).pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              if (pendingArtifacts.size > 128) pendingArtifacts.clear();
-            }),
-          ),
-        );
+        ).pipe(Effect.provideService(PendingArtifact, artifact));
       });
 
       const executingByIdentity: ServingRuntimeService["executingByIdentity"] = (

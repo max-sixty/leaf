@@ -29,7 +29,7 @@ import type { EventRecord } from "../records/events";
 import { elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
-import { answerRef } from "../records/tasks-workflows";
+import { answerRef } from "../records/tasks";
 import {
   activeSummaries,
   isAnswer,

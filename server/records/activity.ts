@@ -38,20 +38,17 @@ import {
   leading,
   strength,
 } from "./standing";
+import { goalLeads, waitsOnStep } from "./goals";
 import {
   type AnswerAddress,
   type OwnTaskRecord,
   type TaskSubject,
   type UpdateTaskRecord,
-  type WorkflowEvidence,
-  WorkReading,
   answerAddress,
   answerRef,
-  goalLeads,
   lastStart,
-  pageWork,
-  waitsOnStep,
-} from "./tasks-workflows";
+} from "./tasks";
+import { type WorkflowEvidence, WorkReading, pageWork } from "./workflows";
 import {
   type FoldedThread,
   isReactionChip,

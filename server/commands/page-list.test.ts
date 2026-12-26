@@ -10,13 +10,13 @@ import {
   Stream,
 } from "effect";
 import { Command } from "effect/cli";
-import { HttpClient, HttpClientError } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
 import { Presence, readPageListing } from "../agents/presence";
 import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
+import { DeadHttpLayer } from "../agents/test-helpers";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
@@ -37,20 +37,6 @@ import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE } from "../storage/files";
 import { sha256Hex, StateHome } from "../storage/state-home";
 import { pageList, pageListCommand, type PageListEntry } from "./page-list";
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
 
 const makeUnitLayer = (env: Record<string, string | undefined>) => {
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));

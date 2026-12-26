@@ -12,6 +12,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, FileSystem, Layer, Path, Result } from "effect";
 import { describe, expect, test } from "vitest";
+import playgroundRegistry from "../../packages/playground/registry.json";
 import tableRegistry from "../../packages/table/registry.json";
 import { valueRevision } from "../source/data";
 import { parseSourceDocument } from "../source/html";
@@ -878,11 +879,32 @@ describe("Event admission refusal classes & enrichment", () => {
       "unread-action",
     );
 
-    // A form's unsent settings go in as they always have.
-    const tune = (value: number, more: object) =>
-      act("slider1", "tune", { value }, more);
-    const tuned = [logged(admit(view, [], tune(7, by("a", "1"))))];
-    logged(admit(view, tuned, tune(3, phone)));
+    // A form's settings and its answer are each refused over another's of the same kind.
+    const form = createMemoryPageView({
+      document: parseSourceDocument(
+        `<main><lf-playground id="p"><form><input name="note"><button>Send</button></form></lf-playground></main>`,
+      ),
+      registry: composeDefaultLayer([playgroundRegistry], ["widgets/lf-playground.js"]),
+    });
+    const tune = (more: object) =>
+      act("p", "tune", { values: { note: "x" } }, { answered: false, ...more });
+    const send = (more: object) =>
+      act(
+        "p",
+        "choose",
+        { values: { note: "x" }, changed: ["note"] },
+        { answered: true, ...more },
+      );
+    for (const first of [tune, send])
+      for (const late of [tune, send]) {
+        const result = admit(
+          form,
+          [logged(admit(form, [], first(by("a", "1"))))],
+          late(phone),
+        );
+        if (first === late) expectRefused(result, "unread-action");
+        else logged(result);
+      }
   });
 
   test("anchors: datum-unbound-source, datum-unsupplied-source, datum-undrawn-source, hold-target, part-with-passage, undeclared-part", () => {

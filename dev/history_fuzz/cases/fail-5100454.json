@@ -1,0 +1,191 @@
+{
+  "seed": 5100454,
+  "setup": {
+    "tab": false,
+    "session": false,
+    "pi": true,
+    "feed": false,
+    "kills": 15
+  },
+  "steps": [
+    [
+      "wait",
+      [
+        672313, 975270, 405366, 78855, 899977, 833601, 489295, 382527, 86772, 399012,
+        937677, 877985
+      ],
+      false
+    ],
+    [
+      "pick",
+      [
+        353784, 246761, 114830, 813170, 785010, 833397, 706207, 502924, 663851, 933038,
+        391467, 871392
+      ],
+      false
+    ],
+    [
+      "edit",
+      [
+        439513, 359019, 325159, 267867, 612577, 592826, 181533, 442567, 652809, 356925,
+        279542, 988282
+      ],
+      false
+    ],
+    [
+      "task",
+      [
+        374700, 471646, 641493, 251645, 723244, 639851, 48773, 444179, 357937, 352821,
+        646273, 756975
+      ],
+      true
+    ],
+    [
+      "overlap",
+      [
+        51576, 420472, 353435, 264607, 376199, 144373, 540323, 799048, 875290, 938566,
+        74889, 2579
+      ],
+      false
+    ],
+    [
+      "turn",
+      [
+        886148, 951369, 599722, 983622, 350858, 514954, 698275, 635082, 97482, 201858,
+        928828, 185870
+      ],
+      true
+    ],
+    [
+      "decide",
+      [
+        218612, 161282, 814194, 534822, 893777, 237796, 646997, 856532, 386006, 536969,
+        101742, 303456
+      ],
+      true
+    ],
+    [
+      "replace_server",
+      [
+        464276, 420792, 804650, 171801, 952950, 911040, 96539, 584239, 108915, 421761,
+        395841, 794079
+      ],
+      false
+    ],
+    [
+      "watch",
+      [
+        296223, 606223, 8944, 31356, 140353, 810967, 222754, 630679, 495278, 523028,
+        167883, 752498
+      ],
+      false
+    ],
+    [
+      "move_page",
+      [
+        990708, 869062, 792730, 235702, 109011, 142678, 481152, 503223, 161637, 805780,
+        602756, 470975
+      ],
+      false
+    ],
+    [
+      "answer",
+      [
+        94329, 762121, 844296, 858576, 19496, 817033, 248798, 22306, 135474, 612699,
+        895921, 946538
+      ],
+      false
+    ],
+    [
+      "wait",
+      [
+        396025, 436996, 223013, 824440, 386710, 173534, 327200, 783842, 646860, 902707,
+        392620, 917416
+      ],
+      false
+    ],
+    [
+      "replace_server",
+      [
+        300210, 723308, 639691, 133380, 906089, 732055, 801562, 493985, 223454, 476193,
+        886741, 895495
+      ],
+      true
+    ],
+    [
+      "save",
+      [
+        436622, 297051, 498104, 41588, 928575, 20337, 641354, 739423, 910697, 947089,
+        618179, 279909
+      ],
+      false
+    ],
+    [
+      "decide",
+      [
+        757491, 140478, 209420, 419453, 75710, 704732, 557546, 299711, 689784, 701989,
+        827383, 408058
+      ],
+      false
+    ],
+    [
+      "done",
+      [
+        135198, 641909, 187965, 491850, 261821, 399456, 898941, 649304, 287777, 541254,
+        940874, 417517
+      ],
+      false
+    ],
+    [
+      "answer",
+      [
+        22336, 704855, 819873, 943390, 237835, 814657, 18757, 268850, 771616, 349958,
+        837807, 411863
+      ],
+      true
+    ],
+    [
+      "draft",
+      [
+        628386, 358737, 522611, 877320, 778653, 743160, 927687, 624316, 588917, 666640,
+        651387, 5345
+      ],
+      true
+    ],
+    [
+      "wait",
+      [
+        839621, 533843, 613849, 205290, 973518, 117631, 758694, 77564, 266872, 38321,
+        252258, 96866
+      ],
+      true
+    ],
+    [
+      "overlap",
+      [
+        497279, 544107, 196914, 718412, 512848, 632567, 298371, 629853, 405321, 905646,
+        190936, 711633
+      ],
+      true
+    ],
+    [
+      "reply",
+      [
+        633368, 701798, 574277, 812266, 87189, 181621, 58954, 18049, 656209, 977024,
+        891300, 425493
+      ],
+      false
+    ],
+    [
+      "save",
+      [
+        715643, 184574, 574171, 186578, 907902, 907907, 313092, 169936, 140154, 1281,
+        590661, 268682
+      ],
+      true
+    ]
+  ],
+  "rule": "driver:AssertionError: command never returned: ['wait', '/dev/shm/lhlcjsc3c_/w/page15']",
+  "said": "Traceback (most recent call last):\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/driver.py\", line 2658, in play\n    getattr(h, f\"step_{name}\")(Pick(numbers))\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/driver.py\", line 1154, in step_wait\n    ran, _ = self.run(\"wait\", self.w.page, timeout=60, **self.kill_of(p))\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/driver.py\", line 258, in run\n    ran = self.w.leaf(*args, kill=kill, kill_after=kill_after, **options)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/world.py\", line 231, in leaf\n    return self.finish(\n           ^^^^^^^^^^^^\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/world.py\", line 222, in finish\n    raise AssertionError(f\"command never returned: {args}\")\nAssertionError: command never returned: ['wait', '/dev/shm/lhlcjsc3c_/w/page15']\n",
+  "first": "Traceback (most recent call last):\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/driver.py\", line 2658, in play\n    getattr(h, f\"step_{name}\")(Pick(numbers))\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/driver.py\", line 1154, in step_wait\n    ran, _ = self.run(\"wait\", self.w.page, timeout=60, **self.kill_of(p))\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/driver.py\", line 258, in run\n    ran = self.w.leaf(*args, kill=kill, kill_after=kill_after, **options)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/world.py\", line 231, in leaf\n    return self.finish(\n           ^^^^^^^^^^^^\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/world.py\", line 222, in finish\n    raise AssertionError(f\"command never returned: {args}\")\nAssertionError: command never returned: ['wait', '/dev/shm/lhlcjsc3c_/w/page15']\n"
+}

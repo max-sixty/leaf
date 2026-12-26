@@ -1,0 +1,207 @@
+{
+  "seed": 5100344,
+  "setup": {
+    "tab": false,
+    "session": true,
+    "pi": true,
+    "feed": false,
+    "kills": 0
+  },
+  "steps": [
+    [
+      "pick",
+      [
+        104152, 661205, 255426, 840490, 18910, 858684, 700334, 490278, 824967, 337436,
+        24349, 250329
+      ],
+      false
+    ],
+    [
+      "wait",
+      [
+        142833, 740998, 824741, 192974, 726687, 865960, 214486, 120983, 957730, 905849,
+        961531, 767111
+      ],
+      false
+    ],
+    [
+      "pick",
+      [
+        615905, 626674, 696924, 449728, 84594, 451830, 859040, 891252, 186661, 450034,
+        268799, 158908
+      ],
+      true
+    ],
+    [
+      "agent_thread",
+      [
+        350164, 148713, 55919, 799933, 686779, 623317, 170910, 827257, 684294, 292959,
+        327889, 502715
+      ],
+      false
+    ],
+    [
+      "other_session",
+      [
+        418305, 523457, 577986, 370933, 971902, 755438, 655509, 386770, 982252, 728971,
+        259630, 153508
+      ],
+      true
+    ],
+    [
+      "ask",
+      [
+        212569, 717357, 538723, 947290, 872508, 987194, 900525, 15818, 938956, 810712,
+        796880, 497577
+      ],
+      false
+    ],
+    [
+      "wait",
+      [
+        786308, 859206, 431348, 877352, 423442, 107520, 446609, 572917, 706906, 843203,
+        33511, 200230
+      ],
+      false
+    ],
+    [
+      "crowd",
+      [
+        261941, 155235, 358681, 799707, 23757, 918946, 593366, 551453, 999299, 788006,
+        533136, 565687
+      ],
+      false
+    ],
+    [
+      "save",
+      [
+        149956, 881048, 15522, 911651, 926401, 798576, 207367, 989619, 944509, 533900,
+        702750, 11275
+      ],
+      false
+    ],
+    [
+      "together",
+      [
+        61513, 930534, 59220, 59235, 31392, 268766, 186480, 788497, 95091, 594239,
+        544806, 404801
+      ],
+      true
+    ],
+    [
+      "reply",
+      [
+        438087, 108428, 657078, 588840, 454046, 934574, 179679, 303151, 998514, 153229,
+        216209, 572646
+      ],
+      false
+    ],
+    [
+      "suggest",
+      [
+        885399, 451319, 460626, 565852, 988905, 587796, 56382, 651378, 515793, 947111,
+        305227, 995204
+      ],
+      false
+    ],
+    [
+      "undo",
+      [
+        482962, 82484, 906274, 358633, 412636, 200569, 7738, 389855, 473631, 992,
+        951031, 367678
+      ],
+      false
+    ],
+    [
+      "decide",
+      [
+        8110, 514995, 655560, 413210, 59813, 696324, 608717, 652084, 262263, 900737,
+        782948, 272891
+      ],
+      true
+    ],
+    [
+      "kill_server",
+      [
+        665942, 301333, 298773, 636338, 673508, 617592, 96366, 62965, 511815, 479104,
+        398147, 649723
+      ],
+      false
+    ],
+    [
+      "kill_server",
+      [
+        573267, 723479, 96910, 453306, 323566, 197100, 712315, 299050, 429797, 143695,
+        795437, 818026
+      ],
+      false
+    ],
+    [
+      "save",
+      [
+        371426, 525844, 634, 654679, 589557, 328651, 507131, 144623, 941444, 82093,
+        659726, 827145
+      ],
+      true
+    ],
+    [
+      "overlap",
+      [
+        502803, 825898, 107857, 858914, 49724, 882019, 140825, 910383, 469867, 579119,
+        364094, 224949
+      ],
+      false
+    ],
+    [
+      "task",
+      [
+        274084, 423825, 25311, 77024, 181317, 70385, 833570, 653018, 190644, 272264,
+        640059, 69550
+      ],
+      false
+    ],
+    [
+      "hook",
+      [
+        218829, 467389, 22645, 789129, 397681, 226271, 313616, 541026, 333304, 844098,
+        908536, 923411
+      ],
+      false
+    ],
+    [
+      "wait",
+      [
+        126845, 949515, 734315, 307595, 782340, 901224, 762800, 177506, 423813, 38717,
+        649351, 530663
+      ],
+      false
+    ],
+    [
+      "task",
+      [
+        27691, 917138, 84889, 398205, 728680, 288403, 800520, 49763, 176289, 281676,
+        216267, 929127
+      ],
+      false
+    ],
+    [
+      "edit",
+      [
+        11128, 996497, 202901, 172543, 771137, 736764, 510464, 441529, 716559, 141734,
+        193846, 214640
+      ],
+      false
+    ],
+    [
+      "media",
+      [
+        313021, 299645, 570671, 824182, 741215, 738987, 39824, 892203, 144561, 318908,
+        212891, 228553
+      ],
+      false
+    ]
+  ],
+  "rule": "driver:AssertionError: command never returned: ['wait', '/dev/shm/lhkdh7uedu/w/page']",
+  "said": "Traceback (most recent call last):\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/driver.py\", line 2658, in play\n    getattr(h, f\"step_{name}\")(Pick(numbers))\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/driver.py\", line 1154, in step_wait\n    ran, _ = self.run(\"wait\", self.w.page, timeout=60, **self.kill_of(p))\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/driver.py\", line 258, in run\n    ran = self.w.leaf(*args, kill=kill, kill_after=kill_after, **options)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/world.py\", line 231, in leaf\n    return self.finish(\n           ^^^^^^^^^^^^\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/world.py\", line 222, in finish\n    raise AssertionError(f\"command never returned: {args}\")\nAssertionError: command never returned: ['wait', '/dev/shm/lhkdh7uedu/w/page']\n",
+  "first": "Traceback (most recent call last):\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/driver.py\", line 2658, in play\n    getattr(h, f\"step_{name}\")(Pick(numbers))\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/driver.py\", line 1154, in step_wait\n    ran, _ = self.run(\"wait\", self.w.page, timeout=60, **self.kill_of(p))\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/driver.py\", line 258, in run\n    ran = self.w.leaf(*args, kill=kill, kill_after=kill_after, **options)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/world.py\", line 231, in leaf\n    return self.finish(\n           ^^^^^^^^^^^^\n  File \"/home/runner/work/leaf/leaf/dev/history_fuzz/world.py\", line 222, in finish\n    raise AssertionError(f\"command never returned: {args}\")\nAssertionError: command never returned: ['wait', '/dev/shm/lhkdh7uedu/w/page']\n"
+}

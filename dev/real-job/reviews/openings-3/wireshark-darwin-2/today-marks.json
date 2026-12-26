@@ -1,0 +1,212 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "The compression generation count shows the trace tag"
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "For the two 16-bit values it leaves out the two padding bytes."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "For the drop function it counts only the padding, not the name."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The reader accepts a process UUID of any length. The writer reserves 16 bytes and copies however many were in the file."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "None of the numeric options are swapped. In a big-endian file read on this machine, service class 900 became 2214789120 and the effective process was not found."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "the 16-bit reader copies four bytes (pcapng-darwin-custom.c:450), so non-zero padding turned trace tag 0x1234 into 0xffff1234."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process numbers restart in each section, as the change's own comments say, but the lookup ignores the section."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is also credited to process record 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The effective process filters, process_info.epid and epname, are registered but never filled in."
+   },
+   {
+    "id": "W12",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "the field is declared 8-bit (packet-darwin.c:479). That rules out every class above BK."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process record written leaks its buffer: the success path has no g_free (pcapng-darwin-custom.c:160)."
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Merging captures strips the processes but keeps the references"
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "They display as pid: 4294967295, with several warnings per packet."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no tests or sample capture. One save-and-reopen test would have caught finding 1."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5"
+  ],
+  "dollars": 0.48373340000000004
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "With a count of 55, the summary says gencnt=55 but the field below it reads “Trace Tag: 0x00000000”. Filtering on frame.darwin.gencnt never matches."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "For the two 16-bit values it leaves out the two padding bytes."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "For the drop function it counts only the padding, not the name."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The reader accepts a process UUID of any length. The writer reserves 16 bytes and copies however many were in the file."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "None of the numeric options are swapped. In a big-endian file read on this machine, service class 900 became 2214789120 and the effective process was not found."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "the 16-bit reader copies four bytes (pcapng-darwin-custom.c:450), so non-zero padding turned trace tag 0x1234 into 0xffff1234."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process numbers restart in each section, as the change's own comments say, but the lookup ignores the section."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "A packet with only an effective process is also credited to process record 0."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The effective process filters, process_info.epid and epname, are registered but never filled in."
+   },
+   {
+    "id": "W12",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "frame.darwin.sc == 900 is refused as “too big for this field, maximum 255”, though 900 is the CTL class: the field is declared 8-bit (packet-darwin.c:479)."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "Each process record written leaks its buffer: the success path has no g_free (pcapng-darwin-custom.c:160)."
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "Merging captures strips the processes but keeps the references"
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "They display as pid: 4294967295, with several warnings per packet."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The change adds no tests or sample capture. One save-and-reopen test would have caught finding 1."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5"
+  ],
+  "dollars": 0.4853334
+ }
+]

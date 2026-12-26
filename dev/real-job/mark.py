@@ -3,6 +3,7 @@
     uv run --frozen python dev/real-job/mark.py faults RUN SIDE     two fresh markers
     uv run --frozen python dev/real-job/mark.py timeline RUN SIDE   what came, and when
     uv run --frozen python dev/real-job/mark.py work RUN SIDE       every tool call, in order
+    uv run --frozen python dev/real-job/mark.py split RUN SIDE      where the seconds went
     uv run --frozen python dev/real-job/mark.py claims RUN SIDE     what `check.py` can try
     uv run --frozen python dev/real-job/mark.py keep RUN SIDE       the evidence, stripped
 
@@ -207,6 +208,50 @@ def work(run: Path, kind: str) -> None:
                 print(f"{when:6.0f} {back:5.0f} {held:7} {sub}{part['name']}: {what[:700]}")
 
 
+KINDS = {
+    "guides": r"skills/leaf|leaf:leaf|page reference|ref\.json|package list",
+    "page": r"leaf/pages/|/leaf/screens/|leaf (page|data|task|server)|index\.html|\$L |pages/",
+}
+
+
+def split(run: Path, kind: str) -> dict:
+    """The seconds up to the last word, by what each step was for. A step is a tool call: the
+    seconds the model took to write it and those spent waiting for it. Steps are told apart by
+    their commands' words, so one that saves the page and tests too counts as the page's."""
+    side = run / kind
+    start, now = start_of(side), start_of(side)
+    spent, kinds, guides = Counter(), {}, 0
+
+    def kind_of(given: dict) -> str:
+        text = json.dumps(given)
+        return next((k for k, words in KINDS.items() if re.search(words, text)), "work")
+
+    kept = [r for p, r in calls_of(side) if "timestamp" in r and "subagents" not in str(p)]
+    thinking = 0.0
+    for record in sorted(kept, key=lambda r: r["timestamp"]):
+        content = (record.get("message") or {}).get("content")
+        took, now = max(0.0, at(record["timestamp"]) - now), max(now, at(record["timestamp"]))
+        if record["type"] not in ("assistant", "user") or not isinstance(content, list):
+            thinking += took
+            continue
+        for part in content:
+            if part["type"] == "tool_use":
+                kinds[part["id"]] = kind_of(part["input"])
+                spent[kinds[part["id"]]] += took + thinking
+                took = thinking = 0.0
+            elif part["type"] == "tool_result":
+                which = kinds.get(part["tool_use_id"], "work")
+                spent[which] += took + thinking
+                took = thinking = 0.0
+                if which == "guides":
+                    guides += len(json.dumps(part["content"]))
+            elif part["type"] == "text" and record["type"] == "assistant":
+                spent["chat"] += took + thinking
+                took = thinking = 0.0
+        thinking += took
+    return {**{k: round(v) for k, v in spent.items()}, "guide_chars": guides}
+
+
 def dollars(side: Path) -> dict:
     calls = {}
     for _, record in calls_of(side):
@@ -244,6 +289,8 @@ if __name__ == "__main__":
         for when, where, text in timeline(run, kind):
             print(f"=== {when:.0f} s  {where}\n{text}\n")
         print(dollars(run / kind), (run / kind / "ended.json").read_text())
+    elif what == "split":
+        print(run.name, kind, split(run, kind), dollars(run / kind))
     elif what == "claims":
         claims(run, kind)
     elif what == "keep":

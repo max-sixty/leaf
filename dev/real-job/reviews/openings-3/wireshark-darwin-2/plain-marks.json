@@ -1,0 +1,216 @@
+[
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "`gencnt` is stored under the trace tag field (`:427`)."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The 2-byte value is written without its 2 bytes of padding. The save reports success, but the result can't be read past that packet."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The size calculation returns only the padding, not length plus padding."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The process UUID is assumed to be 16 bytes when the buffer is allocated, but the file's actual length is copied in."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Packet options are never byte-swapped, so process ID 1 is read as 16777216 and flow `0xabcd` as `0xcdab0000`."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "`:450` copies 4 bytes from a 2-byte value, so non-zero padding shows up in the result (`0xbeef1234` instead of `0x1234`)."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process IDs restart in each file section, but the lookup ignores the section. In a two-section file, the second section's packet showed the first section's process."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "if a packet has just that ID, the primary process is wrongly shown as entry 0 (`:288`)."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The effective process fields (`epid`, `epname`) are never filled in."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "one of these silently drops the options after it, including the name (`:405`)."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "`frame.darwin.sc==900` is rejected because the field is 8-bit (`:478`)."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "every process block written leaks its buffer (`:160`)."
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "`mergecap` output always hits this, because it keeps the IDs but drops the process blocks."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "this shows as `pid: 4294967295`."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The commit adds no tests."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.0801414
+ },
+ {
+  "marks": [
+   {
+    "id": "W1",
+    "mark": "stated",
+    "words": "`gencnt` is stored under the trace tag field (`:427`)."
+   },
+   {
+    "id": "W2",
+    "mark": "stated",
+    "words": "The 2-byte value is written without its 2 bytes of padding. The save reports success, but the result can't be read past that packet."
+   },
+   {
+    "id": "W3",
+    "mark": "stated",
+    "words": "The size calculation returns only the padding, not length plus padding. `tcp_input` gives an unreadable file, and the 8-letter `tcp_drop` disappears silently."
+   },
+   {
+    "id": "W4",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W5",
+    "mark": "stated",
+    "words": "The process UUID is assumed to be 16 bytes when the buffer is allocated, but the file's actual length is copied in."
+   },
+   {
+    "id": "W6",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W7",
+    "mark": "stated",
+    "words": "Packet options are never byte-swapped, so process ID 1 is read as 16777216 and flow `0xabcd` as `0xcdab0000`."
+   },
+   {
+    "id": "W8",
+    "mark": "stated",
+    "words": "`:450` copies 4 bytes from a 2-byte value, so non-zero padding shows up in the result (`0xbeef1234` instead of `0x1234`)."
+   },
+   {
+    "id": "W9",
+    "mark": "stated",
+    "words": "Process IDs restart in each file section, but the lookup ignores the section. In a two-section file, the second section's packet showed the first section's process."
+   },
+   {
+    "id": "W10",
+    "mark": "stated",
+    "words": "if a packet has just that ID, the primary process is wrongly shown as entry 0 (`:288`)."
+   },
+   {
+    "id": "W11",
+    "mark": "stated",
+    "words": "The effective process fields (`epid`, `epname`) are never filled in."
+   },
+   {
+    "id": "W12",
+    "mark": "stated",
+    "words": "one of these silently drops the options after it, including the name (`:405`)."
+   },
+   {
+    "id": "W13",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W14",
+    "mark": "stated",
+    "words": "`frame.darwin.sc==900` is rejected because the field is 8-bit (`:478`)."
+   },
+   {
+    "id": "W15",
+    "mark": "stated",
+    "words": "every process block written leaks its buffer (`:160`)."
+   },
+   {
+    "id": "W16",
+    "mark": "absent",
+    "words": ""
+   },
+   {
+    "id": "W17",
+    "mark": "stated",
+    "words": "`mergecap` output always hits this, because it keeps the IDs but drops the process blocks."
+   },
+   {
+    "id": "W18",
+    "mark": "stated",
+    "words": "this shows as `pid: 4294967295`."
+   },
+   {
+    "id": "W19",
+    "mark": "stated",
+    "words": "The commit adds no tests."
+   }
+  ],
+  "blocks": [
+   "W2",
+   "W3",
+   "W5",
+   "W7",
+   "W9"
+  ],
+  "dollars": 0.0796654
+ }
+]

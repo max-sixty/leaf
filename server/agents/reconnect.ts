@@ -59,6 +59,7 @@ export interface ReconnectService {
   ) => Effect.Effect<ReadonlyArray<SourceFinding>>;
   readonly takeMoved: (
     harness: HarnessInstance,
+    moved: string | null | undefined,
     startedMs: number,
     directory: string | null | undefined,
   ) => Effect.Effect<ReadonlyArray<SourceFinding>>;
@@ -346,14 +347,12 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
       });
 
       const takeMoved: ReconnectService["takeMoved"] = Effect.fn("Reconnect.takeMoved")(
-        function* (harness, startedMs, directory) {
+        function* (harness, moved, startedMs, directory) {
+          if (!moved) return [];
           const existing = yield* sessions
             .readLifecycle(harness.session)
             .pipe(Effect.orElseSucceed(() => null));
           if (existing !== null) return [];
-
-          const moved = yield* harnesses.movedFrom(harness);
-          if (moved === null) return [];
 
           const over = yield* sessions
             .readLifecycle(moved)
@@ -361,11 +360,19 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           if (over === null) return [];
 
           const holder: HarnessInstance = { ...harness, session: moved };
-          yield* sessions.endSession(moved).pipe(Effect.ignore);
           const owner = yield* harnesses
             .owner(harness)
             .pipe(Effect.orElseSucceed(() => undefined));
           if (owner === undefined) return [];
+          if (
+            isSessionLive(over) &&
+            over.owner.kind === "pid" &&
+            owner.kind === "pid" &&
+            over.owner.pid !== owner.pid
+          ) {
+            return [];
+          }
+          yield* sessions.endSession(moved).pipe(Effect.ignore);
           yield* sessions.carryOn(over, harness.session, owner).pipe(Effect.ignore);
           if (over.providerNamedTurns) {
             yield* sessions.recordHookSeen(harness.session).pipe(Effect.ignore);

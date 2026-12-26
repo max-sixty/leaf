@@ -645,6 +645,53 @@ describe("agents/session-lifecycle contracts", () => {
     },
   );
 
+  liveTest(
+    "a session that /clear starts holds the pages of the one it ended, and only that one's",
+    "leaf-slc-clear-",
+    function* ({ dir, st }) {
+      const page = yield* makePage(dir, "cleared");
+      const holder = readClaim(page).pipe(Effect.map((held) => held?.claim.id));
+      const clear = (from: string, to: string, claudePid = process.pid) =>
+        runWith(
+          claudeEnv(st, to, { LEAF_CLEARED: from, CLAUDE_PID: String(claudePid) }),
+          Effect.gen(function* () {
+            const told = yield* hook("claude-code", "SessionStart", to, {
+              source: "clear",
+            });
+            return [told.join(""), yield* holder] as const;
+          }),
+        );
+      yield* inClaude(st, "s1", function* () {
+        yield* withActivatedPage(page, () => Effect.void);
+        yield* cmdClaim(page);
+        yield* endInst("s1");
+      });
+
+      // Another clear follows with no turn between, and SessionEnd comes late.
+      for (const [from, to] of [
+        ["s1", "s2"],
+        ["s2", "s3"],
+      ] as const) {
+        const [told, held] = yield* clear(from, to);
+        assert.strictEqual(held, to);
+        assert.include(told, page);
+        yield* inClaude(st, to, function* () {
+          yield* endInst(from);
+          assert.isTrue(yield* claimActive(page));
+        });
+      }
+
+      yield* inClaude(st, "s1", function* () {
+        yield* hook("claude-code", "SessionStart", "s1", { source: "resume" });
+        assert.strictEqual(yield* holder, "s3");
+      });
+
+      // A second terminal had resumed s3 when the first cleared it.
+      assert.deepStrictEqual(yield* clear("s3", "s4", process.ppid), ["", "s3"]);
+      assert.deepStrictEqual(yield* clear("no-page", "s5"), ["", "s3"]);
+    },
+  );
+
   clockTest(
     "wakes resumed sessions only for unseen input and honors transcript confirmation across escape/quit",
     "leaf-slc-wake-",

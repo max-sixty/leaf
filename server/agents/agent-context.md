@@ -24,10 +24,11 @@ keeps a turn going.
 - **Stop** (`Stop`, `agent_before_settle`), except on Claude Code, where it only closes
   the turn: why the turn goes on (`remedies` again), with new input where no watch
   follows the turn.
-- **A session's start** (`SessionStart`): after a compaction, what to read again and the
-  user's `instructions` from `~/.config/leaf/config.toml`, if the session holds a page
-  (`reloadSkill` in `hooks.ts`). In a session that a conversation was moved to, the
-  pages it couldn't take (`takeMoved` in `reconnect.ts`).
+- **A session's start** (`SessionStart`): after a compaction or a clear, which pages the
+  session holds, what to read again before work on them and the user's `instructions`
+  from `~/.config/leaf/config.toml`, if it holds any (`reloadSkill` in `hooks.ts`). In a
+  session that carries on from another, the pages it couldn't take (`takeMoved` in
+  `reconnect.ts`).
 
 ### Turns that Leaf starts
 

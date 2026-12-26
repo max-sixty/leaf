@@ -35,8 +35,11 @@
  * (https://github.com/anthropics/claude-code/tree/main/mods/sec-default). A hook on one
  * works for everyone else and never runs for those users, so the module registers none.
  * `hooks.json` has command hooks for the ones it would need, the starts after a
- * compaction, at a resume and of a session a conversation was moved to. An organization
- * can also refuse the module whole (`allowManagedModsOnly`).
+ * compaction, at a resume, after `/clear` and of a session a conversation was moved to.
+ * Claude Code tells the session that `/clear` starts nothing of the one it ended
+ * (measured at 2.1.358), so the module names that one in `LEAF_CLEARED`, in a process
+ * that has held a page. An organization can also refuse the module whole
+ * (`allowManagedModsOnly`).
  * Then nothing here runs, and `LEAF_DELIVERS`, which the module sets while it delivers
  * (`announce`), is missing: the watch stands down, and the page's server messages the idle
  * session, naming the command that hands the input over (`wake.input_line`).
@@ -1233,6 +1236,8 @@ export const register: Register = (on, options) => {
   });
 
   on("session.end", async ($, e, next) => {
+    if (holding || (await $.env.get("LEAF_CLEARED")))
+      await $.env.set("LEAF_CLEARED", e.sessionId);
     named = wanted = undefined;
     generation++;
     begun.clear();

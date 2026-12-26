@@ -475,6 +475,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
         summaries: [],
         unread: { "05311e6e": "05311e6e", "26420026": "26420026" },
         leading: null,
+        drawn_on: null,
       },
     ]);
     expect(headers.map((thread) => thread.last_unread)).toEqual(["26420026"]);

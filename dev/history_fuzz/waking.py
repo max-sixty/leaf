@@ -79,7 +79,7 @@ class Claude:
         self.nothing = []
         self.opening, self.raced = False, set()
         self.undone_at, self.replied_at = {}, {}
-        self.others, self.taken_at = [], 0.0
+        self.others, self.taken_at = [], float("inf")
 
     def say(self, *what):
         self.log.append(f"{time.monotonic() - self.began:7.2f} " + " ".join(str(x) for x in what))
@@ -588,6 +588,7 @@ class Claude:
             self.comment(p.below(30) / 10)
         self.pump(p.below(12) / 10)
         self.queue = []  # Those are the last session's.
+        self.taken_at = float("inf")
         self.others.append((self.w.session, self.w.holder, self.socket))
         self.w.session = f"s{len(self.others) + 1}"
         self.w.hold()

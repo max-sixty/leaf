@@ -690,6 +690,33 @@ class History(Races, Hands):
             part, _ = self.run("page", "state", self.w.page, widget)
             hold(part.code == 0, "state-answers", repr(part))
         self.check_printed(ran.json, widget, part and part.json)
+        shown = self.page().shown
+        if shown and p.chance(60):
+            root = p.of([*shown])
+            named = p.of([m["id"] for m in shown[root]])
+            one, _ = self.run("page", "state", self.w.page, named)
+            hold(one.code == 0, "state-answers", repr(one))
+            self.check_thread_printed(one.json, root)
+
+    def check_thread_printed(self, said, root):
+        """What `leaf page state` prints of a thread is what the page shows of it."""
+        rule = "page-state-says-what-a-thread-shows"
+        page, thread = self.page(), said["thread"]
+        self.really["a thread's state read"] += 1
+        hold(thread["id"] == root, rule, [thread, root])
+        hold(bool(thread["resolved"]) == bool(page.threads[root]["closed"]), rule, [thread, page.threads[root]["closed"]])
+        got = {m["message"]: m.get("text") for m in said["content"] if m["source"]["kind"] == "message" and not m.get("ephemeral")}
+        want = {m["id"]: m["text"] for m in page.shown[root] if not m["ephemeral"] and m["id"] not in page.withdrawn}
+        if said["history"]["next_after"] is None:
+            hold({i: t for i, t in got.items() if i in want or i not in page.withdrawn} == want, rule, [got, want])
+        for a in said["state"]:
+            hold(self.events[a["seq"] - 1]["id"] not in page.withdrawn, rule, a)
+        asks = {w for w, r in page.asks.items() if r == root}
+        told = {q["source"]["id"] for q in said["questions"] if q["source"]["kind"] == "widget"}
+        gone = {w for w in asks if any(w in m["holds"] and m["id"] in page.withdrawn for m in page.messages.values())}
+        hold(asks - gone <= told and told <= asks, rule, ["asks", sorted(asks), sorted(told)])
+        owes = page.threads[root]["owed"] and page.threads[root]["closed"] != "agent"
+        hold(bool(said["activity"]["answers"]) == bool(owes), rule, [said["activity"], page.threads[root]["owed"]])
 
     def check_printed(self, said, widget, part):
         """What `leaf page state` prints is what the page shows and the log says."""

@@ -60,6 +60,7 @@ from render_harness import (
     expect_preview_words,
     fetch_whole_state,
     held_frames,
+    hold_routes,
     holding,
     http_error_console,
     leaf_page,
@@ -428,9 +429,16 @@ def test_sort_film_waits_while_the_source_is_read(request, serve, engine):
         ),
         native_frames=True,
     )
-    # Opened at the source rather than by its link: the film's autoplay delay runs in
-    # real time while the page loads, and a click after a slow load would follow it.
-    page = open_page(phone_browser, url + "#sort-source-pane")
+    # Opened at the source rather than by its link, since a click after a slow load could
+    # follow the film's autoplay delay. The source's own widget comes late, so the film is
+    # drawn, and its delay passes, before the page has moved to the source.
+    page = phone_browser.new_page()
+    with hold_routes(page, "**/lf-code.js*") as late:
+        page.goto(url + "#sort-source-pane")
+        holding(page, late, 1, "the source's widget")
+        expect(page.locator("#sort-film .sort-play")).to_be_visible()
+        page.clock.run_for(2500)
+    wait_until_ready(page)
     scroll_settled(page)
     page.clock.run_for(2500)
     rendered(page)

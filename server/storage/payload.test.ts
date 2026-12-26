@@ -60,8 +60,6 @@ describe("storage/payload (plugin payload, skills, instructions, and workflows)"
 
         for (const rel of [
           "bin/leaf",
-          "pyproject.toml",
-          "uv.lock",
           "hooks/hooks.json",
           "hooks/claude-code.ts",
           "hooks/codex.json",
@@ -77,7 +75,7 @@ describe("storage/payload (plugin payload, skills, instructions, and workflows)"
           "packages/diagram/registry.json",
           "packages/diff/registry.json",
           "packages/playground/registry.json",
-          "src/leaf/__main__.py",
+          "server/main.ts",
         ]) {
           const stat = yield* statIfExists(pathService.join(root, rel));
           assert.strictEqual(stat?.type, "File", rel);
@@ -129,25 +127,6 @@ describe("storage/payload (plugin payload, skills, instructions, and workflows)"
           binaryFiles,
           [],
           `binary files in the tree: ${binaryFiles.join(", ")}`,
-        );
-
-        // No custom package index or uv.toml; uv.lock is the sole .lock file.
-        const pyprojectLines = (yield* fs.readFileString(
-          pathService.join(root, "pyproject.toml"),
-        )).split(/\r?\n/);
-        assert.deepStrictEqual(
-          pyprojectLines.filter(
-            (line) => line.includes("index") && !line.trimStart().startsWith("#"),
-          ),
-          [],
-        );
-        assert.deepStrictEqual(
-          tracked.filter((rel) => pathService.basename(rel) === "uv.toml"),
-          [],
-        );
-        assert.deepStrictEqual(
-          tracked.filter((rel) => rel.endsWith(".lock")),
-          ["uv.lock"],
         );
 
         // Root AGENTS.md names every non-dot top-level directory in the tree.

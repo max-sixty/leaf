@@ -1,80 +1,16 @@
-# The one project: the repository is the plugin, and the plugin is this uv
-# project. A harness installs the tree or loads it in place; `bin/leaf`
-# runs `uv run --project <that root>`, and the environment appears on the
-# first run, synced into `.venv` beside this file: one environment per
-# installed version.
+# Python developer-tooling and test workspace root.
 #
-# The Python application lives at `src/leaf`;
-# `module-root` points the build backend there. This is Leaf's layout, not a
-# harness requirement: the plugin root is the installation boundary, while
-# `skills/leaf/SKILL.md` is the agent's instruction entry point. `uv sync`
-# installs the project editable, so `schema.py` resolves application resources
-# through `__file__` into this same tree.
-#
-# Dependencies state the lowest version the suite passes on, with no upper cap.
-# `uv.lock` ships in the install, so a harness runs the versions the suite last
-# passed on.
-#
-# The dev group is what the suite and `leaf-dev` need on top of the runtime:
-# pytest, the accessibility checks, and screenshot assertions. These run here
-# rather than carrying
-# dependency headers of their own — developer tools like the suite, so one environment
-# covers both. `bin/leaf` passes `--no-dev`, so an install never fetches the group,
-# though the lock records it.
-#
-# psutil is a compiled extension, so every install fetches a platform wheel for it
-# rather than pure Python. It is a runtime dependency because every page claim
-# reads the process tree above it (`machine.py`).
-# pywhatwgurl resolves captured resource URLs and checks the `uri` format with a
-# WHATWG URL parser. It is pure Python, so URL validation needs no native
-# build toolchain on older Linux systems.
-# regress is an ECMAScript regular-expression engine; schema `pattern`s are read
-# with it (`registry/schema.py`) so they mean what they mean to the browser rather
-# than Python's `re`, whose `$` also matches before a final newline.
-# watchdog supplies the native subscriptions shared by page maintenance, delivery
-# waits and developer previews, avoiding repeated idle filesystem scans. 7.0 shares
-# one inotify instance across a process (`file_changes`).
-#
-# Browser render checks, static exports, and screenshots now run on Bun via
-# `server/vendor/playwright-core.js`, so Playwright is a dependency of the browser tests
-# and `leaf-dev`, not of the runtime.
+# Leaf's server, CLI, hooks, render checks, and hosted worker run on Bun
+# (`server/`, `bin/leaf`, `worker/server/`), so this root project carries no
+# Python runtime dependencies or package build. Its `dev` dependency group
+# provides pytest, Playwright, `leaf-dev` (`dev/`), and Python lint/type tools
+# for the surviving Python browser tests and developer tooling.
 
 [project]
 name = "leaf"
 version = "0"
 requires-python = ">=3.12"
-dependencies = [
-  "anyio>=4.10",
-  "click>=8.2",
-  "jmespath>=1",
-  "jsonschema>=4.18",
-  "linkify-it-py>=2",
-  "markdown-it-py>=4",
-  "mdit-py-plugins>=0.4",
-  "psutil>=6",
-  "pywhatwgurl>=0.1.2",
-  "referencing>=0.28.4",
-  "regress>=2026.9",
-  "starlette>=0.48",
-  "tinycss2>=1.4",
-  "tree-sitter>=0.25.2",
-  "tree-sitter-javascript>=0.25.0",
-  "turbohtml>=1.7",
-  "uvicorn>=0.31.1",
-  "watchdog>=7.1.0",
-  "websockets>=15",
-]
-
-[project.scripts]
-leaf = "leaf.__main__:main"
-
-[build-system]
-requires = ["uv_build>=0.9"]
-build-backend = "uv_build"
-
-[tool.uv.build-backend]
-module-root = "src"
-module-name = "leaf"
+dependencies = []
 
 [dependency-groups]
 dev = [
@@ -93,28 +29,18 @@ dev = [
   "pytest-regtest>=2.7",
   # The YAML snapshots `interact_support.yaml_document` writes.
   "pyyaml>=6",
-  # Reads bundled package scripts' declared dependencies (`tests/interact_support.py`).
-  "packaging>=22",
   # The developer tooling package in `dev/`.
   "leaf-dev",
   "ty>=0.0.94",
   "ruff>=0.17.3",
-  "datamodel-code-generator>=0.87.0",
   # Draws the edits and placements that move a floating box
   # (`journeys/test_floating_box_motion.py`).
   "hypothesis>=6",
-  # Holds `src/leaf`'s layer packages to one order (`.config/importlinter.ini`).
-  "import-linter>=2.17",
 ]
 
-# An install never syncs the members, but uv reads their `pyproject.toml` files to
-# check the lock on every unfrozen run, so a partial copy of the tree that runs
-# `bin/leaf` carries them (`leaf_dev.arms.PAYLOAD`).
-#
-# Keep `[tool.uv]` free of resolver settings such as `exclude-newer`: an
-# installed copy re-resolves `uv.lock` whenever the host's index isn't the
-# lock's (and `uv run --script` on bundled `packages/*/scripts/*.py` walks up to
-# this file too), so an index without upload times would exclude every release.
+# Keep `[tool.uv]` free of resolver settings such as `exclude-newer`: `uv run
+# --script` on bundled `packages/*/scripts/*.py` walks up to this file inside a
+# checkout, and an index without upload times would exclude every release.
 [tool.uv.workspace]
 members = ["dev"]
 
@@ -155,7 +81,7 @@ preview = true
 explicit-preview-rules = true
 
 [tool.ruff.lint.isort]
-known-first-party = ["leaf", "leaf_dev"]
+known-first-party = ["leaf_dev"]
 
 # No code outside the CLI, the commands and the tests imports a `leaf-dev` command
 # module (dev/AGENTS.md).

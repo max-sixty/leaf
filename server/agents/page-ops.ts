@@ -37,7 +37,7 @@ import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
 import { checkedText, loggedId, messageMarkupFindings } from "../records/source-checks";
 import { answered, isOpen } from "../records/standing";
-import type { OwnTaskRecord } from "../records/tasks-workflows";
+import type { OwnTaskRecord } from "../records/tasks";
 import {
   type FoldedThread,
   InForce,
@@ -1068,7 +1068,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
 });
 
 /**
- * Compute the newest standing input seq in `thread` matching `tasks-workflows.ts:handedOver`
+ * Compute the newest standing input seq in `thread` matching `workflows.ts:handedOver`
  * (covering both user turns in `exchange(thread)` and answered user widget actions
  * inside `thread`).
  */

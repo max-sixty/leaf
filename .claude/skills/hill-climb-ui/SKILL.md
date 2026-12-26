@@ -89,7 +89,7 @@ Within `evals/prompts/case.yaml`:
    picked a worse structure.
 
 2. **Fix the owning layer — subtractive first.** Classify each gap by owner:
-   - **Core runtime, CSS, and checks** (`browser/`, `src/`)
+   - **Core runtime, CSS, and checks** (`browser/`, `server/`)
    - **Bundled packages, widgets, and themes** (`packages/`)
    - **Authoring instructions and registry metadata** (`skills/leaf/`,
      `browser/registry.json`, `packages/*/registry.json`)

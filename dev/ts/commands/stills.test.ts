@@ -12,34 +12,36 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { BunServices } from "@effect/platform-bun";
 import { Cause, Effect, Exit } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
+import { type ViewportWindow, WINDOWS } from "../lib/browser.ts";
 import { userError } from "../lib/cli.ts";
-import {
-  formatTraceback,
-  type RegionRect,
-  said,
-  type StateInfo,
-  type StillsWorkerVisit,
-  type Window,
-} from "../lib/py-states.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { resolveStates } from "../lib/states/index.ts";
+import { formatTraceback, said } from "../lib/visits.ts";
 import {
   type CompareResult,
   geometryAdded,
   geometrySaid,
+  type RegionRect,
   runStills,
+  type StillsArmVisit,
   type StillsDeps,
+  type StillsStateInfo,
   STYLED,
 } from "./stills.ts";
 
 const execFileAsync = promisify(execFile);
-const MACBOOK: Window = { width: 1440, height: 900, touch: false };
+const MACBOOK: ViewportWindow = WINDOWS.macbook;
 
 const namedError = (name: string, message: string): Error =>
   Object.assign(new Error(message), { name });
 
-const makeState = (name: string, window: Window = MACBOOK): StateInfo => ({
+const makeState = (
+  name: string,
+  window: ViewportWindow = MACBOOK,
+): StillsStateInfo => ({
   name,
   source: "fixture",
   window,
@@ -65,7 +67,7 @@ const createHarness = () => {
     out,
     arms,
     visited: [] as Array<[string, string]>,
-    windows: [] as Array<Window>,
+    windows: [] as Array<ViewportWindow>,
     compared: [] as Array<string>,
     cropped: [] as Array<string>,
     lines: [] as Array<string>,
@@ -81,9 +83,9 @@ const createHarness = () => {
         for (const f of ["base-crop.png", "head-crop.png", "diff.png"])
           writeFileSync(path.join(folder, f), "png");
       }),
-    driveFn: (_state: StateInfo, _arm: string): Effect.Effect<void, unknown> =>
+    driveFn: (_state: StillsStateInfo, _arm: string): Effect.Effect<void, unknown> =>
       Effect.void,
-    makeDeps(states: ReadonlyArray<StateInfo>): StillsDeps {
+    makeDeps(states: ReadonlyArray<StillsStateInfo>): StillsDeps {
       return {
         states,
         out: h.out,
@@ -102,7 +104,7 @@ const createHarness = () => {
         },
         visitState: ({ state, folder }) =>
           Effect.gen(function* () {
-            const outArms: Record<string, StillsWorkerVisit> = {};
+            const outArms: Record<string, StillsArmVisit> = {};
             for (const arm of ["base", "head"] as const) {
               h.windows.push(state.window);
               const exit = yield* Effect.exit(h.driveFn(state, arm));
@@ -280,54 +282,54 @@ describe("leaf-dev stills", () => {
     },
   );
 
-  it("resolves state windows, --viewport, --touch, and refuses unknown states/viewports via stills_worker", async () => {
-    const py = `
-import json
-from leaf_dev.stills_worker import resolve_states
-names = ["security-boundary", "playground-short-window", "margin-gallery"]
-cases = {
-    "default": resolve_states(names, None, None)[1],
-    "dims": resolve_states(names, "390x844", None)[1],
-    "phone": resolve_states(names, "phone", None)[1],
-    "touch": resolve_states(names, None, True)[1],
-    "no_touch": resolve_states(names, None, False)[1],
-}
-print(json.dumps({k: {s["name"]: s["window"] for s in v} for k, v in cases.items()}))
-`;
-    const { stdout } = await execFileAsync(
-      "uv",
-      ["run", "--frozen", "python", "-c", py],
-      { cwd: REPO_ROOT },
-    );
-    const got = JSON.parse(stdout) as Record<string, Record<string, Window>>;
+  it("resolves state windows, --viewport, --touch, and refuses unknown states/viewports", async () => {
+    const names = ["security-boundary", "playground-short-window", "margin-gallery"];
+    const resolveWindows = async (viewport: string | null, touch: boolean | null) => {
+      const resolved = await Effect.runPromise(
+        resolveStates(names, viewport, touch).pipe(Effect.provide(BunServices.layer)),
+      );
+      return Object.fromEntries(
+        resolved.map((entry) => [
+          entry.state.name,
+          { size: entry.window.size, touch: entry.window.touch ?? false },
+        ]),
+      );
+    };
+    const got = {
+      default: await resolveWindows(null, null),
+      dims: await resolveWindows("390x844", null),
+      phone: await resolveWindows("phone", null),
+      touch: await resolveWindows(null, true),
+      no_touch: await resolveWindows(null, false),
+    };
     expect(got["default"]).toEqual({
-      "security-boundary": { width: 1440, height: 900, touch: false },
-      "playground-short-window": { width: 844, height: 390, touch: false },
-      "margin-gallery": { width: 390, height: 844, touch: true },
+      "security-boundary": { size: [1440, 900], touch: false },
+      "playground-short-window": { size: [844, 390], touch: false },
+      "margin-gallery": { size: [390, 844], touch: true },
     });
     expect(got["dims"]).toEqual({
-      "security-boundary": { width: 390, height: 844, touch: false },
-      "playground-short-window": { width: 390, height: 844, touch: false },
-      "margin-gallery": { width: 390, height: 844, touch: false },
+      "security-boundary": { size: [390, 844], touch: false },
+      "playground-short-window": { size: [390, 844], touch: false },
+      "margin-gallery": { size: [390, 844], touch: false },
     });
     expect(got["phone"]).toEqual({
-      "security-boundary": { width: 390, height: 844, touch: true },
-      "playground-short-window": { width: 390, height: 844, touch: true },
-      "margin-gallery": { width: 390, height: 844, touch: true },
+      "security-boundary": { size: [390, 844], touch: true },
+      "playground-short-window": { size: [390, 844], touch: true },
+      "margin-gallery": { size: [390, 844], touch: true },
     });
     expect(got["touch"]).toEqual({
-      "security-boundary": { width: 1440, height: 900, touch: true },
-      "playground-short-window": { width: 844, height: 390, touch: true },
-      "margin-gallery": { width: 390, height: 844, touch: true },
+      "security-boundary": { size: [1440, 900], touch: true },
+      "playground-short-window": { size: [844, 390], touch: true },
+      "margin-gallery": { size: [390, 844], touch: true },
     });
     expect(got["no_touch"]).toEqual({
-      "security-boundary": { width: 1440, height: 900, touch: false },
-      "playground-short-window": { width: 844, height: 390, touch: false },
-      "margin-gallery": { width: 390, height: 844, touch: false },
+      "security-boundary": { size: [1440, 900], touch: false },
+      "playground-short-window": { size: [844, 390], touch: false },
+      "margin-gallery": { size: [390, 844], touch: false },
     });
 
     const h = createHarness();
-    const short: Window = { width: 844, height: 390, touch: false };
+    const short: ViewportWindow = { size: [844, 390], touch: false };
     expect(
       (
         await Effect.runPromise(

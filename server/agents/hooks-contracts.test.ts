@@ -34,7 +34,7 @@ import { SESSIONLESS_ENV } from "../records/contract-test-helpers";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { readObservations } from "../records/observations";
 import { cmdStamp } from "../records/stamping";
-import { answerRef } from "../records/tasks-workflows";
+import { answerRef } from "../records/tasks";
 import { withPageTransaction } from "../records/transaction";
 import { openWatchFeed } from "../serving/page-inputs";
 import { makeLivePageSource } from "../serving/page-source";

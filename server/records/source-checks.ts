@@ -71,7 +71,7 @@ import {
 } from "./events";
 import { parseAwareInstant } from "./observations";
 import { loggedWords, pageReading } from "./projection";
-import { ownTaskIds } from "./tasks-workflows";
+import { ownTaskIds } from "./tasks";
 import {
   type FoldedThread,
   buildThreads,

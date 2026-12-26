@@ -109,7 +109,7 @@ Newest first within each part. Each command runs from the root of this branch;
 
 ## What ran
 
-982 new histories of 6,541 steps, on eleven commits of `main` from 6867695ba to 761ade26c0,
+982 new histories of 6,541 steps, on nine commits of `main` from 6867695ba to 761ade26c0,
 besides the 127 saved ones. 882 played a person in a browser: 457 in Chromium, 228 in
 Firefox and 197 in WebKit, 299 of them in a 390 px window with touch. The other 100 were
 `driver.py`'s. Some near the end ran on an overloaded machine, and their stops (a server

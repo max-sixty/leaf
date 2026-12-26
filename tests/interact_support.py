@@ -1144,13 +1144,6 @@ def served_updates(browser: dict) -> list[dict]:
     return [item for item in view["tasks"] if item["source"]["kind"] == "update"]
 
 
-def served_own_tasks(browser: dict) -> list[dict]:
-    """The agent's own tasks, open and ended, as the one view `browser` serves them
-    (`tasks`)."""
-    [view] = browser["views"].values()
-    return [item for item in view["tasks"] if item["source"]["kind"] == "task"]
-
-
 def open_own_tasks(state: dict) -> list[dict]:
     """The own tasks the agent still owes among an agent-facing state's `tasks`, as
     `page state` prints them for the page, a thread or a widget."""

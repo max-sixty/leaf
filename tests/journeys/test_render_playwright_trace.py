@@ -419,12 +419,8 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     user.keyboard.press("t")
     expect(picture).to_have_attribute("data-lf-datum", frame)
 
-    unknown = [stream | {"monotonicTime": None} for stream in record["streams"]]
-    set_data(directory, "recording", record | {"streams": unknown})
+    set_data(directory, "recording", record)
     told(user)
-    expect(
-        widget.get_by_text("Times start at the first captured event")
-    ).to_be_visible()
     expect(picture).to_have_attribute("data-lf-datum", frame)
     user.keyboard.press("Escape")
 
@@ -472,7 +468,11 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     assert next_box["height"] == pytest.approx(44, abs=0.5)
     user.close()
 
-    set_data(directory, "recording", record)
+    unknown = [stream | {"monotonicTime": None} for stream in record["streams"]]
+    set_data(directory, "recording", record | {"streams": unknown})
+    expect(
+        open_page(browser, url).get_by_text("Times start at the first captured event")
+    ).to_be_visible()
     exported = tmp_path / "recording.html"
     export_page(directory, exported)
     offline = browser.new_page()

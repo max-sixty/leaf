@@ -19,7 +19,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from pathlib import Path
 
 import yaml
@@ -336,16 +336,17 @@ def lay_folder(work: Path, name: str, job: dict) -> None:
         kept = SCRATCH / "clones" / f"{name}-{clone['commit'][:12]}"
         with FILLING:
             if not kept.exists():
-                draft = kept.with_suffix(".draft")
-                shutil.rmtree(draft, ignore_errors=True)
-                draft.mkdir(parents=True)
+                # Its own, since a second `run.py` may be fetching the same one.
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                draft = Path(tempfile.mkdtemp(prefix=f"{kept.name}.", dir=kept.parent))
                 git(draft, "init", "-q")
                 git(draft, "fetch", "-q", "--depth", "1", clone["repository"],
                     clone["commit"])  # fmt: skip
                 paths = clone.get("paths", ["."])
                 git(draft, "checkout", "-q", "FETCH_HEAD", "--", *paths)
                 shutil.rmtree(draft / ".git")
-                draft.rename(kept)
+                with suppress(OSError):
+                    draft.rename(kept)
         shutil.copytree(kept, work, symlinks=True)
     for path in (work, *work.rglob("*")):
         if not path.is_symlink():

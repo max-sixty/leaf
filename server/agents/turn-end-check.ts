@@ -93,7 +93,6 @@ import { collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import type { DeliveryWriteError } from "./delivery";
 import {
@@ -705,6 +704,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   const fileLock = yield* FileLock;
   const home = yield* StateHome;
   const claims = yield* Claims;
+  const sessions = yield* Sessions;
   const threadService = yield* Thread;
 
   const held = yield* claims.held(sessionId).pipe(Effect.orElseSucceed(() => []));
@@ -888,7 +888,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
     if (skippedMissing) continue;
 
     if (lines.length > 0) {
-      yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);
+      yield* sessions.queueLines(sessionId, lines).pipe(Effect.ignore);
       told.push(...lines);
     }
     yield* noteCheck(pageDir, sessionId, asked, {
@@ -1167,6 +1167,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
   DeliveryWriteError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Sessions
 > {
+  const sessions = yield* Sessions;
   const held = Predicate.isObject(payload["basis"])
     ? (payload["basis"] as Readonly<Record<string, unknown>>)
     : {};
@@ -1201,7 +1202,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
       `Leaf's turn-end check started a fork to repair ${pageDir}/index.html at ` +
       `revision ${startRevision} and couldn't read what came of it ` +
       `(${String(payload["failed"] ?? "")}). The page may hold edits Leaf hasn't activated${compare}`;
-    yield* queueAgentLines(sessionId, [line]).pipe(Effect.ignore);
+    yield* sessions.queueLines(sessionId, [line]).pipe(Effect.ignore);
     return { changed: [], told: [line], log: `the page repair: ${failed}` };
   }
 
@@ -1266,7 +1267,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
     .pipe(Effect.catchIf(isAbsentError, () => Effect.void));
 
   if (lines.length > 0) {
-    yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);
+    yield* sessions.queueLines(sessionId, lines).pipe(Effect.ignore);
   }
 
   const ended =

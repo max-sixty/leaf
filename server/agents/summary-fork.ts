@@ -32,7 +32,6 @@ import type { PageLog } from "../records/events";
 import { noteObservation } from "../records/observations";
 import { activeSummaries, spokenMessages } from "../records/threads";
 import type { PageTransactionHandle } from "../records/transaction";
-import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import { summaryHint } from "./delivery";
 import { Words, guidance, readAnswer, runFacts } from "./instructions";
@@ -222,6 +221,7 @@ export const summaryTakeAnswer = Effect.fn("summaryFork.takeAnswer")(function* (
   const threadService = yield* Thread;
   const claims = yield* Claims;
   const presence = yield* Presence;
+  const sessions = yield* Sessions;
 
   const rawBasis = Predicate.isObject(payload["basis"])
     ? (payload["basis"] as Readonly<Record<string, unknown>>)
@@ -281,17 +281,17 @@ export const summaryTakeAnswer = Effect.fn("summaryFork.takeAnswer")(function* (
 
   if (!stepResult.ok) {
     outcome = { outcome: "failed", why: stepResult.why };
-    yield* queueAgentLines(sessionId, [
-      handedSummaryLine(basis.page, basis, stepResult.why),
-    ]).pipe(Effect.ignore);
+    yield* sessions
+      .queueLines(sessionId, [handedSummaryLine(basis.page, basis, stepResult.why)])
+      .pipe(Effect.ignore);
   } else if (stepResult.value.kind === "declined") {
     outcome = { outcome: "declined" };
   } else if (stepResult.value.kind === "dropped") {
     outcome = { outcome: "dropped" };
   } else {
-    yield* queueAgentLines(sessionId, [
-      toldSummaryLine(basis.page, stepResult.value.record),
-    ]).pipe(Effect.ignore);
+    yield* sessions
+      .queueLines(sessionId, [toldSummaryLine(basis.page, stepResult.value.record)])
+      .pipe(Effect.ignore);
     outcome = { outcome: "summarized", summary: stepResult.value.record.id };
   }
 

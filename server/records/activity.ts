@@ -117,29 +117,7 @@ const isQuiet = (
 // Session phase helpers
 // ============================================================================
 
-type SessionPhase = "unstarted" | "open" | "closed" | "ended";
-
-type SessionPhaseTurn =
-  | { readonly kind: "unstarted" }
-  | { readonly kind: "open"; readonly id: string }
-  | { readonly kind: "closed"; readonly id: string | null };
-
-/**
- * Either a decoded `SessionLifecycle` (`endedAt` + discriminated `turn`) or a
- * flat presence/wire record (`ended` / `turn_closed` / `turn` id).
- */
-type SessionPhaseRecord =
-  | {
-      readonly endedAt: unknown;
-      readonly turn: SessionPhaseTurn;
-      readonly [key: string]: unknown;
-    }
-  | {
-      readonly ended?: unknown;
-      readonly turn_closed?: unknown;
-      readonly turn?: string | null | undefined;
-      readonly [key: string]: unknown;
-    };
+export type SessionPhase = "unstarted" | "open" | "closed" | "ended";
 
 export interface PresenceReading {
   readonly session_alive: boolean | null;
@@ -163,58 +141,26 @@ export interface PresenceReading {
   readonly [key: string]: unknown;
 }
 
-const isStructuredSessionRecord = (
-  record: SessionPhaseRecord,
-): record is { readonly endedAt: unknown; readonly turn: SessionPhaseTurn } =>
-  "endedAt" in record && Predicate.isObject(record.turn);
-
-const sessionTurnId = (record: SessionPhaseRecord): string | null =>
-  isStructuredSessionRecord(record)
-    ? record.turn.kind === "unstarted"
-      ? null
-      : record.turn.id
-    : (record.turn ?? null);
-
-/** Pure phase reading for a `SessionLifecycle` or flat presence/wire record. */
 export const sessionPhase = (
-  record: SessionPhaseRecord | null | undefined,
+  record: Readonly<Record<string, unknown>> | null | undefined,
 ): SessionPhase | null => {
   if (record === null || record === undefined) return null;
-  if (isStructuredSessionRecord(record)) {
-    if (record.endedAt !== null && record.endedAt !== undefined) return "ended";
-    return record.turn.kind;
-  }
-  if (record.ended !== undefined && record.ended !== null) return "ended";
-  if (record.turn_closed !== undefined && record.turn_closed !== null) {
+  if (record["ended"] !== undefined && record["ended"] !== null) return "ended";
+  if (record["turn_closed"] !== undefined && record["turn_closed"] !== null) {
     return "closed";
   }
-  if (record.turn !== undefined && record.turn !== null && record.turn.length > 0) {
-    return "open";
-  }
+  if (record["turn"] !== undefined && record["turn"] !== null) return "open";
   return "unstarted";
 };
 
-/** Whether `record` is live with an open turn (and matches `turnId` if provided). */
-export const isTurnOpen = (
-  record: SessionPhaseRecord | null | undefined,
-  turnId?: string | null,
+export const turnOpen = (
+  record: Readonly<Record<string, unknown>> | null | undefined,
+  turnId: string | null = null,
 ): boolean =>
-  record !== null &&
-  record !== undefined &&
   sessionPhase(record) === "open" &&
-  (turnId === undefined || turnId === null || sessionTurnId(record) === turnId);
-
-/** Whether `record`'s latest turn is closed (and matches `turnId` if provided). */
-export const isTurnClosed = (
-  record: SessionPhaseRecord | null | undefined,
-  turnId?: string | null,
-): boolean =>
   record !== null &&
   record !== undefined &&
-  (isStructuredSessionRecord(record)
-    ? record.turn.kind === "closed"
-    : record.turn_closed !== undefined && record.turn_closed !== null) &&
-  (turnId === undefined || turnId === null || sessionTurnId(record) === turnId);
+  (turnId === null || record["turn"] === turnId);
 
 // ============================================================================
 // Activity
@@ -368,7 +314,7 @@ export const claimantTurn = (
     stepSince = since;
   }
 
-  if (!isTurnOpen(present) || opened === null) {
+  if (!turnOpen(present) || opened === null) {
     return {
       running: false,
       ended: closed,

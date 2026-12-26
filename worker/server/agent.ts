@@ -2,15 +2,14 @@
  * Hosted Codex App Server harness and turn follower for `leaf.page`.
  *
  * Uses `Semaphore.make(1)` for serialized dispatch/commit accounting, an
- * `RcRef` (`idleTimeToLive: Duration.infinity`) + monotonic `Deferred` close
- * latch for race-free App Server lifecycle, a dedicated per-turn `Scope` owned
- * by setup on failure and by the follower fiber after `turn/start`, and
+ * `RcRef` (`idleTimeToLive: Duration.infinity`) + `Ref<boolean>` close flag
+ * for race-free App Server lifecycle, a dedicated per-turn `Scope` owned by
+ * setup on failure and by the follower fiber after `turn/start`, and
  * `Sessions.closeTurn` CAS for epoch-safe close.
  */
 import {
   Clock,
   Context,
-  Deferred,
   Duration,
   Effect,
   Exit,
@@ -21,7 +20,7 @@ import {
   type PlatformError,
   Predicate,
   RcRef,
-  Schema,
+  Ref,
   Scope,
   Semaphore,
 } from "effect";
@@ -423,29 +422,6 @@ export const prepareCodexDelivery = Effect.fn("agent.prepareCodexDelivery")(func
   );
 });
 
-export class HostedHarnessClosedError extends Schema.TaggedError<
-  HostedHarnessClosedError,
-  { readonly brand: unique symbol }
->()("HostedHarnessClosedError", {
-  reason: Schema.String,
-}) {
-  override get message(): string {
-    return this.reason;
-  }
-}
-
-export class HostedServerSpawnError extends Schema.TaggedError<
-  HostedServerSpawnError,
-  { readonly brand: unique symbol }
->()("HostedServerSpawnError", {
-  reason: Schema.String,
-  cause: Schema.optional(Schema.Defect()),
-}) {
-  override get message(): string {
-    return this.reason;
-  }
-}
-
 type ThreadFailureError = Effect.Error<ReturnType<Thread["Service"]["failAnswer"]>>;
 
 type AppServerRpcError =
@@ -453,15 +429,7 @@ type AppServerRpcError =
   | WebSocketError
   | WebSocketTimeoutError;
 
-type HostedServerAcquireError =
-  | HostedHarnessClosedError
-  | HostedServerSpawnError
-  | RefusedError
-  | PlatformError.PlatformError;
-
 type HostedAgentError =
-  | HostedHarnessClosedError
-  | HostedServerSpawnError
   | ThreadFailureError
   | ServerChangingError
   | AppServerRpcError
@@ -554,7 +522,11 @@ interface HostedServerProcess {
 interface MakeWebsiteCodexHarnessOptions {
   readonly siteRoot?: string | undefined;
   readonly streamSilence?: Duration.Input | undefined;
-  readonly spawnServer?: () => Effect.Effect<HostedServerProcess, Error, Scope.Scope>;
+  readonly spawnServer?: () => Effect.Effect<
+    HostedServerProcess,
+    RefusedError | PlatformError.PlatformError,
+    Scope.Scope
+  >;
 }
 
 interface TokenUsage {
@@ -596,48 +568,27 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
     const abortWaitMs = Duration.toMillis(TURN_ABORT_WAIT);
 
     const harnessLock = yield* Semaphore.make(1);
-    const closed = yield* Deferred.make<void>();
-    const isClosed = Deferred.isDone(closed);
+    const closedRef = yield* Ref.make(false);
     const followingThreads = new Map<string, string>();
     const heldWaiters = new Set<string>();
     let nextRequestId = 0;
 
-    // Acquire waiter leases in a dedicated child scope registered BEFORE the
-    // FiberSets so LIFO teardown finishes active followers before releasing leases.
-    const waitersScope = yield* Scope.make();
-    yield* Scope.addFinalizer(
-      scope,
-      Effect.sync(() => {
-        heldWaiters.clear();
-      }).pipe(Effect.andThen(Scope.close(waitersScope, Exit.void))),
-    );
+    // Acquire waiter leases in a forked child scope registered BEFORE the FiberSets
+    // so LIFO teardown finishes active followers before releasing leases.
+    const waitersScope = yield* Scope.fork(scope);
 
     const followers = yield* FiberSet.make<void, never>();
     const titleFibers = yield* FiberSet.make<void, never>();
     const prewarmFibers = yield* FiberSet.make<void, never>();
 
-    const spawnHostedServer: Effect.Effect<
-      HostedServerProcess,
-      HostedServerSpawnError | RefusedError | PlatformError.PlatformError,
-      Scope.Scope
-    > = Effect.gen(function* () {
-      const serverScope = yield* Scope.Scope;
+    const spawnHostedServer = Effect.gen(function* () {
       yield* logAgent("app_server_spawn_started");
       return yield* timedLog(
         "app_server_spawn_completed",
         {},
         Effect.gen(function* () {
           if (options.spawnServer !== undefined) {
-            return yield* options.spawnServer().pipe(
-              Effect.mapError((cause) =>
-                cause instanceof RefusedError
-                  ? cause
-                  : new HostedServerSpawnError({
-                      reason: errorDetailMessage(cause),
-                      cause,
-                    }),
-              ),
-            );
+            return yield* options.spawnServer();
           }
           const codexExecutable = yield* findExecutable("codex");
           if (codexExecutable === undefined) {
@@ -659,7 +610,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               LEAF_AGENT: currentAgent,
             },
             cwd: siteCwd,
-          }).pipe(withDeps, Effect.provideService(Scope.Scope, serverScope));
+          });
           return {
             endpoint: started.endpoint,
             pid: Number(started.handle.pid),
@@ -669,8 +620,8 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       );
     });
 
-    // Register follower drain BEFORE `serverRef` and `closed` so LIFO teardown:
-    // 1. latches `closed` (stopping continuations and late spawns),
+    // Register follower drain BEFORE `serverRef` and `closedRef` so LIFO teardown:
+    // 1. marks `closedRef` (stopping continuations and late spawns),
     // 2. closes `serverRef` (stopping App Server so followers see dropped sockets),
     // 3. awaits every follower writing `turn_failed`,
     // 4. finalizes FiberSets and releases waiter leases.
@@ -681,10 +632,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       idleTimeToLive: Duration.infinity,
     });
 
-    yield* Scope.addFinalizer(
-      scope,
-      Deferred.succeed(closed, undefined).pipe(Effect.asVoid),
-    );
+    yield* Scope.addFinalizer(scope, Ref.set(closedRef, true));
 
     const allocRequestId = (): number => nextRequestId++;
 
@@ -698,32 +646,23 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         ...(pending !== undefined ? { onNotification: (m) => pending.push(m) } : {}),
       });
 
-    const ensureOpen = Effect.gen(function* () {
-      if (yield* isClosed) {
-        return yield* new HostedHarnessClosedError({
-          reason: "the website harness is closed",
-        });
-      }
-    });
-
     const ensureServer = (): Effect.Effect<
       HostedServerProcess,
-      HostedServerAcquireError
+      RefusedError | PlatformError.PlatformError
     > =>
-      Effect.gen(function* () {
-        yield* ensureOpen;
-        const existing = yield* Effect.scoped(
-          Effect.gen(function* () {
-            const server = yield* RcRef.get(serverRef);
-            if (yield* server.isRunning) return server;
-            yield* RcRef.invalidate(serverRef);
-            return undefined;
-          }),
-        );
-        if (existing !== undefined) return existing;
-        yield* ensureOpen;
-        return yield* Effect.scoped(RcRef.get(serverRef));
-      });
+      Effect.scoped(
+        Effect.gen(function* () {
+          if (yield* Ref.get(closedRef)) {
+            return yield* new RefusedError({
+              reason: "the website harness is closed",
+            });
+          }
+          const server = yield* RcRef.get(serverRef);
+          if (yield* server.isRunning) return server;
+          yield* RcRef.invalidate(serverRef);
+          return yield* RcRef.get(serverRef);
+        }),
+      );
 
     const holdWaiter = (
       threadId: string,
@@ -1284,7 +1223,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
     ): Effect.Effect<void> =>
       Effect.gen(function* () {
         const excluding = new Set(initialExcluding);
-        while (!(yield* isClosed)) {
+        while (!(yield* Ref.get(closedRef))) {
           const continuation = yield* harnessLock
             .withPermit(nextUnacceptedAgentEvent(pageDir, excluding).pipe(withDeps))
             .pipe(Effect.orElseSucceed(() => null));
@@ -1364,7 +1303,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           Effect.gen(function* () {
             let inputs = yield* pendingAgentInputs(pageDir).pipe(withDeps);
             let threadId = inputs.get(eventId) ?? null;
-            let serverEndpoint = "";
 
             if (inputs.has(eventId) && threadId === null) {
               const server = yield* timedLog(
@@ -1372,7 +1310,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                 { eventId },
                 ensureServer(),
               );
-              serverEndpoint = server.endpoint;
               const existingClaim = yield* claims.holder(pageDir);
               threadId =
                 existingClaim !== null && existingClaim.claim.harness === "embedded"
@@ -1401,9 +1338,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                 : (inputs.get(eventId) ?? null);
             return {
               attached,
-              endpoint:
-                serverEndpoint ||
-                (attached !== null ? (followingThreads.get(attached) ?? "") : ""),
+              endpoint: attached !== null ? (followingThreads.get(attached) ?? "") : "",
             };
           }),
         )

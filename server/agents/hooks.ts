@@ -17,6 +17,7 @@ import {
   Layer,
   Option,
   Path,
+  PlatformError,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
@@ -36,7 +37,6 @@ import {
   fileStamp,
   installedProtocol,
   isAbsentError,
-  launcher,
   pluginRoot,
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -46,7 +46,11 @@ import { Completions } from "./completions";
 import { Delivery, type DeliveryInfraError, type DeliveryWriteError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
-import { type EnvironmentHarnessName, type HookPayload } from "./harnesses/types";
+import {
+  type EnvironmentHarnessName,
+  type HarnessInstance,
+  type HookPayload,
+} from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { recordFollower } from "./page-ops";
 import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
@@ -69,6 +73,9 @@ import { watchBetweenTurns } from "./watch";
 
 /** BSD `EX_TEMPFAIL` (75): emitted by `cmdPages` when the checkout moves on. */
 const EX_TEMPFAIL = 75;
+
+const isPermissionDenied = (err: unknown): boolean =>
+  PlatformError.isPlatformError(err) && err.reason._tag === "PermissionDenied";
 
 interface DispatchHookOptions {
   readonly ifClaimed?: boolean | undefined;
@@ -184,9 +191,30 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           Effect.orDie,
         );
 
+      // An unreadable page folder pauses nothing (`session-lifetime.md`).
+      const heldClaims = (sid: string) =>
+        claims
+          .held(sid)
+          .pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed([])));
+      const listedClaims = (sid: string) =>
+        claims
+          .list(sid)
+          .pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed([])));
+      // Best-effort transcript ack: a bad page log or lock contention must not abort
+      // a hook (especially Stop before `closeTurn`).
+      const confirmTranscript = (hooked: HarnessInstance, payload: HookPayload) =>
+        delivery
+          .confirmEntered(hooked, payload)
+          .pipe(
+            Effect.catchTag(
+              ["PlatformError", "FileLockError", "LockTimeoutError"],
+              () => Effect.void,
+            ),
+          );
+
       const reloadSkill: HooksService["reloadSkill"] = Effect.fn("Hooks.reloadSkill")(
         function* (sessionId) {
-          const held = yield* claims.held(sessionId);
+          const held = yield* heldClaims(sessionId);
           if (held.length === 0) return null;
           const pages = held.map((r) => r.claim.page).join(", ");
           const skill = pathService.join(
@@ -239,7 +267,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             // A new process forgets the hooks recorded so far, so it takes over first. A
             // session that never held a page has no owner to take over from.
             if (last !== null && last.owner.kind !== "unowned") {
-              // Missing owner env (e.g. unset CLAUDE_PID) skips takeover rather than failing the hook.
+              // Missing owner env skips takeover rather than failing the hook.
               const owner = yield* harnesses
                 .owner(hooked)
                 .pipe(Effect.catchTag("RefusedError", () => Effect.undefined));
@@ -262,13 +290,13 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const turnId = payload.turn_id ?? undefined;
 
           if (event === "PreToolUse") {
-            const held = yield* claims.list(sid);
+            const held = yield* listedClaims(sid);
             if (held.length === 0) {
               yield* sessions.promptTurn(sid, turnId);
               return;
             }
             if (spec.deliveryAck === "transcript") {
-              yield* delivery.confirmEntered(hooked, payload);
+              yield* confirmTranscript(hooked, payload);
             }
             return;
           }
@@ -351,10 +379,10 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               event === "Stop") &&
             spec.deliveryAck === "transcript"
           ) {
-            yield* delivery.confirmEntered(hooked, payload);
+            yield* confirmTranscript(hooked, payload);
           }
 
-          const held = yield* claims.held(sid);
+          const held = yield* heldClaims(sid);
           const closes = event === "Stop" && !spec.stopContinues;
           if (closes || (unserved.length === 0 && held.length === 0)) {
             if (event === "Stop") {
@@ -367,10 +395,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           }
 
           if (event === "UserPromptSubmit" && payload.cwd != null) {
-            // A removed or synthetic cwd skips move tracking; corrupt session-changes still surface.
-            yield* provide(noteSessionMove(sid, payload.cwd)).pipe(
-              Effect.catchIf(isAbsentError, () => Effect.void),
-            );
+            yield* provide(noteSessionMove(sid, payload.cwd));
           }
 
           const ended = yield* hookTransport.carryTurn(
@@ -389,8 +414,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             const watchesBetween = yield* harnesses.watchesBetweenTurns(hooked);
             const wakes = yield* harnesses.inputWakes(hooked);
             if (!watchesBetween && wakes) {
-              // Post-Stop wake is best-effort for transient lock contention or page refusals;
-              // corrupt session/claim records and I/O failures still surface.
+              // Post-Stop wake skips transient lock contention or page refusals.
               yield* wake
                 .wakeSession(sid)
                 .pipe(
@@ -411,7 +435,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           }
           const sid = payload.session_id ?? "";
           if (sid.length === 0) return null;
-          const held = yield* claims.held(sid);
+          const held = yield* heldClaims(sid);
           if (held.length === 0) return null;
           const watching = yield* harnesses.fromHook(harnessName, sid);
           if (!(yield* harnesses.watchesBetweenTurns(watching))) return null;
@@ -422,14 +446,11 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
       const hasMovedOn = Effect.gen(function* () {
         // An in-place plugin upgrade may remove the old install directory under a long-lived follower.
-        const bin = yield* provide(launcher()).pipe(
-          Effect.catchIf(isAbsentError, () => Effect.undefined),
-        );
-        if (bin === undefined || !(yield* isExecutable(bin))) return true;
         const root = yield* provide(pluginRoot()).pipe(
           Effect.catchIf(isAbsentError, () => Effect.undefined),
         );
-        if (root === undefined) return false;
+        if (root === undefined) return true;
+        if (!(yield* isExecutable(pathService.join(root, "bin", "leaf")))) return true;
         const onDisk = yield* provide(installedProtocol(root));
         return onDisk !== undefined && onDisk !== KERNEL_PROTOCOL;
       });
@@ -444,10 +465,9 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
       ) {
         const pagesOut: Array<Readonly<Record<string, unknown>>> = [];
         for (const [pageDir, listing] of live) {
-          // A page directory may disappear between listing read and preview check.
           const preview = yield* pageServices
             .isPreview(pageDir)
-            .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed(false)));
+            .pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed(false)));
           pagesOut.push({
             page_key: listing.page_key,
             url: listing.url,
@@ -491,7 +511,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 Effect.orDie,
               );
 
-        const initialHeld = sid.length > 0 ? yield* claims.held(sid) : [];
+        const initialHeld = sid.length > 0 ? yield* heldClaims(sid) : [];
         if (initialHeld.length === 0) {
           const empty = yield* formatPagesListing(sid, claude, [], [], true, false);
           yield* emitLine(JSON.stringify(empty));
@@ -535,13 +555,14 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
 
               if (changed) {
                 yield* feed.reset;
-                const heldList = yield* claims.held(sid);
+                const heldList = yield* heldClaims(sid);
                 heldSet = new Set<string>();
                 for (const r of heldList) {
-                  // Keep the claimed path if the directory vanished mid-poll.
                   heldSet.add(
                     yield* provide(canonicalPath(r.claim.page)).pipe(
-                      Effect.catchIf(isAbsentError, () => Effect.succeed(r.claim.page)),
+                      Effect.catchIf(isPermissionDenied, () =>
+                        Effect.succeed(r.claim.page),
+                      ),
                     ),
                   );
                 }
@@ -572,9 +593,12 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                   [];
                 if (forking) {
                   for (const pageDir of heldSet) {
-                    // Drop follower state for a page removed between watch passes.
+                    // Drop follower state for a page that vanished or became unreadable.
                     const srcStamp = yield* provide(sourceStamp(pageDir)).pipe(
-                      Effect.catchIf(isAbsentError, () => Effect.undefined),
+                      Effect.catchIf(
+                        (err) => isAbsentError(err) || isPermissionDenied(err),
+                        () => Effect.undefined,
+                      ),
                     );
                     if (srcStamp === undefined) {
                       looked.delete(pageDir);
@@ -648,18 +672,21 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (sid.length === 0) return null;
 
           if (payload.turn_end) {
-            const held = yield* claims.held(sid);
+            const held = yield* heldClaims(sid);
             const facts: Array<PageFacts> = [];
             for (const resolved of held) {
               const pageDir = resolved.claim.page;
-              // Skip a page that disappeared or has broken source so remaining held pages still check.
+              // Skip an unreadable page or broken source so remaining held pages still check.
               const events = yield* provide(readEvents(pageDir)).pipe(
-                Effect.catchIf(isAbsentError, () => Effect.undefined),
+                Effect.catchIf(isPermissionDenied, () => Effect.undefined),
               );
               if (events === undefined) continue;
               const reading = yield* presence.readWork(pageDir, events).pipe(
                 Effect.catchTag("RefusedError", () => Effect.undefined),
-                Effect.catchIf(isAbsentError, () => Effect.undefined),
+                Effect.catchIf(
+                  (err) => isAbsentError(err) || isPermissionDenied(err),
+                  () => Effect.undefined,
+                ),
               );
               if (reading === undefined) continue;
               facts.push(yield* pageFacts(reading));
@@ -701,7 +728,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           rawPayload,
         );
         const sid = normalized.session_id ?? "";
-        const held = sid.length > 0 ? yield* claims.list(sid) : [];
+        const held = sid.length > 0 ? yield* listedClaims(sid) : [];
         const unclaimed = Boolean(options?.ifClaimed) && held.length === 0;
 
         if (unclaimed && (options?.watch || options?.pages || options?.fork)) {
@@ -715,7 +742,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         ) {
           const hooked = yield* harnesses.fromHook(harnessName, sid);
           if (harnesses.specFor(hooked.name).sandboxBridge) {
-            // Missing owner env (e.g. unset CLAUDE_PID) skips opportunistic bridge setup.
+            // Missing owner env skips opportunistic bridge setup.
             const owner = yield* harnesses
               .owner(hooked)
               .pipe(Effect.catchTag("RefusedError", () => Effect.undefined));
@@ -732,8 +759,8 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                   }
                 }),
               ).pipe(
-                // Bridge startup on PreToolUse is opportunistic: startup races/timeouts must not
-                // block the tool call, while corrupt bridge/session records still surface.
+                // Bridge startup on PreToolUse is opportunistic: startup races/timeouts
+                // must not block the tool call.
                 Effect.catchTag(
                   ["StillStartingError", "DetachedStartError", "LockTimeoutError"],
                   () => Effect.void,

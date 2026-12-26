@@ -32,7 +32,7 @@ import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken, waitingDelivery } from "./codex";
 import { runAdapter } from "./codex-adapter";
-import { Delivery, inlineDelivery, pointedDeliveryId } from "./delivery";
+import { Delivery, inlineContext, inlineDelivery, pointedDeliveryId } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { decodeHookPayloadJson } from "./harnesses/types";
 import { HookTransport, stopContinues } from "./hook-transport";
@@ -41,15 +41,7 @@ import { makeHooksLayer } from "./hooks-test-helpers";
 import { readEvents } from "../records/events";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
-import {
-  CHANGES_SUFFIX,
-  LIFECYCLE_SUFFIX,
-  SESSION_CHANGES,
-  SESSION_LIFECYCLE,
-  SESSION_STATE,
-  STATE_SUFFIX,
-  type SessionLifecycle,
-} from "./schemas";
+import { LIFECYCLE_SUFFIX, SESSION_LIFECYCLE, type SessionLifecycle } from "./schemas";
 import { isTurnClosed, Sessions } from "./sessions";
 import {
   checkServerState,
@@ -1157,18 +1149,17 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
   );
 
   it.live(
-    "surfaces RecordCorruptError for corrupt session records at the hook boundary while tolerating an absent cwd",
+    "surfaces RecordCorruptError on corrupt lifecycle while skipping unreadable page folders and closing Stop turns on unreadable page logs",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hook-corrupt-" });
-        const stateHome = pathService.join(dir, "state");
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hook-faults-" });
         const pageDir = pathService.join(dir, "page");
 
         const layer = makeHooksLayer({
-          XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: "sess-corrupt-ok",
+          XDG_STATE_HOME: pathService.join(dir, "state"),
+          CLAUDE_CODE_SESSION_ID: "sess-hook-faults",
           CLAUDE_PID: String(process.pid),
           LEAF_DELIVERS: String(process.pid),
         });
@@ -1178,16 +1169,10 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const home = yield* StateHome;
           const claims = yield* Claims;
           const harnesses = yield* Harnesses;
-
-          yield* cmdInit(pageDir, { selected: [] });
-          const page = yield* canonicalPath(pageDir);
-          yield* fs.writeFileString(
-            pathService.join(page, "index.html"),
-            "<!doctype html><html><head><title>C</title></head><body><p>Hi</p></body></html>",
-          );
-          yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
+          const sessions = yield* Sessions;
 
           // 1. Corrupt lifecycle record surfaces RecordCorruptError on UserPromptSubmit.
+          yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
           const corruptLifecyclePath = SESSION_LIFECYCLE.file(
             home.sessionFile("sess-corrupt-lc", LIFECYCLE_SUFFIX),
             pathService,
@@ -1201,45 +1186,76 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             .pipe(Effect.flip);
           assert.strictEqual(lcErr._tag, "RecordCorruptError");
 
-          // 2. Corrupt session-state record surfaces RecordCorruptError on recordHookSeen.
-          const corruptStatePath = SESSION_STATE.file(
-            home.sessionFile("sess-corrupt-state", STATE_SUFFIX),
-            pathService,
+          // 2. Unreadable page log at Stop still closes the turn despite confirmEntered I/O error,
+          //    and an unreadable page folder pauses neither UserPromptSubmit nor cmdPages.
+          yield* cmdInit(pageDir, { selected: [] });
+          const page = yield* canonicalPath(pageDir);
+          yield* fs.writeFileString(
+            pathService.join(page, "index.html"),
+            "<!doctype html><html><head><title>F</title></head><body><p>Hi</p></body></html>",
           );
-          yield* fs.writeFileString(corruptStatePath, "{corrupt state");
-          const stateErr = yield* hooks
-            .dispatchHook("claude-code", {
-              session_id: "sess-corrupt-state",
-              hook_event_name: "UserPromptSubmit",
-            })
-            .pipe(Effect.flip);
-          assert.strictEqual(stateErr._tag, "RecordCorruptError");
-
-          // 3. A valid claimed session tolerates a vanished cwd in UserPromptSubmit,
-          //    while a corrupt session-changes record surfaces RecordCorruptError.
           const harness = (yield* harnesses.fromEnv)!;
           yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
+
+          const transcriptPath = pathService.join(dir, "transcript.jsonl");
+          yield* fs.writeFileString(
+            transcriptPath,
+            `${JSON.stringify({
+              type: "hook_additional_context",
+              attachment: {
+                content: [
+                  inlineContext({
+                    id: "0123456789abcdef",
+                    batches: [{ page, events: [{ id: "ev-1", seq: 1 }] }],
+                  }),
+                ],
+              },
+            })}\n`,
+          );
+
           yield* hooks.dispatchHook("claude-code", {
             session_id: harness.session,
             hook_event_name: "UserPromptSubmit",
-            prompt_id: "p-missing-cwd",
-            cwd: pathService.join(dir, "no-such-directory"),
+            prompt_id: "p-open",
+            cwd: dir,
           });
-
-          const corruptChangesPath = SESSION_CHANGES.file(
-            home.sessionFile(harness.session, CHANGES_SUFFIX),
-            pathService,
+          const eventsPath = pathService.join(page, EVENTS_FILE);
+          yield* Effect.ensuring(
+            Effect.gen(function* () {
+              yield* fs.chmod(eventsPath, 0o000);
+              yield* hooks.dispatchHook("claude-code", {
+                session_id: harness.session,
+                hook_event_name: "Stop",
+                transcript_path: transcriptPath,
+              });
+              assert.isTrue(
+                isTurnClosed(yield* sessions.readLifecycle(harness.session)),
+              );
+            }),
+            fs.chmod(eventsPath, 0o644).pipe(Effect.ignore),
           );
-          yield* fs.writeFileString(corruptChangesPath, "{corrupt changes");
-          const changesErr = yield* hooks
-            .dispatchHook("claude-code", {
-              session_id: harness.session,
-              hook_event_name: "UserPromptSubmit",
-              prompt_id: "p-corrupt-changes",
-              cwd: dir,
-            })
-            .pipe(Effect.flip);
-          assert.strictEqual(changesErr._tag, "RecordCorruptError");
+
+          yield* Effect.ensuring(
+            Effect.gen(function* () {
+              yield* fs.chmod(page, 0o000);
+              yield* hooks.dispatchHook("claude-code", {
+                session_id: harness.session,
+                hook_event_name: "UserPromptSubmit",
+                prompt_id: "p-unreadable-dir",
+                cwd: dir,
+              });
+              const lines: Array<string> = [];
+              yield* hooks.cmdPages({ session_id: harness.session }, "claude-code", {
+                maxPasses: 1,
+                emit: (line) =>
+                  Effect.sync(() => {
+                    lines.push(line);
+                  }),
+              });
+              assert.isAbove(lines.length, 0);
+            }),
+            fs.chmod(page, 0o700).pipe(Effect.ignore),
+          );
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

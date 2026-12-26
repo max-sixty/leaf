@@ -32,7 +32,7 @@ const install = () => {
   homes.push(home);
   const root = path.join(home, "plugins/cache/leaf/leaf/local");
   copyInto(root);
-  const leaf = (...args: ReadonlyArray<string>) =>
+  const run = (args: ReadonlyArray<string>, input = "") =>
     new Promise<{ code: number | null; out: string }>((resolve) => {
       const child = spawn(path.join(root, "bin", "leaf"), args, {
         cwd: home,
@@ -43,8 +43,16 @@ const install = () => {
         stream.on("data", (chunk: Buffer) => (out += chunk.toString()));
       }
       child.on("close", (code) => resolve({ code, out }));
+      child.stdin.end(input);
     });
-  return { home, leaf, root };
+  const leaf = (...args: ReadonlyArray<string>) => run(args);
+  /** The follower Claude Code's session starts with, which builds the bundle. */
+  const follow = () =>
+    run(
+      ["hook", "--harness", "claude-code", "--if-claimed", "--pages"],
+      JSON.stringify({ hook_event_name: "Pages", session_id: "s" }),
+    );
+  return { follow, home, leaf, root, run };
 };
 
 const started = (root: string) =>
@@ -57,14 +65,43 @@ const bundled = (root: string) =>
   })?.size ?? 0) > 0;
 const settled = { timeout: 60_000 };
 const listed = { code: 0, out: '{"pages":[]}\n' };
+/** The installed files, each with a hash of what it holds. */
+const contents = (root: string) =>
+  Object.fromEntries(
+    fs
+      .readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => {
+        const file = path.join(entry.parentPath, entry.name);
+        return [path.relative(root, file), Bun.hash(fs.readFileSync(file)).toString()];
+      }),
+  );
 
 describe("an installed copy", () => {
-  it("builds one bundle for several first commands, and runs it from then on", async () => {
-    const { home, leaf, root } = install();
+  it.each(["codex", "antigravity", "pi"])(
+    "is left as it was installed in %s, which may trust only what it holds",
+    async (harness) => {
+      const { home, leaf, root, run } = install();
+      const installed = contents(root);
+      const page = path.join(home, "page");
 
-    expect(await Promise.all([0, 1, 2, 3].map(() => leaf("page", "list")))).toEqual(
-      Array(4).fill(listed),
-    );
+      await run(["mcp"]);
+      expect((await leaf("page", "init", page)).code).toBe(0);
+      for (const hook_event_name of ["SessionStart", "UserPromptSubmit", "Stop"]) {
+        const payload = { cwd: home, hook_event_name, session_id: "s", turn_id: "t" };
+        await run(["hook", "--harness", harness], JSON.stringify(payload));
+      }
+      expect(await leaf("page", "list")).toEqual(listed);
+
+      expect(contents(root)).toEqual(installed);
+    },
+  );
+
+  it("builds one bundle for several first hooks, and runs it from then on", async () => {
+    const { follow, home, leaf, root } = install();
+
+    const first = await Promise.all([0, 1, 2, 3].map(follow));
+    expect(first.map(({ code }) => code)).toEqual([0, 0, 0, 0]);
     await vi.waitUntil(() => bundled(root), settled);
     expect(started(root)).toEqual(["start.js", "start.js.jsc"]);
 
@@ -89,7 +126,7 @@ describe("an installed copy", () => {
   });
 
   it("keeps an old version's build out of the version that replaced it", async () => {
-    const { home, leaf, root } = install();
+    const { follow, home, leaf, root } = install();
     const main = path.join(root, "server/main.ts");
     const words = "Build and run interactive pages";
     fs.writeFileSync(
@@ -99,21 +136,23 @@ describe("an installed copy", () => {
     copyInto(path.join(home, "next"));
 
     expect((await leaf("--help")).out).toContain("The old version");
+    await follow();
     const before = path.join(home, "before");
     fs.renameSync(root, before);
     fs.renameSync(path.join(home, "next"), root);
     expect((await leaf("--help")).out).toContain(words);
+    await follow();
     await vi.waitUntil(() => bundled(before) && bundled(root), settled);
 
     expect((await leaf("--help")).out).toContain(words);
   });
 
   it("tries once where the build fails, and runs from source", async () => {
-    const { leaf, root } = install();
+    const { follow, leaf, root } = install();
     // Bun makes no bytecode of a script that awaits at its top level.
     fs.appendFileSync(path.join(root, "server/main.ts"), "await 0;\n");
 
-    expect(await leaf("page", "list")).toEqual(listed);
+    expect((await follow()).code).toBe(0);
     await vi.waitUntil(() => started(root).includes("start.js.jsc"), settled);
 
     expect(started(root)).toEqual(["start.js", "start.js.jsc"]);
@@ -124,11 +163,11 @@ describe("an installed copy", () => {
   it.skipIf(process.getuid?.() === 0)(
     "runs from source and says nothing where it can't write",
     async () => {
-      const { leaf, root } = install();
+      const { follow, leaf, root } = install();
       const folder = path.join(root, "server/platform");
       fs.chmodSync(folder, 0o555);
 
-      expect(await leaf("page", "list")).toEqual(listed);
+      expect((await follow()).code).toBe(0);
       expect(await leaf("page", "list")).toEqual(listed);
 
       fs.chmodSync(folder, 0o755);

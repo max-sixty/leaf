@@ -55,7 +55,6 @@ from leaf_support import (
     SERVICE_FILE,
     flocked,
     kernel_protocol,
-    kernel_registry,
     latest_revision,
     lock_is_held,
     now_iso,
@@ -584,15 +583,6 @@ def shipped_sheets() -> list[Path]:
     ]
 
 
-def shipped_core_registry() -> dict:
-    """The kernel registry with the core layer's declarations beside it, the layer
-    facts `page init` starts every composition from, unstamped."""
-    return {
-        **kernel_registry(),
-        **json.loads((ASSETS / "registry.json").read_text()),
-    }
-
-
 def shipped_payload():
     """Tracked and unignored candidate files a completed change would ship."""
     listed = subprocess.run(
@@ -764,15 +754,6 @@ graph LR
   </pre></lf-diagram>
 </section>""",
 )
-
-
-def bound_twice(source: str) -> str:
-    """Markup binding the data source `source` under two contracts, which no document
-    may do (`contract-conflict`)."""
-    return (
-        f'<lf-diff id="{source}-diff" source="{source}"></lf-diff>'
-        f'<lf-text-document id="{source}-text" source="{source}"></lf-text-document>'
-    )
 
 
 def package_path(path: Path) -> str:

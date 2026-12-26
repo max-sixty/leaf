@@ -484,8 +484,13 @@ export class ServingRuntime extends Context.Service<
         .filter((entry) => entry.type === "Directory")
         .map((entry) => entry.name)
         .sort()) {
+        // A misshapen package stops only the pages that select it.
         const bytes = yield* readBrowserFiles(
           pathService.join(bundledPackagesDir, pkgName),
+        ).pipe(
+          Effect.catchTag("RefusedError", () =>
+            Effect.succeed(new Map<string, Uint8Array>()),
+          ),
         );
         for (const [rel, data] of bytes) {
           identityInputs.set(`layer:/${pkgName}/${rel}`, data);

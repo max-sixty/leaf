@@ -31,7 +31,7 @@ import { type EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { NoopWakeLayer, UnreadHandoverLayer } from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { isRunningLeaf, payloadProvenance, readLayerRecord } from "../source/layer";
 import { EVENTS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
@@ -54,25 +54,6 @@ import {
 } from "./hosting";
 import { pageUnreadable } from "../source/revisions";
 import { cmdInit, refuseUnreadable } from "./vendoring";
-
-const NoopWakeLayer = Layer.succeed(WakeNotifier, {
-  wakePage: () => Effect.void,
-  wakeInterrupted: () => Effect.void,
-  wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
-});
-
-const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
 
 const UnavailableExportBrowserLayer = Layer.succeed(StaticExportBrowser, {
   renderStaticDocument: () =>
@@ -672,6 +653,39 @@ describe("server/pages/hosting", () => {
         );
         expect(refused.message).toContain("held by session sess-b");
         expect((yield* readLayerRecord(canonDir))?.packages).toEqual([]);
+      }),
+    ));
+
+  it("page init copies the bytes it checked, though the package changes meanwhile", () =>
+    inOwnHome((temp) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const sheet = `${temp}/project/defaults.css`;
+        const checked = ".checked { color: red; }\n";
+        yield* fs.makeDirectory(`${temp}/project`);
+        yield* fs.writeFileString(sheet, checked);
+
+        const project = `./${pathService.relative(process.cwd(), `${temp}/project`)}`;
+        yield* cmdInit(`${temp}/page`, { selected: [project] }).pipe(
+          Effect.provideService(FileSystem.FileSystem, {
+            ...fs,
+            // Someone saves the sheet as soon as `page init` has read it.
+            readFile: (path) =>
+              fs
+                .readFile(path)
+                .pipe(
+                  Effect.tap(() =>
+                    path === sheet
+                      ? fs.writeFileString(sheet, ".unchecked {}")
+                      : Effect.void,
+                  ),
+                ),
+          }),
+        );
+        const copy = `${temp}/page/${PACKAGES_DIR}/project/defaults.css`;
+        expect(yield* fs.readFileString(sheet)).toBe(".unchecked {}");
+        expect(yield* fs.readFileString(copy)).toBe(checked);
       }),
     ));
 });

@@ -68,7 +68,7 @@ const servedPage = Effect.fnUntraced(function* (
   const page = yield* stampedPage(env, pageDir);
   const server = yield* Effect.acquireRelease(
     leafJson(env, "server", "start", page),
-    () => runMainCli(["server", "stop", page], { env }).pipe(Effect.orDie),
+    () => leafJson(env, "server", "stop", page).pipe(Effect.scoped, Effect.orDie),
   );
   return { page, url: String(server.url) };
 });
@@ -1418,8 +1418,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-cli-dead-" });
       const page = yield* canonicalPath(pathService.join(dir, "page"));
       const env = {
-        XDG_STATE_HOME: pathService.join(dir, "state"),
-        CLAUDE_CODE_SESSION_ID: "cli-dead",
+        ...sessionEnv(pathService.join(dir, "state"), "cli-dead"),
         CLAUDE_PID: "999999999",
       };
       const made = yield* runMainCli(["page", "init", page], { env });
@@ -2321,5 +2320,53 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           assert.include(refused.stderr, "Leaf can't read the page");
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a start leaves a page with the live session it was given to", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-held-" });
+      const maker = sessionEnv(`${dir}/state`, "maker");
+      const taker = sessionEnv(`${dir}/state`, "taker");
+      const { page, url } = yield* servedPage(maker, `${dir}/page`);
+      yield* leafJson(taker, "page", "claim", page);
+      yield* leafJson(
+        maker,
+        "page",
+        "claim",
+        yield* stampedPage(maker, `${dir}/other`),
+      );
+      const service = fs.readFileString(
+        SERVICE.file(`${page}/${SERVICE_FILE}`, yield* Path.Path),
+      );
+      const before = yield* service;
+
+      const again = yield* runMainCli(["server", "start", page], { env: maker });
+      assert.strictEqual(again.exitCode, 1);
+      const { error } = JSON.parse(again.stdout);
+      assert.include(error, "session taker");
+      assert.include(error, `leaf page claim ${page}`);
+      const state = yield* leafJson(taker, "page", "state", page);
+      assert.strictEqual(state.claim_session, "taker");
+      assert.strictEqual(yield* service, before);
+      yield* untilAnswers(url, true);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("a start takes and serves a page whose holder has ended", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-ended-" });
+      const maker = sessionEnv(`${dir}/state`, "maker");
+      const successor = sessionEnv(`${dir}/state`, "successor");
+      const { page, url } = yield* servedPage(maker, `${dir}/page`);
+      yield* leafJson(maker, "session", "end", "maker");
+
+      const started = yield* leafJson(successor, "server", "start", page);
+      assert.strictEqual(started.url, url);
+      const state = yield* leafJson(successor, "page", "state", page);
+      assert.strictEqual(state.claim_session, "successor");
+      yield* untilAnswers(url, true);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

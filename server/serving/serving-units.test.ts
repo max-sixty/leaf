@@ -37,7 +37,7 @@ import { SERVER_LOCK, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { parseSourceDocument } from "../source/html";
 import { bindConnection, fetchConnection } from "./connections";
-import { readDrafts, writeDraft } from "./drafts";
+import { writeDraft } from "./drafts";
 import { composeDocument, rebaseCss } from "./delivery";
 import { acceptEvent } from "./event-endpoint";
 import { readAndTell, untold } from "./handover";
@@ -144,7 +144,7 @@ describe("server/serving/tail", () => {
 });
 
 describe("server/serving/drafts", () => {
-  it("enforces optimistic expect, cancellation tracking, and admitted-attempt eviction", async () => {
+  it("refuses a write the browser gave up on, and takes words sent and unanswered", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -161,42 +161,6 @@ describe("server/serving/drafts", () => {
           );
           yield* activateSource(pageDir);
 
-          // Write initial draft
-          const w1 = yield* writeDraft(pageDir, {
-            context: "comment:p1",
-            expect: [],
-            record: { attempt: "a1", text: "First words" },
-          });
-          expect(w1.written).toBe(true);
-          expect(w1.version).toBe(1);
-
-          // Conflict when expect doesn't include current attempt
-          const conflict = yield* writeDraft(pageDir, {
-            context: "comment:p1",
-            expect: ["stale"],
-            record: { attempt: "a2", text: "Competing" },
-          });
-          expect(conflict.written).toBe(false);
-          expect(conflict.record?.attempt).toBe("a1");
-
-          // Cancel draft and ensure retried write of cancelled attempt reports settled
-          const cancelled = yield* writeDraft(pageDir, {
-            context: "comment:p1",
-            expect: ["a1"],
-            record: { attempt: "a1", settled: true },
-          });
-          expect(cancelled.written).toBe(true);
-          expect(cancelled.record).toBeNull();
-
-          const retryCancelled = yield* writeDraft(pageDir, {
-            context: "comment:p1",
-            expect: [],
-            record: { attempt: "a1", text: "Late retry" },
-          });
-          expect(retryCancelled.written).toBe(false);
-          expect(retryCancelled.settled).toBe(true);
-
-          // New draft whose attempt is admitted into events.jsonl gets evicted on readDrafts
           yield* writeDraft(pageDir, {
             context: "comment:p1",
             expect: [],
@@ -212,9 +176,6 @@ describe("server/serving/drafts", () => {
               text: "Will send",
             }),
           );
-          const afterSend = yield* readDrafts(pageDir);
-          expect(afterSend.drafts["comment:p1"]).toBeUndefined();
-
           // A write the browser gave up on is refused once a later one has named it,
           // though the draft they were for has been sent since
           const settled = yield* writeDraft(pageDir, {

@@ -15,7 +15,7 @@ import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { cmdInit } from "../pages/vendoring";
 import { ServingRuntime } from "../serving/runtime";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { NoopWakeLayer, UnreadHandoverLayer } from "../serving/serving-test-helpers";
 import {
   type ComposedRegistry,
   type RegistryObject,
@@ -92,26 +92,9 @@ export const makeServingTestLayer = (
   stateHome: string,
   env: Readonly<Record<string, string | undefined>> = {},
 ) =>
-  Layer.mergeAll(
-    ServingRuntime.layer,
-    Layer.succeed(WakeNotifier, {
-      wakePage: () => Effect.void,
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
-    }),
-    Layer.succeed(HandoverRunner, {
-      runRenderPass: () =>
-        Effect.succeed({
-          outcome: "unread",
-          dataVersion: null,
-          findings: [],
-          visuals: {},
-          findingCodes: [],
-        }),
-    }),
-  ).pipe(Layer.provideMerge(makeTestAgentsLayer(stateHome, env)));
+  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+    Layer.provideMerge(makeTestAgentsLayer(stateHome, env)),
+  );
 
 export interface InitializedPageContext {
   readonly dir: string;

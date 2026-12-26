@@ -5,6 +5,7 @@ import re
 import threading
 
 import pytest
+from faulting_proxy import faulting_proxy
 from in_page import widget_verbs
 from interact_support import (
     ROOT,
@@ -13,7 +14,6 @@ from interact_support import (
     append_command,
     moved_threads,
     record_claim,
-    running_http_server,
     trial_family,
     working,
 )
@@ -45,7 +45,6 @@ from render_harness import (
     IMPORTER_CARD,
     REPLAYED_PAGE,
     REPLY_HOST_PAGE,
-    TOKEN,
     expect_questions,
     expect_questions_answered,
     holding,
@@ -55,6 +54,7 @@ from render_harness import (
     open_latest,
     open_page,
     page_comment,
+    page_registry,
     panel_field,
     panel_view,
     render_revision,
@@ -72,12 +72,6 @@ from render_harness import (
 )
 
 from journeys import first_thread_head
-from leaf.pages import hosting as hosting_model
-from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_check.preview import preview_server
-from leaf.serving import http as http_model
-from leaf.source import structure as structure_model
-from leaf.source import vocabulary as vocabulary_model
 from leaf_dev.browser import (
     PANEL_THREAD,
     ticked,
@@ -86,13 +80,11 @@ from leaf_dev.browser import (
 pytestmark = pytest.mark.shifts_unsurveyed
 
 from browser.threads import open_panel_thread
-from leaf_support import latest_revision, read_events, set_data
+from leaf_support import read_events, set_data
 from render_harness import SERVED_TIMEOUT_MS, evaluate_probe
 
 
-def test_the_render_check_reports_a_server_that_stops_answering(
-    browser, tmp_path, monkeypatch
-):
+def test_the_render_check_reports_a_server_that_stops_answering(browser, serve):
     """A read that never comes back is a sentence, not a hang.
 
     `page.evaluate` sends the driver no timeout at all: an evaluate awaiting a fetch
@@ -106,34 +98,21 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     its answer never comes: the number is not the subject, the bound is. Every other
     read and probe keeps the suite's deadline, so a slow machine still renders.
     """
-    monkeypatch.chdir(tmp_path)
-    d = tmp_path / "page"
-    run_leaf("page", "init", d)
-    for _ in (1, 2):
-        stamp_page(d, REPLY_HOST_PAGE, "t")
-
+    url = serve(REPLY_HOST_PAGE)
     asked = threading.Event()
     release = threading.Event()
 
-    class Stalls(http_model.PageEndpoint):
-        """Accepts and drops the gate's read."""
+    def stall(request):
+        if not request.path.startswith("/registry.json"):
+            return False
+        asked.set()
+        release.wait()
+        return True
 
-        def _get(self):
-            if self.path.startswith("/registry.json"):
-                asked.set()
-                release.wait()
-                return None
-            return super()._get()
-
-    httpd = hosting_model.LeafHTTPServer(
-        ("127.0.0.1", 0), http_model.page_endpoint(d, TOKEN, endpoint=Stalls)
-    )
-    with running_http_server(httpd):
+    with faulting_proxy(url, stall) as stalling:
         try:
             failures = render_revision(
-                browser,
-                f"http://127.0.0.1:{httpd.server_address[1]}/versions/v2.html?t={TOKEN}",
-                served_timeout_ms=1500,
+                browser, stalling, served_timeout_ms=1500
             ).findings
         finally:
             release.set()
@@ -184,13 +163,9 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
     contradicted = contradicted.replace(
         "</lf-card></lf-column>", f"</lf-card>{IMPORTER_CARD}</lf-column>"
     )
-    document = structure_model.SourceDocument(contradicted)
-    revision = latest_revision(d)
-    assert revision is not None
-    snapshot = capture_page_snapshot(d, document, revision + 1, url="/")
-    with preview_server(d, snapshot) as at:
-        reading = render_revision(browser.unwatched, at)
-    assert reading.failures == []
+    (d / "index.html").write_text(contradicted)
+    checked = json.loads(run_leaf("page", "check", d, "--render").stdout)
+    assert checked["browser"]["ran"] == ["page code", "render check"], checked
     stamp_page(d, contradicted, "t")
     page = open_page(browser, url.replace("v1.html", "v2.html"))
     expect(page.locator("#opt-shim")).to_have_attribute("selected", "")
@@ -314,8 +289,8 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
         )
         if action
     ]
+    registry = page_registry(page)
     page.close()
-    registry = vocabulary_model.load_registry(serve.page_dir)
     declared = {
         (tag, verb)
         for tag, entry in registry.items()
@@ -379,8 +354,7 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
     suite. Taking the action in once the page's document is served, and holding the
     gate's own read until the action is in, makes the window the same every run, and
     the gate must have nothing to say about it."""
-    # For the page directory and its vendored layer; this test serves it itself.
-    serve(
+    url = serve(
         drifting_widget(tmp_path, monkeypatch), packages=(*EXAMPLE_PACKAGES, "./.leaf")
     )
     landed = []
@@ -388,6 +362,7 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
     # this one fact, so the hold below and the append are the same statement made twice.
     arrived = threading.Event()
     expired = []
+    held = []
     settle = {
         "kind": "action",
         "author": "user",
@@ -397,7 +372,7 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
         "detail": {"value": "0"},
     }
 
-    class TheLogArrivesLate(http_model.PageEndpoint):
+    def the_log_arrives_late(request):
         """The action reaches the log between the answer the page's document carries
         and the gate's own read.
 
@@ -408,31 +383,25 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
         stamp to wait for. Held, rather than left to the timing: a gate that read the
         log before the action went in would count an empty log, wait for nothing, and
         read the page mid-move, which is this test's own failure and not the gate's."""
-
-        def _get(self):
-            document = self.path.startswith("/versions/v1.html")
-            gate_read = self.path.startswith("/api/state") and not self.headers.get(
-                "Referer"
-            )
+        document = "/versions/v1.html" in request.path
+        gate_read = request.path.startswith("/api/state") and not request.headers.get(
+            "Referer"
+        )
+        if gate_read:
+            held.append(request.path)
             # Bounded, and inside the gate's own deadline for a served document: a
             # document that never reached this server is named by the assertion
             # below rather than by a gate whose server appeared to stop answering.
-            held_for = SERVED_TIMEOUT_MS / 2000
-            if gate_read and not arrived.wait(held_for):
-                expired.append(self.path)
-            answer = super()._get()
-            if document and not landed:
-                landed.append(self.path)
-                append_command(serve.page_dir, settle)
-                arrived.set()
-            return answer
+            if not arrived.wait(SERVED_TIMEOUT_MS / 2000):
+                expired.append(request.path)
+        request.pass_on()
+        if document and not landed:
+            landed.append(request.path)
+            append_command(serve.page_dir, settle)
+            arrived.set()
+        return True
 
-    httpd = hosting_model.LeafHTTPServer(
-        ("127.0.0.1", 0),
-        http_model.page_endpoint(serve.page_dir, TOKEN, endpoint=TheLogArrivesLate),
-    )
-    with running_http_server(httpd):
-        late = f"http://127.0.0.1:{httpd.server_address[1]}/versions/v1.html?t={TOKEN}"
+    with faulting_proxy(url, the_log_arrives_late) as late:
         failures = render_revision(browser, late).failures
     # The window first, because the gate's verdict on a window that never opened says
     # nothing: an empty log is a page with nothing to replay and nothing to report.
@@ -440,6 +409,7 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
         "the action never went in behind the page's document, so the window this "
         "rests on never opened"
     )
+    assert held, "the gate never read the state itself, so nothing held it"
     assert not expired, (
         "the gate's read was released by the 10s bound rather than by the append, so "
         f"it read a log with nothing in it to wait for: {expired}"

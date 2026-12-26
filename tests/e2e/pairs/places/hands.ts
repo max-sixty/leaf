@@ -224,6 +224,7 @@ const tents = (words: string) => words.replace(/\.$/, "") === TENTS;
 export const HANDS: readonly Place[] = [
   {
     name: "search the page",
+    settles: true,
     block: paragraph,
     async enter({ page }) {
       await page.keyboard.press("/");
@@ -232,6 +233,7 @@ export const HANDS: readonly Place[] = [
   },
   {
     name: "search the threads",
+    settles: true,
     block: passages,
     seed: threads,
     async enter({ page }) {
@@ -242,6 +244,7 @@ export const HANDS: readonly Place[] = [
   },
   {
     name: "search the menu",
+    settles: true,
     block: paragraph,
     async enter({ page }) {
       await panelMenu(page);
@@ -252,6 +255,7 @@ export const HANDS: readonly Place[] = [
   },
   {
     name: "search the shortcuts",
+    settles: true,
     block: paragraph,
     async enter({ page }) {
       await page.keyboard.press("?");
@@ -262,6 +266,7 @@ export const HANDS: readonly Place[] = [
   },
   {
     name: "search a file tree",
+    settles: true,
     lowercases: true,
     packages: ["file-tree"],
     block: block(
@@ -287,6 +292,7 @@ export const HANDS: readonly Place[] = [
   },
   {
     name: "search a filtered table",
+    settles: true,
     packages: ["default"],
     block: block(
       "find",

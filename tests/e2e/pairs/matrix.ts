@@ -93,7 +93,7 @@ export interface Place {
   /** Whether the person types here. A drag or an open menu says false and brings `then`. */
   readonly types?: boolean;
   /** Whether leaving the box acts on what is in it, as a letter's saves and a number's
-   *  drops what is no number. */
+   *  drops what is no number, or ends it, as it does a search. */
   readonly settles?: boolean;
   /** Puts events or data on the page before it opens, and names what arrivals act on. */
   readonly seed?: (served: ServedPage, env: NodeJS.ProcessEnv) => Promise<Subject>;
@@ -397,10 +397,15 @@ export async function play(
   if (arrival.fits && !arrival.fits(place, subject)) return null;
   await page.addInitScript(KEYS);
   await openPage(page, served.baseUrl);
-  await page
-    .locator(`#${place.block.id}`)
-    .evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
-  await rendered(page);
+  const goThere = async () => {
+    await page
+      .locator(`#${place.block.id}`)
+      .evaluate((node) =>
+        node.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+    await rendered(page);
+  };
+  await goThere();
   const rig: Rig = {
     page,
     served,
@@ -414,7 +419,10 @@ export async function play(
       await reviseSource(served, pageOf(blocks));
     },
   };
-  await arrival.first?.(rig);
+  if (arrival.first) {
+    await arrival.first(rig);
+    await goThere();
+  }
   await place.first?.(rig);
   await place.enter(rig);
   const typing = place.types !== false;

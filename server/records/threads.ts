@@ -215,7 +215,6 @@ export const threadStructure = (
   const wordedBy = new Map<string, EventRecord>();
   const holders = new Map<string, string>();
   const latest = new Map<string, SourceDocument | null>();
-  const progress = new Set<string>();
 
   for (const e of events) {
     let message: string;
@@ -228,7 +227,6 @@ export const threadStructure = (
       Predicate.isString(e.text)
     ) {
       message = e.id;
-      if (e.kind === "reply" && e.ephemeral) progress.add(message);
     } else {
       continue;
     }
@@ -252,8 +250,6 @@ export const threadStructure = (
 
   for (const [message, fragment] of latest) {
     if (fragment === null) continue;
-    // A progress line doesn't hold its thread, so its widgets could outlive the thread.
-    if (progress.has(message) && fragment.lfElements.length > 0) continue;
     fragments.set(message, fragment);
     for (const id of fragment.ids) ids.add(id);
     for (const [id, rec] of fragment.byId) {

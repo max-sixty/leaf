@@ -568,24 +568,6 @@ describe("a comment taken back after the agent posted a progress line", () => {
       ["r1", false],
     ]);
   });
-
-  test("a widget edited into the line doesn't outlive the thread, and its HTML still draws", () => {
-    const page = createSourceReading(
-      parseSourceDocument("<main></main>"),
-      BOARD_AND_DRAFT_REG,
-    );
-    const edited = (text: string) =>
-      said("edit", "e1", 3, "agent", { message: "p1", text });
-    const options = edited(
-      '<lf-options id="o1"><lf-option id="a">A</lf-option></lf-options>',
-    );
-    const work = pageWork([comment, line, options, undo], page, 1);
-    expect([...work.threads.keys()]).toEqual([]);
-    expect(work.questions.all).toEqual([]);
-
-    const bold = threadStructure([comment, line, edited("<b>Looking</b>")]);
-    expect([...bold.fragments.keys()]).toEqual(["p1"]);
-  });
 });
 
 describe("projection: translatedRanks, numeric card/column IDs, constructor ID, canonicalReports", () => {

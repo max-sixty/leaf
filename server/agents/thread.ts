@@ -1043,6 +1043,15 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                       active,
                     }),
                   );
+                  if (
+                    target.kind === "reply" &&
+                    target.ephemeral &&
+                    checked.hasLfElement
+                  ) {
+                    return yield* refusedFromFindings([
+                      agentFindings.ephemeralContent(),
+                    ]);
+                  }
                   notes.push(
                     ...answeredWidgetsAdvice(txn.events, message, checked.fragment),
                   );

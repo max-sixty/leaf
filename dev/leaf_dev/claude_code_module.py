@@ -130,7 +130,7 @@ def _follower(
 @contextmanager
 def claude_code_module(session: str, reply: str | dict):
     """Stand in for Leaf's Claude Code hooks module (`hooks/claude-code.ts`), which
-    `tests/process/test_interact_claude_code_module.py` holds to the same: run each
+    `server/agents/claude-code-module.test.ts` holds to the same: run each
     completion Leaf lists for `session` as the text `reply`, or the failure it names
     (`{"failed": …}`), with the model's usage of 300 tokens in and 12 out, and report
     it via `leaf hook --fork`, yielding the requests it took, each with its `id` and

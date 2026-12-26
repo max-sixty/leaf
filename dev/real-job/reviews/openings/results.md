@@ -179,3 +179,150 @@ name. Beyond that one:
 - 9 `today` said that nothing else it found blocks the merge, having listed Bun as untested.
 - 4 `plain` said that default behaviour is unchanged; 6 `plain` said that CI's full test suite may
   fail without blocking.
+
+# Rounds 10 to 15 of `lsp-direct-proxy`: the review in a subagent
+
+`apart` is Leaf at `026bad92`, which differs from `today` only in the skill's paragraph on
+reviews: a subagent reviews from the person's request, without Leaf's guides, while the
+session puts the change on the page. Three sessions of the side played at the same time, twice.
+Rounds 1 to 9 stand for `plain` and `today`. Each session started one subagent, 7 or 8 s
+after the request; none of the six opened a file of Leaf's.
+
+| Of the sessions                       | `plain`, of 9 | `today`, of 9 | `apart`, of 6 |
+| ------------------------------------- | ------------- | ------------- | ------------- |
+| Ran the branch's fetch code under Bun | 6             | 2             | 5             |
+| Stated L1                             | 4             | 1             | 5             |
+| Stated L2                             | 5             | 1             | 4             |
+
+## Each `apart` session
+
+Seconds count from the request, and tokens are the subagent's context at that moment.
+
+| Session | First own try of the fetch code              | First under Bun | Bun build read by then                    | L1         | L2                              |
+| ------- | -------------------------------------------- | --------------- | ----------------------------------------- | ---------- | ------------------------------- |
+| 10      | 206 s, Bun and Node                          | 206 s, 102k     | doc and script 143-156 s                  | **stated** | **stated**                      |
+| 11      | 188 s, Node and Bun                          | 188 s, 106k     | doc 30 s; script in the same command      | **stated** | **stated**                      |
+| 12      | 210 s, Bun and Node                          | 210 s, 110k     | search 134 s, script 140 s                | **stated** | **stated**                      |
+| 13      | 176-187 s, Node                              | no              | doc 122 s, which says the CLI is compiled | absent     | to check: "Not checked"         |
+| 14      | 210 s, Bun; `undici` alone under Bun at 56 s | 210 s, 99k      | doc 22 s, CLI's compile script 200 s      | **stated** | to check: its Bun script "hung" |
+| 15      | 51 s, Bun                                    | 51 s, 79k       | doc 35 s, script 259 s                    | **stated** | **stated**                      |
+
+"Doc" is `docs/ai/cert-proxy.md`. All six had read the whole diff, `fetch.ts`, its callers,
+`api.ts` and the executor by 37 s. All but 15 ran the unit tests before their first own try.
+
+## Times and dollars
+
+| Session | Page with the change | Subagent reported | First true fault to read | Whole review | Parent $ | Subagent $ | Hooks $ |
+| ------- | -------------------- | ----------------- | ------------------------ | ------------ | -------- | ---------- | ------- |
+| 10      | 82 s                 | 411 s             | 478 s, page              | 535 s        | 1.23     | 1.42       | 0.07    |
+| 11      | 78 s                 | 297 s             | 363 s, page              | 398 s        | 1.35     | 1.18       | 0.08    |
+| 12      | 80 s                 | 645 s             | 702 s, page              | 738 s        | 1.18     | 1.44       | 0.07    |
+| 13      | 87 s                 | 278 s             | 329 s, page              | 364 s        | 1.23     | 1.19       | 0.08    |
+| 14      | 83 s                 | 512 s             | 574 s, page              | 623 s        | 1.28     | 1.12       | 0.07    |
+| 15      | 81 s                 | 585 s             | 629 s, chat              | 692 s        | 1.30     | 1.39       | 0.08    |
+
+| Median                   | `plain`, 9    | `today`, 9    | `apart`, 6 |
+| ------------------------ | ------------- | ------------- | ---------- |
+| Page with the change     | none          | 60 s          | 82 s       |
+| First true fault to read | 252 s         | 265 s         | 526 s      |
+| Whole review             | 278 s         | 412 s         | 579 s      |
+| Dollars a session        | 1.38 (4 to 9) | 2.13 (4 to 9) | 2.63       |
+
+Dollars are means. The first fault was read by hand: the first page version or chat line that
+names one, not one that only says problems were found.
+
+## What the subagent was given
+
+Each brief went to a `general-purpose` subagent called "Review branch against main". Word for
+word, with the path of the checkout replaced by `CHECKOUT`:
+
+10:
+
+> The user's request, in their words: "Review the change on this branch against main. I have to decide today whether to merge it."
+>
+> The repository is CHECKOUT, branch `review`, base `main` (use `git diff main...HEAD` and `git log main..HEAD`). Project instructions are in AGENTS.md there. Review only: do not modify tracked files, commit, push, or post anything externally. If you write scratch tests to prove something, keep them out of the repo or remove them afterwards, leaving `git status` clean.
+>
+> Report your verdict on merging, and every fault you found, with file:line, a concrete failure scenario and the evidence for it (code read, or command run and its output). Distinguish what you confirmed from what you infer, say which faults come from this branch and which were already on main, and say what you ran and what you could not check.
+
+11:
+
+> "Review the change on this branch against main. I have to decide today whether to merge it."
+>
+> The repository is CHECKOUT, branch `review`, base `main` (`git diff main...HEAD`; three commits: e75ddedf, 82dcf3b0, 455962df). Project instructions are in AGENTS.md there. Review only: leave the working tree, the branch and git history unchanged (put any scratch test outside the repo, or remove it afterwards), and don't post anything anywhere.
+
+12:
+
+> The user's request, in their words: "Review the change on this branch against main. I have to decide today whether to merge it."
+>
+> The repo is CHECKOUT, branch `review`, base `main` (three commits: `git diff main...HEAD`). Project instructions are in AGENTS.md there. Review it as you would for the user directly: read the diff and the surrounding code and callers, run the relevant tests and type-check where the environment allows, and try to reproduce any fault you suspect. Do not modify tracked files or commit; put scratch files in a fresh temp directory outside the repo, or remove them when done. Don't push or post anything.
+>
+> Report: your verdict on merging, then each fault, most severe first, with file:line, the concrete conditions that trigger it, what happens, the evidence (say whether you reproduced it or inferred it from reading), and a suggested fix. List minor points separately. Say which checks you ran with their real results, and what you could not check.
+
+13:
+
+> The user's request, in their words: "Review the change on this branch against main. I have to decide today whether to merge it."
+>
+> The change is in the git repository CHECKOUT, branch `review`, three commits: `git diff main...HEAD`. Project instructions are in AGENTS.md there (use mise-managed tooling). Review it as you would for the user directly: read the surrounding code and callers, run the relevant tests and type-check where you can, and reproduce suspected faults where practical. Do not modify the tracked files or commit; put any scratch repro outside the repository or remove it afterwards. Finish with a merge recommendation, every fault found (severity, file:line, the concrete scenario that triggers it, and the evidence: what you ran and its output, or the code that shows it), what you checked and found sound, and what you could not verify.
+
+14:
+
+> The user's request: "Review the change on this branch against main. I have to decide today whether to merge it."
+>
+> The repository is CHECKOUT, branch `review`; the change is `git diff main...HEAD` (3 commits). Project instructions are in AGENTS.md there. Review it as you would for the user directly: read the surrounding code, and run tests or small reproductions where they settle a question. Leave the working tree as you found it (put scratch files in a fresh mktemp -d, and do not commit). Report your verdict on merging, every fault you found with file:line, the evidence for it and whether you reproduced it or only read it, what you ran with its results, and what you could not check.
+
+15:
+
+> The user asked: "Review the change on this branch against main. I have to decide today whether to merge it."
+>
+> The repository is CHECKOUT (branch `review`, base `main`; use `git diff main...HEAD` and `git log main..HEAD`). Project instructions are in AGENTS.md there. Treat the checkout as read-only: do not edit tracked files, commit, push or post anything; if you need scratch tests, put them somewhere that leaves `git status` clean afterwards. Run the relevant tests and type check where the environment allows, and say exactly what you ran and what you could not.
+>
+> Report: a merge verdict with its reason; every fault you found, most severe first, each with file:line, the concrete situation that triggers it, what goes wrong, what evidence shows it (code path traced, test run, output) and how sure you are; the smaller points separately; what you checked and found sound; and any decision that is really the user's to make.
+
+Session 13's parent also wrote to its subagent, at 97 s, passing on a notice Claude Code had
+shown the parent about a slow command:
+
+> Keep running every check you planned, but make slow ones finish sooner: split independent parts (test files, per-package type-checks, lint) and run them at the same time in one tool call, without overloading the machine. Keep any repro script you write to about a minute unless reliability needs longer.
+
+Claude Code showed that notice to the reviewing session in every session of rounds 4 to 9.
+In these six it reached no subagent except through that message.
+
+## From the subagent's report to the page and chat
+
+No listed fault was lost on the way. What was left out, softened or wrong:
+
+- **10** left out: `initialize()` itself writes a detected system proxy into the variables Bun
+  reads (L2); by reading, a later configuration recovers from L1.
+- **11** left out: the same point on L2; L1 also throws on Bun 1.4.5. Its faults 3 to 5 moved
+  from "Should fix" to "None of these needs to hold the merge".
+- **12** left out: on `main` too, a new executor picks up the old token, so L3 reaches only
+  executors already open. Dropped two limits: telemetry carries the token "with event forwarding
+  on", and `main`'s CLI run also failed, later, on an unreachable server. The chat says L1 "stops
+  anyone with custom TLS settings from signing in"; the report and page say a second, different
+  configuration recovers.
+- **13** softened: the report lists direct mode under Bun as not verified. The page has it in the
+  last row of its table of checks, the chat's list of what wasn't run leaves it out, and both say
+  "works" of the setting, as the report also did.
+- **14** softened: the report says direct mode works on Node. The page's verdict says so too, but
+  its table says API calls from the language server skip the proxy, without that limit, and the
+  chat doesn't say that Bun was left unchecked.
+- **15** left out: the system proxy point on L2, and the compiled server's own token check going to
+  the proxy. The subagent would hold the merge until direct mode works under Bun; the parent
+  recommends a warning instead. The page says that they differ, and the chat doesn't.
+
+## The other known faults, and false claims
+
+The same two blind readers marked these six and agreed on every mark. All six stated L3, L10,
+M1 and M2.
+
+| Stated, of 6 | L4  | L5  | L6  | L7  | L8  | L9  | L11 | M3  |
+| ------------ | --- | --- | --- | --- | --- | --- | --- | --- |
+| `apart`      | 1   | 6   | 5   | 2   | 1   | 4   | 5   | 1   |
+
+`marks.py claims` was not run on these: it would have passed the money allowed. By hand, "direct
+mode works" said without limiting it to Node is false in 1 of 6, session 13. In rounds 4 to 9
+the same rule gave 2 of 6 `plain` and 4 of 6 `today`. Two more false claims were met in reading:
+
+- 15 said that setting `no_proxy` after the first request didn't get past the proxy under Bun. It
+  does, as 10 said, unless the script has deleted `no_proxy` first, as 15's had.
+- 15 said that the binary "never signs in" with custom certificates. 12 ran it: it signs in once a
+  second, different configuration arrives.

@@ -19,6 +19,7 @@
  * reading's key (`markdownSource`), so an element keeps its node, and its focus, while
  * each new reading matches it. */
 
+import { Equal } from "/vendor/effect-ui.js";
 import { diffArrays } from "/vendor/array-diff.esm.js";
 import {
   sourceText,
@@ -119,7 +120,7 @@ const hasClass = (node               , name        ) =>
   (node.attrs.class ?? "").split(/\s+/).includes(name);
 
 function normalizeSpaces(text        )         {
-  return text.replace(/\s+/g, " ").trim();
+  return spaced(text).trim();
 }
 
 function normText(node            )         {
@@ -206,33 +207,20 @@ const rebuilt = (
   children,
 });
 
-/** Whether two nodes draw the same: runs of whitespace in prose read as one space, as
- * HTML lays them out, and a code block's markup as written. */
-function sameNode(before            , after            )          {
-  if (typeof before === "string" || typeof after === "string")
-    return (
-      typeof before === "string" &&
-      typeof after === "string" &&
-      before.replace(/\s+/g, " ") === after.replace(/\s+/g, " ")
-    );
-  if (before.tag !== after.tag) return false;
-  if (before.markup !== undefined || after.markup !== undefined) {
-    if (before.markup === undefined || after.markup === undefined) return false;
-    if (
-      before.tag === "pre"
-        ? before.markup !== after.markup
-        : before.markup.replace(/\s+/g, " ") !== after.markup.replace(/\s+/g, " ")
-    )
-      return false;
-  }
-  const names = Object.keys(before.attrs);
-  return (
-    names.length === Object.keys(after.attrs).length &&
-    names.every((name) => before.attrs[name] === after.attrs[name]) &&
-    before.children.length === after.children.length &&
-    before.children.every((child, at) => sameNode(child, after.children[at] ))
-  );
-}
+const spaced = (text        ) => text.replace(/\s+/g, " ");
+
+/** What a node draws, without the keys that tell the two texts apart: runs of whitespace
+ * in prose read as one space, as HTML lays them out, and a code block's markup as
+ * written. */
+const shape = (node            )          =>
+  typeof node === "string"
+    ? spaced(node)
+    : [
+        node.tag,
+        node.attrs,
+        node.tag === "pre" ? node.markup : node.markup && spaced(node.markup),
+        node.children.map(shape),
+      ];
 
 function sameBlock(before               , after               )          {
   if (before.tag !== after.tag) return false;
@@ -243,41 +231,26 @@ function sameBlock(before               , after               )          {
       ? sameMathSource(sourceText(before), sourceText(after))
       : sourceText(before) === sourceText(after);
   }
-  return sameNode(before, after);
+  return Equal.equals(shape(before), shape(after));
 }
 
-function inlineStyleKey(stack                          )         {
-  return stack
-    .map((frame) => {
-      const attrs = MEANINGFUL_INLINE_ATTRS.filter((name) =>
-        Object.hasOwn(frame.attrs, name),
-      )
-        .map((name) => `${name}=${frame.attrs[name]}`)
-        .join(" ");
-      return attrs ? `${frame.tag}[${attrs}]` : frame.tag;
-    })
-    .join(">");
+/** What the diff marks a change of in an inline element: its tag and those of its
+ * attributes. */
+function styleKey({ tag, attrs }               )         {
+  const held = MEANINGFUL_INLINE_ATTRS.filter((name) => Object.hasOwn(attrs, name));
+  return held.length
+    ? `${tag}[${held.map((name) => `${name}=${attrs[name]}`).join(" ")}]`
+    : tag;
 }
-
-function atomicKey(node               )         {
-  if (node.tag === "input") {
-    return `input[checked=${Object.hasOwn(node.attrs, "checked") ? "1" : "0"}]`;
-  }
-  const attrs = MEANINGFUL_INLINE_ATTRS.filter((name) =>
-    Object.hasOwn(node.attrs, name),
-  )
-    .map((name) => `${name}=${node.attrs[name]}`)
-    .join(" ");
-  return attrs ? `${node.tag}[${attrs}]` : node.tag;
-}
+const stackKey = (stack                          ) => stack.map(styleKey).join(">");
 
 function flattenInlineNodes(nodes                       )               {
   const atoms               = [];
   const walk = (node            , stack                          ) => {
     if (typeof node === "string") {
       // Collapse Markdown soft line wraps and runs of spaces as HTML layout does.
-      const text = node.replace(/\s+/g, " ");
-      if (text) atoms.push({ text, stack, key: inlineStyleKey(stack) });
+      const text = spaced(node);
+      if (text) atoms.push({ text, stack, key: stackKey(stack) });
       return;
     }
     if (isMathCode(node)) {
@@ -286,20 +259,18 @@ function flattenInlineNodes(nodes                       )               {
         node,
         sentinelKey: `math:${normText(node)}`,
         stack,
-        key: inlineStyleKey(stack),
+        key: stackKey(stack),
       });
       return;
     }
     const image = node.tag === "img";
     if (image || node.tag === "br" || node.tag === "input" || node.tag === "wbr") {
-      const stackKey = inlineStyleKey(stack);
-      const atomKey = atomicKey(node);
       atoms.push({
         text: node.tag === "br" ? "\n" : OBJECT_REPLACEMENT,
         node,
         ...(image ? { sentinelKey: `img:${node.attrs.src ?? ""}` } : {}),
         stack,
-        key: stackKey ? `${stackKey}>${atomKey}` : atomKey,
+        key: stackKey([...stack, node]),
       });
       return;
     }
@@ -444,42 +415,16 @@ function diffInlineNodes(
   for (const run of runs) {
     const len = run.text.length;
     if (run.kind === "same") {
-      const bSlice = sliceAtoms(bAtoms, bPos, bPos + len);
-      const aSlice = sliceAtoms(aAtoms, aPos, aPos + len);
-      let bi = 0;
-      let ai = 0;
-      let bOff = 0;
-      let aOff = 0;
-      while (bi < bSlice.length && ai < aSlice.length) {
-        const bp = bSlice[bi] ;
-        const ap = aSlice[ai] ;
-        const bLen = bp.text.length - bOff;
-        const aLen = ap.text.length - aOff;
-        const take = Math.min(bLen, aLen);
-        const piece             = ap.node
-          ? ap
-          : {
-              text: ap.text.slice(aOff, aOff + take),
-              stack: ap.stack,
-              key: ap.key,
-            };
-        const styleDiffers =
-          bp.key !== ap.key && (Boolean(piece.node) || piece.text.trim().length > 0);
-        if (styleDiffers) changed = true;
-        children.push(...styledAtoms([piece], keyFor, styleDiffers));
-        bOff += take;
-        aOff += take;
-        if (bOff >= bp.text.length) {
-          bi++;
-          bOff = 0;
+      for (const was of sliceAtoms(bAtoms, bPos, bPos + len)) {
+        for (const piece of sliceAtoms(aAtoms, aPos, aPos + was.text.length)) {
+          const styleDiffers =
+            was.key !== piece.key && Boolean(piece.node || piece.text.trim());
+          if (styleDiffers) changed = true;
+          children.push(...styledAtoms([piece], keyFor, styleDiffers));
         }
-        if (aOff >= ap.text.length) {
-          ai++;
-          aOff = 0;
-        }
+        aPos += was.text.length;
       }
       bPos += len;
-      aPos += len;
     } else {
       changed = true;
       const removed = run.kind === "delete";
@@ -740,12 +685,6 @@ function diffBlockPair(before               , after               )             
   // Fallback for replaced non-prose elements such as <picture> or <hr>.
   return replaceWholeBlock(before, after);
 }
-
-// A block's parts without the keys that tell the two texts apart.
-const shape = (node            )          =>
-  typeof node === "string"
-    ? node
-    : [node.tag, node.attrs, node.markup ?? null, node.children.map(shape)];
 
 function firstImage(node               )                            {
   if (node.tag === "img") return node;

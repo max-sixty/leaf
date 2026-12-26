@@ -522,8 +522,8 @@ def delivery_sheets(
     actually holds.
 
     The runtime's own chrome rules carry what they name inline, as data URLs: the
-    layer's mark, which the Leaf icon masks with, a package's replacement included.
-    Inline, the Leaf icon is drawn in the first frame the panel mounts without an extra
+    layer's mark, which the icon masks with, a package's replacement included.
+    Inline, the icon is drawn in the first frame the panel mounts without an extra
     round trip; a preload of the mark missed when a script outside the page's own
     world, such as a test driver's or an extension's, styled it first.
     """

@@ -308,7 +308,7 @@ function readingRecord(
   const face = readingFace(choice);
   return contributionEntry({
     key: `reading:${choice?.key ?? "none"}`,
-    icon: face.icon,
+    symbol: face.symbol,
     label: readingLabel(choice),
     title:
       choice?.kind === "comment" || choice?.kind === "draft"
@@ -848,7 +848,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       const moreRecord = contributionEntry({
         key: "options",
         action: "action" in toggle ? toggle.action : null,
-        icon: "icon" in toggle ? toggle.icon : null,
+        symbol: "symbol" in toggle ? toggle.symbol : null,
         label: toggle.label,
         accessibleLabel: cluster.moreLabel,
         behavior: "disclosure",
@@ -877,7 +877,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       const spillRecord = spill
         ? contributionEntry({
             key: "all-options",
-            icon: "all",
+            symbol: "all",
             label: spill.label,
             behavior: "disclosure",
             rank: "overflow",

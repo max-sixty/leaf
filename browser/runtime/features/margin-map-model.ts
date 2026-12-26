@@ -19,7 +19,7 @@ type Item = AnnotationItem;
 type EntryRecord = OwnedEntry;
 type ActionBase = {
   key: string;
-  icon: string | null;
+  symbol: string | null;
   label: string;
   visibleLabel: string;
   context: Words | null | undefined;
@@ -97,7 +97,7 @@ export function marginMapGroups<O extends Offer>(
             key: dialogItemKey(entry, item),
             entry,
             item,
-            icon: face.icon,
+            symbol: face.symbol,
             label: mapActionLabel(item, visibleLabel, entryTitle),
             visibleLabel,
             // The name as the row draws it, where someone says part of it (base/voice.js).
@@ -116,7 +116,7 @@ export function marginMapGroups<O extends Offer>(
           entry,
           offered,
           record,
-          icon: record.icon,
+          symbol: record.symbol,
           glyph: record.glyph,
           label: record.accessibleLabel,
           visibleLabel: visibleContributionEntryLabel(record),

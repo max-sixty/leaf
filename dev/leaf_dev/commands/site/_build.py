@@ -46,7 +46,8 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from functools import partial
 from html.parser import HTMLParser
@@ -302,41 +303,47 @@ def with_site_nav(name: str, markup: str) -> str:
     return splice(markup, [(start, start, nav)])
 
 
+def each_page[T, R](work: Callable[[T], R], pages: Iterable[T]) -> list[R]:
+    """`work` done on every page, a page to a core: a page's build is a series of `leaf`
+    and `bun` processes that read and write only its own directory."""
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        return list(pool.map(work, pages))
+
+
 def publish_pages(
     out: Path, run: Callable, assets: Path, *, include_products: bool
 ) -> None:
     """Prepare the private pages and publish those same routes at the edge."""
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    pages = {}
 
-    def publish(source: Path, target: Path, root: str) -> None:
+    def publish(source: Path) -> tuple[str, Path]:
+        product = product_document(source)
+        target = (
+            product_page(out, source.name)
+            if product
+            else out / "examples" / source.stem
+        )
         fixture = read_fixture(source)
         prepare_page(
             target,
             replace(fixture, packages=(*fixture.packages, HOSTED_PACKAGE)),
             run,
             current_note="As published",
-            dressed=(
-                None
-                if product_document(source)
-                else partial(with_site_nav, source.stem)
-            ),
+            dressed=None if product else partial(with_site_nav, source.stem),
             assets=assets,
         )
-        pages[root] = target
-
-    if include_products:
-        for source in product_sources():
-            target = product_page(out, source.name)
-            publish(source, target, product_route(source).rstrip("/"))
+        if product:
             run("page", "check", str(target))
+            return product_route(source).rstrip("/"), target
+        print(f"  {source.stem}")
+        return f"/examples/{source.stem}", target
+
+    products = product_sources() if include_products else []
+    pages = dict(each_page(publish, [*products, *published_sources()]))
+    if include_products:
         # Only the site metadata names this image, so the fixture didn't import it.
         run("page", "media", str(pages[""]), str(assets / SOCIAL_CARD))
-
-    for source in published_sources():
-        publish(source, out / "examples" / source.stem, f"/examples/{source.stem}")
-        print(f"  {source.stem}")
     publish_live_shells(out, pages, social_images(assets))
 
 
@@ -371,9 +378,10 @@ def publish_live_shells(
             "session": list(SESSION_ROUTE_DIRS),
             "files": list(LAYER_TOP_FILES),
         },
-        "pages": {},
     }
-    for page_root, page_dir in pages.items():
+
+    def publish(page: tuple[str, Path]) -> tuple[str, dict]:
+        page_root, page_dir = page
         destination = assets / page_root.lstrip("/")
         key = "root" if page_root == "" else page_root.strip("/").replace("/", "--")
         asset_root = f"/_leaf-release/{release}/{key}"
@@ -407,7 +415,6 @@ def publish_live_shells(
             "description": description,
             "image": images.get(page_root, images[""]),
         }
-        manifest["pages"][page_root or "/"] = entry
         write_live_shell(
             page_dir,
             destination,
@@ -417,6 +424,9 @@ def publish_live_shells(
             asset_root=asset_root,
             metadata=entry,
         )
+        return page_root or "/", entry
+
+    manifest["pages"] = dict(each_page(publish, pages.items()))
     write_crawler_directives(assets, sorted(manifest["pages"]))
     manifest_text = json.dumps(manifest, indent=2, sort_keys=True) + "\n"
     for tree in (out, assets):

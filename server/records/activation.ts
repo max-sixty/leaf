@@ -391,7 +391,6 @@ export const sourceStamp = Effect.fn("activation.sourceStamp")(function* (
       {
         prefix: "page",
         path: pathService.join(pageDir, "page"),
-        regularFilesOnly: true,
       },
       {
         prefix: "media",

@@ -2,10 +2,11 @@
  * Background handover render-check pass.
  *
  * Waits for a live claimant to hand the page over (`sourceHandedOver`) and for
- * authored files to sit quiet for `QUIET_S` (10s), then runs one render pass
- * via the pluggable `HandoverRunner` service, appends only newly-discovered
- * findings (`untold`) as a `render` event, wakes the agent on failures, and
- * records the reading in the state home (`render-reading.ts`).
+ * authored files to sit quiet for `QUIET_MS`, then has a child process
+ * (`leaf page _read`) draw the page, so that browser work never shares the server's
+ * event loop. The child appends only newly-discovered findings (`untold`) as a
+ * `render` event, wakes the agent on failures, and records the reading
+ * (`readAndTell`).
  */
 import {
   Clock,
@@ -20,7 +21,10 @@ import {
   Queue,
   Scope,
 } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/index";
 import { Presence } from "../agents/presence";
+import { leafServerSpawnSpec } from "../platform/detached";
 import {
   FileLock,
   type FileLockError,
@@ -46,9 +50,10 @@ import {
   writeRenderReading,
 } from "../records/render-reading";
 import { RevisionCache, loadRevision, revisionWritten } from "../source/revisions";
+import { pluginRoot } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { sourceReading } from "./page-inputs";
-import { HandoverRunner, WakeNotifier } from "./services";
+import { WakeNotifier } from "./services";
 
 const HANDOVER_PASS_ENV = "LEAF_RENDER_PASS";
 const QUIET_MS = 10_000;
@@ -205,54 +210,93 @@ const tellFindings = Effect.fn("handover.tellFindings")(function* (
   return newlyFound;
 });
 
+/** What drawing the page once came to. */
+export interface RenderPass {
+  readonly outcome: "read" | "source-refused" | "unread" | "timed-out" | "failed";
+  /** The digest of the source it froze to draw, where it drew one. */
+  readonly digest?: string | undefined;
+  readonly dataVersion: string | null;
+  readonly findings: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly visuals: Readonly<Record<string, DrawnVisual>>;
+  readonly findingCodes: ReadonlyArray<string>;
+}
+
+/** Record a pass that began at `startedMs` as a `render_pass` observation. */
+const notePass = Effect.fnUntraced(function* (
+  pageDir: string,
+  startedMs: number,
+  pass: Pick<RenderPass, "outcome" | "findingCodes">,
+  told: number,
+) {
+  yield* noteObservation(
+    pageDir,
+    {
+      type: "render_pass",
+      outcome: pass.outcome,
+      durationMs: Math.max(0, (yield* Clock.currentTimeMillis) - startedMs),
+      findingCodes: pass.findingCodes,
+      told,
+    },
+    { source: "server" },
+  );
+});
+
 /**
- * Run one handover render pass for `pageDir` if its live revision has not yet
+ * Take the render pass `draw` for `pageDir` if its live revision has not yet
  * been read, recording the `render_pass` observation.
  */
-export const readAndTell = Effect.fn("handover.readAndTell")(function* (
+export const readAndTell = Effect.fn("handover.readAndTell")(function* <R>(
   pageDir: string,
-): Effect.fn.Return<
-  void,
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
-  | FileSystem.FileSystem
-  | Path.Path
-  | FileLock
-  | RevisionCache
-  | HandoverRunner
-  | WakeNotifier
-> {
+  draw: Effect.Effect<RenderPass, never, R>,
+) {
   const digest = yield* unreadDigest(pageDir);
   if (digest === null) return;
-  const runner = yield* HandoverRunner;
   const startedMs = yield* Clock.currentTimeMillis;
-  const result = yield* runner.runRenderPass(pageDir, digest);
-  if (result.outcome === "delegated") return;
+  const result = yield* draw;
   let told: ReadonlyArray<Readonly<Record<string, unknown>>> = [];
   if (result.outcome === "read" || result.outcome === "timed-out") {
     told = yield* tellFindings(
       pageDir,
-      digest,
+      result.digest ?? digest,
       result.dataVersion,
       result.findings,
       result.visuals,
     );
   }
-  const durationMs = Math.max(0, (yield* Clock.currentTimeMillis) - startedMs);
-  yield* noteObservation(
+  yield* notePass(pageDir, startedMs, result, told.length);
+});
+
+/** Run `leaf page _read` in a child process, noting one that ends without a reading. */
+const readInChild = Effect.fn("handover.readInChild")(function* (pageDir: string) {
+  const pathService = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const startedMs = yield* Clock.currentTimeMillis;
+  const spec = leafServerSpawnSpec(yield* pluginRoot(), pathService, [
+    "page",
+    "_read",
     pageDir,
-    {
-      type: "render_pass",
-      outcome: result.outcome,
-      durationMs,
-      findingCodes: result.findingCodes,
-      told: told.length,
-    },
-    { source: "server" },
-  );
+  ]);
+  const read = yield* spawner
+    .spawn(
+      ChildProcess.make(spec.command, spec.args, {
+        cwd: pageDir,
+        env: SCRUBBED_IDENTITY_OVERLAY,
+        extendEnv: true,
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "inherit",
+        forceKillAfter: Duration.seconds(5),
+      }),
+    )
+    .pipe(
+      Effect.flatMap((child) => child.exitStatus),
+      Effect.scoped,
+      Effect.map((status) => status._tag === "Exited" && Number(status.code) === 0),
+      Effect.orElseSucceed(() => false),
+    );
+  if (!read) {
+    yield* notePass(pageDir, startedMs, { outcome: "failed", findingCodes: [] }, 0);
+  }
 });
 
 export interface HandoverPassHandle {
@@ -279,8 +323,7 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
     | FileLock
     | RevisionCache
     | Presence
-    | HandoverRunner
-    | WakeNotifier
+    | ChildProcessSpawner.ChildProcessSpawner
   > {
     const scope = yield* Scope.Scope;
     const presence = yield* Presence;
@@ -290,8 +333,7 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
       | FileLock
       | RevisionCache
       | Presence
-      | HandoverRunner
-      | WakeNotifier
+      | ChildProcessSpawner.ChildProcessSpawner
     >();
 
     const quietMs = options.quietMs ?? QUIET_MS;
@@ -312,7 +354,9 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
       if (quietUntilMs > nowMs) {
         return Math.ceil(quietUntilMs - nowMs);
       }
-      yield* readAndTell(options.pageDir);
+      if ((yield* unreadDigest(options.pageDir)) !== null) {
+        yield* readInChild(options.pageDir);
+      }
       settledSource = sourceToken;
       return null;
     }).pipe(Effect.provideContext(deps));

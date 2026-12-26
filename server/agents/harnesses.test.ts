@@ -339,6 +339,13 @@ describe("agents/harnesses", () => {
           );
           assert.isFalse(
             yield* harnesses.ownerLives(
+              { kind: "antigravity", pid: 999_999_999 },
+              makeSession(),
+              "agy-live",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
               { kind: "antigravity", pid: process.pid },
               makeSession(),
               "agy-archived",
@@ -982,6 +989,39 @@ console.log(resp);
         // Scope exit drained the pending nudge watcher and invoked onFailure cleanly!
         assert.isTrue(failureCalled);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("sees a Claude Code session as soon as it registers", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-registers-" });
+      const registry = pathService.join(dir, "sessions");
+      yield* fs.makeDirectory(registry);
+      const harness = { name: "claude-code", session: "new", agent: "Claude" } as const;
+      yield* Effect.gen(function* () {
+        const harnesses = yield* Harnesses;
+        assert.isNull(yield* harnesses.liveTurn(harness));
+        yield* Effect.sleep("20 millis");
+        yield* fs.writeFileString(
+          pathService.join(registry, `${process.pid}.json`),
+          JSON.stringify({
+            pid: process.pid,
+            sessionId: "new",
+            status: "idle",
+            statusUpdatedAt: 1,
+          }),
+        );
+        assert.strictEqual((yield* harnesses.liveTurn(harness))?.state, "idle");
+      }).pipe(
+        Effect.provide(
+          makeTestLayer({
+            XDG_STATE_HOME: pathService.join(dir, "state"),
+            CLAUDE_CONFIG_DIR: dir,
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(

@@ -3,12 +3,11 @@
  * Separated from `format-finding.ts` so `formatRenderFinding` stays free of
  * `server/source/` and `bun:*` imports when loaded in Node Playwright tests.
  */
-import { formatQuoted } from "../platform/refusals";
+import { elementAt, formatQuoted } from "../platform/refusals";
 import { payloadError } from "../source/data";
 import { type ComposedRegistry, MODULES } from "../source/registry";
 import {
   dedupeFindings,
-  elementAt,
   makeFinding,
   type OutputReading,
   type RenderFinding,

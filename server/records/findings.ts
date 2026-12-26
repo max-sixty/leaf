@@ -10,6 +10,7 @@ import { Predicate, Schema } from "effect";
 import {
   type StructuredFinding,
   StructuredFindingSchema,
+  elementAt,
   findingToJson,
   formatFindingText,
   formatQuoted,
@@ -17,7 +18,7 @@ import {
 import type { DataBindingConflict, DataBindingConflictSeat } from "../source/data";
 import { GUARANTEES as REGISTRY_GUARANTEES } from "../source/registry";
 
-export { findingToJson, type StructuredFinding as CheckFinding };
+export { elementAt, findingToJson, type StructuredFinding as CheckFinding };
 
 const GUARANTEES = {
   ...REGISTRY_GUARANTEES,
@@ -102,9 +103,6 @@ const authoredBlocks = (elements: ReadonlyArray<AuthoredBlock>): string => {
 };
 
 const jsonValue = (value: unknown): string => JSON.stringify(value);
-
-export const elementAt = (tag: string, id = ""): string =>
-  id.length > 0 ? `<${tag} id=${id}>` : `<${tag}>`;
 
 const lineAt = (at: string, line: number): string => `${at} (line ${line})`;
 

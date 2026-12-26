@@ -11,7 +11,6 @@ import {
   Clock,
   DateTime,
   Deferred,
-  Duration,
   Effect,
   Fiber,
   FileSystem,
@@ -53,11 +52,7 @@ import { unleasedPageReadingMeta } from "./page-inputs";
 import { type PageHttpApp, makePageHttpApp, startPageServer } from "./page-server";
 import { type ExecutingArtifact, ServingRuntime } from "./runtime";
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
-import {
-  NoopWakeLayer,
-  UnreadHandoverLayer,
-  noopWakeLayer,
-} from "./serving-test-helpers";
+import { NoopWakeLayer, noopWakeLayer, openSseReader } from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -119,104 +114,10 @@ const makeTestLayer = (overrides?: {
         )
       : Layer.empty;
 
-  return Layer.mergeAll(
-    ServingRuntime.layer,
-    wakeLayer,
-    UnreadHandoverLayer,
-    inferenceOverride,
-  ).pipe(Layer.provideMerge(base));
+  return Layer.mergeAll(ServingRuntime.layer, wakeLayer, inferenceOverride).pipe(
+    Layer.provideMerge(base),
+  );
 };
-
-interface SseEventFrame {
-  readonly event: string;
-  readonly data: string;
-}
-
-const openSseReader = Effect.fn("test.openSseReader")(function* (
-  url: string,
-  headers?: Record<string, string>,
-) {
-  const res = yield* Effect.promise(() => fetch(url, { headers }));
-  expect(res.status).toBe(200);
-  expect(res.headers.get("content-type")).toContain("text/event-stream");
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const pending: Array<SseEventFrame> = [];
-  let closed = false;
-
-  const parseBuffer = () => {
-    while (true) {
-      const idx = buffer.indexOf("\n\n");
-      if (idx < 0) break;
-      const chunk = buffer.slice(0, idx);
-      buffer = buffer.slice(idx + 2);
-      let event = "message";
-      const dataLines: Array<string> = [];
-      for (const line of chunk.split("\n")) {
-        if (line.startsWith(":")) continue;
-        if (line.startsWith("event:")) event = line.slice(6).trim();
-        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-      }
-      if (dataLines.length > 0) {
-        pending.push({ event, data: dataLines.join("\n") });
-      }
-    }
-  };
-
-  const nextEvent = (
-    expectedEvent?: string,
-    timeoutMs = 5_000,
-  ): Effect.Effect<SseEventFrame> =>
-    Effect.gen(function* () {
-      while (true) {
-        while (pending.length === 0) {
-          const result = yield* Effect.promise(() => reader.read());
-          if (result.done) {
-            closed = true;
-            throw new Error("SSE stream closed before expected event");
-          }
-          buffer += decoder.decode(result.value, { stream: true });
-          parseBuffer();
-        }
-        const frame = pending.shift()!;
-        if (expectedEvent === undefined || frame.event === expectedEvent) {
-          return frame;
-        }
-      }
-    }).pipe(
-      Effect.timeoutOption(Duration.millis(timeoutMs)),
-      Effect.map(
-        Option.getOrThrowWith(
-          () =>
-            new Error(
-              `Timed out waiting for SSE ${expectedEvent ?? "any"} event after ${timeoutMs}ms`,
-            ),
-        ),
-      ),
-    );
-
-  const waitClosed = (timeoutMs = 5_000): Effect.Effect<boolean> =>
-    Effect.gen(function* () {
-      if (closed) return true;
-      while (true) {
-        const result = yield* Effect.promise(() => reader.read());
-        if (result.done) {
-          closed = true;
-          return true;
-        }
-      }
-    }).pipe(
-      Effect.timeoutOption(Duration.millis(timeoutMs)),
-      Effect.map(Option.getOrElse(() => false)),
-    );
-
-  const close = Effect.promise(async () => {
-    await reader.cancel().catch(() => {});
-  });
-
-  return { nextEvent, close, waitClosed };
-});
 
 const makeInProcessFetcher = Effect.fnUntraced(function* (
   app: PageHttpApp,
@@ -1296,7 +1197,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
             Layer.provideMerge(LiveAgentsLayer),
             Layer.provideMerge(slow),
             Layer.provideMerge(BunServices.layer),
@@ -1327,7 +1228,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer, UnreadHandoverLayer).pipe(
+          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
             Layer.provideMerge(LiveAgentsLayer),
             Layer.provideMerge(BunServices.layer),
           ),
@@ -1409,7 +1310,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           const preview = yield* startPageServer({
             mode: "preview",
-            snapshot: captured.sourceInput,
+            snapshot: captured.source,
           });
           const opened = yield* Effect.promise(() =>
             fetch(`${preview.origin}${preview.pageRoot}/api/samples`, {
@@ -1454,7 +1355,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           const preview = yield* startPageServer({
             mode: "preview",
-            snapshot: captured.sourceInput,
+            snapshot: captured.source,
           });
           const cookieHeader = `${preview.cookieName}=${preview.token}`;
 

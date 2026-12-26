@@ -483,17 +483,17 @@ def page_about(page: Page) -> None:
     page.locator(".lf-about-dialog .lf-dialog-title").hover()
 
 
-def panel_leaf(page: Page) -> None:
-    """The floating panel's Leaf icon, which opens Threads, with its keyboard focus
+def panel_icon(page: Page) -> None:
+    """The floating panel's icon, which opens Threads, with its keyboard focus
     paint."""
     keyboard_modality(page)
-    page.locator(".lf-fp-leaf").focus()
+    page.locator(".lf-fp-icon").focus()
 
 
 def panel_status_hover(page: Page) -> None:
-    """The expanded panel while the pointer rests over the Leaf icon, whose preview
+    """The expanded panel while the pointer rests over the icon, whose preview
     says what waits on the user."""
-    page.locator(".lf-fp-leaf").hover()
+    page.locator(".lf-fp-icon").hover()
     rest_past_dwell(page)
 
 
@@ -541,11 +541,11 @@ def panel_status_cut(page: Page) -> None:
 
 
 def panel_errors(page: Page) -> None:
-    """Threads as the Leaf icon opens it, whose Menu tab wears the error dot for an
+    """Threads as the icon opens it, whose Menu tab wears the error dot for an
     error the user edited past in the field, so it waits unseen in the Errors list."""
     raised_errors.raise_passed(page, "Draft kept; can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-icon").click()
     page.locator(".lf-fp-controls").wait_for()
 
 
@@ -609,7 +609,7 @@ def panel_unreachable(page: Page) -> None:
     without_news(page)
     wait_until_ready(page, state)
     page.route("**/api/**", lambda route: route.abort())
-    expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).to_be_visible()
+    expect(page.locator('.lf-fp-icon[data-lf-tone="blocked"]')).to_be_visible()
 
 
 def panel_unsent(page: Page) -> None:
@@ -1872,8 +1872,8 @@ def walked_to_draft(page: Page) -> None:
 
 
 def leaf_draft_kept(page: Page) -> None:
-    """The panel folded to the Leaf icon while a comment the user put away waits unsent
-    and no thread has news, so the Leaf icon wears the dot for a kept draft."""
+    """The panel folded to the icon while a comment the user put away waits unsent
+    and no thread has news, so the icon wears the dot for a kept draft."""
     panel_draft_kept(page)
     page.locator("body").focus()
     page.keyboard.press(".")
@@ -1885,8 +1885,8 @@ def leaf_draft_kept(page: Page) -> None:
 
 
 def leaf_folded(page: Page) -> None:
-    """The panel folded to the Leaf icon while something waits on the user and a thread
-    has news, so the Leaf icon wears its count and its news dot."""
+    """The panel folded to the icon while something waits on the user and a thread
+    has news, so the icon wears its count and its news dot."""
     page.locator("body").focus()
     page.keyboard.press(".")
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
@@ -4387,8 +4387,8 @@ STATES = (
     State(
         "panel-leaf",
         "feature-gallery",
-        panel_leaf,
-        region=".lf-fp-leaf",
+        panel_icon,
+        region=".lf-fp-icon",
     ),
     State("panel-status-hover", "review-a-plan", panel_status_hover),
     State("panel-tab-hover", "ship-review", panel_tab_hover),
@@ -4445,7 +4445,7 @@ STATES = (
         region=PANEL,
     ),
     State("panel-draft-kept", "lost-update", panel_draft_kept, region=".lf-fp-row"),
-    State("leaf-draft-kept", "lost-update", leaf_draft_kept, region=".lf-fp-leaf"),
+    State("leaf-draft-kept", "lost-update", leaf_draft_kept, region=".lf-fp-icon"),
     State("leaf-folded", "review-a-plan", leaf_folded, region=PANEL),
     State("walked-to-draft", "lost-update", walked_to_draft),
     State("panel-draw-mode", "review-a-plan", panel_draw_mode, region=".lf-fp-row"),

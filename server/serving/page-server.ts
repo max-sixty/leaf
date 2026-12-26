@@ -47,6 +47,7 @@ import {
 import { decodeUtf8Strict, safeUnquote } from "../source/urls";
 import { canonicalPath } from "../storage/files";
 import { type StateHome, sha256Hex } from "../storage/state-home";
+import { resourceResponse } from "./assets";
 import {
   PageRequest,
   type PageRequestContext,
@@ -57,14 +58,9 @@ import {
 } from "./context";
 import { CACHE_CONTROL, SAMPLE_POLICY, sampleCorsHeaders } from "./http-policy";
 import { noteServerFault, pageScope as computePageScope } from "./lifetime";
-import {
-  type PageSource,
-  type SnapshotSourceInput,
-  makeLivePageSource,
-  makeSnapshotPageSource,
-} from "./page-source";
+import { type PageSource, makeLivePageSource } from "./page-source";
 import { PageRoutesLayer, exactRouter } from "./routes";
-import { ServingRuntime } from "./runtime";
+import { ServingRuntime, type ServingResource } from "./runtime";
 import { makeSampleRegistry } from "./samples";
 import {
   ANOTHER_PAGE_MESSAGE,
@@ -442,13 +438,15 @@ type LocalPageServerMode = "live" | "preview";
 export interface StartPageServerOptions {
   readonly mode?: LocalPageServerMode | undefined;
   readonly pageDir?: string | undefined;
-  readonly snapshot?: SnapshotSourceInput | undefined;
+  readonly snapshot?: PageSource | undefined;
   readonly host?: string | undefined;
   readonly bindHost?: string | undefined;
   readonly port?: number | undefined;
   readonly token?: string | undefined;
   readonly serverId?: string | undefined;
   readonly preview?: PreviewRecord | undefined;
+  readonly extraHead?: string | undefined;
+  readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
 }
 
 export interface PageServerHandle {
@@ -504,8 +502,8 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     if (options.snapshot === undefined) {
       return yield* new RefusedError({ reason: "preview mode requires a snapshot" });
     }
-    canonicalDir = yield* canonicalPath(options.snapshot.pageDir);
-    source = makeSnapshotPageSource({ ...options.snapshot, pageDir: canonicalDir });
+    source = options.snapshot;
+    canonicalDir = source.pageDir;
   } else {
     if (options.pageDir === undefined) {
       return yield* new RefusedError({ reason: "live mode requires a pageDir" });
@@ -603,16 +601,16 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
           const service = yield* pageServices
             .readService(source.pageDir)
             .pipe(Effect.orElseSucceed(() => undefined));
-          const iconRes = runtime.source.get("/runtime/lib/icon-paths.js");
-          const iconText =
-            iconRes !== undefined
-              ? Result.getOrElse(decodeUtf8Strict(iconRes.data), () => "")
+          const symbolRes = runtime.source.get("/runtime/lib/symbols.js");
+          const symbolText =
+            symbolRes !== undefined
+              ? Result.getOrElse(decodeUtf8Strict(symbolRes.data), () => "")
               : undefined;
           const html = noKeyHtml(
             service !== undefined && service.serverId === serverId
               ? {
                   linkCommand: pageServices.linkCommand(service.host, service.port),
-                  iconPathsScript: iconText,
+                  symbolsScript: symbolText,
                 }
               : undefined,
           );
@@ -635,6 +633,11 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         return yield* jsonError(`unsupported method ${method}`, 501, true);
       }
 
+      const extra = options.extraResources?.get(decodedPagePath);
+      if ((method === "GET" || method === "HEAD") && extra !== undefined) {
+        return yield* resourceResponse(extra);
+      }
+
       const ctx: PageRequestContext = {
         source,
         ownerSource: source,
@@ -654,6 +657,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         noteEventFindings: (codes) => {
           if (codes.length > 0) eventFindingCodes = codes;
         },
+        ...(options.extraHead !== undefined ? { extraHead: options.extraHead } : {}),
         onFault,
         dispatch,
       };

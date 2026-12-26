@@ -14,7 +14,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { PANEL_PAGE } from "../../harness/pages.ts";
+import { PANEL_PAGE, TARGETS_PAGE } from "../../harness/pages.ts";
 import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
@@ -47,7 +47,6 @@ import {
   INLINE_PAGE,
   showDone,
   SQUEEZED_BOARD_PAGE,
-  TARGETS_PAGE,
   WHERE_I_STAND_PAGE,
 } from "./helpers.ts";
 
@@ -223,7 +222,7 @@ test("reactionless other responses can turn the compact field into a suggestion"
   const send = page.locator(
     ".lf-anchored-comment-box-draft leaf-composition-field > .lf-compose-field > .lf-compose-submit",
   );
-  await expect(send.locator('svg[data-lf-icon="send"]')).toHaveCount(1);
+  await expect(send.locator('svg[data-lf-symbol="send"]')).toHaveCount(1);
   const fieldBox = (await box.boundingBox())!;
   const action = page
     .locator(".lf-compose-field")
@@ -253,7 +252,7 @@ test("reactionless other responses can turn the compact field into a suggestion"
 
   await page.keyboard.press("Tab");
   await expect(suggest).toBeFocused();
-  await expect(suggest.locator('svg[data-lf-icon="comment"]')).toBeVisible();
+  await expect(suggest.locator('svg[data-lf-symbol="comment"]')).toBeVisible();
   await expect(suggest).toHaveAttribute("aria-label", "Comment");
 });
 

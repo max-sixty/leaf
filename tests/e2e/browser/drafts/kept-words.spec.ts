@@ -176,6 +176,10 @@ const unanswered = (page: Page, count = 1) =>
       Object.keys(localStorage).filter((k) => k.includes("lf-unsent:")).length === n,
     count,
   );
+const keptActs = (page: Page) =>
+  page.evaluate(
+    () => Object.keys(localStorage).filter((k) => k.includes("lf-unsent-act:")).length,
+  );
 const nothingKept = (page: Page) => unanswered(page, 0);
 
 async function toDone(page: Page, card: string) {
@@ -201,14 +205,17 @@ async function leftBehind(
   await watcher.route("**/*", (route) => route.fulfill({ body: "" }));
   await watcher.goto(`http://127.0.0.1:${port}/`);
   const handle = await watcher.waitForFunction(
-    ([needle, n]: readonly [string, number]) =>
-      Object.entries(localStorage)
-        .filter(([k, v]) => k.includes("lf-unsent-acts") && v.includes(needle))
-        .map(([, v]) => JSON.parse(v) as unknown[])
-        .find((acts) => acts.length === n),
+    ([needle, n]: readonly [string, number]) => {
+      const kept = Object.entries(localStorage)
+        .filter(([k]) => k.includes("lf-unsent-act:"))
+        .map(([, v]) => JSON.parse(v) as { attempt: string; words: string });
+      return kept.length === n && kept.some((act) => act.words.includes(needle))
+        ? kept
+        : null;
+    },
     [words, count] as const,
   );
-  const kept = (await handle.jsonValue()) as { readonly attempt: string }[];
+  const kept = (await handle.jsonValue())!;
   await handle.dispose();
   await watcher.close();
   return kept;
@@ -811,7 +818,9 @@ test.describe(
         isolatedSession.env,
         TRIP_PAGE,
         async ({ served, user, port, baseUrl, outage, reopen }) => {
-          const page = await openPage(await user.newPage(), served.baseUrl);
+          const page = await user.newPage();
+          await page.addInitScript(ENDED);
+          await openPage(page, served.baseUrl);
           await sending(page, "the first pick", () => pick(page, "south"));
           await outage([page], async () => {
             await pick(page, "north");
@@ -840,7 +849,57 @@ test.describe(
           ]);
           await p.locator(".lf-fp-close").click();
           await pick(p, "north");
-          await expect(p.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
+          await expect(p.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
+        },
+      ));
+
+    test("pick that arrives after its page reloads leaves no line", async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(TRIP_PAGE);
+      await withContext(browser, async (user) => {
+        const page = await openPage(await user.newPage(), served.url);
+        await user.route("**/api/event", refuse);
+        const sent = page.waitForRequest("**/api/event");
+        await pick(page, "north");
+        const event = (await sent).postDataJSON() as Parameters<
+          typeof postUserEvent
+        >[1];
+        await page.reload();
+        await expect(lost(page)).toContainText("Not sent: Chose “North”");
+        await postUserEvent(served.baseUrl, event);
+        await expect(page.locator("#north")).toHaveAttribute("selected", "");
+        await expect(lost(page)).toHaveCount(0);
+        await expect.poll(() => keptActs(page)).toBe(0);
+      });
+    });
+
+    test("picks left unsent in two tabs are both named", ({
+      browser,
+      isolatedSession,
+      serve,
+    }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        TRIP_PAGE,
+        async ({ served, user, port, outage, reopen }) => {
+          const one = await openPage(await user.newPage(), served.url);
+          const two = await openPage(await user.newPage(), served.url);
+          await outage([one, two], async () => {
+            await one.bringToFront();
+            await pick(one, "north");
+            await two.bringToFront();
+            await pick(two, "june");
+          });
+          await leftBehind(user, port, "June", 2);
+          const p = await reopen();
+          await (await panelControl(p, "errors")).click();
+          await expect(
+            p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
+          ).toHaveText([/Not sent: Chose “June”/, /Not sent: Chose “North”/]);
         },
       ));
 
@@ -991,7 +1050,7 @@ test.describe(
             "Show",
           );
           await pick(p, "north");
-          await expect(p.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
+          await expect(p.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
         },
       ));
 
@@ -1040,7 +1099,8 @@ test.describe(
             await expect(page.locator("#june")).not.toHaveAttribute("selected", "");
             for (const option of ["south", "july", "train"]) await pick(page, option);
           });
-          const [south] = await leftBehind(user, port, "Train", 3);
+          const acts = await leftBehind(user, port, "Train", 3);
+          const south = acts.find(({ words }) => words.includes("South"));
           await postUserEvent(baseUrl(), {
             kind: "action",
             revision: 1,

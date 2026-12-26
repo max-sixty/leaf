@@ -34,15 +34,15 @@ from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
-# Where the Leaf icon of the folded panel says the status's whole sentence: under its
+# Where the icon of the folded panel says the status's whole sentence: under its
 # name in its tooltip.
 PEEK = ".lf-preview .lf-preview-detail"
-LEAF = ".lf-fp-leaf"
+ICON = ".lf-fp-icon"
 
 
 def expect_status_says(page, words):
-    """Fold the panel to its Leaf icon, the one seat that says the status's whole
-    sentence when pointed at, read it in the Leaf icon's tooltip, and unfold the
+    """Fold the panel to its icon, the one seat that says the status's whole
+    sentence when pointed at, read it in the icon's tooltip, and unfold the
     panel again. Folding puts away what stands open in the panel, and the pointer
     leaves, so the next reading is a new one."""
     close = page.locator(".lf-fp-close")
@@ -53,7 +53,7 @@ def expect_status_says(page, words):
     page.keyboard.press(".")
     panel = page.locator(".lf-floating-panel")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    page.locator(LEAF).hover()
+    page.locator(ICON).hover()
     expect(page.locator(PEEK)).to_have_text(words)
     page.mouse.move(5, 5)
     expect(page.locator(".lf-preview")).to_be_hidden()
@@ -80,7 +80,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     browser, serve, tmp_path, dead_pid
 ):
     """An exact message workflow says which user question the agent is working on,
-    beside the Leaf icon's account of the page as a whole.
+    beside the icon's account of the page as a whole.
 
     A user with three questions open and no replies under any of them cannot tell a
     question being worked from a question nobody has looked at, and the page holds the
@@ -176,7 +176,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     start(held, "reading the reconnect traces")
     # One line, on the thread it names: a mark that stood on every open thread would
-    # say only that the agent is busy, which the Leaf icon already says.
+    # say only that the agent is busy, which the icon already says.
     expect(held_workflow).to_have_text("On it")
     expect_preview_words(held_workflow, "On it · reading the reconnect traces")
     expect(held_workflow).to_have_attribute("data-identity-probe", "kept")
@@ -293,7 +293,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     # Reopening restores the task, which no reply ends. Its start goes with the page
     # claim it is part of: once nothing holds the page, the task is open but nothing
-    # runs on it under a Leaf icon that says nobody is there.
+    # runs on it under an icon that says nobody is there.
     append_carried_log_record(d, {"kind": "reopen", "author": "user", "thread": held})
     told(page)
     expect(thread_row_says(page, held)).to_contain_text("On it")
@@ -303,14 +303,14 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
 
 def test_the_leaf_says_the_served_activity(browser, serve):
-    """The served activity reaches the Leaf icon's name, its peek and dot, dated by the
+    """The served activity reaches the icon's name, its peek and dot, dated by the
     clock that wrote it. What it says for every reading
     is `tests/runtime/activity-words.test.mjs`'s, and which reading a log and claim come
-    to is `tests/model/test_activity.py`'s.
+    to is `server/agents/activity-contracts.test.ts`'s.
 
     Every timestamp a seat reads out was written by the server; `Date.now()` is the
     machine holding the tab. A laptop an hour fast therefore called a claim made this
-    minute an hour stale — on the Leaf icon, on a roster row and under every question at
+    minute an hour stale — on the icon, on a roster row and under every question at
     once, always in the same direction, with nothing in the timestamp to give it away.
     The poll carries the server's own now, so the offset is measured rather than
     assumed.
@@ -322,14 +322,14 @@ def test_the_leaf_says_the_served_activity(browser, serve):
     record_claim(serve.page_dir, id="s", pid=os.getpid(), agent="Claude")
     declare_work(serve.page_dir, "Writing the page")
     told(page)
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
+    expect(page.locator(".lf-fp-icon")).to_have_attribute(
         "aria-label", "Threads · Writing the page"
     )
     expect_status_says(
         page,
         re.compile(r"^\s*Writing the page \(just now\)\."),
     )
-    expect(page.locator(LEAF)).to_have_attribute("data-lf-tone", "working")
+    expect(page.locator(ICON)).to_have_attribute("data-lf-tone", "working")
 
     # An hour fast. A fixed time rather than an installed clock, so the page's own
     # polling keeps running and the next reading is a real one.
@@ -343,14 +343,14 @@ def test_the_leaf_says_the_served_activity(browser, serve):
         page,
         re.compile(r"^\s*Waiting on the shard \(just now\)\."),
     )
-    expect(page.locator(LEAF)).to_have_attribute("data-lf-tone", "working")
+    expect(page.locator(ICON)).to_have_attribute("data-lf-tone", "working")
 
 
 def test_an_exact_workflow_reports_stale_work_beside_a_live_page_claim(
     browser, serve, tmp_path
 ):
     """A stale exact-input workflow, another session's start gone quiet, says so beside
-    its message even while a fresh start on the page's own task keeps the Leaf icon
+    its message even while a fresh start on the page's own task keeps the icon
     working. Starting the move again restores On it. The claimant's own start stands
     however old, and through the close of its turn: the agent's word stands until it
     says otherwise."""

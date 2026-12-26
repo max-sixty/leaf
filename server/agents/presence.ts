@@ -42,7 +42,12 @@ import {
   readPageLog,
   unacknowledged,
 } from "../records/events";
-import type { LoadedRevision, RevisionCache } from "../source/revisions";
+import { PageServices, pageUrl } from "../serving/service-record";
+import {
+  type LoadedRevision,
+  pageUnreadable,
+  type RevisionCache,
+} from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome, sha256Hex } from "../storage/state-home";
@@ -566,20 +571,27 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         return [present, claimantTurn(present, events, now)] as const;
       });
 
-      const readWork = Effect.fn("Presence.readWork")(function* (
-        pageDir: string,
-        events: ReadonlyArray<EventRecord>,
-        options?: {
-          readonly nowIso?: string | undefined;
-          readonly preloaded?: LoadedRevision | null | undefined;
+      const readWork = Effect.fn("Presence.readWork")(
+        function* (
+          pageDir: string,
+          events: ReadonlyArray<EventRecord>,
+          options?: {
+            readonly nowIso?: string | undefined;
+            readonly preloaded?: LoadedRevision | null | undefined;
+          },
+        ): Effect.fn.Return<
+          PageWorkReading,
+          RefusedError | RecordCorruptError | PlatformError.PlatformError
+        > {
+          const present = yield* presence(pageDir, events);
+          return yield* withFsPath(readPageWork(pageDir, events, present, options));
         },
-      ): Effect.fn.Return<
-        PageWorkReading,
-        RefusedError | RecordCorruptError | PlatformError.PlatformError
-      > {
-        const present = yield* presence(pageDir, events);
-        return yield* withFsPath(readPageWork(pageDir, events, present, options));
-      });
+        // A log of another shape fails its own page, not every page the session holds.
+        (reading, pageDir) =>
+          Effect.catchDefect(reading, (defect) =>
+            Effect.fail(pageUnreadable(String(defect), pageDir)),
+          ),
+      );
 
       const readAhead = Effect.fn("Presence.readAhead")(
         function* (pageDir: string) {
@@ -787,3 +799,49 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
     }),
   );
 }
+
+export interface UnlistedPageStatus {
+  readonly listing: LivePageListing | undefined;
+  readonly restarting: boolean;
+  readonly url: string | null;
+}
+
+/**
+ * Listing/restarting/URL status for a page that had no live listing when
+ * `livePages` ran (`presence.unlisted_page_status`).
+ */
+export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(function* (
+  canonicalPageDir: string,
+): Effect.fn.Return<
+  UnlistedPageStatus,
+  RecordCorruptError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | StateHome | Presence | PageServices
+> {
+  const home = yield* StateHome;
+  const presence = yield* Presence;
+  const pageServices = yield* PageServices;
+  // O(1) direct check for a listing published after the initial scan.
+  const candidate = yield* readPageListing(home.pageListingPath(canonicalPageDir));
+  if (candidate !== undefined && candidate.page === canonicalPageDir) {
+    const verified = yield* presence.verifyLiveCandidate(candidate, false);
+    if (verified !== undefined) {
+      return {
+        listing: verified.listing,
+        restarting: false,
+        url: verified.listing.url,
+      };
+    }
+  }
+  const service =
+    (yield* pageServices.runningServer(canonicalPageDir)) ??
+    (yield* pageServices.restartingService(canonicalPageDir));
+  if (service !== undefined) {
+    const token = yield* pageServices.readHostKey;
+    const url =
+      token !== undefined
+        ? pageUrl(canonicalPageDir, service.host, service.port, token)
+        : null;
+    return { listing: undefined, restarting: true, url };
+  }
+  return { listing: undefined, restarting: false, url: null };
+});

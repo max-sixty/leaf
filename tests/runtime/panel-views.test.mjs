@@ -502,7 +502,7 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
       s.expectMount(HoldCardSeats({ open: ["ob-3"] }));
       const head = s.get(Locator.attr("class", "lf-fp-work-head"));
       const reply = Locator.get(head, HtmlLocator.role("button", { name: "Reply" }));
-      assert.ok(Locator.get(reply, Locator.attr("data-lf-icon", "reply")));
+      assert.ok(Locator.get(reply, Locator.attr("data-lf-symbol", "reply")));
       assert.ok(Locator.get(head, HtmlLocator.role("button", { name: "Show" })));
       s.expect(Locator.attr("class", "lf-fp-answers")).toHaveCount(0);
       s.click(HtmlLocator.role("button", { name: "Reply" }));

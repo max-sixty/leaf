@@ -420,7 +420,7 @@ export const escapeHtml = (value: string, escapeQuotes = true): string => {
 
 const escapeHtmlAttr = (value: string): string => escapeHtml(value, true);
 
-export interface SourcePosition {
+interface SourcePosition {
   readonly line: number;
   readonly column: number;
 }

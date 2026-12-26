@@ -77,15 +77,6 @@ HOSTED_TURN_RECORDS = {
     "terminal": "turn_stream_completed",
     "following": "turn_following_ended",
 }
-FAILURE_ANSWERS = {
-    "startup_failed": "The agent could not be started. Send it again to retry.",
-    "rate_limited": (
-        "This public demo is busy right now. Wait a minute, then send it again."
-    ),
-    "turn_failed": (
-        "The agent's turn ended without an answer. Send it again to retry."
-    ),
-}
 
 # Where `leaf-dev site build` writes the site by default, and verification reads it.
 SITE = ROOT / ".tmp" / "site"

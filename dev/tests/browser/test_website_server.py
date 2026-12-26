@@ -18,7 +18,6 @@ from render_harness import (
 )
 
 from leaf_dev import startup, website
-from leaf_dev.commands.journey import _journey as journey
 from leaf_dev.in_page import website_server
 
 
@@ -206,44 +205,6 @@ def test_the_agent_response_clock_ignores_an_earlier_failure_answer(browser):
     )
     shown = shown_by(page, "answer")
     assert shown["by"] == "message" and shown["at"] >= before
-
-
-def test_the_agent_verifier_opens_news_arriving_after_an_earlier_notice(browser):
-    """Waiting on a reply, the journey's user opens each notice its thread shows,
-    the second arriving once the first is opened, until the reply is in view."""
-    page = browser.new_page()
-    website.observe_startup(page)
-    url = "https://site-verifier.test/held-answer"
-    page.route(
-        url,
-        lambda route: route.fulfill(
-            content_type="text/html",
-            body="""<div class="lf-threads"><div class="lf-page-thread" data-lf-thread="comment">
-              <button class="lf-thread-news" onclick="this.remove(); setTimeout(() => {
-                const next = document.createElement('button');
-                next.className = 'lf-thread-news';
-                next.textContent = 'Reply waiting';
-                next.onclick = () => {
-                  document.querySelector('.lf-msg').hidden = false;
-                  next.remove();
-                };
-                document.querySelector('.lf-page-thread').append(next);
-              }, 0)">Progress waiting</button>
-              <div class="lf-msg" data-lf-author="agent" data-lf-event="answer" hidden>
-                <span class="lf-msg-text">Complete answer</span></div>
-              </div></div>""",
-        ),
-    )
-    page.goto(url)
-    page.evaluate("window.__leafVerifier.startVisibleReplyClock")
-    session = journey.Session(
-        page.context, page, [], url, url, {}, {}, None,
-        pause=lambda seconds: page.wait_for_timeout(seconds * 1000),
-    )  # fmt: skip
-    answer = {"parent": "comment", "id": "answer", "ts": "2026-10-08T09:00:00Z"}
-    shown = journey.await_reply_shown(journey.BrowserEnd(session, None), answer)
-    assert shown["by"] == "message"
-    assert page.locator(".lf-thread-news").count() == 0
 
 
 def test_startup_resources_outlive_the_browser_timing_buffer(browser):

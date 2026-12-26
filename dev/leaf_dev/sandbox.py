@@ -10,7 +10,6 @@ on macOS, native authoring sessions run under `authoring_sandbox` to isolate sha
 turns run under `linux_sandbox`.
 """
 
-import base64
 import json
 import os
 import shlex
@@ -18,7 +17,6 @@ import shutil
 import signal
 import subprocess
 import tempfile
-import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import IO
@@ -200,43 +198,6 @@ def codex_home(path: Path, config: str = "") -> Path:
     host = host_codex_home()
     (path / "auth.json").symlink_to((host / "auth.json").resolve())
     (path / "config.toml").write_text(config)
-    return path
-
-
-def pi_home(path: Path) -> Path:
-    """Make `path` a Pi home (`PI_CODING_AGENT_DIR`) whose only login is the host's
-    Codex login, as Pi's `openai-codex` provider, which uses the Codex CLI's OAuth
-    client and so takes its access token as is.
-
-    The copy leaves out the refresh token: refreshing it rotates it, which would log
-    the host's Codex out. A login that expires within the hour is refused, since the
-    copy cannot outlive it."""
-    host = host_codex_home()
-    tokens = json.loads((host / "auth.json").read_text())["tokens"]
-    claims = tokens["access_token"].split(".")[1]
-    expires = json.loads(base64.urlsafe_b64decode(claims + "=" * (-len(claims) % 4)))[
-        "exp"
-    ]
-    if expires - time.time() < 3600:
-        raise click.ClickException(
-            "The Codex login expires within the hour; run `codex` once to refresh it."
-        )
-    path.mkdir(mode=0o700)
-    auth = path / "auth.json"
-    auth.write_text(
-        json.dumps(
-            {
-                "openai-codex": {
-                    "type": "oauth",
-                    "access": tokens["access_token"],
-                    "refresh": "",
-                    "expires": expires * 1000,
-                    "accountId": tokens["account_id"],
-                }
-            }
-        )
-    )
-    auth.chmod(0o600)
     return path
 
 

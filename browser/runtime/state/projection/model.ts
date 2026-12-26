@@ -20,7 +20,7 @@ import type {
 import type { Immutable } from "../../base/snapshot.js";
 
 // A state coordinate, `[owner, unit, verb]`, as the key the folds index it by. The
-// server sends the tuple (`projection.py`); the browser keys it here.
+// server sends the tuple (server/records/projection.ts); the browser keys it here.
 export const stateCoordinate = (owner: string, unit: string, verb: string) =>
   JSON.stringify([owner, unit, verb]);
 
@@ -189,7 +189,8 @@ export type FoldedWidget = {
 // Compose complete verb values in memory. A position record places its unit at its
 // rank, a coordinate of that unit's own (lib/rank.js): the one the server translated it
 // to (`rank`) or else the one it names, so each container lists its units by rank once
-// every placement in force is in. `projection.py`'s `folded_positions` is the server's reading of the same rule.
+// every placement in force is in. `foldedPositions` in
+// server/records/projection.ts is the server's reading of the same rule.
 export function foldWidgetStates(
   authoredSnapshots: AuthoredMap,
   projection: Projection,
@@ -248,8 +249,8 @@ function foldWidget(
     const { spec, e, unit } = entry;
     const record = spec.record;
     // A record stands at the entry's value, which a revision that rewrote a member of
-    // the set it records narrows (`events.InForce` in Python), so the event's own
-    // detail is the gesture as the user made it.
+    // the set it records narrows (`InForce` in server/records/threads.ts), so the
+    // event's own detail is the gesture as the user made it.
     const value = record ? structuredClone(entry.value) : e.verb;
     const detail = record
       ? { ...structuredClone(e.detail), value: structuredClone(entry.value) }
@@ -274,8 +275,8 @@ function foldWidget(
 
 /* A question reads its value from the same complete fold as its widget. Completion
    can make an empty recorded value an answer, but cannot invent custom state after
-   undo removes its action. Python's projection.question_value owns the same reading;
-   the shared question-value cases exercise both runtimes. */
+   undo removes its action. `questionValue` in server/records/projection.ts is the
+   server's same reading; the shared question-value cases exercise both runtimes. */
 export function questionValue(
   widget: Immutable<Pick<AuthoredWidget, "state" | "specs">>,
   verb: string,

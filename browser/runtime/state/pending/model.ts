@@ -87,7 +87,12 @@ export const nameAdmitted = <E extends Command>(
 /** The widget dispatcher's command, before the ledger assigns its attempt. */
 export const actionForWidget = (
   descriptor: Pick<WidgetDescriptor, "id">,
-  command: { verb: string; detail?: Record<string, unknown>; attempt?: string },
+  command: {
+    verb: string;
+    detail?: Record<string, unknown>;
+    attempt?: string;
+    says?: string;
+  },
   revision: number,
 ): Extract<BrowserCommand, { kind: "action" }> => ({
   kind: "action",
@@ -96,4 +101,5 @@ export const actionForWidget = (
   verb: command.verb,
   detail: structuredClone(command.detail ?? {}),
   ...(command.attempt && { attempt: command.attempt }),
+  ...(command.says && { says: command.says }),
 });

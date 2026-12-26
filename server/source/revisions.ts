@@ -121,7 +121,7 @@ export interface LoadedRevision {
   readonly reading: SourceReading;
 }
 
-// --- Pure log-based revision & version descriptors (`src/leaf/base/files.py`) ---
+// --- Pure log-based revision & version descriptors ---
 
 /** Map revision number -> the event that activated it, in log order. */
 export const revisionEvents = (
@@ -208,7 +208,7 @@ export const versionDescriptors = (
 
 /**
  * Label each revision by its own stamp or the newest stamp on an earlier
- * revision (`files.revision_labels`).
+ * revision.
  */
 export const revisionLabels = (
   events: ReadonlyArray<EventRecord>,
@@ -472,7 +472,7 @@ const scriptModules = (
 
 /**
  * Capture a candidate page's complete local resource graph without executing
- * authored code (`revision_artifact.capture_artifact`).
+ * authored code.
  */
 export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArtifact")(
   function* (
@@ -642,10 +642,9 @@ const DRAWN_TYPES = [
 ];
 
 /**
- * Digest of inputs an open document cannot patch in place
- * (`revision_artifact.executable_identity`): among them, on a page with a script, each
- * file the script may read, such as JSON or CSV, since nothing tells it to read the file
- * again.
+ * Digest of inputs an open document cannot patch in place: among them, on a page with a
+ * script, each file the script may read, such as JSON or CSV, since nothing tells it to
+ * read the file again.
  */
 export const executableIdentity = (
   document: SourceDocument,
@@ -753,8 +752,7 @@ export const revisionWritten = Effect.fn("revisions.revisionWritten")(function* 
 
 /**
  * Durably write missing content-addressed files and the manifest for `name`
- * under `<pageDir>/revisions/` before its activation event lands in the log
- * (`revision_artifact.store_artifact`).
+ * under `<pageDir>/revisions/` before its activation event lands in the log.
  */
 export const storeArtifact = Effect.fn("revisions.storeArtifact")(function* (
   pageDir: string,
@@ -821,7 +819,7 @@ export const readRevisionManifestDigest = Effect.fn(
   return sha256Digest(manifestBytes);
 });
 
-/** Unserved or missing `/media/...` references (`revision_artifact.unanswered_media`). */
+/** Unserved or missing `/media/...` references. */
 export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* (
   refs: Iterable<string>,
   pageDir: string,
@@ -847,7 +845,7 @@ export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* 
   return errors;
 });
 
-/** CSS syntax + unanswered media errors for uncaptured message markup (`revision_artifact.uncaptured_errors`). */
+/** CSS syntax + unanswered media errors for uncaptured message markup. */
 export const uncapturedErrors = Effect.fn("revisions.uncapturedErrors")(function* (
   document: SourceDocument,
   pageDir: string,

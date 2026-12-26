@@ -5,17 +5,24 @@
 launcher, so these hold the extension and the hooks it calls together."""
 
 import json
+import queue
+import subprocess
+import threading
+from pathlib import Path
 
 import pytest
 from interact_support import (
     HELD_LEASES,
+    STATED_TIMEOUT,
     append_carried_log_record,
     available_loopback_port,
     inlined,
+    serving,
     wait_for,
     write_record,
 )
 from leaf_support import (
+    claim_page,
     lock_is_held,
     page_state,
     read_events,
@@ -23,12 +30,135 @@ from leaf_support import (
     session_file,
     session_lifecycle,
 )
-from process.test_interact_pi import (  # noqa: F401 (fixtures)
-    pi_fixture,
-    start_pi_fixture,
-)
 
 from leaf.base import leases as leases_model
+
+DRIVER = Path(__file__).parents[1].joinpath("pi_driver.mjs")
+
+
+class Pi:
+    """One driven Pi process and the session its extension serves."""
+
+    def __init__(
+        self,
+        spawn,
+        session: str,
+        mode: str,
+        config: dict | None = None,
+    ):
+        self.session = session
+        self.ended = False
+        argv = ["node", str(DRIVER), session, mode]
+        if config is not None:
+            argv.append(json.dumps(config))
+        self.process = spawn(
+            argv,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        self.answers = queue.Queue()
+        self.sent = queue.Queue()
+        self.completions = queue.Queue()
+        self.closed_watches = 0
+        threading.Thread(target=self.route, daemon=True).start()
+        self.pid = self.read()["pid"]
+
+    def route(self) -> None:
+        for line in self.process.stdout:
+            record = json.loads(line)
+            if record.get("type") == "leaf_watch_closed":
+                self.closed_watches += record["code"] == 0
+                continue
+            if "sent" in record:
+                self.sent.put(record)
+            elif "completed" in record:
+                self.completions.put(record["completed"])
+            else:
+                self.answers.put(record)
+
+    def read(self) -> dict:
+        return self.answers.get(timeout=STATED_TIMEOUT)
+
+    def message(self) -> dict:
+        return self.sent.get(timeout=3 * STATED_TIMEOUT)
+
+    def send(self, line: dict) -> dict:
+        self.process.stdin.write(json.dumps(line) + "\n")
+        self.process.stdin.flush()
+        return self.read()
+
+    def emit(
+        self,
+        event: str,
+        *,
+        idle: bool = False,
+        reason: str = "",
+        aborted: bool = False,
+        message: dict | None = None,
+        tool_name: str | None = None,
+        input: dict | None = None,
+    ) -> object:
+        answer = self.send(
+            {
+                "emit": event,
+                "idle": idle,
+                "reason": reason,
+                "aborted": aborted,
+                "message": message,
+                "toolName": tool_name,
+                "input": input,
+            }
+        )
+        assert answer["event"] == event, answer
+        return answer["result"]
+
+    def delivered(self, until: str) -> list[str]:
+        while True:
+            self.message()
+            self.emit("agent_start")
+            continued = self.emit("turn_end")
+            assert isinstance(continued, dict)
+            [entry] = continued["entries"]
+            delivery = inlined(entry["content"])
+            [batch] = delivery["batches"]
+            ids = [event["id"] for event in batch["events"]]
+            if until in ids:
+                return ids
+
+    def reload(self) -> None:
+        self.emit("session_shutdown", idle=True, reason="reload")
+        assert self.send({"load": True}) == {"loaded": True}
+        self.emit("session_start", idle=True, reason="reload")
+
+    def quit(self) -> None:
+        if not self.ended:
+            self.emit("session_shutdown", idle=True, reason="quit")
+            self.ended = True
+
+
+@pytest.fixture(name="start_pi")
+def start_pi_fixture(page_dir, monkeypatch, spawn, sessionless):
+    started = []
+
+    def start(mode: str) -> Pi:
+        driven = Pi(spawn, "pi-s1", mode)
+        started.append(driven)
+        monkeypatch.setenv("PI_SESSION_ID", driven.session)
+        monkeypatch.setenv("LEAF_PI_PID", str(driven.pid))
+        claim_page(page_dir)
+        serving(page_dir, 1)
+        driven.emit("session_start", idle=True, reason="startup")
+        return driven
+
+    yield start
+    for driven in started:
+        driven.quit()
+
+
+@pytest.fixture(name="pi")
+def pi_fixture(start_pi):
+    return start_pi("tui")
 
 
 def _listed_page(page_dir) -> dict:

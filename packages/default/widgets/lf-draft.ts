@@ -695,7 +695,10 @@ export function mergeEdits(was: string, own: string, now: string) {
     base.every((part, at) => part === edited[at] || keptOnce(part))
   )
     return current.map((part) => edited[base.indexOf(part)] ?? part).join("");
-  return mergeBy([paragraphs, sentences, words], was, own, now);
+  const merged = mergeBy([paragraphs, sentences, words], was, own, now);
+  // The user's text stands whole where a sentence that both hold would go.
+  const lost = (part: string) => now.includes(part) && !merged.includes(part);
+  return sentences(own).some((part) => lost(part.trim())) ? own : merged;
 }
 
 type Split = (text: string) => string[];
@@ -750,13 +753,14 @@ function paired(base: string[], { from, to, put }: Edit): Edit[] {
 // interleaved, so one where both changed the same words, or words side by side, stays
 // the user's, as does a part that either of them took out or put another in place of.
 // In a paragraph the user changed, no sentence that stood in their box goes, nor stands
-// twice: where the agent's version takes one out, or splits one both reworded, the
-// paragraph stays whole as the user has it.
+// twice: where the agent's whole text (`letter`) lacks one, or it splits one both
+// reworded, the paragraph stays whole as the user has it.
 function mergeBy(
   [split, ...finer]: Split[],
   was: string,
   own: string,
   now: string,
+  letter = now,
 ): string {
   const base = split!(was);
   const editsIn = (text: string[]) => {
@@ -791,14 +795,14 @@ function mergeBy(
       finer.length ? end <= start : end < start;
     const gone = base
       .slice(from, to)
-      .filter((part) => part.trim() && !now.includes(part));
+      .filter((part) => part.trim() && !letter.includes(part));
     if (recut && gone.length > put.filter((part) => part.trim()).length) return own;
     if (!same && mine.every((at) => apart(at.to, from) || apart(to, at.from)))
       edits.push(edit);
     else if (same?.put.join() === put.join() && (put.length || !recut)) continue;
     else if (!finer.length) return own;
     else if (same?.still && still) {
-      const both = mergeBy(finer, base[from]!, same.put[0]!, put[0]!);
+      const both = mergeBy(finer, base[from]!, same.put[0]!, put[0]!, letter);
       if (recut && both === same.put[0]) return own;
       same.put = [both];
     }

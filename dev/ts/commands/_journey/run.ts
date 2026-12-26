@@ -20,8 +20,9 @@ import {
   HARNESS_TARGETS,
   type JourneyCase,
   type JourneyServices,
+  makeUser,
   samplesPath,
-  User,
+  type User,
 } from "./shared.ts";
 import {
   localAdapter,
@@ -95,7 +96,7 @@ const defaultTargetSession = Effect.fn("journey.targetSession")(function* (
       target === "website-adapter" ? built : (release ?? built),
       { origin, directAgent: target === "website-adapter" },
     );
-    const user = new User(makeBrowserEnd(session, null), version);
+    const user = makeUser(makeBrowserEnd(session, null), version);
     return [
       user,
       { target, harness: "website", origin },
@@ -108,7 +109,7 @@ const defaultTargetSession = Effect.fn("journey.targetSession")(function* (
     origin,
     directAgent: false,
   });
-  const user = new User(makeBrowserEnd(session, null), version);
+  const user = makeUser(makeBrowserEnd(session, null), version);
   return [
     user,
     { target: origin, harness: "website", origin },
@@ -165,7 +166,7 @@ export const executeJourneyRun = Effect.fn("journey.run")(function* (
       user.case = options.case;
       yield* Effect.addFinalizer(() => user.end.close);
       yield* run();
-      return { ...named, ...(yield* user.sample()) };
+      return { ...named, ...(yield* user.sample) };
     }),
   );
 

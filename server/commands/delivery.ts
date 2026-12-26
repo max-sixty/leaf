@@ -6,7 +6,7 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import { resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
 
-const DeliveryReadResultSchema = Schema.Struct({
+export const DeliveryReadResultSchema = Schema.Struct({
   id: Schema.String.annotateKey({ description: "delivery id" }),
   ack: Schema.Literals(["confirmed", "required"]).annotateKey({
     description: "whether Leaf recorded the ack or the reader still must",

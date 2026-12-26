@@ -45,7 +45,6 @@ import {
 import {
   listRevisions,
   loadRevision,
-  readRevisionArtifact,
   RevisionCache,
 } from "./revisions";
 import {
@@ -700,7 +699,7 @@ describe("source/vocabulary runtime contracts", () => {
           (yield* activateSource(pageDir).pipe(Effect.provide(envLayer))).error,
         );
 
-        const artifact = yield* readRevisionArtifact(pageDir, 1).pipe(
+        const { artifact } = yield* loadRevision(pageDir, 1).pipe(
           Effect.provide(envLayer),
         );
         const makeFsLayer = (swapAt: number) => {

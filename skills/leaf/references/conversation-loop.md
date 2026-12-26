@@ -121,7 +121,8 @@ review, or outside action you need. That includes every option you present for t
 judgment, not only the one you recommend. Register each by a route below (grouped per
 `authoring-questions.md`) and keep it until decided or withdrawn; prose questions, headings,
 status lines, and chat don't appear in Questions, and informational material
-doesn't belong there.
+doesn't belong there. Neither does how they reach the page itself, as from a phone: chat
+settles that.
 
 Questions also lists updates the user needs to send again. Your own list is
 **Tasks**. Leaf adds no Done control to Questions: the user answers through the widget or

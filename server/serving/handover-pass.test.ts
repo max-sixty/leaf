@@ -574,10 +574,7 @@ describe("serving/handover-pass contracts", () => {
           assert.deepStrictEqual(woke, []);
           assert.deepStrictEqual(yield* delIds(pAdv), []);
           const c = yield* comment(pAdv, "looks good");
-          const wAdv = yield* cmdWait(pAdv, {
-            maxPasses: 1,
-            emit: () => Effect.void,
-          });
+          const wAdv = yield* cmdWait(pAdv, { maxPasses: 1 });
           const bAdv = batch0(wAdv.delivery!);
           const advShown = bAdv["events"] as Array<Obj>;
           assert.deepStrictEqual(

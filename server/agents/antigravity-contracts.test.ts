@@ -992,7 +992,6 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
               }).pipe(Effect.provide(layer)),
             );
             return runLeafCommand(cmd, [], {
-              version: "test",
               stderrApart: true,
               writeStdout: (l) => Effect.sync(() => void out.push(l)),
               writeStderr: () => Effect.void,

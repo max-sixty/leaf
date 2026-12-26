@@ -1,15 +1,26 @@
 """Tests scheduled by the measured cost of their boundary."""
 
-from browser.test_render_reactions import select_paragraph
 from in_page import controls_press_away
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_harness import (
     leaf_page,
     open_page,
+    select,
 )
 
 from journeys.controls import centre, drag, tap
+
+
+def select_paragraph(page, selector):
+    """Drag across most of one paragraph."""
+    box = page.locator(selector).bounding_box()
+    select(
+        page,
+        (box["x"] + 4, box["y"] + 6),
+        (box["x"] + box["width"] - 8, box["y"] + box["height"] - 6),
+        steps=16,
+    )
 
 
 def test_a_press_away_puts_the_anchored_comment_box_away(browser, serve):

@@ -2,11 +2,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../harness/fixtures.ts";
-import { NESTED_PROPOSAL_PAGE } from "../harness/pages.ts";
+import { BOARD_PAGE, NESTED_PROPOSAL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage, roundTrip, told } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
-import { BOARD_PAGE } from "./navigation/helpers.ts";
 
 test.use({ watchShifts: false });
 

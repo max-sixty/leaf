@@ -51,13 +51,6 @@ graph LR
 </pre></lf-diagram>
 """,
 )
-GENERIC_VISUAL_PAGE = leaf_page(
-    "registered visual parts",
-    """
-<h1 id="title">Registered visual parts</h1>
-<lf-test-visual id="visual"></lf-test-visual>
-""",
-)
 GENERIC_VISUAL_LAYER: dict[str, dict] = {
     "lf-test-visual": {
         "description": "A generic rendered visual used to exercise Leaf's package contract.",
@@ -78,9 +71,6 @@ GENERIC_VISUAL_LAYER: dict[str, dict] = {
 def visual_widgets(tag="lf-test-visual"):
     """Serve the visual fixture as `tag`, so several tags can stand on one page."""
     return {f"{tag}.js": (WIDGET_FIXTURES / "visual-fixture.js").read_text()}
-
-
-GENERIC_VISUAL_WIDGETS = visual_widgets()
 
 
 # Every supported structural diagram whose authored ids reach a drawn box. State

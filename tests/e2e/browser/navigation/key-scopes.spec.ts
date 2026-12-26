@@ -20,6 +20,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
+  BOARD_PAGE,
   mediaPath,
   NOTED_PAGE,
   serveQuestions,
@@ -57,7 +58,6 @@ import {
   ADDRESSED_PAGE,
   anchoredComment,
   BINDING_BADGE_PAGE,
-  BOARD_PAGE,
   CONTROL_LABEL_PAGE,
   DISCLOSED_PAGE,
   expectDesignMode,

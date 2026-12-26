@@ -79,6 +79,7 @@ class Claude:
         self.nothing = []
         self.opening, self.raced = False, set()
         self.begun, self.forked = set(), []
+        self.chances, self.slow = random.Random(setup.get("luck", 0)), False
         self.undone_at, self.replied_at = {}, {}
         self.others, self.taken_at = [], float("inf")
 
@@ -157,6 +158,12 @@ class Claude:
                 data += part
             for line in data.decode().split("\n"):
                 if line and (said := json.loads(line)).get("type") == "user":
+                    if self.chances.random() < self.setup.get("deaf", 0):
+                        # Claude Code took the message and opened no turn for it.
+                        self.say("NUDGE OPENS NO TURN", said["message"]["content"][:160])
+                        self.really["a nudge opened no turn"] += 1
+                        self.slow = True
+                        continue
                     self.woken("nudge", said["message"]["content"])
         except (BlockingIOError, OSError):
             pass
@@ -764,6 +771,12 @@ class Claude:
             self.turn(p)
         ok = self.pump(until=lambda: not self.due and not self.posts, most=50)
         hold(ok, "gesture-answered", [self.due, self.posts])
+        if self.slow:
+            # A session with no watch has one message for the ending of a turn, and one
+            # that Claude Code took and dropped leaves the comment to the user's next prompt
+            # (`session-lifetime.md`, "Nudging a session with no watcher").
+            self.drain(p, 12)
+            self.turn(p)
         until = time.monotonic() + 45
         while time.monotonic() < until and [i for i in self.sent if self.wants(i) and not self.heard[i]]:
             self.drain(p, 1)
@@ -809,7 +822,7 @@ class Claude:
             late = i in self.heard_at and self.heard_at[i] - sent["at"]
             if self.wants(i):
                 self.delays.append(round(late, 2))
-                hold(late < SOON or not self.setup["prompt"], "a-comment-waits-long", [sent, late])
+                hold(late < SOON or self.slow, "a-comment-waits-long", [sent, late])
         answered = {e.get("answers") or e.get("parent") for e in log.values() if e["kind"] == "reply"}
         for page in self.pages:
             state = self.w.leaf("page", "state", page)
@@ -830,7 +843,8 @@ def generate(seed):
     return {
         "seed": seed,
         "setup": {"forgets": rng.choice([0, 0, 0, 25]), "prompt": True, "pages": 1 + (rng.random() < 0.4),
-                  "forks": rng.random() < 0.7},
+                  "forks": rng.random() < 0.7, "luck": seed,
+                  "deaf": 0.5 if rng.random() < 0.25 else 0},
         "steps": [[rng.choices(list(STEPS), list(STEPS.values()))[0],
                    [rng.randrange(10**6) for _ in range(40)]] for _ in range(rng.randint(3, 7))],
     }

@@ -14,8 +14,8 @@ import tempfile
 from pathlib import Path
 
 from keep import clean
-from run import request
 from review import clock, spoken
+from run import request
 from score import at
 
 from leaf_dev.arms import JUDGE_MODELS
@@ -69,7 +69,9 @@ def main(out: Path, runs: list[Path]) -> None:
                 f"### {entry['from']}, {at(entry['at']) - start:.0f} s\n\n{entry['text']}\n"
                 for entry in spoken(run, "A")
             )))  # fmt: skip
-            (to / "page.txt").write_text(clean((run / "A/page-reloaded.txt").read_text()))
+            (to / "page.txt").write_text(
+                clean((run / "A/page-reloaded.txt").read_text())
+            )
             shutil.copy(run / "A/page-reloaded.png", to / "page.png")
         job = json.loads((Path(__file__).parent / "jobs.json").read_text())
         named = next(name for name in job if runs[0].name.startswith(name))
@@ -81,7 +83,9 @@ def main(out: Path, runs: list[Path]) -> None:
             env={"CLAUDE_CODE_DISABLE_ARTIFACT": "1"}, limit=900,
         )  # fmt: skip
         said = trace_result(trace).get("structured_output")
-        readings.append({"letters": {k: v.name for k, v in letters.items()}, "said": said})
+        readings.append(
+            {"letters": {k: v.name for k, v in letters.items()}, "said": said}
+        )
         shutil.rmtree(root)
     out.write_text(json.dumps(readings, indent=1, ensure_ascii=False))
     print(out.read_text())

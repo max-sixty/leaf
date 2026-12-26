@@ -33,7 +33,9 @@ GUIDE = re.compile(
 PAGE = re.compile(r"index\.html|/pages/|\$\{?P\b|\.leaf/")
 SHOT = re.compile(r"playwright|screenshot|\.png|--render")
 # A session often keeps the launcher's path in a variable, as in `$L page check`.
-LEAF = re.compile(r"(^|[\s;&|(/\"])(leaf|\$\{?\w+\}?)\"? (page|server|task|thread|data|package|inbox|wait)")
+LEAF = re.compile(
+    r"(^|[\s;&|(/\"])(leaf|\$\{?\w+\}?)\"? (page|server|task|thread|data|package|inbox|wait)"
+)
 
 
 def parts(command: str) -> list[str]:
@@ -59,7 +61,9 @@ def statements(text: str) -> list[str]:
 def row_of(text: str, builders: set[str] = frozenset()) -> int | None:
     """The row of one statement, or None for one that only sets the scene. `builders`
     grows with each script that writes the page."""
-    if re.fullmatch(r"\s*(cd .*|\w+=\S*|echo.*|ls.*|sleep .*|which .*|true|date)\s*", text):
+    if re.fullmatch(
+        r"\s*(cd .*|\w+=\S*|echo.*|ls.*|sleep .*|which .*|true|date)\s*", text
+    ):
         return None
     if "PIL" in text or "Image" in text:
         return 5
@@ -88,7 +92,7 @@ def row_of(text: str, builders: set[str] = frozenset()) -> int | None:
     return 2
 
 
-def leafs_own(payload: Path) -> str:
+def shipped_text(payload: Path) -> str:
     """Everything a session can read of Leaf in the version it ran, as one text."""
     kept = []
     for path in payload.rglob("*"):
@@ -113,7 +117,9 @@ class Reader:
                 continue
             if 1 in asked:
                 # A minified entry is one long line, so look at a few places in it.
-                spots = [bare[n : n + 30] for n in range(0, max(1, len(bare) - 30), 211)]
+                spots = [
+                    bare[n : n + 30] for n in range(0, max(1, len(bare) - 30), 211)
+                ]
                 hit = sum(spot in self.own for spot in spots) / len(spots)
                 if len(bare) > 12 and hit > 0.3:
                     shares[1] += len(line)
@@ -181,11 +187,21 @@ def rules(run: Path, label: str, reader: Reader) -> tuple[dict, list[dict]]:
                 }
                 named = re.findall(r"[\w-]+\.md\b", given["command"])
                 if 1 in asked:
-                    read.append((number, record["timestamp"], given["command"], text, named))
+                    read.append(
+                        (number, record["timestamp"], given["command"], text, named)
+                    )
             else:
                 if name == "Skill" or "/plugin/" in target:
                     row = 1
-                    read.append((number, record["timestamp"], target or "SKILL.md", text, [Path(target).name or "SKILL.md"]))
+                    read.append(
+                        (
+                            number,
+                            record["timestamp"],
+                            target or "SKILL.md",
+                            text,
+                            [Path(target).name or "SKILL.md"],
+                        )
+                    )
                 elif target.endswith(".png"):
                     row = 5
                 elif PAGE.search(target):
@@ -220,7 +236,7 @@ def main(run: Path, label: str = "A") -> dict:
         for place in ("pages", "work/.leaf")
         for file in (run / label).glob(f"{place}/*/revisions/*.html")
     )
-    reader = Reader(leafs_own(payload), pages)
+    reader = Reader(shipped_text(payload), pages)
     rows, read = rules(run, label, reader)
     costs.shares = mixed
     got = costs.main(run, label, rows)

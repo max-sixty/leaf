@@ -72,11 +72,12 @@ class SimulatedTestError extends Data.TaggedError("SimulatedTestError")<{
 
 describe("worker/server/agent", () => {
   it.each([
-    { ends: "with its Stop hook run", stopHook: true },
-    { ends: "with no Stop hook", stopHook: false },
+    { ends: "with its Stop hook run", stopHook: true, byCommand: true },
+    { ends: "with no Stop hook", stopHook: false, byCommand: true },
+    { ends: "with its answer in its last message", stopHook: true, byCommand: false },
   ])(
     "runs a full hosted turn that ends $ends over Unix WebSocket, records items/hooks/tokens, posts crowded + commentary progress, titles thread, and closes cleanly",
-    async ({ stopHook }) => {
+    async ({ stopHook, byCommand }) => {
       await Effect.runPromise(
         Effect.scoped(
           Effect.gen(function* () {
@@ -114,6 +115,12 @@ describe("worker/server/agent", () => {
               const comment = yield* appendUserComment(
                 pageDir,
                 "Make the plan clearer",
+                {
+                  anchor: {
+                    element: "p1",
+                    quote: "Ship the hosted Effect website server.",
+                  },
+                },
               );
 
               const seenThreadStart: Array<Readonly<Record<string, unknown>>> = [];
@@ -212,7 +219,7 @@ describe("worker/server/agent", () => {
                       });
                     });
                     void turnReadyToComplete.promise.then(() => {
-                      // Final native message must NEVER become a Leaf reply
+                      // The last message is the answer where no command gave one.
                       sock.send({
                         method: "item/completed",
                         params: {
@@ -338,8 +345,8 @@ describe("worker/server/agent", () => {
               ).toBe("leaf_delivery");
 
               // Emit CROWDED + commentary progress BEFORE the real answer arrives.
-              // Wait until `sayProgress` actually writes the commentary reply to
-              // `events.jsonl` (since `turn_item_completed` logs before `sayProgress`).
+              // Wait until `say` actually writes the commentary reply to
+              // `events.jsonl` (since `turn_item_completed` logs before `say`).
               sendProgress.resolve();
               yield* Effect.promise(() => commentaryObserved.promise);
               let commentaryRecorded = false;
@@ -369,10 +376,22 @@ describe("worker/server/agent", () => {
               );
               const answerRef = work.work.answers[0]!.answer.ref!;
               expect(answerRef).toBeDefined();
-              yield* thread.postAnswer(answerRef, {
-                text: "Clarified the plan.",
-                identity: { agent: "Agent", session: "hosted-thread-1" },
-              });
+              if (byCommand) {
+                yield* thread.postAnswer(answerRef, {
+                  text: "Clarified the plan.",
+                  identity: { agent: "Agent", session: "hosted-thread-1" },
+                });
+              } else {
+                // It rewrote the words that the comment is on, which a command would place.
+                const source = pathService.join(pageDir, "index.html");
+                yield* fs.writeFileString(
+                  source,
+                  (yield* fs.readFileString(source)).replace(
+                    "Ship the hosted Effect website server.",
+                    "Deploy the site.",
+                  ),
+                );
+              }
 
               // Codex runs its Stop hook, which closes the turn, before it reports the end.
               if (stopHook) {
@@ -385,7 +404,7 @@ describe("worker/server/agent", () => {
 
               const events = yield* readEvents(pageDir);
               const replies = events.filter((e) => e.kind === "reply");
-              // Contains ephemeral progress + real answer, and NO failure or "Done." reply.
+              // Contains ephemeral progress + one answer, and NO failure.
               expect(
                 replies.some((r) => r.text === CROWDED && r.ephemeral === true),
               ).toBe(true);
@@ -395,8 +414,12 @@ describe("worker/server/agent", () => {
                     r.text === "Updating the plan heading." && r.ephemeral === true,
                 ),
               ).toBe(true);
-              expect(replies.some((r) => r.text === "Clarified the plan.")).toBe(true);
-              expect(replies.some((r) => r.text === "Done.")).toBe(false);
+              expect(
+                replies.filter((r) => r.ephemeral !== true).map((r) => r.text),
+              ).toEqual([
+                byCommand ? "Clarified the plan." : "Done.",
+                "This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).",
+              ]);
               expect(replies.some((r) => r.failure !== undefined)).toBe(false);
               expect(events.some((e) => e.kind === "handover")).toBe(true);
               expect(

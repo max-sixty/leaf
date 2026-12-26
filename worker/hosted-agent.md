@@ -20,15 +20,7 @@ delivery's `handling`, this text wins.
   through a color, size or word it already has. Add no mark, label or control of your own
   to it, and nothing around an element that draws the whole page. Where that can't do what
   they ask, say in the reply what the agent in their own terminal would change.
-- The line that `handling` has you post first goes in `commentary`, beside your first
-  command, and your harness posts it to the thread. The visitor sees nothing else you write
-  outside the page and its threads.
-- Nothing runs once your turn ends, so finish in it every edit that a reply promises.
-- The first reply you send in this session, and no later one, ends with this line, word for
-  word, as a paragraph of its own:
-
-  This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).
-
+- Nothing runs once your turn ends, so finish in it every edit that an answer promises.
 - Edit with `apply_patch`, which fails when a passage isn't there. The page's lines wrap
   inside a sentence, so replace every line of one you change; a script's replace misses it
   and says nothing. Long output comes back with its middle missing, so print only the part

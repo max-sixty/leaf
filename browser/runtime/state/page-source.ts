@@ -139,6 +139,24 @@ export const sourceParentsOf = (
   index: ReadonlyMap<string, unknown>,
 ): ReadonlyMap<SourceElement, SourceElement> => indexParents.get(index) ?? NO_PARENTS;
 
+/** Whether `holder`, an element or an id, is `node` (or the element of its id) or holds it
+ *  in the page or message `index` reads. */
+export function sourceHolds(
+  index: ReadonlyMap<string, unknown>,
+  holder: SourceElement | string,
+  node: SourceElement | string | null | undefined,
+): boolean {
+  const parents = sourceParentsOf(index);
+  let at = (typeof node === "string" ? index.get(node) : node) as
+    | SourceElement
+    | null
+    | undefined;
+  for (; at; at = parents.get(at))
+    if (typeof holder === "string" ? at.attrs.id === holder : at === holder)
+      return true;
+  return false;
+}
+
 export const sourceKeysOf = (
   index: ReadonlyMap<string, unknown>,
 ): ReadonlyMap<string, SourceElement> => indexKeys.get(index) ?? NO_KEYS;

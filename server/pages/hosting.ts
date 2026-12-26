@@ -84,7 +84,7 @@ import {
   pluginRoot,
 } from "../storage/files";
 import type { LockedRecordError, RecordCorruptError } from "../storage/records";
-import { StateHome } from "../storage/state-home";
+import { StateHome, stateHomeRoot } from "../storage/state-home";
 
 const SpawnAnswerSchema = Schema.Struct({
   url: Schema.NonEmptyString,
@@ -685,7 +685,6 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
 
     const listening = yield* Scope.fork(scope);
     const handle = yield* startPageServer({
-      mode: "live",
       pageDir: canonicalDir,
       host: serviceOptions.host,
       bindHost: serviceOptions.bind,
@@ -799,13 +798,9 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
 ): Effect.fn.Return<
   string,
   RefusedError | StillStartingError | PlatformError.PlatformError,
-  | ChildProcessSpawner.ChildProcessSpawner
-  | FileSystem.FileSystem
-  | Path.Path
-  | StateHome
+  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const home = yield* StateHome;
   const canonicalDir = yield* canonicalPath(pageDir);
   const rootDir = yield* pluginRoot();
   const spec = leafServerSpawnSpec(rootDir, pathService, [
@@ -817,7 +812,7 @@ const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
   const answer = yield* startDetached({
     command: spec.command,
     args: spec.args,
-    cwd: home.root,
+    cwd: yield* stateHomeRoot(),
     env: SCRUBBED_IDENTITY_OVERLAY,
     what: `the server for ${canonicalDir}`,
     lock: servingLock,
@@ -1039,7 +1034,6 @@ export const revivePage = Effect.fn("hosting.revivePage")(function* (
   | Leases
   | PageServices
   | Claims
-  | StateHome
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const leases = yield* Leases;
@@ -1093,7 +1087,6 @@ export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   | FileSystem.FileSystem
   | Path.Path
   | PageServices
-  | StateHome
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const pageServices = yield* PageServices;
@@ -1126,7 +1119,6 @@ export const withRestartingServer = <A, E, R>(
   | FileLock
   | PageServices
   | Claims
-  | StateHome
   | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -1230,7 +1222,6 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
     }
     const canonicalDir = yield* canonicalPath(pageDir);
     const handle = yield* startPageServer({
-      mode: "live",
       pageDir: canonicalDir,
       host: "127.0.0.1",
       bindHost: "127.0.0.1",

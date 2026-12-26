@@ -64,7 +64,7 @@ describe("serving/media & message media doors", () => {
             );
             assert.strictEqual(mediaEntries.length, 1);
 
-            const server = yield* startPageServer({ mode: "live", pageDir });
+            const server = yield* startPageServer({ pageDir });
             const cookieHeader = `${server.cookieName}=${server.token}`;
 
             const got = yield* Effect.promise(() =>

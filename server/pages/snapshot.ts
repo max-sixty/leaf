@@ -2,7 +2,7 @@
  * Frozen page snapshot capture for browser validation, read-only previews, and
  * offline/static exports.
  *
- * Returns a read-only `PageSource` for Leaf's ONE `PageServer` (`mode: "preview"`), the
+ * Returns a read-only `PageSource` for Leaf's ONE `PageServer` (via `{ snapshot }`), the
  * publication worker and `server/pages/exporting.ts`, freezing events, data,
  * data-referenced `/media/*` attachments, and presence under one page transaction.
  */

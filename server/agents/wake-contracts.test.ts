@@ -60,7 +60,6 @@ import {
   isSessionLive,
   isTurnClosed,
   isTurnOpen,
-  sessionPhase,
 } from "./sessions";
 import { Thread } from "./thread";
 import { Wake } from "./wake";
@@ -326,7 +325,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             const page = yield* initPage(path.join(dir, "p"));
             yield* claimSession(page, { id: "s-phase-2" });
             const opened = yield* sessions.promptTurn("s-phase-2", "t1");
-            assert.strictEqual(sessionPhase(opened), "open");
+            assert.isTrue(isSessionLive(opened));
             assert.isTrue(isTurnOpen(opened, "t1"));
             assert.strictEqual(
               activitySessionPhase(yield* presence.presence(page, [])),
@@ -336,7 +335,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             yield* TestClock.adjust(Duration.seconds(10));
             assert.isTrue(yield* sessions.closeTurn("s-phase-2", { turnId: "t1" }));
             const closed2 = yield* sessions.readLifecycle("s-phase-2");
-            assert.strictEqual(sessionPhase(closed2), "closed");
+            assert.isTrue(isSessionLive(closed2));
             assert.isTrue(isTurnClosed(closed2, "t1"));
             if (closed2?.turn.kind !== "closed") assert.fail("expected closed turn");
             const firstClose = closed2.turn.closedAt;
@@ -344,7 +343,8 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             yield* TestClock.adjust(Duration.seconds(30));
             yield* sessions.endSession("s-phase-2");
             const ended = yield* sessions.readLifecycle("s-phase-2");
-            assert.strictEqual(sessionPhase(ended), "ended");
+            assert.isFalse(isSessionLive(ended));
+            assert.isTrue(isTurnClosed(ended, "t1"));
             if (ended?.turn.kind !== "closed") assert.fail("expected closed turn");
             assert.isTrue(Equal.equals(ended.turn.closedAt, firstClose));
 

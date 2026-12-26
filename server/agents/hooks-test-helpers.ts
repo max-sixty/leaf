@@ -208,7 +208,6 @@ export const makeHooksLayer = (env: Env, opts: HooksLayerOptions = {}) => {
               | Leases
               | PageServices
               | Claims
-              | StateHome
               | ChildProcessSpawner.ChildProcessSpawner
             >();
             return ServerControl.of({

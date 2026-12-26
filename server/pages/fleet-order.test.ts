@@ -7,6 +7,7 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import { runProcess } from "../commands/cli-test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
+import { writeStub } from "../platform/launcher-test-helpers";
 import { shellQuote } from "../platform/util";
 import type { EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
@@ -31,7 +32,6 @@ import {
   inTempDir,
   makeFleetPage,
   makeFleetRow,
-  writeShellExe,
 } from "./fleet-test-helpers";
 import { cmdInit } from "./vendoring";
 
@@ -213,7 +213,6 @@ describe("packages/fleet/scripts/order.ts", () => {
         );
         const canonFleet = yield* canonicalPath(fleetDir);
         const fleetServer = yield* startPageServer({
-          mode: "live",
           pageDir: canonFleet,
         });
 
@@ -222,14 +221,13 @@ describe("packages/fleet/scripts/order.ts", () => {
           url: `${fleetServer.origin}${fleetServer.pageRoot}/?t=${fleetServer.token}`,
           claim_session: null,
         };
-        const door = yield* writeShellExe(
+        const door = yield* writeStub(
           path.join(dir, "leaf-door"),
           `if [ "$1" = "page" ] && [ "$2" = "list" ]; then
   printf '%s\\n' ${shellQuote(JSON.stringify({ pages: [listed] }))}
   exit 0
 fi
-exec ${shellQuote(leafBin)} "$@"
-`,
+exec ${shellQuote(leafBin)} "$@"`,
         );
 
         yield* cmdInit(neighborDir, { selected: [] });

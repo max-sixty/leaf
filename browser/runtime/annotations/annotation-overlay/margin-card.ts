@@ -308,7 +308,6 @@ import type {
   OpenThread,
 } from "../../records/thread/destination.js";
 import type * as Opening from "../../records/thread/destination.js";
-import type { ThreadPlacements } from "../../records/thread/placement.js";
 import type { Side } from "./comment-placement.js";
 
 const isObject = (value: unknown): value is object =>
@@ -345,7 +344,7 @@ type Subject = {
   readonly control: Element;
   readonly target: Element | null;
   readonly point: Element | null;
-  readonly placement: ReturnType<ThreadPlacements["placedAt"]>;
+  readonly placement: ReturnType<typeof placedThread>;
 };
 
 type Reading = {
@@ -495,7 +494,7 @@ export function createMarginCard({
   // `followCard`), which the card resolves its place in.
   inventoryAtom: Atom.Atom<readonly Entry[]>;
   controlFor: (get: AtomRead, entry: Entry, accompanies: boolean) => Element | null;
-  placedAt?: ThreadPlacements["placedAt"];
+  placedAt?: typeof placedThread;
   openPageThread: OpenThread;
   openInPanel: (id: string) => unknown;
   onClose: (closed: CardIntent | null) => void;

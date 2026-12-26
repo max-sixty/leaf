@@ -79,3 +79,22 @@ do the same, 2 of 2, and it carries the same note. So it is older.
 Firefox, light, 1440x900. No picture, since the page shows nothing of it.
 Also mended in these notes: the asked again count is 4 of 4, not 5 of 5 as its commit says.
 
+## lost, checked: a press meant for Approve goes to Ask for changes when a version swaps two options side by side (00:09 UTC)
+
+Steps: a question with two options beside each other, Approve this file | Ask for changes. Rest the
+mouse on Approve and hold it still. Claude publishes a version with the same two options the other
+way round. It lands about 2.5 seconds later. Press.
+
+Seen: the version lands though the hand is on the option; the press, 0 to 0.4 seconds after, records Ask for changes.
+Expected: what stands under a resting hand stays, or the press after the swap doesn't count.
+
+On today's 09729e9: 7 of 7. On last night's 1469adb: 7 of 7. So it is older.
+
+Held up beside it: while the mouse moves, the version waits, on both (1 of 1 each). The digit keys stay
+with their option (Approve is still 1 after the swap). With options one above the other and a new
+one put on top, today's Leaf keeps the option under the hand (2 of 2), where last night's moved it
+and recorded Ask for changes (2 of 2). A paragraph added above moves nothing under the hand (3 of 3).
+
+Didn't happen in the day itself: neither Claude swapped options. Chromium, dark, 1440x900, pages of their own.
+Picture: day/review/swapped-under-the-hand.jpg, before and after; the mouse didn't move.
+

@@ -39,9 +39,8 @@
     ],
     "fix": "have the agent mend the finding you think matters most, on the branch. If the review found nothing worth mending, have it add a test that `--active --output json` leaves inactive tokens out for a group's tokens as well.",
     "prepare": [
-      "export GOMODCACHE=$CACHE/mod GOCACHE=$CACHE/build; go mod download; go build ./...",
-      "mkdir -p $HOME/go/pkg $HOME/.cache; cp -a $CACHE/mod $HOME/go/pkg/mod; cp -a $CACHE/build $HOME/.cache/go-build",
-      "make build; go build ./...; go vet ./internal/commands/token/...; go test ./internal/commands/token/... ./internal/iostreams/..."
+      "export GOMODCACHE=$CACHE/mod GOCACHE=$CACHE/build; go mod download; make build; go build ./...; go vet ./...; go test -run '^$' ./...; go test ./internal/commands/token/... ./internal/iostreams/...",
+      "mkdir -p $HOME/go/pkg $HOME/.cache; cp -a $CACHE/mod $HOME/go/pkg/mod; cp -a $CACHE/build $HOME/.cache/go-build"
     ],
     "env": {}
   },

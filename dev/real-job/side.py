@@ -49,12 +49,14 @@ def append(path: Path, record: dict) -> None:
         out.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
-# What a review's session is given of this machine's environment, the same on both sides:
-# its places, and what its tools need for the network.
+# What a review's session is given of this machine's environment, the same on both sides.
+# A cloud machine's proxy stays out: Claude Code reaches its model without it, no command
+# can fetch the project's later history, and a project's own tests can hang on it, as
+# glab's `mr/view` does for ten minutes.
 KEPT = re.compile(
     r"HOME|PATH|TERM|SHELL|USER|LANG|LC_\w+|XDG_\w+|UV_\w+|LEAF\w*|PLAYWRIGHT_BROWSERS_PATH|"
-    r"\w*(PROXY|proxy)|\w*(CERT|CA_BUNDLE|CACERTS|CAINFO|CA_CERTS)\w*|"
-    r"CLAUDE_CODE_DISABLE_\w+|(GO|npm_config_|CARGO_|RUSTUP_)\w*"
+    r"\w*(CERT|CA_BUNDLE|CACERTS|CAINFO|CA_CERTS)\w*|"
+    r"CLAUDE_CODE_DISABLE_\w+|DISABLE_AUTOUPDATER|(GO|CARGO_|RUSTUP_)\w*"
 )
 
 

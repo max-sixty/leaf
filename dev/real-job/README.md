@@ -42,7 +42,7 @@ person asks for a review, asks three questions, has one finding mended, decides,
 agent write the comment for the merge request; `person-review.md` is what they are told. The
 request is the same on both sides, and the Leaf side's ends with "Use Leaf."
 
-- **The checkout.** `run.py` makes each side its own: `target` at `base`, and `review` checked
+- **The checkout.** `run.py` makes each side its own, under `/tmp/work-review`, so one review runs at a time: `target` at `base`, and `review` checked
   out at `head`, with no remote, tag or other branch. `prepare` then runs in it under that
   side's home, before either session starts. Its first command fills `$CACHE`, kept between
   runs. `env` adds to the session's environment, where `{work}`, `{home}` and `{was}` stand

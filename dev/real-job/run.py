@@ -329,7 +329,13 @@ def main() -> int:
     job = json.loads((HERE / "jobs.json").read_text())[args.job]
     asked = request(args.job)
     review = job if job.get("kind") == "review" else None
-    root = Path(tempfile.mkdtemp(prefix="work-")).resolve()
+    # A review's checkouts keep one place, so what `$CACHE` holds built for them stays
+    # good, and only one review runs at a time.
+    root = Path("/tmp/work-review")
+    if review:
+        root.mkdir()
+    else:
+        root = Path(tempfile.mkdtemp(prefix="work-")).resolve()
     person = root / "me" / "desk"
     sides: list[Side] = []
     used = {}

@@ -179,8 +179,8 @@
  * selection, and Align current item at top stand under Navigate on desktop and touch
  * alike (base/page-controls.js, the `navigate` group). The row's end shows the presses standing
  * there: external actions as clickable controls (`data-lf-control`, trial), with key
- * caps where keys apply, and `Comment…`/`Reply…` with `c` while `c` enters the field
- * (`pressReading`). The menu's rows carry every other key and `?` opens the full
+ * caps where keys apply, `Comment…`/`Reply…` with `c` while `c` enters the field
+ * (`pressReading`), and under a finger `Comment…` alone after the status. The menu's rows carry every other key and `?` opens the full
  * reference, which the user chose over a hint or two in the line over the field, to
  * keep the panel quietest. A row shows its key only where it runs from where focus
  * stands, as the row's end does, so no row shows one while the user types in the
@@ -315,6 +315,7 @@ import {
   putPanelAway,
   setPanelRest,
   turnPanelTab,
+  viewIsLaunched,
   viewIsQuiet,
   viewTitle,
 } from "./panel-nav.js";
@@ -405,7 +406,7 @@ import {
   documentHoldsKeysAtom,
 } from "../dom/focus.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
-import { onPressAway, standsFor } from "../dom/press.js";
+import { onMenuPressAway, standsFor } from "../dom/press.js";
 import { coarsePointer } from "../base/pointer.js";
 import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
@@ -760,9 +761,9 @@ function panelCore({
       }
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
-  // `onPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
+  // `onMenuPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
   const putAwayFrom = (host             , read          ) =>
-    onPressAway(
+    onMenuPressAway(
       (path) =>
         (panelTrail(read).length > 0 ||
           panelRow(read).bareAnchored ||
@@ -775,6 +776,7 @@ function panelCore({
           : read(panelAtom).draftShown
             ? showPageDraft(false)
             : setPanelRest("mark"),
+      () => viewIsLaunched(panelTop(read)),
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const leaf = createLeaf(field);

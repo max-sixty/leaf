@@ -9,6 +9,7 @@ import { transform as transformCss } from "lightningcss";
 import { describe, expect, it } from "vitest";
 import browserRegistryJson from "../../browser/registry.json";
 import { cmdInit } from "../pages/vendoring";
+import { ResultWriter } from "../platform/command-result";
 import { activateSource } from "../records/activation";
 import {
   composeDefaultLayer,
@@ -150,7 +151,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
     await Effect.runPromise(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const text = yield* fs.readFileString(`${REPO_ROOT}/src/leaf/events.md`);
+        const text = yield* fs.readFileString(`${REPO_ROOT}/server/records/events.md`);
         const namedKinds = Array.from(
           text.matchAll(/<a id="kind-([a-z_]+)"><\/a>\*\*`([a-z_]+)`\*\*/g),
           (m) => [m[1]!, m[2]!] as const,
@@ -599,10 +600,9 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
             );
             expect(res.status).toBe(200);
             const record = (yield* readEvents(canonPage)).at(-1)!;
-            const waitRes = yield* cmdWait(canonPage, {
-              emit: () => Effect.void,
-              maxPasses: 1,
-            });
+            const waitRes = yield* cmdWait(canonPage, { maxPasses: 1 }).pipe(
+              Effect.provideService(ResultWriter, () => Effect.void),
+            );
             expect(waitRes.exitCode).toBe(0);
             return { canonPage, record, waitedDelivery: waitRes.delivery! };
           }).pipe(Effect.provide(makeRouteLayer(stateHome)));

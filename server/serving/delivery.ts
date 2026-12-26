@@ -44,7 +44,6 @@ import {
 
 export type Address = (pathWithSuffix: string) => string | undefined;
 
-export const CACHE_CONTROL = "private, no-cache";
 export const IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable";
 
 const textEncoder = new TextEncoder();

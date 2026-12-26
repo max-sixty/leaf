@@ -5,7 +5,7 @@
  * - Direct `appendFdAtomic` rollback on fsync failure AND error propagation when `ftruncate` fails
  * - `DuplicateEventIdError` rejection
  * - `SessionContext` persistence (stripped by `parseEvents`)
- * - Hold A: `appendAdmitted` refuses protocol-90 (`foreign-layer`) and protocol-92 (`newer-layer`) pages
+ * - Hold A: `appendAdmitted` refuses an older protocol's (`foreign-layer`) and a newer one's (`newer-layer`) pages
  * - Hold B: commenting on r2 succeeds when r1's manifest is deleted; attempt retry returns without loading revisions
  * - `appendAdmitted` attempt idempotency & `attempt-conflict`, `appendAllAdmitted` all-or-nothing atomicity
  * - Expired deadline (`<= 0`) immediate `LockTimeoutError`
@@ -13,10 +13,11 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path, PlatformError } from "effect";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { jsonlLine } from "../platform/command-result";
 import { FileLock, LockTimeoutError } from "../platform/file-lock";
 import { appendFdAtomic, fsyncDirectories } from "../platform/fs-ops";
+import * as platformUtil from "../platform/util";
 import { canonicalJsonBytes, sha256Digest } from "../source/html";
 import { KERNEL_PROTOCOL } from "../source/registry";
 import { RevisionCache } from "../source/revisions";
@@ -280,35 +281,49 @@ describe("appendFdAtomic", () => {
 });
 
 describe("withPageTransaction", () => {
-  test("repairs a valid trailing JSON record missing its newline on open", async () => {
-    const line1 = jsonlLine({
+  test("repairs a valid trailing JSON record missing its newline on open and answers its attempt retry", async () => {
+    const torn = {
       kind: "comment",
-      id: "c1",
+      id: "0badc0de",
       ts: NOW,
       author: "user",
       revision: 1,
       text: "First",
+      attempt: "retried_attempt_001",
       attention: true,
-    });
-    await withTempPage(line1, (pageDir) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
+    };
+    const line1 = jsonlLine(torn);
+    await withInitializedPage(
+      [{ revision: 1, html: "<main><p id='p1'>Hi</p></main>" }],
+      {},
+      (pageDir) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const eventsPath = path.join(pageDir, EVENTS_FILE);
+          const initial = yield* fs.readFileString(eventsPath);
+          yield* fs.writeFileString(eventsPath, `${initial}${line1}`);
 
-        const seen = yield* withPageTransaction(pageDir, {}, (tx) =>
-          Effect.succeed(tx.events),
-        );
-        expect(seen).toHaveLength(1);
-        expect(seen[0]!.id).toBe("c1");
-        expect(seen[0]!.seq).toBe(1);
+          const retry = yield* withPageTransaction(pageDir, {}, (tx) =>
+            tx.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "First",
+              attempt: "retried_attempt_001",
+            }),
+          );
+          expect(retry.appended).toBe(false);
+          expect(retry.record.id).toBe("0badc0de");
+          expect(retry.record.seq).toBe(2);
 
-        const rawAfter = yield* fs.readFileString(path.join(pageDir, EVENTS_FILE));
-        expect(rawAfter).toBe(`${line1}\n`);
-      }),
+          const rawAfter = yield* fs.readFileString(eventsPath);
+          expect(rawAfter).toBe(`${initial}${line1}\n`);
+        }),
     );
   });
 
-  test("leaves a torn non-JSON fragment untouched on open and separates it cleanly on append", async () => {
+  test("leaves torn non-JSON and mid-UTF-8 tails untouched on open and separates them cleanly on append", async () => {
     const line1 = jsonlLine({
       kind: "comment",
       id: "c1",
@@ -347,13 +362,80 @@ describe("withPageTransaction", () => {
         expect(appended).toHaveLength(1);
         expect(appended[0]!.seq).toBe(3);
 
-        const raw = yield* fs.readFile(path.join(pageDir, EVENTS_FILE));
+        // Mid-UTF-8 torn byte sequence (`café` missing final byte) is also isolated cleanly on next append.
+        const eventsPath = path.join(pageDir, EVENTS_FILE);
+        const existingBytes = yield* fs.readFile(eventsPath);
+        const tornUtf8 = utf8Encoder
+          .encode('{"kind":"comment","text":"café')
+          .slice(0, -1);
+        const combined = new Uint8Array(existingBytes.byteLength + tornUtf8.byteLength);
+        combined.set(existingBytes, 0);
+        combined.set(tornUtf8, existingBytes.byteLength);
+        yield* fs.writeFile(eventsPath, combined);
+
+        const afterUtf8 = yield* withPageTransaction(pageDir, {}, (tx) =>
+          tx.appendRecords([
+            ev({
+              kind: "comment",
+              id: "c3",
+              revision: 1,
+              text: "Again",
+              attention: true,
+              seq: 0,
+            }),
+          ]),
+        );
+        expect(afterUtf8[0]!.seq).toBe(5);
+
+        const raw = yield* fs.readFile(eventsPath);
         const parsed = parseEvents(raw);
         expect(parsed.map((e) => [e.id, e.seq])).toEqual([
           ["c1", 1],
           ["c2", 3],
+          ["c3", 5],
         ]);
       }),
+    );
+  });
+
+  test("re-rolls colliding minted event ids under the log lease while rejecting caller-supplied duplicates", async () => {
+    await withInitializedPage(
+      [{ revision: 1, html: "<main><p id='p1'>Hi</p></main>" }],
+      {},
+      (pageDir) =>
+        Effect.gen(function* () {
+          const minted = ["aaaaaaaa", "aaaaaaaa", "bbbbbbbb"];
+          const widths: Array<number> = [];
+          const spy = vi.spyOn(platformUtil, "randomHex").mockImplementation((n) => {
+            widths.push(n);
+            return minted.shift()!;
+          });
+          try {
+            const first = yield* withPageTransaction(pageDir, {}, (tx) =>
+              tx.appendAdmitted({
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                text: "first",
+              }),
+            );
+            const second = yield* withPageTransaction(pageDir, {}, (tx) =>
+              tx.appendAdmitted({
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                text: "second",
+              }),
+            );
+            expect(widths).toEqual([4, 4, 4]);
+            expect([first.record.id, second.record.id]).toEqual([
+              "aaaaaaaa",
+              "bbbbbbbb",
+            ]);
+          } finally {
+            spy.mockRestore();
+          }
+        }),
     );
   });
 
@@ -420,7 +502,7 @@ describe("withPageTransaction", () => {
     );
   });
 
-  test("Hold A: appendAdmitted refuses foreign-layer (protocol-90) and newer-layer (protocol-92) pages", async () => {
+  test("Hold A: appendAdmitted refuses an older protocol's pages and a newer one's", async () => {
     for (const [protocol, expectedCode] of [
       [KERNEL_PROTOCOL - 1, "foreign-layer"],
       [KERNEL_PROTOCOL + 1, "newer-layer"],

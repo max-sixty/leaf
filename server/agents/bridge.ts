@@ -159,8 +159,7 @@ export interface SandboxBridgeService {
   readonly run: (options: RunViaBridgeOptions) => Effect.Effect<number, BridgeError>;
   /**
    * Register `sessionId` (with `owner`) and attempt to take the bridge's
-   * close-only `StartLock` lease atomically under `sessions.lock`
-   * (`bridge.ensure`), clearing any stale address before returning `Some(lock)`
+   * close-only `StartLock` lease atomically under `sessions.lock`, clearing any stale address before returning `Some(lock)`
    * for handoff to a detached bridge child via `startDetached`.
    */
   readonly ensureSession: (
@@ -618,9 +617,7 @@ const hasBodyFlag = (args: ReadonlyArray<string>): boolean => {
 
 const wantsExplicitStdin = (args: ReadonlyArray<string>): boolean => {
   const first = args[0];
-  const second = args[1];
   if (first === "hook" || first === "session-end") return true;
-  if (first === "page" && second === "_render-check") return true;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]!;
     if (arg === "--") break;

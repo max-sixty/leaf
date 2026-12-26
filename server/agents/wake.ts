@@ -21,14 +21,19 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { retryDelaySeconds } from "../platform/util";
-import { Leases, WAITER_LOCK } from "../platform/leases";
+import { Leases } from "../platform/leases";
 import type { RefusedError } from "../platform/refusals";
-import { type ServedAnswer, holdingStart, nudgeDue } from "../records/activity";
+import {
+  type ServedAnswer,
+  dueOwnTasks,
+  nudgeDue,
+  turnAnswers,
+} from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
 import { noteObservation } from "../records/observations";
-import { type OwnTaskRecord, waitsOnStep } from "../records/tasks-workflows";
+import type { OwnTaskRecord } from "../records/tasks-workflows";
 import {
   type DuplicateEventIdError,
   type PageTransactionHandle,
@@ -55,13 +60,14 @@ import {
   isTurnClosed,
   turnIdOf,
   unansweredWake,
+  wakeOpening,
 } from "./sessions";
 
 /** Total failed attempts for one turn ending before reaching terminal `failed`. */
 export const MAX_WAKE_ATTEMPTS = 6;
 
 // ============================================================================
-// Pure Nudge Backoff State Machine (`wake.py`)
+// Pure Nudge Backoff State Machine
 // ============================================================================
 
 const backoffFor = (
@@ -164,7 +170,7 @@ const itemIdsFor = (item: ServedAnswer | OwnTaskRecord): ReadonlySet<string> => 
   return new Set([item.id]);
 };
 
-/** Format what a wake says of what the session's turn left owed (`wake.left_line`). */
+/** Format what a wake says of what the session's turn left owed. */
 export const leftLine = (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
@@ -301,7 +307,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
   > = Layer.effect(
     Wake,
     Effect.gen(function* () {
-      const pathService = yield* Path.Path;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -316,16 +321,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         >(),
       );
       const withFsPath = withFsPathLock;
-
-      const waitIsLive = (pageDir: string, sessionId: string) =>
-        Effect.gen(function* () {
-          if (yield* leases.leaseSpeaksHere(pathService.join(pageDir, WAITER_LOCK))) {
-            return true;
-          }
-          return yield* leases.leaseSpeaksHere(
-            home.sessionLeasePath(sessionId, "wait"),
-          );
-        });
 
       const wakeRetryAt: WakeService["wakeRetryAt"] = Effect.fn("Wake.wakeRetryAt")(
         function* (resolved) {
@@ -351,17 +346,13 @@ export class Wake extends Context.Service<Wake, WakeService>()(
             providedReading ?? (yield* presence.readWork(txn.pageDir, txn.events));
           const work = reading.work;
           const sessionId = holder.claim.id;
-          const updates = work.answers.filter(
+          const updates = turnAnswers(work).filter(
             (item) =>
-              holdingStart(item, work.presence) === undefined &&
               item.answer.ref !== undefined &&
               !reminded(txn.events, itemIdsFor(item), sessionId),
           );
-          const ownTasks = work.activity.own_tasks.filter(
-            (task) =>
-              (task.state === "waiting" || task.state === "stalled") &&
-              !waitsOnStep(task) &&
-              !reminded(txn.events, itemIdsFor(task), sessionId),
+          const ownTasks = dueOwnTasks(work).filter(
+            (task) => !reminded(txn.events, itemIdsFor(task), sessionId),
           );
           if (updates.length === 0 && ownTasks.length === 0) return null;
           return { updates, ownTasks };
@@ -500,7 +491,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           const nowInstant = yield* DateTime.now;
           const nowSeconds = DateTime.toEpochMillis(nowInstant) / 1000;
 
-          if (yield* waitIsLive(txn.pageDir, sessionId)) {
+          if (yield* leases.leaseSpeaksHere(home.sessionLeasePath(sessionId, "wait"))) {
             yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
             return false;
           }
@@ -543,7 +534,9 @@ export class Wake extends Context.Service<Wake, WakeService>()(
                 newestInputId !== undefined &&
                 inputWakes(state, txn.pageDir, newestInputId) === 0;
 
-              const alreadyWoken = state.lastWake?.ending === mark;
+              const alreadyWoken =
+                state.lastWake?.ending === mark ||
+                wakeOpening(current.session, state, at);
               if (
                 !wakeWasUnanswered &&
                 (alreadyWoken || !wakeDue(currentBackoff, mark, tSeconds))

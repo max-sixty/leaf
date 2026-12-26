@@ -500,14 +500,11 @@ test(
     const links = page.locator('link[href$="/page/style.css"]');
     const waiting = page.locator('link[media="not all"]');
 
+    const colored = (red: number) => `${ICON_SIZE} p { color: rgb(${red}, 0, 0); }`;
     const writeColor = async (red: number) => {
       const before =
         (await waiting.count()) > 0 ? ((await waiting.getAttribute("href")) ?? "") : "";
-      fs.writeFileSync(
-        stylePath,
-        `${ICON_SIZE} p { color: rgb(${red}, 0, 0); }`,
-        "utf8",
-      );
+      fs.writeFileSync(stylePath, colored(red), "utf8");
       await expect(waiting).not.toHaveAttribute("href", before);
       await expect(links).toHaveCount(2);
     };
@@ -532,22 +529,22 @@ test(
       await told(page);
       await expect(links).toHaveCount(1);
       expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)"]);
-
-      await writeColor(4);
-      await writeColor(5);
     } finally {
-      // WebKit answers a restyled link from the cache that any route turns off.
       await page.unrouteAll();
       for (const route of heldRoutes.splice(0)) {
         await route.continue().catch(() => {});
       }
     }
 
+    // WebKit asks again for a sheet as its `media` changes, and its cache answers. A route
+    // turns the cache off, and `unrouteAll` lets the held sheets load before the cache is
+    // back, so one drawn then would flash. The sheet drawn here is written after.
+    fs.writeFileSync(stylePath, colored(4), "utf8");
     await told(page);
-    await expect(page.locator("#line-12")).toHaveCSS("color", "rgb(5, 0, 0)");
+    await expect(page.locator("#line-12")).toHaveCSS("color", "rgb(4, 0, 0)");
     await expect(links).toHaveCount(1);
     expect(await links.getAttribute("media")).toBeNull();
-    expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)", "rgb(5, 0, 0)"]);
+    expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)", "rgb(4, 0, 0)"]);
   },
 );
 
@@ -1540,6 +1537,50 @@ for (const place of ["page", "Questions"] as const) {
     },
   );
 }
+
+test(
+  "a press as a version swaps the answer under the pointer picks neither",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const option = (answer: string) =>
+      `<lf-option id="${answer}" label="${answer}"><strong>${answer}</strong></lf-option>`;
+    const review = (...answers: string[]) =>
+      leafPage(
+        "Review",
+        "<style>#verdict { display: grid; grid-template-columns: 1fr 1fr; }</style>" +
+          '<lf-group id="ask-verdict" label="Ready?"><lf-options id="verdict">' +
+          `${answers.map(option).join("")}</lf-options></lf-group>`,
+      );
+    const served = await serve(review("approve", "change"));
+    await openPage(page, served.baseUrl);
+    const [approve, change] = [page.locator("#approve"), page.locator("#change")];
+    const left = (await approve.boundingBox())!.x;
+    await approve.hover();
+    await served.publish(2, review("change", "approve"), "swap the answers");
+    await waitForRevision(page, 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    expect(Math.abs((await change.boundingBox())!.x - left)).toBeLessThanOrEqual(1);
+    await told(page);
+    expect((await served.readEvents()).filter(({ kind }) => kind === "action")).toEqual(
+      [],
+    );
+
+    await approve.hover();
+    await page.mouse.down();
+    await sending(page, "the pick", () => page.mouse.up());
+    await expectPicked(served, "approve");
+
+    await approve.hover();
+    await served.publish(3, review("approve", "change"), "swap them back");
+    await waitForRevision(page, 3);
+    await approve.hover();
+    await change.hover();
+    await page.mouse.down();
+    await sending(page, "a pick gone back to", () => page.mouse.up());
+    await expect(change.locator(".lf-pick")).toHaveAttribute("aria-checked", "true");
+  },
+);
 
 test(
   "a version keeps the answer under a resting pointer",

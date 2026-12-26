@@ -35,6 +35,7 @@ import {
   type ThreadCardEvents,
 } from "../records/thread/card.js";
 import { PANEL } from "../records/thread/held-news.js";
+import { inUse } from "../records/thread/reply-landing.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   Resolution,
@@ -68,7 +69,7 @@ import { latestOffered, type VersionsReading } from "../features/version-picker.
 import { asSearchField } from "../dom/control-labels.js";
 import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
-import { fitsWhole, scrollIntoView } from "../readings/landing-scroll.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
 import {
   focusDestination,
@@ -85,7 +86,7 @@ import {
   ScopeKeys,
   type ScopeKeysParts,
 } from "../dom/keyboard/shown-keys.js";
-import { actionPress } from "../lib/controls.js";
+import { actionPress, pressAttributes } from "../lib/controls.js";
 import { contents, noop, Press } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
@@ -140,6 +141,7 @@ import {
   LandOnReply,
   NextUnread,
   OfferUnread,
+  OpenNotice,
   OpenErrors,
   OpenGroup,
   OpenThreadRow,
@@ -740,14 +742,6 @@ const panelPressed =
     }
     return undefined;
   };
-
-// What the user is using in `view`: its message, where that fits, as one being edited
-// does with its Save, or the control alone.
-const inUse = (view: HTMLElement) => {
-  const control = view.querySelector(":focus");
-  const message = control?.closest(".lf-msg");
-  return message && fitsWhole(message) ? message : control;
-};
 
 // The open view standing, from its mount until it goes: it stands for the opening it
 // shows (panel-nodes.js, `standView`), which whatever waits on its arrival waits on, in
@@ -2088,6 +2082,7 @@ export const FloatingPanelView = (
       PageSent: ($, { raw, lands }) => $.run(SendPage.make({ raw, lands })),
       PressedSave: ($) => $.run(SavePage.make()),
       PressedFieldEnd: ($) => $.run(PressFieldEnd.make()),
+      PressedNotice: ($) => $.run(OpenNotice.make()),
       PressedReady: ($) => $.run(TakeLatest.make()),
       PressedWalkStop: ($, { destination }) => $.run(JumpToStop.make({ destination })),
       ReplySent: ($, { thread }) => $.run(LandOnReply.make({ thread })),
@@ -2409,9 +2404,17 @@ export const FloatingPanelView = (
             .key("peek")
             .class("lf-fp-peek")
             .attr("data-lf-shown", peek !== null ? "" : undefined)
-            .attr("data-lf-presses", peek?.opens ? "" : undefined)
-            .on("click", FloatingPanelMessage.PressedFieldEnd())
-            .children(peek === null ? [] : statusNodes(h, peek.words)),
+            .children(
+              peek === null
+                ? []
+                : peek.opens
+                  ? h.button
+                      .attrs(pressAttributes("inline", "lf-fp-peek-press"))
+                      .attr("data-lf-bare", "")
+                      .on("click", FloatingPanelMessage.PressedNotice())
+                      .children(statusNodes(h, peek.words))
+                  : statusNodes(h, peek.words),
+            ),
           actionPress(
             h,
             "mark",

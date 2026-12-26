@@ -19,7 +19,6 @@ import {
   Schedule,
   type Scope,
 } from "effect";
-import { Base64 } from "effect/encoding";
 import { describe, expect, it, vi } from "vitest";
 import { Claims } from "../agents/claims";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -31,11 +30,12 @@ import { type EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
-import { HandoverRunner, WakeNotifier } from "../serving/services";
+import { NoopWakeLayer, UnreadHandoverLayer } from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { isRunningLeaf, payloadProvenance, readLayerRecord } from "../source/layer";
 import { EVENTS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
+import { decodeExportBundle } from "./export-test-helpers";
 import {
   StaticExportBrowser,
   StaticExportBrowserError,
@@ -54,25 +54,6 @@ import {
 } from "./hosting";
 import { pageUnreadable } from "../source/revisions";
 import { cmdInit, refuseUnreadable } from "./vendoring";
-
-const NoopWakeLayer = Layer.succeed(WakeNotifier, {
-  wakePage: () => Effect.void,
-  wakeInterrupted: () => Effect.void,
-  wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
-});
-
-const UnreadHandoverLayer = Layer.succeed(HandoverRunner, {
-  runRenderPass: () =>
-    Effect.succeed({
-      outcome: "unread",
-      dataVersion: null,
-      findings: [],
-      visuals: {},
-      findingCodes: [],
-    }),
-});
 
 const UnavailableExportBrowserLayer = Layer.succeed(StaticExportBrowser, {
   renderStaticDocument: () =>
@@ -333,26 +314,10 @@ describe("server/pages/exporting", () => {
           expect(htmlText).not.toContain("SECRET_PRIVATE_DISCUSSION");
 
           // Decompress embedded gzip bundle and verify structure
-          const match =
-            /<script type="application\/gzip" data-lf-export>([^<]+)<\/script>/.exec(
-              htmlText,
-            );
-          expect(match).not.toBeNull();
-          const decodedB64 = Base64.decode(match![1]!);
-          expect(decodedB64._tag).toBe("Success");
-          if (decodedB64._tag === "Success") {
-            const gunzipped = Bun.gunzipSync(
-              decodedB64.success as Uint8Array<ArrayBuffer>,
-            );
-            const bundle = JSON.parse(new TextDecoder().decode(gunzipped)) as {
-              document: string;
-              prefix: string;
-              resources: Record<string, { mime: string }>;
-            };
-            expect(bundle.document).toContain("Export Test");
-            expect(bundle.document).not.toContain("SECRET_PRIVATE_DISCUSSION");
-            expect(Object.keys(bundle.resources).length).toBeGreaterThan(5);
-          }
+          const bundle = decodeExportBundle(htmlText);
+          expect(bundle.document).toContain("Export Test");
+          expect(bundle.document).not.toContain("SECRET_PRIVATE_DISCUSSION");
+          expect(Object.keys(bundle.resources).length).toBeGreaterThan(5);
 
           // Export --draft static (uses stub StaticExportBrowser)
           const staticOut = pathService.join(temp, "out-static.html");

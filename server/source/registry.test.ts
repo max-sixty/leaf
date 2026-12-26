@@ -988,21 +988,23 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       );
 
       // Boolean label schema on pane refused beside a layer idiom fault
-      const paneAndIdiom = makeBaseLayer();
-      (
-        ((paneAndIdiom["lf-pane"] as RegistryObject)["attributes"] as RegistryObject)[
-          "properties"
-        ] as RegistryObject
-      )["label"] = true;
-      paneAndIdiom[".callout"] = { description: "A callout." };
-      const bothFindings = expectFindings(validateRegistry(paneAndIdiom, "r.json"));
-      assert.deepStrictEqual(
-        bothFindings.map((f) => [f.code, f.at]),
-        [
-          ["layer-idiom", undefined],
-          ["reading-role-attr", "<lf-pane>"],
-        ],
-      );
+      for (const labelSchema of [true, false]) {
+        const paneAndIdiom = makeBaseLayer();
+        (
+          ((paneAndIdiom["lf-pane"] as RegistryObject)["attributes"] as RegistryObject)[
+            "properties"
+          ] as RegistryObject
+        )["label"] = labelSchema;
+        paneAndIdiom[".callout"] = { description: "A callout." };
+        const bothFindings = expectFindings(validateRegistry(paneAndIdiom, "r.json"));
+        assert.deepStrictEqual(
+          bothFindings.map((f) => [f.code, f.at]),
+          [
+            ["layer-idiom", undefined],
+            ["reading-role-attr", "<lf-pane>"],
+          ],
+        );
+      }
 
       // Structured finding omits empty `at` / `values` in CLI JSON while carrying full `text`
       const bareFinding = registryFinding("awaits-value", {}, "lf-x");
@@ -1297,6 +1299,17 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         )["properties"] as RegistryObject;
         assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
       }
+    });
+
+    it("maps every $languages.paths extension to a language in $languages.names", () => {
+      const reg = makeBaseLayer();
+      const languages = reg["$languages"] as RegistryObject;
+      const names = new Set(languages["names"] as ReadonlyArray<string>);
+      const paths = languages["paths"] as Record<string, string>;
+      const values = Object.values(paths);
+      assert.isAbove(values.length, 0);
+      const missing = [...new Set(values)].filter((lang) => !names.has(lang)).sort();
+      assert.deepStrictEqual(missing, [], `no bundle for ${missing.join(", ")}`);
     });
   });
 });

@@ -601,7 +601,7 @@
         </p>
         <details id="machine-see">
           <summary>How to see and stop them, and what a restart does</summary>
-          <pre><code class="language-bash">ps ax | grep '[b]un .*leaf'
+          <pre><code class="language-bash">ps axww | grep '[b]un --no-install --no-env-file'
 lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p id="machine-see-how">
             The first command lists Leaf’s Bun processes, apart from the side panel and
@@ -865,7 +865,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             Leaf sets no content security policy on a page
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/validation.md"
+              href="https://github.com/max-sixty/leaf/blob/main/server/source/validation.md"
               >validation.md</a
             >. A script can, for example, post a comment in your name, which the agent
             takes as yours. Trust a page as you would any other code your agent writes
@@ -930,7 +930,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             comments, which you can read, copy or delete
             <a
               class="source"
-              href="https://github.com/max-sixty/leaf/blob/main/src/leaf/page-storage.md"
+              href="https://github.com/max-sixty/leaf/blob/main/server/storage/page-storage.md"
               >page-storage.md</a
             >. Codex’s sandbox can’t write there, so Codex uses the project. Deleting
             the project, or its Git worktree, deletes those pages.
@@ -1248,7 +1248,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
             field by field.
           </li>
           <li>
-            <a href="https://github.com/max-sixty/leaf/blob/main/src/AGENTS.md"
+            <a href="https://github.com/max-sixty/leaf/blob/main/server/AGENTS.md"
               >The source’s own contracts</a
             >: how each part above is built.
           </li>

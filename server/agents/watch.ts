@@ -12,7 +12,7 @@ import {
   Path,
   type Scope,
 } from "effect";
-import { flushCommandObservation } from "../platform/command-result";
+import { flushCommandObservation, ResultWriter } from "../platform/command-result";
 import { type FileLock, type HeldLock } from "../platform/file-lock";
 import { writeFdLine } from "../platform/fs-ops";
 import { shellQuote } from "../platform/util";
@@ -21,6 +21,7 @@ import {
   type RefusedError,
   type StructuredFinding,
   asRefusal,
+  detectStderrApart,
   findingToJson,
   formatFindingText,
 } from "../platform/refusals";
@@ -41,21 +42,21 @@ import { Delivery, presented, wakeInputs } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS, type HookPayload } from "./harnesses/types";
 import { agentFindings, recordWatch } from "./page-ops";
-import { Presence, turnEnding } from "./presence";
+import { Presence } from "./presence";
 import { type LiveTurn, type SessionLifecycle, parseAwareInstant } from "./schemas";
 import { ServerControl } from "./server-control";
 import {
+  SUCCESSOR_SECONDS,
   Sessions,
   inputWakes,
   isTurnClosed,
   turnIdOf,
-  unansweredWake,
+  wakeOpening,
 } from "./sessions";
 import { type LeftOwed, Wake, leftLine } from "./wake";
 
 export const REVIVAL_CHECK_INTERVAL: Duration.Duration = Duration.seconds(5);
 const REVIVAL_CHECK_AT_MOST: Duration.Duration = Duration.seconds(30);
-export const SUCCESSOR_SECONDS = 5;
 const MAX_INPUT_WAKES = 2;
 
 const serverRestartedFinding = (page: string, url: string): StructuredFinding => {
@@ -231,7 +232,6 @@ export interface CmdWaitResult {
 export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   pageDir?: string,
   options?: {
-    readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
     readonly maxPasses?: number | undefined;
   },
 ): Effect.fn.Return<
@@ -275,8 +275,10 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   const leasePaths = leasePathsFor(harness, explicit, home, pathService);
   yield* flushCommandObservation("wait");
   let findings: Array<StructuredFinding> = [];
+  const stderrApart = yield* detectStderrApart;
   const say = (finding: StructuredFinding): Effect.Effect<void> => {
     findings.push(finding);
+    if (!stderrApart) return Effect.void;
     return writeFdLine(2, finding.text).pipe(
       Effect.catchTag("BrokenPipeError", () => Effect.void),
       Effect.orDie,
@@ -440,14 +442,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 ? { findings: findings.map((f) => findingToJson(f, { text: true })) }
                 : {}),
             };
-            const emit =
-              options?.emit ??
-              ((line: string) =>
-                writeFdLine(1, line).pipe(
-                  Effect.catchTag("BrokenPipeError", () => Effect.void),
-                  Effect.orDie,
-                ));
-            yield* emit(JSON.stringify(out));
+            yield* (yield* ResultWriter)(out);
             if (harness !== null && (yield* harnesses.hooksSilent(harness))) {
               yield* wake.noteWoken(harness.session).pipe(Effect.ignore);
             }
@@ -649,13 +644,13 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                         .map((opt) => DateTime.toEpochMillis(opt.value) / 1000)
                     : [];
                 const live = yield* harnesses.liveTurn(harness);
-                // The page's server woke the session for this ending, and that wake may
-                // not have opened its turn yet. The watch stays up: where the wake
-                // fails, its record is cleared (`wake.ts`), and this wakes in its place.
-                const woken =
-                  holder.session !== null &&
-                  state?.lastWake?.ending === turnEnding(holder.session) &&
-                  unansweredWake(holder.session, state, live) === undefined;
+                // The page's server, or the watch this one follows, may just have woken
+                // the session.
+                const woken = wakeOpening(
+                  holder.session,
+                  state,
+                  DateTime.makeUnsafe(curMs),
+                );
                 if (
                   !woken &&
                   shouldWake(gate, holder.session, timestamps, {

@@ -98,7 +98,7 @@ def storage_contract() -> tuple[list[str], list[str]]:
     directory (`revisions/rN-H.html`) is that directory's entry. A virtual address
     (`/versions/…`) and state kept outside the page (`<state-home>/…`) are not in it.
     """
-    text = (ROOT / "src" / "leaf" / "page-storage.md").read_text()
+    text = (ROOT / "server" / "storage" / "page-storage.md").read_text()
     section = text.split("\n## Files\n", 1)[1].split("\n## ", 1)[0]
     files, directories = set(), set()
     for name in re.findall(r"^- `([^`]+)`", section, re.MULTILINE):
@@ -469,7 +469,8 @@ def test_the_skill_approves_only_the_commands_a_page_needs():
         # and the variable starts with one slash of its own.
         "Read(/${CLAUDE_SKILL_DIR}/**)",
     }
-    assert approved - commands.keys() == {"jq", "mktemp"}
+    # `commands` are the Python CLI's, which has no `page picture`; `bin/leaf` does.
+    assert approved - commands.keys() == {"jq", "mktemp", "leaf page picture"}
     assert {name for name in asks if not isinstance(commands[name], click.Group)} == {
         "leaf connection bind",
         "leaf file bind",
@@ -3896,7 +3897,7 @@ def bundled_script_metadata(script: Path) -> dict:
 
 def test_the_suite_pins_every_bundled_script_dependency():
     """A bundled script's header declares its dependencies and ships no lock, so
-    they follow the tree's dependency policy, a floor and no cap (`src/AGENTS.md`,
+    they follow the tree's dependency policy, a floor and no cap (`server/AGENTS.md`,
     "Packaging"), and the dev group repeats each one: `uv.lock` then pins
     what the suite runs the script against, and the suite needs no network to run it.
     """

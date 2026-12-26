@@ -48,6 +48,8 @@ export const CODEX_CONFIG: Readonly<Record<string, unknown>> = {
   agents: { enabled: false },
   project_doc_max_bytes: 0,
   model_reasoning_effort: CODEX_EFFORT,
+  // The program the user has Codex run after each turn.
+  notify: [],
 };
 
 export const ANTIGRAVITY_MODEL = "gemini-helium-low";
@@ -112,7 +114,7 @@ export interface InferenceRequest {
 
 /**
  * System prompt for harnesses without native outputSchema: caller instructions
- * followed by the JSON directive and fenced schema (`inference/base.py:answering`).
+ * followed by the JSON directive and fenced schema.
  */
 export const answering = (instructions: string, schema: JsonSchemaObject): string =>
   [instructions, JSON_ANSWER_DIRECTIVE, jsonBlock(schema)]
@@ -121,7 +123,7 @@ export const answering = (instructions: string, schema: JsonSchemaObject): strin
 
 /**
  * Parse `text` as JSON and validate against `schema` offline using Draft
- * 2020-12 (`inference/base.py:answered`). Returns the decoded value or an error
+ * 2020-12. Returns the decoded value or an error
  * string keeping echoed user prose out of the error.
  */
 export const parseAndValidateAnswer = (

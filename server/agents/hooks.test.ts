@@ -8,12 +8,15 @@ import {
   Effect,
   Fiber,
   FileSystem,
+  Option,
   Path,
+  PubSub,
+  Stream,
 } from "effect";
 import { TestClock } from "effect/testing";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
+import { Leases, SERVING_LOCK } from "../platform/leases";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
 import { openWatchFeed } from "../serving/page-inputs";
@@ -26,7 +29,6 @@ import {
   OBSERVATIONS_FILE,
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken, waitingDelivery } from "./codex";
 import { runAdapter } from "./codex-adapter";
@@ -39,13 +41,12 @@ import { readEvents } from "../records/events";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import type { SessionLifecycle } from "./schemas";
-import { isTurnClosed, Sessions } from "./sessions";
+import { isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
 import {
   checkServerState,
   laterTurnWakes,
   REVIVAL_CHECK_INTERVAL,
   shouldWake,
-  SUCCESSOR_SECONDS,
   watchBetweenTurns,
   type WatchGateConfig,
 } from "./watch";
@@ -296,7 +297,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
               })
               .pipe(Effect.map((r) => r.record)),
           );
-          yield* queueAgentLines("sess-cc", ["Queued notice for next prompt"]);
+          yield* Sessions.use((s) =>
+            s.queueLines("sess-cc", ["Queued notice for next prompt"]),
+          );
 
           const emitted: Array<string> = [];
           yield* hooks.dispatchHook(
@@ -780,7 +783,24 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             }),
           );
 
-          // A first look or two may come of the lease each takes, which macOS can tell late.
+          // The system's own watch can tell late, or not at all, on a busy machine.
+          const home = yield* StateHome;
+          const written = yield* PubSub.unbounded<string>();
+          const tellsAll = FileSystem.WatchBackend.of({
+            register: (watched, _info, options) =>
+              Option.some(
+                Stream.unwrap(
+                  Effect.gen(function* () {
+                    const heard = yield* PubSub.subscribe(written);
+                    options?.onReady?.();
+                    return Stream.fromSubscription(heard).pipe(
+                      Stream.filter((file) => pathService.dirname(file) === watched),
+                      Stream.map((path) => ({ _tag: "Update" as const, path })),
+                    );
+                  }),
+                ),
+              ),
+          });
           const tenLooks = yield* Effect.forkChild(
             name === "pages follower"
               ? hooks.cmdPages({ session_id: "sess-own" }, "antigravity", {
@@ -792,13 +812,14 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
                   { hook_event_name: "Stop" },
                   { maxPasses: 10 },
                 ),
-          );
+          ).pipe(Effect.provideService(FileSystem.WatchBackend, tellsAll));
           // The clock stays short of the look each takes with nothing heard.
           const promptUntilTheyEnd = (sessionId: string, prompts: number) =>
             Effect.gen(function* () {
               for (let prompt = 0; prompt < prompts; prompt += 1) {
                 if (tenLooks.pollUnsafe() !== undefined) return;
                 yield* sessions.promptTurn(sessionId, `p-${prompt}`);
+                yield* PubSub.publish(written, `${home.sessionFiles(sessionId)}.json`);
                 yield* TestClock.withLive(Effect.sleep("10 millis"));
                 yield* TestClock.adjust("1 millis");
               }
@@ -1078,6 +1099,63 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             CLAUDE_CODE_SESSION_ID: "sess-trace-held",
             CLAUDE_PID: String(process.pid),
             LEAF_DELIVERS: String(process.pid),
+          }),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("keeps the count in a session's name while its page's listing is out", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-uncounted-" });
+      yield* fs.makeDirectory(pathService.join(dir, "sessions"));
+      yield* fs.writeFileString(
+        pathService.join(dir, "sessions", `${process.pid}.json`),
+        JSON.stringify({ pid: process.pid, sessionId: "sess-count", name: "🍃1 Work" }),
+      );
+
+      yield* Effect.gen(function* () {
+        const harness = (yield* (yield* Harnesses).fromEnv)!;
+        const claims = yield* Claims;
+        const hooks = yield* Hooks;
+        const pageDir = pathService.join(dir, "page");
+        yield* cmdInit(pageDir, { selected: [] });
+        const page = yield* canonicalPath(pageDir);
+        yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
+        yield* (yield* PageServices).writeService(page, {
+          host: "127.0.0.1",
+          bind: "127.0.0.1",
+          port: 1,
+          enabled: true,
+          lifetime: "session",
+          runtime: { path: dir, dirty: false },
+          serverId: "",
+        });
+        const title = Effect.gen(function* () {
+          const lines: Array<string> = [];
+          yield* hooks.cmdPages({ session_id: harness.session }, "claude-code", {
+            maxPasses: 1,
+            emit: (line) => Effect.sync(() => void lines.push(line)),
+          });
+          return (JSON.parse(lines[0]!) as Record<string, unknown>)["title"];
+        });
+
+        const starting = (yield* FileLock).withLock(
+          pathService.join(page, SERVING_LOCK),
+          () => title,
+        );
+        assert.isUndefined(yield* starting);
+        // With no server, the page asks nothing.
+        assert.strictEqual(yield* title, "Work");
+      }).pipe(
+        Effect.provide(
+          makeHooksLayer({
+            XDG_STATE_HOME: pathService.join(dir, "state"),
+            CLAUDE_CONFIG_DIR: dir,
+            CLAUDE_CODE_SESSION_ID: "sess-count",
+            CLAUDE_PID: String(process.pid),
           }),
         ),
       );

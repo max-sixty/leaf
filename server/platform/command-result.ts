@@ -39,7 +39,7 @@ const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = {
  * Serialize one JSON object as one physical JSONL line, escaping raw U+2028,
  * U+2029, and U+0085 so line-splitting readers never split a field across lines.
  */
-export const jsonlLine = (value: Readonly<Record<string, unknown>>): string =>
+export const jsonlLine = (value: object): string =>
   JSON.stringify(value).replaceAll(
     LINE_BREAK_ESCAPE_RE,
     (ch) => LINE_BREAK_ESCAPES[ch] ?? ch,
@@ -57,7 +57,7 @@ const Result = Context.Reference<Declared | undefined>(
   { defaultValue: () => undefined },
 );
 
-/** Output sink for `resultCommand`; `runLeafCommand` binds it to `writeStdout`. */
+/** Prints a command's JSON object; `runLeafCommand` binds it to `writeStdout`. */
 export const ResultWriter = Context.Reference<
   (value: Readonly<Record<string, unknown>>) => Effect.Effect<void>
 >("leaf/server/platform/ResultWriter", {
@@ -91,7 +91,7 @@ export const CommandFlush = Context.Reference<
 });
 
 /**
- * Note that the running CLI command acted on `pageDir` (`observation_log.acting_on`).
+ * Note that the running CLI command acted on `pageDir`.
  * No-op outside `runLeafCommand` (e.g. inside `PageServer` requests).
  */
 export const actingOn = (pageDir: string): Effect.Effect<void> =>
@@ -159,13 +159,12 @@ interface AdviceCollectorState {
   readonly deliver?: AdviceDeliverer | undefined;
 }
 
-/** Advice findings collected during a `resultCommand` execution (`findings.note`). */
-const AdviceCollector = Context.Reference<Option.Option<Ref.Ref<AdviceCollectorState>>>(
-  "leaf/server/platform/AdviceCollector",
-  {
-    defaultValue: () => Option.none(),
-  },
-);
+/** Advice findings collected during a `resultCommand` execution. */
+export const AdviceCollector = Context.Reference<
+  Option.Option<Ref.Ref<AdviceCollectorState>>
+>("leaf/server/platform/AdviceCollector", {
+  defaultValue: () => Option.none(),
+});
 
 /**
  * Register an agent step-queue deliverer (`tellAgent`) for the enclosing
@@ -181,10 +180,27 @@ export const registerAdviceQueue = (deliver: AdviceDeliverer): Effect.Effect<voi
     }
   });
 
+/** Run `effect` with a fresh advisory findings collector, returning its result and notes. */
+export const collectFindings = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<
+  { readonly value: A; readonly findings: ReadonlyArray<StructuredFinding> },
+  E,
+  R
+> =>
+  Effect.gen(function* () {
+    const adviceRef = yield* Ref.make<AdviceCollectorState>({ notes: [] });
+    const value = yield* effect.pipe(
+      Effect.provideService(AdviceCollector, Option.some(adviceRef)),
+    );
+    const { notes } = yield* Ref.get(adviceRef);
+    return { value, findings: notes };
+  });
+
 /**
  * Record advisory findings beside a `resultCommand`'s printed JSON object (in
  * its `findings` array), or emit each as a JSON line on stderr when outside a
- * `resultCommand` (`findings.note`). Deduplicates identical findings.
+ * `resultCommand`. Deduplicates identical findings.
  */
 export const noteFindings = (
   ...findings: ReadonlyArray<StructuredFinding>

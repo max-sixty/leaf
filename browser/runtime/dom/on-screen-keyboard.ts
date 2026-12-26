@@ -14,7 +14,7 @@
  * Once nothing that takes typing holds focus the keyboard goes, and the window grows back
  * a moment later. What Leaf places in that moment, such as the thread a sent comment
  * opens, stands where it will without the keyboard. Pinch zoom shrinks the visible
- * viewport with no keyboard up, so while it is zoomed nothing is stated. */
+ * viewport too, which moves nothing: what stands on the keyboard is zoomed with the page. */
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -22,12 +22,13 @@ import { coarsePointer } from "../base/pointer.js";
 import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
 import { MAC } from "../lib/keys.js";
 import { windowHeight } from "../lib/scroll-range.js";
-import { isHTML } from "../lib/shadow-tree.js";
+import { isHTML, renderedParent } from "../lib/shadow-tree.js";
 import { TEXT_FIELD } from "./control-selectors.js";
 import { typesText } from "./focus-targets.js";
-import { focused } from "./focus.js";
+import { focused, inFrameAtom } from "./focus.js";
 import { clickOwed } from "./press.js";
 import {
+  fixedInWindow,
   layoutWindow,
   setAboveKeyboard,
   stuckBox,
@@ -36,10 +37,9 @@ import {
 
 /** Whether focus is where it keeps a keyboard up. A page in a frame says nothing of what
  *  it has focused, so a frame counts. */
-export const typingAtom = Atom.make((get) => {
-  const at = focused(get);
-  return typesText(at) || at instanceof HTMLIFrameElement;
-});
+export const typingAtom = Atom.make(
+  (get) => typesText(focused(get)) || get(inFrameAtom),
+);
 const clickOwedAtom = Atom.make(clickOwed);
 /** The text field the user is in, unless it is Leaf's own: what takes focus there stands in
  *  a closed root, so that field holds the page itself (text-field.ts). */
@@ -52,8 +52,11 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     let frame = 0;
+    // How far Safari has panned the window up, less what pinch zoom pans.
+    let panned = 0;
     let up = false;
     let stands = false;
+    let first = Infinity;
     const stated = new Map<string, number | null>();
     // Safari folds its toolbar as the page scrolls. What is fixed then stands in the taller
     // window `dvh` gives, while `clientHeight` stays the shorter one.
@@ -64,33 +67,33 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       if (foot === null) removeRuntimeRootStyle(root, name);
       else setRuntimeRootStyle(root, name, `max(0px, 100dvh - ${foot}px)`);
     };
-    let least = Infinity;
     // Safari can move the window behind the keyboard after the last event it sends, so while
     // one is up each frame reads where it stands. Seen on iOS 27.2 in the simulator, where
     // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
     // `scroll` on the visible viewport can take this loop's place.
     const follow = () => {
-      const { bottom } = layoutWindow();
-      const height = windowHeight();
-      up = height < bottom;
+      const { right, bottom } = layoutWindow();
+      const given = windowHeight();
+      const was = up;
+      up = given < bottom;
+      // About a second after the keyboard rises, iOS 27.2 can give the height above it again
+      // as if the bar Safari draws over the page there covered nothing. So the height given
+      // as the keyboard came up holds against a later rise, and an emoji keyboard, which is
+      // taller, still takes its room and gives it back. A rise past a quarter of the window
+      // is more than that bar, as a phone turned upright gives it: for its first second it
+      // still gives the height it had on its side.
+      if (!was || given > first + bottom / 4) first = given;
+      const height = Math.min(first, given);
+      if (visualViewport.width > right - 1) panned = visualViewport.offsetTop;
       // A tap on a control moves focus to it before its click, which has to find it where
       // it was. A press as the keyboard goes brings nothing back.
       stands =
         up && (registry.get(typingAtom) || (stands && registry.get(clickOwedAtom)));
       cancelAnimation(frame);
       if (stands) frame = nextAnimation(follow);
-      // About a second after the keyboard rises, iOS 27.2 gives the height above it again as
-      // if the bar Safari draws over the page there covered nothing. So the least height
-      // since the keyboard came up holds. A rise past a quarter of the window is more than
-      // that bar, as a phone turned upright gives it: for its first second it still gives
-      // the height it had on its side.
-      least = up && height < least + bottom / 4 ? Math.min(least, height) : height;
-      setAboveKeyboard(stands ? least : Infinity, up && !stands);
-      state(
-        "--lf-keyboard",
-        stands ? Math.round(least + visualViewport.offsetTop) : null,
-      );
-      state("--lf-keyboard-height", stands ? Math.round(least) : null);
+      setAboveKeyboard(stands ? height : Infinity, up && !stands);
+      state("--lf-keyboard", stands ? Math.round(height + panned) : null);
+      state("--lf-keyboard-height", stands ? Math.round(height) : null);
     };
     yield* registered(() => {
       visualViewport.addEventListener("resize", follow);
@@ -109,14 +112,23 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
   }),
 );
 
+// Whether `node` stands in a box fixed over the page, to the window or to an anchor.
+const fixedOver = (node: Element) => {
+  for (let at: Element | null = node; at; at = renderedParent(at))
+    if (fixedInWindow(at)) return true;
+  return false;
+};
+
 /** Keep the page still as the keyboard rises for `field`, whose `editable` is taking
  * focus.
  *
  * An iPhone's or iPad's browser scrolls the page until the focused element stands midway
- * down the window the keyboard leaves, even in a box fixed to the window, which that
- * scroll can't move, and leaves the page there once the keyboard goes. As that scroll ends
- * it can also undo one made meanwhile to a box around the field, such as a playground's
- * settings, which then hides the field (seen on iOS 27.2). It reads where the element
+ * down the window the keyboard leaves, even in a box fixed over the page, and leaves the
+ * page there once the keyboard goes. That scroll can't move a box fixed to the window, and
+ * carries one anchored in the page off with the words it stands beside, which Leaf brings
+ * back as far as they need (readings/off-flow.ts, `revealOnShrink`). As that scroll ends it
+ * can also undo one made meanwhile to a box around the field, such as a playground's
+ * settings, which then hides the field (seen on iOS 27.2). Safari reads where the element
  * stands as the tap ends, before the next frame. So until that frame, which draws the
  * field in its place, the element stands midway down, pressed flat enough to fit there.
  * Nothing says how tall the keyboard will be: an iPhone's, with Safari's bar over it,
@@ -124,8 +136,8 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
  * pixels. Where that is wrong, the page moves by half the error. */
 export function holdPage(field: HTMLElement, editable = field) {
   // Focus can leave a field and come back before the frame, and then it is held already.
-  if (!MAC || !coarsePointer.matches || field.style.transform || !stuckBox(field))
-    return;
+  if (!MAC || !coarsePointer.matches || field.style.transform) return;
+  if (!stuckBox(field) && !fixedOver(field)) return;
   const left = Math.floor((window.screen.height * 0.44) / visualViewport.scale);
   const middle = Math.min(windowHeight(), left) / 2;
   const { top, height } = field.getBoundingClientRect();

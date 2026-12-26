@@ -23,18 +23,19 @@ import { type SourceFinding, errorMessage } from "../platform/refusals";
 import {
   type CanonicalActivity,
   type ServedAnswer,
-  holdingStart,
+  dueOwnTasks as dueOwnTasksOf,
+  turnAnswers,
 } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import { type EventRecord, readPageLog } from "../records/events";
-import { type OwnTaskRecord, waitsOnStep } from "../records/tasks-workflows";
+import type { OwnTaskRecord } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
 import { renewLayer } from "../pages/renewal";
 import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
 import { isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { markAgentLinesHeard, queuedAgentLines } from "./agent-queue";
+import { queuedAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
 import {
   Delivery,
@@ -90,7 +91,7 @@ export interface PagePlan {
 const taskItemIds = (task: OwnTaskRecord): ReadonlySet<string> => new Set([task.id]);
 
 /**
- * Whether a Stop hook should continue the turn (`hook_transport.stop_continues`).
+ * Whether a Stop hook should continue the turn.
  */
 export const stopContinues = (
   plans: ReadonlyArray<PagePlan>,
@@ -297,22 +298,15 @@ export class HookTransport extends Context.Service<
               const listening = work.presence.listening;
               const watched = yield* harnesses.watcherLive(harness, listening);
               const redelivered = new Set(pending.map((e) => e.id));
-              const owed = work.answers.filter(
-                (item) =>
-                  item.seq <= log.cursor &&
-                  !item.queued &&
-                  holdingStart(item, work.presence) === undefined &&
-                  !redelivered.has(item.input),
+              const owed = turnAnswers(work).filter(
+                (item) => !redelivered.has(item.input),
               );
               const batch =
                 pending.length > 0
                   ? yield* delivery.batchData(log.pageDir, log, pending, { reading })
                   : null;
-              const dueOwnTasks = work.activity.own_tasks.filter(
-                (task) =>
-                  (task.state === "waiting" || task.state === "stalled") &&
-                  !waitsOnStep(task) &&
-                  !reminded(log.events, taskItemIds(task), sessionId),
+              const dueOwnTasks = dueOwnTasksOf(work).filter(
+                (task) => !reminded(log.events, taskItemIds(task), sessionId),
               );
               const rawRefusal = yield* provide(writeRefusal(log.pageDir));
               const unwritable: SourceFinding | null =
@@ -461,20 +455,8 @@ export class HookTransport extends Context.Service<
                       return;
                     }
                     const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-                    const stillOwed = new Set(
-                      work.answers
-                        .filter((a) => holdingStart(a, work.presence) === undefined)
-                        .map((a) => a.input),
-                    );
-                    const stillDue = new Set(
-                      work.activity.own_tasks
-                        .filter(
-                          (t) =>
-                            (t.state === "waiting" || t.state === "stalled") &&
-                            !waitsOnStep(t),
-                        )
-                        .map((t) => t.id),
-                    );
+                    const stillOwed = new Set(turnAnswers(work).map((a) => a.input));
+                    const stillDue = new Set(dueOwnTasksOf(work).map((t) => t.id));
                     const byId = new Map(txn.events.map((e) => [e.id, e]));
                     const eventsToRemind: Array<EventRecord> = [];
 
@@ -790,10 +772,7 @@ export class HookTransport extends Context.Service<
                 Effect.orDie,
               ));
           yield* emit(formatted);
-          yield* markAgentLinesHeard(sessionId, told).pipe(
-            Effect.provideService(Sessions, sessions),
-            Effect.ignore,
-          );
+          yield* sessions.takeQueuedLines(sessionId, told).pipe(Effect.ignore);
         }
 
         return false;

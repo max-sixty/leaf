@@ -25,7 +25,12 @@ import {
   sourceReading,
 } from "../source/data";
 import { boundPaths } from "../source/file-bindings";
-import { type LfElementRecord, type SourceDocument, quotedIn } from "../source/html";
+import {
+  type LfElementRecord,
+  type SourceDocument,
+  elementMarkup,
+  quotedIn,
+} from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { enclosingIds, enclosingOf } from "../source/passages";
 import { type SourceReading, asks, createSourceReading } from "../source/reading";
@@ -49,7 +54,12 @@ import {
   visualParts,
   withdrawingOutcome,
 } from "../source/registry";
-import { RevisionCache, listRevisions, loadRevision } from "../source/revisions";
+import {
+  type RevisionArtifact,
+  RevisionCache,
+  listRevisions,
+  loadRevision,
+} from "../source/revisions";
 import {
   type JsonSchemaObject,
   type JsonSchemaValidator,
@@ -112,6 +122,7 @@ import {
   undoError,
   unsent,
   unshown,
+  withdrawnIds,
 } from "./threads";
 
 // ============================================================================
@@ -153,10 +164,13 @@ export interface DataSourceReading {
   readonly error?: string;
 }
 
+type Resources = RevisionArtifact["resources"];
+
 export interface PageView {
   readonly isCandidate: boolean;
   readonly revisions: ReadonlyArray<number>;
   document(revision: number): SourceDocument;
+  resources(revision: number): Resources;
   reading(revision: number, registry: ComposedRegistry): SourceReading;
   registry(revision: number | null): ComposedRegistry | null;
   readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
@@ -167,6 +181,7 @@ export interface PageView {
 
 export interface MemoryPageViewOptions {
   readonly revisions?: ReadonlyMap<number, SourceReading>;
+  readonly resources?: ReadonlyMap<number, Resources>;
   /** Every live revision, where `revisions` holds only those the gates read. */
   readonly live?: ReadonlyArray<number>;
   /** Shorthand for a single revision `[1]`. */
@@ -181,6 +196,7 @@ export interface MemoryPageViewOptions {
   readonly within?: ReadonlyMap<string, ReadonlyArray<string>>;
 }
 
+const EMPTY_RESOURCES: Resources = new Map();
 const EMPTY_WITHIN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 const NO_SOURCES: ReadonlySet<string> = new Set();
 const EMPTY_SOURCES: ReadonlyMap<
@@ -215,6 +231,7 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
       }
       return entry.document;
     },
+    resources: (revision) => options.resources?.get(revision) ?? EMPTY_RESOURCES,
     reading(revision, registry) {
       const entry = revMap.get(revision);
       if (entry === undefined) {
@@ -292,6 +309,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     const resolvedPageDir = yield* canonicalPath(pageDir);
     const revisions = listRevisions(events);
     const revMap = new Map<number, SourceReading>();
+    const resources = new Map<number, Resources>();
 
     const newest = revisions.at(-1);
     const named = batch.map((event) => event["revision"]);
@@ -309,6 +327,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     for (const rev of revisions.filter((r) => r === newest || named.includes(r))) {
       const loaded = yield* loadRevision(resolvedPageDir, rev, events);
       revMap.set(rev, loaded.reading);
+      resources.set(rev, loaded.artifact.resources);
     }
 
     let fallbackRegistry: ComposedRegistry | null = null;
@@ -375,6 +394,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
     return createMemoryPageView({
       revisions: revMap,
+      resources,
       live:
         options?.candidate !== undefined
           ? [...revisions, options.candidate.revision]
@@ -1136,20 +1156,9 @@ const staleDecisionError = (
   view: PageView,
   event: EventRecord,
   events: ReadonlyArray<EventRecord>,
-  through: unknown,
 ): AdmissionFinding | null => {
   if (event.kind !== "action") return null;
   const action = event;
-  const { widget, meaning, attempt = "" } = event;
-  // Another browser's, unread here. A form refused its settings would only resend them.
-  const unread = (logged: EventRecord) =>
-    logged.kind === "action" &&
-    logged.seq > Number(through) &&
-    logged.widget === widget &&
-    ![event, logged].some((each) => unsent(each) && each.meaning.unit === widget) &&
-    (meaning.unit === widget || meaning.unit === logged.meaning.unit) &&
-    logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
-  if (events.some(unread)) return makeFinding("unread-action", { widget });
   const newest =
     view.revisions.length > 0 ? view.revisions[view.revisions.length - 1]! : null;
   if (
@@ -1181,6 +1190,26 @@ const staleDecisionError = (
     revision: action.revision,
     restated,
   });
+};
+
+const unreadActionError = (
+  event: EventRecord,
+  events: ReadonlyArray<EventRecord>,
+  through: unknown,
+): AdmissionFinding | null => {
+  if (event.kind !== "action") return null;
+  const { widget, meaning, attempt = "" } = event;
+  const withdrawn = withdrawnIds(events);
+  // Another browser's, unread here. A form refused its settings would only resend them.
+  const unread = (logged: EventRecord) =>
+    logged.kind === "action" &&
+    logged.seq > Number(through) &&
+    logged.widget === widget &&
+    !withdrawn.has(logged.id) &&
+    ![event, logged].some((each) => unsent(each) && each.meaning.unit === widget) &&
+    (meaning.unit === widget || [widget, meaning.unit].includes(logged.meaning.unit)) &&
+    logged.attempt?.startsWith(attempt.slice(0, -32)) === false;
+  return events.some(unread) ? makeFinding("unread-action", { widget }) : null;
 };
 
 const declaredReportError = (
@@ -1622,6 +1651,14 @@ const recordedFacts = (
     const desc = described(page.reading, page.projection, event.anchor.element);
     if (desc !== null && Object.keys(desc).length > 0) facts["element"] = desc;
   }
+  if (event.kind === "comment" && event.drawing !== undefined) {
+    const markup = elementMarkup(
+      readings.view.document(event.revision),
+      readings.view.resources(event.revision),
+      event.anchor?.element,
+    );
+    if (markup !== null) facts["markup"] = markup;
+  }
   if (
     event.author === "user" &&
     (event.kind === "comment" || event.kind === "reply" || event.kind === "edit")
@@ -1776,7 +1813,9 @@ export const admitEvent = (
   if (Object.keys(facts).length > 0) {
     event = Object.assign({}, event, { facts });
   }
-  const staleErr = staleDecisionError(view, event, events, through);
+  const staleErr =
+    staleDecisionError(view, event, events) ??
+    unreadActionError(event, events, through);
   if (staleErr !== null) return Result.fail(eventRefused(staleErr, event));
 
   if (opensOnNewest(event) && view.revisions.length > 0) {

@@ -373,12 +373,15 @@ export const restatedReading = (
   if (!value.some((member) => restated.has(member))) {
     return action;
   }
+  const kept = value.filter((member) => !restated.has(member));
+  const words = action.detail["words"] as ReadonlyArray<string> | undefined;
+  if (kept.length === 0 && !words?.length) return null;
   const { answer: _answer, ...restMeaning } = action.meaning;
   return {
     ...action,
     detail: {
       ...action.detail,
-      value: value.filter((member) => !restated.has(member)),
+      value: kept,
     },
     meaning: {
       ...restMeaning,
@@ -594,7 +597,8 @@ export class InForce {
         if (action === undefined) continue;
         const reading = this.reading(action, ids);
         if (reading === null) {
-          this.remove(actionId);
+          // The actions it replaced go too, so none of them comes back.
+          while (bucket.has(actionId)) this.remove(bucket.keys().next().value!);
         } else if (reading !== action) {
           bucket.set(actionId, reading);
           const stillResting = new Set(actionRestsOn(reading, this.inside));
@@ -996,6 +1000,12 @@ const threadSummaries = (
   }));
 };
 
+/**
+ * The summaries in force in each thread, by thread id. An edit leaves a summary over it
+ * standing. The maintainer chose to tell the agent of such an edit instead, because
+ * only the agent can judge whether the summary still holds (`skills/leaf/SOUL.md`, "Let
+ * the agent decide").
+ */
 export const activeSummaries = (
   events: ReadonlyArray<EventRecord>,
   threads: ReadonlyMap<string, FoldedThread>,

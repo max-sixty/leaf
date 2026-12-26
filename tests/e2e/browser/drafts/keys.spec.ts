@@ -15,6 +15,7 @@ import {
   holdMatching,
   openPage,
   panelView,
+  rendered,
   roundTrip,
   scrollSettled,
   sending,
@@ -379,7 +380,7 @@ test("the page has one door to a comparison", async ({ page, serve }) => {
 
 // The browser's own undo reaches the last field typed in from anywhere on the page.
 test(
-  "Undo pressed again while the last is being sent leaves typed words alone",
+  "Undo pressed again while the last is being sent takes the setting before, then nothing typed",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(
@@ -389,7 +390,8 @@ test(
           '<label id="f-name">Name<input name="name"></label>' +
           '<label id="f-tries">Tries<input type="range" name="tries" min="1" max="9" value="5"></label>' +
           '<label id="f-waits">Waits<input type="range" name="waits" min="1" max="9" value="5"></label>' +
-          "<footer><button>Send</button></footer></form></lf-playground>",
+          "<footer><button>Send</button></footer></form></lf-playground>" +
+          '<input id="aside" aria-label="Aside">',
       ),
     );
     await openPage(page, served.url);
@@ -403,26 +405,27 @@ test(
         await field(name).focus();
         await page.keyboard.press("ArrowRight");
       });
+    await page.locator("#aside").focus();
+    await page.keyboard.type("typed");
     await send.focus();
-    for (const [name, other] of [
-      ["waits", "6"],
+    const undos = await holdMatching(page, (request) =>
+      Boolean(request.postData()?.includes('"undo"')),
+    );
+    for (const [name, was] of [
+      ["waits", "5"],
       ["tries", "5"],
+      ["name", ""],
     ] as const) {
-      const undos = await holdMatching(page, (request) =>
-        Boolean(request.postData()?.includes('"undo"')),
-      );
       await undo();
-      const first = await undos.next();
-      await expect(field(name)).toHaveValue("5");
-      await undo();
-      await undo();
-      await expect(send).toBeFocused();
-      await expect(field("name")).toHaveValue("night");
-      await expect(field("tries")).toHaveValue(other);
-      expect(undos.pending).toBe(0);
-      await undos.release();
-      await first.continue();
-      await roundTrip(page);
+      await expect(field(name)).toHaveValue(was);
     }
+    await undo();
+    await rendered(page);
+    await expect(send).toBeFocused();
+    await expect(page.locator("#aside")).toHaveValue("typed");
+    await undos.release();
+    await roundTrip(page);
+    for (const name of ["waits", "tries"]) await expect(field(name)).toHaveValue("5");
+    await expect(field("name")).toHaveValue("");
   },
 );

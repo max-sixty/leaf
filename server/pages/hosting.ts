@@ -54,7 +54,7 @@ import { RefusedError, errorMessage } from "../platform/refusals";
 import { SignalExit, signalExitCode } from "../platform/run-main";
 import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
-import { answerCommand, workLists } from "../records/activity";
+import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
@@ -69,7 +69,7 @@ import {
   judgePage,
   startPageServer,
 } from "../serving/page-server";
-import { ServingRuntime } from "../serving/runtime";
+import { ServingRuntime, type ServingResource } from "../serving/runtime";
 import {
   PageServices,
   SERVICE,
@@ -141,7 +141,7 @@ export const hideFromGit = Effect.fn("hosting.hideFromGit")(function* (
  * Signal the page's current server to stop and wait until `server.lock` is
  * released. Returns whether a server was running.
  */
-const endServer = Effect.fn("hosting.endServer")(function* (
+export const endServer = Effect.fn("hosting.endServer")(function* (
   pageDir: string,
   options?: { readonly stopping?: boolean },
 ): Effect.fn.Return<
@@ -177,7 +177,7 @@ const endServer = Effect.fn("hosting.endServer")(function* (
 });
 
 /** Summary returned beside a started server's URL. */
-const serverReading = Effect.fn("hosting.serverReading")(function* (
+export const serverReading = Effect.fn("hosting.serverReading")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   {
@@ -529,7 +529,7 @@ export const cmdClose = Effect.fn("hosting.cmdClose")(function* (
       const { work } = yield* presence.readWork(canonicalDir, events);
       const acked = acknowledged(events);
       const unacked = unacknowledged(events, acked);
-      const owed = work.answers.filter((item) => item.seq <= acked && !item.queued);
+      const owed = blockingAnswers(work);
       const ownTasks = work.durable.log.openOwnTasks;
 
       if (unacked.length > 0) {
@@ -610,9 +610,7 @@ export const cmdRelease = Effect.fn("hosting.cmdRelease")(function* (
           const { work } = yield* presence.readWork(canonicalDir, events);
           const acked = acknowledged(events);
           const unackedCount = unacknowledged(events, acked).length;
-          const owedCount = work.answers.filter(
-            (item) => item.seq <= acked && !item.queued,
-          ).length;
+          const owedCount = blockingAnswers(work).length;
           const tasksCount = work.durable.log.openOwnTasks.length;
           if (unackedCount > 0 || owedCount > 0 || tasksCount > 0) {
             leftBehind = {
@@ -1276,6 +1274,8 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       readonly port?: number | undefined;
       readonly token?: string | undefined;
       readonly watchCaller?: boolean | undefined;
+      readonly extraHead?: string | undefined;
+      readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
     },
   ): Effect.fn.Return<
     PageServerHandle,
@@ -1305,6 +1305,8 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
       bindHost: "127.0.0.1",
       port: options?.port ?? 0,
       token: options?.token,
+      extraHead: options?.extraHead,
+      extraResources: options?.extraResources,
     }).pipe(
       Effect.mapError((err) =>
         err._tag === "ServeError"

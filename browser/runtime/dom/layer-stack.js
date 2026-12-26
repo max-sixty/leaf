@@ -67,12 +67,15 @@ import {
   isElement,
   isNativeLayer,
   nativeLayerKind,
+  popoverOpener,
   renderedParent,
   renderedUnder,
 } from "../lib/shadow-tree.js";
+import { authorWrote } from "../base/ui-marks.js";
 import { keeps } from "../lib/keeps.js";
 import { inSample } from "../base/sample-port.js";
 import { watchOwner } from "./arrivals.js";
+import { onMenuPressAway } from "./press.js";
 
 
 
@@ -228,10 +231,28 @@ export function hearLayers(root                       ) {
   return () => listening.abort();
 }
 
+// Whether `path` is away from a menu of Leaf's or a widget's that the browser or the kit
+// closes itself. The kit's trigger names its popup only while the popup is open.
+const awayFromMenu = (path               ) =>
+  nativeLayers().some(({ root, source }) => {
+    const popup = root.dataset["dialogPortal"];
+    if (path.includes(root) || (!popup && (!isAuto(root) || authorWrote(root))))
+      return false;
+    const opener = popup
+      ? (root.getRootNode()                         ).querySelector(
+          `[aria-expanded="true"][aria-controls="${CSS.escape(popup)}"]`,
+        )
+      : (source ?? popoverOpener(root));
+    return !opener || !path.includes(opener);
+  });
+
 /** The document's layers, heard for as long as its root stands. */
 export const hearDocumentLayers = Subscription.make("leaf/Layers", [], () =>
   Effect.acquireRelease(
-    Effect.sync(() => hearLayers(document)),
+    Effect.sync(() => {
+      const stops = [hearLayers(document), onMenuPressAway(awayFromMenu, null)];
+      return () => stops.forEach((stop) => stop());
+    }),
     (stop) => Effect.sync(stop),
   ).pipe(Effect.andThen(Effect.never), Effect.scoped, Stream.fromEffect, Stream.drain),
 );

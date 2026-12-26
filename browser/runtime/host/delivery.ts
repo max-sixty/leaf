@@ -57,8 +57,8 @@ const eventKindWord = (event: Command) => {
 };
 
 // What an answer says of the event sent under `attempt`, read the same way by both
-// senders: the log holds it, or it is refused for good (`final`, event_endpoint.py), or
-// null where the answer says neither.
+// senders: the log holds it, or it is refused for good (`final`,
+// server/serving/event-endpoint.ts), or null where the answer says neither.
 const outcomeOf = (
   { answer }: EventAnswer,
   attempt: string | undefined,
@@ -172,12 +172,18 @@ function createDelivery({
       return yield* new DeliveryRetry({});
     });
 
+  const missed = Effect.sync(() => ledger.miss());
+
   const retryUntilSettled = (
     entry: Entry,
     retrying: ReturnType<ErrorsService["holdingError"]>,
   ): Effect.Effect<DeliveryResult> =>
-    attemptOnce(entry, retrying).pipe(
-      Effect.tapError(() => Effect.sync(() => ledger.miss())),
+    // A network that drops packets fails a try only after many seconds, so one still
+    // unanswered reads as missed meanwhile, and goes on.
+    Effect.forkScoped(missed.pipe(Effect.delay(RETRY_MS))).pipe(
+      Effect.andThen(attemptOnce(entry, retrying)),
+      Effect.scoped,
+      Effect.tapError(() => missed),
       Effect.retry(Schedule.spaced(RETRY_MS)),
       Effect.orDie,
     );
@@ -221,13 +227,13 @@ function createDelivery({
         );
 
   // A widget's refusal stands until a later gesture on the same coordinate is answered.
-  const refusals = new Map<string | undefined, { clear: () => void }>();
+  const refusals = new Map<string | null | undefined, { clear: () => void }>();
 
   const drainEffect: Effect.Effect<void> = Effect.gen(function* () {
     for (;;) {
       const entry = ledger.nextSending();
       if (!entry) break;
-      const thing = applicationState.entry(entry.event.attempt)?.projection?.coordinate;
+      const thing = applicationState.entry(entry.event.attempt)?.coordinate;
       const { accepted, refusal, state } = yield* deliver(entry);
       refusals.get(thing)?.clear();
       const application =

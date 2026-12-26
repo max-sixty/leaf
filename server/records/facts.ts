@@ -1,8 +1,6 @@
 /**
  * Recorded event facts, action words, anchor context, history rows, and
- * constructed thread-markup content (`src/leaf/log/action_words.py`,
- * `src/leaf/records/event_facts.py`, `src/leaf/log/history.py`,
- * `src/leaf/log/construction.py`).
+ * constructed thread-markup content.
  *
  * Uses `diffArrays` from `diff` for paragraph diffing in `widgetFacts`.
  * Pure TypeScript functions with zero I/O or global caches.
@@ -125,7 +123,7 @@ export const described = (
     name,
     says: fitted(
       passagesInForce(reading, projection).said(identity),
-      name.length + 1 + SECTION_EXCERPT_CHARS,
+      [...name].length + 1 + SECTION_EXCERPT_CHARS,
     ),
   };
 };
@@ -348,7 +346,7 @@ export const actionSummary = (event: EventMap["action"]): ServedActionWords => {
   return { form: "verb", verb: event.verb };
 };
 
-// --- Anchor context (`action_words.py`) ---
+// --- Anchor context ---
 
 const placingMessage = (
   thread: FoldedThread,
@@ -420,7 +418,7 @@ export const anchorContext = (
   return Object.keys(result).length > 0 ? result : null;
 };
 
-// --- Shared event facts (`src/leaf/records/event_facts.py`) ---
+// --- Shared event facts ---
 
 /** What the log keeps of an event for Leaf's own readers. */
 const KEPT_FOR_LEAF: ReadonlySet<string> = new Set([
@@ -428,6 +426,7 @@ const KEPT_FOR_LEAF: ReadonlySet<string> = new Set([
   "attention",
   "facts",
   "meaning",
+  "says",
 ]);
 
 const eventSubject = (
@@ -524,7 +523,7 @@ export const eventFacts = (
   return found;
 };
 
-// --- History rows (`src/leaf/log/history.py`) ---
+// --- History rows ---
 
 const HISTORY_LIMIT = 50;
 
@@ -602,7 +601,7 @@ export const history = (
   return rows;
 };
 
-// --- Constructed thread markup (`src/leaf/log/construction.py`) ---
+// --- Constructed thread markup ---
 
 export const eventOrigin = (event: EventRecord) => ({
   kind: event.kind,

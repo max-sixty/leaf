@@ -41,9 +41,9 @@ import type {
   );
   for (const mark of marks) arrived.searchParams.delete(mark);
   // A page opened at the server's root, or at an address that isn't its own, takes its
-  // own (`page_root` in src/leaf/base/server.py). A redirect would do that too, but
-  // Firefox makes a redirected reload a new entry, which drops the record the old one
-  // held.
+  // own (`pageRoot` in server/serving/service-record.ts). A redirect would do that too,
+  // but Firefox makes a redirected reload a new entry, which drops the record the old
+  // one held.
   const pageRoot = new URL(`${script.dataset.lfPageRoot}/`, location.origin).pathname;
   const away = !arrived.pathname.startsWith(pageRoot);
   if (away)

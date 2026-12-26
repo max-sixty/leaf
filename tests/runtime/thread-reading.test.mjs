@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
-import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
+import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
 import { drawRoot } from "/runtime/effect-widget.js";
 import "./page-inputs.mjs";
 
@@ -9,8 +9,15 @@ const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
 const { Effect, Equal } = await import("/vendor/effect-ui.js");
 const { threadLeading } = await import("/runtime/records/thread/workflow.js");
-const { threadName, prepareAuthoredMessage, messageReading, threadPassage, movedOff } =
-  await import("/runtime/records/thread/messages.js");
+const {
+  threadName,
+  threadHeadingWords,
+  prepareAuthoredMessage,
+  messageReading,
+  threadPassage,
+  movedOff,
+} = await import("/runtime/records/thread/messages.js");
+const { pageClaimedAtom, reachAtom } = await import("/runtime/state/semantic-state.js");
 const { inlineText } = await import("/runtime/lib/inline.js");
 const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
@@ -92,6 +99,24 @@ test("a thread is about the words its opening comment named, wherever a move put
   assert.equal(movedOff(standing(elsewhere, element)), false);
   assert.equal(threadPassage(standing(null, element)), element);
   assert.equal(threadPassage({ root: {}, anchor: elsewhere }), elsewhere);
+});
+
+test("a name is on its way once the server has a thread's opening words", () => {
+  const inputs = new Map([
+    [pageClaimedAtom, true],
+    [reachAtom, { reach: "reached" }],
+  ]);
+  const naming = (...unsent) =>
+    threadHeadingWords((atom) => inputs.get(atom), {
+      id: "opening",
+      title: null,
+      root: { text: "Why oak?" },
+      leading: { next_actor: "agent", state: "waiting", source: { kind: "update" } },
+      workflows: unsent.map((input) => ({ input, unsent: true })),
+    }).pending;
+  assert.equal(naming("opening"), false);
+  assert.equal(naming(), true);
+  assert.equal(naming("a-reply"), true);
 });
 
 test("a thread's unread is the server reading less what this tab is acknowledging", () => {
@@ -265,7 +290,7 @@ test("a resolved thread keeps reactions on agent messages and stays resolved whe
     "pending:down",
   );
 
-  const [taken] = foldThreads([thread], [{ kind: "undo", undoes: "liked" }]);
+  const [taken] = foldThreads([thread], [], undoing("liked"));
   assert.deepEqual(taken.resolved, resolved);
   assert.equal(
     readThreadRecords([taken], reacting, new Map(), [])[0].msgs[1].reactions?.choices[0]
@@ -1593,7 +1618,7 @@ test("every surface drawing an authored message receives its shared SourceNodes"
   assert.equal(authoredMessage(model).sourceNodes, prepared.sourceNodes);
 });
 
-test("a pending edit does not reuse the stale captured body.text, and a pending undo of one keeps it", () => {
+test("a pending edit does not reuse the stale captured body.text, nor a pending undo of one", () => {
   const root = {
     id: "m1",
     seq: 1,
@@ -1643,13 +1668,9 @@ test("a pending edit does not reuse the stale captured body.text, and a pending 
   const [edited] = readThreadRecords(withPendingEdit, doc, new Map(), []);
   assert.equal(edited.root.body.text, "New pending words");
 
-  // A pending undo of the admitted edit leaves the words it stands at, captured, until
-  // the log's answer brings the prior version.
-  const withPendingUndo = foldThreads(
-    [served],
-    [{ kind: "undo", author: "user", attempt: "a2", undoes: "e1" }],
-  );
+  // A pending undo of the admitted edit gives the words under it.
+  const withPendingUndo = foldThreads([served], [], undoing("e1"));
   const [undone] = readThreadRecords(withPendingUndo, doc, new Map(), []);
-  assert.equal(undone.root.body.text, "Edited server words");
-  assert.equal(undone.root.withdrawing, true);
+  assert.equal(undone.root.body.text, "Original words");
+  assert.equal(undone.root.edited, undefined);
 });

@@ -739,7 +739,7 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
         # its words off its edge at the column the group reserves, so one that opens on
         # the edge hangs out of the column its own neighbours share.
         #
-        # Here rather than in the render check, on the line src/leaf/validation.md draws: a
+        # Here rather than in the render check, on the line server/source/validation.md draws: a
         # property caused by a particular page belongs to the gate, which must report it
         # to that page's author, and one identical for every valid page belongs to the
         # suite. A live group is leaf's own theme — no authored page can make it
@@ -3737,20 +3737,20 @@ def test_a_dragged_double_press_picks_nothing_while_an_earlier_pick_is_on_its_wa
     assert user_actions(serve)[-1] == "undo"
 
 
-def test_undo_waits_while_an_older_pick_is_on_its_way(browser, serve):
-    """⌘Z takes nothing while an older pick than the newest is still on its way to the
-    log, since that pick may change which gesture is the user's newest."""
+def test_undo_takes_the_newest_pick_while_an_older_is_on_its_way(browser, serve):
+    """⌘Z takes the newest pick back at once while an older one is still on its way."""
     page = open_page(browser, serve(TWO_QUESTIONS_PAGE))
     with hold_routes(page, "**/api/event") as held:
         page.locator("#first-b > [part~=mark]").click()
         holding(page, held, 1, "the older pick")
         page.locator("#later-a > [part~=mark]").click()
         page.keyboard.press("ControlOrMeta+z")
-        assert picked_options(page, "later") == "a"
+        expect(page.locator("#later-a")).not_to_have_attribute("selected", "")
+        assert picked_options(page, "first") == "b"
     round_trip(page)
     assert picked_options(page, "first") == "b"
-    assert picked_options(page, "later") == "a"
-    assert "undo" not in user_actions(serve)
+    expect(page.locator("#later-a")).not_to_have_attribute("selected", "")
+    assert user_actions(serve).count("undo") == 1
 
 
 def test_a_double_click_on_a_shown_pick_leaves_its_question_asked(browser, serve):

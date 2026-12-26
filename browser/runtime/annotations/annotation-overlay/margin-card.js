@@ -172,6 +172,7 @@
    grow twice. Margin location and its keyboard ladder own dismissal and target
    landing; the card keeps Send's focus on the thread that received it. */
 import {
+  Equal,
   Atom,
   AtomRegistry,
   Command,
@@ -609,19 +610,6 @@ export function createMarginCard({
     void openPageThread(item.thread.id);
   }
 
-  const sameShown = (a                       , b                       ) =>
-    a === b ||
-    (a !== null &&
-      b !== null &&
-      a.threadKey === b.threadKey &&
-      a.itemId === b.itemId &&
-      a.entryKey === b.entryKey &&
-      a.route === b.route &&
-      a.ariaLabel === b.ariaLabel &&
-      a.grows === b.grows &&
-      a.line.index === b.line.index &&
-      a.line.count === b.line.count &&
-      sameFields(a.line.title, b.line.title));
   const cardPropsAtom                             = Atom.make((get) => {
     const shown = get(shownCardAtom);
     return {
@@ -640,11 +628,7 @@ export function createMarginCard({
       },
       opener: shown !== null && openerControl(get) !== null,
     };
-  }).pipe(
-    Atom.withEquality                 (
-      (a, b) => a.opener === b.opener && sameShown(a.shown, b.shown),
-    ),
-  );
+  }).pipe(Atom.withEquality(Equal.equals));
   const CardProps = UiAtom.share(cardPropsAtom, { name: "MarginCardProps" });
 
   function keptLine(card         , side      ) {

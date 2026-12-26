@@ -128,6 +128,7 @@ import {
   rangeContext,
   targetRange,
   targetSegments,
+  sameSegments,
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
 import { layoutPx, inlineStyle } from "../../lib/keeps.js";
@@ -485,22 +486,6 @@ function samePassage(passage: ResolvedTarget | null, words: Range | null) {
     range.endOffset === words.endOffset
   );
 }
-function samePassages(a: ResolvedTarget | null, b: ResolvedTarget | null) {
-  const [one, other] = [targetSegments(a), targetSegments(b)];
-  return (
-    one.length === other.length &&
-    one.every(
-      ({ node, start, end }, i) =>
-        other[i]?.node === node && other[i].start === start && other[i].end === end,
-    )
-  );
-}
-
-// How far right the figure a target belongs to reaches: the furthest of its own box and
-// the boxes holding it inside `main`, so a card in a board grown past the rail stands its
-// comment on the board as a figure does. Read off the boxes rather than the declared
-// widths, so a block an agent widened with its own CSS counts too. A scroller cuts what
-// it holds to what it shows: a cell far along a wide table is not a figure past the rail.
 function reach(
   anchor: Element,
   box: Box,
@@ -1113,7 +1098,7 @@ function standLayout(
       before.row.target === record.target &&
       before.named.point === named.point &&
       before.options.railOnly === options.railOnly &&
-      samePassages(before.named.passage, named.passage)
+      sameSegments(targetSegments(before.named.passage), targetSegments(named.passage))
     ) {
       // A new place in the order moves the row among its lane's children, not its seat.
       if (before.options.order !== options.order) scheduleRowLayout();

@@ -34,6 +34,7 @@
    Ranges or a key that puts a package widget on every page, until someone builds a
    package that draws a fuller margin. */
 import {
+  Equal,
   Atom,
   AtomRegistry,
   Component,
@@ -198,20 +199,6 @@ export const ThreadCards = Component.provide(
 
 
 const NO_MARKED                                    = new Map();
-const sameMarked = (
-  a                                   ,
-  b                                   ,
-) =>
-  a.size === b.size &&
-  [...a].every(([outlet, entry]) => {
-    const other = b.get(outlet);
-    return (
-      other !== undefined &&
-      entry.threads === other.threads &&
-      entry.putAwayDraft === other.putAwayDraft
-    );
-  });
-
 const markedOutletsAtom = Atom.make((get) => {
   const { entries } = get(annotationInventory.atom);
   let byOutlet                                   = null;
@@ -237,7 +224,7 @@ const markedOutletsAtom = Atom.make((get) => {
     }
   }
   return (byOutlet ?? NO_MARKED)                                     ;
-}).pipe(Atom.withEquality(sameMarked), Atom.keepAlive);
+}).pipe(Atom.withEquality(Equal.equals), Atom.keepAlive);
 
 const WidgetCommentable = UiAtom.family(
   Atom.family((id        )                     =>

@@ -26,6 +26,7 @@
    The disclosure's fold is the browser's, which the seat follows by its toggle, so a
    route that opens it to reach a thread (destination.ts) leaves it open. */
 import {
+  Equal,
   Atom,
   Command,
   Component,
@@ -50,7 +51,6 @@ import {
   InlineSchema,
   joinInline,
   normalizeInline,
-  sameInline,
   type Inline,
 } from "../../lib/inline.js";
 import { repliesTo } from "./replies.js";
@@ -101,31 +101,9 @@ const seatsAtom = Atom.make((get) => {
   }
   return byDatum as ReadonlyMap<string, ReadonlyMap<string, SeatReading>>;
 });
-const sameSeat = (a: SeatReading, b: SeatReading) =>
-  a.threads.length === b.threads.length &&
-  a.threads.every((thread, at) => {
-    const other = b.threads[at]!;
-    return (
-      thread.key === other.key &&
-      thread.id === other.id &&
-      sameInline(thread.name, other.name) &&
-      thread.resolved === other.resolved
-    );
-  }) &&
-  a.editing.length === b.editing.length &&
-  a.editing.every((key, at) => key === b.editing[at]);
-const sameSeats = (
-  a: ReadonlyMap<string, SeatReading>,
-  b: ReadonlyMap<string, SeatReading>,
-) =>
-  a.size === b.size &&
-  [...a].every(([outlet, seat]) => {
-    const other = b.get(outlet);
-    return other !== undefined && sameSeat(seat, other);
-  });
 const seatAtom = Atom.family((datum: string) =>
   Atom.make((get) => get(seatsAtom).get(datum) ?? NO_SEATS).pipe(
-    Atom.withEquality(sameSeats),
+    Atom.withEquality(Equal.equals),
   ),
 );
 /** What each outlet offered for a datum draws, by the outlet's id: a member for each

@@ -17,6 +17,7 @@
    focus asked for one of the group's entries (`askedFocus`) lands from the group as the
    draw that stands its control commits (`LandAsked`). */
 import {
+  Equal,
   Atom,
   Command,
   Component,
@@ -100,18 +101,10 @@ const seatsAtom = Atom.make((get) => {
   return seats;
 });
 
-const sameSeat = (a: Seat | null, b: Seat | null) =>
-  a === b ||
-  (a !== null &&
-    b !== null &&
-    a.widget === b.widget &&
-    a.label === b.label &&
-    a.offers.length === b.offers.length &&
-    a.offers.every((offer, index) => offer === b.offers[index]));
-
-// One widget's group, by `inlineGroupKey`, read again only where it changes.
 const seated = Atom.family((key: string) =>
-  Atom.make((get) => get(seatsAtom).get(key) ?? null).pipe(Atom.withEquality(sameSeat)),
+  Atom.make((get) => get(seatsAtom).get(key) ?? null).pipe(
+    Atom.withEquality(Equal.equals),
+  ),
 );
 const Seated = UiAtom.family(seated, { name: "InlineContributions.seat" });
 

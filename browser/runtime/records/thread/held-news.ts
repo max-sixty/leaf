@@ -840,9 +840,6 @@ function holds(place: string, change: ThreadChange, measure: Measure, facts: Fac
   return measure.moves || Boolean(settled && measure.resolution);
 }
 
-const sameIds = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((id, at) => id === b[at]);
-
 /** What the places drawing a thread show once `news` arrives, as they stood as `state`,
  *  by `facts`. A measure of what a place no longer draws is dropped, for the place to
  *  measure again as it draws anew, and a reading decided as it was leaves `state` as it
@@ -911,7 +908,7 @@ export function decide(state: Places, news: PlaceNews, facts: Facts): Places {
     entry !== undefined &&
     entry.standing === reading &&
     entry.shown.held === Boolean(held);
-  const keepsOpen = entry !== undefined && sameIds(entry.kept, kept);
+  const keepsOpen = entry !== undefined && Equal.equals(entry.kept, kept);
   if (again && keepsOpen && entry.by === by && entry.seen === seen) return state;
   return Object.freeze({
     places: Object.freeze({

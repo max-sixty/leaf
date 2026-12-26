@@ -32,8 +32,7 @@ keeps a turn going.
 ### Turns that Leaf starts
 
 - **A wake between turns**, from a watch or a nudge: one line for new input or for what
-  the last turn left owed, each quoting the user whole (`wake.ts`), or a queued line as
-  it stands.
+  the last turn left owed, each quoting the user whole (`wake.ts`).
 - **A turn on Codex**: a pointer through `codex queue` (`deliveryPointerXml` in
   `delivery.ts`), or, from the website's host, the whole delivery as a tool output
   (`worker/server/agent.ts`).

@@ -2264,9 +2264,9 @@ test(
         const panel = (await page.locator(".lf-fp-card").boundingBox())!;
         expect(pin.y).toBeGreaterThanOrEqual(0);
         expect(pin.y + pin.height).toBeLessThanOrEqual(844);
-        expect(
-          pin.y + pin.height <= panel.y || panel.y + panel.height <= pin.y,
-        ).toBe(true);
+        expect(pin.y + pin.height <= panel.y || panel.y + panel.height <= pin.y).toBe(
+          true,
+        );
         await page.keyboard.press("Escape");
         await expect(thread).toBeHidden();
         await panelSettled(page, false);

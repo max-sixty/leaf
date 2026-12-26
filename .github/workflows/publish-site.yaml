@@ -85,11 +85,15 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # `site verify` and the journey drive the headless shell matching the locked
-      # Playwright (`leaf_dev.browser`), not the runner's installed Chrome. The
-      # runner image already has the libraries the shell needs, so this runs no apt.
+      # `site verify` drives the headless shell of the Python Playwright
+      # (`leaf_dev.browser`), and the journey that of the Node Playwright, not the
+      # runner's installed Chrome. Their locked versions can want different shells,
+      # so each installs its own. The runner image already has the libraries the
+      # shell needs, so this runs no apt.
       - name: Install Chromium headless shell
-        run: uv run playwright install chromium --only-shell
+        run: |
+          uv run playwright install chromium --only-shell
+          pnpm exec playwright install chromium --only-shell
 
       - name: 🖼 Build site
         run: |

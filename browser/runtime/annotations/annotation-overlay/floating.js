@@ -1,4 +1,4 @@
-/* Compiled from floating.ts by build/typescript.mjs; edit that file. */ /* Floating UI for the page's floating surfaces: the comment box (annotations/composing/box-acts.js)
+/* Compiled from floating.ts by build/typescript.mjs; edit that file. */ /* Floating UI for the page's floating surfaces: the comment box (annotations/composing/box.js)
    and the inline thread card (margin-card.js).
 
    Each places a box beside something on the page, and each leaves the browser's

@@ -45,7 +45,10 @@
  * (`boundFile().run`). A read asked for while another request on that file is in
  * flight, while a conflict holds it, or while a failure holds it with a draft or a
  * save whose answer was lost, stays owed until a later read or save covers it; a
- * clean file whose last request failed, as before the page bound it, reads again.
+ * clean file whose last request failed, as before the page bound it, reads again. A
+ * failure asks again by itself at the next pause in the typing, as the page is hidden or
+ * shown, and as the browser comes back online, since a lost signal is soon back and the
+ * reader types on without looking at the status.
  * At rest, a writable editor shows a quiet "Auto-saves" cue in the header's fixed
  * status slot once its file is loaded, and ordinary fast writes make no status
  * transition. A write pending for one second shows "Saving changes…" in that same slot
@@ -456,8 +459,8 @@ function begin(
   return { model: withFile({ ...model, sequence: request.id }, next), commands };
 }
 
-function retry($: Update) {
-  const file = $.model.open;
+// Ask again for a file whose last request failed.
+function again(model: Model, file: OpenFile, props: Props) {
   const replace = file.failure?.replace === true;
   // Read to settle a lost save before replacing its submitted words with a second send.
   const kind =
@@ -466,10 +469,18 @@ function retry($: Update) {
     (dirty(file) || (replace && file.latest))
       ? "save"
       : "read";
-  const next = begin($.model, file, $.props, kind, {
-    retry: true,
-    replace,
-  });
+  return begin(model, file, props, kind, { retry: true, replace });
+}
+
+// A pause in the typing, or the page hidden or shown, asks again where the last request
+// failed, as the browser coming back online does. A conflict waits for the reader's choice.
+const resume = (model: Model, props: Props, kind: Request["kind"]) =>
+  model.open.failure && !model.open.latest
+    ? again(model, model.open, props)
+    : begin(model, model.open, props, kind);
+
+function retry($: Update) {
+  const next = again($.model, $.model.open, $.props);
   return $.set(next.model).run(
     ...next.commands,
     ...keepDrafts($.model, next.model, $.props),
@@ -694,6 +705,9 @@ export const FileEditor = Html.component({
     (unsettled(model.open) || Object.values(model.closed).some(unsettled)) &&
       protectDraft,
     HtmlSubscription.onVisibility((visible) => Msg.VisibilityChanged({ visible })),
+    model.open.failure &&
+      !model.open.latest &&
+      HtmlSubscription.onWindow("online", Msg.RetryPressed()),
     model.typing &&
       Subscription.make("file-editor-pause", model.open.generation, () =>
         Stream.fromEffect(
@@ -723,9 +737,8 @@ export const FileEditor = Html.component({
       const { open } = $.model;
       if (!$.model.typing || binding !== open.binding || generation !== open.generation)
         return $;
-      const next = begin(
+      const next = resume(
         { ...$.model, typing: false, heldText: published(open) },
-        open,
         $.props,
         "save",
       );
@@ -755,7 +768,7 @@ export const FileEditor = Html.component({
       const model = { ...$.model, visible };
       if ($.model.visible === null) return $.set(model);
       if ($.model.visible === visible) return $;
-      const next = begin(model, model.open, $.props, visible ? "read" : "save");
+      const next = resume(model, $.props, visible ? "read" : "save");
       return $.set(next.model).run(
         ...next.commands,
         ...keepDrafts($.model, next.model, $.props),

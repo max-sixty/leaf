@@ -127,6 +127,7 @@ export const DEVICE_WORDS: readonly Arrival[] = [
   {
     name: "saves the letter there and undoes it",
     from: "device",
+    joins: true,
     fits: has("letter"),
     async land(rig) {
       const saved = await edit(rig);

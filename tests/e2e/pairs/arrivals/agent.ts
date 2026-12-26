@@ -40,7 +40,8 @@ export const AGENT: readonly Arrival[] = [
           blocks.findIndex(({ id }) => id === rig.place.block.id),
           1,
         );
-        blocks.splice(-3, 0, mine!);
+        // Far enough from the page's end that the page can scroll to hold it still.
+        blocks.splice(-14, 0, mine!);
         return blocks;
       }),
   },

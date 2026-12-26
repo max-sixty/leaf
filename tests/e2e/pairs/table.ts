@@ -18,7 +18,7 @@ const latest = new Map(
 const outcomes = [...latest.values()];
 const unique = (key: "place" | "arrival") => [...new Set(outcomes.map((o) => o[key]))];
 const mark = (o: Outcome): string =>
-  faults(o).length ? "✗" : o.verdict === "left" ? "○" : "·";
+  faults(o).length ? "✗" : o.joined ? "=" : o.verdict === "left" ? "○" : "·";
 
 for (const engine of new Set(outcomes.map((o) => o.engine))) {
   const mine = outcomes.filter((o) => o.engine === engine);
@@ -42,7 +42,7 @@ for (const engine of new Set(outcomes.map((o) => o.engine))) {
   }
 }
 console.log(
-  "\n✗ a fault, ○ every letter kept but the box left them, · nothing lost. First mark: before the first letter; second: with words in it.\n",
+  "\n✗ a fault, ○ every letter kept but the box left them, = both devices' texts kept in one draft, as designed, · nothing lost. First mark: before the first letter; second: with words in it.\n",
 );
 for (const o of outcomes.filter((each) => faults(each).length)) {
   console.log(

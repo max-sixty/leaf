@@ -101,6 +101,9 @@ export interface Arrival {
   /** Makes it arrive, and returns the ids of the user events it logged itself, or null
    *  where it turns out that it can't arrive. */
   land(rig: Rig): Promise<readonly string[] | null | void>;
+  /** Whether it puts other words in the draft they are writing. Leaf keeps both texts
+   *  then, one after the other, so words that both hold stand twice by design. */
+  readonly joins?: boolean;
   /** Whether the page can't be asked what it has taken in once this has landed. */
   readonly silent?: boolean;
 }
@@ -146,6 +149,8 @@ export interface Outcome {
   readonly dropped?: readonly string[];
   /** Words that one box, draft or event now holds more often than their box did. */
   readonly doubled?: readonly string[];
+  /** Whether that is Leaf keeping two devices' texts for one draft (`Arrival.joins`). */
+  readonly joined?: boolean;
 }
 
 const filler = (id: string, words: string): Block => {
@@ -160,7 +165,7 @@ export const blocksOf = (place: Place): Block[] => [
   { id: "title", html: '<h1 id="title">The week</h1>', reworded: "" },
   ...Array.from({ length: 10 }, (_, n) => filler(`above-${n}`, `Before it, ${n}.`)),
   place.block,
-  ...Array.from({ length: 14 }, (_, n) => filler(`below-${n}`, `After it, ${n}.`)),
+  ...Array.from({ length: 24 }, (_, n) => filler(`below-${n}`, `After it, ${n}.`)),
 ];
 
 export const pageOf = (blocks: readonly Block[]): string =>
@@ -368,7 +373,9 @@ export async function play(
   // Words the arrival put in the same box may stand among theirs, and words it sent for
   // them are in the log.
   const apart = (text: string) =>
-    rig.brought.reduce((left, words) => left.replace(words, ""), text);
+    rig.brought
+      .reduce((left, words) => left.replace(words, ""), text)
+      .replace(COMPOSING + COMPOSED, COMPOSED);
   const sent = landedSays.some((text) => text.includes(BEFORE));
   const wanted = sent ? typed.slice(BEFORE.length) : typed;
   const holds = (text: string) =>
@@ -397,6 +404,10 @@ export async function play(
           ? "split"
           : "lost";
   const saved = verdict === "kept" ? await place.leave?.(rig) : undefined;
+  // A change ahead of a composition ends it (`text-field.ts`), which leaves the letters
+  // it showed ahead of the ones it commits.
+  if (fields.some(({ value }) => value.includes(COMPOSING + COMPOSED)))
+    notes.push("the arrival ended the composition, and its unfinished letters stayed");
   // An outage or a refused save logs failed requests, which the harness would hold
   // against the test.
   takeBrowserErrors(page);
@@ -444,6 +455,7 @@ export async function play(
     notes: [...notes, ...wrong],
     dropped,
     doubled,
+    joined: doubled.length > 0 && arrival.joins === true,
   };
 }
 
@@ -462,7 +474,9 @@ export function faults(outcome: Outcome): string[] {
   return [
     ...(["split", "lost", "broken"].includes(outcome.verdict) ? [outcome.verdict] : []),
     ...(outcome.dropped?.length ? [`dropped ${JSON.stringify(outcome.dropped)}`] : []),
-    ...(outcome.doubled?.length ? [`doubled ${JSON.stringify(outcome.doubled)}`] : []),
+    ...(outcome.doubled?.length && !outcome.joined
+      ? [`doubled ${JSON.stringify(outcome.doubled)}`]
+      : []),
     ...(outcome.ran ? [`ran ${JSON.stringify(outcome.ran)}`] : []),
     ...(outcome.invented.length ? [`logged ${outcome.invented.join("; ")}`] : []),
     ...(Math.abs(outcome.moved ?? 0) > 24 ? [`moved ${outcome.moved}px`] : []),

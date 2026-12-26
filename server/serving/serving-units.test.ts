@@ -25,6 +25,7 @@ import { Inference, InferenceError } from "../agents/inference/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { type PagePresence, Presence } from "../agents/presence";
 import { PAGE_CLAIM } from "../agents/schemas";
+import { Sessions } from "../agents/sessions";
 import { Wake } from "../agents/wake";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
@@ -447,15 +448,6 @@ describe("server/serving/listing-publisher & lifetime", () => {
             serverId: "srv-A",
             url: "http://127.0.0.1:12345/abcd/?t=tok",
             readListing: Effect.succeed({
-              reading: "r1",
-              live: {
-                listening: false,
-                unanswered_wake: null,
-                session_alive: null,
-                live_turn: null,
-                session_name: null,
-                input_wakes: false,
-              },
               listing: {
                 title: "Alpha Page",
                 claim_session: null,
@@ -576,15 +568,6 @@ describe("server/serving/listing-publisher & lifetime", () => {
             return d;
           });
 
-          const live = {
-            listening: false,
-            unanswered_wake: null,
-            session_alive: null,
-            live_turn: null,
-            session_name: null,
-            input_wakes: false,
-          };
-
           const firstDone = yield* nextPublish;
           yield* startListingPublisher({
             pageDir: canon,
@@ -596,8 +579,6 @@ describe("server/serving/listing-publisher & lifetime", () => {
               const nowMs = yield* Clock.currentTimeMillis;
               const running = nowMs < deadlineMs;
               return {
-                reading: "r-fixed",
-                live,
                 listing: {
                   title: "Aging",
                   claim_session: "s1",
@@ -784,6 +765,62 @@ describe("server/serving/listing-publisher & lifetime", () => {
             onFileChange: Effect.succeed(Stream.never),
           });
           yield* Deferred.await(sentAgain);
+        }),
+      ).pipe(Effect.provide(pages)),
+    );
+  });
+
+  it("judges a wake again when the session comes back as the page is being listed", async () => {
+    const judgedBack = Deferred.makeUnsafe<void>();
+    const wakeLayer = noopWakeLayer({
+      wakeInterrupted: (_pageDir, live) =>
+        live.session_alive === true
+          ? Deferred.succeed(judgedBack, undefined).pipe(Effect.asVoid)
+          : Effect.void,
+      titleUntitledThreads: () => Effect.succeed(true),
+    });
+    const pages = Layer.mergeAll(ServingRuntime.layer, wakeLayer).pipe(
+      Layer.provideMerge(BaseDeps),
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const home = yield* StateHome;
+          const sessions = yield* Sessions;
+          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-back-" });
+          yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
+          const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
+          const left = yield* sessions.ensure("back", {
+            kind: "pid",
+            pid: 999_999_999,
+          });
+          yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+            page: pageDir,
+            ts: yield* DateTime.now,
+            id: "back",
+            generation: left.generation,
+            acquisition: "a1",
+            harness: "claude-code",
+            agent: "Claude",
+            cwd: temp,
+          });
+          const moved = yield* Deferred.make<void>();
+          const source = yield* makeLivePageSource(pageDir);
+          yield* startListingPublisher({
+            pageDir,
+            serverId: "srv",
+            url: "http://127.0.0.1:12345/abcd/",
+            readListing: sessions
+              .takeUp(left, { kind: "pid", pid: process.pid })
+              .pipe(
+                Effect.andThen(source.pageListing),
+                Effect.ensuring(Deferred.succeed(moved, undefined)),
+              ),
+            onFileChange: Effect.succeed(Stream.fromEffect(Deferred.await(moved))),
+          });
+          yield* Deferred.await(judgedBack);
         }),
       ).pipe(Effect.provide(pages)),
     );

@@ -1,17 +1,15 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
-import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
+import { Effect, FileSystem, Path } from "effect";
 import { withActivatedPage } from "../records/activation";
-import type { EventRecord } from "../records/events";
+import {
+  acknowledged,
+  type EventRecord,
+  readEvents,
+  readPageLog,
+} from "../records/events";
 import { withPageTransaction } from "../records/transaction";
-import { PageServices } from "../serving/service-record";
-import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
   CUT_SHORT,
@@ -27,48 +25,10 @@ import {
   quotedInput,
   readJsonBlock,
 } from "./delivery";
-import { acknowledged, readEvents, readPageLog } from "../records/events";
 import { Harnesses } from "./harnesses/index";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
-
-const makeDeliveryLayer = (env: Record<string, string | undefined>) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
-  const claimsLayer = Claims.layer.pipe(Layer.provideMerge(harnessesLayer));
-  const presenceLayer = Presence.layer.pipe(Layer.provideMerge(claimsLayer));
-  return Delivery.layer.pipe(
-    Layer.provideMerge(presenceLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
+import { makeAgentTestLayer as makeDeliveryLayer } from "./test-helpers";
 
 describe("agents/delivery", () => {
   it("roundtrips jsonBlock, pointer/inline context, quotedInput, and reminded", () => {

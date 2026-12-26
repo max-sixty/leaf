@@ -3,69 +3,30 @@
  * `tests/model_folds.py` against the live TypeScript admission, projection, and
  * served-state pipeline (`admitEvent`, `replaced`, `workState`, `buildServedReading`).
  */
-import { BunServices } from "@effect/platform-bun";
-import { Effect, Result } from "effect";
+import { Result } from "effect";
 import type {
   ServedBrowser,
   ServedProjection,
   ServedThread,
 } from "../../browser/types/contract";
-import type { PagePresence } from "../agents/presence";
 import { buildServedReading } from "../serving/served-page";
 import { parseSourceDocument } from "../source/html";
-import { composePageFromSnapshots, readLayerPackages } from "../source/layer";
 import { type SourceReading, createSourceReading } from "../source/reading";
 import type { ComposedRegistry } from "../source/registry";
 import type { LoadedRevision } from "../source/revisions";
-import { pluginRoot } from "../storage/files";
 import { workState } from "./activity";
 import { admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, toEventRecord } from "./events";
 import { pageReading, replaced } from "./projection";
+import { UNCLAIMED, loadComposedRegistry } from "./test-helpers";
 
 export const FOLD_NOW = "2026-09-19T12:00:00+00:00";
 
-const UNCLAIMED_PRESENCE: PagePresence = {
-  handover: {},
-  listening: false,
-  unanswered_wake: null,
-  cursor: 0,
-  user_unacknowledged: 0,
-  agent: "Agent",
-  session_alive: null,
-  live_turn: null,
-  claim_session: null,
-  session_name: null,
-  turn: null,
-  turn_closed: null,
-  turn_opened: null,
-  session_began: null,
-  claimed_at: null,
-  turn_takes_input: false,
-  input_wakes: false,
-  session_cwd: null,
-};
-
 /** Compose the real shipped package registry for `packages` (plus `default`). */
-export const modelLayer = async (
+export const modelLayer = (
   ...packages: ReadonlyArray<string>
-): Promise<ComposedRegistry> => {
-  const composed = await Effect.runPromise(
-    Effect.gen(function* () {
-      const root = yield* pluginRoot();
-      const packageNames = packages.length > 0 ? ["default", ...packages] : ["default"];
-      const snapshots = yield* readLayerPackages({ packages: packageNames }, root);
-      return yield* composePageFromSnapshots({
-        packages: snapshots,
-        packageNames,
-        pageRegistryPath: "page/registry.json",
-        pageWidgets: [],
-        layerPath: "layer.json",
-      });
-    }).pipe(Effect.provide(BunServices.layer)),
-  );
-  return composed.registry;
-};
+): Promise<ComposedRegistry> =>
+  loadComposedRegistry(packages.length > 0 ? ["default", ...packages] : ["default"]);
 
 export const leafPage = (title: string, body: string): string =>
   `<!doctype html>
@@ -195,7 +156,7 @@ export const foldReading = (
     log,
     readings.get(activeRevision)!,
     activeRevision,
-    UNCLAIMED_PRESENCE,
+    UNCLAIMED,
     FOLD_NOW,
   );
   const state = buildServedReading({
@@ -208,7 +169,7 @@ export const foldReading = (
     work,
     data: { version: "0".repeat(16), sources: {} },
     files: {},
-    presence: UNCLAIMED_PRESENCE,
+    presence: UNCLAIMED,
     ...(viewRevision !== undefined ? { viewRevision } : {}),
   });
   return state.browser!;

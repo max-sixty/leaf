@@ -30,19 +30,20 @@ import { acceptEvent } from "../serving/event-endpoint";
 import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
+import { appendComment } from "../records/test-helpers";
 import { Claims } from "./claims";
 import {
-  appendComment,
   claimSession,
   envFor,
   fakeServing,
+  harnessOverrides,
   hook,
   initPage,
   makeAgentTestLayer,
   makeSpyFileLock,
   withAgentEnv,
   writeJsonFile,
-} from "./lifecycle-test-helpers";
+} from "./test-helpers";
 import { Delivery, reminded, selectPickups } from "./delivery";
 import {
   type EnvironmentHarnessName,
@@ -419,7 +420,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           const sessions = yield* Sessions;
           const wake = yield* Wake;
           const page = yield* initPage(path.join(dir, "agy"));
-          yield* fakeServing(page, "srv-agy");
+          yield* fakeServing(page, { serverId: "srv-agy" });
           yield* claimSession(page, { id: agySid, harness: "antigravity" });
           yield* sessions.closeTurn(agySid);
           const c = yield* appendComment(page, "Needs a reply.");
@@ -458,7 +459,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           const ht = yield* HookTransport;
           const codexSid = "codex-queued-1";
           const page = yield* initPage(path.join(dir, "cx"));
-          yield* fakeServing(page, "srv-cx");
+          yield* fakeServing(page, { serverId: "srv-cx" });
           yield* claimSession(page, { id: codexSid, harness: "codex" });
           yield* sessions.promptTurn(codexSid, "t-codex-1");
 
@@ -716,7 +717,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
         }).pipe(
           Effect.provide(
             makeAgentTestLayer(envFor("antigravity", stateHome, agySid), {
-              harnessOverrides: {
+              wrapHarnesses: harnessOverrides({
                 liveTurn: () => Effect.sync(() => liveTurnVal),
                 nudge: (line, opts) =>
                   Effect.sync(() => {
@@ -724,7 +725,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
                     if (opts?.onFailure) failCbs.push(opts.onFailure);
                     return true;
                   }),
-              },
+              }),
             }),
           ),
         );
@@ -807,10 +808,10 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
                   LEAF_DELIVERS: String(process.pid),
                 }),
                 {
-                  harnessOverrides: {
+                  wrapHarnesses: harnessOverrides({
                     nudge: (line) => Effect.sync(() => (ccNudged.push(line()), true)),
                     inputReaches: () => Effect.sync(() => reaches),
-                  },
+                  }),
                 },
               ),
             ),
@@ -877,7 +878,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           }).pipe(
             Effect.provide(
               makeAgentTestLayer(envFor("claude-code", stateHome, sid), {
-                harnessOverrides: {
+                wrapHarnesses: harnessOverrides({
                   liveTurn: () =>
                     Effect.sync(() => ({ state: "idle" as const, since: idleSince })),
                   nudge: (line) =>
@@ -890,7 +891,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
                       }
                       return true;
                     }),
-                },
+                }),
               }),
             ),
           );
@@ -903,7 +904,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           const sessions = yield* Sessions;
           const wake = yield* Wake;
           const page = yield* initPage(path.join(dir, "count-p"));
-          yield* fakeServing(page, "srv-cnt");
+          yield* fakeServing(page, { serverId: "srv-cnt" });
           yield* claimSession(page, { id: sid2 });
           yield* sessions.promptTurn(sid2);
           yield* sessions.closeTurn(sid2);
@@ -941,11 +942,11 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
             makeAgentTestLayer(
               envFor("claude-code", stateHome, sid2, { LEAF_DELIVERS: undefined }),
               {
-                harnessOverrides: {
+                wrapHarnesses: harnessOverrides({
                   liveTurn: () =>
                     Effect.sync(() => ({ state: "idle" as const, since: idleSince2 })),
                   nudge: (line) => Effect.sync(() => (nudged2.push(line()), true)),
-                },
+                }),
               },
             ),
           ),
@@ -968,7 +969,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           {
             prefix: "leaf-wake-race-",
             sid: "sib-race",
-            fileLockLayer: spy.layer,
+            fileLock: spy.layer,
             harnessOverrides: {
               liveTurn: () =>
                 Effect.sync(() => ({ state: "idle" as const, since: idleSince })),

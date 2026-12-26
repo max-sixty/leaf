@@ -26,6 +26,7 @@ import { renewLayer } from "../pages/renewal";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { Leases, SERVER_LOCK } from "../platform/leases";
+import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
@@ -67,11 +68,15 @@ import { fitsHookContext, Harnesses, type HarnessInstance } from "./harnesses/in
 import type { EnvironmentHarnessName, HookPayload } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { makeHooksLayer, type HooksLayerOptions } from "./hooks-test-helpers";
 import { Presence } from "./presence";
 import { PAGE_CLAIM, type LiveTurn, type SessionLifecycle } from "./schemas";
 import { cmdSessionSet } from "./session-changes";
 import { isTurnClosed, Sessions } from "./sessions";
+import {
+  type AgentTestLayerOptions,
+  type AgentTestServices,
+  makeAgentTestLayer,
+} from "./test-helpers";
 import { Thread } from "./thread";
 import { Wake } from "./wake";
 import { cmdWait } from "./watch";
@@ -84,10 +89,11 @@ const VERDICT_FIXTURE = "tests/fixtures/packages/verdict";
 type EnvMap = Record<string, string | undefined>;
 type SessionMode = "claude" | "pi" | "bare";
 
-interface SessionOpts extends HooksLayerOptions {
+interface SessionOpts extends AgentTestLayerOptions {
   readonly mode?: SessionMode;
   readonly session?: string;
   readonly extra?: EnvMap;
+  readonly interactive?: boolean;
   readonly liveTurn?: () => LiveTurn | null;
   readonly nudge?: (line: string) => boolean;
 }
@@ -117,8 +123,16 @@ const sessionEnv = (
 });
 
 const layerFor = (stateHome: string, options: SessionOpts = {}) => {
-  const { mode = "claude", session = "s1", extra, liveTurn, nudge, ...rest } = options;
-  const wrapHarnesses: HooksLayerOptions["wrapHarnesses"] =
+  const {
+    mode = "claude",
+    session = "s1",
+    extra,
+    interactive,
+    liveTurn,
+    nudge,
+    ...rest
+  } = options;
+  const wrapHarnesses: AgentTestLayerOptions["wrapHarnesses"] =
     liveTurn || nudge
       ? (real) =>
           Harnesses.of({
@@ -127,8 +141,17 @@ const layerFor = (stateHome: string, options: SessionOpts = {}) => {
             ...(nudge ? { nudge: (_h, line) => Effect.sync(() => nudge(line())) } : {}),
           })
       : undefined;
-  return makeHooksLayer(sessionEnv(stateHome, mode, session, extra), {
+  const wrapProc: AgentTestLayerOptions["wrapProc"] = interactive
+    ? (real) =>
+        ProcessInfo.of({
+          ...real,
+          processArgv: (pid) =>
+            pid === process.pid ? Effect.succeed(["claude"]) : real.processArgv(pid),
+        })
+    : undefined;
+  return makeAgentTestLayer(sessionEnv(stateHome, mode, session, extra), {
     ...rest,
+    ...(wrapProc ? { wrapProc } : {}),
     ...(wrapHarnesses ? { wrapHarnesses } : {}),
   });
 };
@@ -142,7 +165,7 @@ interface TempEnv {
 }
 
 type BunLayerServices = Layer.Success<typeof BunServices.layer>;
-type ContractServices = Layer.Success<ReturnType<typeof makeHooksLayer>>;
+type ContractServices = AgentTestServices;
 
 const withTempEnv = <A, E>(
   prefix: string,

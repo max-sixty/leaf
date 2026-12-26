@@ -1,25 +1,20 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Clock, ConfigProvider, Effect, Fiber, FileSystem, Layer, Path } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
-import { FileLock } from "../platform/file-lock";
+import { Clock, Deferred, Duration, Effect, Fiber, FileSystem, Path } from "effect";
 import { Leases, WAITER_LOCK } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
 import { retryDelaySeconds } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
-import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
+import { pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Delivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
-import { Presence } from "./presence";
 import type { NudgeBackoff } from "./schemas";
-import { ServerControl } from "./server-control";
 import { Sessions } from "./sessions";
+import { harnessOverrides, makeAgentTestLayer } from "./test-helpers";
 import {
   leftLine,
   markFailed,
@@ -29,67 +24,28 @@ import {
   wakeDue,
   wakeRetryAtFromState,
 } from "./wake";
-import { watchBetweenTurns } from "./watch";
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
+import { REVIVAL_CHECK_INTERVAL, watchBetweenTurns } from "./watch";
 
 const makeWakeLayer = (
   env: Record<string, string | undefined>,
   nudged?: Array<string>,
   fails: Array<Effect.Effect<void>> = [],
-) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const harnessesLayer = (
+) =>
+  makeAgentTestLayer(
+    env,
     nudged === undefined
-      ? Harnesses.layer
-      : Layer.effect(
-          Harnesses,
-          Effect.map(Harnesses, (harnesses) =>
-            Harnesses.of({
-              ...harnesses,
-              nudge: (_harness, line, options) =>
-                Effect.sync(() => {
-                  nudged.push(line());
-                  if (options.onFailure) fails.push(options.onFailure(1, "gone"));
-                  return true;
-                }),
-            }),
-          ),
-        ).pipe(Layer.provide(Harnesses.layer))
-  ).pipe(Layer.provideMerge(mid));
-  const claimsLayer = Claims.layer.pipe(Layer.provideMerge(harnessesLayer));
-  const presenceLayer = Presence.layer.pipe(Layer.provideMerge(claimsLayer));
-  const deliveryLayer = Delivery.layer.pipe(Layer.provideMerge(presenceLayer));
-  return Wake.layer.pipe(
-    Layer.provideMerge(deliveryLayer),
-    Layer.provideMerge(BunServices.layer),
+      ? {}
+      : {
+          wrapHarnesses: harnessOverrides({
+            nudge: (line, options) =>
+              Effect.sync(() => {
+                nudged.push(line());
+                if (options.onFailure) fails.push(options.onFailure(1, "gone"));
+                return true;
+              }),
+          }),
+        },
   );
-};
 
 describe("agents/wake", () => {
   it("escalates wake backoff exponentially to terminal failed after MAX_WAKE_ATTEMPTS", () => {
@@ -362,20 +318,14 @@ describe("agents/wake", () => {
       );
       const nudged: Array<string> = [];
       const fails: Array<Effect.Effect<void>> = [];
-      const layer = Layer.merge(
-        makeWakeLayer(
-          {
-            XDG_STATE_HOME: pathService.join(dir, "state"),
-            CLAUDE_CODE_SESSION_ID: "sess-twice",
-            CLAUDE_PID: String(process.pid),
-          },
-          nudged,
-          fails,
-        ),
-        Layer.succeed(ServerControl, {
-          revive: () => Effect.undefined,
-          moveServer: () => Effect.void,
-        }),
+      const layer = makeWakeLayer(
+        {
+          XDG_STATE_HOME: pathService.join(dir, "state"),
+          CLAUDE_CODE_SESSION_ID: "sess-twice",
+          CLAUDE_PID: String(process.pid),
+        },
+        nudged,
+        fails,
       );
 
       yield* Effect.gen(function* () {
@@ -417,8 +367,24 @@ describe("agents/wake", () => {
         assert.isNull(yield* watchBetweenTurns(harness, stop, { maxPasses: 1 }));
 
         // Where that wake fails, the watch, which stayed up, wakes in its place.
-        const watching = yield* Effect.forkChild(watchBetweenTurns(harness, stop));
-        yield* Effect.sleep("300 millis");
+        const waitingForChange = yield* Deferred.make<void>();
+        const watching = yield* Effect.forkChild(
+          watchBetweenTurns(harness, stop).pipe(
+            Effect.updateService(Clock.Clock, (baseClock) =>
+              Object.assign(Object.create(baseClock) as Clock.Clock, {
+                sleep: (duration: Duration.Duration) =>
+                  (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
+                    ? Deferred.succeed(waitingForChange, undefined)
+                    : Effect.void
+                  ).pipe(Effect.andThen(baseClock.sleep(duration))),
+              }),
+            ),
+          ),
+        );
+        yield* Effect.raceFirst(
+          Deferred.await(waitingForChange),
+          Fiber.await(watching),
+        );
         assert.isUndefined(watching.pollUnsafe());
         yield* fails[0]!;
         assert.include(yield* Fiber.join(watching), "Are they steel?");

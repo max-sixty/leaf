@@ -10,6 +10,7 @@ import { cmdClaim, handoffPage } from "../pages/hosting";
 import { FileLock } from "../platform/file-lock";
 import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { acknowledged, readEvents } from "../records/events";
+import { appendEvent } from "../records/test-helpers";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Delivery } from "./delivery";
@@ -31,12 +32,16 @@ import {
   waitEmitted,
   withJourney,
 } from "./journeys-test-helpers";
-import { claimSession, fakeServing } from "./lifecycle-test-helpers";
 import { Presence } from "./presence";
 import { LIFECYCLE_SUFFIX, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions } from "./sessions";
-import { comment, eventually } from "./test-helpers";
-import { appendEvent, makeAgentsTestLayer } from "./thread-fork-test-helpers";
+import {
+  claimSession,
+  comment,
+  eventually,
+  fakeServing,
+  makeAgentTestLayer,
+} from "./test-helpers";
 
 const WORKING_GRACE = Duration.minutes(15);
 
@@ -70,8 +75,8 @@ describe("agents/acks-delivery-journeys", () => {
           Effect.gen(function* () {
             const arrived = yield* Deferred.make<void>();
             const go = yield* Deferred.make<void>();
-            const layer = makeAgentsTestLayer(env, {
-              wrapLock: (real) => ({
+            const layer = makeAgentTestLayer(env, {
+              wrapFileLock: (real) => ({
                 ...real,
                 withLock: (path, use, options) =>
                   (path === lockPath
@@ -120,8 +125,8 @@ describe("agents/acks-delivery-journeys", () => {
         Effect.gen(function* () {
           const pageA = yield* createJourneyPage(p.join(root, "page-a"));
           const pageB = yield* createJourneyPage(p.join(root, "page-b"));
-          yield* fakeServing(pageA, "fixture-server-1", 1);
-          yield* fakeServing(pageB, "fixture-server-2", 2);
+          yield* fakeServing(pageA, { serverId: "fixture-server-1", port: 1 });
+          yield* fakeServing(pageB, { serverId: "fixture-server-2", port: 2 });
           yield* claimSession(pageA, { id: "codex-thread", harness: "codex" });
           yield* claimSession(pageB, { id: "codex-thread", harness: "codex" });
           yield* handoffPage(pageA);
@@ -223,7 +228,7 @@ describe("agents/acks-delivery-journeys", () => {
     withJourney("leaf-delivery-bound-", ({ root, p }) =>
       Effect.gen(function* () {
         const page = yield* createJourneyPage(p.join(root, "bound"), JOURNEY_PAGE_HTML);
-        yield* fakeServing(page, "fixture-server-1", 1);
+        yield* fakeServing(page, { serverId: "fixture-server-1", port: 1 });
         const rootC = yield* comment(page, "y".repeat(188));
         const threadLen = () =>
           cmdPageState(page).pipe(

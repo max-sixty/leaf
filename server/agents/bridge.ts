@@ -573,12 +573,13 @@ export class SandboxBridge extends Context.Service<
             "_bridge-serve",
             bridgeKey,
           ]);
+          yield* fs.makeDirectory(home.root, { recursive: true });
           yield* startDetached({
             command: spec.command,
             args: spec.args,
             what: "sandbox bridge",
             lock,
-            cwd: rootDir,
+            cwd: home.root,
             logPath: home.bridgePath(bridgeKey, "log"),
             answerSchema: Schema.Struct({ port: Schema.Int, pid: Schema.Int }),
             deadline: "10 seconds",

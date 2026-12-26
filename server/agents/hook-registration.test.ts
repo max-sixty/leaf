@@ -33,7 +33,11 @@ import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
 import { Hooks } from "./hooks";
-import { claimPage, createPage, makeHooksLayer } from "./hooks-test-helpers";
+import {
+  claimFromEnv as claimPage,
+  createPage,
+  makeAgentTestLayer,
+} from "./test-helpers";
 import { Sessions } from "./sessions";
 import { Wake } from "./wake";
 
@@ -65,7 +69,7 @@ const heldPage = Effect.fn(function* (session: string, extra?: Record<string, st
     CLAUDE_PID: String(process.pid),
     ...extra,
   };
-  const services = yield* Layer.build(makeHooksLayer(env));
+  const services = yield* Layer.build(makeAgentTestLayer(env));
   yield* claimPage(page).pipe(Effect.provide(services));
   return { dir, page, env, services };
 });
@@ -268,7 +272,7 @@ describe("agents/hook-registration", () => {
         yield* compacted.pipe(Effect.provide(services));
         assert.include(yield* line.pipe(Effect.provide(services)), waits);
 
-        const delivering = makeHooksLayer({
+        const delivering = makeAgentTestLayer({
           ...env,
           LEAF_DELIVERS: String(process.pid),
         });
@@ -577,7 +581,7 @@ describe("agents/hook-registration", () => {
     }).pipe(
       Effect.provide(
         Layer.unwrap(
-          Effect.map(tempDir, (dir) => makeHooksLayer({ XDG_STATE_HOME: dir })),
+          Effect.map(tempDir, (dir) => makeAgentTestLayer({ XDG_STATE_HOME: dir })),
         ),
       ),
       Effect.scoped,
@@ -664,12 +668,12 @@ describe("agents/hook-registration", () => {
           }
         }).pipe(
           Effect.provide(
-            makeHooksLayer(
+            makeAgentTestLayer(
               {
                 XDG_STATE_HOME: pathService.join(dir, "state"),
                 CODEX_HOME: pathService.join(dir, "codex"),
               },
-              { procLayer: appServer },
+              { proc: appServer },
             ),
           ),
         );
@@ -750,7 +754,7 @@ describe("agents/hook-registration", () => {
         assert.isTrue((yield* sessions.readState("claimed"))?.hooksRan);
       }).pipe(
         Effect.provide(
-          makeHooksLayer({ ...env, ANTIGRAVITY_CONVERSATION_ID: "claimed" }),
+          makeAgentTestLayer({ ...env, ANTIGRAVITY_CONVERSATION_ID: "claimed" }),
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

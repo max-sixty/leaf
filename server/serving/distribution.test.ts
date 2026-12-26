@@ -6,16 +6,13 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { readLayerPackages } from "../source/layer";
 import { composeLayerFiles } from "../source/layer-sheets";
 import { pluginRoot } from "../storage/files";
-import { ServingRuntime, type ServingResource } from "./runtime";
+import { loadServingRuntime, type ServingResource } from "./runtime";
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 const EMPTY_REGISTRY = new Uint8Array(0);
 
-const loadRuntime = (rootDir: string) =>
-  ServingRuntime.use((runtime) => Effect.succeed(runtime)).pipe(
-    Effect.provide(ServingRuntime.layerFor(rootDir)),
-  );
+const loadRuntime = (rootDir: string) => loadServingRuntime(rootDir);
 
 const bundleKernel = Effect.fnUntraced(function* (
   repoRoot: string,

@@ -31,11 +31,10 @@ import {
   startLog,
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
+import { appendComment, appendRawRecord } from "../records/test-helpers";
 import { Claims } from "./claims";
 import { recordTaken } from "./codex";
 import {
-  appendComment,
-  appendRawRecord,
   claimSession,
   envFor,
   fakeServing,
@@ -46,7 +45,7 @@ import {
   makeSpyFileLock,
   withAgentEnv,
   writeJsonFile,
-} from "./lifecycle-test-helpers";
+} from "./test-helpers";
 import {
   Delivery,
   type DeliveryBatch,
@@ -283,7 +282,7 @@ describe("agents/acks", () => {
         }).pipe(
           Effect.provide(
             makeAgentTestLayer(envFor("claude-code", stateHome, "s1"), {
-              fileLockLayer: spy.layer,
+              fileLock: spy.layer,
             }),
           ),
         );
@@ -338,7 +337,7 @@ describe("agents/acks", () => {
           const waitLease = home.sessionLeasePath("codex-thread", "wait");
 
           const p1 = yield* initPage(path.join(dir, "p1"));
-          yield* fakeServing(p1, "srv-1");
+          yield* fakeServing(p1, { serverId: "srv-1" });
           yield* claimSession(p1, {
             id: "codex-thread",
             harness: "codex",
@@ -400,7 +399,7 @@ describe("agents/acks", () => {
           const waitLease = home.sessionLeasePath("s1", "wait");
 
           const p2 = yield* initPage(p2Path);
-          yield* fakeServing(p2, "srv-2");
+          yield* fakeServing(p2, { serverId: "srv-2" });
           yield* claimSession(p2, { id: "s1" });
           const c = yield* appendComment(p2, "one", "first");
           yield* delivery.cmdDeliveryAck((yield* freezeEvents(p2, [c])).id);
@@ -429,7 +428,7 @@ describe("agents/acks", () => {
         }).pipe(
           Effect.provide(
             makeAgentTestLayer(envFor("claude-code", path.join(dir, "state"), "s1"), {
-              fileLockLayer: spy.layer,
+              fileLock: spy.layer,
             }),
           ),
         );
@@ -452,7 +451,7 @@ describe("agents/acks", () => {
 
           // 1. Explicit ack refuses reopening a closed provider-named turn.
           const pProv = yield* initPage(path.join(dir, "provider"));
-          yield* fakeServing(pProv, "srv-p");
+          yield* fakeServing(pProv, { serverId: "srv-p" });
           yield* claimSession(pProv, { id: "s1" });
           yield* sessions.promptTurn("s1", "provider-turn");
           yield* sessions.closeTurn("s1", { turnId: "provider-turn" });

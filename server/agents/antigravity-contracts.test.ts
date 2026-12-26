@@ -2,27 +2,15 @@
  * Antigravity harness contracts (complementing `harnesses.test.ts`,
  * `hooks.test.ts`, `inference.test.ts`, and `sandbox.test.ts`).
  */
-import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Database } from "bun:sqlite";
-import {
-  ConfigProvider,
-  DateTime,
-  Effect,
-  Fiber,
-  FileSystem,
-  Layer,
-  Path,
-  Schema,
-} from "effect";
+import { DateTime, Effect, Fiber, FileSystem, Layer, Path, Schema } from "effect";
 import { Headers, HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { startPage } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
-import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { retryDelaySeconds } from "../platform/util";
 import { activateSource } from "../records/activation";
@@ -31,16 +19,11 @@ import { readObservations } from "../records/observations";
 import { keyCookieSpecs } from "../serving/security";
 import { PageServices } from "../serving/service-record";
 import { isRunningLeaf, payloadProvenance, provenanceLabel } from "../source/layer";
-import { RevisionCache } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
-import { SandboxBridge } from "./bridge";
-import { Claims } from "./claims";
-import { Completions } from "./completions";
 import { Delivery, pointedDeliveryId } from "./delivery";
 import { ANTIGRAVITY_SPEC } from "./harnesses/antigravity";
 import { Harnesses } from "./harnesses/index";
-import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
 import {
   answering,
@@ -50,16 +33,15 @@ import {
 } from "./inference/index";
 import { startEvent } from "./page-ops";
 import { Presence } from "./presence";
-import { Reconnect } from "./reconnect";
 import { ANTIGRAVITY_APP } from "./schemas";
-import { ServerControl } from "./server-control";
 import { isTurnClosed, Sessions } from "./sessions";
-import { Thread } from "./thread";
 import {
   append,
   claimPage,
   comment,
+  DeadHttpLayer,
   eventually,
+  makeAgentTestLayer,
   type Obj,
   withDir,
 } from "./test-helpers";
@@ -112,11 +94,6 @@ const mockHttp = (fn: (b: Obj) => { status: number; body: string } | "err") =>
     ),
   );
 
-const DeadHttp = mockHttp(() => "err");
-const NoopCtrl = Layer.succeed(ServerControl, {
-  revive: () => Effect.undefined,
-  moveServer: () => Effect.void,
-});
 const fixedProc = (pid: number) =>
   Layer.succeed(ProcessInfo, {
     pidAlive: (p) => Effect.succeed(p === pid || p === process.pid),
@@ -131,62 +108,13 @@ const makeLayer = (o: {
   readonly proc?: Layer.Layer<ProcessInfo>;
   readonly wrapWake?: (w: Wake["Service"]) => Wake["Service"];
   readonly wrapH?: (h: Harnesses["Service"]) => Harnesses["Service"];
-}) => {
-  const env = ConfigProvider.layer(ConfigProvider.fromEnvRecord(o.env ?? {}));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(env)),
-    Layer.orDie(FileLock.layer),
-    o.proc ?? fixedProc(process.pid),
-    RevisionCache.layer,
-    o.http ?? DeadHttp,
-    env,
-  );
-  const rawH = Harnesses.layer.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        Leases.layerNoDeps,
-        NoopCtrl,
-        Sessions.layer,
-        PageServices.layer,
-      ).pipe(Layer.provideMerge(infra)),
-    ),
-  );
-  const hL = o.wrapH
-    ? Layer.effect(
-        Harnesses,
-        Effect.map(Harnesses, (h) => Harnesses.of(o.wrapH!(h))),
-      ).pipe(Layer.provideMerge(rawH))
-    : rawH;
-  const rawW = Wake.layer.pipe(
-    Layer.provideMerge(
-      Delivery.layer.pipe(
-        Layer.provideMerge(
-          Layer.mergeAll(Presence.layer, Inference.layer).pipe(
-            Layer.provideMerge(
-              Layer.mergeAll(Claims.layer, SandboxBridge.layer, Completions.layer).pipe(
-                Layer.provideMerge(hL),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-  const wL = o.wrapWake
-    ? Layer.effect(
-        Wake,
-        Effect.map(Wake, (w) => Wake.of(o.wrapWake!(w))),
-      ).pipe(Layer.provideMerge(rawW))
-    : rawW;
-  return Hooks.layer.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(Thread.layer, Reconnect.layer, HookTransport.layer).pipe(
-        Layer.provideMerge(wL),
-      ),
-    ),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
+}) =>
+  makeAgentTestLayer(o.env ?? {}, {
+    http: o.http ?? DeadHttpLayer,
+    proc: o.proc ?? fixedProc(process.pid),
+    ...(o.wrapH ? { wrapHarnesses: (h) => Harnesses.of(o.wrapH!(h)) } : {}),
+    ...(o.wrapWake ? { wrapWake: (w) => Wake.of(o.wrapWake!(w)) } : {}),
+  });
 
 const ownTask = (page: string, session: string, title: string) =>
   append(page, {

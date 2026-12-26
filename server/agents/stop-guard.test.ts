@@ -20,13 +20,15 @@ import { PREVIEW, PREVIEW_FILE } from "../serving/service-record";
 import { readPageCandidate } from "../source/layer";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { Claims } from "./claims";
 import {
-  type TestWorkspace,
   appendComment,
   appendEvent,
   appendRawRecord,
   appendUserReply,
+} from "../records/test-helpers";
+import { Claims } from "./claims";
+import {
+  type TestWorkspace,
   claimSession,
   envFor,
   expectFields,
@@ -39,7 +41,7 @@ import {
   startItem,
   withAgentEnv,
   writeJsonFile,
-} from "./lifecycle-test-helpers";
+} from "./test-helpers";
 import { Delivery, inlineDelivery, presented } from "./delivery";
 import { ANSWER_INSTRUCTION } from "./harnesses/types";
 import { newEventId } from "./page-ops";
@@ -1126,7 +1128,7 @@ describe("agents/stop-guard", () => {
         }).pipe(
           Effect.provide(
             makeAgentTestLayer(envFor("claude-code", stateHome, "s-race"), {
-              fileLockLayer: spy.layer,
+              fileLock: spy.layer,
             }),
           ),
         );

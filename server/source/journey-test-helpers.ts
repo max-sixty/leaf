@@ -2,7 +2,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, type Layer, Path, type Scope } from "effect";
 import { Delivery } from "../agents/delivery";
-import { runProcess } from "../commands/cli-test-helpers";
+import { runProcess, writeFiles } from "../commands/cli-test-helpers";
 import { checkPageStatic } from "../pages/page-check";
 import type { SourceFinding, StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
@@ -14,6 +14,7 @@ import {
 } from "../records/contract-test-helpers";
 import { readEvents } from "../records/events";
 import { cmdStamp } from "../records/stamping";
+import { appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import type { PageServerHandle } from "../serving/page-server";
 import { readData } from "../source/data";
@@ -105,17 +106,7 @@ export const apiReq = (srv: PageServerHandle, route: string, body?: Obj) =>
     };
   });
 
-export const writeFiles = (root: string, files: Record<string, string | Uint8Array>) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    for (const [rel, body] of Object.entries(files)) {
-      const dest = path.join(root, rel);
-      yield* fs.makeDirectory(path.dirname(dest), { recursive: true });
-      if (typeof body === "string") yield* fs.writeFileString(dest, body);
-      else yield* fs.writeFile(dest, body);
-    }
-  });
+export { writeFiles };
 
 export type JourneyLayerEnv = Layer.Success<ReturnType<typeof makeServingTestLayer>>;
 
@@ -186,11 +177,6 @@ export const declareDataInput = (
       if (act.error !== null) throw new Error(`declareDataInput failed: ${act.error}`);
     }
   });
-
-const appendCmd = (p: string, cmd: Obj) =>
-  withPageTransaction(p, {}, (tx) =>
-    Effect.map(tx.appendAdmitted(cmd), (r) => r.record),
-  );
 
 export const responseRef = (p: string, eventId: string) =>
   Effect.gen(function* () {
@@ -300,9 +286,9 @@ const makePageCtx = (init: InitializedPageContext, env?: StrMap) => {
     events: () => readEvents(p),
     latestRev: () => Effect.map(readEvents(p), latestRevision),
     patchReg: (fn: (r: Record<string, any>) => Obj) => patchPageReg(p, fn),
-    cmd: (ev: Obj) => appendCmd(p, ev),
+    cmd: (ev: Obj) => appendEvent(p, ev),
     act: (widget: string, verb: string, detail: Obj, ex?: Obj) =>
-      appendCmd(p, {
+      appendEvent(p, {
         kind: "action",
         author: "user",
         revision: 1,

@@ -19,7 +19,11 @@ import { inDirectory } from "../serving/serving-test-helpers";
 import { launcher, pluginRoot, SERVER_LOCK } from "../storage/files";
 import { inlineDelivery, jsonBlock } from "./delivery";
 import { Harnesses } from "./harnesses/index";
-import { claimPage, createPage, makeHooksLayer } from "./hooks-test-helpers";
+import {
+  claimFromEnv as claimPage,
+  createPage,
+  makeAgentTestLayer,
+} from "./test-helpers";
 import { TITLE_INSTRUCTIONS, TITLE_OUTPUT_SCHEMA } from "./thread-titles";
 
 type Words = Readonly<Record<string, any>>;
@@ -137,7 +141,7 @@ describe("agents/pi (extension, WatchOwner, ranking, titling)", () => {
               }),
             );
             return record;
-          }).pipe(Effect.provide(makeHooksLayer(pi.env)));
+          }).pipe(Effect.provide(makeAgentTestLayer(pi.env)));
 
           const continued = yield* pi.emit("agent_before_settle");
           assert.strictEqual(continued.continue, true);
@@ -168,7 +172,7 @@ describe("agents/pi (extension, WatchOwner, ranking, titling)", () => {
           CLAUDE_PID: String(claude),
         };
         const found = yield* Harnesses.use((harnesses) => harnesses.fromEnv).pipe(
-          Effect.provide(makeHooksLayer(env)),
+          Effect.provide(makeAgentTestLayer(env)),
         );
         assert.deepInclude(found, { name, session });
       }

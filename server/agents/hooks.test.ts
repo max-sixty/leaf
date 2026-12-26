@@ -37,13 +37,12 @@ import { Harnesses } from "./harnesses/index";
 import { decodeHookPayloadJson } from "./harnesses/types";
 import { HookTransport, stopContinues } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { makeHooksLayer } from "./hooks-test-helpers";
 import { readEvents } from "../records/events";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import { LIFECYCLE_SUFFIX, SESSION_LIFECYCLE, type SessionLifecycle } from "./schemas";
 import { isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
-import { claimPage, comment } from "./test-helpers";
+import { claimPage, comment, makeAgentTestLayer } from "./test-helpers";
 import {
   checkServerState,
   laterTurnWakes,
@@ -199,7 +198,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           CLAUDE_PID: String(process.pid),
           LEAF_DELIVERS: String(process.pid),
         };
-        const layer = makeHooksLayer(env);
+        const layer = makeAgentTestLayer(env);
 
         yield* Effect.gen(function* () {
           const harnesses = yield* Harnesses;
@@ -491,7 +490,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
   );
 
   it.live(
-    "covers Holds J, K, L, #11412 fork-lane lease for non-Claude, and Rarer #1 EPIPE exit",
+    "reports corrupt layer.json, bounds missing-dir watch polling, holds fork-lane for Pi, supersedes Codex adapters, and exits cleanly on EPIPE",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -512,7 +511,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           "<!doctype html><html><head><title>Corrupt</title></head><body><p>Hi</p></body></html>",
         );
 
-        const layer = makeHooksLayer({
+        const layer = makeAgentTestLayer({
           XDG_STATE_HOME: stateHome,
           CLAUDE_CODE_SESSION_ID: "sess-jkl",
           CLAUDE_PID: String(process.pid),
@@ -541,7 +540,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             cwd: dir,
           });
 
-          // Hold K: corrupt layer.json is reported in `unreadable`, NOT treated as writable or dropped!
+          // Corrupt layer.json is reported in `unreadable`, not treated as writable or dropped.
           const [plans, unreadable] = yield* hookTransport.readPlans("sess-jkl");
           assert.strictEqual(plans.length, 0);
           assert.strictEqual(unreadable.length, 1);
@@ -607,7 +606,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const parsedPi = JSON.parse(piFrames[0]!) as Record<string, unknown>;
           assert.isUndefined(parsedPi["waiting"]);
 
-          // Hold J: Codex adapter checks `stillNamed` and exits cleanly when superseded!
+          // Codex adapter checks `stillNamed` and exits cleanly when superseded.
           const fakeCodex = pathService.join(dir, "fake-codex");
           yield* fs.writeFileString(fakeCodex, "#!/bin/sh\nexit 0\n");
           yield* fs.chmod(fakeCodex, 0o755);
@@ -830,7 +829,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           assert.isUndefined(tenLooks.pollUnsafe());
           yield* promptUntilTheyEnd("sess-own", 3_000);
           assert.isDefined(tenLooks.pollUnsafe());
-        }).pipe(Effect.provide(makeHooksLayer({ XDG_STATE_HOME: dir })));
+        }).pipe(Effect.provide(makeAgentTestLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -860,7 +859,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           );
         }).pipe(
           Effect.provide(
-            makeHooksLayer({
+            makeAgentTestLayer({
               XDG_STATE_HOME: stateHome,
               CLAUDE_CODE_SESSION_ID: "sess-resumed",
               CLAUDE_PID: String(process.pid),
@@ -907,7 +906,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
       wallMs -= 3_600_000;
       upMs += 6_000;
       assert.isTrue((yield* look).revive);
-    }).pipe(Effect.scoped, Effect.provide(makeHooksLayer({}))),
+    }).pipe(Effect.scoped, Effect.provide(makeAgentTestLayer({}))),
   );
 
   it.live("hands Codex a comment as the page moves, not at its next look", () =>
@@ -994,7 +993,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         yield* Fiber.interrupt(adapter);
       }).pipe(
         Effect.provide(
-          makeHooksLayer({
+          makeAgentTestLayer({
             HOME: pathService.join(dir, "home"),
             XDG_STATE_HOME: pathService.join(dir, "state"),
           }),
@@ -1037,7 +1036,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           );
         }).pipe(
           Effect.provide(
-            makeHooksLayer({
+            makeAgentTestLayer({
               XDG_STATE_HOME: stateHome,
               CLAUDE_CODE_SESSION_ID: "sess-pid-reused",
               CLAUDE_PID: String(process.pid),
@@ -1098,7 +1097,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         assert.include(said.join("\n"), "Feed the birds at noon");
       }).pipe(
         Effect.provide(
-          makeHooksLayer({
+          makeAgentTestLayer({
             XDG_STATE_HOME: pathService.join(dir, "state"),
             CLAUDE_CODE_SESSION_ID: "sess-trace-held",
             CLAUDE_PID: String(process.pid),
@@ -1155,7 +1154,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         assert.strictEqual(yield* title, "Work");
       }).pipe(
         Effect.provide(
-          makeHooksLayer({
+          makeAgentTestLayer({
             XDG_STATE_HOME: pathService.join(dir, "state"),
             CLAUDE_CONFIG_DIR: dir,
             CLAUDE_CODE_SESSION_ID: "sess-count",
@@ -1216,7 +1215,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hook-faults-" });
         const pageDir = pathService.join(dir, "page");
 
-        const layer = makeHooksLayer({
+        const layer = makeAgentTestLayer({
           XDG_STATE_HOME: pathService.join(dir, "state"),
           CLAUDE_CODE_SESSION_ID: "sess-hook-faults",
           CLAUDE_PID: String(process.pid),
@@ -1390,7 +1389,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           assert.deepStrictEqual(yield* readEvents(page), before);
         }).pipe(
           Effect.provide(
-            makeHooksLayer({
+            makeAgentTestLayer({
               HOME: pathService.join(dir, "home"),
               XDG_STATE_HOME: pathService.join(dir, "state"),
             }),
@@ -1472,7 +1471,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           assert.deepStrictEqual(retrySleeps, [1, 1]);
         }).pipe(
           Effect.provide(
-            makeHooksLayer({
+            makeAgentTestLayer({
               HOME: pathService.join(dir, "home"),
               XDG_STATE_HOME: pathService.join(dir, "state"),
             }),

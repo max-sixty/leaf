@@ -24,7 +24,6 @@ import {
   createJourneyPage,
   declareHandover,
   deliveredBatch,
-  freeLoopbackPort,
   heldWaitProbeScript,
   hookContext,
   leafOk,
@@ -41,17 +40,19 @@ import {
   stopOnScopeExit,
   waitEmitted,
   withJourney,
-  writeServiceRecord,
 } from "./journeys-test-helpers";
-import {
-  claimSession,
-  fakeServing,
-  hook,
-  writeJsonFile,
-} from "./lifecycle-test-helpers";
 import { PAGE_CLAIM } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
-import { comment, eventually } from "./test-helpers";
+import {
+  claimSession,
+  comment,
+  eventually,
+  fakeServing,
+  freeLoopbackPort,
+  hook,
+  writeJsonFile,
+  writeServiceRecord,
+} from "./test-helpers";
 import { Thread } from "./thread";
 import { waitAcknowledgement } from "./watch";
 
@@ -196,7 +197,7 @@ describe("agents/wait-hooks-journeys", () => {
           });
           yield* Effect.gen(function* () {
             yield* claimSession(codexPage, { id: "codex-thread", harness: "codex" });
-            yield* fakeServing(codexPage, "fixture-server-1", 1);
+            yield* fakeServing(codexPage, { serverId: "fixture-server-1", port: 1 });
             const home = yield* StateHome;
             const leases = yield* Leases;
             const harnesses = yield* Harnesses;
@@ -501,8 +502,7 @@ describe("agents/wait-hooks-journeys", () => {
           // 1. Real `bin/leaf wait` revives dead session server & queues tellAgent note.
           const p1 = yield* createJourneyPage(p.join(root, "session-revive"));
           yield* stopOnScopeExit(p1);
-          yield* writeServiceRecord(p1, {
-            port: yield* freeLoopbackPort,
+          yield* writeServiceRecord(p1, freeLoopbackPort(), {
             lifetime: "session",
           });
           yield* claimSession(p1);
@@ -531,8 +531,7 @@ describe("agents/wait-hooks-journeys", () => {
           const p2 = yield* createJourneyPage(p.join(root, "persistent-revive"));
           yield* stopOnScopeExit(p2);
           yield* claimSession(p2);
-          yield* writeServiceRecord(p2, {
-            port: yield* freeLoopbackPort,
+          yield* writeServiceRecord(p2, freeLoopbackPort(), {
             lifetime: "persistent",
           });
           const post2 = yield* eventually(svcs.runningServer(p2)).pipe(
@@ -553,7 +552,7 @@ describe("agents/wait-hooks-journeys", () => {
             const hooks = yield* Hooks;
             yield* claimSession(p3);
             yield* (yield* Sessions).recordHookSeen("s1");
-            yield* fakeServing(p3, "fixture-server-1", 1);
+            yield* fakeServing(p3, { serverId: "fixture-server-1", port: 1 });
             yield* handoffPage(p3);
             const leasePath = (yield* StateHome).sessionLeasePath("s1", "wait");
             const stop = { hook_event_name: "Stop", session_id: "s1" };
@@ -591,7 +590,7 @@ describe("agents/wait-hooks-journeys", () => {
           const leafBin = yield* launcher();
           yield* Effect.gen(function* () {
             yield* handoffPage(p4);
-            yield* fakeServing(p4, "fixture-server-1", 1);
+            yield* fakeServing(p4, { serverId: "fixture-server-1", port: 1 });
           }).pipe(Effect.provide(ctx4));
 
           const bare = yield* spawnInteractive(leafBin, ["wait", p4], { env: bareEnv });
@@ -653,9 +652,8 @@ describe("agents/wait-hooks-journeys", () => {
           const claims = yield* Claims;
           const startRace = Effect.fnUntraced(function* (name: string, down = false) {
             const page = yield* createJourneyPage(p.join(root, name));
-            if (down)
-              yield* writeServiceRecord(page, { port: yield* freeLoopbackPort });
-            else yield* fakeServing(page, "fixture-server-1", 1);
+            if (down) yield* writeServiceRecord(page, freeLoopbackPort());
+            else yield* fakeServing(page, { serverId: "fixture-server-1", port: 1 });
             yield* claimSession(page, { id: "leaf-watcher-1", harness: "codex" });
             yield* handoffPage(page);
             const marker = p.join(root, `${name}-selected`);

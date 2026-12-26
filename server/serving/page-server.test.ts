@@ -1,6 +1,6 @@
 /**
- * Live HTTP + SSE integration tests for Leaf's ONE Effect v4 `PageServer`
- * (`mode: "live"` and `mode: "preview"`).
+ * Live HTTP + SSE integration tests for Leaf's `PageServer`
+ * (live pages and frozen preview snapshots).
  *
  * Exercises real TCP sockets on `127.0.0.1:0` and the production `HttpApp`
  * with `BunHttpPlatform.layer` — zero Playwright, zero `uv run`, and zero
@@ -1132,8 +1132,10 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
   it("times an answer by when its data was read, so an older one never looks newer", async () => {
     const read = Deferred.makeUnsafe<void>();
+    const secondArrived = Deferred.makeUnsafe<void>();
     const goOn = Deferred.makeUnsafe<void>();
     let holding = false;
+    let awaitingSecond = false;
     let reader = -1;
     let looks = 0;
     const slow = Layer.effect(
@@ -1143,11 +1145,22 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           ...fs,
           realPath: (target) =>
             Effect.withFiber((fiber) => {
+              if (
+                awaitingSecond &&
+                fiber.id !== reader &&
+                target.endsWith("/notes.md")
+              ) {
+                awaitingSecond = false;
+                return Deferred.succeed(secondArrived, undefined).pipe(
+                  Effect.andThen(fs.realPath(target)),
+                );
+              }
               if (holding && target.endsWith("/notes.md")) {
                 looks = fiber.id === reader ? looks + 1 : 1;
                 reader = fiber.id;
               } else if (holding && fiber.id === reader && looks === 2) {
                 holding = false;
+                awaitingSecond = true;
                 return Deferred.succeed(read, undefined).pipe(
                   Effect.andThen(Deferred.await(goOn)),
                   Effect.andThen(fs.realPath(target)),
@@ -1194,7 +1207,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* Deferred.await(read);
           yield* fs.writeFileString(notes, "After, and longer\n");
           const second = yield* Effect.forkChild(state);
-          yield* Effect.sleep("300 millis");
+          yield* Deferred.await(secondArrived);
           yield* Deferred.succeed(goOn, undefined);
           const older = yield* Fiber.join(first);
           const newer = yield* Fiber.join(second);

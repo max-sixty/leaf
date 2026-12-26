@@ -1,21 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  DateTime,
-  Duration,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-} from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
+import { DateTime, Duration, Effect, FileSystem, Path } from "effect";
 import { TestClock } from "effect/testing";
-import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
-import { PageServices } from "../serving/service-record";
-import { RevisionCache } from "../source/revisions";
 import type { PresenceReading } from "../records/activity";
 import { canonicalPath, EVENTS_FILE, startLog } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -35,43 +21,7 @@ import {
 import { CHANGES_SUFFIX, SESSION_CHANGES } from "./schemas";
 import { cmdSessionList, cmdSessionSet } from "./session-changes";
 import { Sessions } from "./sessions";
-
-const DeadHttpLayer = Layer.succeed(
-  HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
-);
-
-const makePresenceLayer = (env: Record<string, string | undefined>) => {
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
-  const infra = Layer.mergeAll(
-    StateHome.layer.pipe(Layer.provide(envLayer)),
-    Layer.orDie(FileLock.layer),
-    ProcessInfo.layer,
-    RevisionCache.layer,
-    DeadHttpLayer,
-    envLayer,
-  );
-  const mid = Layer.mergeAll(
-    Leases.layerNoDeps,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infra));
-  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
-  const claimsLayer = Claims.layer.pipe(Layer.provideMerge(harnessesLayer));
-  return Presence.layer.pipe(
-    Layer.provideMerge(claimsLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
+import { makeAgentTestLayer as makePresenceLayer } from "./test-helpers";
 
 describe("agents/presence, agent-queue, session-changes", () => {
   it("computes claimantTurn, nudgeDue, takesInput, turnEnding, and fingerprints", () => {

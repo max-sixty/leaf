@@ -54,7 +54,6 @@ import {
   claudeEnv,
   createJourneyPage,
   deliveredBatch,
-  freeLoopbackPort,
   hookContext,
   leafOk,
   makeDeadPid,
@@ -72,17 +71,19 @@ import {
   withJourney,
   withLockInterceptProbe,
   writeLayer,
-  writeServiceRecord,
 } from "./journeys-test-helpers";
-import {
-  claimSession,
-  fakeServing,
-  hook,
-  writeJsonFile,
-} from "./lifecycle-test-helpers";
 import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
-import { comment, eventually } from "./test-helpers";
+import {
+  claimSession,
+  comment,
+  eventually,
+  fakeServing,
+  freeLoopbackPort,
+  hook,
+  writeJsonFile,
+  writeServiceRecord,
+} from "./test-helpers";
 
 describe("agents/claims-lifecycle-journeys", () => {
   it.live("Codex CLI vs app-server ancestry records pid vs codex-chat owner", () =>
@@ -240,7 +241,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           ) {
             const url = pageUrl(dir, "127.0.0.1", port, token);
             const sid = `srv-${port}`;
-            if (alive) yield* fakeServing(dir, sid, port);
+            if (alive) yield* fakeServing(dir, { serverId: sid, port });
             yield* writeJsonFile(home.pageListingPath(dir), {
               page: dir,
               server_id: sid,
@@ -568,11 +569,11 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             const blockScope = yield* Scope.make();
 
             if (cause === "newer Leaf") {
-              yield* writeServiceRecord(page, { port: yield* freeLoopbackPort });
+              yield* writeServiceRecord(page, freeLoopbackPort());
               yield* writeLayer(page, KERNEL_PROTOCOL + 1);
               reason = "Use a newer Leaf";
             } else if (cause === "unreadable log") {
-              yield* writeServiceRecord(page, { port: yield* freeLoopbackPort });
+              yield* writeServiceRecord(page, freeLoopbackPort());
               yield* writeLayer(page, KERNEL_PROTOCOL - 1);
               const bad = JSON.stringify({
                 kind: "unknown_future_kind",
@@ -589,7 +590,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
                 ),
                 (srv) => Effect.sync(() => srv.stop(true)),
               ).pipe(Scope.provide(blockScope));
-              yield* writeServiceRecord(page, { port: holder.port });
+              yield* writeServiceRecord(page, holder.port);
               reason = "in use";
             }
 
@@ -632,7 +633,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             yield* stopOnScopeExit(page);
             yield* claimSession(page);
             yield* (yield* Sessions).recordHookSeen("s1");
-            yield* writeServiceRecord(page, { port: yield* freeLoopbackPort });
+            yield* writeServiceRecord(page, freeLoopbackPort());
             const lockScope = yield* Scope.make();
             const lockPath = p.join(page, SERVER_LOCK);
             yield* (yield* FileLock).acquire(lockPath).pipe(Scope.provide(lockScope));
@@ -666,7 +667,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
 
           const watchPage = yield* createJourneyPage(p.join(root, "watching"));
           yield* claimSession(watchPage);
-          yield* writeServiceRecord(watchPage, { port: yield* freeLoopbackPort });
+          yield* writeServiceRecord(watchPage, freeLoopbackPort());
           const watchOut = yield* Effect.scoped(
             Effect.gen(function* () {
               yield* (yield* Leases).acquireServing(watchPage);
@@ -713,7 +714,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
         yield* stopOnScopeExit(page);
         const home = yield* StateHome;
         const svcs = yield* PageServices;
-        const port = yield* freeLoopbackPort;
+        const port = freeLoopbackPort();
 
         for (const tc of [
           "stop",
@@ -728,7 +729,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
         ] as const) {
           let sid = `reconnect-${tc}`;
           yield* claimSession(page, { id: sid });
-          yield* writeServiceRecord(page, { port, serverId: "retired-server" });
+          yield* writeServiceRecord(page, port, { serverId: "retired-server" });
           const claimPath = PAGE_CLAIM.file(home.claimPath(page), p);
           const svcPath = SERVICE.file(p.join(page, SERVICE_FILE), p);
           const cp = p.parse(claimPath);
@@ -786,7 +787,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
         }
 
         yield* claimSession(page, { id: "reconnect-control" });
-        yield* writeServiceRecord(page, { port, serverId: "retired-server" });
+        yield* writeServiceRecord(page, port, { serverId: "retired-server" });
         for (const source of ["startup", "clear", "compact"] as const) {
           yield* startHook("reconnect-control", source);
           assert.isUndefined(yield* svcs.runningServer(page), source);
@@ -843,8 +844,8 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             yield* claimSession(page, crash ? { pid: deadPid } : undefined);
             yield* (yield* Sessions).recordHookSeen("s1");
             if (!crash) yield* (yield* Sessions).endHarnessInstance("s1");
-            const port = yield* freeLoopbackPort;
-            yield* writeServiceRecord(page, { port });
+            const port = freeLoopbackPort();
+            yield* writeServiceRecord(page, port);
             const left = yield* comment(page, "Still there?");
             return { port, left };
           });
@@ -881,8 +882,8 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
               Effect.gen(function* () {
                 yield* claimSession(page);
                 yield* sessions.recordHookSeen("s1");
-                const port = yield* freeLoopbackPort;
-                yield* writeServiceRecord(page, { port });
+                const port = freeLoopbackPort();
+                yield* writeServiceRecord(page, port);
                 yield* promptHook("s1", "last");
                 const up = (yield* svcs.runningServer(page))!;
                 assert.strictEqual(up.port, port, left);

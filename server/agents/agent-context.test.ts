@@ -44,7 +44,11 @@ import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { ANSWER_INSTRUCTION } from "./harnesses/types";
 import { ATTENTION_OPENING, HookTransport, type PagePlan } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { claimPage, createPage, makeHooksLayer } from "./hooks-test-helpers";
+import {
+  claimFromEnv as claimPage,
+  createPage,
+  makeAgentTestLayer,
+} from "./test-helpers";
 import { guidance } from "./instructions";
 import { eventClauses, newEventId } from "./page-ops";
 import { repairPrompt } from "./page-repair";
@@ -429,7 +433,7 @@ describe("agents/agent-context", () => {
             .replaceAll(configFile, "<config>")
             .replaceAll(root, "<plugin-root>");
 
-        const layer = makeHooksLayer({
+        const layer = makeAgentTestLayer({
           XDG_STATE_HOME: stateHome,
           XDG_CONFIG_HOME: configHome,
           CLAUDE_CODE_SESSION_ID: "s1",

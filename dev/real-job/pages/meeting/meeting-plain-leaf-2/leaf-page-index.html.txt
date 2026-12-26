@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Catch-up notes, 21 Dec</title>
+<meta name="description" content="Fernhill Plants catch-up, 21 December 2026: who is doing what, and what was decided about Valentine's, boxes, refunds and delivery.">
+<style>
+:root {
+  color-scheme: light dark;
+  --lf-paper: light-dark(#ffffff, #151a18);
+  --lf-ink: light-dark(#1d2623, #e4eae7);
+  --lf-accent: light-dark(#17654a, #7cc9a8);
+  --soft: light-dark(#5a6762, #a0ada8);
+  --rule: light-dark(#d5dcd9, #35403c);
+  --open: light-dark(#a03412, #f0a184);
+}
+body { margin: 0; background: var(--lf-paper); color: var(--lf-ink); font: 17px/1.55 system-ui, sans-serif; }
+main { box-sizing: border-box; max-width: 46rem; margin: 0 auto; padding: 2.5rem 1.25rem 6rem; }
+h1 { font-size: 1.8rem; line-height: 1.2; margin: 0 0 .3rem; }
+h2 { font-size: 1.25rem; line-height: 1.3; margin: 2.4rem 0 .5rem; }
+h3 { font-size: 1rem; margin: 1.4rem 0 .2rem; }
+p { margin: 0 0 .7rem; }
+.meta { color: var(--soft); font-size: .95rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: .65rem 1rem .65rem 0; border-bottom: 1px solid var(--rule); }
+thead th { color: var(--soft); font-size: .85rem; font-weight: 500; padding-block: .3rem; }
+tbody th { white-space: nowrap; }
+td:last-child { white-space: nowrap; padding-right: 0; }
+.open th { color: var(--open); }
+@media (max-width: 34rem) {
+  thead { display: none; }
+  table, tbody, tr, tbody th, td { display: block; }
+  tr { padding: .65rem 0; border-bottom: 1px solid var(--rule); }
+  tbody th, td { border: 0; padding: 0; }
+  td:last-child { color: var(--soft); white-space: normal; }
+}
+</style>
+</head>
+<body>
+<main>
+<header id="top">
+  <h1>Fernhill Plants catch-up</h1>
+  <p class="meta">Monday 21 December 2026. Colin, Priya, Tom, Bea and Nadia.</p>
+</header>
+
+<section id="actions">
+  <h2>Who’s doing what</h2>
+  <table id="actions-table">
+    <thead><tr><th scope="col">Who</th><th scope="col">What</th><th scope="col">When</th></tr></thead>
+    <tbody>
+      <tr id="action-trade" class="open"><th scope="row">Nobody yet</th><td>Phone the trade customers (garden centres and the Otley florist) about the earlier Valentine’s cutoff. Priya thinks eleven of them ordered last February.</td><td>No date set</td></tr>
+      <tr id="action-boxes"><th scope="row">Tom</th><td>Order 1,500 medium boxes from Hallam. They’re shut until Monday 4 January, and the price holds until the 7th.</td><td>By Thu 7 January</td></tr>
+      <tr id="action-website"><th scope="row">Nadia</th><td>Put the Valentine’s banner on the website and write the newsletter copy, then share the wording with Bea so customer emails match. The newsletter goes out on Monday 11 January.</td><td>By Fri 8 January</td></tr>
+      <tr id="action-refunds"><th scope="row">Bea</th><td>Run the no-photo refunds for Valentine’s week, then tell everyone how it went.</td><td>8–14 February</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="decisions">
+  <h2>What we decided</h2>
+
+  <article id="decision-cutoff">
+    <h3>Valentine’s orders close at 5pm on Wednesday 10 February</h3>
+    <p>Everything goes on the 2pm van on Thursday 11 February and arrives on Friday 12 February, so that’s the day we tell customers.</p>
+    <p>This replaces the Thursday noon cutoff we agreed earlier in the meeting. The courier isn’t guaranteeing Saturday delivery that weekend, and two hours isn’t long enough to pack the last day’s orders. About a fifth of last year’s orders came in on the Thursday, so we’ll lose some, and we’ll publicise the date earlier to make up for it.</p>
+  </article>
+
+  <article id="decision-boxes">
+    <h3>We’re switching to Hallam’s medium box</h3>
+    <p>It has a built-in collar that holds the pot still. It costs 71p against 62p now, about £135 more across 1,500 boxes. If Tom orders on 7 January, they should arrive around the 21st. Small and large boxes stay as they are.</p>
+    <p>The 400 or so old mediums should be used up by the end of January. Tom will keep any left over for plastic pots.</p>
+  </article>
+
+  <article id="decision-refunds">
+    <h3>Valentine’s refunds up to £40 won’t need a photo</h3>
+    <p>If a customer says their plant arrived dead or late, we refund them the same day. This covers orders due to arrive from 8 to 14 February. Above £40 we still ask for a photo, and after that week we go back to asking everyone.</p>
+  </article>
+</section>
+
+<section id="undecided">
+  <h2>Not decided</h2>
+
+  <article id="open-delivery">
+    <h3>Delivery charge</h3>
+    <p>It stays at £4.95 for now, and we’ll look at it again at the end of February. From 1 January the courier will charge us about £6.10 a parcel, so we’ll lose about £1.15 on each one. Priya would like to charge £5.95. Nadia suggested free delivery over £40, with plants going up by £1.</p>
+  </article>
+
+  <article id="open-packing">
+    <h3>Extra help with packing</h3>
+    <p>Tom would like one more person for Valentine’s week and the weekend before, perhaps Jo’s brother. Colin isn’t against it but wants to see how January goes first.</p>
+  </article>
+
+  <article id="open-plant">
+    <h3>Lead plant for Valentine’s</h3>
+    <p>Red anthuriums and string of hearts were both suggested. String of hearts tangles in transit, and Tom hasn’t tried it in the new box.</p>
+  </article>
+</section>
+
+<section id="next">
+  <h2>Next meeting</h2>
+  <p>Tuesday 5 January, 10am. Orders start going out again the day before, Monday 4 January.</p>
+</section>
+</main>
+</body>
+</html>

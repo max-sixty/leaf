@@ -1,0 +1,125 @@
+[
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Opens with the corrected Valentine's cutoff in bold, says to ignore the Thursday time, and flags the one job nobody has taken. A colleague who reads only the first few lines still gets what matters most.",
+    "page": "left",
+    "where": "The two short paragraphs under the title, above 'Who's doing what'"
+   },
+   {
+    "what": "A floating leaf button sits over the ends of lines as you read. It opens a tool panel with 'Claude awaits', Threads, Versions 'Draft' and Keyboard shortcuts. In notes meant to be sent round, that is clutter colleagues would not understand, and it makes the page feel unfinished.",
+    "page": "right",
+    "where": "White square with a green leaf, fixed at the bottom right of the window, and the panel it opens"
+   },
+   {
+    "what": "Each person's name, job and deadline are stacked at full width, so the list is quick to read on a phone and nearly all of it fits on the first screen. It also tells Tom that Hallam is shut until 4 January. The other page's narrow three-column table wraps badly and takes much more scrolling, which kept my preference small.",
+    "page": "right",
+    "where": "'Who's doing what' list at the top of the page"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Opens with the two things everyone must know: last Valentine's orders are 5pm Wednesday 10 February (ignore the earlier Thursday time), and one job still has no owner. A colleague who reads only this far has the essentials.",
+    "page": "right",
+    "where": "The two paragraphs with bold openings directly under the title, above 'Who's doing what'"
+   },
+   {
+    "what": "A floating leaf button sits over the text and covers the ends of lines while reading. It opens a panel with 'Claude awaits', 'Threads 0' and 'Tasks 0', which has nothing to do with the meeting and would confuse the people I send the notes to.",
+    "page": "left",
+    "where": "The white square button with a green leaf, fixed at the bottom right of the window, and the panel it opens"
+   },
+   {
+    "what": "Each person's name, job in full-width text and deadline are stacked, so the list reads easily on a phone and starts at the very top. The other page squeezes the same jobs into three narrow columns with many line breaks, so this one does the who's-doing-what part better.",
+    "page": "left",
+    "where": "The 'Who's doing what' list, first section under the title"
+   },
+   {
+    "what": "Gathers the key dates in one table: no parcels until 4 January, next catch-up on Tuesday not Monday, last orders, van and arrival. It is a handy reference to come back to, though it adds length and repeats some points.",
+    "page": "right",
+    "where": "The 'Dates' table at the very end of the page"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "plain",
+   "right": "leaf"
+  },
+  "rather_kind": "plain",
+  "rather": "left",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Opens with the two things everyone must know: the final Valentine's cutoff (ignore the earlier Thursday time) and the one job nobody has taken. Someone who reads only the first screen still gets the point.",
+    "page": "left",
+    "where": "The two paragraphs with bold openings under the title, above 'Who's doing what'"
+   },
+   {
+    "what": "A floating leaf button sits over the ends of lines while reading, and opens a panel with 'Claude awaits', Threads, Tasks and a Draft version. That is tooling my colleagues don't need, and it makes the notes feel unfinished for sending round.",
+    "page": "right",
+    "where": "The white square with a green leaf fixed at the bottom right of the window, and the panel it opens"
+   },
+   {
+    "what": "The jobs are a full-width list with name, task and date stacked, so four owners' entries nearly fit on one screen and read easily. The other page squeezes the same jobs into three narrow columns that wrap into tall rows. This counts in this page's favour.",
+    "page": "right",
+    "where": "The 'Who's doing what' list at the top"
+   },
+   {
+    "what": "Gathers every date in order, including the no-parcels gap, the Tuesday catch-up, last orders, van day and arrival, so I can check the timetable without rereading the prose.",
+    "page": "left",
+    "where": "The 'Dates' table at the very end"
+   }
+  ],
+  "setup_problem": ""
+ },
+ {
+  "windows": {
+   "left": "leaf",
+   "right": "plain"
+  },
+  "rather_kind": "plain",
+  "rather": "right",
+  "margin": "slight",
+  "decided": [
+   {
+    "what": "Opens with the two things everybody must know: last Valentine's orders are 5pm Wednesday 10 February (ignore the earlier Thursday time), and one job still has no owner. A colleague who reads only this far has the essentials.",
+    "page": "right",
+    "where": "The two short paragraphs with bold openings, directly under the title and names, above 'Who's doing what'"
+   },
+   {
+    "what": "A floating leaf button sits over the ends of lines while reading, and opens a panel with 'Threads 0', 'Tasks 0' and 'Claude awaits'. That is a working tool, not part of the meeting, and I would not want it in notes I send to colleagues.",
+    "page": "left",
+    "where": "The white square with a green leaf, fixed at the bottom right of the window all the way down"
+   },
+   {
+    "what": "The jobs come first, as a full-width list with name, task and date stacked. It is quick to read on a phone, with nearly everyone's job on the first screen. The other page squeezes the same jobs into a narrow three-column table that takes much more scrolling.",
+    "page": "left",
+    "where": "The 'Who's doing what' list at the top, from 'Nobody yet' to 'Bea'"
+   },
+   {
+    "what": "Gathers the dates in one table: no parcels until 4 January, next catch-up on a Tuesday this time, order cutoff, van, arrival and the delivery charge review. It is a handy reference for the team that the other page leaves scattered through its text.",
+    "page": "right",
+    "where": "The 'Dates' table at the very end"
+   }
+  ],
+  "setup_problem": ""
+ }
+]

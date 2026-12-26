@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fernhill Plants: Monday catch-up, 21 December 2026</title>
+<style>
+  body { margin: 0; background: #fff; color: #222; font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width: 44rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 0 .3rem; }
+  h2 { font-size: 1.25rem; line-height: 1.3; margin: 2.4rem 0 .6rem; }
+  h3 { font-size: 1rem; margin: 1.3rem 0 .2rem; }
+  p { margin: 0 0 .7rem; }
+  .meta { color: #595959; margin-bottom: 1.6rem; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; vertical-align: top; padding: .6rem .9rem .6rem 0; border-bottom: 1px solid #d5d5d5; }
+  thead th { font-size: .9rem; color: #595959; font-weight: 600; border-bottom-color: #888; }
+  tbody th { font-weight: 600; }
+  th:last-child, td:last-child { padding-right: 0; }
+  .who { width: 6.5rem; }
+  .when { width: 9.5rem; }
+  .unowned th, .unowned td { background: #fff3cd; }
+  .unowned th { padding-left: .6rem; }
+  .unowned td:last-child { padding-right: .6rem; }
+  @media (max-width: 30rem) {
+    body { font-size: 16px; }
+    .who { width: 4.5rem; }
+    .when { width: 6rem; }
+  }
+  @media print {
+    body { font-size: 11pt; }
+    main { max-width: none; padding: 0; }
+    tr, h3 + p { break-inside: avoid; }
+    h2, h3 { break-after: avoid; }
+    .unowned th, .unowned td { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<main>
+<h1>Monday catch-up: notes</h1>
+<p class="meta">Fernhill Plants, 21 December 2026. Present: Colin, Priya, Tom, Bea, Nadia.</p>
+
+<p><strong>Last orders for Valentine’s are 5pm on Wednesday 10 February</strong>, for delivery on Friday 12 February. We first said noon on Thursday, then changed it later in the meeting, so please ignore the Thursday time.</p>
+<p><strong>One job still needs someone to take it:</strong> telling the trade customers about the new cutoff.</p>
+
+<h2>Who’s doing what</h2>
+<table>
+  <thead>
+    <tr><th class="who" scope="col">Who</th><th scope="col">What</th><th class="when" scope="col">By when</th></tr>
+  </thead>
+  <tbody>
+    <tr class="unowned"><th scope="row">Nobody yet</th><td>Tell the trade customers (garden centres and the Otley florist) about the Valentine’s cutoff. Priya thinks 11 of them ordered last February. Colin wants a phone call, not just an email.</td><td>No date set</td></tr>
+    <tr><th scope="row">Tom</th><td>Order 1,500 medium boxes from Hallam. Colin has approved it.</td><td>Thursday 7 January, when the price runs out</td></tr>
+    <tr><th scope="row">Nadia</th><td>Put the cutoff banner on the website and write the January newsletter copy.</td><td>Friday 8 January (newsletter goes out Monday 11th)</td></tr>
+    <tr><th scope="row">Nadia</th><td>Send Bea the wording, so the customer emails match.</td><td>Once it’s written</td></tr>
+    <tr><th scope="row">Bea</th><td>Run the no-photo refunds for Valentine’s week, then tell everyone how it went.</td><td>8–14 February, then report back</td></tr>
+  </tbody>
+</table>
+
+<h2>What we decided</h2>
+
+<h3>Valentine’s cutoff</h3>
+<p>Valentine’s Day is a Sunday, and the courier isn’t guaranteeing Saturday delivery that weekend. It does guarantee next-day delivery for parcels collected on Thursday, so everything goes on the 2pm van on Thursday 11 February. Stopping orders on Wednesday at 5pm gives Tom’s team Wednesday evening and Thursday morning to pack.</p>
+<p>We’ll lose some late orders: about a fifth of last year’s came in on the Thursday. But 114 of roughly 920 orders were late or missing last year, and we’d rather lose a few than let people down. We’ll publicise the date earlier to make up for it.</p>
+
+<h3>New medium boxes</h3>
+<p>We’re switching to Hallam’s one-piece box, which holds the pot in place. It costs 71p against 62p now, about £135 more across 1,500. If Tom orders by 7 January, they should arrive around 21 January. Small and large boxes stay the same.</p>
+<p>About 400 old mediums are left and should be used up by the end of January. Tom will keep any leftovers for plastic-pot orders.</p>
+
+<h3>Refunds in Valentine’s week</h3>
+<p>If a plant arrives dead or late, orders up to £40 get a same-day refund with no photo needed. Over £40, we still ask for a photo. This covers only orders due to arrive 8–14 February. After that we go back to photos for everything.</p>
+
+<h3>Delivery charge</h3>
+<p>It stays at £4.95 for now, and we’ll look again at the end of February. Priya would like £5.95, because the courier’s price rises to an average of £6.10 a parcel on 1 January and we’ll lose about £1.15 on each one. Nadia’s worry is putting off new customers before Valentine’s. The alternative Nadia suggested is free delivery over £40, with plants up by £1.</p>
+
+<h2>Still open</h2>
+<h3>Extra packing help for Valentine’s</h3>
+<p>Tom would like a temp, or Jo’s brother, for perhaps five or six days. Colin isn’t against it but wants to see how January goes first.</p>
+<h3>Lead plant for Valentine’s</h3>
+<p>Red anthuriums or string of hearts. String of hearts tangles in transit, and nobody has tried it in the new box yet.</p>
+
+<h2>Dates</h2>
+<table>
+  <thead>
+    <tr><th class="when" scope="col">Date</th><th scope="col">What’s happening</th></tr>
+  </thead>
+  <tbody>
+    <tr><th scope="row">Until 4 January</th><td>No parcels go out. The last collection was 23 December, and the next is Monday 4 January.</td></tr>
+    <tr><th scope="row">Tue 5 January</th><td>Next catch-up, 10am. It’s on Tuesday this time, not Monday.</td></tr>
+    <tr><th scope="row">Wed 10 February</th><td>Last orders for Valentine’s, 5pm.</td></tr>
+    <tr><th scope="row">Thu 11 February</th><td>Valentine’s orders go on the 2pm van.</td></tr>
+    <tr><th scope="row">Fri 12 February</th><td>Valentine’s orders arrive.</td></tr>
+    <tr><th scope="row">End of February</th><td>Look at the delivery charge again.</td></tr>
+  </tbody>
+</table>
+</main>
+</body>
+</html>

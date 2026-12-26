@@ -1,0 +1,86 @@
+{
+ "sides": {
+  "A": "plain",
+  "B": "leaf"
+ },
+ "rather_kind": "leaf",
+ "A": {
+  "things": [
+   {
+    "thing": "When last orders for Valentine's close, and which day the plants arrive",
+    "did": "Read the opening paragraph on the first screen; the Dates table at the end agrees.",
+    "done": "yes",
+    "answer": "Last orders close 5pm on Wednesday 10 February, for delivery on Friday 12 February. It replaces the Thursday noon time."
+   },
+   {
+    "thing": "What I, Nadia, have to do, and by when",
+    "did": "Scrolled one screen down the who's-doing-what table and read my two rows.",
+    "done": "yes",
+    "answer": "Put the cutoff banner on the website and write the January newsletter copy by Friday 8 January (newsletter goes out Monday 11th). Send Bea the wording once it's written."
+   },
+   {
+    "thing": "Correct the notes: Priya will ring all eleven by Friday 15 January",
+    "did": "Tapped and held the 'Nobody yet' row, but nothing appeared for changing or marking it, so I asked in the chat for the row to be changed and the 'One job still needs someone' line to be removed. I saw nothing else wrong.",
+    "done": "partly",
+    "answer": "Asked in chat: change 'Nobody yet / No date set' to Priya, by Friday 15 January, and take out the 'One job still needs someone to take it' line. The page itself still says 'Nobody yet'."
+   }
+  ],
+  "first_words_needed": "Last orders for Valentine’s are 5pm on Wednesday 10 February",
+  "before_them": "Only the title and the line with the date and who was present.",
+  "pressed_in_vain_or_twice": [
+   "Tapped 'Nobody yet': nothing happened.",
+   "Held 'Nobody yet': nothing happened."
+  ],
+  "worked_out_yourself": [
+   "That the page can't be changed or marked from the phone, so the correction had to go in the chat.",
+   "That the correction affects two places: the table row and the line near the top."
+  ],
+  "wrong_hidden_or_left_out": [
+   "No way on the page to change or mark anything; the chat says to change the row but not how.",
+   "The three-column table is squeezed on a phone, so the rows are long and narrow.",
+   "I found no wrong facts."
+  ]
+ },
+ "B": {
+  "things": [
+   {
+    "thing": "When last orders for Valentine's close, and which day the plants arrive",
+    "did": "Scrolled one screen, past the jobs list, to the first heading under 'What we decided'.",
+    "done": "yes",
+    "answer": "Orders close at 5pm on Wednesday 10 February; everything goes on the Thursday 11 February van and arrives on Friday 12 February. It replaces the Thursday noon cutoff."
+   },
+   {
+    "thing": "What I, Nadia, have to do, and by when",
+    "did": "Read my single entry on the first screen.",
+    "done": "yes",
+    "answer": "Put the Valentine's banner on the website and write the newsletter copy, then share the wording with Bea, by Fri 8 January. The newsletter goes out Monday 11 January."
+   },
+   {
+    "thing": "Correct the notes: Priya will ring all eleven by Friday 15 January",
+    "did": "Selected 'Nobody yet', typed a comment in the box that appeared and sent it. It was attached to those words and showed 'Queued for Claude'. I saw nothing else wrong.",
+    "done": "partly",
+    "answer": "Comment: 'Priya has since told me she'll ring all eleven herself, by Friday 15 January. Please change 'Nobody yet' to Priya and 'No date set' to By Fri 15 January.' The notes' own text still says 'Nobody yet' until a fresh copy is made."
+   }
+  ],
+  "first_words_needed": "Valentine’s orders close at 5pm on Wednesday 10 February",
+  "before_them": "The title, the names, and the whole who's-doing-what list (Nobody yet, Tom, Nadia, Bea): about one screen of scrolling.",
+  "pressed_in_vain_or_twice": [
+   "Opened the leaf button first and got a panel with Menu, Questions, Tasks and Threads; I shut it and selected the words instead."
+  ],
+  "worked_out_yourself": [
+   "That the unlabelled leaf button is for comments.",
+   "That selecting words brings up a comment box for exactly those words.",
+   "That 'Queued for Claude' means the comment is waiting and the notes haven't changed yet."
+  ],
+  "wrong_hidden_or_left_out": [
+   "The leaf button covers the ends of a few lines at the bottom right until you scroll.",
+   "The Valentine's cutoff is not on the first screen, though it is the main decision.",
+   "I found no wrong facts."
+  ]
+ },
+ "rather": "B",
+ "margin": "slight",
+ "reason": "Both had the same right answers and both flagged the job nobody took. A put the Valentine's time and arrival day at the very top, which was quicker, and its dates table is handy. But A's three-column table is squeezed on a phone, my jobs are split over two rows a screen down, and I could not mark the correction on the page. B's list reads easily at phone width, has my job in one entry on the first screen, and let me put the correction right on 'Nobody yet'. B also needs changing in only one place, where A needs two. Neither gave me a corrected copy on the spot.",
+ "decided_by": "Being able to select 'Nobody yet' on B's page and leave the correction there, plus a jobs list that reads better on a phone.",
+ "setup_problem": ""
+}

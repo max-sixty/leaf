@@ -3,9 +3,11 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import {
+  Clock,
   ConfigProvider,
   DateTime,
   Deferred,
+  Duration,
   Effect,
   Fiber,
   FileSystem,
@@ -578,6 +580,168 @@ describe("server/serving/listing-publisher & lifetime", () => {
           expect(keyPage).toContain("const icon = button.firstElementChild;");
           expect(keyPage).toContain('say("copy", "Copy code");');
           expect(keyPage).not.toContain("showAction");
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it("ages a page listing at its canonical deadline without quiet refolds and regenerates after cache loss", async () => {
+    const noopWakeLayer = Layer.succeed(WakeNotifier, {
+      wakePage: () => Effect.void,
+      wakeInterrupted: () => Effect.void,
+      wakeRetryAt: () => Effect.succeed(null),
+      nameAdmittedThread: () => Effect.void,
+      titleUntitledThreads: () => Effect.succeed(false),
+    });
+    const startEpoch = DateTime.makeUnsafe("2026-12-24T12:00:00Z").epochMilliseconds;
+    const layer = TestClock.layer().pipe(
+      Layer.provideMerge(noopWakeLayer),
+      Layer.provideMerge(BaseDeps),
+    );
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(startEpoch);
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-aging-" });
+          const pageDir = pathService.join(temp, "page");
+          yield* cmdInit(pageDir, { selected: [] });
+          const canon = yield* canonicalPath(pageDir);
+
+          const startMs = yield* Clock.currentTimeMillis;
+          const deadlineMs = startMs + 1000;
+          const deadlineIso = DateTime.formatIso(DateTime.makeUnsafe(deadlineMs));
+          let folds = 0;
+          const settled = yield* Ref.make<Deferred.Deferred<void>>(
+            yield* Deferred.make<void>(),
+          );
+          const nextPublish = Effect.gen(function* () {
+            const d = yield* Deferred.make<void>();
+            yield* Ref.set(settled, d);
+            return d;
+          });
+
+          const live = {
+            listening: false,
+            unanswered_wake: null,
+            session_alive: null,
+            live_turn: null,
+            session_name: null,
+            input_wakes: false,
+          };
+
+          const firstDone = yield* nextPublish;
+          yield* startListingPublisher({
+            pageDir: canon,
+            serverId: "clock-server",
+            url: "http://127.0.0.1:12345/abcd/?t=tok",
+            onFileChange: Effect.succeed(Stream.never),
+            readListing: Effect.gen(function* () {
+              folds += 1;
+              const nowMs = yield* Clock.currentTimeMillis;
+              const running = nowMs < deadlineMs;
+              return {
+                reading: "r-fixed",
+                live,
+                listing: {
+                  title: "Aging",
+                  claim_session: "s1",
+                  session_name: null,
+                  session_cwd: null,
+                  agent: "Agent",
+                  activity: running
+                    ? {
+                        presence: "here" as const,
+                        state: "running" as const,
+                        reason: null,
+                        intervention: null,
+                        detail: "measuring",
+                        observed: "",
+                        observed_kind: null,
+                        counts: { running: 1, waiting: 0, stalled: 0, undelivered: 0 },
+                        ts: null,
+                        next_transition_at: deadlineIso,
+                      }
+                    : {
+                        presence: "here" as const,
+                        state: "waiting" as const,
+                        reason: null,
+                        intervention: null,
+                        detail: "",
+                        observed: "",
+                        observed_kind: null,
+                        counts: { running: 0, waiting: 1, stalled: 0, undelivered: 0 },
+                        ts: null,
+                        next_transition_at: null,
+                      },
+                  questions: [],
+                  threads: { open: 0, unread: 0 },
+                  unread_threads: [],
+                },
+              };
+            }),
+            onMoved: Ref.get(settled).pipe(
+              Effect.flatMap((d) => Deferred.succeed(d, undefined)),
+              Effect.asVoid,
+            ),
+          });
+
+          const listingPath = yield* pageListingPath(canon);
+          yield* Deferred.await(firstDone);
+          while (!(yield* fs.exists(listingPath))) {
+            yield* TestClock.withLive(Effect.sleep("10 millis"));
+          }
+          const initial = JSON.parse(yield* fs.readFileString(listingPath)) as {
+            activity: {
+              presence: string;
+              state: string;
+              reason: string | null;
+              next_transition_at: string | null;
+            };
+          };
+          expect(initial.activity.state).toBe("running");
+          expect(initial.activity.next_transition_at).toBe(deadlineIso);
+          expect(folds).toBe(1);
+
+          // Before the canonical deadline, quiet ticks do not refold the page.
+          yield* TestClock.adjust(Duration.millis(500));
+          yield* TestClock.withLive(Effect.sleep("20 millis"));
+          expect(folds).toBe(1);
+
+          // Crossing the canonical deadline ages the listing immediately without any file edit.
+          const agedDone = yield* nextPublish;
+          yield* TestClock.adjust(Duration.millis(600));
+          yield* Deferred.await(agedDone);
+          let aged = initial;
+          while (aged.activity.state !== "waiting") {
+            yield* TestClock.withLive(Effect.sleep("10 millis"));
+            aged = JSON.parse(yield* fs.readFileString(listingPath));
+          }
+          expect([
+            aged.activity.presence,
+            aged.activity.state,
+            aged.activity.reason,
+            aged.activity.next_transition_at,
+          ]).toEqual(["here", "waiting", null, null]);
+          expect(folds).toBe(2);
+
+          // Quiet tick after aging performs no refold.
+          yield* TestClock.adjust(Duration.seconds(3));
+          yield* TestClock.withLive(Effect.sleep("20 millis"));
+          expect(folds).toBe(2);
+
+          // Deleting the listing file regenerates the identical listing on the next tick.
+          yield* fs.remove(listingPath);
+          const regenDone = yield* nextPublish;
+          yield* TestClock.adjust(Duration.seconds(3));
+          yield* Deferred.await(regenDone);
+          while (!(yield* fs.exists(listingPath))) {
+            yield* TestClock.withLive(Effect.sleep("10 millis"));
+          }
+          expect(JSON.parse(yield* fs.readFileString(listingPath))).toEqual(aged);
+          expect(folds).toBe(3);
         }),
       ).pipe(Effect.provide(layer)),
     );

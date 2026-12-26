@@ -8,6 +8,8 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import {
+  ConfigProvider,
+  Deferred,
   Duration,
   Effect,
   Exit,
@@ -23,8 +25,19 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vitest";
-import { pluginRoot, statIfExists } from "../storage/files";
-import { WATCH_FALLBACK_INTERVAL, isPageInput, openWatchFeed } from "./page-inputs";
+import { FileLock } from "../platform/file-lock";
+import { appendFdAtomic } from "../platform/fs-ops";
+import { appendObservations, clientInteractionRecords } from "../records/observations";
+import { readEvents } from "../records/events";
+import { EVENTS_FILE, pluginRoot, startLog, statIfExists } from "../storage/files";
+import { StateHome } from "../storage/state-home";
+import {
+  WATCH_FALLBACK_INTERVAL,
+  isPageInput,
+  openWatchFeed,
+  pageReading,
+  sourceReading,
+} from "./page-inputs";
 
 describe("server/serving/page-inputs", () => {
   it("classifies watched page inputs vs UNWATCHED noise and staged files", async () => {
@@ -538,6 +551,123 @@ await Effect.runPromise(
             }),
           );
           expect(Number(exitCode)).toBe(0);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("ignores observations.jsonl and staged .tmp files in pageReading/sourceReading and waits out an active append lock", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-reading-lock-",
+          });
+          const stateLayer = Layer.mergeAll(
+            StateHome.layer.pipe(
+              Layer.provide(
+                ConfigProvider.layer(
+                  ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: dir }),
+                ),
+              ),
+            ),
+            FileLock.layer,
+          );
+
+          yield* Effect.gen(function* () {
+            const pageDir = pathService.join(dir, "page");
+            yield* fs.makeDirectory(pageDir, { recursive: true });
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "index.html"),
+              "<!doctype html><html><head><title>T</title></head><body><main><p>Hi</p></main></body></html>",
+            );
+            yield* startLog(pageDir);
+
+            const beforePage = yield* pageReading(pageDir);
+            const beforeSource = yield* sourceReading(pageDir);
+
+            // Interaction trace appends and atomic staging temp files leave both readings unchanged.
+            for (const seq of [1, 2]) {
+              yield* appendObservations(
+                pageDir,
+                clientInteractionRecords("tab-1", "/", [
+                  {
+                    type: "click",
+                    observed_at: "2099-01-01T00:00:00.000Z",
+                    sequence: seq,
+                    monotonic_ms: seq * 10,
+                    visibility: "visible",
+                  },
+                ]),
+              );
+              expect(yield* pageReading(pageDir)).toBe(beforePage);
+              expect(yield* sourceReading(pageDir)).toBe(beforeSource);
+            }
+            yield* fs.writeFileString(
+              pathService.join(pageDir, ".leaf-01234567.tmp"),
+              "{}",
+            );
+            expect(yield* pageReading(pageDir)).toBe(beforePage);
+
+            // Editing index.html moves both readings.
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "index.html"),
+              "<!doctype html><html><head><title>T</title></head><body><main><p>Revised</p></main></body></html>",
+            );
+            expect(yield* pageReading(pageDir)).not.toBe(beforePage);
+            expect(yield* sourceReading(pageDir)).not.toBe(beforeSource);
+
+            // pageReading waits out an active flock on events.jsonl so it never sees a half-written append.
+            const realLock = yield* FileLock;
+            const contenderBlocked = yield* Deferred.make<void>();
+            let lockCalls = 0;
+            const observingLock = FileLock.of({
+              ...realLock,
+              withLock: (lockPath, use, opts) =>
+                Effect.suspend(() => {
+                  if (lockPath.endsWith(EVENTS_FILE)) {
+                    lockCalls += 1;
+                    if (lockCalls === 1) {
+                      return Deferred.succeed(contenderBlocked, undefined).pipe(
+                        Effect.andThen(realLock.withLock(lockPath, use, opts)),
+                      );
+                    }
+                  }
+                  return realLock.withLock(lockPath, use, opts);
+                }),
+            });
+
+            const eventsPath = pathService.join(pageDir, EVENTS_FILE);
+            const enc = new TextEncoder();
+            const firstHalf = enc.encode(
+              '{"id":"half0001","ts":"2026-12-24T00:00:00Z","kind":"comment","author":"user","revision":1,"text":"ha',
+            );
+            const secondHalf = enc.encode('lf","attention":true}\n');
+            let lookFiber: Fiber.Fiber<string, unknown> | undefined;
+
+            yield* realLock.withLock(
+              eventsPath,
+              (lock) =>
+                Effect.gen(function* () {
+                  yield* appendFdAtomic(lock.fd, firstHalf, 0);
+                  lookFiber = yield* pageReading(pageDir).pipe(
+                    Effect.provideService(FileLock, observingLock),
+                    Effect.forkChild,
+                  );
+                  yield* Deferred.await(contenderBlocked);
+                  expect(lookFiber.pollUnsafe()).toBeUndefined();
+                  yield* appendFdAtomic(lock.fd, secondHalf, firstHalf.byteLength);
+                }),
+              { openExisting: true },
+            );
+
+            const named = yield* Fiber.join(lookFiber!);
+            expect(named).toBe(yield* pageReading(pageDir));
+            const events = yield* readEvents(pageDir);
+            expect(events.at(-1)?.text).toBe("half");
+          }).pipe(Effect.provide(stateLayer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );

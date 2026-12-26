@@ -672,6 +672,7 @@ export class ServingRuntime extends Context.Service<
       // Bounded execution cache shared across every page source, snapshot
       // capture, live shell, and prewarm on this serving runtime.
       const pendingArtifacts = new Map<string, RevisionArtifact>();
+      const lastExecuted = new Map<string, ExecutingArtifact>();
       const execCache = yield* Cache.make({
         capacity: 64,
         lookup: (key: ExecCacheKey) => {
@@ -698,6 +699,7 @@ export class ServingRuntime extends Context.Service<
         const pkgStamp = yield* provideFs(
           packageStamp(artifact.packages, canonicalDir),
         );
+        const execIdKey = `${canonicalDir}\0${artifact.digest}`;
         const key = new ExecCacheKey({
           canonicalDir,
           digest: artifact.digest,
@@ -705,7 +707,20 @@ export class ServingRuntime extends Context.Service<
         });
         pendingArtifacts.set(artifact.digest, artifact);
         return yield* Cache.get(execCache, key).pipe(
+          Effect.tap((exec) =>
+            Effect.sync(() => {
+              if (!lastExecuted.has(execIdKey) && lastExecuted.size >= 64) {
+                const oldest = lastExecuted.keys().next().value;
+                if (oldest !== undefined) lastExecuted.delete(oldest);
+              }
+              lastExecuted.set(execIdKey, exec);
+            }),
+          ),
           Effect.tapError(() => Cache.invalidate(execCache, key)),
+          Effect.catchTag("RefusedError", (err) => {
+            const held = lastExecuted.get(execIdKey);
+            return held !== undefined ? Effect.succeed(held) : Effect.fail(err);
+          }),
           Effect.ensuring(
             Effect.sync(() => {
               if (pendingArtifacts.size > 128) pendingArtifacts.clear();

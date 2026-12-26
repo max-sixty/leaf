@@ -87,16 +87,28 @@ const bytesResponse = Effect.fnUntraced(function* <E, R>(
     });
   }
   const { start, end } = range ?? { start: 0, end: total };
+  const status = range === undefined ? 200 : 206;
+  const headers = {
+    "Accept-Ranges": "bytes",
+    ...(range === undefined
+      ? {}
+      : { "Content-Range": `bytes ${start}-${end - 1}/${total}` }),
+    ...extraHeaders,
+  };
+  if (request.method === "HEAD") {
+    return HttpServerResponse.empty({
+      status,
+      headers: {
+        "Content-Type": formatContentType(mime),
+        "Content-Length": String(end - start),
+        ...headers,
+      },
+    });
+  }
   return HttpServerResponse.uint8Array(yield* read(start, end), {
-    status: range === undefined ? 200 : 206,
+    status,
     contentType: formatContentType(mime),
-    headers: {
-      "Accept-Ranges": "bytes",
-      ...(range === undefined
-        ? {}
-        : { "Content-Range": `bytes ${start}-${end - 1}/${total}` }),
-      ...extraHeaders,
-    },
+    headers,
   });
 });
 

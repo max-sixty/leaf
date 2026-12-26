@@ -384,7 +384,7 @@ test("a save keeps the words the user changed and takes the agent's other change
       "a sentence each at the end of a paragraph",
       change("a board.", "a board. Come and see it."),
       change("a board.", "two boards. Ask Mel."),
-      change("a board.", "two boards. Ask Mel. Come and see it."),
+      change("a board.", "two boards. Come and see it. Ask Mel."),
     ],
     [
       "the user's sentence, and one more",
@@ -406,9 +406,9 @@ test("a save keeps the words the user changed and takes the agent's other change
     ],
     [
       "one word the same way, and another word",
-      change("Prices go", "Fees go"),
-      change("Prices go up", "Fees go right up"),
-      change("Prices go up", "Fees go right up"),
+      change("put in a", "put up a"),
+      change("put in a", "put up a wide"),
+      change("put in a", "put up a wide"),
     ],
     [
       "a paragraph each at the end",
@@ -424,6 +424,49 @@ test("a save keeps the words the user changed and takes the agent's other change
     ],
   ])
     assert.equal(mergeEdits(was, own, now), merged, name);
+});
+
+test("a save puts the agent's sentence in its own paragraph as the user adds and drops others", () => {
+  const [nine, elm, coat] = [
+    "We open at nine.",
+    "The door is on Elm Street.",
+    "Bring a coat.",
+  ];
+  const parking = "Parking is free.";
+  for (const [name, own, now, merged] of [
+    [
+      "one added before two the user changed",
+      [nine, parking, `${elm} It is green.`, `${coat} Wear boots.`],
+      [nine, `${elm} Ring twice.`, coat],
+      [nine, parking, `${elm} It is green. Ring twice.`, `${coat} Wear boots.`],
+    ],
+    [
+      "one taken out before two the user changed",
+      [`${elm} It is green.`, `${coat} Wear boots.`],
+      [nine, `${elm} Ring twice.`, coat],
+      [`${elm} It is green. Ring twice.`, `${coat} Wear boots.`],
+    ],
+    // The agent's sentence has no paragraph left to stand in.
+    [
+      "its own taken out",
+      [`${elm} It is green.`, `${coat} Wear boots.`],
+      [`${nine} Ring twice.`, elm, coat],
+      [`${elm} It is green.`, `${coat} Wear boots.`],
+    ],
+    [
+      "another put in the place of its own",
+      [nine, parking, coat],
+      [nine, `${elm} Ring twice.`, coat],
+      [nine, parking, coat],
+    ],
+  ]) {
+    const text = (/** @type {string[]} */ paragraphs) => paragraphs.join("\n\n");
+    assert.equal(
+      mergeEdits(text([nine, elm, coat]), text(own), text(now)),
+      text(merged),
+      name,
+    );
+  }
 });
 
 test("a save merges a paragraph written without spaces", () => {

@@ -32,7 +32,7 @@ import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { randomHex, shellQuote } from "../platform/util";
 import { acknowledged, readEvents } from "../records/events";
-import { PageServices, pageUrl } from "../serving/service-record";
+import { PageServices } from "../serving/service-record";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 
@@ -169,17 +169,18 @@ const codexTask = Effect.fnUntraced(function* (
       const leafRun = Effect.fnUntraced(function* (
         args: ReadonlyArray<string>,
         stdin = "",
+        outFile?: string,
       ) {
         const seq = ++callSeq;
         const inFile = at(`stdin-${seq}`);
-        const outFile = at(`out-${seq}`);
+        const targetOut = outFile ?? at(`out-${seq}`);
         yield* fs.writeFileString(inFile, stdin);
         yield* Queue.offer(
           typed,
-          `${[leafBin, ...args].map(shellQuote).join(" ")} < ${shellQuote(inFile)} > ${shellQuote(outFile)} 2>&1; echo $?\n`,
+          `${[leafBin, ...args].map(shellQuote).join(" ")} < ${shellQuote(inFile)} > ${shellQuote(targetOut)} 2>&1; echo $?\n`,
         );
         const exit = yield* Queue.take(exits);
-        const out = yield* fs.readFileString(outFile);
+        const out = yield* fs.readFileString(targetOut);
         return { exitCode: Number(exit), out };
       });
       /** Run one `leaf` command in the task and assert exit 0. */
@@ -223,31 +224,21 @@ const codexTask = Effect.fnUntraced(function* (
   yield* leaf(["page", "init", page]);
   yield* fs.writeFileString(pathService.join(page, "index.html"), PAGE_HTML);
 
+  yield* Effect.addFinalizer(() =>
+    host
+      .kill()
+      .pipe(
+        Effect.andThen(Claims.use((claims) => claims.remove(page))),
+        Effect.andThen(eventually(noAdapter)),
+        Effect.provide(context),
+        Effect.ignore,
+      ),
+  );
   let url = "";
   if (autoStart) {
-    const started = yield* Effect.acquireRelease(leaf(["server", "start", page]), () =>
-      host
-        .kill()
-        .pipe(
-          Effect.andThen(Claims.use((claims) => claims.remove(page))),
-          Effect.andThen(eventually(noAdapter)),
-          Effect.provide(context),
-          Effect.ignore,
-        ),
-    );
+    const started = yield* leaf(["server", "start", page]);
     yield* eventually(adapter);
     url = (JSON.parse(started) as { readonly url: string }).url;
-  } else {
-    yield* Effect.addFinalizer(() =>
-      host
-        .kill()
-        .pipe(
-          Effect.andThen(Claims.use((claims) => claims.remove(page))),
-          Effect.andThen(eventually(noAdapter)),
-          Effect.provide(context),
-          Effect.ignore,
-        ),
-    );
   }
 
   /** Post `text` as the user does from the page and return the admitted event id. */
@@ -1134,25 +1125,31 @@ describe.concurrent("integration/codex-adapter", () => {
           } else {
             const runner = yield* task.startCodex();
             ownerPid = runner.host.pid;
+            const runOut = task.at("server-run.out");
             yield* Effect.addFinalizer(() =>
               task.leafRun(["server", "stop", task.page]).pipe(Effect.ignore),
             );
-            yield* Effect.forkScoped(runner.leafRun(["server", "run", task.page]));
-            const running = yield* eventually(task.server);
-            const token = yield* PageServices.use((s) => s.hostKey).pipe(
-              Effect.provide(task.context),
+            yield* Effect.forkScoped(
+              runner.leafRun(["server", "run", task.page], "", runOut),
             );
-            url = pageUrl(task.page, running.host, running.port, token);
+            const line = yield* eventually(
+              readOrUndefined(runOut).pipe(
+                Effect.map((s) =>
+                  s !== undefined && s.includes("\n")
+                    ? s.slice(0, s.indexOf("\n")).trim()
+                    : undefined,
+                ),
+              ),
+            );
+            url = (JSON.parse(line) as { readonly url: string }).url;
           }
 
-          const claim = yield* eventually(
-            Claims.use((c) => c.read(task.page)).pipe(
-              Effect.map((c) => c ?? undefined),
-              Effect.provide(task.context),
-            ),
+          const claim = yield* Claims.use((c) => c.read(task.page)).pipe(
+            Effect.provide(task.context),
           );
-          assert.strictEqual(claim.claim.id, task.session);
-          assert.deepStrictEqual(claim.session?.owner, {
+          assert.isNotNull(claim);
+          assert.strictEqual(claim!.claim.id, task.session);
+          assert.deepStrictEqual(claim!.session?.owner, {
             kind: "pid",
             pid: ownerPid,
           });

@@ -27,6 +27,7 @@ import defaultPackageRegistry from "../../packages/default/registry.json";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
+import { relPkg, writeFiles } from "../commands/cli-test-helpers";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import * as fsOps from "../platform/fs-ops";
@@ -1876,6 +1877,21 @@ interface LivePage {
   readonly post: (path: string, body: unknown) => Effect.Effect<Response>;
 }
 
+const askOf = (
+  server: PageServerHandle,
+  path: string,
+  init?: RequestInit,
+): Effect.Effect<Response> =>
+  Effect.promise(() =>
+    fetch(`${server.origin}${server.pageRoot}${path}`, {
+      ...init,
+      headers: {
+        Cookie: `${server.cookieName}=${server.token}`,
+        ...(init?.headers as Record<string, string> | undefined),
+      },
+    }),
+  );
+
 const onLivePage = <E>(
   run: (
     page: LivePage,
@@ -1892,16 +1908,7 @@ const onLivePage = <E>(
         yield* prepare(pageDir, tempRoot);
         yield* activateSource(pageDir);
         const server = yield* startPageServer({ mode: "live", pageDir });
-        const ask: LivePage["ask"] = (path, init) =>
-          Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}${path}`, {
-              ...init,
-              headers: {
-                Cookie: `${server.cookieName}=${server.token}`,
-                ...(init?.headers as Record<string, string> | undefined),
-              },
-            }),
-          );
+        const ask: LivePage["ask"] = (path, init) => askOf(server, path, init);
         yield* run({
           pageDir,
           tempRoot,
@@ -2430,16 +2437,7 @@ describe("what a live page's server answers", () => {
 </html>`;
           yield* fs.writeFileString(pathService.join(pageDir, "index.html"), baseHtml);
           const server = yield* startPageServer({ mode: "live", pageDir });
-          const ask = (path: string, init?: RequestInit) =>
-            Effect.promise(() =>
-              fetch(`${server.origin}${server.pageRoot}${path}`, {
-                ...init,
-                headers: {
-                  Cookie: `${server.cookieName}=${server.token}`,
-                  ...init?.headers,
-                },
-              }),
-            );
+          const ask: LivePage["ask"] = (path, init) => askOf(server, path, init);
           const postRaw = (raw: string) =>
             ask("/api/event", {
               method: "POST",
@@ -2555,7 +2553,7 @@ describe("what a live page's server answers", () => {
             stateBody.browser.views["1"]!.thread.threads.map((t) => t.id),
           ).toContain(posted.id);
 
-          // Design comments (with & without quote) and drawing-only comments are admitted.
+          // Quoted design comments and drawing-only comments are admitted.
           const designRes = yield* postRaw(
             JSON.stringify({
               kind: "comment",
@@ -2604,7 +2602,7 @@ describe("what a live page's server answers", () => {
           expect(drawEv.drawing).toEqual(drawing);
           expect("text" in drawEv).toBe(false);
 
-          // Agent-only / unknown event kinds are refused with 400 {ok: false, final: true}.
+          // Browser-refused `report` and unknown-message `edit` return 400 {ok: false, final: true}.
           for (const bad of [
             {
               kind: "report",
@@ -2628,15 +2626,8 @@ describe("what a live page's server answers", () => {
           // Admits an action on an older revision whose custom package was removed on re-init,
           // and serves a local package's override of vendor/effect-ui.js.
           const overlay = pathService.join(tempRoot, "own-pkg");
-          yield* fs.makeDirectory(pathService.join(overlay, "widgets"), {
-            recursive: true,
-          });
-          yield* fs.makeDirectory(pathService.join(overlay, "vendor"), {
-            recursive: true,
-          });
-          yield* fs.writeFileString(
-            pathService.join(overlay, "registry.json"),
-            JSON.stringify({
+          yield* writeFiles(overlay, {
+            "registry.json": JSON.stringify({
               "lf-local-draft": {
                 description: "Local editable draft",
                 attributes: { type: "object", properties: {}, required: ["id"] },
@@ -2655,21 +2646,13 @@ describe("what a live page's server answers", () => {
                 },
               },
             }),
-          );
-          yield* fs.writeFileString(
-            pathService.join(overlay, "widgets", "lf-local-draft.js"),
-            "export function upgrade() {}\n",
-          );
-          yield* fs.writeFileString(
-            pathService.join(overlay, "vendor", "effect-ui.js"),
-            "// the package's own Effect UI",
-          );
+            "widgets/lf-local-draft.js": "export function upgrade() {}\n",
+            "vendor/effect-ui.js": "// the package's own Effect UI",
+          });
 
-          const rawOverlayRel = pathService.relative(process.cwd(), overlay);
-          const overlaySelector = rawOverlayRel.startsWith(".")
-            ? rawOverlayRel
-            : `./${rawOverlayRel}`;
-          yield* cmdInit(pageDir, { selected: ["default", overlaySelector] });
+          yield* cmdInit(pageDir, {
+            selected: ["default", relPkg(pathService, overlay)],
+          });
           yield* fs.writeFileString(
             pathService.join(pageDir, "index.html"),
             baseHtml.replace(
@@ -2763,15 +2746,9 @@ describe("what a live page's server answers", () => {
             yield* fs.makeTempDirectoryScoped({ prefix: "leaf-frozen-pkg-" }),
           );
           const pkgDir = pathService.join(tempRoot, "custom");
-          yield* fs.makeDirectory(pkgDir, { recursive: true });
-          yield* fs.writeFileString(
-            pathService.join(pkgDir, "defaults.css"),
-            "p { color: red; }",
-          );
-          const rawPkgRel = pathService.relative(process.cwd(), pkgDir);
-          const pkgSelector = rawPkgRel.startsWith(".") ? rawPkgRel : `./${rawPkgRel}`;
+          yield* writeFiles(pkgDir, { "defaults.css": "p { color: red; }" });
           const pageDir = pathService.join(tempRoot, "page");
-          yield* cmdInit(pageDir, { selected: [pkgSelector] });
+          yield* cmdInit(pageDir, { selected: [relPkg(pathService, pkgDir)] });
           const html =
             '<!doctype html><html><head><title>Frozen</title></head><body><main><p>Frozen</p><template id="practice" data-sample><h1>Frozen child</h1><p>Words</p></template></main></body></html>';
           yield* fs.writeFileString(pathService.join(pageDir, "index.html"), html);
@@ -2802,16 +2779,6 @@ describe("what a live page's server answers", () => {
             snapshot: snapshot.source,
           });
           const live = yield* startPageServer({ mode: "live", pageDir });
-          const askOf = (srv: PageServerHandle, path: string, init?: RequestInit) =>
-            Effect.promise(() =>
-              fetch(`${srv.origin}${srv.pageRoot}${path}`, {
-                ...init,
-                headers: {
-                  Cookie: `${srv.cookieName}=${srv.token}`,
-                  ...(init?.headers as Record<string, string> | undefined),
-                },
-              }),
-            );
           const frozenRoot = `${preview.pageRoot}/revisions/${beforeExec.identity}`;
 
           const previewDoc = yield* askOf(preview, "/").pipe(

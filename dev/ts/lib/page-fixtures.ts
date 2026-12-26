@@ -24,7 +24,10 @@ import { Effect, Equal, FileSystem, Path, Result, Schema } from "effect";
 import type { CliError } from "effect/cli";
 import type { ChildProcessSpawner } from "effect/process";
 import type { FileLock } from "../../../server/platform/file-lock.ts";
-import { errorMessage } from "../../../server/platform/refusals.ts";
+import {
+  errorMessage,
+  type ExitStatusError,
+} from "../../../server/platform/refusals.ts";
 import { authoredFiles } from "../../../server/records/activation.ts";
 import { readEvents } from "../../../server/records/events.ts";
 import { appendObservations } from "../../../server/records/observations.ts";
@@ -96,7 +99,11 @@ export interface PreparedPage {
 export type LeafRunner = (
   args: ReadonlyArray<string>,
   inputText?: string,
-) => Effect.Effect<string, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner>;
+) => Effect.Effect<
+  string,
+  CliError.UserError | ExitStatusError,
+  ChildProcessSpawner.ChildProcessSpawner
+>;
 
 const CaptureSpecSchema = Schema.Struct({
   file: Schema.optionalKey(Schema.String),
@@ -436,7 +443,7 @@ const patchManifest = (
   runLeaf: LeafRunner,
 ): Effect.Effect<
   unknown,
-  CliError.UserError,
+  CliError.UserError | ExitStatusError,
   ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -461,7 +468,7 @@ const capturedValue = (
   runLeaf: LeafRunner,
 ): Effect.Effect<
   unknown,
-  CliError.UserError,
+  CliError.UserError | ExitStatusError,
   ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -497,7 +504,7 @@ const dataOperations = (
   },
 ): Effect.Effect<
   Array<DataOperation>,
-  CliError.UserError,
+  CliError.UserError | ExitStatusError,
   FileLock | FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -617,7 +624,7 @@ export const readFixture = (
   },
 ): Effect.Effect<
   PageFixture,
-  CliError.UserError,
+  CliError.UserError | ExitStatusError,
   FileSystem.FileSystem | Path.Path | FileLock | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -700,7 +707,7 @@ const importReferencedMedia = (
   options: { readonly source: string; readonly assets?: string | undefined },
 ): Effect.Effect<
   void,
-  CliError.UserError,
+  CliError.UserError | ExitStatusError,
   FileLock | FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -753,7 +760,7 @@ export const refreshMedia = (
   options?: { readonly assets?: string | undefined },
 ): Effect.Effect<
   void,
-  CliError.UserError,
+  CliError.UserError | ExitStatusError,
   FileLock | FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
@@ -774,7 +781,7 @@ export const refreshData = (
   options: { readonly literals?: boolean } = {},
 ): Effect.Effect<
   void,
-  CliError.UserError,
+  CliError.UserError | ExitStatusError,
   | FileSystem.FileSystem
   | Path.Path
   | RevisionCache
@@ -886,7 +893,7 @@ export const preparePage = (
   },
 ): Effect.Effect<
   PreparedPage,
-  CliError.UserError,
+  CliError.UserError | ExitStatusError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock

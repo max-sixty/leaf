@@ -21,9 +21,11 @@ import {
   onItAged,
   openThread,
   pasteScreenshot,
+  raisedErrorsInPage,
   restPastDwell,
   searchFor,
   summarizePlanBackups,
+  threadsInPanelInPage,
   watched,
   withoutNews,
 } from "./helpers.ts";
@@ -53,7 +55,7 @@ export async function floatingThread(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await ctx.threadsInPanel.choose();
+  await ctx.run(threadsInPanelInPage.call("choose", page));
   await ctx.goToThreads();
   await page.locator('.lf-fp-thread[data-lf-key="7b3e0a41"]').click();
   await ctx.expect(page.locator(panelView("thread"))).toBeVisible();
@@ -92,7 +94,9 @@ export async function shareLink(
   ctx: DriveContext,
 ): Promise<void> {
   await page.evaluate(
-    asBrowserFn("() => { Clipboard.prototype.writeText = () => Promise.reject(new Error('refused')); }"),
+    asBrowserFn(
+      "() => { Clipboard.prototype.writeText = () => Promise.reject(new Error('refused')); }",
+    ),
   );
   await ctx.openMenu();
   await page.locator('.lf-fp-item[data-lf-row="share"]').click();
@@ -141,7 +145,10 @@ export async function messageCopyHover(
   ctx: DriveContext,
 ): Promise<void> {
   await floatingThread(page, ctx);
-  await page.locator(`${panelView("thread")} .lf-msg-copy`).first().hover();
+  await page
+    .locator(`${panelView("thread")} .lf-msg-copy`)
+    .first()
+    .hover();
   await restPastDwell(page, ctx);
 }
 
@@ -171,7 +178,9 @@ export async function panelErrors(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await ctx.raisedErrors.raisePassed("Draft kept; can't be edited here");
+  await ctx.run(
+    raisedErrorsInPage.call("raisePassed", page, "Draft kept; can't be edited here"),
+  );
   await ctx.expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).toBeAttached();
   await page.locator(".lf-fp-icon").click();
   await page.locator(".lf-fp-controls").waitFor();
@@ -211,7 +220,9 @@ export async function panelStatusTerminal(
     await route.fulfill({ response, json: body });
   });
   await withoutNews(page);
-  await ctx.waitUntilReady(state as { readonly reading: string; readonly taken: number });
+  await ctx.waitUntilReady(
+    state as { readonly reading: string; readonly taken: number },
+  );
   await moreMenu(page, ctx);
 }
 
@@ -231,7 +242,9 @@ export async function panelUnreachable(
     await route.fulfill({ response, json: body });
   });
   await withoutNews(page);
-  await ctx.waitUntilReady(state as { readonly reading: string; readonly taken: number });
+  await ctx.waitUntilReady(
+    state as { readonly reading: string; readonly taken: number },
+  );
   await page.route("**/api/**", (route) => route.abort());
   await ctx.expect(page.locator('.lf-fp-icon[data-lf-tone="blocked"]')).toBeVisible();
 }
@@ -244,7 +257,9 @@ export async function panelUnsent(
   await page.locator(".lf-fp-field leaf-text").click();
   await page.keyboard.insertText("Could the second phase start in March?");
   await page.keyboard.press("ControlOrMeta+Enter");
-  await ctx.expect(page.locator(`${panelView("thread")} .lf-msg-sending`)).toBeVisible();
+  await ctx
+    .expect(page.locator(`${panelView("thread")} .lf-msg-sending`))
+    .toBeVisible();
   await ctx.settle();
 }
 
@@ -352,15 +367,30 @@ export async function tasksPlan(
   ctx: DriveContext,
 ): Promise<void> {
   const served = ctx.requireServed();
-  const opened = async (cmd: string, ...args: ReadonlyArray<string>): Promise<string> => {
+  const opened = async (
+    cmd: string,
+    ...args: ReadonlyArray<string>
+  ): Promise<string> => {
     const made = await ctx.leaf([cmd, "create", served.directory, ...args]);
     const last = made.trim().split("\n").at(-1) ?? "";
     return (JSON.parse(last) as { readonly id: string }).id;
   };
   const goal = await opened("task", "page", "--title", "Ship the resend");
   const under = ["--parent", goal];
-  const reproduce = await opened("task", "page", "--title", "Reproduce the stall", ...under);
-  const patch = await opened("task", "page", "--title", "Patch the retry loop", ...under);
+  const reproduce = await opened(
+    "task",
+    "page",
+    "--title",
+    "Reproduce the stall",
+    ...under,
+  );
+  const patch = await opened(
+    "task",
+    "page",
+    "--title",
+    "Patch the retry loop",
+    ...under,
+  );
   await opened(
     "thread",
     "--title",
@@ -419,7 +449,10 @@ export async function reactionPressed(
   const strip = page.locator(`${panelView("thread")} .lf-react-strip`).first();
   await strip.locator(".lf-react").first().click();
   await ctx.expect(strip.locator('.lf-react[aria-pressed="true"]')).toHaveCount(1);
-  await page.locator(`${panelView("thread")} .lf-msg-body`).first().click();
+  await page
+    .locator(`${panelView("thread")} .lf-msg-body`)
+    .first()
+    .click();
   await ctx.expect(strip.locator(".lf-react-palette")).toHaveCount(0);
   await ctx.settle();
 }
@@ -480,9 +513,8 @@ export async function agentEmojiAnswer(
     }>;
   };
   const reference = assertPresent(
-    delivery.batches
-      .flatMap((b) => b.events)
-      .find((ev) => ev.id === thanks["id"])?.answer?.ref,
+    delivery.batches.flatMap((b) => b.events).find((ev) => ev.id === thanks["id"])
+      ?.answer?.ref,
     "missing answer ref for thanks reply",
   );
   await ctx.leaf(["thread", "reply", reference, "--done", "--emoji", "👍"]);
@@ -513,7 +545,7 @@ export async function summaryPanel(
   await ctx.waitUntilReady(await ctx.requireServed().client.state(), {
     through: "state",
   });
-  await ctx.threadsInPanel.choose();
+  await ctx.run(threadsInPanelInPage.call("choose", page));
   await ctx.goToThreads();
   await page.locator(".lf-fp-thread", { hasText: "old backup" }).click();
   await ctx
@@ -526,7 +558,7 @@ export async function panelReplyEmpty(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await ctx.threadsInPanel.choose();
+  await ctx.run(threadsInPanelInPage.call("choose", page));
   await ctx.goToThreads();
   await page.locator(".lf-fp-thread:not([data-lf-resolved])").last().click();
   await ctx.expect(page.locator(panelView("thread"))).toBeVisible();
@@ -563,7 +595,9 @@ export async function panelDictating(
 ): Promise<void> {
   if (
     !(await page.evaluate<boolean>(
-      asBrowserFn("() => Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition)"),
+      asBrowserFn(
+        "() => Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition)",
+      ),
     ))
   ) {
     throw new Error(
@@ -601,11 +635,13 @@ export async function panelResolvedThread(
   const target = "7b3e0a41";
   await asAgent(ctx, "thread", "resolve", [target]);
   await ctx.waitUntilReady(await ctx.requireServed().client.state());
-  await ctx.threadsInPanel.choose();
+  await ctx.run(threadsInPanelInPage.call("choose", page));
   await ctx.goToThreads();
   const row = page.locator(`.lf-fp-thread[data-lf-key="${target}"]`);
   if (!(await row.isVisible())) {
-    await page.locator(".lf-fp-view .lf-rows-group button", { hasText: "Resolved" }).click();
+    await page
+      .locator(".lf-fp-view .lf-rows-group button", { hasText: "Resolved" })
+      .click();
   }
   await row.click();
   await ctx.expect(page.locator(panelView("thread"))).toBeVisible();
@@ -626,7 +662,9 @@ export async function panelDraftKept(
   await page.evaluate(asBrowserFn("() => document.activeElement?.blur()"));
   await ctx
     .expect(
-      page.locator(".lf-fp-row [data-lf-drafts]:is(.lf-fp-news, .lf-fp-news-dot):visible"),
+      page.locator(
+        ".lf-fp-row [data-lf-drafts]:is(.lf-fp-news, .lf-fp-news-dot):visible",
+      ),
     )
     .toBeVisible();
   await ctx.settle();
@@ -696,7 +734,10 @@ export async function panelSelection(
     .toHaveAttribute("data-lf-says", "selection");
 }
 
-export async function questions(page: Playwright.Page, ctx: DriveContext): Promise<void> {
+export async function questions(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
   await goToQuestions(page, ctx);
 }
 
@@ -789,7 +830,14 @@ export async function tasksRunning(
 ): Promise<void> {
   const served = ctx.requireServed();
   const task = async (title: string): Promise<string> => {
-    const made = await ctx.leaf(["task", "create", served.directory, "page", "--title", title]);
+    const made = await ctx.leaf([
+      "task",
+      "create",
+      served.directory,
+      "page",
+      "--title",
+      title,
+    ]);
     const last = made.trim().split("\n").at(-1) ?? "";
     return (JSON.parse(last) as { readonly id: string }).id;
   };
@@ -843,10 +891,12 @@ export async function threadOnIt(
   ctx: DriveContext,
 ): Promise<void> {
   await agentOnAComment(page, ctx);
-  await ctx.threadsInPanel.choose();
+  await ctx.run(threadsInPanelInPage.call("choose", page));
   await ctx.goToThreads();
   await page.locator(".lf-fp-thread", { hasText: ASKED_README }).click();
-  await ctx.expect(page.locator(`${panelView("thread")} .lf-msg`).first()).toBeVisible();
+  await ctx
+    .expect(page.locator(`${panelView("thread")} .lf-msg`).first())
+    .toBeVisible();
   await onItAged(page, ctx);
 }
 
@@ -896,7 +946,9 @@ export async function threadsScrolled(
   ctx: DriveContext,
 ): Promise<void> {
   await ctx.goToThreads();
-  await page.locator(panelView("threads")).evaluate(asBrowserFn("view => { view.scrollTop = 36; }"));
+  await page
+    .locator(panelView("threads"))
+    .evaluate(asBrowserFn("view => { view.scrollTop = 36; }"));
   await ctx.settle();
 }
 
@@ -1035,10 +1087,7 @@ export async function commandReferenceScrolled(
   await ctx.settle();
 }
 
-export async function pageMap(
-  page: Playwright.Page,
-  ctx: DriveContext,
-): Promise<void> {
+export async function pageMap(page: Playwright.Page, ctx: DriveContext): Promise<void> {
   await page.keyboard.press("Tab");
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+P");
@@ -1050,7 +1099,9 @@ export async function pageMapScrolled(
   ctx: DriveContext,
 ): Promise<void> {
   await pageMap(page, ctx);
-  await page.locator(".lf-page-map-list").evaluate(asBrowserFn("list => { list.scrollTop = 100; }"));
+  await page
+    .locator(".lf-page-map-list")
+    .evaluate(asBrowserFn("list => { list.scrollTop = 100; }"));
   await ctx.settle();
 }
 
@@ -1086,7 +1137,9 @@ export async function pageCommentResting(
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.waitForFunction(
-    asBrowserFn("() => !document.querySelector('.lf-fp-field').matches(':focus-within')"),
+    asBrowserFn(
+      "() => !document.querySelector('.lf-fp-field').matches(':focus-within')",
+    ),
   );
 }
 
@@ -1094,7 +1147,7 @@ export async function panelReplyLong(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await ctx.threadsInPanel.choose();
+  await ctx.run(threadsInPanelInPage.call("choose", page));
   await ctx.goToThreads();
   await page.locator(".lf-fp-thread:not([data-lf-resolved])").last().click();
   await ctx.expect(page.locator(panelView("thread"))).toBeVisible();
@@ -1117,7 +1170,11 @@ export async function pageCommentSendShown(
   for (const word of LONG_DRAFT.split(/\s+/)) {
     await page.keyboard.insertText(`${word} `);
     await ctx.rendered();
-    if (await field.evaluate(asBrowserFn("(node) => node.matches(':state(corner-taken)')"))) {
+    if (
+      await field.evaluate(
+        asBrowserFn("(node) => node.matches(':state(corner-taken)')"),
+      )
+    ) {
       reached = true;
       break;
     }
@@ -1181,13 +1238,15 @@ export async function versionsLastSeen(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await page.evaluate(asBrowserFn(`() => {
+  await page.evaluate(
+    asBrowserFn(`() => {
     Object.defineProperty(document, 'visibilityState', {
       configurable: true, get: () => window.__lfVisibility ?? 'visible',
     });
     window.__lfVisibility = 'hidden';
     document.dispatchEvent(new Event('visibilitychange'));
-  }`));
+  }`),
+  );
   const served = ctx.requireServed();
   while ((await served.client.state())["seen"] == null) {
     await page.waitForTimeout(50);
@@ -1201,10 +1260,12 @@ export async function versionsLastSeen(
     fs.writeFileSync(source, content.replace(oldText, newText), "utf8");
     await asAgent(ctx, "page", "stamp", ["--text", note]);
   }
-  await page.evaluate(asBrowserFn(`() => {
+  await page.evaluate(
+    asBrowserFn(`() => {
     window.__lfVisibility = 'visible';
     document.dispatchEvent(new Event('visibilitychange'));
-  }`));
+  }`),
+  );
   await ctx.expect(page.locator(".lf-live")).toContainText("since v3");
   await page.locator("body").focus();
   await page.keyboard.press("g");
@@ -1214,14 +1275,18 @@ export async function versionsLastSeen(
 
 export async function goTo(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("g");
-  await page.waitForFunction(asBrowserFn("() => document.body.hasAttribute('data-lf-go-to-active')"));
+  await page.waitForFunction(
+    asBrowserFn("() => document.body.hasAttribute('data-lf-go-to-active')"),
+  );
 }
 
 export async function selectMode(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("s");
   await page.waitForFunction(
-    asBrowserFn("() => [...document.querySelectorAll('.lf-select-mode-hints .lf-chip-seat')]" +
-      ".some((seat) => seat.checkVisibility())"),
+    asBrowserFn(
+      "() => [...document.querySelectorAll('.lf-select-mode-hints .lf-chip-seat')]" +
+        ".some((seat) => seat.checkVisibility())",
+    ),
   );
 }
 

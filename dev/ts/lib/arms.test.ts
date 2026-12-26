@@ -1,19 +1,21 @@
-/** Unit tests for canonical arm extraction, base resolution, and env scrubbing. */
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+/** Unit tests for canonical arm extraction, base resolution, env scrubbing, and error formatting. */
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Effect, Exit } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   armCommit,
   armEnvironment,
+  type Arms,
   armSource,
-  chooseArms,
   describeArms,
   extractCommittedArm,
+  runArmLeaf,
 } from "./arms.ts";
 import { REPO_ROOT } from "./repo.ts";
+import { formatTraceback, said } from "./visits.ts";
 
 const tempDirs: Array<string> = [];
 const makeTemp = () => {
@@ -45,30 +47,28 @@ describe("arms", () => {
       armCommit("not-a-real-ref-xyz").pipe(Effect.provide(BunServices.layer)),
     );
     expect(Exit.isFailure(exit)).toBe(true);
-    expect(
-      describeArms({
-        base: { directory: "/b", commit: "b".repeat(40) },
-        head: { directory: "/h", commit: "a".repeat(40) },
-      }),
-    ).toBe("base bbbbbbbbbb vs head aaaaaaaaaa");
+    expect(describeArms({ base: "b".repeat(40), head: "a".repeat(40) })).toBe(
+      "base bbbbbbbbbb vs head aaaaaaaaaa",
+    );
     expect(describeArms({ head: "a".repeat(40) })).toBe("head aaaaaaaaaa");
   });
 
   it("resolves --authored armSource inside checkout and refuses outside paths", async () => {
     const scratch = makeTemp();
-    const arms = await run(
-      chooseArms("HEAD", scratch, {
-        paths: ["bin/leaf", "examples"],
-        ensureTypescript: false,
-        verifyLauncher: false,
-      }),
-    );
+    const baseDir = path.join(scratch, "base-arm");
+    const arms: Arms = {
+      base: { directory: baseDir, commit: "b".repeat(40) },
+      head: { directory: REPO_ROOT, commit: "a".repeat(40) },
+    };
     const example = path.join(REPO_ROOT, "examples", "review-a-plan.html");
+    const baseExample = path.join(baseDir, "examples", "review-a-plan.html");
+    const fs = await import("node:fs");
+    fs.mkdirSync(path.dirname(baseExample), { recursive: true });
+    writeFileSync(baseExample, "<!doctype html>", "utf8");
+
     expect(await run(armSource(arms, "head", example, true))).toBe(example);
     expect(await run(armSource(arms, "base", example, false))).toBe(example);
-    expect(await run(armSource(arms, "base", example, true))).toBe(
-      path.join(arms.base!.directory, "examples", "review-a-plan.html"),
-    );
+    expect(await run(armSource(arms, "base", example, true))).toBe(baseExample);
 
     const outside = await Effect.runPromiseExit(
       armSource(arms, "base", path.join(scratch, "outside.html"), true).pipe(
@@ -76,6 +76,33 @@ describe("arms", () => {
       ),
     );
     expect(Exit.isFailure(outside)).toBe(true);
+  });
+
+  it("surfaces leaf's diagnostic first in said() and full details in formatTraceback()", async () => {
+    const scratch = makeTemp();
+    const pageDir = path.join(scratch, "bad-page");
+    await run(runArmLeaf(REPO_ROOT, scratch, ["page", "init", pageDir]));
+    writeFileSync(
+      path.join(pageDir, "index.html"),
+      '<!doctype html><html><body><p id="dup">a</p><p id="dup">b</p></body></html>',
+      "utf8",
+    );
+    const exit = await Effect.runPromiseExit(
+      runArmLeaf(REPO_ROOT, scratch, [
+        "page",
+        "stamp",
+        pageDir,
+        "--text",
+        "dup test",
+      ]).pipe(Effect.provide(BunServices.layer)),
+    );
+    expect(Exit.isFailure(exit)).toBe(true);
+    if (Exit.isFailure(exit)) {
+      const err = Cause.squash(exit.cause);
+      expect(said(err)).toContain("duplicate");
+      expect(formatTraceback(err)).toContain("duplicate");
+      expect(formatTraceback(err)).toContain("exited");
+    }
   });
 
   it("scrubs parent agent identity variables from armEnvironment", () => {

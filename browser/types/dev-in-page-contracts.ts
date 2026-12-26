@@ -39,5 +39,8 @@ export type VerifiedInPageContracts = [
   AssertContract<NormalizeModule<typeof WordsSurvey>, Contracts.WordsSurveyModule>,
   AssertContract<NormalizeModule<typeof StateDrives>, Contracts.StateDrivesModule>,
   AssertContract<NormalizeModule<typeof RaisedErrors>, Contracts.RaisedErrorsModule>,
-  AssertContract<NormalizeModule<typeof ThreadsInPanel>, Contracts.ThreadsInPanelModule>,
+  AssertContract<
+    NormalizeModule<typeof ThreadsInPanel>,
+    Contracts.ThreadsInPanelModule
+  >,
 ];

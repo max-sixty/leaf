@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
-import { asBrowserFn } from "../browser.ts";
+import { asBrowserFn, textField } from "../browser.ts";
 import type { DriveContext } from "../visits.ts";
 import {
   agentAtWork,
@@ -57,7 +57,7 @@ export async function threadPreview(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  const line = (await wordLines(ctx, BACKUPS_PASSAGE))[0]!;
+  const line = (await wordLines(page, ctx, BACKUPS_PASSAGE))[0]!;
   await page.mouse.move(line.left - 20, line.top - 20);
   await page.mouse.move(line.left + 10, line.top + line.height / 2, { steps: 3 });
   await restPastDwell(page, ctx);
@@ -67,7 +67,7 @@ export async function passageReaction(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  const lines = await wordLines(ctx, "asks each to delete it");
+  const lines = await wordLines(page, ctx, "asks each to delete it");
   const first = lines[0]!;
   const last = lines.at(-1)!;
   await page.mouse.move(first.left + 1, first.top + first.height / 2);
@@ -83,7 +83,7 @@ export async function passageReaction(
   );
   await page.keyboard.press("Escape");
   await page.mouse.move(0, 0);
-  await wordLines(ctx, BACKUPS_PASSAGE);
+  await wordLines(page, ctx, BACKUPS_PASSAGE);
   await ctx.settle();
 }
 
@@ -105,7 +105,9 @@ export async function linkPreview(
 ): Promise<void> {
   await page
     .locator("#bg-link-previews")
-    .evaluate(asBrowserFn("el => el.scrollIntoView({block: 'start', behavior: 'instant'})"));
+    .evaluate(
+      asBrowserFn("el => el.scrollIntoView({block: 'start', behavior: 'instant'})"),
+    );
   await ctx.scrollSettled();
   await page.locator("#bg-link-table").hover();
   await restPastDwell(page, ctx);
@@ -200,7 +202,9 @@ export async function threadByMarker(
   );
   await ctx.settle();
   await marker.click();
-  await page.waitForFunction(asBrowserFn(`() => document.activeElement?.closest('${THREAD}')`));
+  await page.waitForFunction(
+    asBrowserFn(`() => document.activeElement?.closest('${THREAD}')`),
+  );
   await page.mouse.move(0, 0);
 }
 
@@ -222,7 +226,7 @@ const ownTurnInCard = async (
   const card = page.locator(".lf-margin-preview");
   const messages = card.locator(".lf-msg");
   const sent = (await messages.count()) + 1;
-  await ctx.textField(card, "Reply", { exact: true }).click();
+  await textField(card, "Reply", { exact: true }).click();
   await page.keyboard.insertText("And over the weekend?");
   await page.keyboard.press("ControlOrMeta+Enter");
   await ctx.expect(messages).toHaveCount(sent);
@@ -238,7 +242,9 @@ export async function cardNewReply(
   await page.locator(".lf-margin-preview .lf-thread-transcript").hover();
   await page.mouse.wheel(0, -3000);
   await page.waitForFunction(
-    asBrowserFn("() => document.querySelector('.lf-margin-preview .lf-thread-transcript').scrollTop < 1000"),
+    asBrowserFn(
+      "() => document.querySelector('.lf-margin-preview .lf-thread-transcript').scrollTop < 1000",
+    ),
   );
   await ctx.scrollSettled(".lf-margin-preview .lf-thread-transcript");
   await answerTheTurn(ctx);
@@ -298,7 +304,7 @@ export async function cardRewriteAtFoot(
 ): Promise<void> {
   await ownTurnInCard(page, ctx);
   const card = page.locator(".lf-margin-preview");
-  await ctx.textField(card, "Reply", { exact: true }).click();
+  await textField(card, "Reply", { exact: true }).click();
   await page.keyboard.press("ArrowUp");
   await ctx.expect(card.locator(".lf-msg-editor leaf-text")).toBeFocused();
   await ctx.settle();
@@ -316,7 +322,9 @@ export async function cardAnswerAtCap(
 
 export async function cardByKeyboard(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("t");
-  await page.waitForFunction(asBrowserFn(`() => document.activeElement?.closest('${THREAD}')`));
+  await page.waitForFunction(
+    asBrowserFn(`() => document.activeElement?.closest('${THREAD}')`),
+  );
 }
 
 export async function cardMoreRoom(
@@ -334,7 +342,9 @@ export async function cardReplyEmpty(page: Playwright.Page): Promise<void> {
   await cardByKeyboard(page);
   await page.keyboard.press("Enter");
   await page.waitForFunction(
-    asBrowserFn("() => document.activeElement?.matches('.lf-margin-preview leaf-text')"),
+    asBrowserFn(
+      "() => document.activeElement?.matches('.lf-margin-preview leaf-text')",
+    ),
   );
 }
 
@@ -342,7 +352,9 @@ export async function cardRewriteEmpty(page: Playwright.Page): Promise<void> {
   await cardReplyEmpty(page);
   await page.keyboard.press("ArrowUp");
   await page.waitForFunction(
-    asBrowserFn("() => document.activeElement?.closest('.lf-msg') && !document.activeElement.closest('.lf-thread-reply')"),
+    asBrowserFn(
+      "() => document.activeElement?.closest('.lf-msg') && !document.activeElement.closest('.lf-thread-reply')",
+    ),
   );
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.press("Delete");
@@ -354,7 +366,9 @@ export async function proxyNoteParagraph(
 ): Promise<void> {
   await commentOn(ctx, "pr-approval-premise");
   await page.waitForFunction(
-    asBrowserFn("() => document.getElementById('pr-approval-premise').ariaDetailsElements?.length"),
+    asBrowserFn(
+      "() => document.getElementById('pr-approval-premise').ariaDetailsElements?.length",
+    ),
   );
   await focusProxy(page, ctx, NOTE_OF, "pr-approval-premise");
 }
@@ -365,7 +379,9 @@ export async function proxyNoteRow(
 ): Promise<void> {
   await commentOn(ctx, "pr-focus-latency");
   await page.waitForFunction(
-    asBrowserFn("() => document.getElementById('pr-focus-latency').ariaDetailsElements?.length"),
+    asBrowserFn(
+      "() => document.getElementById('pr-focus-latency').ariaDetailsElements?.length",
+    ),
   );
   await focusProxy(page, ctx, NOTE_OF, "pr-focus-latency");
 }
@@ -376,7 +392,9 @@ export async function proxyNoteOwnAnnotations(
 ): Promise<void> {
   await commentOn(ctx, "rollout-plan");
   await page.waitForFunction(
-    asBrowserFn("() => document.getElementById('rollout-plan').ariaDetailsElements?.length"),
+    asBrowserFn(
+      "() => document.getElementById('rollout-plan').ariaDetailsElements?.length",
+    ),
   );
   await focusProxy(page, ctx, NOTE_OF, "rollout-plan");
 }
@@ -484,7 +502,9 @@ export async function cardReplyHiddenResumed(
   await page.keyboard.press("g");
   await page.keyboard.press("i");
   await page.waitForFunction(
-    asBrowserFn("() => document.activeElement?.matches('.lf-page-thread leaf-text, .lf-fp-field leaf-text')"),
+    asBrowserFn(
+      "() => document.activeElement?.matches('.lf-page-thread leaf-text, .lf-fp-field leaf-text')",
+    ),
   );
   await ctx.settle();
 }
@@ -556,7 +576,7 @@ export async function cardHeldStep(
     page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker'),
   );
   const thread = page.locator(".lf-margin-preview .lf-page-thread");
-  await ctx.textField(thread, "Reply", { exact: true }).click();
+  await textField(thread, "Reply", { exact: true }).click();
   await page.keyboard.insertText("Drafting a reply while the agent works");
   const root = assertPresent(await thread.getAttribute("data-lf-thread"));
   await asAgent(ctx, "thread", "reply", [
@@ -596,7 +616,7 @@ export async function cardAfterInterjection(
 ): Promise<void> {
   await cardHeldStep(page, ctx);
   const card = page.locator(".lf-margin-preview");
-  await ctx.textField(card, "Reply", { exact: true }).press("Enter");
+  await textField(card, "Reply", { exact: true }).press("Enter");
   const reply = card
     .locator(".lf-msg", { hasText: "Drafting a reply while the agent works" })
     .last();
@@ -615,9 +635,7 @@ export async function cardAfterInterjection(
   };
   const sent = await reply.getAttribute("data-lf-event");
   const reference = assertPresent(
-    delivery.batches
-      .flatMap((b) => b.events)
-      .find((ev) => ev.id === sent)?.answer?.ref,
+    delivery.batches.flatMap((b) => b.events).find((ev) => ev.id === sent)?.answer?.ref,
     "missing answer ref for interjection reply",
   );
   await ctx.leaf(["delivery", "ack", delivery.id]);
@@ -679,7 +697,12 @@ export async function anchoredCommentBoxResting(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  const coarse = await page.evaluate<boolean>("matchMedia('(pointer: coarse)').matches");
+  // Under a finger a selection is offered in the floating panel's field, which quotes it,
+  // rather than raising a field beside it. It arrives on a later frame, so the pointer
+  // decides, not whether it is there yet.
+  const coarse = await page.evaluate<boolean>(
+    "matchMedia('(pointer: coarse)').matches",
+  );
   if (coarse) await ctx.unfoldRow();
   const box = assertPresent(await page.locator("#triage-lede").boundingBox());
   const y = box.y + 10;
@@ -715,7 +738,8 @@ export async function anchoredCommentBoxCaretMotion(
 ): Promise<void> {
   await anchoredCommentBoxEmpty(page, ctx);
   await ctx.settle();
-  await page.evaluate(asBrowserFn(`() => {
+  await page.evaluate(
+    asBrowserFn(`() => {
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (...args) {
       const motion = animate.apply(this, args);
@@ -725,7 +749,8 @@ export async function anchoredCommentBoxCaretMotion(
       }
       return motion;
     };
-  }`));
+  }`),
+  );
   await page.keyboard.insertText(
     "it's not really a feed as much as a list? I see a feed as",
   );
@@ -750,7 +775,9 @@ export async function anchoredCommentBoxSendFocused(
   const send = page.locator(".lf-anchored-comment-box-draft .lf-compose-submit");
   await send.evaluate(asBrowserFn("node => node.focus({focusVisible: true})"));
   await ctx
-    .expect(page.locator(".lf-anchored-comment-box-draft .lf-compose-submit:focus-visible"))
+    .expect(
+      page.locator(".lf-anchored-comment-box-draft .lf-compose-submit:focus-visible"),
+    )
     .toHaveCount(1);
 }
 
@@ -777,10 +804,12 @@ export async function anchoredCommentBoxScrolling(
 ): Promise<void> {
   await anchoredCommentBoxEmpty(page, ctx);
   await page.keyboard.insertText(`${LONG_DRAFT}\n\n`.repeat(8));
-  await page.waitForFunction(asBrowserFn(`() => {
+  await page.waitForFunction(
+    asBrowserFn(`() => {
     const field = document.querySelector('.lf-response-control');
     return field.scrollHeight > field.clientHeight;
-  }`));
+  }`),
+  );
   await page.locator(".lf-response-control").hover();
 }
 
@@ -799,12 +828,16 @@ export async function anchoredCommentBoxSent(
   }
   await page.locator(".lf-margin-preview").waitFor();
   await page.waitForFunction(
-    asBrowserFn(`() => !document.querySelector('.lf-margin-preview [aria-busy="true"]')`),
+    asBrowserFn(
+      `() => !document.querySelector('.lf-margin-preview [aria-busy="true"]')`,
+    ),
   );
   await page.mouse.move(0, 0);
 }
 
-export async function anchoredCommentBoxSentZoomed(page: Playwright.Page): Promise<void> {
+export async function anchoredCommentBoxSentZoomed(
+  page: Playwright.Page,
+): Promise<void> {
   await page.evaluate("document.documentElement.style.zoom = '1.1'");
   await page.locator("#plan-lede").click({ clickCount: 3 });
   await page.locator(".lf-response-control").click();
@@ -814,7 +847,9 @@ export async function anchoredCommentBoxSentZoomed(page: Playwright.Page): Promi
   await page.keyboard.press("Enter");
   await page.locator(".lf-margin-preview").waitFor();
   await page.waitForFunction(
-    asBrowserFn(`() => !document.querySelector('.lf-margin-preview [aria-busy="true"]')`),
+    asBrowserFn(
+      `() => !document.querySelector('.lf-margin-preview [aria-busy="true"]')`,
+    ),
   );
   await page.mouse.move(0, 0);
 }
@@ -823,7 +858,9 @@ export async function cardReplyLong(page: Playwright.Page): Promise<void> {
   await cardByKeyboard(page);
   await page.keyboard.press("Enter");
   await page.waitForFunction(
-    asBrowserFn("() => document.activeElement?.matches('.lf-margin-preview leaf-text')"),
+    asBrowserFn(
+      "() => document.activeElement?.matches('.lf-margin-preview leaf-text')",
+    ),
   );
   await page.keyboard.insertText(LONG_DRAFT);
 }
@@ -848,12 +885,16 @@ export async function planMarks(
   await page.locator('[data-lf-margin-for="plan-status"] .lf-margin-marker').focus();
   await page
     .locator("#plan-top")
-    .evaluate(asBrowserFn("top => top.scrollIntoView({block: 'start', behavior: 'instant'})"));
+    .evaluate(
+      asBrowserFn("top => top.scrollIntoView({block: 'start', behavior: 'instant'})"),
+    );
   const box = assertPresent(await page.locator("#plan-result").boundingBox());
   await page.mouse.move(box.x + 60, box.y + box.height - 10);
   await page.keyboard.down("Alt");
   await page.waitForFunction(
-    asBrowserFn("() => document.getElementById('plan-result')?.hasAttribute('data-lf-aimed')"),
+    asBrowserFn(
+      "() => document.getElementById('plan-result')?.hasAttribute('data-lf-aimed')",
+    ),
   );
 }
 
@@ -903,7 +944,9 @@ export async function cardMessageByKeyboard(
     await ctx.settle();
     if (
       await page.evaluate<boolean>(
-        asBrowserFn("() => document.activeElement?.matches('.lf-margin-preview .lf-msg')"),
+        asBrowserFn(
+          "() => document.activeElement?.matches('.lf-margin-preview .lf-msg')",
+        ),
       )
     ) {
       return;
@@ -925,7 +968,7 @@ export async function cardChoiceByKeyboard(
     "Shall I open the pull request?\n\n" +
       '<lf-options id="pr-open">\n' +
       '<lf-option id="pr-open-now" recommended>Open it as it stands</lf-option>\n' +
-      "<lf-option id=\"pr-open-hold\">Hold it: I'll review the wording on the pull " +
+      '<lf-option id="pr-open-hold">Hold it: I\'ll review the wording on the pull ' +
       "request first</lf-option>\n" +
       "</lf-options>",
   ]);
@@ -951,7 +994,9 @@ export async function cardAskByKeyboard(
 ): Promise<void> {
   await page.keyboard.press("q");
   await page.waitForFunction(
-    asBrowserFn(`() => document.activeElement?.matches('${THREAD} [data-lf-question]')`),
+    asBrowserFn(
+      `() => document.activeElement?.matches('${THREAD} [data-lf-question]')`,
+    ),
   );
   await ctx.settle();
 }
@@ -1010,5 +1055,7 @@ export async function cardGoTo(
   await cardByPointer(page, ctx);
   await page.keyboard.press("Escape");
   await page.keyboard.press("g");
-  await page.waitForFunction(asBrowserFn("() => document.body.hasAttribute('data-lf-go-to-active')"));
+  await page.waitForFunction(
+    asBrowserFn("() => document.body.hasAttribute('data-lf-go-to-active')"),
+  );
 }

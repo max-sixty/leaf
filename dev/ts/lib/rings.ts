@@ -142,11 +142,7 @@ const winningDeclaration = (
         ? withText
         : [...style.cssProperties, ...(style.shorthandEntries ?? [])];
     for (const prop of props) {
-      if (
-        names.includes(prop.name) &&
-        !prop.disabled &&
-        prop.parsedOk !== false
-      ) {
+      if (names.includes(prop.name) && !prop.disabled && prop.parsedOk !== false) {
         if (prop.important) important = [match, prop.value];
         else normal = [match, prop.value];
       }

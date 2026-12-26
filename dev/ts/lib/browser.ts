@@ -332,30 +332,15 @@ type CallTarget<F extends ExportedFn> =
 type CallArgs<F extends ExportedFn> =
   Parameters<F> extends [DomNode, ...infer Rest] ? Rest : Parameters<F>;
 
-type AllArgs<F extends ExportedFn> =
-  Parameters<F> extends [readonly DomNode[], ...infer Rest] ? Rest : never;
-
 type CallableFnKeys<Mod> = {
-  [K in FnKeys<Mod>]: Parameters<Fn<Mod, K>> extends [readonly DomNode[], ...unknown[]]
-    ? never
-    : true extends ContainsFunction<CallArgs<Fn<Mod, K>>>
-      ? never
-      : K;
-}[FnKeys<Mod>];
-
-type AllFnKeys<Mod> = {
-  [K in FnKeys<Mod>]: Parameters<Fn<Mod, K>> extends [readonly DomNode[], ...unknown[]]
-    ? true extends ContainsFunction<AllArgs<Fn<Mod, K>>>
-      ? never
-      : K
-    : never;
+  [K in FnKeys<Mod>]: true extends ContainsFunction<CallArgs<Fn<Mod, K>>> ? never : K;
 }[FnKeys<Mod>];
 
 type SyncDocumentFnKeys<Mod> = {
   [K in FnKeys<Mod>]: Mod[K] extends (...args: infer Args) => infer R
     ? R extends Promise<unknown>
       ? never
-      : Args extends [DomNode, ...unknown[]] | [readonly DomNode[], ...unknown[]]
+      : Args extends [DomNode, ...unknown[]]
         ? never
         : true extends ContainsFunction<Args>
           ? never
@@ -373,12 +358,6 @@ export interface InPageModule<Mod> {
     name: K,
     target: CallTarget<Fn<Mod, K>>,
     ...args: CallArgs<Fn<Mod, K>>
-  ): Effect.Effect<Awaited<ReturnType<Fn<Mod, K>>>, CliError.UserError>;
-
-  all<K extends AllFnKeys<Mod>>(
-    name: K,
-    target: Playwright.Locator,
-    ...args: AllArgs<Fn<Mod, K>>
   ): Effect.Effect<Awaited<ReturnType<Fn<Mod, K>>>, CliError.UserError>;
 
   waitFor<K extends SyncDocumentFnKeys<Mod>>(
@@ -448,20 +427,6 @@ export function inPage<Mod>(jsRelativePath: string): InPageModule<Mod> {
         name,
         args: args as readonly unknown[],
       }) as never;
-    },
-
-    all(name, target, ...args) {
-      return routeInPage(pageOf(target)).pipe(
-        Effect.andThen(
-          tryAsync(() =>
-            target.evaluateAll(resolveInPage, {
-              module: jsRelativePath,
-              name,
-              args: args as readonly unknown[],
-            }),
-          ),
-        ),
-      ) as never;
     },
 
     waitFor(name, target, ...rest) {
@@ -596,10 +561,7 @@ export const textField = (
     })
     .and(scope.locator("leaf-text"));
 
-export const panelTab = (
-  page: Playwright.Page | Playwright.FrameLocator,
-  name: string,
-): Playwright.Locator =>
+export const panelTab = (page: Playwright.Page, name: string): Playwright.Locator =>
   page.locator(".lf-fp-controls .lf-fp-filters button", { hasText: name });
 
 /** Wait for the page's shared clock to tick and any deferred projection to finish. */
@@ -612,7 +574,7 @@ export const ticked = (
 
 /** Stand the floating panel at its resting row with no view open above it. */
 export const unfoldRow = (
-  page: Playwright.Page | Playwright.FrameLocator,
+  page: Playwright.Page,
 ): Effect.Effect<void, CliError.UserError> =>
   tryAsync(async () => {
     const host = page.locator(PANEL);
@@ -628,7 +590,7 @@ export const unfoldRow = (
 
 /** Stand the tabbed view open and return its tab `name`. */
 const onTab = (
-  page: Playwright.Page | Playwright.FrameLocator,
+  page: Playwright.Page,
   name: string,
 ): Effect.Effect<
   Playwright.Locator,
@@ -636,17 +598,9 @@ const onTab = (
   FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* () {
-    const owner = yield* tryAsync(async () => {
-      const handle = await page.locator("html").elementHandle();
-      const frame = await handle?.ownerFrame();
-      await handle?.dispose();
-      return frame;
-    });
-    if (owner) {
-      yield* rendered(owner, { facts: ["updatesSettled"] }).pipe(
-        Effect.mapError(asUserError),
-      );
-    }
+    yield* rendered(page, { facts: ["updatesSettled"] }).pipe(
+      Effect.mapError(asUserError),
+    );
     return yield* tryAsync(async () => {
       const host = page.locator(PANEL);
       const open = await host.getAttribute("data-lf-open");
@@ -663,7 +617,7 @@ const onTab = (
 
 /** Open the Leaf menu by pointer from whatever the panel shows and return the menu view. */
 export const openMenu = (
-  page: Playwright.Page | Playwright.FrameLocator,
+  page: Playwright.Page,
 ): Effect.Effect<
   Playwright.Locator,
   CliError.UserError,

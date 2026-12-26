@@ -184,10 +184,7 @@ export interface DrawnRing {
 export interface FocusRingsModule {
   ringCandidates(): Array<{ pseudo: RingPseudo; carrier: RingCarrier }>;
   ringsDrawn(rectangles: Array<InPageBox | null>): Array<DrawnRing> | null;
-  confirmRings(
-    base64: string,
-    cssWidth?: number | null,
-  ): Promise<Array<DrawnRing>>;
+  confirmRings(base64: string, cssWidth?: number | null): Promise<Array<DrawnRing>>;
 }
 
 export interface KeyRoutesModule {

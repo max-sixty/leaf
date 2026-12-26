@@ -5,17 +5,10 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Cause, Duration, Effect, Exit, Option, Stream } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import { type CliError, Flag } from "effect/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright-core";
-import { SCRUBBED_IDENTITY_OVERLAY } from "../../../../server/agents/harnesses/types.ts";
-import {
-  firstLine,
-  type HeldServerState,
-  scopedRenderPage,
-  SERVED_TIMEOUT_MS,
-} from "../../../../server/render/probes.ts";
+import { firstLine, scopedRenderPage } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
 import {
   type Arm,
@@ -24,9 +17,11 @@ import {
   chooseArms,
   optionalBaseFlag as baseFlag,
   runArmLeaf,
+  spawnTempServer,
 } from "../../lib/arms.ts";
 import { browserProbes, ENGINES } from "../../lib/browser.ts";
-import { asUserError, tryAsync, tryUser, userError } from "../../lib/cli.ts";
+import { asUserError, tryUser, userError } from "../../lib/cli.ts";
+import { PageClient } from "../../lib/page-client.ts";
 import { packageSelectionArgs } from "../../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import type { Box } from "./pin-cases.ts";
@@ -125,75 +120,16 @@ export const serveArmPage = Effect.fn(function* (
     "Draft as authored",
   ]);
 
-  const server = yield* (yield* ChildProcessSpawner.ChildProcessSpawner)
-    .spawn(
-      ChildProcess.make(
-        path.join(arm.directory, "bin", "leaf"),
-        ["server", "run", "--lifetime", "temporary", pageDir],
-        {
-          cwd: REPO_ROOT,
-          env: { ...SCRUBBED_IDENTITY_OVERLAY, XDG_STATE_HOME: stateDir },
-          extendEnv: true,
-          stdin: "ignore",
-          stderr: "ignore",
-          forceKillAfter: Duration.seconds(5),
-        },
-      ),
-    )
-    .pipe(Effect.mapError((err) => userError(`server start: ${String(err)}`, err)));
-
-  const first = yield* server.stdout.pipe(
-    Stream.decodeText(),
-    Stream.splitLines,
-    Stream.runHead,
-    Effect.timeoutOrElse({
-      duration: Duration.millis(SERVED_TIMEOUT_MS),
-      orElse: () => Effect.fail(userError("leaf server run did not print its URL")),
-    }),
-    Effect.mapError((err) =>
-      err._tag === "UserError"
-        ? err
-        : userError(`reading server URL: ${String(err)}`, err),
-    ),
-  );
-  const raw = Option.isSome(first) ? first.value.trim() : "";
-  const url = raw ? (JSON.parse(raw) as { readonly url?: unknown }).url : undefined;
-  if (typeof url !== "string" || !url)
-    return yield* userError(`missing url in server record: ${raw}`);
-
-  const parsed = new URL(url);
-  const token = encodeURIComponent(parsed.searchParams.get("t") ?? "");
-  const getState = tryAsync(async () => {
-    const res = await fetch(`${parsed.origin}/api/state?t=${token}`);
-    if (!res.ok) throw new Error(`GET /api/state: HTTP ${res.status}`);
-    return (await res.json()) as HeldServerState & {
-      readonly active?: { readonly revision?: number };
-    };
-  });
+  const url = yield* spawnTempServer(arm.directory, stateDir, pageDir);
+  const client = new PageClient(url);
 
   return {
     pageDir,
     url,
     leaf: (args: ReadonlyArray<string>) => runArmLeaf(arm.directory, stateDir, args),
-    getState,
+    getState: client.state(),
     postEvent: (event: Readonly<Record<string, unknown>>) =>
-      Effect.gen(function* () {
-        const payload = {
-          ...event,
-          revision: event["revision"] ?? (yield* getState).active?.revision ?? 1,
-        };
-        return yield* tryAsync(async () => {
-          const res = await fetch(`${parsed.origin}/api/event?t=${token}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          });
-          if (!res.ok)
-            throw new Error(
-              `posting ${JSON.stringify(payload)}: HTTP ${res.status} ${await res.text()}`,
-            );
-        });
-      }),
+      client.post(event).pipe(Effect.asVoid),
   };
 });
 export type ServedArmPage = Effect.Success<ReturnType<typeof serveArmPage>>;

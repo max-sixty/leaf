@@ -1,9 +1,23 @@
 /**
- * Catalogue of UI states `leaf-dev stills` compares and `leaf-dev probe --state` opens.
+ * The UI states `leaf-dev stills` compares and `leaf-dev probe --state` opens.
  *
- * Each state names one surface: an authored source (`namedSource`), an optional driver
- * bringing a fresh tab to that surface, a default viewport window, an optional framing
- * region, and whether its widgets finish upgrading before capture.
+ * A state is one surface: a page, by the name `leaf-dev probe` also takes (`namedSource`),
+ * and the input that brings a fresh tab there (`State.drive`, omitted for the page as it
+ * loads). `STATES` holds a state at rest for each authored page, named after its file, and
+ * the surfaces a user reaches by acting. Where a change touches a surface no state reaches,
+ * add one state for it, never one per size, scheme or pointer: `--viewport`, `--scheme` and
+ * `--touch` choose those for every state a run opens, in stills and probe alike, and a
+ * surface laid out differently on a phone is still one state. A state names its own window
+ * only where its surface appears in no other, such as a card in a short window or the
+ * floating panel's view of a thread on a phone; `--viewport` replaces it, and `--touch` or
+ * `--no-touch` sets its pointer (`browser.chosenWindow`). A state may name a region whose
+ * before/after bounds frame stills' comparison, retaining related controls without
+ * shrinking their details behind unrelated viewport changes.
+ *
+ * `dev/ts/lib/visits.ts` brings each arm's tab to a state, in the engine the run chose. A
+ * state that engine or window can't reach fails with the reason, as one with an input does
+ * on the iOS simulator, whose Safari takes none, and one ending on a hover does under a
+ * finger (`restPastDwell`).
  */
 import path from "node:path";
 import { Effect } from "effect";
@@ -110,12 +124,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("page-about", "review-a-plan", panel.pageAbout, {
     region: ".lf-about-dialog",
   }),
-  makeState(
-    "authored-timeline-keyboard",
-    "lost-update",
-    widgets.authoredTimelineStep,
-    { region: "#race" },
-  ),
+  makeState("authored-timeline-keyboard", "lost-update", widgets.authoredTimelineStep, {
+    region: "#race",
+  }),
   makeState("gallery-comparison", "feature-gallery", widgets.galleryComparison, {
     region: "#bg-neutral-comparison",
   }),
@@ -125,12 +136,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("annotated-code", "feature-gallery", diffCode.annotatedCode, {
     region: "#bg-annotated-code",
   }),
-  makeState(
-    "native-code-copy-hover",
-    "feature-gallery",
-    diffCode.nativeCodeCopyHover,
-    { region: "#bg-javascript-code" },
-  ),
+  makeState("native-code-copy-hover", "feature-gallery", diffCode.nativeCodeCopyHover, {
+    region: "#bg-javascript-code",
+  }),
   makeState(
     "markdown-preview-scrolled",
     "feature-gallery",
@@ -252,12 +260,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     widgets.optionReferenceHovered,
     { region: "#off-workaround-decision" },
   ),
-  makeState(
-    "ship-option-row-keyboard",
-    "ship-review",
-    widgets.optionRowByKeyboard,
-    { region: "#off-workaround-decision" },
-  ),
+  makeState("ship-option-row-keyboard", "ship-review", widgets.optionRowByKeyboard, {
+    region: "#off-workaround-decision",
+  }),
   makeState(
     "settled-option-row-keyboard",
     "current-proposed-comparison",
@@ -277,12 +282,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: ".lf-fp-opened",
   }),
   makeState("tasks-plan", "ship-review", panel.tasksPlan, { region: PANEL }),
-  makeState(
-    "playground-choice",
-    "notification-playground",
-    widgets.playgroundChoice,
-    { region: "lf-playground label:has(> input:focus)" },
-  ),
+  makeState("playground-choice", "notification-playground", widgets.playgroundChoice, {
+    region: "lf-playground label:has(> input:focus)",
+  }),
   makeState("film-inspector", "wt-merge", widgets.filmInspector, {
     window: win(900, 900),
     region: "#merge-film .film-stage",
@@ -302,11 +304,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   }),
   makeState("drawing-photo-comment", "feature-gallery", widgets.drawingPhotoComment),
   makeState("page-comment-photo", "feature-gallery", panel.pageCommentPhoto),
-  makeState(
-    "page-comment-photo-hover",
-    "feature-gallery",
-    panel.pageCommentPhotoHover,
-  ),
+  makeState("page-comment-photo-hover", "feature-gallery", panel.pageCommentPhotoHover),
   makeState("thread-reply-photo", "ship-review", panel.threadReplyPhoto),
   makeState("panel-corner-hover", "review-a-plan", panel.panelCornerHover, {
     region: ".lf-floating-panel",
@@ -335,12 +333,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     widgets.drawingCommentKeyboard,
   ),
   makeState("progress-messages", "feature-gallery", panel.progressMessages),
-  makeState(
-    "screenshot-comparison",
-    "feature-gallery",
-    widgets.screenshotComparison,
-    { region: "#bg-shot" },
-  ),
+  makeState("screenshot-comparison", "feature-gallery", widgets.screenshotComparison, {
+    region: "#bg-shot",
+  }),
   makeState("screenshot-pair", "feature-gallery", widgets.screenshotPair, {
     region: "#bg-shot",
   }),
@@ -580,11 +575,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     panel.selectedPassageResponses,
   ),
   makeState("command-reference", "review-a-plan", panel.commandReference),
-  makeState(
-    "command-reference-search",
-    "review-a-plan",
-    panel.commandReferenceSearch,
-  ),
+  makeState("command-reference-search", "review-a-plan", panel.commandReferenceSearch),
   makeState(
     "command-reference-scrolled",
     "review-a-plan",
@@ -613,22 +604,16 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("agent-emoji-answer", "ship-review", panel.agentEmojiAnswer, {
     region: ".lf-fp-opened",
   }),
-  makeState(
-    "margin-reaction-choices",
-    "release-notes",
-    cards.marginReactionChoices,
-    { region: MARGIN_SUGGESTION },
-  ),
+  makeState("margin-reaction-choices", "release-notes", cards.marginReactionChoices, {
+    region: MARGIN_SUGGESTION,
+  }),
   makeState("margin-reaction-mark", "release-notes", cards.marginReactionMark, {
     region: MARGIN_SUGGESTION,
   }),
   makeState("plan-card-keyboard", "review-a-plan", cards.cardByKeyboard),
-  makeState(
-    "plan-card-cluster-resolved",
-    "review-a-plan",
-    cards.cardClusterResolved,
-    { region: ".lf-margin-preview" },
-  ),
+  makeState("plan-card-cluster-resolved", "review-a-plan", cards.cardClusterResolved, {
+    region: ".lf-margin-preview",
+  }),
   makeState("summary-card", "review-a-plan", cards.summaryCard, {
     region: ".lf-margin-preview",
   }),
@@ -852,12 +837,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   }),
   makeState("alert-options-in-pane", "alert-review", widgets.optionsInPane),
   makeState("ideas-ask", "ideas-to-implement", cards.askByKeyboard),
-  makeState(
-    "pr-question-marker",
-    "pr-walkthrough",
-    cards.questionMarkerByKeyboard,
-    { region: "#pr-approval-decision" },
-  ),
+  makeState("pr-question-marker", "pr-walkthrough", cards.questionMarkerByKeyboard, {
+    region: "#pr-approval-decision",
+  }),
   makeState("steps", "security-boundary", diffCode.stepsInView, {
     region: "#security-contract-list",
   }),
@@ -895,11 +877,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("diagram-flow", "pr-walkthrough", diffCode.diagramFlow, {
     region: "#pr-flow-diagram",
   }),
-  makeState(
-    "diagram-shape-comment",
-    "pr-walkthrough",
-    diffCode.diagramShapeComment,
-  ),
+  makeState("diagram-shape-comment", "pr-walkthrough", diffCode.diagramShapeComment),
   makeState("walkthrough-code", "pr-walkthrough", diffCode.codeNote),
   makeState(
     "walkthrough-diff-comment",
@@ -907,14 +885,15 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     diffCode.diffLineAnchoredCommentBox,
   ),
   makeState("walkthrough-copy-hover", "pr-walkthrough", diffCode.codeCopyByPointer),
+  makeState("walkthrough-copy-keyboard", "pr-walkthrough", diffCode.codeCopyByKeyboard),
   makeState(
-    "walkthrough-copy-keyboard",
+    "walkthrough-path-keyboard",
     "pr-walkthrough",
-    diffCode.codeCopyByKeyboard,
+    diffCode.diffPathByKeyboard,
+    {
+      window: win(WINDOWS.phone.size[0], WINDOWS.phone.size[1], false),
+    },
   ),
-  makeState("walkthrough-path-keyboard", "pr-walkthrough", diffCode.diffPathByKeyboard, {
-    window: win(WINDOWS.phone.size[0], WINDOWS.phone.size[1], false),
-  }),
   makeState(
     "diff-source-pointer",
     "diff-thread-gallery",
@@ -927,28 +906,19 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     diffCode.diffSourceByKeyboard,
     { window: win(600, 900), region: "#dfg-scroll .lf-diff-file" },
   ),
-  makeState(
-    "walkthrough-source-touch",
-    "pr-walkthrough",
-    diffCode.codeSourceByTouch,
-    { window: WINDOWS.phone },
-  ),
+  makeState("walkthrough-source-touch", "pr-walkthrough", diffCode.codeSourceByTouch, {
+    window: WINDOWS.phone,
+  }),
   makeState("ship-thread", "ship-review", cards.elementThread),
-  makeState(
-    "plan-card-choice-keyboard",
-    "review-a-plan",
-    cards.cardChoiceByKeyboard,
-    { region: THREAD_REGION },
-  ),
+  makeState("plan-card-choice-keyboard", "review-a-plan", cards.cardChoiceByKeyboard, {
+    region: THREAD_REGION,
+  }),
   makeState("ship-card-ask-keyboard", "ship-review", cards.cardAskByKeyboard, {
     region: THREAD_REGION,
   }),
-  makeState(
-    "ship-card-message-keyboard",
-    "ship-review",
-    cards.cardMessageByKeyboard,
-    { region: ".lf-margin-preview" },
-  ),
+  makeState("ship-card-message-keyboard", "ship-review", cards.cardMessageByKeyboard, {
+    region: ".lf-margin-preview",
+  }),
   makeState("ship-tasks", "ship-review", cards.shipTasks, {
     region: "#off-readiness",
   }),
@@ -997,9 +967,7 @@ const STATES: ReadonlyArray<State> = [
 
 const BY_NAME = new Map<string, State>(STATES.map((s) => [s.name, s]));
 
-export const stateByName = (
-  name: string,
-): Effect.Effect<State, CliError.UserError> => {
+export const stateByName = (name: string): Effect.Effect<State, CliError.UserError> => {
   const found = BY_NAME.get(name);
   return found !== undefined
     ? Effect.succeed(found)
@@ -1029,8 +997,7 @@ export const resolveStates = Effect.fn("states.resolveStates")(function* (
     }
   }
   const wanted = new Set(names);
-  const selected =
-    names.length > 0 ? STATES.filter((s) => wanted.has(s.name)) : STATES;
+  const selected = names.length > 0 ? STATES.filter((s) => wanted.has(s.name)) : STATES;
   const resolved: Array<ResolvedState> = [];
   for (const state of selected) {
     const source = yield* namedSource(state.source);

@@ -2,9 +2,14 @@
  * State drivers for code listings, diffs, worktrees, diagrams, tables, disclosures, and panes.
  */
 import type * as Playwright from "playwright-core";
-import { asBrowserFn } from "../browser.ts";
+import { asBrowserFn, textField } from "../browser.ts";
 import type { DriveContext } from "../visits.ts";
-import { assertPresent, keyboardModality, LONG_DRAFT } from "./helpers.ts";
+import {
+  assertPresent,
+  keyboardModality,
+  LONG_DRAFT,
+  stateDrivesInPage,
+} from "./helpers.ts";
 
 export async function worktreeCasesOpen(page: Playwright.Page): Promise<void> {
   await page.locator("#worktree-example-cases > summary").click();
@@ -17,7 +22,9 @@ export async function worktreeSummaries(
 ): Promise<void> {
   const worktree = page.locator("#worktree-example-worktree-0");
   await worktree.locator(".lf-worktree-summary").click();
-  await ctx.expect(worktree.locator(".lf-worktree-disclosure")).not.toHaveAttribute("open");
+  await ctx
+    .expect(worktree.locator(".lf-worktree-disclosure"))
+    .not.toHaveAttribute("open");
 }
 
 export async function capturedSource(page: Playwright.Page): Promise<void> {
@@ -37,7 +44,8 @@ export async function longSourceSelected(
   await pre.scrollIntoViewIfNeeded();
   await pre.evaluate(asBrowserFn("pre => { pre.scrollTop = 2400; }"));
   await ctx.scrollSettled("#pr-prepared-diff-source pre");
-  const [start, end] = (await pre.evaluate(asBrowserFn(`pre => {
+  const [start, end] = (await pre.evaluate(
+    asBrowserFn(`pre => {
     const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
     const at = (words) => {
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -50,7 +58,8 @@ export async function longSourceSelected(
       }
     };
     return [at('from_slice'), at('stream')];
-  }`))) as [
+  }`),
+  )) as [
     { readonly left: number; readonly top: number; readonly height: number },
     { readonly left: number; readonly top: number; readonly height: number },
   ];
@@ -147,11 +156,11 @@ export async function diffFileComment(
 ): Promise<void> {
   const files = page.locator("#pr-exact-patch .lf-diff-file");
   const longest = (await files.evaluateAll(
-    `files => {
+    asBrowserFn(`files => {
       const size = (file) => [...file.querySelector('.lf-diff-head').textContent
         .matchAll(/[+\\u2212-](\\d+)/g)].reduce((sum, [, n]) => sum + +n, 0);
       return files.indexOf(files.reduce((a, b) => (size(b) > size(a) ? b : a)));
-    }`,
+    }`),
   )) as number;
   const file = files.nth(longest);
   await file.locator(".lf-diff-head").click();
@@ -207,6 +216,8 @@ export async function codeCopyByPointer(page: Playwright.Page): Promise<void> {
 
 export async function codeCopyByKeyboard(page: Playwright.Page): Promise<void> {
   await codeNote(page);
+  // After `scrollIntoView`, Chromium's Tab continues from the view but Firefox's from the
+  // top of the document, which scrolls the block away; Shift only marks keyboard modality.
   await page.keyboard.press("Shift");
   await page
     .locator("lf-code")
@@ -274,7 +285,7 @@ export async function diffFileReply(
     .frameLocator("#dfg-sample iframe")
     .locator("#dfg-patch .lf-page-thread");
   await ctx.expect(threads).toHaveCount(2);
-  const field = ctx.textField(threads.first(), "Reply", { exact: true });
+  const field = textField(threads.first(), "Reply", { exact: true });
   await field.click();
   await page.keyboard.insertText(
     "Keep the file conversations clear while this reply is drafted.",
@@ -288,7 +299,7 @@ export async function diffMovedReply(
   await diffFileReply(page, ctx);
   const sample = page.frameLocator("#dfg-sample iframe");
   const diff = sample.locator("#dfg-patch");
-  await ctx.stateDrives.moveOutlets(diff);
+  await ctx.run(stateDrivesInPage.call("moveOutlets", diff));
   await ctx.expect(diff.locator(".lf-page-thread")).toHaveCount(0);
   await ctx.settle();
 }
@@ -336,9 +347,13 @@ export async function diffLineComment(
   ctx: DriveContext,
 ): Promise<void> {
   await diffLineThreads(page, ctx);
+  // Clear of the panel at the window's foot, which would keep the box from a seat under it
+  // (`annotations/composing/box.js`, `admits`).
   await page
     .locator("#dfg-lines .lf-page-thread", { hasText: "nothing caps it" })
-    .evaluate(asBrowserFn("thread => scrollBy(0, thread.getBoundingClientRect().top - 120)"));
+    .evaluate(
+      asBrowserFn("thread => scrollBy(0, thread.getBoundingClientRect().top - 120)"),
+    );
   await ctx.scrollSettled();
   const number = page
     .locator("#dfg-lines")
@@ -358,6 +373,9 @@ export async function diffLineThreadWalked(
 ): Promise<void> {
   await diffLineThreads(page, ctx);
   await page.locator("#dfg-lines-guide").click();
+  // Park the pointer: the walk scrolls the card's first message head to end where the
+  // click left it, and on that edge Chromium's hover and `elementFromPoint` round the
+  // pointer into different boxes, which `settle` waits forever to see agree.
   await page.mouse.move(0, 0);
   const thread = page.locator("#dfg-lines .lf-page-thread", {
     hasText: "nothing caps it",
@@ -415,7 +433,9 @@ export async function aimCutByPane(page: Playwright.Page): Promise<void> {
   await overNoteCutByPane(page);
   await page.keyboard.down("Alt");
   await page.waitForFunction(
-    asBrowserFn("() => document.getElementById('sort-source-note')?.hasAttribute('data-lf-aimed')"),
+    asBrowserFn(
+      "() => document.getElementById('sort-source-note')?.hasAttribute('data-lf-aimed')",
+    ),
   );
 }
 
@@ -433,9 +453,9 @@ export async function breakoutCaptionsScrolled(
   ctx: DriveContext,
 ): Promise<void> {
   await page.locator("table").evaluateAll(
-    `tables => tables.forEach(table => {
+    asBrowserFn(`tables => tables.forEach(table => {
       table.scrollLeft = table.dir === 'rtl' ? -table.scrollWidth : table.scrollWidth;
-    })`,
+    })`),
   );
   await ctx.settle();
 }
@@ -453,7 +473,11 @@ export async function tableScrolledSideways(
     }`),
   );
   await ctx.scrollSettled("#security-vendor-table", "x");
-  if (!(await table.evaluate(asBrowserFn("table => table.hasAttribute('data-lf-more-before')")))) {
+  if (
+    !(await table.evaluate(
+      asBrowserFn("table => table.hasAttribute('data-lf-more-before')"),
+    ))
+  ) {
     throw new Error("the table fits this window, so it has no far end to scroll to");
   }
 }

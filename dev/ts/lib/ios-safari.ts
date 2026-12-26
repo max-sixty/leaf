@@ -287,9 +287,7 @@ export const launchIosSafari = Effect.fn("iosSafari.launch")(function* (
         const words = leaf
           ? (UNREADY_MESSAGES[stage] ?? `page unready at stage ${stage}`)
           : "the page never loaded";
-        return yield* userError(
-          `${words}: no progress in ${HANDOVER_DEADLINE_MS}ms`,
-        );
+        return yield* userError(`${words}: no progress in ${HANDOVER_DEADLINE_MS}ms`);
       }
       yield* Effect.sleep("100 millis");
     }

@@ -5,8 +5,23 @@ import fs from "node:fs";
 import path from "node:path";
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
-import { asBrowserFn, panelView } from "../browser.ts";
-import type { DriveContext, PageClient } from "../visits.ts";
+import { asBrowserFn, inPage, panelView, textField } from "../browser.ts";
+import type {
+  RaisedErrorsModule,
+  StateDrivesModule,
+  ThreadsInPanelModule,
+} from "../in-page-contracts.ts";
+import type { AsyncPageClient, DriveContext } from "../visits.ts";
+
+export const stateDrivesInPage = inPage<StateDrivesModule>(
+  "dev/leaf_dev/in_page/state_drives.js",
+);
+export const raisedErrorsInPage = inPage<RaisedErrorsModule>(
+  "dev/leaf_dev/in_page/raised_errors.js",
+);
+export const threadsInPanelInPage = inPage<ThreadsInPanelModule>(
+  "dev/leaf_dev/in_page/threads_in_panel.js",
+);
 
 // A thread the user opens stands where the window has room for it: a margin card beside
 // the column, or the floating panel's view of it on a phone or for a user who chose the
@@ -70,11 +85,18 @@ export async function restPastDwell(
   await ctx.settle();
 }
 
-export async function wordLines(ctx: DriveContext, words: string) {
-  return ctx.stateDrives.wordLines(words);
+export async function wordLines(
+  page: Playwright.Page,
+  ctx: DriveContext,
+  words: string,
+) {
+  return ctx.run(stateDrivesInPage.call("wordLines", page, words));
 }
 
-/** Paste the feature gallery's screenshot into `field` and wait for its preview. */
+/** Paste the feature gallery's screenshot into `field` and wait for its preview.
+ *  Keep the payload local to the tab so captures cannot overwrite or race the machine's
+ *  clipboard; Firefox drops a constructed ClipboardEvent's `clipboardData`, so the event
+ *  carries the transfer as an own property, which every engine reads. */
 export async function pasteScreenshot(
   page: Playwright.Page,
   ctx: DriveContext,
@@ -82,7 +104,8 @@ export async function pasteScreenshot(
 ): Promise<void> {
   await Promise.all([
     page.waitForResponse((response) => response.url().endsWith("/api/media")),
-    field.evaluate(asBrowserFn(`async field => {
+    field.evaluate(
+      asBrowserFn(`async field => {
       const response = await fetch('/media/051bee487bfb5d13.png');
       const image = await response.blob();
       const transfer = new DataTransfer();
@@ -90,7 +113,8 @@ export async function pasteScreenshot(
       const paste = new Event('paste', {bubbles: true, cancelable: true});
       Object.defineProperty(paste, 'clipboardData', {value: transfer});
       field.dispatchEvent(paste);
-    }`)),
+    }`),
+    ),
   ]);
   await ctx
     .expect(page.getByRole("button", { name: "Remove image", exact: true }))
@@ -113,8 +137,8 @@ export async function asAgent(
   );
 }
 
-/** Hold the served page's wait lease inside this visit's scope and return its `PageClient`. */
-export async function watched(ctx: DriveContext): Promise<PageClient> {
+/** Hold the served page's wait lease inside this visit's scope and return its client. */
+export async function watched(ctx: DriveContext): Promise<AsyncPageClient> {
   await ctx.holdWaitLease();
   return ctx.requireServed().client;
 }
@@ -157,10 +181,12 @@ export async function openThread(
   ctx: DriveContext,
   key: string,
 ): Promise<void> {
-  await ctx.threadsInPanel.choose();
+  await ctx.run(threadsInPanelInPage.call("choose", page));
   await ctx.goToThreads();
   await page.locator(`.lf-fp-thread[data-lf-key="${key}"]`).click();
-  await ctx.expect(page.locator(`${panelView("thread")} .lf-msg`).first()).toBeVisible();
+  await ctx
+    .expect(page.locator(`${panelView("thread")} .lf-msg`).first())
+    .toBeVisible();
 }
 
 /** Open the thread card (or floating panel view on a phone) by clicking `marker`. */
@@ -170,9 +196,11 @@ export async function openCard(
   marker: Playwright.Locator,
 ): Promise<number> {
   await marker.evaluate(
-    asBrowserFn("m => { const box = m.getBoundingClientRect();" +
-      " if (box.top < 0 || box.bottom > innerHeight)" +
-      " scrollBy(0, box.top - innerHeight / 3); }"),
+    asBrowserFn(
+      "m => { const box = m.getBoundingClientRect();" +
+        " if (box.top < 0 || box.bottom > innerHeight)" +
+        " scrollBy(0, box.top - innerHeight / 3); }",
+    ),
   );
   await ctx.settle();
   const before = await page.evaluate<number>("scrollY");
@@ -266,7 +294,10 @@ const findFirstAnswerRef = (node: unknown): string | undefined => {
 export async function answerTheTurn(ctx: DriveContext): Promise<void> {
   const served = ctx.requireServed();
   const delivery = JSON.parse(await ctx.leaf(["wait", served.directory])) as unknown;
-  const ref = assertPresent(findFirstAnswerRef(delivery), "delivery held no answer ref");
+  const ref = assertPresent(
+    findFirstAnswerRef(delivery),
+    "delivery held no answer ref",
+  );
   await ctx.leaf([
     "thread",
     "reply",
@@ -285,7 +316,7 @@ export async function heldNews(
   options?: { readonly drafting?: boolean },
 ): Promise<void> {
   if (options?.drafting !== false) {
-    await ctx.textField(thread, "Reply", { exact: true }).click();
+    await textField(thread, "Reply", { exact: true }).click();
     await page.keyboard.insertText("Drafting a reply while the news arrives");
   }
   const root = assertPresent(await thread.getAttribute("data-lf-thread"));
@@ -321,7 +352,9 @@ export async function searchFor(
   await page.keyboard.press("Tab");
   await page.keyboard.press("/");
   await page.getByRole("searchbox", { name: "Search page text" }).fill(words);
-  await ctx.expect(page.locator(".lf-page-search-status")).toHaveText(/[1-9]\d* of \d+/);
+  await ctx
+    .expect(page.locator(".lf-page-search-status"))
+    .toHaveText(/[1-9]\d* of \d+/);
 }
 
 /** Raise an error about `box`'s draft field so it stands over its words. */
@@ -330,9 +363,12 @@ export async function errorAbout(
   ctx: DriveContext,
   box: string,
 ): Promise<void> {
-  await ctx.raisedErrors.raiseAbout(
-    page.locator(`${box} leaf-text`),
-    "Draft kept; can't be edited here",
+  await ctx.run(
+    raisedErrorsInPage.call(
+      "raiseAbout",
+      page.locator(`${box} leaf-text`),
+      "Draft kept; can't be edited here",
+    ),
   );
   await ctx.expect(page.locator(`${box} .lf-compose-error`)).toBeVisible();
 }
@@ -366,7 +402,10 @@ export function dialDepth(page: Playwright.Page, word: string): Playwright.Locat
   return page.locator("lf-dial").getByRole("radio", { name: word });
 }
 
-export async function moreMenu(page: Playwright.Page, ctx: DriveContext): Promise<void> {
+export async function moreMenu(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
   await ctx.openMenu();
   await page.locator(".lf-fp-menu").waitFor();
 }

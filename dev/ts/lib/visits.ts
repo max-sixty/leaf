@@ -11,8 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   Cause,
-  Context,
-  Duration,
+  type Context,
   Effect,
   Exit,
   type FileSystem,
@@ -20,12 +19,10 @@ import {
   Option,
   type Path,
   Scope,
-  Stream,
 } from "effect";
 import { CliError } from "effect/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import type { ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright-core";
-import kernelRegistry from "../../../browser/runtime/kernel-registry.json";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { Leases, WAITER_LOCK } from "../../../server/platform/leases.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
@@ -33,7 +30,10 @@ import { readEvents } from "../../../server/records/events.ts";
 import { appendObservations } from "../../../server/records/observations.ts";
 import { withPageTransaction } from "../../../server/records/transaction.ts";
 import { collectPageErrors } from "../../../server/render/console.ts";
-import type { RenderFinding } from "../../../server/render/findings.ts";
+import {
+  formatConsoleFinding,
+  type RenderFinding,
+} from "../../../server/render/findings.ts";
 import {
   type HeldServerState,
   rendered,
@@ -43,16 +43,15 @@ import {
 import { listRevisions, RevisionCache } from "../../../server/source/revisions.ts";
 import {
   armEntries,
-  armEnvironment,
   type ArmName,
   type Arms,
   armSource,
   runArmLeaf,
+  spawnTempServer,
 } from "./arms.ts";
 import {
   asBrowserFn,
   goToThreads,
-  inPage,
   launchEngine,
   loadPage,
   openMenu,
@@ -63,19 +62,14 @@ import {
   settle,
   slowCpu,
   takeScreenshot,
-  textField,
   ticked,
   unfoldRow,
   type ViewportWindow,
   type VisitEngine,
 } from "./browser.ts";
 import { asUserError, tryAsync, tryUser, userError } from "./cli.ts";
-import type {
-  RaisedErrorsModule,
-  StateDrivesModule,
-  ThreadsInPanelModule,
-} from "./in-page-contracts.ts";
 import { type IosSafariSession, type IosTab, launchIosSafari } from "./ios-safari.ts";
+import { PageClient, type PageStateSnapshot } from "./page-client.ts";
 import {
   type LeafRunner,
   preparePage,
@@ -87,16 +81,6 @@ import { REPO_ROOT } from "./repo.ts";
 
 const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "startup.js");
 const MAIN_THREAD_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "main_thread.js");
-
-const stateDrivesInPage = inPage<StateDrivesModule>(
-  "dev/leaf_dev/in_page/state_drives.js",
-);
-const raisedErrorsInPage = inPage<RaisedErrorsModule>(
-  "dev/leaf_dev/in_page/raised_errors.js",
-);
-const threadsInPanelInPage = inPage<ThreadsInPanelModule>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
 
 export const VisitsLayer = Layer.mergeAll(
   FileLock.layer,
@@ -115,9 +99,8 @@ export type VisitsServices =
 export type VisitBrowser = Playwright.Browser | IosSafariSession;
 export type VisitTab = Playwright.Page | IosTab;
 
-const isIosBrowser = (
-  browser: VisitBrowser,
-): browser is IosSafariSession => "isIosBrowser" in browser;
+const isIosBrowser = (browser: VisitBrowser): browser is IosSafariSession =>
+  "isIosBrowser" in browser;
 
 export const isIosTab = (tab: VisitTab): tab is IosTab => "isIosTab" in tab;
 
@@ -135,8 +118,16 @@ export const said = (error: unknown): string => {
   return String(error).split("\n", 1)[0]?.trim() || "Error";
 };
 
-/** Full stack/traceback text saved to `*-error.txt`. */
+/** Full diagnostic message and stack saved to `*-error.txt`. */
 export const formatTraceback = (error: unknown): string => {
+  if (error instanceof CliError.UserError) {
+    const msg = error.userMessage?.trim();
+    const inner =
+      error.cause instanceof Error
+        ? (error.cause.stack ?? `${error.cause.name}: ${error.cause.message}`)
+        : (error.stack ?? msg ?? "Error");
+    return msg && !inner.includes(msg) ? `${msg}\n${inner}\n` : `${inner}\n`;
+  }
   if (error instanceof Error && error.cause instanceof Error) {
     return `${error.cause.stack ?? `${error.cause.name}: ${error.cause.message}`}\n`;
   }
@@ -161,100 +152,13 @@ export const screenshotTab = (
 ): Effect.Effect<Uint8Array, CliError.UserError> =>
   isIosTab(tab) ? tab.screenshot : takeScreenshot(tab);
 
-// --- PageClient & ServedPage ---
+// --- ServedPage ---
 
-const KERNEL_KINDS = kernelRegistry.$events.kinds as Readonly<
-  Record<
-    string,
-    { readonly record?: { readonly properties?: Readonly<Record<string, unknown>> } }
-  >
->;
-
-/** A served page's HTTP API reached the way a tab reaches it (token + cookies). */
-export class PageClient {
-  readonly origin: string;
-  readonly token: string;
-  private readonly cookies = new Map<string, string>();
-
-  constructor(url: string) {
-    const parsed = new URL(url);
-    this.origin = parsed.origin;
-    this.token = parsed.searchParams.get("t") ?? "";
-  }
-
-  get stateUrl(): string {
-    return `${this.origin}/api/state?t=${encodeURIComponent(this.token)}`;
-  }
-
-  private cookieHeader(): Record<string, string> {
-    if (this.cookies.size === 0) return {};
-    const value = [...this.cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
-    return { Cookie: value };
-  }
-
-  private captureCookies(res: Response): void {
-    const getSetCookie = (
-      res.headers as Headers & { getSetCookie?: () => Array<string> }
-    ).getSetCookie;
-    const list =
-      typeof getSetCookie === "function" ? getSetCookie.call(res.headers) : [];
-    for (const raw of list) {
-      const pair = raw.split(";", 1)[0]?.trim();
-      if (!pair) continue;
-      const eq = pair.indexOf("=");
-      if (eq > 0) this.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
-    }
-  }
-
-  async state(): Promise<
-    HeldServerState & {
-      readonly active: { readonly revision: number };
-      readonly [key: string]: unknown;
-    }
-  > {
-    const res = await fetch(this.stateUrl, {
-      headers: this.cookieHeader(),
-      signal: AbortSignal.timeout(20_000),
-    });
-    this.captureCookies(res);
-    if (!res.ok) {
-      throw new Error(`GET /api/state: HTTP ${res.status} ${await res.text()}`);
-    }
-    return (await res.json()) as HeldServerState & {
-      readonly active: { readonly revision: number };
-      readonly [key: string]: unknown;
-    };
-  }
-
-  async post(event: Readonly<Record<string, unknown>>): Promise<Record<string, unknown>> {
-    const payload: Record<string, unknown> = { ...event };
-    const kind = typeof payload["kind"] === "string" ? payload["kind"] : "";
-    const contract = KERNEL_KINDS[kind];
-    if (contract !== undefined) {
-      const madeOn = payload["revision"];
-      delete payload["revision"];
-      if (contract.record?.properties && "revision" in contract.record.properties) {
-        payload["revision"] = madeOn ?? (await this.state()).active.revision;
-      }
-    }
-    const res = await fetch(
-      `${this.origin}/api/event?t=${encodeURIComponent(this.token)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...this.cookieHeader() },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(20_000),
-      },
-    );
-    this.captureCookies(res);
-    if (!res.ok) {
-      throw new Error(
-        `posting ${JSON.stringify(payload)}: HTTP ${res.status} ${await res.text()}`,
-      );
-    }
-    const body = (await res.json()) as { readonly event: Record<string, unknown> };
-    return body.event;
-  }
+export interface AsyncPageClient {
+  readonly state: () => Promise<PageStateSnapshot>;
+  readonly post: (
+    event: Readonly<Record<string, unknown>>,
+  ) => Promise<Record<string, unknown>>;
 }
 
 export interface ServedPage {
@@ -262,11 +166,15 @@ export interface ServedPage {
   readonly address: string;
   readonly arm: string;
   readonly state: string;
-  readonly client: PageClient;
+  readonly client: AsyncPageClient;
   readonly leaf: (
     args: ReadonlyArray<string>,
     options?: { readonly session?: string },
-  ) => Effect.Effect<string, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner>;
+  ) => Effect.Effect<
+    string,
+    CliError.UserError,
+    ChildProcessSpawner.ChildProcessSpawner
+  >;
 }
 
 /** Admit unacknowledged JSONL events directly in-process via `withPageTransaction`. */
@@ -323,10 +231,17 @@ const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
   scratch: string,
   logPath?: string | null,
 ): Effect.fn.Return<ServedPage, CliError.UserError, Scope.Scope | VisitsServices> {
+  const services = yield* Effect.context<VisitsServices>();
+  const run = Effect.runPromiseWith(services);
   const stateDir = path.join(scratch, "state");
   const pageDir = path.join(scratch, "page");
   const runLeaf: LeafRunner = (args, inputText) =>
-    runArmLeaf(arm, stateDir, args, inputText !== undefined ? { stdin: inputText } : {});
+    runArmLeaf(
+      arm,
+      stateDir,
+      args,
+      inputText !== undefined ? { stdin: inputText } : {},
+    );
 
   yield* refreshComposition(source);
   const fixture = yield* readFixture(source, { runtime: arm, runLeaf }).pipe(
@@ -347,52 +262,18 @@ const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
     yield* admitLogEvents(pageDir, logPath);
   }
 
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const server = yield* spawner
-    .spawn(
-      ChildProcess.make(
-        path.join(arm, "bin", "leaf"),
-        ["server", "run", "--lifetime", "temporary", pageDir],
-        {
-          cwd: REPO_ROOT,
-          env: armEnvironment({ XDG_STATE_HOME: stateDir }),
-          extendEnv: false,
-          stdin: "ignore",
-          stderr: "ignore",
-          forceKillAfter: Duration.seconds(5),
-        },
-      ),
-    )
-    .pipe(Effect.mapError((err) => userError(`server start: ${errorMessage(err)}`, err)));
-
-  const first = yield* server.stdout.pipe(
-    Stream.decodeText(),
-    Stream.splitLines,
-    Stream.runHead,
-    Effect.timeoutOrElse({
-      duration: Duration.millis(SERVED_TIMEOUT_MS),
-      orElse: () => Effect.fail(userError("leaf server run did not print its URL")),
-    }),
-    Effect.mapError((err) =>
-      err._tag === "UserError"
-        ? err
-        : userError(`reading server URL: ${errorMessage(err)}`, err),
-    ),
-  );
-  const raw = Option.isSome(first) ? first.value.trim() : "";
-  const address = raw
-    ? (JSON.parse(raw) as { readonly url?: unknown }).url
-    : undefined;
-  if (typeof address !== "string" || !address) {
-    return yield* userError(`missing url in server record: ${raw}`);
-  }
+  const address = yield* spawnTempServer(arm, stateDir, pageDir);
+  const rawClient = new PageClient(address);
 
   return {
     directory: pageDir,
     address,
     arm,
     state: stateDir,
-    client: new PageClient(address),
+    client: {
+      state: () => run(rawClient.state()),
+      post: (event) => run(rawClient.post(event)),
+    },
     leaf: (args, options) =>
       runArmLeaf(
         arm,
@@ -467,7 +348,10 @@ const readMainThread = (page: Playwright.Page) =>
         window.__leafMainThread.reset();
         return result;
       }`),
-    )) as { readonly supported: boolean; readonly frames?: ReadonlyArray<RawLongFrame> };
+    )) as {
+      readonly supported: boolean;
+      readonly frames?: ReadonlyArray<RawLongFrame>;
+    };
     return measured.supported
       ? summarizeMainThread(measured.frames ?? [])
       : { supported: false };
@@ -515,45 +399,46 @@ const withRecording = <A, E, R>(
     });
 
     const exit = yield* Effect.exit(body);
-    yield* tryAsync(() =>
+    const stopTrace = tryAsync(() =>
       page.context().tracing.stop({ path: path.join(directory, "trace.zip") }),
-    ).pipe(Effect.ignore);
+    );
+    if (Exit.isFailure(exit)) {
+      yield* stopTrace.pipe(Effect.ignore);
+      if (!page.isClosed()) {
+        yield* tryAsync(() => page.screencast.stop()).pipe(Effect.ignore);
+      } else {
+        yield* tryUser(() =>
+          fs.rmSync(path.join(directory, "video.webm"), { force: true }),
+        ).pipe(Effect.ignore);
+      }
+      return yield* Effect.failCause(exit.cause);
+    }
 
-    if (!page.isClosed()) {
-      yield* tryAsync(() => page.screencast.stop()).pipe(Effect.ignore);
-    } else {
+    yield* stopTrace;
+    if (page.isClosed()) {
       yield* tryUser(() =>
         fs.rmSync(path.join(directory, "video.webm"), { force: true }),
       ).pipe(Effect.ignore);
-      if (Exit.isSuccess(exit)) {
-        return yield* userError(
-          "the journey closed its page; video could not be saved",
-        );
-      }
+      return yield* userError("the journey closed its page; video could not be saved");
     }
-
-    if (Exit.isFailure(exit)) {
-      return yield* Effect.failCause(exit.cause);
-    }
+    yield* tryAsync(() => page.screencast.stop());
     return exit.value;
   });
 
 // --- DriveContext for state drivers and journeys ---
 
-let cachedExpect: typeof import("playwright/test").expect | undefined;
-
 export const loadPlaywrightExpect = Effect.fn("visits.loadPlaywrightExpect")(
   function* () {
-    if (cachedExpect !== undefined) return cachedExpect;
     const mod = yield* tryAsync(() => import("playwright/test"));
-    cachedExpect = mod.expect;
-    return cachedExpect;
+    return mod.expect.configure({ timeout: SERVED_TIMEOUT_MS });
   },
 );
 
 export interface DriveContext {
   readonly expect: typeof import("playwright/test").expect;
-  readonly served: ServedPage | null;
+  readonly run: <A>(
+    effect: Effect.Effect<A, CliError.UserError, VisitsServices>,
+  ) => Promise<A>;
   readonly requireServed: () => ServedPage;
   readonly settle: () => Promise<void>;
   readonly load: (url: string) => Promise<void>;
@@ -566,55 +451,15 @@ export interface DriveContext {
     options?: { readonly through?: string },
   ) => Promise<void>;
   readonly ticked: () => Promise<void>;
-  readonly unfoldRow: (
-    target?: Playwright.Page | Playwright.FrameLocator,
-  ) => Promise<void>;
-  readonly openMenu: (
-    target?: Playwright.Page | Playwright.FrameLocator,
-  ) => Promise<Playwright.Locator>;
+  readonly unfoldRow: () => Promise<void>;
+  readonly openMenu: () => Promise<Playwright.Locator>;
   readonly goToThreads: (frame?: Playwright.FrameLocator) => Promise<void>;
-  readonly panelTab: (
-    name: string,
-    target?: Playwright.Page | Playwright.FrameLocator,
-  ) => Playwright.Locator;
-  readonly textField: typeof textField;
+  readonly panelTab: (name: string) => Playwright.Locator;
   readonly holdWaitLease: () => Promise<void>;
   readonly leaf: (
     args: ReadonlyArray<string>,
     options?: { readonly session?: string },
   ) => Promise<string>;
-  readonly stateDrives: {
-    readonly failExhibit: () => Promise<void>;
-    readonly saveOpeningEdit: () => Promise<void>;
-    readonly wordLines: (
-      words: string,
-    ) => Promise<
-      Array<{
-        readonly x: number;
-        readonly y: number;
-        readonly width: number;
-        readonly height: number;
-        readonly top: number;
-        readonly right: number;
-        readonly bottom: number;
-        readonly left: number;
-      }>
-    >;
-    readonly charMiddle: (
-      el: Playwright.Locator,
-      words: string,
-      at: number,
-    ) => Promise<[number, number]>;
-    readonly moveOutlets: (widget: Playwright.Locator) => Promise<void>;
-  };
-  readonly raisedErrors: {
-    readonly raiseAll: (messages: ReadonlyArray<string>) => Promise<void>;
-    readonly raisePassed: (message: string) => Promise<void>;
-    readonly raiseAbout: (field: Playwright.Locator, message: string) => Promise<void>;
-  };
-  readonly threadsInPanel: {
-    readonly choose: (on?: boolean) => Promise<void>;
-  };
 }
 
 export type StateDriver = (page: Playwright.Page, ctx: DriveContext) => Promise<void>;
@@ -658,7 +503,7 @@ const makeDriveContext = (
   };
   return {
     expect,
-    served,
+    run,
     requireServed,
     settle: () => run(settle(page)),
     load: (url) => run(loadPage(page, url)),
@@ -669,11 +514,10 @@ const makeDriveContext = (
     waitUntilReady: (state, options) =>
       run(waitUntilReady(page, state, options).pipe(Effect.mapError(asUserError))),
     ticked: () => run(ticked(page)),
-    unfoldRow: (target = page) => run(unfoldRow(target)),
-    openMenu: (target = page) => run(openMenu(target)),
+    unfoldRow: () => run(unfoldRow(page)),
+    openMenu: () => run(openMenu(page)),
     goToThreads: (frame) => run(goToThreads(page, frame)),
-    panelTab: (name, target = page) => panelTab(target, name),
-    textField,
+    panelTab: (name) => panelTab(page, name),
     holdWaitLease: () =>
       run(
         Effect.gen(function* () {
@@ -688,25 +532,6 @@ const makeDriveContext = (
         }),
       ),
     leaf: (args, options) => run(requireServed().leaf(args, options)),
-    stateDrives: {
-      failExhibit: () => run(stateDrivesInPage.call("failExhibit", page)),
-      saveOpeningEdit: () => run(stateDrivesInPage.call("saveOpeningEdit", page)),
-      wordLines: (words) => run(stateDrivesInPage.call("wordLines", page, words)),
-      charMiddle: (el, words, at) =>
-        run(stateDrivesInPage.call("charMiddle", el, words, at)),
-      moveOutlets: (widget) => run(stateDrivesInPage.call("moveOutlets", widget)),
-    },
-    raisedErrors: {
-      raiseAll: (messages) =>
-        run(raisedErrorsInPage.call("raiseAll", page, messages)),
-      raisePassed: (message) =>
-        run(raisedErrorsInPage.call("raisePassed", page, message)),
-      raiseAbout: (field, message) =>
-        run(raisedErrorsInPage.call("raiseAbout", field, message)),
-    },
-    threadsInPanel: {
-      choose: (on = true) => run(threadsInPanelInPage.call("choose", page, on)),
-    },
   };
 };
 
@@ -760,10 +585,7 @@ export interface VisitOptions {
   readonly log?: string | null;
   readonly authored?: boolean;
   readonly steps?: ReadonlyArray<VisitStep>;
-  readonly run?: (
-    page: Playwright.Page,
-    ctx: DriveContext,
-  ) => Promise<unknown>;
+  readonly run?: (page: Playwright.Page, ctx: DriveContext) => Promise<unknown>;
   readonly recordDir?: string | null;
   readonly throttle?: number | null;
   readonly isUrl?: boolean;
@@ -777,11 +599,7 @@ export const visitArms = Effect.fn("visits.visitArms")(function* (
   source: string,
   scratch: string,
   options: VisitOptions,
-): Effect.fn.Return<
-  Array<Visit>,
-  never,
-  Scope.Scope | VisitsServices
-> {
+): Effect.fn.Return<Array<Visit>, never, Scope.Scope | VisitsServices> {
   const services = yield* Effect.context<VisitsServices>();
   const visitScope = yield* Scope.Scope;
   const ios = isIosBrowser(browser);
@@ -801,7 +619,10 @@ export const visitArms = Effect.fn("visits.visitArms")(function* (
       "Safari on the iOS simulator can't show a page before its widgets upgrade: WebDriver can't hold their modules' requests";
   }
 
-  const expect = !ios && hasInputsOrRun ? yield* loadPlaywrightExpect().pipe(Effect.orDie) : undefined;
+  const expect =
+    !ios && hasInputsOrRun
+      ? yield* loadPlaywrightExpect().pipe(Effect.orDie)
+      : undefined;
   const results: Array<Visit> = [];
 
   for (const [arm, version] of armEntries(arms)) {
@@ -901,13 +722,7 @@ export const visitArms = Effect.fn("visits.visitArms")(function* (
             };
             visit.reading["main_thread"] = mainThread;
 
-            const ctx = makeDriveContext(
-              services,
-              visitScope,
-              page,
-              served,
-              expect!,
-            );
+            const ctx = makeDriveContext(services, visitScope, page, served, expect!);
 
             const interactionExit = yield* Effect.exit(
               maybeRecord(
@@ -963,16 +778,10 @@ export const visitArms = Effect.fn("visits.visitArms")(function* (
       | Array<RenderFinding>
       | undefined;
     if (recordedFindings !== undefined) {
-      visit.reading["console"] = recordedFindings.map((f) =>
-        typeof f.values?.["text"] === "string"
-          ? `${f.code}: ${f.values["text"]}`
-          : f.code,
-      );
+      visit.reading["console"] = recordedFindings.map(formatConsoleFinding);
     }
     if (ios && served !== null) {
-      visit.reading["errors"] = yield* loggedErrors(
-        (served as ServedPage).directory,
-      );
+      visit.reading["errors"] = yield* loggedErrors((served as ServedPage).directory);
     }
     results.push(visit);
   }

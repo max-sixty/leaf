@@ -7,7 +7,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { Console, Effect } from "effect";
+import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { tryPlaywright, waitUntilReady } from "../../../../server/render/probes.ts";
@@ -941,7 +941,7 @@ export const cardsCommand = Command.make(
         fs.writeFileSync(path.join(outDir, `fixture-${item.layout}.html`), html);
       }
     }
-    const arms = yield* chooseArms(base, scratch);
+    const arms = yield* chooseArms(Option.getOrUndefined(base), scratch);
     const browser = yield* launchEngine(engine);
     const editPng = yield* openPngEditor(browser);
     const tiles = new Map<ViewportWindow, Array<string>>();

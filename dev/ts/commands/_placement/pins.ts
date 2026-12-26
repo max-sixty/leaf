@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { Console, Effect } from "effect";
+import { Console, Effect, Option } from "effect";
 import { Command } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { escapeHtml } from "../../../../server/source/html.ts";
@@ -217,7 +217,7 @@ export const pinsCommand = Command.make(
   Effect.fn(function* ({ base }) {
     const fontEnv = yield* linuxFontEnv;
     const { outDir, scratch } = yield* runDirectory(REPO_ROOT, "pins");
-    const arms = yield* chooseArms(base, scratch);
+    const arms = yield* chooseArms(Option.getOrUndefined(base), scratch);
     const browser = yield* launchHeadlessShell(fontEnv);
     const editPng = yield* openPngEditor(browser);
     const htmlSource = source();

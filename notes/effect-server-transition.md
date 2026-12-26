@@ -309,8 +309,6 @@ one-time verification rather than a standing CI test in `test:server`.
 No new TypeScript -> Python calls are added. The temporary calls still in `dev/ts/`
 are tracked for removal:
 
-- `dev/ts/lib/py-states.ts` Python workers (`dev/leaf_dev/stills_worker.py`,
-  `dev/leaf_dev/probe_runner.py`, `dev/leaf_dev/words_runner.py`).
 - `site verify`, `docs.compose`, `corpus.generate`, and inline Pillow scripts.
 
 ### Temporary Python -> Bun `dev/ts/server-bridge.ts` sunset
@@ -321,7 +319,7 @@ importing `src/leaf/` ahead of `src/leaf/` deletion. Add no new actions to it; w
 shares). Each remaining action deletes once its Python callers move:
 
 - `media-refs` and `admit` (fixture caller): `dev/leaf_dev/page_fixtures.py` (retires
-  with `states.py` / `visits.py`, Wave 3A-2).
+  with the remaining Python `marks` / `margin_entries` / eval callers, Wave 3B).
 - `prompts`, `complete-declarations`, `sample-events`: `dev/leaf_dev/docs.py`,
   `prompts.py`, and `corpus.py` -> TypeScript (Wave 3B).
 - `data-publication-path`: `dev/leaf_dev/commands/_bench/inputs.py` (`bench` cutover).
@@ -334,13 +332,13 @@ shares). Each remaining action deletes once its Python callers move:
 
 ### `dev/ts/` Wave 3 and test cleanup
 
-1. **Port `states.py` and `visits.py` (Wave 3A-2), starting with one
-   `dev/ts/lib/arms.ts`:** Unify arm extraction across `_placement/harness.ts`,
-   `_preview/service.ts`, and `arms.py`; port `visits.py` and `states.py` into
-   `dev/ts/lib/` (migrating `callInPage` onto type-checked `inPage<typeof Mod>` and
-   deduplicating `_journey/shared.ts`'s `execCommand` onto `runProcess`); then delete
-   `dev/ts/lib/py-states.ts`, the three Python workers (`stills_worker.py`,
-   `probe_runner.py`, `words_runner.py`), and their `server-bridge.ts` callers.
+1. **Port `states.py` and `visits.py` (Wave 3A-2) — done:** `dev/ts/lib/arms.ts`,
+   `dev/ts/lib/page-client.ts`, `dev/ts/lib/visits.ts`, `dev/ts/lib/rings.ts`,
+   `dev/ts/lib/ios-safari.ts`, and `dev/ts/lib/states/` replace `dev/ts/lib/py-states.ts`,
+   `stills_worker.py`, `probe_runner.py`, `words_runner.py`, and `recording.py`;
+   `dev/leaf_dev/states.py` is trimmed to the minimal subset still imported by `marks`,
+   `margin_entries`, `evals/control-legibility/views.py`, `tests/drawn_parts.py`, and
+   `tests/journeys/test_old_safari.py`.
 2. **Port `site verify`, `docs.py` + `prompts.py`, and `corpus.py` (Wave 3B):** Drop
    inline `python -c` strings in `dev/ts/lib/page-fixtures.ts` and `_site/build.ts`,
    and port `marks`, `margin_entries`, and `eval`; retire `dev/ts/server-bridge.ts`

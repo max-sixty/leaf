@@ -6,7 +6,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { Console, Effect } from "effect";
+import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { firstLine, tryPlaywright } from "../../../../server/render/probes.ts";
@@ -597,7 +597,7 @@ export const marksCommand = Command.make(
     const selected =
       names.length === 0 ? CASES : CASES.filter((c) => names.includes(c.name));
     const { outDir, scratch } = yield* runDirectory(REPO_ROOT, "marks");
-    const arms = yield* chooseArms(base, scratch);
+    const arms = yield* chooseArms(Option.getOrUndefined(base), scratch);
     const browser = yield* launchEngine(engine);
     const editPng = yield* openPngEditor(browser);
     const records: Array<MarkRecord> = [];

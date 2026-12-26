@@ -12,6 +12,7 @@ import {
   openThread,
   pasteScreenshot,
   restPastDwell,
+  stateDrivesInPage,
 } from "./helpers.ts";
 
 export async function printedExhibit(page: Playwright.Page): Promise<void> {
@@ -22,7 +23,7 @@ export async function failedWidget(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await ctx.stateDrives.failExhibit();
+  await ctx.run(stateDrivesInPage.call("failExhibit", page));
   await ctx.expect(page.locator("#failed-exhibit > .lf-error")).toBeVisible();
 }
 
@@ -30,7 +31,7 @@ export async function failedWidgetDraft(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
-  await ctx.stateDrives.saveOpeningEdit();
+  await ctx.run(stateDrivesInPage.call("saveOpeningEdit", page));
   await page.route("**/widgets/lf-draft.js*", (route) => route.abort());
   await page.reload();
   await ctx.waitUntilReady(await ctx.requireServed().client.state());
@@ -48,7 +49,11 @@ export async function planErase(
 ): Promise<void> {
   await page
     .locator("#plan-erase > h3")
-    .evaluate(asBrowserFn("element => element.scrollIntoView({block: 'start', behavior: 'instant'})"));
+    .evaluate(
+      asBrowserFn(
+        "element => element.scrollIntoView({block: 'start', behavior: 'instant'})",
+      ),
+    );
   await ctx.scrollSettled();
 }
 
@@ -125,13 +130,12 @@ export async function boxedTabPressedWhilePinned(
   ctx: DriveContext,
 ): Promise<void> {
   await page.evaluate(
-    asBrowserFn("() => scrollBy(0, document.getElementById('pr-impact-views').getBoundingClientRect().top + 240)"),
+    asBrowserFn(
+      "() => scrollBy(0, document.getElementById('pr-impact-views').getBoundingClientRect().top + 240)",
+    ),
   );
   await ctx.scrollSettled();
-  await page
-    .locator("#pr-impact-views")
-    .getByRole("tab", { name: "CallDiff" })
-    .click();
+  await page.locator("#pr-impact-views").getByRole("tab", { name: "CallDiff" }).click();
   await ctx.scrollSettled();
 }
 
@@ -370,7 +374,9 @@ export async function screenshotViewsKeyboard(page: Playwright.Page): Promise<vo
 }
 
 export async function dialKeyboard(page: Playwright.Page): Promise<void> {
-  await dialDepth(page, "Read").evaluate(asBrowserFn("node => node.focus({focusVisible: true})"));
+  await dialDepth(page, "Read").evaluate(
+    asBrowserFn("node => node.focus({focusVisible: true})"),
+  );
   await page.keyboard.press("Shift");
 }
 
@@ -384,7 +390,9 @@ export async function screenshotViewHover(page: Playwright.Page): Promise<void> 
 
 export async function dialPress(page: Playwright.Page): Promise<void> {
   await dialDepth(page, "Skim").hover();
-  await page.locator(".lf-dial-hang-panel[data-lf-open]").waitFor({ state: "attached" });
+  await page
+    .locator(".lf-dial-hang-panel[data-lf-open]")
+    .waitFor({ state: "attached" });
   await page.mouse.down();
 }
 
@@ -430,8 +438,13 @@ export async function imageViewer(
   ctx: DriveContext,
 ): Promise<void> {
   await openThread(page, ctx, "2be2443f0bb6cc49fc86b52f340e6073");
-  await page.locator(`${panelView("thread")} .lf-media-open`).first().click();
-  await page.getByRole("dialog", { name: "Image viewer" }).waitFor({ state: "visible" });
+  await page
+    .locator(`${panelView("thread")} .lf-media-open`)
+    .first()
+    .click();
+  await page
+    .getByRole("dialog", { name: "Image viewer" })
+    .waitFor({ state: "visible" });
 }
 
 export async function imageSteps(page: Playwright.Page): Promise<void> {
@@ -458,7 +471,9 @@ export async function optionOwnWords(
 ): Promise<void> {
   await optionLong(page);
   await page.keyboard.press("Enter");
-  await ctx.expect(page.locator("#ar-canary-choice lf-option[data-lf-gen]")).toHaveCount(1);
+  await ctx
+    .expect(page.locator("#ar-canary-choice lf-option[data-lf-gen]"))
+    .toHaveCount(1);
   await ctx.settle();
 }
 
@@ -682,9 +697,16 @@ export async function themeHierarchy(
   }
   if (!focused) throw new Error("Tab did not reach the supporting disclosure");
   await page.keyboard.press("Enter");
-  await page.waitForFunction(asBrowserFn("() => document.querySelector('#bg-theme-support').open"));
+  await page.waitForFunction(
+    asBrowserFn("() => document.querySelector('#bg-theme-support').open"),
+  );
   await page.keyboard.press("Enter");
-  await page.waitForFunction(asBrowserFn("() => !document.querySelector('#bg-theme-support').open"));
+  await page.waitForFunction(
+    asBrowserFn("() => !document.querySelector('#bg-theme-support').open"),
+  );
+  // The disclosure's closing queues a pass of the margin's layout, which writes the
+  // scroll offset into each carrier's place. A pass that lands after the scroll below
+  // writes the same places with the new offset, which the styles read as moved rows.
   await ctx.settle();
   await page
     .locator("#bg-theme-hierarchy")
@@ -725,7 +747,8 @@ export async function multilinePassage(page: Playwright.Page): Promise<void> {
   await page
     .locator("#bg-wide-passage")
     .evaluate(asBrowserFn("el => el.scrollIntoView({block: 'center'})"));
-  const [first, last] = (await page.evaluate(asBrowserFn(`() => {
+  const [first, last] = (await page.evaluate(
+    asBrowserFn(`() => {
     const walker = document.createTreeWalker(
       document.querySelector('#bg-wide-passage code'), NodeFilter.SHOW_TEXT);
     const range = document.createRange();
@@ -735,7 +758,8 @@ export async function multilinePassage(page: Playwright.Page): Promise<void> {
     }
     const fragments = [...range.getClientRects()].filter(r => r.width && r.height);
     return [fragments[0].toJSON(), fragments.at(-1).toJSON()];
-  }`))) as [
+  }`),
+  )) as [
     { readonly left: number; readonly top: number; readonly height: number },
     { readonly right: number; readonly top: number; readonly height: number },
   ];
@@ -837,12 +861,16 @@ export async function draftLongEdit(
   await ctx.expect(page.locator("#rn-cli .lf-draft-edit")).toHaveCount(0);
   const body = page.locator("#rn-cli .lf-draft-body");
   await ctx.expect(body).toContainText("Line 59:");
-  const point = await ctx.stateDrives.charMiddle(body, "Line 30:", 3);
+  const point = await ctx.run(
+    stateDrivesInPage.call("charMiddle", body, "Line 30:", 3),
+  );
   await page.evaluate(asBrowserFn("y => window.scrollBy(0, y - 350)"), point[1]);
   await ctx.scrollSettled();
   await page.keyboard.down("ControlOrMeta");
   try {
-    const [mx, my] = await ctx.stateDrives.charMiddle(body, "Line 30:", 3);
+    const [mx, my] = await ctx.run(
+      stateDrivesInPage.call("charMiddle", body, "Line 30:", 3),
+    );
     await page.mouse.click(mx, my);
   } finally {
     await page.keyboard.up("ControlOrMeta");
@@ -905,6 +933,10 @@ export async function playgroundOptionTip(
   await restPastDwell(page, ctx);
 }
 
+/** A playground's form sent, its button and instruction in the look of a choice,
+ *  and the server's count of questions on Leaf's icon.
+ *  The mouse presses the button where it stands: Playwright's own click first scrolls
+ *  the form, by a distance that differs between two WebKit builds. */
 export async function playgroundSent(
   page: Playwright.Page,
   ctx: DriveContext,
@@ -927,7 +959,9 @@ export async function playgroundTallStage(page: Playwright.Page): Promise<void> 
 }
 
 export async function pageEnd(page: Playwright.Page): Promise<void> {
-  await page.evaluate(asBrowserFn("() => scrollTo(0, document.scrollingElement.scrollHeight)"));
+  await page.evaluate(
+    asBrowserFn("() => scrollTo(0, document.scrollingElement.scrollHeight)"),
+  );
 }
 
 export async function marginGallery(
@@ -946,7 +980,9 @@ export async function marginGallery(
 
 export async function traceControls(page: Playwright.Page): Promise<void> {
   await page.waitForFunction(
-    asBrowserFn("() => !!document.querySelector('#release-trace .lf-trace-action')?.textContent"),
+    asBrowserFn(
+      "() => !!document.querySelector('#release-trace .lf-trace-action')?.textContent",
+    ),
   );
   await page
     .locator("#release-trace .lf-trace-bookmark-list")
@@ -960,7 +996,9 @@ export async function traceComparison(page: Playwright.Page): Promise<void> {
     .getByRole("button", { name: "Screenshot attached", exact: false })
     .click();
   await page.waitForFunction(
-    asBrowserFn("() => !!document.querySelector('#fix-before .lf-trace-action')?.textContent"),
+    asBrowserFn(
+      "() => !!document.querySelector('#fix-before .lf-trace-action')?.textContent",
+    ),
   );
   await page
     .locator("#fix-compare")
@@ -985,8 +1023,12 @@ export async function liveSampleEmbedded(
 ): Promise<void> {
   await page.getByRole("tab", { name: "Page & layout", exact: true }).click();
   const sample = page.locator("#bg-live-sample");
+  // As a reader scrolling toward it brings it, half a window below the window, where
+  // its page starts and takes its height before they reach it.
   await sample.evaluate(
-    asBrowserFn("sample => scrollBy(0, sample.getBoundingClientRect().top - 1.5 * innerHeight)"),
+    asBrowserFn(
+      "sample => scrollBy(0, sample.getBoundingClientRect().top - 1.5 * innerHeight)",
+    ),
   );
   await ctx.expect(sample).toHaveAttribute("data-lf-load-state", "ready");
   await sample.scrollIntoViewIfNeeded();
@@ -1033,7 +1075,9 @@ export async function traceTimelineByKeyboard(page: Playwright.Page): Promise<vo
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
   await page.waitForFunction(
-    asBrowserFn("() => document.activeElement?.matches('#release-trace .lf-trace-timeline')"),
+    asBrowserFn(
+      "() => document.activeElement?.matches('#release-trace .lf-trace-timeline')",
+    ),
   );
 }
 

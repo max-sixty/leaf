@@ -76,5 +76,5 @@ async () => {
 }
 `;
 
-export const run = (page: { evaluate: (expr: string) => Promise<unknown> }) =>
-  page.evaluate(`(${CHECK})()`);
+/** @param {{ evaluate(expr: string): Promise<unknown> }} page */
+export const run = (page) => page.evaluate(`(${CHECK})()`);

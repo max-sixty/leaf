@@ -1,18 +1,21 @@
 /**
  * Canonical versioned Leaf arms, `--base` commit resolution, working-tree/committed
- * checkout extraction, and scrubbed subprocess environment shared across `leaf-dev`
- * commands (`placement`, `preview`, `stills`, `probe`, `words`).
+ * checkout extraction, scrubbed subprocess environment, and temporary server startup
+ * shared across `leaf-dev` commands (`placement`, `preview`, `stills`, `probe`, `words`,
+ * `journey`).
  */
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { Effect, FileSystem, Option } from "effect";
+import { Duration, Effect, FileSystem, Option, type Scope, Stream } from "effect";
 import { type CliError, Flag } from "effect/cli";
-import type { ChildProcessSpawner } from "effect/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../../server/platform/env.ts";
 import { accountHomeDir } from "../../../server/platform/fs-ops.ts";
 import { BROWSER_EXECUTABLE_VAR } from "../../../server/platform/playwright.ts";
+import { errorMessage } from "../../../server/platform/refusals.ts";
+import { SERVED_TIMEOUT_MS } from "../../../server/render/probes.ts";
 import { asUserError, tryAsync, tryUser, userError } from "./cli.ts";
 import { refreshComposition, safeRealPath } from "./page-fixtures.ts";
 import { mergeBase, runChecked, runProcess } from "./process.ts";
@@ -58,18 +61,10 @@ export const armEntries = (arms: Arms): ReadonlyArray<readonly [ArmName, Arm]> =
       ]
     : [["head", arms.head]];
 
-export const describeArms = (
-  arms: Arms | Readonly<Record<string, string>>,
-): string => {
-  if ("head" in arms && typeof arms.head === "object" && arms.head !== null) {
-    return armEntries(arms as Arms)
-      .map(([name, arm]) => `${name} ${arm.commit.slice(0, 10)}`)
-      .join(" vs ");
-  }
-  return Object.entries(arms as Readonly<Record<string, string>>)
+export const describeArms = (arms: Readonly<Record<string, string>>): string =>
+  Object.entries(arms)
     .map(([name, commit]) => `${name} ${commit.slice(0, 10)}`)
     .join(" vs ");
-};
 
 const IDENTITY_SET = new Set<string>([
   ...HARNESS_IDENTITY_ENV_VARS,
@@ -103,31 +98,32 @@ const headlessShellExecutable = (): string | undefined => {
   return cachedHeadlessShell ?? undefined;
 };
 
-const isUnderRoot = (entry: string, root: string): boolean => {
+const isUnderRoot = (entry: string): boolean => {
   if (!entry) return false;
-  const rel = path.relative(root, path.resolve(entry));
+  const rel = path.relative(REPO_ROOT, path.resolve(entry));
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 };
 
 const isLeafBinDir = (entry: string): boolean => {
   if (!entry) return false;
   try {
-    return fs
-      .statSync(path.join(path.dirname(entry), "skills", "leaf"))
-      .isDirectory();
+    return fs.statSync(path.join(path.dirname(entry), "skills", "leaf")).isDirectory();
   } catch {
     return false;
   }
 };
 
-/** This process's environment scrubbed of any parent agent session identity or checkout paths. */
+/** Subprocess environment scrubbed of parent agent session identity and checkout paths. */
 export const armEnvironment = (
   extra: Readonly<Record<string, string | undefined>> = {},
-  options?: { readonly root?: string; readonly payload?: string },
+  options?: {
+    readonly payload?: string | undefined;
+    readonly base?: Readonly<Record<string, string | undefined>>;
+  },
 ): Record<string, string> => {
-  const root = options?.root ?? REPO_ROOT;
+  const source = options?.base ?? Bun.env;
   const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(Bun.env)) {
+  for (const [key, value] of Object.entries(source)) {
     if (value === undefined) continue;
     if (IDENTITY_SET.has(key)) continue;
     if (
@@ -139,7 +135,7 @@ export const armEnvironment = (
     ) {
       continue;
     }
-    if (key !== "PATH" && value.includes(root)) continue;
+    if (key !== "PATH" && value.includes(REPO_ROOT)) continue;
     env[key] = value;
   }
   if (!(BROWSER_EXECUTABLE_VAR in env)) {
@@ -148,7 +144,7 @@ export const armEnvironment = (
   }
   env["LEAF_RENDER_VIEWPORT"] ??= "fixed";
   env["UV_CACHE_DIR"] ??= path.join(accountHomeDir(), ".cache", "uv");
-  const venv = Bun.env["VIRTUAL_ENV"];
+  const venv = source["VIRTUAL_ENV"];
   const venvBin = venv ? path.join(venv, "bin") : undefined;
   const cleanPath = (env["PATH"] ?? "")
     .split(path.delimiter)
@@ -156,7 +152,7 @@ export const armEnvironment = (
       (entry) =>
         entry.length > 0 &&
         entry !== venvBin &&
-        !isUnderRoot(entry, root) &&
+        !isUnderRoot(entry) &&
         !isLeafBinDir(entry),
     );
   if (options?.payload !== undefined) {
@@ -192,22 +188,74 @@ export const runArmLeaf = Effect.fn("arms.runArmLeaf")(function* (
     ...(options?.stdin !== undefined ? { stdin: options.stdin } : {}),
   });
   if (result.exitCode === 0) return result.stdout;
-  const output = `${result.stdout}${result.stderr}`.trim();
-  const detail = output
-    ? `leaf ${args.join(" ")} exited ${result.exitCode}:\n${output}`
-    : `leaf ${args.join(" ")} exited ${result.exitCode}`;
-  return yield* userError(detail);
+  const output = `${result.stdout}\n${result.stderr}`.trim();
+  const last = output
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .at(-1);
+  const cmd = `leaf ${args.join(" ")} exited ${result.exitCode}`;
+  return yield* userError(last !== undefined ? `${last}\n${cmd}:\n${output}` : cmd);
 });
 
-/** Resolve `ref` (default `HEAD`) to a 40-char commit SHA in `root`. */
-export const armCommit = Effect.fn("arms.armCommit")(function* (
-  ref?: string | null,
-  root: string = REPO_ROOT,
-) {
+/** Start `leaf server run --lifetime temporary` for `pageDir` inside `Scope` and return its URL. */
+export const spawnTempServer = Effect.fn("arms.spawnTempServer")(function* (
+  armDir: string,
+  stateDir: string,
+  pageDir: string,
+): Effect.fn.Return<
+  string,
+  CliError.UserError,
+  Scope.Scope | ChildProcessSpawner.ChildProcessSpawner
+> {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const server = yield* spawner
+    .spawn(
+      ChildProcess.make(
+        path.join(armDir, "bin", "leaf"),
+        ["server", "run", "--lifetime", "temporary", pageDir],
+        {
+          cwd: REPO_ROOT,
+          env: armEnvironment({ XDG_STATE_HOME: stateDir }),
+          extendEnv: false,
+          stdin: "ignore",
+          stderr: "ignore",
+          forceKillAfter: Duration.seconds(5),
+        },
+      ),
+    )
+    .pipe(
+      Effect.mapError((err) => userError(`server start: ${errorMessage(err)}`, err)),
+    );
+
+  const first = yield* server.stdout.pipe(
+    Stream.decodeText(),
+    Stream.splitLines,
+    Stream.runHead,
+    Effect.timeoutOrElse({
+      duration: Duration.millis(SERVED_TIMEOUT_MS),
+      orElse: () => Effect.fail(userError("leaf server run did not print its URL")),
+    }),
+    Effect.mapError((err) =>
+      err._tag === "UserError"
+        ? err
+        : userError(`reading server URL: ${errorMessage(err)}`, err),
+    ),
+  );
+  const raw = Option.isSome(first) ? first.value.trim() : "";
+  const address = raw ? (JSON.parse(raw) as { readonly url?: unknown }).url : undefined;
+  if (typeof address !== "string" || !address) {
+    return yield* userError(`missing url in server record: ${raw}`);
+  }
+  return address;
+});
+
+/** Resolve `ref` (default `HEAD`) to a 40-char commit SHA. */
+export const armCommit = Effect.fn("arms.armCommit")(function* (ref?: string | null) {
   const { stdout, stderr, exitCode } = yield* runProcess(
     "git",
-    ["-C", root, "rev-parse", "--verify", "-q", `${ref || "HEAD"}^{commit}`],
-    { cwd: root },
+    ["-C", REPO_ROOT, "rev-parse", "--verify", "-q", `${ref || "HEAD"}^{commit}`],
+    { cwd: REPO_ROOT },
   );
   if (exitCode !== 0) {
     return yield* userError(
@@ -219,32 +267,28 @@ export const armCommit = Effect.fn("arms.armCommit")(function* (
   return stdout.trim();
 });
 
-/** Resolve an optional `--base` value (`undefined` -> none, `""` -> merge base, `REF` -> commit). */
 const resolveBaseCommit = Effect.fn("arms.resolveBaseCommit")(function* (
-  base: string | Option.Option<string> | undefined,
-  root: string = REPO_ROOT,
+  base: string | undefined,
 ): Effect.fn.Return<
   string | undefined,
   CliError.UserError,
   ChildProcessSpawner.ChildProcessSpawner
 > {
-  const raw = Option.isOption(base) ? Option.getOrUndefined(base) : base;
-  if (raw === undefined) return undefined;
-  return raw === "" ? yield* mergeBase(root) : yield* armCommit(raw, root);
+  if (base === undefined) return undefined;
+  return base === "" ? yield* mergeBase(REPO_ROOT) : yield* armCommit(base);
 });
 
 /** Copy tracked and unignored untracked working-tree files under `paths` into `dest`,
  *  keeping symlinks as links and preserving executable permissions. */
-const copyWorkingTree = Effect.fn("arms.copyWorkingTree")(function* (
+export const copyWorkingTree = Effect.fn("arms.copyWorkingTree")(function* (
   dest: string,
   paths: ReadonlyArray<string> = ["."],
-  root: string = REPO_ROOT,
 ) {
   const listed = yield* runChecked(
     "git",
     [
       "-C",
-      root,
+      REPO_ROOT,
       "ls-files",
       "-z",
       "--cached",
@@ -253,13 +297,13 @@ const copyWorkingTree = Effect.fn("arms.copyWorkingTree")(function* (
       "--",
       ...paths,
     ],
-    { cwd: root },
+    { cwd: REPO_ROOT },
   );
   yield* tryUser(() => {
     fs.mkdirSync(dest, { recursive: true });
     for (const rel of new Set(listed.split("\0"))) {
       if (!rel) continue;
-      const src = path.join(root, rel);
+      const src = path.join(REPO_ROOT, rel);
       let stat: fs.Stats;
       try {
         stat = fs.lstatSync(src);
@@ -284,16 +328,11 @@ const copyWorkingTree = Effect.fn("arms.copyWorkingTree")(function* (
 export const extractCommittedArm = Effect.fn("arms.extractCommittedArm")(function* (
   ref: string,
   scratch: string,
-  options?: {
-    readonly root?: string;
-    readonly paths?: ReadonlyArray<string>;
-  },
 ): Effect.fn.Return<
   string,
   CliError.UserError,
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 > {
-  const root = options?.root ?? REPO_ROOT;
   const armsDir = path.join(scratch, "arms");
   const dest = yield* tryUser(() => {
     fs.mkdirSync(armsDir, { recursive: true });
@@ -301,19 +340,9 @@ export const extractCommittedArm = Effect.fn("arms.extractCommittedArm")(functio
   });
   const gitDir = (yield* runChecked(
     "git",
-    ["-C", root, "rev-parse", "--absolute-git-dir"],
-    { cwd: root },
+    ["-C", REPO_ROOT, "rev-parse", "--absolute-git-dir"],
+    { cwd: REPO_ROOT },
   )).trim();
-  const present =
-    options?.paths && options.paths.length > 0 && options.paths[0] !== "."
-      ? (yield* runChecked(
-          "git",
-          ["-C", root, "ls-tree", "--name-only", ref, ...options.paths],
-          { cwd: root },
-        ))
-          .split(/\s+/)
-          .filter(Boolean)
-      : [];
   const fileSystem = yield* FileSystem.FileSystem;
   // Run `--worktree-attributes` with the empty `dest` as cwd so `.gitattributes`'s
   // `export-ignore` on `/dev/**` does not strip the arm's developer tooling.
@@ -331,7 +360,6 @@ export const extractCommittedArm = Effect.fn("arms.extractCommittedArm")(functio
           "--worktree-attributes",
           `--output=${archive}`,
           ref,
-          ...present,
         ],
         { cwd: dest },
       );
@@ -344,47 +372,30 @@ export const extractCommittedArm = Effect.fn("arms.extractCommittedArm")(functio
 /** Build `head` (snapshot of this working tree with fresh compiled TS) and optional `base`
  *  under `scratch/arms/`, fixing both commits up front and verifying each arm's launcher. */
 export const chooseArms = Effect.fn("arms.chooseArms")(function* (
-  base: string | Option.Option<string> | undefined,
+  base: string | undefined,
   scratch: string,
-  options?: {
-    readonly root?: string;
-    readonly paths?: ReadonlyArray<string>;
-    readonly ensureTypescript?: boolean;
-    readonly verifyLauncher?: boolean;
-  },
 ): Effect.fn.Return<
   Arms,
   CliError.UserError,
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 > {
-  const root = options?.root ?? REPO_ROOT;
-  const paths = options?.paths ?? ["."];
-  const verify = options?.verifyLauncher ?? true;
-  const compileTs = options?.ensureTypescript ?? true;
-
   // Fix both commits before either copy starts so concurrent commits never relabel an arm.
-  const headCommit = yield* armCommit(null, root);
-  const baseCommit = yield* resolveBaseCommit(base, root);
+  const headCommit = yield* armCommit(null);
+  const baseCommit = yield* resolveBaseCommit(base);
 
   const armsDir = path.join(scratch, "arms");
   const headDir = yield* tryUser(() => {
     fs.mkdirSync(armsDir, { recursive: true });
     return fs.mkdtempSync(path.join(armsDir, "arm-"));
   });
-  yield* copyWorkingTree(headDir, paths, root);
-  if (compileTs) {
-    yield* tryAsync(() => ensureTypescriptOutputs(headDir));
-  }
-  if (verify) {
-    yield* runArmLeaf(headDir, path.join(scratch, "check-head"), ["--root"]);
-  }
+  yield* copyWorkingTree(headDir);
+  yield* tryAsync(() => ensureTypescriptOutputs(headDir));
+  yield* runArmLeaf(headDir, path.join(scratch, "check-head"), ["--root"]);
   const head: Arm = { directory: headDir, commit: headCommit };
   if (baseCommit === undefined) return { head };
 
-  const baseDir = yield* extractCommittedArm(baseCommit, scratch, { root, paths });
-  if (verify) {
-    yield* runArmLeaf(baseDir, path.join(scratch, "check-base"), ["--root"]);
-  }
+  const baseDir = yield* extractCommittedArm(baseCommit, scratch);
+  yield* runArmLeaf(baseDir, path.join(scratch, "check-base"), ["--root"]);
   return { base: { directory: baseDir, commit: baseCommit }, head };
 });
 
@@ -394,10 +405,9 @@ export const armSource = Effect.fn("arms.armSource")(function* (
   arm: ArmName,
   source: string,
   authored: boolean,
-  root: string = REPO_ROOT,
 ) {
   if (!(authored && arm === "base") || !arms.base) return source;
-  const rel = path.relative(safeRealPath(root), safeRealPath(source));
+  const rel = path.relative(safeRealPath(REPO_ROOT), safeRealPath(source));
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
     return yield* userError("--authored needs a source inside this checkout");
   }

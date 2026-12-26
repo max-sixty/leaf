@@ -3,6 +3,7 @@
  */
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
+import { textField } from "../browser.ts";
 import type { DriveContext } from "../visits.ts";
 import { asAgent, pasteScreenshot, restPastDwell } from "./helpers.ts";
 
@@ -211,7 +212,14 @@ export async function fleetRequests(
     JSON.stringify({ answers }),
   ]);
   const origin = await page.evaluate<string>("location.origin");
-  const importer = fleetRow(origin, "importer", "Cut the importer over", "Claude", 2, 1);
+  const importer = fleetRow(
+    origin,
+    "importer",
+    "Cut the importer over",
+    "Claude",
+    2,
+    1,
+  );
   const survey = fleetRow(origin, "survey", "Feeder survey notes", "Codex", 0, 2);
   await serveFleetListing(page, ctx, [importer, survey]);
 }
@@ -273,11 +281,9 @@ export async function fleetComposerPicture(
 ): Promise<void> {
   await openFleetSidebar(page);
   await page.getByRole("button", { name: "New session" }).click();
-  const field = ctx.textField(
-    page.getByRole("dialog", { name: "New session" }),
-    "Prompt",
-    { exact: true },
-  );
+  const field = textField(page.getByRole("dialog", { name: "New session" }), "Prompt", {
+    exact: true,
+  });
   await field.click();
   await page.keyboard.insertText("Make the empty state look like this");
   await pasteScreenshot(page, ctx, field);

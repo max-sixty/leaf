@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Source this on a rented phone's machine. It stands in for the Claude Code session that
 # holds a trial's pages, since no login goes on that machine: an agent elsewhere reads
 # what the person sent with `next_update`, and answers with `leaf`.
@@ -60,5 +61,5 @@ next_update() {
     return
   fi
   leaf delivery ack "$(jq -r .id "$at.json")" > /dev/null
-  cat "$at.json"
+  jq 'del(.ack, .acknowledge)' "$at.json"
 }

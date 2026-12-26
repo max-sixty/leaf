@@ -299,12 +299,7 @@ test("a fork's progress message is the thread's step, live until its update wait
     return [working?.words, working?.timestamp, working?.live, working?.condition];
   };
   assert.deepEqual(step(WORKING), ["Looking at the build", line.ts, true, null]);
-  assert.deepEqual(step(TERMINAL), [
-    "Looking at the build",
-    line.ts,
-    false,
-    { text: "Waiting for you in Claude", voice: "leaf" },
-  ]);
+  assert.deepEqual(step(TERMINAL), ["Looking at the build", line.ts, false, null]);
 });
 
 // A started update's line is its start's, dated by it, so a restatement moves both.
@@ -387,7 +382,7 @@ test("an own task whose start stopped keeps its last line on the thread, no long
   const waiting = working({ state: "running", reason: "terminal" });
   assert.deepEqual(
     [waiting.words, waiting.live, waiting.condition],
-    [served.start.text, false, { text: "Waiting for you in the agent", voice: "leaf" }],
+    [served.start.text, false, null],
   );
   const stopped = working({ state: "stalled", reason: "stopped" });
   assert.deepEqual(

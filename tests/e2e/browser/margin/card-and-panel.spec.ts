@@ -80,29 +80,32 @@ async function openMessageEdit(browser: Browser, serve: ServeFixture) {
   };
 }
 
-test("the wheel over the panel's thread goes on to the page from its ends", async ({ page, serve }) => {
-    const served = await serve(LONG_PAGE);
-    const short = appendComment(served, "Which job comes first?");
-    const long = appendComment(served, "Every job, in order. ".repeat(200));
-    await openPage(page, served.url);
-    const view = page.locator(".lf-fp-view");
-    const tops = async () => [
-      await view.evaluate((node) => node.scrollTop),
-      await page.evaluate(() => window.scrollY),
-    ];
-    const wheelOver = async (thread: string) => {
-      await openPanelThread(page, thread);
-      await panelSettled(page, true, "thread");
-      await scrollSettled(page);
-      await view.evaluate((node) => node.scrollTo(0, 0));
-      const box = (await view.boundingBox())!;
-      await page.mouse.move(box.x + 80, box.y + 20);
-      await page.mouse.wheel(0, 200);
-    };
-    await wheelOver(short);
-    await expect.poll(tops).toEqual([0, 200]);
-    await wheelOver(long);
-    await expect.poll(tops).toEqual([200, 200]);
+test("the wheel over the panel's thread goes on to the page from its ends", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const short = appendComment(served, "Which job comes first?");
+  const long = appendComment(served, "Every job, in order. ".repeat(200));
+  await openPage(page, served.url);
+  const view = page.locator(".lf-fp-view");
+  const tops = async () => [
+    await view.evaluate((node) => node.scrollTop),
+    await page.evaluate(() => window.scrollY),
+  ];
+  const wheelOver = async (thread: string) => {
+    await openPanelThread(page, thread);
+    await panelSettled(page, true, "thread");
+    await scrollSettled(page);
+    await view.evaluate((node) => node.scrollTo(0, 0));
+    const box = (await view.boundingBox())!;
+    await page.mouse.move(box.x + 80, box.y + 20);
+    await page.mouse.wheel(0, 200);
+  };
+  await wheelOver(short);
+  await expect.poll(tops).toEqual([0, 200]);
+  await wheelOver(long);
+  await expect.poll(tops).toEqual([200, 200]);
 });
 
 test("a passage showing again leaves the reply being typed in the panel", async ({

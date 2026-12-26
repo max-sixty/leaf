@@ -141,17 +141,22 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
     ]);
   });
 
-  it("empties a package sheet's comments without joining the tokens round them, and refuses one that ends in an open block", () => {
-    const read = readPackageCss(
-      "p{margin:1/* px */2px}@media/* wide */all{a{b:c}}",
-      "s",
+  it("empties a package sheet's comments without joining the tokens round them, and ends what it leaves open", () => {
+    const textOf = (css: string) => {
+      const { syntaxErrors, parts } = readPackageCss(css, "s");
+      assert.deepStrictEqual(syntaxErrors, []);
+      return parts.join("");
+    };
+    assert.strictEqual(
+      textOf("p{margin:1/* px */2px}@media/* wide */all{a{b:c}}"),
+      "p{margin:1/**/2px}@media/**/all{a{b:c}}",
     );
-    assert.deepStrictEqual(read.syntaxErrors, []);
-    assert.deepStrictEqual(read.parts, ["p{margin:1/**/2px}@media/**/all{a{b:c}}"]);
-
-    for (const open of ["a { b { color: red; }", "a { color: rgb(1, 2"]) {
-      assert.isAbove(readPackageCss(open, "s").syntaxErrors.length, 0);
-    }
+    assert.strictEqual(
+      textOf("a { b { c: rgb(1, 2 /* end"),
+      "a { b { c: rgb(1, 2 /**/)}}",
+    );
+    assert.strictEqual(textOf("@layer one, two"), "@layer one, two;");
+    assert.strictEqual(textOf("@layer one;\n"), "@layer one;\n");
   });
 
   it("parses package @import rules with optional layer() and restyles chrome.css", () => {

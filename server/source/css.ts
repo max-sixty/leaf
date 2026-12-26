@@ -17,6 +17,7 @@ import {
   parseListOfComponentValues,
 } from "@csstools/css-parser-algorithms";
 import {
+  type CSSToken,
   ParseErrorMessage,
   type TokenAtKeyword,
   type TokenIdent,
@@ -145,22 +146,7 @@ export const componentStartOffset = (cv: ComponentValue): number => {
 
 const lastTokenEndOffset = (cv: ComponentValue): number => {
   if (isTokenNode(cv)) return cv.value[3];
-  if (isSimpleBlockNode(cv)) {
-    if (cv.endToken !== undefined) return cv.endToken[3];
-    for (let i = cv.value.length - 1; i >= 0; i--) {
-      const end = lastTokenEndOffset(cv.value[i]!);
-      if (end >= 0) return end;
-    }
-    return cv.startToken[3];
-  }
-  if (isFunctionNode(cv)) {
-    if (cv.endToken !== undefined) return cv.endToken[3];
-    for (let i = cv.value.length - 1; i >= 0; i--) {
-      const end = lastTokenEndOffset(cv.value[i]!);
-      if (end >= 0) return end;
-    }
-    return cv.name[3];
-  }
+  if (isSimpleBlockNode(cv) || isFunctionNode(cv)) return cv.endToken[3];
   if (isWhitespaceNode(cv)) return cv.value[cv.value.length - 1]?.[3] ?? -1;
   return -1;
 };
@@ -228,13 +214,34 @@ const lastSignificantOffset = (
   return fallback;
 };
 
+const BLOCK_ENDS: Partial<Record<TokenType, TokenType>> = {
+  [TokenType.OpenCurly]: TokenType.CloseCurly,
+  [TokenType.OpenSquare]: TokenType.CloseSquare,
+  [TokenType.OpenParen]: TokenType.CloseParen,
+  [TokenType.Function]: TokenType.CloseParen,
+};
+
+/** The tokens that close each block still open at the end of `tokens`. */
+const closingTokens = (
+  tokens: ReadonlyArray<CSSToken>,
+  at: number,
+): Array<CSSToken> => {
+  const open: Array<TokenType> = [];
+  for (const [type] of tokens) {
+    const end = BLOCK_ENDS[type];
+    if (end !== undefined) open.push(end);
+    else if (type === open.at(-1)) open.pop();
+  }
+  return open.reverse().map((type) => [type, type[0]!, at, at, undefined] as CSSToken);
+};
+
 /**
  * Tokenize CSS once, stripping comments while preserving exact original source
- * offsets on every remaining token.
+ * offsets on every remaining token. `closing` is the text of what CSS leaves out at
+ * the end of a sheet, whose open blocks the values here close.
  */
 export const tokenizeCss = (css: string) => {
   const tokenizerErrors: Array<OffsetError> = [];
-  const unclosed: Array<OffsetError> = [];
   const rawTokens = tokenize(
     { css },
     {
@@ -251,16 +258,16 @@ export const tokenizeCss = (css: string) => {
       },
     },
   );
+  const closing = closingTokens(rawTokens, css.length - 1);
   return {
-    cvs: parseListOfComponentValues(
-      rawTokens.filter((t) => t[0] !== TokenType.Comment),
-      {
-        onParseError: (err) =>
-          void unclosed.push({ offset: err.sourceStart, message: err.message }),
-      },
-    ),
+    cvs: parseListOfComponentValues([
+      ...rawTokens.filter(
+        ([type]) => type !== TokenType.Comment && type !== TokenType.EOF,
+      ),
+      ...closing,
+    ]),
     tokenizerErrors,
-    unclosed,
+    closing: closing.map(([, text]) => text).join(""),
   };
 };
 
@@ -848,14 +855,13 @@ export const serializeComponentValues = (cvs: ReadonlyArray<ComponentValue>): st
 /** `css` with each comment emptied, which still keeps the tokens round it apart. */
 const emptyComments = (css: string): string =>
   tokenize({ css })
-    .map((token) => (token[0] === TokenType.Comment ? "/**/" : token[1]))
+    .map(([type, text]) => (type === TokenType.Comment ? "/**/" : text))
     .join("");
 
 /**
  * Parse a package stylesheet for composition: its syntax errors, and its top-level
- * `@import` rules among the source text between them. A block left open at the end is
- * an error here, though a browser closes it, since the sheets composed after this one
- * would fall inside it.
+ * `@import` rules among the source text between them. The text ends every rule it
+ * holds, since the composer writes other sheets after it.
  */
 export const readPackageCss = (
   css: string,
@@ -864,7 +870,7 @@ export const readPackageCss = (
   readonly syntaxErrors: ReadonlyArray<CssFinding>;
   readonly parts: ReadonlyArray<string | CssAtRule>;
 } => {
-  const { cvs, tokenizerErrors, unclosed } = tokenizeCss(css);
+  const { cvs, tokenizerErrors, closing } = tokenizeCss(css);
   const rules = parseRuleList(cvs);
   const parts: Array<string | CssAtRule> = [];
   let from = 0;
@@ -873,8 +879,20 @@ export const readPackageCss = (
     from = rule.endOffset + 1;
   }
   parts.push(emptyComments(css.slice(from)));
-  const errors = [...tokenizerErrors, ...unclosed];
-  return { syntaxErrors: collectSyntaxErrors(css, sheet, rules, errors), parts };
+  const last = rules.at(-1);
+  if (last === undefined || !isImportRule(last)) parts.push(closing);
+  if (
+    last?.type === "at-rule" &&
+    last.content === undefined &&
+    css[last.endOffset] !== ";" &&
+    !isImportRule(last)
+  ) {
+    parts.push(";");
+  }
+  return {
+    syntaxErrors: collectSyntaxErrors(css, sheet, rules, tokenizerErrors),
+    parts,
+  };
 };
 
 /** Parse one package `@import` rule: relative target path and optional `layer(name)`. */

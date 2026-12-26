@@ -254,6 +254,8 @@ test("a reload owed as the server goes leaves the page standing, and owes it aga
     field.focus();
     await moved;
     first.resolve(new Response(null));
+    // The page takes the answer in this task, with the user typing.
+    await new Promise((resolve) => setTimeout(resolve));
     moved = nextLocation();
     field.blur();
     await moved;

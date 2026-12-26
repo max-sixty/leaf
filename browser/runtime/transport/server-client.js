@@ -429,17 +429,6 @@ function createServerClient({
       ),
       Effect.timeout(ANSWER_TIMEOUT_MS),
     );
-  // Whether the server has a document to give in place of this one. A reload without one
-  // leaves the user the browser's own error page.
-  const documentServed = Effect.suspend(() =>
-    executeHttp(location.href, { cache: "no-store" }, (response) =>
-      Effect.succeed(response.ok),
-    ),
-  ).pipe(
-    whileAnsweringFn,
-    Effect.provideService(HttpClient.HttpClient, httpClient),
-    Effect.orElseSucceed(() => false),
-  );
   const reportedReasons = new WeakSet();
   const reportedPrimitives = new Set();
   const reportedErrors = new Set();
@@ -626,6 +615,15 @@ function createServerClient({
       (response) =>
         Effect.tryPromise({ try: () => read(response), catch: (error) => error }),
     ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+
+  // Whether the server has a document to give in place of this one. A reload without one
+  // leaves the user the browser's own error page.
+  const documentServed = Effect.suspend(() =>
+    request(location.href, { cache: "no-store" }, async ({ ok }) => ok),
+  ).pipe(
+    whileAnsweringFn,
+    Effect.orElseSucceed(() => false),
+  );
 
   const requestJsonEffectFn =    (
     url        ,

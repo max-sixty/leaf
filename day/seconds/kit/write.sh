@@ -8,7 +8,7 @@ phone=() desktop=()
 for case in "$log"/cases/*.yaml; do
   request=$(basename "$case" .yaml)
   if [ $# -gt 0 ] && [[ " $* " != *" $request "* ]]; then continue; fi
-  case $request in dog-pills|raised-beds|cabin-split|dads-train) phone+=("$case");; *) desktop+=("$case");; esac
+  case $request in dog-pills|raised-beds|cabin-split|dads-train|concert-order|gym-letter|jumper-size|mot-sheet) phone+=("$case");; *) desktop+=("$case");; esac
 done
 write() {
   local window=$1 at_once=$2; shift 2

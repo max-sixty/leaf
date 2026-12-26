@@ -446,5 +446,117 @@
     "how": "11,000 a year against 8,000: £648 over the two years with VAT."
    }
   ]
+ },
+ {
+  "name": "concert-order",
+  "who": "the person running a choir's concert",
+  "group": "not software",
+  "device": "phone",
+  "asks_for": "no decision",
+  "length": "long paragraph with facts",
+  "walks_away_with": "Knows when each piece starts and who is on it.",
+  "careful_reader_catches": "It's 21 minutes past nine, not a quarter past, by the time the chairs are stacked.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "Does the interval begin before 20:15?",
+    "answer": "yes",
+    "how": "31 minutes of music and four gaps of 2 end at 20:09."
+   },
+   {
+    "question": "Are the chairs stacked before the caretaker's 21:15?",
+    "answer": "no",
+    "how": "Second half starts 20:29, has 26 minutes of music and three gaps, ends 21:01; stacked at 21:21."
+   },
+   {
+    "question": "Is Tomasz needed after the interval?",
+    "answer": "no",
+    "how": "He plays only The Ash Grove and the Elegy."
+   }
+  ]
+ },
+ {
+  "name": "gym-letter",
+  "who": "someone who wants to leave a gym",
+  "group": "not software",
+  "device": "phone",
+  "asks_for": "no decision",
+  "length": "long paragraph with facts",
+  "walks_away_with": "Knows they can leave when they move, with 14 days' notice and proof.",
+  "careful_reader_catches": "The frozen December pushes the six months on to 4 April; moving gets them out sooner.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "Do they have to pay until September?",
+    "answer": "no",
+    "how": "The minimum is six months, seven with the frozen one."
+   },
+   {
+    "question": "Did freezing December push back the end of the minimum six months?",
+    "answer": "yes",
+    "how": "Clause 3.4: from 4 March to 4 April."
+   },
+   {
+    "question": "Can they leave before the minimum ends because of the move?",
+    "answer": "yes",
+    "how": "22 miles is over 15; clause 7.3."
+   }
+  ]
+ },
+ {
+  "name": "jumper-size",
+  "who": "someone knitting for a niece",
+  "group": "not software",
+  "device": "phone",
+  "asks_for": "no decision",
+  "length": "long paragraph with facts",
+  "walks_away_with": "Has stitch and row numbers for their own tension.",
+  "careful_reader_catches": "Fewer stitches and fewer rows, and the wool still goes round.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "Do they cast on fewer stitches for the back than the pattern's 74?",
+    "answer": "yes",
+    "how": "33 cm at 20 stitches to 10 cm is 66, or 68 with an edge stitch each side."
+   },
+   {
+    "question": "Do they knit more rows than the pattern's 66 to reach the armholes?",
+    "answer": "no",
+    "how": "22 cm at 28 rows to 10 cm is about 62."
+   },
+   {
+    "question": "Is the green wool enough?",
+    "answer": "yes",
+    "how": "550 m against 480 m, and a looser tension takes no more."
+   }
+  ]
+ },
+ {
+  "name": "mot-sheet",
+  "who": "someone whose car failed its MOT",
+  "group": "not software",
+  "device": "phone",
+  "asks_for": "no decision",
+  "length": "long paragraph with facts",
+  "walks_away_with": "Knows what must be done to pass and what it costs.",
+  "careful_reader_catches": "Only £165 of the £505 is needed to pass.",
+  "material": "in the request",
+  "facts": [
+   {
+    "question": "Does the oil leak have to be fixed for the car to pass?",
+    "answer": "no",
+    "how": "It's an advisory."
+   },
+   {
+    "question": "Does the work it needs to pass come to more than £200?",
+    "answer": "no",
+    "how": "140 + 25 = 165."
+   },
+   {
+    "question": "Are the front tyres still legal?",
+    "answer": "yes",
+    "how": "2.4 mm against 1.6 mm."
+   }
+  ]
  }
 ]

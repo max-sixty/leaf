@@ -65,8 +65,8 @@
   // The runtime will upgrade the widgets here. Styles reserve fixed control rows;
   // authored content stays readable while modules load. A source file or a page with
   // scripts off keeps that content, and only a served page draws the live chrome
-  // (`data-lf-live`, which its delivery writes on the root: http_assets.py,
-  // `page_delivery`).
+  // (`data-lf-live`, which its delivery writes on the root: `pageDelivery` in
+  // server/serving/delivery.ts).
   root.toggleAttribute("data-lf-interactive", true);
 
   // The user's press, key, edit or touch shows the document stayed. Any of those, or a
@@ -227,11 +227,11 @@
   // Web storage is the origin's, and an origin holds more than one page: the reading
   // position a user left on one example was handed back on the next, at an offset that
   // meant nothing there. A local server, whose port another page's server takes once it
-  // stops, declares its page on the root (http.py, `_delivery`). Elsewhere it is read
-  // off the root the server declares in the canonical link, so a draft typed on the
-  // live root is the draft on each of its version addresses; "" where that root is the
-  // origin's own. An export, which has no server and no link, is its own address. The
-  // runtime's stores read it from here (state/storage.js).
+  // stops, declares its page on the root (server/serving/assets.ts). Elsewhere it is
+  // read off the root the server declares in the canonical link, so a draft typed on
+  // the live root is the draft on each of its version addresses; "" where that root is
+  // the origin's own. An export, which has no server and no link, is its own address.
+  // The runtime's stores read it from here (state/storage.js).
   const canonical = document.querySelector                 (
     'link[rel="canonical"][data-lf-runtime]',
   );

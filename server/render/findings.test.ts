@@ -9,11 +9,8 @@ import {
   makeFinding,
   readProbeFinding,
 } from "./findings";
-import {
-  formatRenderFinding,
-  outputFindings,
-  renderFindingToSource,
-} from "./format-finding";
+import { formatRenderFinding, renderFindingToSource } from "./format-finding";
+import { outputFindings } from "./output-findings";
 import { tryPlaywright } from "./probes";
 
 describe("render/findings", () => {

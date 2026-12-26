@@ -12,8 +12,9 @@ packages declare, the public modules and the names each exports, and the styling
 `$public-styling` in `kernel-registry.json` declares (and the idiom classes in
 `browser/registry.json`), with the rules for using all of these. The public modules
 outside the library are listed under `$public-modules` in `kernel-registry.json` (Leaf's
-own runtime modules and the vendored dependencies Leaf serves). Another author's
-package has nothing else, so bundled widgets use nothing else.
+own runtime modules and the vendored dependencies it names). Leaf refuses no import, but
+the interface is all that another author's package can rely on across Leaf updates, so
+bundled widgets use nothing else.
 
 Where a name's work is to keep a look, first paint or behaviour exactly as it was,
 remove it and show what a user will see differently. A shift as a widget first draws on

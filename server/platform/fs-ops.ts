@@ -6,6 +6,7 @@
  */
 import {
   Bytes,
+  Clock,
   Effect,
   PlatformError,
   Predicate,
@@ -36,7 +37,7 @@ export const errorCode = (cause: unknown): string | undefined =>
 
 const toPlatformError = (
   method: string,
-  pathOrDescriptor: string,
+  pathOrDescriptor: string | number,
   cause: unknown,
 ): PlatformError.PlatformError => {
   const code = errorCode(cause);
@@ -63,7 +64,7 @@ const fdSystemError = (
   method: string,
   fd: number,
   cause: unknown,
-): PlatformError.PlatformError => toPlatformError(method, `fd:${fd}`, cause);
+): PlatformError.PlatformError => toPlatformError(method, fd, cause);
 
 const errorErrno = (cause: unknown): number | undefined => {
   if (!Predicate.isObject(cause)) return undefined;
@@ -101,7 +102,7 @@ export const systemErrorMessage = (cause: unknown): string => {
   return (
     (tag !== undefined ? PLATFORM_REASON_MESSAGES[tag] : undefined) ??
     errorCode(cause) ??
-    "filesystem operation failed"
+    (cause instanceof Error ? cause.message : "filesystem operation failed")
   );
 };
 
@@ -468,6 +469,28 @@ export const sendUnixSocket = (
       settled = true;
       socket.destroy();
     });
+  });
+
+/**
+ * How long after its last write a file's stamp can still miss the next one. The kernel
+ * may date files by its tick, 10 ms at the longest, and ext4 gives a replacement the
+ * inode just freed, so two replacements within a tick can leave the first one's stamp.
+ */
+const STAMP_SETTLES_MS = 100;
+
+/**
+ * What changes whenever `filePath` is written or replaced, or undefined where it can't be
+ * read or was written too recently for that to hold.
+ */
+export const settledFileStamp = (filePath: string): Effect.Effect<string | undefined> =>
+  Effect.map(Clock.currentTimeMillis, (now) => {
+    try {
+      const info = fs.statSync(filePath, { bigint: true });
+      if (now - Number(info.mtimeMs) < STAMP_SETTLES_MS) return undefined;
+      return `${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
+    } catch {
+      return undefined;
+    }
   });
 
 /** Return a regular file's inode change time (`ctimeMs`), or `undefined` if absent. */

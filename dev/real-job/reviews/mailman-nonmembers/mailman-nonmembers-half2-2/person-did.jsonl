@@ -1,0 +1,44 @@
+{"label": "A", "tool": "chat", "args": ["--request"], "at": 1798282984.0639553, "code": 0, "read_for": 0, "seconds": 2.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798282986.8283024, "code": 0, "read_for": 0, "seconds": 93.7}
+{"label": "A", "tool": "wait", "args": [], "at": 1798283082.2901776, "code": 0, "read_for": 0, "seconds": 183.0}
+{"label": "A", "tool": "browser", "args": ["goto", "http://127.0.0.1:34995/…/?t=…"], "at": 1798283267.7873244, "code": 0, "read_for": 0, "seconds": 2.9}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/1.png"], "at": 1798283270.7019677, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798283271.1001146, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "chat", "args": ["Read the plan, thanks. One thing I can't find in the table: somebody posts from an address that isn't subscribed, but another address of theirs is. Does the address they wrote from get added to the nonmembers today, and will it after this plan?"], "at": 1798283276.2426176, "code": 0, "read_for": 0, "seconds": 2.4}
+{"label": "A", "tool": "browser", "args": ["click", "e142"], "at": 1798283278.6770957, "code": 0, "read_for": 20.0, "seconds": 22.8}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/2.png"], "at": 1798283301.5128648, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "wait", "args": [], "at": 1798283301.9302874, "code": 0, "read_for": 0, "seconds": 5.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/3.png"], "at": 1798283309.6292548, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798283310.063897, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["click", "e207"], "at": 1798283315.9424937, "code": 0, "read_for": 55.4, "seconds": 58.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/4.png"], "at": 1798283374.5306644, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["Answers: this is how every list should behave, no new setting for it. People already among the nonmembers stay there, nobody cleans them out. A post held for a moderator still adds its sender, as now, whatever the moderator does later (I picked that on the page too). Linked addresses: leave them as the plan has them. Please put these in the plan. Don't build yet, I'll tell you when."], "at": 1798283374.9442923, "code": 0, "read_for": 19.6, "seconds": 22.3}
+{"label": "A", "tool": "wait", "args": [], "at": 1798283397.234987, "code": 0, "read_for": 0, "seconds": 5.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/5.png"], "at": 1798283402.4718308, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798283402.9370854, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "wait", "args": ["60"], "at": 1798283407.9366298, "code": 0, "read_for": 0, "seconds": 16.4}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/6.png"], "at": 1798283424.3865407, "code": 0, "read_for": 0, "seconds": 0.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798283424.9450912, "code": 0, "read_for": 0, "seconds": 1.7}
+{"label": "A", "tool": "chat", "args": ["I've changed my mind on one of those: it should be a setting for each list after all, off unless the list's owner turns it on. A colleague has a script that reads the nonmembers of the lists that reject, and it would break otherwise. The other answers stand. Update the plan please, and still no building until I say."], "at": 1798283429.6682997, "code": 0, "read_for": 56.5, "seconds": 59.1}
+{"label": "A", "tool": "wait", "args": [], "at": 1798283488.8143106, "code": 0, "read_for": 0, "seconds": 80.5}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798283572.7685652, "code": 0, "read_for": 0, "seconds": 1.7}
+{"label": "A", "tool": "browser", "args": ["click", "e188"], "at": 1798283574.5310097, "code": 0, "read_for": 136.9, "seconds": 139.7}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798283714.2399836, "code": 0, "read_for": 20.0, "seconds": 21.2}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/7.png"], "at": 1798283735.4550939, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["mousemove", "500", "400"], "at": 1798283735.871838, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "650"], "at": 1798283737.0952466, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/8.png"], "at": 1798283738.7305586, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "chat", "args": ["Plan reads right now. The name exclude_refused_nonmembers is fine, keep it. Go ahead and build the first step of the work only: Add the setting (step 1). Stop after that, don't start the migration, REST or the rule. Leave it uncommitted and tell me what you changed and how you checked it's off by default."], "at": 1798283742.8712173, "code": 0, "read_for": 12.6, "seconds": 15.1}
+{"label": "A", "tool": "wait", "args": [], "at": 1798283757.9626973, "code": 0, "read_for": 0, "seconds": 221.0}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798283982.3746636, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["mousemove", "500", "400"], "at": 1798283988.1946526, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "1500"], "at": 1798283989.3826838, "code": 0, "read_for": 0, "seconds": 1.5}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/9.png"], "at": 1798283990.9440243, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "away", "args": [], "at": 1798283991.3600514, "code": 0, "read_for": 0, "seconds": 240.2}
+{"label": "A", "tool": "chat", "args": [], "at": 1798284231.5870976, "code": 0, "read_for": 0, "seconds": 0.0}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/10.png"], "at": 1798284231.6170166, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["press", "Home"], "at": 1798284232.0507326, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "-9000"], "at": 1798284233.6691666, "code": 0, "read_for": 0, "seconds": 1.2}
+{"label": "A", "tool": "browser", "args": ["mousewheel", "0", "500"], "at": 1798284234.8716114, "code": 0, "read_for": 0, "seconds": 1.6}
+{"label": "A", "tool": "browser", "args": ["screenshot", "--filename=pictures/11.png"], "at": 1798284236.5035522, "code": 0, "read_for": 0, "seconds": 0.4}
+{"label": "A", "tool": "browser", "args": ["snapshot"], "at": 1798284236.9182096, "code": 0, "read_for": 0, "seconds": 1.2}

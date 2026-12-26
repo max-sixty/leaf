@@ -1,0 +1,168 @@
+Let a list keep rejected and discarded senders off its nonmembers
+
+A spammer posts to a list that discards mail from nonmembers. The post is thrown away, but the spammer’s address stays in the list’s nonmembers until an owner removes it. That happens because Mailman adds the sender before it decides what to do with the post. The plan is a setting for each list, off by default. Where it’s on, Mailman decides first and leaves out anyone whose post it rejects or discards.
+
+Today, and with the setting off
+Post arrives from an unknown sender
+Sender is added to nonmembers
+Mailman picks accept, hold, reject or discard
+
+Discarded, and still listed
+
+With the setting on
+Post arrives from an unknown sender
+Mailman picks accept, hold, reject or discard
+Sender is added only if the post wasn’t rejected or discarded
+
+Discarded, and not listed
+
+What you decided
+It’s a setting for each list, off unless the list’s owner turns it on. This replaces your earlier answer that every list should behave this way. A colleague’s script reads the nonmembers of lists that reject, and would break if those senders stopped appearing.
+Existing nonmembers stay. Nobody is cleaned out, by this change or alongside it.
+Held posts still add their sender, as now, whatever the moderator does with the post later.
+Linked addresses are still added, as now, when a member posts from another address on the same Mailman user.
+The setting is called exclude_refused_nonmembers.
+Built one step at a time, when you say. Step 1 is in, uncommitted. The rest waits for you.
+
+Existing and new lists both start with the setting off, so the script keeps finding what it finds today. On a list where an owner turns it on, two things follow:
+
+The script no longer sees newly rejected or discarded senders for that list, so check with your colleague before turning it on for a list the script reads.
+A legitimate person whose post is rejected isn’t in the nonmembers, ready to be switched to “accept”. The owner would add them as a nonmember first, or put them in accept_these_nonmembers.
+What happens to an unknown sender
+
+What counts is the action Mailman settles on for that post, whether it comes from the list’s default or from one of the older per-address lists. I ran each case through the incoming mail runner, on today’s code and on a trial version in a throwaway copy, with the setting off and on.
+
+Case	Setting off (same as today)	Setting on
+List discards nonmembers	Added	Not added
+List rejects nonmembers	Added	Not added
+List holds, but sender matches discard_these_nonmembers	Added	Not added
+List holds, but sender matches reject_these_nonmembers	Added	Not added
+List discards; post has two unknown senders (From and Sender)	Both added	Neither added
+List holds nonmembers (the default)	Added	Added
+List accepts or defers nonmembers	Added	Added
+List discards, but sender is in accept_these_nonmembers	Added	Added
+List discards, but sender is in hold_these_nonmembers	Added	Added
+List discards; a member posts with an unknown Sender	Unknown one added	Unknown one added
+List discards; a member posts from their other address, which is linked to the same Mailman user	Other address added	Other address added; the post still goes on as a member’s
+List discards; a member posts from another address that isn’t linked to their Mailman user	Added	Not added
+
+In every case the post itself was handled the same way with the setting off or on.
+
+What this won’t do
+Clear out spammers already listed. They stay, with their own settings.
+Remove a held sender when a moderator later rejects or discards the post. They are added when the post is held, as today. The plan covers only posts Mailman rejects or discards automatically.
+Cover posts that pass this check and are dropped later, for example by content filtering. Their senders are still added.
+Stop Mailman storing the bare address. The incoming runner records every sender’s address site-wide before any rule runs. That doesn’t put them on a list.
+Add a switch to the web interface. Postorius, where owners usually change list settings, is a separate project. Until it gains a field for this, the setting is changed through Mailman’s REST API, so in practice whoever has access to that turns it on for the owner.
+
+An owner can turn the setting off again at any time, and new senders are added as before. Senders left out in the meantime aren’t added retroactively, but they still appear in Mailman’s vette log. The setting adds a database column, so going back to the old code means running the database downgrade first.
+
+The work
+Add the setting: done, uncommitted. Lists now have exclude_refused_nonmembers, and new lists start with it off. It has no effect until the rule changes. What changed and how it was checked
+Add a database migration in src/mailman/database/alembic/versions/ that creates the column and sets every existing list to off.
+Expose it in the REST API through src/mailman/rest/listconf.py, readable and changeable per list. A client that replaces a list’s whole configuration with PUT must now include it, as with any new list setting; PATCH is unaffected.
+Change the rule in src/mailman/rules/moderation.py. NonmemberModeration.check() works out the action first, then adds unknown senders, except when it is reject or discard and the list has the setting on. The current code assumes every sender is already a nonmember by then and fails an assertion otherwise, so an unknown sender must be treated as having no personal setting. Posts from Usenet and posts with a member among the senders keep adding unknown senders as they do now.
+Add tests. In src/mailman/rules/tests/test_moderation.py, with the setting off: rejected and discarded senders are still added, which is what the script relies on. With it on: list default reject and discard; the two *_these_nonmembers lists; two unknown senders; hold, accept and defer still adding; a member’s other address, linked and unlinked; and an existing nonmember staying put when their post is discarded. Elsewhere: new lists start with it off, the migration sets existing lists to off, and REST can read and change it. src/mailman/rest/tests/test_listconf.py lists every setting, so it needs the new one.
+Update the docs: src/mailman/rules/docs/moderation.rst, which says the rule always adds the sender, src/mailman/rest/docs/listconf.rst, which lists every setting, the default_nonmember_action description in src/mailman/interfaces/mailinglist.py, and an entry under 3.3.11 in src/mailman/docs/NEWS.rst.
+Run the full test suite and the style checks.
+Step 1: what’s in
+
+Don’t run this checkout against an existing Mailman database until step 2 is in. The code now expects a column that only the migration adds to an existing database. In a test with the column missing, loading a list failed with “no such column”. A new database gets the column by itself.
+
+I created a list with each of the three built-in styles, saved it and read it back: the setting was off every time. Turning it on for one list was saved and left the other two off.
+The full existing test suite passes: 2,313 tests run, 26 of them skipped and 3 expected failures. After that run began I only reworded one description line.
+flake8 and isort pass on the three changed files. I haven’t added permanent tests, which are a later step.
+3 files
+src/mailman/interfaces/
+mailinglist.py
++10 −0
+665 unmodified lines
+666
+666
+        without any other checks.
+667
+667
+        """)
+668
+668
+669
+    exclude_refused_nonmembers = Attribute(
+670
+        """Flag controlling whether to keep refused senders off the nonmembers.
+671
+672
+        When True, an unknown sender whose posting is automatically rejected
+673
+        or discarded by nonmember moderation is not added to the mailing
+674
+        list's nonmembers.  When False (the default), such senders are added,
+675
+        as are the senders of postings with any other disposition.  Existing
+676
+        nonmembers are not affected either way.
+677
+        """)
+678
+669
+679
+    # Bounces.
+670
+680
+    bounce_info_stale_after = Attribute(
+671
+681
+        """Number of days after which bounce info is considered stale.
+src/mailman/model/
+mailinglist.py
++1 −0
+179 unmodified lines
+180
+180
+    discard_these_nonmembers = Column(MutableList.as_mutable(PickleType))
+181
+181
+    emergency = Column(Boolean)
+182
+182
+    encode_ascii_prefixes = Column(Boolean)
+183
+    exclude_refused_nonmembers = Column(Boolean)
+183
+184
+    first_strip_reply_to = Column(Boolean)
+184
+185
+    forward_auto_discards = Column(Boolean)
+185
+186
+    gateway_to_mail = Column(Boolean)
+src/mailman/styles/
+base.py
++1 −0
+72 unmodified lines
+73
+73
+        mlist.personalize = Personalization.none
+74
+74
+        mlist.default_member_action = Action.defer
+75
+75
+        mlist.default_nonmember_action = Action.hold
+76
+        mlist.exclude_refused_nonmembers = False
+76
+77
+        mlist.subscription_policy = SubscriptionPolicy.confirm
+77
+78
+        mlist.unsubscription_policy = SubscriptionPolicy.confirm
+78
+79
+        mlist.member_roster_visibility = RosterVisibility.moderators
+See the trial version of the change
+Held senders stay as they are: someone added when their…
+Claude awaits
+Comment…
+c
+1 comment

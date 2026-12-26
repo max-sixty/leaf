@@ -100,6 +100,7 @@ describe("agents/wake", () => {
     assert.strictEqual(state.state, "nudged");
     assert.strictEqual(state.attempts, 0);
     assert.strictEqual(wakeDue(state, ending, 100), false);
+    assert.isUndefined(markFailed(state, "other@ts", { nowSeconds: 1000 }));
 
     // Failures 1..5 enter backoff with increasing retryAt deadlines.
     for (let attempt = 1; attempt < MAX_WAKE_ATTEMPTS; attempt += 1) {

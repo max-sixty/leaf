@@ -42,6 +42,7 @@ import {
   select,
   sending,
   told,
+  waitForRevision,
   waitUntilReady,
   wordPoint,
 } from "../../harness/waits.ts";
@@ -438,6 +439,35 @@ test("a closed file says how many notes it holds", async ({ page, serve }) => {
   const row = (name: string) => page.locator(".lf-diff-head", { hasText: name });
   await expect(row("app.py").getByText("2 notes", { exact: true })).toBeVisible();
   await expect(row("util.py").getByText(/notes?$/u)).toHaveCount(0);
+});
+
+test("a version's folds reach only the files its reader left alone", async ({
+  page,
+  serve,
+}) => {
+  const names = ["closed", "reopened", "left"];
+  const patch = `<pre>${names.map((name) => patchFile(`src/${name}.py`, 1, ["x = 1"])).join("")}</pre>`;
+  const diffPage = (collapsed: string) =>
+    leafPage("open", `<lf-diff id="patch"${collapsed}>${patch}</lf-diff>`);
+  const served = await serve(diffPage(""));
+  await openPage(page, served.baseUrl);
+  const files = page.locator("#patch details");
+  const opens = () =>
+    files.evaluateAll((all) => all.map((file) => (file as HTMLDetailsElement).open));
+  const head = (name: string) => page.locator(".lf-diff-head", { hasText: name });
+  await expect.poll(opens).toEqual([true, true, true]);
+  await head("closed.py").click();
+  await head("reopened.py").click();
+  await expect.poll(opens).toEqual([false, false, true]);
+  await head("reopened.py").click();
+  await expect.poll(opens).toEqual([false, true, true]);
+
+  await served.publish(2, diffPage(" collapsed"), "fold the patch");
+  await waitForRevision(page, 2);
+  await expect.poll(opens).toEqual([false, true, false]);
+  await served.publish(3, diffPage(""), "open the patch");
+  await waitForRevision(page, 3);
+  await expect.poll(opens).toEqual([false, true, true]);
 });
 
 test("a rewrite reads its deletions above its additions", async ({ page, serve }) => {

@@ -34,6 +34,8 @@ import {
 const UPLOADED_RELEASE = "1".repeat(64);
 const ANSWER = "Here is your answer.";
 const ANNOUNCED = "I'll say at the top what this page is for.";
+const DEMO_LINE =
+  "This is a demo. [Get Leaf for your own agent](https://leaf.page/#install).";
 
 /**
  * Fake Codex App Server speaking RFC 6455 JSON-RPC over a Unix domain socket.
@@ -441,7 +443,8 @@ const startFakeOpenAiModel = Effect.fnUntraced(function* (options: {
           );
           let items: ReadonlyArray<Readonly<Record<string, unknown>>> | null;
           if (ran || delivered.length === 0) {
-            items = [message("Done.", "final_answer")];
+            const text = options.goPath === undefined ? "Done." : ANSWER;
+            items = [message(text, "final_answer")];
           } else {
             asked += 1;
             if (asked <= options.refusals) {
@@ -465,8 +468,7 @@ const startFakeOpenAiModel = Effect.fnUntraced(function* (options: {
               const announced: Array<Readonly<Record<string, unknown>>> = [];
               if (options.goPath !== undefined) {
                 announced.push(message(ANNOUNCED, "commentary"));
-                const waitCmd = `until [ -e ${shellQuote(options.goPath)} ]; do sleep 0.05; done`;
-                command = `${waitCmd}; ${command}`;
+                command = `until [ -e ${shellQuote(options.goPath)} ]; do sleep 0.05; done`;
               }
               const call = {
                 type: "custom_tool_call",
@@ -570,12 +572,9 @@ describe("worker/server/container-journeys", () => {
 
           yield* containers.start("answers");
           const answered = yield* eventually(
-            Effect.sync(() => {
-              const finalReplies = containers
-                .storedReplies()
-                .filter((r) => r.ephemeral !== true);
-              return finalReplies.length === 1 ? finalReplies[0] : undefined;
-            }),
+            Effect.sync(() =>
+              containers.storedReplies().find((r) => r.ephemeral !== true),
+            ),
           );
           assert.strictEqual(answered.responds, commentId);
           assert.strictEqual(answered.text, ANSWER);
@@ -706,7 +705,7 @@ describe("worker/server/container-journeys", () => {
         const replies = yield* eventually(
           Effect.sync(() => {
             const current = containers.storedReplies();
-            return current.length === 2 ? current : undefined;
+            return current.length === 3 ? current : undefined;
           }),
         );
         const answer = replies[1]!;
@@ -714,6 +713,7 @@ describe("worker/server/container-journeys", () => {
         assert.deepStrictEqual(yield* shownAgentReplies(container.pageUrl), [
           [CROWDED, answer.id],
           [ANSWER, null],
+          [DEMO_LINE, null],
         ]);
         yield* eventually(
           Effect.sync(() => (containers.savesNews() ? true : undefined)),
@@ -722,7 +722,7 @@ describe("worker/server/container-journeys", () => {
   );
 
   it.live(
-    "shows a visitor what real Codex will change before its answer and hides final_answer",
+    "shows a visitor what real Codex will change, then its final message as the answer",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -759,7 +759,7 @@ describe("worker/server/container-journeys", () => {
         const replies = yield* eventually(
           Effect.sync(() => {
             const current = containers.storedReplies();
-            return current.length >= 2 ? current : undefined;
+            return current.length === 3 ? current : undefined;
           }),
         );
         const answer = replies[1]!;
@@ -767,6 +767,7 @@ describe("worker/server/container-journeys", () => {
         assert.deepStrictEqual(yield* shownAgentReplies(container.pageUrl), [
           [ANNOUNCED, answer.id],
           [ANSWER, null],
+          [DEMO_LINE, null],
         ]);
         yield* eventually(
           Effect.sync(() => (containers.savesNews() ? true : undefined)),

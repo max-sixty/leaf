@@ -3456,14 +3456,14 @@ def test_delivery_eval_reads_edited_and_wordless_replies(
     monkeypatch.setattr(
         delivery_eval, "prepare", lambda _p, _s, dst: shutil.copytree(page_dir, dst)
     )
-    monkeypatch.setattr(delivery_eval, "LiveChild", lambda *a, **kw: None)
+    monkeypatch.setattr(delivery_eval, "LiveChild", lambda *_a, **_kw: None)
     monkeypatch.setattr(delivery_eval, "LiveSession", FakeSession)
     monkeypatch.setattr(
         delivery_eval,
         "PageClient",
         type("FakeClient", (), {"__init__": lambda self, _u: None, "post": fake_post}),
     )
-    monkeypatch.setattr(delivery_eval, "run_leaf", lambda *a, **kw: None)
+    monkeypatch.setattr(delivery_eval, "run_leaf", lambda *_a, **_kw: None)
     monkeypatch.setattr(
         delivery_eval,
         "comments",

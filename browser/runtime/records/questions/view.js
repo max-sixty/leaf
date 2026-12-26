@@ -43,7 +43,7 @@ import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { decisionFor, registry, tagsDeclaring } from "../../state/registry.js";
 import { hasSource } from "../../state/work/source.js";
 import { questionEntry } from "./model.js";
-import { focused } from "../../dom/focus.js";
+import { focused, focusLost } from "../../dom/focus.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { paintLocation } from "../../readings/target-paint.js";
 import { QUESTION_CONTROL, QUESTION_CARD } from "./view-elements.js";
@@ -221,10 +221,10 @@ export function createQuestionArrival({
 
   // Put the user back, once the arriving document has been upgraded and presented.
   // Current location is restored rather than asserted: a user the revision left where they were
-  // is already there, and a question the revision took away is nowhere to stand, so
-  // each of those returns and `body` keeps the focus the replacement gave it.
+  // stays there, though it settled their question, and a question the revision took away
+  // is nowhere to stand, so `body` keeps the focus the replacement gave it.
   function restoreCurrentLocation(item               ) {
-    if (!item || currentLocationQuestion(readAtom)?.id === item) return;
+    if (!item || !focusLost(readAtom)) return;
     const record = readWork(readAtom).byId.get(item);
     const target = record && arrivalFocus(record);
     if (target) focusForNavigation(target, "return");

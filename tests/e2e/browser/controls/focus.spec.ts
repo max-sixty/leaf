@@ -921,6 +921,33 @@ test(
   },
 );
 
+test(
+  "typing goes on in a question's own field as a new version settles the question",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const question = (settled = "") =>
+      leafPage(
+        "Settled under a field",
+        `<lf-group id="q" label="Which one?"><h2>Which one?</h2>
+<lf-options id="picks"${settled}><lf-option id="flag" label="Flag">Behind a flag.</lf-option>
+<lf-option id="fill" label="Fill" selected>Fill it first.</lf-option></lf-options>
+<label>By when? <input id="when" type="text"></label></lf-group>`,
+      );
+    const served = await serve(question());
+    await openPage(page, served.baseUrl);
+    const field = page.locator("#when");
+    await field.click();
+    await page.keyboard.type("Give me");
+
+    await served.publish(2, question(" settled"), "Filled it first");
+    await waitForRevision(page, 2);
+    await rendered(page);
+    await page.keyboard.type(" 2 days");
+    await expect(field).toHaveValue("Give me 2 days");
+    expect((await served.readEvents()).filter((e) => e.kind === "action")).toEqual([]);
+  },
+);
+
 test("a question that a new version settles lets go of the option picked", async ({
   page,
   serve,

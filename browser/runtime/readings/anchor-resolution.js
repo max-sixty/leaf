@@ -249,7 +249,7 @@ export function datumLabel(get          , anchor                           ) {
  *  comment: the name the page draws there, and an item's words. They leave out hidden
  *  words, those the user may be typing, and what a widget inside draws, which can be a
  *  draft the user hasn't sent. An anchor that has them keeps them. */
-export function withShown(anchor        )         {
+export function withShown(get          , anchor        )         {
   if (anchor.shown) return anchor;
   const { datum, part, quote } = anchor;
   const widget = elementOf(anchor);
@@ -262,7 +262,7 @@ export function withShown(anchor        )         {
         })
       : [];
   const label = excerptWords(
-    part ? visualPartLabel(widget, part) : datumLabel(readAtom, anchor),
+    part ? visualPartLabel(widget, part) : datumLabel(get, anchor),
     SHOWN_WORDS,
   );
   const says = holdsEditedValue(said) ? "" : excerptWords(quoteFrom(said), SHOWN_WORDS);

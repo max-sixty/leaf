@@ -81,7 +81,6 @@ import { kindWord } from "../readings/addressable-names.js";
 import {
   anchoringIsReady,
   resolveAnchor,
-  withShown,
   visualPartLabel,
 } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
@@ -391,7 +390,7 @@ export async function reactHere(
           kind: "comment",
           revision,
           emoji,
-          anchor: structuredClone(withShown(anchor)),
+          anchor: structuredClone(comment.shown(anchor)),
           ...(pageModeStands(readAtom, "design") && { about: "design"          }),
         },
         anchorWord(anchor),

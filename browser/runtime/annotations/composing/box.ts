@@ -617,6 +617,8 @@ const make = Effect.gen(function* () {
   );
 
   // ---------- opening ----------
+  /** `anchor` with what the user sees there now (`withShown`). */
+  const shown = (anchor: Anchor) => withShown(get, anchor);
   /** Opens the box on the draft of the anchor `to`, whatever gesture asked, leaving the words
    *  of a box open elsewhere with their passage. A pointing gesture gives the row inside the
    *  target it landed on (`point`), or null; a route that names none leaves the box where
@@ -643,8 +645,7 @@ const make = Effect.gen(function* () {
     const kept = keptDraft(get, draft);
     const begun = kept?.text || kept?.drawing ? kept.anchor : null;
     const anchor =
-      to &&
-      (begun ? { ...to, ...(begun.shown && { shown: begun.shown }) } : withShown(to));
+      to && (begun ? { ...to, ...(begun.shown && { shown: begun.shown }) } : shown(to));
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
     const about = pageModeStands(get, "design") ? ("design" as const) : null;
@@ -907,6 +908,7 @@ const make = Effect.gen(function* () {
   };
 
   return {
+    shown,
     open,
     openWithMedia,
     commentOn,

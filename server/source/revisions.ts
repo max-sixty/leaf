@@ -22,6 +22,7 @@ import {
   RefusedError,
   type StructuredFinding,
   formatFindingText,
+  toStructuredFinding,
 } from "../platform/refusals";
 import { type EventRecord, parseEvents } from "../records/events";
 import {
@@ -875,6 +876,25 @@ export const uncapturedErrors = Effect.fn("revisions.uncapturedErrors")(function
   refused.push(...(yield* unansweredMedia(media, pageDir)));
   return refused;
 });
+
+/**
+ * `css-dropped` advice across `sheets`, excluding any sheet refused for a syntax
+ * error whose later rules the parser misreads.
+ */
+export const sheetDrops = (
+  sheets: Iterable<{
+    readonly css: string;
+    readonly sheet: string;
+    readonly declarations: boolean;
+  }>,
+): Array<StructuredFinding> => {
+  const found: Array<StructuredFinding> = [];
+  for (const { css, sheet, declarations } of sheets) {
+    const { syntaxErrors, drops } = analyzeCss(css, sheet, declarations);
+    if (syntaxErrors.length === 0) found.push(...drops.map(toStructuredFinding));
+  }
+  return found;
+};
 
 const storedPath = (
   pathService: Path.Path,

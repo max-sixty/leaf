@@ -316,10 +316,10 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `server/source/passages.ts`), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 93,
+    "protocol": 94,
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `state.Record` numbers a record's (`layer-registry.md`, \"Page protocol\"); the anchored comment box reads only its current format.",
-      "since": 54,
+      "since": 55,
       "schema": {
         "type": "object",
         "properties": {
@@ -423,7 +423,7 @@
               }
             }
           },
-          "text": "A design comment is about how the page looks or behaves. Its anchor's `element` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-comment-field`. `name`, when present, is the accessible name of the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/extending-leaf.md` says, and note the package change on the stamp. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Improve Leaf through use\"). Your reply names the stamped version that carries the fix."
+          "text": "A design comment is about how the page looks or behaves. Its anchor's `element` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-comment-field`. `name`, when present, is the accessible name of the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/extending-leaf.md` says, and note the package change on the stamp. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Commands\"). Your reply names the stamped version that carries the fix."
         },
         {
           "when": {
@@ -760,7 +760,15 @@
                 "prefix": { "type": "string" },
                 "suffix": { "type": "string" },
                 "detached": { "const": true },
-                "name": { "type": "string" }
+                "name": { "type": "string" },
+                "shown": {
+                  "type": "object",
+                  "properties": {
+                    "label": { "type": "string", "minLength": 1, "maxLength": 500 },
+                    "says": { "type": "string", "minLength": 1, "maxLength": 500 }
+                  },
+                  "additionalProperties": false
+                }
               },
               "anyOf": [
                 {
@@ -785,7 +793,8 @@
                 "from": ["datum", "quote"],
                 "name": ["element"],
                 "detached": ["quote"],
-                "part": ["element"]
+                "part": ["element"],
+                "shown": ["element"]
               },
               "additionalProperties": false
             },
@@ -1024,48 +1033,10 @@
               "pattern": "^(?:\\p{RI}\\p{RI}|[#*0-9]\\uFE0F?\\u20E3|\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?(?:[\\u{E0020}-\\u{E007E}]+\\u{E007F})?(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?)*)$"
             },
             "anchor": {
-              "type": ["object", "null"],
-              "properties": {
-                "element": { "type": ["string", "null"] },
-                "quote": { "type": "string" },
-                "datum": { "type": "string", "minLength": 1 },
-                "from": { "type": "string", "minLength": 1 },
-                "source": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
-                "source_revision": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
-                "value": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
-                "identity": { "type": "string", "minLength": 1 },
-                "part": { "type": "string", "minLength": 1 },
-                "prefix": { "type": "string" },
-                "suffix": { "type": "string" },
-                "detached": { "const": true },
-                "name": { "type": "string" }
-              },
               "anyOf": [
-                {
-                  "required": ["element"],
-                  "properties": { "element": { "type": "string", "minLength": 1 } }
-                },
-                {
-                  "required": ["quote"],
-                  "properties": { "quote": { "type": "string", "minLength": 1 } }
-                },
-                {
-                  "required": ["datum"],
-                  "properties": { "datum": { "type": "string", "minLength": 1 } }
-                }
-              ],
-              "dependentRequired": {
-                "datum": ["element"],
-                "source": ["datum"],
-                "source_revision": ["datum", "source"],
-                "value": ["datum", "source"],
-                "identity": ["datum"],
-                "from": ["datum", "quote"],
-                "name": ["element"],
-                "detached": ["quote"],
-                "part": ["element"]
-              },
-              "additionalProperties": false
+                { "$ref": "leaf:event/comment#/properties/anchor" },
+                { "type": "null" }
+              ]
             },
             "facts": { "$ref": "leaf:event/comment#/properties/facts" },
             "title": {

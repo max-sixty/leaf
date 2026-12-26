@@ -5,7 +5,16 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Deferred, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import {
+  ConfigProvider,
+  DateTime,
+  Deferred,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Path,
+} from "effect";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
@@ -22,6 +31,7 @@ import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { WakeNotifier } from "../serving/services";
 import { FILE_BINDINGS_FILE, canonicalPath, fileStamp } from "../storage/files";
+import { shapedPath } from "../storage/records";
 import { sha256Hex, stateHomeRoot } from "../storage/state-home";
 import { readData, readSource, writeData } from "./data";
 import {
@@ -39,6 +49,7 @@ import {
   readBound,
   readFile,
   saveFile,
+  unbindFile,
 } from "./file-bindings";
 import { parseSourceDocument } from "./html";
 import { readPageCandidate } from "./layer";
@@ -154,7 +165,7 @@ const withServer = <A, E, R, SE, SR>(
 const withLiveServer = <A, E, R>(
   pageDir: string,
   use: (ctx: ServerContext) => Effect.Effect<A, E, R>,
-) => withServer(startPageServer({ mode: "live", pageDir }), use);
+) => withServer(startPageServer({ pageDir }), use);
 
 describe("source/file-bindings", () => {
   it("disambiguates colliding basenames and shared target paths in labels()", () => {
@@ -887,19 +898,17 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           rev,
           { url: "/", process: false },
         );
-        yield* withServer(
-          startPageServer({ mode: "preview", snapshot: snapshot.source }),
-          ({ ask }) =>
-            Effect.gen(function* () {
-              assert.strictEqual((yield* ask("/files.json")).status, 404);
-              const prevGet = yield* ask("/api/files/notes");
-              assert.strictEqual(prevGet.status, 200);
-              assert.strictEqual(yield* readText(prevGet), "null");
-              assert.strictEqual(
-                (yield* ask("/api/files/notes", { body: posted })).status,
-                403,
-              );
-            }),
+        yield* withServer(startPageServer({ snapshot: snapshot.source }), ({ ask }) =>
+          Effect.gen(function* () {
+            assert.strictEqual((yield* ask("/files.json")).status, 404);
+            const prevGet = yield* ask("/api/files/notes");
+            assert.strictEqual(prevGet.status, 200);
+            assert.strictEqual(yield* readText(prevGet), "null");
+            assert.strictEqual(
+              (yield* ask("/api/files/notes", { body: posted })).status,
+              403,
+            );
+          }),
         );
       }).pipe(Effect.scoped, Effect.provide(serverLayer)),
   );
@@ -1233,10 +1242,15 @@ describe("source/file-bindings — live HTTP door & sources", () => {
 
         yield* fs.writeFileString(target, "omega\n");
         yield* fs.utimes(target, fixedMtime, fixedMtime);
+        const afterInfo = yield* fs.stat(target);
         const after = yield* observedFile(target);
         const afterStamp = yield* fileStamp(target);
 
-        assert.strictEqual(afterStamp, beforeStamp);
+        assert.strictEqual(
+          afterInfo.mtime._tag === "Some" ? afterInfo.mtime.value.getTime() : -1,
+          fixedMtime * 1000,
+        );
+        assert.notStrictEqual(afterStamp, beforeStamp);
         assert.notStrictEqual(after, before);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -1250,6 +1264,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
       );
       const target = pathService.join(root, "note.txt");
 
+      const mtimePart = (s: string | null) => s?.split(":").slice(0, 5).join(":");
       yield* fs.writeFileString(target, "v0000\n");
       let prevStamp = yield* fileStamp(target);
       let prevCtime = yield* fileCtimeMs(target);
@@ -1263,7 +1278,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
         const observed = yield* observedFile(target);
         if (ctime !== prevCtime) {
           assert.notStrictEqual(observed, prevObserved);
-          if (stamp === prevStamp) {
+          if (mtimePart(stamp) === mtimePart(prevStamp)) {
             caughtSameMs = true;
           }
         }
@@ -1272,7 +1287,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
         prevObserved = observed;
       }
 
-      assert.strictEqual(prevObserved, `${prevStamp}:${prevCtime}:1`);
+      assert.strictEqual(prevObserved, `${prevStamp}:1`);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -1296,13 +1311,63 @@ describe("source/file-bindings — live HTTP door & sources", () => {
         yield* fs.symlink(target, link);
         yield* fs.makeDirectory(dir);
 
-        assert.strictEqual(yield* observedFile(missing), "-:-:0");
-        assert.strictEqual(
-          yield* observedFile(link),
-          `${yield* fileStamp(link)}:${yield* fileCtimeMs(link)}:0`,
-        );
-        assert.strictEqual(yield* observedFile(dir), `${yield* fileStamp(dir)}:-:1`);
+        assert.strictEqual(yield* observedFile(missing), "-:0");
+        assert.strictEqual(yield* observedFile(link), `${yield* fileStamp(link)}:0`);
+        assert.strictEqual(yield* observedFile(dir), `${yield* fileStamp(dir)}:1`);
         assert.match(yield* observedFile(empty), /^F:0:\d+:\d+:\d+:\d+(?:\.\d+)?:1$/);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "ignores file-binding grants of another record shape and removes them on withdrawal",
+    () =>
+      Effect.gen(function* () {
+        const { fs, pathService, root, pageDir } = yield* makeTempPage(
+          "leaf-file-shapes-",
+          { init: false },
+        );
+        const stateHome = pathService.join(root, "state");
+        const first = pathService.join(root, "first.md");
+        const second = pathService.join(root, "second.md");
+        yield* fs.writeFileString(first, "first\n");
+        yield* fs.writeFileString(second, "second\n");
+
+        const otherPage = shapedPath(
+          pathService.join(pageDir, FILE_BINDINGS_FILE),
+          999,
+          pathService,
+        );
+        const payload = JSON.stringify({
+          format: `leaf-${FILE_BINDINGS_RECORD.kind}/999`,
+          bindings: { first },
+        });
+        yield* fs.writeFileString(otherPage, payload);
+
+        yield* Effect.gen(function* () {
+          const hostPath = yield* hostBindingsPath(pageDir);
+          const otherHost = shapedPath(hostPath, 999, pathService);
+          yield* fs.makeDirectory(pathService.dirname(otherHost), { recursive: true });
+          yield* fs.writeFileString(otherHost, payload);
+
+          assert.deepStrictEqual(yield* boundPaths(pageDir), new Map());
+          yield* bindFile(pageDir, "second", second);
+          assert.deepStrictEqual([...(yield* boundPaths(pageDir)).keys()], ["second"]);
+          assert.strictEqual(yield* fs.readFileString(otherPage), payload);
+          assert.strictEqual(yield* fs.readFileString(otherHost), payload);
+
+          yield* unbindFile(pageDir, "second");
+          assert.isFalse(yield* fs.exists(otherPage));
+          assert.isFalse(yield* fs.exists(otherHost));
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              FileLock.layer,
+              ConfigProvider.layer(
+                ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome }),
+              ),
+            ),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
   );
 });

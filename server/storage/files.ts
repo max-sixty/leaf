@@ -13,7 +13,7 @@ import {
 } from "effect";
 import { actingOn } from "../platform/command-result";
 import { FileLockError } from "../platform/file-lock";
-import { errorCode, fsyncDirectories, homeDir } from "../platform/fs-ops";
+import { errorCode, fileCtimeMs, fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { pluginRoot } from "./plugin-root";
@@ -124,7 +124,7 @@ export const PAGE_STATE_FILES: ReadonlySet<string> = new Set([
  * A symbolic link under any of these names (including shaped `@<since>` forms)
  * is refused so Leaf never writes outside the page directory.
  */
-const PAGE_WRITTEN: ReadonlySet<string> = new Set([
+export const PAGE_WRITTEN: ReadonlySet<string> = new Set([
   ...PAGE_STATE_FILES,
   "revisions",
   "media",
@@ -134,12 +134,14 @@ const PAGE_WRITTEN: ReadonlySet<string> = new Set([
 ]);
 
 /** Path to this Leaf install's `bin/leaf` launcher. */
-export const launcher = Effect.fn("files.launcher")(function* (): Effect.fn.Return<
+export const launcher = Effect.fn("files.launcher")(function* (
+  rootDir?: string,
+): Effect.fn.Return<
   string,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const root = yield* pluginRoot();
+  const root = rootDir ?? (yield* pluginRoot());
   const pathService = yield* Path.Path;
   return pathService.join(root, "bin", "leaf");
 });
@@ -149,6 +151,9 @@ export const isAbsentError = (err: unknown): boolean =>
     (err.reason._tag === "NotFound" || err.reason._tag === "BadResource")) ||
   (err instanceof FileLockError &&
     ["ENOENT", "ENOTDIR"].includes(errorCode(err.cause) ?? ""));
+
+export const isPermissionDenied = (err: unknown): boolean =>
+  PlatformError.isPlatformError(err) && err.reason._tag === "PermissionDenied";
 
 export const isWithinDir = (target: string, dir: string): boolean =>
   target === dir || target.startsWith(`${dir}/`);
@@ -222,8 +227,9 @@ export const writeFileDurable = Effect.fnUntraced(function* (
 /**
  * Stage every write beside its target and `fsync(2)` it, then rename each into
  * place in order and `fsync(2)` the target directories, so a reader sees a whole
- * file and a failed write changes none. A symlink's target is replaced, newly
- * created files receive mode `0o600`, and an existing file keeps its mode.
+ * file and a failed write changes none. A symlink is replaced itself, never what it
+ * leads to: a caller that means the other file resolves the path. Newly created files
+ * receive mode `0o600`, and an existing file keeps its mode.
  */
 export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function* (
   writes: ReadonlyArray<FileWrite>,
@@ -237,20 +243,19 @@ export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function
   const staged = yield* Effect.forEach(
     writes,
     Effect.fnUntraced(function* ({ data, mode, path }) {
-      const target = yield* canonicalPath(path);
       const tmp = yield* fs.makeTempFileScoped({
-        directory: pathService.dirname(target),
+        directory: pathService.dirname(path),
         prefix: ".leaf-",
       });
-      const existing = mode === undefined ? yield* statIfExists(target) : undefined;
+      const existing = mode === undefined ? yield* lstatIfExists(path) : undefined;
       const finalMode =
         mode !== undefined
           ? mode & 0o7777
-          : existing !== undefined
+          : existing?.type === "File"
             ? existing.mode & 0o7777
             : DEFAULT_FILE_MODE;
       yield* writeFileDurable(tmp, data, { mode: finalMode });
-      return { tmp, target };
+      return { tmp, target: path };
     }),
   );
   yield* Effect.forEach(staged, ({ target, tmp }) => fs.rename(tmp, target), {
@@ -510,7 +515,10 @@ const formatFileInfoStamp = (info: FileSystem.File.Info): string => {
 
 /**
  * Async metadata fingerprint of one path via Effect's `FileSystem`
- * (`kind:size:mtimeMs:ino:mode`), or `null` when absent.
+ * (`kind:size:mtimeMs:ino:mode:ctimeMs`), or `null` when absent. Includes
+ * `ctimeMs` (or `-` for non-regular files) so mtime-restored rewrites and
+ * sub-millisecond writes on kernels with sub-ms ctime granularity move the
+ * stamp (see #11790).
  */
 export const fileStamp = Effect.fnUntraced(function* (
   filePath: string,
@@ -518,7 +526,8 @@ export const fileStamp = Effect.fnUntraced(function* (
   const info = yield* statIfExists(filePath).pipe(
     Effect.orElseSucceed(() => undefined),
   );
-  return info !== undefined ? formatFileInfoStamp(info) : null;
+  if (info === undefined) return null;
+  return `${formatFileInfoStamp(info)}:${(yield* fileCtimeMs(filePath)) ?? "-"}`;
 });
 
 export interface MetadataStampTarget {
@@ -550,12 +559,7 @@ export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
   const parts: Array<string> = [];
 
   for (const [label, fullPath] of target.files ?? []) {
-    const info = yield* statIfExists(fullPath).pipe(
-      Effect.orElseSucceed(() => undefined),
-    );
-    parts.push(
-      info !== undefined ? `${label}:${formatFileInfoStamp(info)}` : `${label}:-`,
-    );
+    parts.push(`${label}:${(yield* fileStamp(fullPath)) ?? "-"}`);
   }
 
   const walk = Effect.fnUntraced(function* (

@@ -45,8 +45,6 @@ import {
   withActivatedPage,
 } from "../../server/records/activation";
 import { type EventRecord, readEvents } from "../../server/records/events";
-import type { EventRefusedError } from "../../server/records/findings";
-import type { DuplicateEventIdError } from "../../server/records/transaction";
 import type { PageRequestContext } from "../../server/serving/context";
 import {
   DRAFTS_RECORD,
@@ -173,8 +171,6 @@ type StorageError =
   | RefusedError
   | DraftsHostError
   | RecordCorruptError
-  | EventRefusedError
-  | DuplicateEventIdError
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError;
@@ -563,7 +559,6 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
   );
   const dispatch = makePageRouteDispatcher(routerEffect, routeContext);
   const extraHead = siteMetadata(pageRoot, pageEntry);
-  const extraDeliveryHeaders = { "Leaf-Session": "active" } as const;
   const assetRoot = (rev: number) =>
     publishedRevisionRoot(snapshotSource, pageEntry, rev);
 
@@ -589,7 +584,6 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       source: snapshotSource,
       ownerSource: snapshotSource,
       liveSamples: emptySamples,
-      mode: "publication",
       pageRoot,
       ownerRoot: pageRoot,
       pageScope: "",
@@ -603,7 +597,6 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       shutdownSignal,
       noteEventFindings: undefined,
       extraHead,
-      extraDeliveryHeaders,
       assetRoot,
       dispatch,
     };

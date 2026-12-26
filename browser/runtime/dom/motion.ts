@@ -19,7 +19,7 @@
 // test a change to arrival or container motion on every surface: the new-reply
 // cases in tests/e2e/browser/floating-panel/thread-view.spec.ts,
 // tests/journeys/test_render_floating_panel.py,
-// tests/browser/margin/test_card_reply.py and tests/journeys/margin/test_card_reply.py
+// tests/e2e/browser/margin/card-reply.spec.ts and tests/journeys/margin/test_card_reply.py
 // for the panel and margin card; and the `-g arriving` cases in
 // tests/e2e/browser/threads/seated-threads.spec.ts, the `-g "seated boxes"` case in
 // tests/e2e/browser/threads/composing.spec.ts and the `-k reply-above` cases in

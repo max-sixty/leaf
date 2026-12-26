@@ -21,11 +21,7 @@ import {
   Schema,
 } from "effect";
 import { actingOn, noteFindings } from "../platform/command-result";
-import {
-  FileLock,
-  type FileLockError,
-  type LockTimeoutError,
-} from "../platform/file-lock";
+import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { RefusedError, errorMessage } from "../platform/refusals";
@@ -35,6 +31,7 @@ import {
   type EventRecord,
   type FoldedMessage,
   type PageLog,
+  getOrInsert,
   requiresAgentAttention,
   unacknowledged,
 } from "../records/events";
@@ -45,7 +42,6 @@ import {
   ownWords,
   rewrite,
 } from "../records/facts";
-import type { EventRefusedError } from "../records/findings";
 import type { ThreadMarkupReading } from "../records/projection";
 import {
   type QuestionRecord,
@@ -71,14 +67,17 @@ import {
   withdrawnIds,
 } from "../records/threads";
 import {
-  type DuplicateEventIdError,
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
 import { asksAgent } from "../source/registry";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
-import { pageStands, type RecordCorruptError } from "../storage/records";
+import {
+  type LockedRecordError,
+  pageStands,
+  type RecordCorruptError,
+} from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
@@ -739,7 +738,7 @@ const buildBatchThreads = (
 ): ReadonlyArray<Readonly<Record<string, unknown>>> => {
   const structure = markup.structure;
   const widgets = markup.threadByWidget;
-  const named = new Set<string>();
+  const capturedByThread = new Map<string, Array<Readonly<Record<string, unknown>>>>();
   const actedIn = new Map<string, Set<string>>();
   const deliveredSeqs = new Set<number>();
 
@@ -748,7 +747,7 @@ const buildBatchThreads = (
     const tids = Array.isArray(event["threads"])
       ? (event["threads"] as ReadonlyArray<string>)
       : [];
-    for (const tid of tids) named.add(tid);
+    for (const tid of tids) getOrInsert(capturedByThread, tid, () => []).push(event);
     if (event["kind"] === "action" && typeof event["widget"] === "string") {
       const tid = widgets.get(event["widget"]);
       if (tid !== undefined) {
@@ -785,16 +784,12 @@ const buildBatchThreads = (
   const besideLine = options.besideLine ?? false;
   const carried: Array<Readonly<Record<string, unknown>>> = [];
 
-  for (const tid of named) {
+  for (const [tid, inThread] of capturedByThread) {
     const thread = threads.get(tid);
     if (thread === undefined) continue;
     let summaries = summariesFor.get(tid) ?? [];
     const prior = thread.msgs.filter((m) => !deliveredSeqs.has(m.seq));
-    const inThread = captured.filter(
-      (ev) => Array.isArray(ev["threads"]) && ev["threads"].includes(tid),
-    );
-    const resolveOnly =
-      !whole && inThread.length > 0 && inThread.every((ev) => ev["kind"] === "resolve");
+    const resolveOnly = !whole && inThread.every((ev) => ev["kind"] === "resolve");
 
     const allActions = actionsByThread.get(tid) ?? [];
     let acted = allActions;
@@ -929,17 +924,7 @@ const applyHandlingClauses = (
 // Delivery Service (`Context.Service`)
 // ============================================================================
 
-export type DeliveryInfraError =
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError;
-
-export type DeliveryWriteError =
-  | DeliveryInfraError
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError;
+export type DeliveryWriteError = LockedRecordError | RefusedError;
 
 export interface DeliveryService {
   readonly batchData: (
@@ -985,7 +970,7 @@ export interface DeliveryService {
   >;
   readonly readDelivery: (
     deliveryId: string,
-  ) => Effect.Effect<DeliveryPayload, RefusedError | DeliveryInfraError>;
+  ) => Effect.Effect<DeliveryPayload, RefusedError | LockedRecordError>;
   readonly recordPickup: (
     txn: PageTransactionHandle,
     events: ReadonlyArray<EventRecord>,
@@ -1030,7 +1015,7 @@ export interface DeliveryService {
   readonly confirmEntered: (
     harness: HarnessInstance,
     payload: HookPayload,
-  ) => Effect.Effect<void, DeliveryInfraError>;
+  ) => Effect.Effect<void, LockedRecordError>;
   readonly receiveBatch: <A, E, R>(
     txn: PageTransactionHandle,
     batch: {
@@ -1065,7 +1050,7 @@ export interface DeliveryService {
     },
   ) => Effect.Effect<
     ReadonlyArray<DeliveryBatch | DeliveryBatchRecord>,
-    PartlyReceivedError | DeliveryRefusedError | RefusedError | DeliveryInfraError
+    PartlyReceivedError | DeliveryRefusedError | RefusedError | LockedRecordError
   >;
   readonly receiveHeld: (
     payload: DeliveryPayload,
@@ -1082,20 +1067,20 @@ export interface DeliveryService {
     options?: { readonly reads?: boolean | undefined },
   ) => Effect.Effect<
     ReadonlyArray<DeliveryBatch | DeliveryBatchRecord>,
-    PartlyReceivedError | DeliveryRefusedError | RefusedError | DeliveryInfraError
+    PartlyReceivedError | DeliveryRefusedError | RefusedError | LockedRecordError
   >;
   readonly cmdDeliveryRead: (
     deliveryId: string,
     options?: { readonly noAck?: boolean | undefined },
   ) => Effect.Effect<
     PresentedDelivery,
-    RefusedError | DeliveryRefusedError | DeliveryInfraError
+    RefusedError | DeliveryRefusedError | LockedRecordError
   >;
   readonly cmdDeliveryAck: (
     deliveryId: string,
   ) => Effect.Effect<
     { readonly id: string; readonly ack: "confirmed" },
-    RefusedError | DeliveryRefusedError | PartlyReceivedError | DeliveryInfraError
+    RefusedError | DeliveryRefusedError | PartlyReceivedError | LockedRecordError
   >;
 }
 
@@ -1711,8 +1696,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           ).pipe(
             Effect.catchTags({
               RefusedError: () => Effect.void,
-              EventRefusedError: () => Effect.void,
-              DuplicateEventIdError: () => Effect.void,
             }),
             Effect.catchIf(isAbsentError, () => Effect.void),
           );
@@ -1925,10 +1908,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   Effect.succeed({ ok: false as const, error: e.reason }),
                 RefusedError: (e) =>
                   Effect.succeed({ ok: false as const, error: e.reason }),
-                EventRefusedError: (e) =>
-                  Effect.succeed({ ok: false as const, error: e.message }),
-                DuplicateEventIdError: (e) =>
-                  Effect.succeed({ ok: false as const, error: e.message }),
               }),
               Effect.catchIf(isAbsentError, (e) =>
                 Effect.succeed({ ok: false as const, error: errorMessage(e) }),

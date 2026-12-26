@@ -40,15 +40,15 @@ export function pressRan()                {
   return pressed;
 }
 
-/** Start a thread of `text` about the element `about`, or about the whole page. */
+/** Start a thread of `text` on `anchor`, or about the whole page. */
 export function startThread(
   text        ,
-  about                = null,
+  anchor                = null,
 )                    {
   return issue({
     kind: "start",
     text,
-    anchor: about === null ? undefined : ({ element: about }                 ),
+    anchor: anchor ?? undefined,
   });
 }
 

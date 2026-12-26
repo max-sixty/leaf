@@ -30,7 +30,7 @@ import {
   readJsonObject,
   readText,
   timeFlag,
-} from "./reply-phases.ts";
+} from "../../lib/reply-phases.ts";
 
 const declaredWidgets = Effect.fn("logs.declaredWidgets")(function* () {
   const pathService = yield* Path.Path;

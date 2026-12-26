@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
+import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as ThreadsTargets from "../../../in_page/threads_targets.ts";
@@ -26,6 +27,7 @@ import {
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
+import { altClick, lastComment, openCompactComment } from "../aim/helpers.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -69,6 +71,7 @@ async function openFromThreads(page: Page, root: string): Promise<Locator> {
 }
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
+const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
 const threadsInPanel = inPage<typeof ThreadsInPanel>(
   "dev/leaf_dev/in_page/threads_in_panel.js",
 );
@@ -688,7 +691,70 @@ test("a long quote of replaced data has a local reading", async ({ page, serve }
   expect(await isOverflowing(quote)).toBe(true);
 });
 
+const QUOTE_SUBJECT = widgetFiles(
+  "lf-quote-subject",
+  {
+    description: "A named subject whose wording changes.",
+    attributes: {
+      properties: {
+        "data-words": { type: "string" },
+        source: { type: "string" },
+      },
+      required: ["id"],
+    },
+    content: "empty",
+    inputs: {
+      words: { contract: "text-document", source: "source", property: "value" },
+    },
+    example: '<lf-quote-subject id="example"></lf-quote-subject>',
+  },
+  "quote-subject.js",
+);
+
+test("the agent opens a thread on an item the page drew, and it follows the item", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "A drawn subject",
+      `<h1 id="title">Release review</h1><lf-quote-subject id="subject" data-words="A human reviews each release."></lf-quote-subject>`,
+    ),
+    { files: QUOTE_SUBJECT },
+  );
+  const leaf = async (...args: string[]) =>
+    JSON.parse(await runLeaf(args, isolatedSession.env)) as Record<string, unknown>;
+  expect(await leaf("page", "state", served.pageDir, "subject")).toMatchObject({
+    findings: [{ text: expect.stringContaining("`leaf page check <page> --render`") }],
+  });
+  await leaf("page", "check", served.pageDir, "--render");
+  expect(await leaf("page", "state", served.pageDir, "subject")).toMatchObject({
+    widget: { parts: [{ id: "plan", label: "Old plan" }] },
+  });
+  const { id, anchor } = await leaf(
+    ...["thread", "create", served.pageDir, "--title", "Reviewers", "--text", "Who?"],
+    ...["--element", "subject", "--part", "plan"],
+  );
+  expect(anchor).toEqual({ element: "subject", datum: "plan", identity: "plan" });
+
+  await openPage(page, served.baseUrl);
+  const card = await openFromThreads(page, String(id));
+  const label = card.locator(".lf-quote-label");
+  await expect(label).toContainText("Old plan");
+  await page.evaluate(() =>
+    (window as QuoteSubjectWindow).quoteSubject!.show("Current plan", "None does."),
+  );
+  await expect(label).toContainText("Current plan");
+  expect(await threadsTargets.call("anchorReading", page, String(id))).toEqual({
+    kind: "element",
+    exact: true,
+    status: "exact",
+  });
+});
+
 test("a changed datum keeps its old words open when its label changes", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
@@ -701,30 +767,23 @@ test("a changed datum keeps its old words open when its label changes", async ({
       `<h1 id="title">Release review</h1><lf-quote-subject id="subject" data-words="${old}"></lf-quote-subject>`,
     ),
     {
-      files: widgetFiles(
-        "lf-quote-subject",
-        {
-          description: "A named subject whose wording changes.",
-          attributes: {
-            properties: {
-              "data-words": { type: "string" },
-              source: { type: "string" },
-            },
-            required: ["id"],
-          },
-          content: "empty",
-          inputs: {
-            words: { contract: "text-document", source: "source", property: "value" },
-          },
-          example: '<lf-quote-subject id="example"></lf-quote-subject>',
-        },
-        "quote-subject.js",
-      ),
+      files: QUOTE_SUBJECT,
     },
   );
   await openPage(page, served.baseUrl);
   await commentSelected(page, "#subject p", "Does the original review still apply?");
   const comment = (await served.readEvents()).find((e) => e.kind === "comment")!;
+  // The agent reads the name the user's comment box gave the datum beside its key.
+  const read = JSON.parse(
+    await runLeaf(
+      ["page", "state", served.pageDir, String(comment["id"])],
+      isolatedSession.env,
+    ),
+  ) as { thread: { anchor: Record<string, unknown> } };
+  expect(read.thread.anchor).toMatchObject({
+    datum: "plan",
+    shown: { label: "Old plan" },
+  });
   await page.evaluate(() =>
     (window as QuoteSubjectWindow).quoteSubject!.show(
       "Old plan",
@@ -784,4 +843,79 @@ test("a card names the item it is about while its widget doesn't draw it", async
   await markerFor(page, "beds").first().click();
   await expect(said).toHaveText("§ Pear in March");
   await expect(said).toBeVisible();
+});
+
+test("a comment on an item keeps the words drawn when it was begun, and nothing hidden or typed", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Counts",
+      '<h1 id="title">Counts</h1>' +
+        '<lf-quote-subject id="subject" data-words="111"></lf-quote-subject>' +
+        '<lf-draft id="note"><pre>Secret</pre></lf-draft>',
+    ),
+    { files: QUOTE_SUBJECT },
+  );
+  await openPage(page, served.url);
+  const row = page.locator("#subject [data-lf-datum]");
+  const show = (label: string, words: string) =>
+    page.evaluate(
+      ([name, body]) => (window as QuoteSubjectWindow).quoteSubject!.show(name!, body!),
+      [label, words],
+    );
+  const draw = (markup: string) =>
+    row.evaluate((el, html) => (el.innerHTML = html), markup);
+  const send = async () => {
+    await sending(page, "the comment", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
+    const { anchor } = await lastComment(served);
+    await page.keyboard.press("Escape");
+    return anchor;
+  };
+
+  // A thread a widget starts has them too.
+  await sending(page, "the widget's thread", () =>
+    leafCommands.call("startThread", page, "Why?", {
+      element: "subject",
+      datum: "plan",
+    }),
+  );
+  expect((await lastComment(served)).anchor["shown"]).toEqual({
+    label: "Old plan",
+    says: "111",
+  });
+  await page.keyboard.press("Escape");
+
+  // A box emptied and closed begins again. One closed on words keeps what they are about.
+  await altClick(row);
+  await openCompactComment(page, "a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  await show("Old plan", "275");
+  await altClick(row);
+  await openCompactComment(page, "Is this right?");
+  await page.keyboard.press("Escape");
+  await show("New plan", "283");
+  await altClick(row);
+  await openCompactComment(page);
+  expect((await send())["shown"]).toEqual({ label: "Old plan", says: "275" });
+
+  const comment = async (at: Locator) => {
+    await altClick(at);
+    await openCompactComment(page, "Is this right?");
+    return send();
+  };
+  await draw(
+    '<b>7 up</b> <span hidden>Secret</span><span style="display: none">Secret</span>',
+  );
+  await row.evaluate((el) => el.append(document.querySelector("#note")!));
+  expect((await comment(row.locator("b")))["shown"]).toEqual({
+    label: "New plan",
+    says: "7 up",
+  });
+  await draw('<b>Notes</b> <span contenteditable="true">My secret</span>');
+  expect((await comment(row.locator("b")))["shown"]).toEqual({ label: "New plan" });
 });

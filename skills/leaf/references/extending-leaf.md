@@ -247,9 +247,9 @@ Discard button calls `discard()`, which Undo reverses. `clear()` can't be undone
 
 **Rows of data.** Spread `datumMarks(key, origin, { label, identity })` into each row's
 `.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and Undo of
-an answer whose `unit` is the key goes to the row. `origin` comes from the input's
-reading, or is `null` for data the page didn't bind. The tag must declare `inputs` even
-then, or its rows aren't data. Then:
+an answer whose `unit` is the key goes to the row. `label` is the row's name. `origin`
+comes from the input's reading, or is `null` for data the page didn't bind. The tag must
+declare `inputs` even then, or its rows aren't data. Then:
 
 - With `identity`, a comment follows that subject wherever it moves and whatever its
   numbers become. Give one where a row is a lasting thing, such as a server or a room.

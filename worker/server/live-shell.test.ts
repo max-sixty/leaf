@@ -7,16 +7,22 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Path } from "effect";
 import { describe, expect, it } from "vitest";
+import { runProcess } from "../../server/commands/cli-test-helpers";
+import { launchBrowser } from "../../server/platform/playwright";
 import { activateSource } from "../../server/records/activation";
 import { readEvents } from "../../server/records/events";
 import { withPageTransaction } from "../../server/records/transaction";
+import { tryPlaywright, waitUntilReady } from "../../server/render/probes";
 import { jsonScript } from "../../server/serving/delivery";
+import { startPageServer } from "../../server/serving/page-server";
 import {
   BROWSER_DIRS,
   RENDER_PROBES_DIR,
   ServingRuntime,
 } from "../../server/serving/runtime";
 import { loadRevision } from "../../server/source/revisions";
+import { resourceType } from "../../server/source/urls";
+import { pluginRoot } from "../../server/storage/files";
 import { noscriptFallback, writeLiveShell } from "./live-shell";
 import {
   BASIC_PAGE_HTML,
@@ -284,7 +290,7 @@ describe("worker/server/live-shell revision binding", () => {
               '<p title="</noscript></template>">Body prose with literal &lt;/noscript&gt;.</p>' +
               "<!-- </noscript></template> -->" +
               '<img src="./page/figure.svg" alt="Figure">' +
-              "<noscript><p>Authored noscript</p></noscript>" +
+              "<noscript><p>Authored noscript</p><script>window.nested = true;</script></noscript>" +
               '<template id="sample"><p>Template child</p></template>' +
               "<script>window.ran = true;</script>" +
               "</main></body></html>";
@@ -336,7 +342,8 @@ describe("worker/server/live-shell revision binding", () => {
             );
             expect(fallback).not.toContain("<script");
             expect(fallback).not.toContain("<template");
-            expect(fallback).not.toContain("Authored noscript");
+            expect(fallback).toContain("<p>Authored noscript</p>");
+            expect(fallback).not.toContain("<noscript");
             expect(fallback).not.toMatch(/<\/noscript/i);
             expect(fallback).not.toMatch(/<\/template/i);
           }).pipe(Effect.provide(layer));
@@ -352,4 +359,219 @@ describe("worker/server/live-shell revision binding", () => {
       ),
     ).toBe("");
   });
+
+  it("unwraps author <noscript> fallback HTML while stripping scripts inside it", () => {
+    const out = noscriptFallback(
+      '<!doctype html><html><head></head><body><template id="lf-source">' +
+        "<noscript><div><p>Enable JS for chart</p><script>bad()</script></div></noscript>" +
+        "</template>",
+    );
+    expect(out).toBe(
+      "<noscript data-lf-runtime><div><p>Enable JS for chart</p></div></noscript>",
+    );
+  });
+
+  it.each([false, true])(
+    "executes the published capture in a real browser with live /api/ routes (bundled=%s)",
+    async (bundled) => {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const pathService = yield* Path.Path;
+            const repoRoot = yield* pluginRoot();
+            const root = yield* fs.makeTempDirectoryScoped({
+              prefix: "leaf-live-shell-browser-",
+            });
+            const pageDir = pathService.join(root, "page");
+            const destination = pathService.join(root, "public");
+            const layer = makeIsolatedWebsiteLayer({
+              stateRoot: pathService.join(root, "state"),
+            });
+
+            const selfAddressedWidget = yield* fs.readFileString(
+              pathService.join(
+                repoRoot,
+                "tests",
+                "fixtures",
+                "widgets",
+                "self-addressed-options.js",
+              ),
+            );
+
+            const writePage = Effect.fnUntraced(function* (rel: string, text: string) {
+              const target = pathService.join(pageDir, rel);
+              yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+              yield* fs.writeFileString(target, text);
+            });
+
+            yield* Effect.gen(function* () {
+              yield* initPageFixture(pageDir, BASIC_PAGE_HTML);
+              yield* writePage("page/widgets/lf-options.js", selfAddressedWidget);
+              yield* writePage(
+                "page/app.js",
+                'import { value } from "./nested/value.js"; ' +
+                  'import { moduleUrl, prose } from "./widgets/lf-options.js"; ' +
+                  "const say = (id, text) => { const out = document.getElementById(id); " +
+                  "if (out.textContent !== text) out.textContent = text; }; " +
+                  'document.querySelector("#read").addEventListener("click", () => { ' +
+                  'say("result", value); ' +
+                  'say("module", `${window.widgetLoads}: ${prose}: ${moduleUrl}`); });',
+              );
+              yield* writePage(
+                "page/nested/value.js",
+                'export const value = "Captured";',
+              );
+              yield* writePage("page/style.css", '@import "./nested/theme.css";');
+              yield* writePage(
+                "page/nested/theme.css",
+                "#result { color: rgb(1, 2, 3); }",
+              );
+              const source =
+                '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+                "<title>Published module</title>" +
+                '<script type="module" src="./page/app.js"></script>' +
+                '<link rel="stylesheet" href="./page/style.css">' +
+                '</head><body><main class="layout-column">' +
+                '<lf-group id="study" label="Published module">' +
+                '<h1 id="study-h">Published module</h1>' +
+                '<button id="read" type="button">Read captured value</button>' +
+                '<output id="result">Waiting</output><output id="module">Waiting</output>' +
+                '<lf-options id="choice"><lf-option id="only">Only choice</lf-option>' +
+                "</lf-options></lf-group></main></body></html>";
+              yield* writePage("index.html", source);
+
+              const activation = yield* activateSource(pageDir);
+              expect(activation.error).toBeNull();
+              const rev = activation.revision!;
+              yield* withPageTransaction(pageDir, {}, (tx) =>
+                tx.appendAdmitted({
+                  kind: "version",
+                  author: "agent",
+                  version: 1,
+                  revision: rev,
+                  text: "Published",
+                }),
+              );
+
+              const server = yield* startPageServer({ pageDir });
+              const { browser } = yield* launchBrowser();
+              const context = yield* Effect.acquireRelease(
+                tryPlaywright(() => browser.newContext()),
+                (ctx) => Effect.promise(() => ctx.close()).pipe(Effect.ignore),
+              );
+
+              // Authenticate the browser context via server.url and capture live /api/state reading.
+              const stateJson = yield* tryPlaywright(async () => {
+                const authResp = await context.request.get(server.url);
+                expect(authResp.ok()).toBe(true);
+                const stateResp = await context.request.get(
+                  `${server.origin}/api/state`,
+                );
+                expect(stateResp.ok()).toBe(true);
+                return (await stateResp.json()) as Record<string, unknown>;
+              });
+
+              yield* writeLiveShell({
+                pageDir,
+                destination,
+                readings: new Map([[rev, stateJson]]),
+                serverId: server.serverId,
+              });
+
+              const events = yield* readEvents(pageDir);
+              const loaded = yield* loadRevision(pageDir, rev, events);
+              const revisionRoot = `/revisions/${loaded.name}`;
+
+              if (bundled) {
+                const bundler = pathService.join(repoRoot, "worker/bundle-runtime.mjs");
+                const bundling = yield* runProcess("node", [
+                  "--input-type=module",
+                  "-e",
+                  `import { bundleLayer } from ${JSON.stringify(bundler)}; ` +
+                    "await bundleLayer(process.argv[1], process.argv[2]);",
+                  pathService.join(destination, revisionRoot.slice(1)),
+                  revisionRoot,
+                ]);
+                expect(bundling.exitCode, bundling.stderr).toBe(0);
+              }
+
+              // Mutate live disk after publishing: browser must execute the captured copy.
+              yield* writePage("page/nested/value.js", 'export const value = "Later";');
+
+              const loadedPaths: Array<string> = [];
+              const missingPaths: Array<string> = [];
+
+              const page = yield* Effect.acquireRelease(
+                tryPlaywright(async () => {
+                  await context.route(`${server.origin}/**`, async (route) => {
+                    const reqPath = new URL(route.request().url()).pathname;
+                    if (reqPath.startsWith("/api/")) return route.continue();
+                    loadedPaths.push(reqPath);
+                    const file = pathService.join(destination, reqPath);
+                    if (await Bun.file(file).exists())
+                      return route.fulfill({
+                        path: file,
+                        contentType: resourceType(reqPath),
+                      });
+                    missingPaths.push(reqPath);
+                    return route.fulfill({ status: 404, body: "missing" });
+                  });
+                  const p = await context.newPage();
+                  await p.goto(`${server.origin}/versions/v1.html`, {
+                    waitUntil: "domcontentloaded",
+                  });
+                  return p;
+                }),
+                (p) => Effect.promise(() => p.close()).pipe(Effect.ignore),
+              );
+
+              yield* waitUntilReady(page, undefined, { fixedServer: true });
+
+              const checks = yield* tryPlaywright(async () => {
+                const button = page.getByRole("button", {
+                  name: "Read captured value",
+                });
+                await button.click();
+                const resultText = await page.locator("#result").textContent();
+                const resultColor = await page.evaluate(
+                  'getComputedStyle(document.querySelector("#result")).color',
+                );
+                await page.keyboard.press("Tab");
+                await page.keyboard.press("Shift+Tab");
+                const focusedId = await page.evaluate("document.activeElement?.id");
+                const moduleText = await page.locator("#module").textContent();
+                // Written as text, so that the import map answers the rooted path.
+                const sameWidgetApi = await page.evaluate(
+                  `Promise.all([import("/runtime/widget-api.js"), import("${revisionRoot}/runtime/widget-api.js")]).then(([a, b]) => a === b)`,
+                );
+                return {
+                  resultText,
+                  resultColor,
+                  focusedId,
+                  moduleText,
+                  sameWidgetApi,
+                };
+              });
+
+              expect(missingPaths).toEqual([]);
+              expect(checks.resultText).toBe("Captured");
+              expect(checks.resultColor).toBe("rgb(1, 2, 3)");
+              expect(checks.focusedId).toBe("read");
+              expect(checks.moduleText).toBe(
+                `1: import.meta.url: ${server.origin}${revisionRoot}/page/widgets/lf-options.js`,
+              );
+              expect(loadedPaths).toContain(`${revisionRoot}/widgets/lf-options.js`);
+              expect(loadedPaths).toContain(
+                `${revisionRoot}/page/widgets/lf-options.js`,
+              );
+              expect(loadedPaths).toContain(`${revisionRoot}/page/nested/value.js`);
+              expect(loadedPaths).toContain(`${revisionRoot}/page/nested/theme.css`);
+              expect(checks.sameWidgetApi).toBe(true);
+            }).pipe(Effect.provide(layer));
+          }),
+        ).pipe(Effect.provide(BunServices.layer)),
+      );
+    },
+  );
 });

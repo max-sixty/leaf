@@ -26,7 +26,7 @@ import { workState } from "./activity";
 import { type PageView, admitEvent, createMemoryPageView } from "./admission";
 import { composeDefaultLayer, makeServingTestLayer } from "./contract-test-helpers";
 import { type EventRecord, readEvents, toEventRecord } from "./events";
-import type { EventRefusedError } from "./findings";
+import type { RefusedError } from "../platform/refusals";
 import { markupFindings } from "./markup-checks";
 import { pageReading, retirementOutcomes } from "./projection";
 import { contents, coordinateKey, restatedUnder } from "./threads";
@@ -115,16 +115,16 @@ const admit = (
   event: Record<string, unknown>,
 ) => admitEvent(view, log, { author: "user", ...event }, { now: NOW });
 
-const ok = (r: Result.Result<EventRecord, EventRefusedError>): EventRecord => {
+const ok = (r: Result.Result<EventRecord, RefusedError>): EventRecord => {
   if (Result.isFailure(r))
-    throw new Error(`${r.failure.finding.code}: ${r.failure.message}`);
+    throw new Error(`${r.failure.findings![0]!.code}: ${r.failure.message}`);
   return r.success;
 };
 
-const refused = (r: Result.Result<EventRecord, EventRefusedError>) => {
+const refused = (r: Result.Result<EventRecord, RefusedError>) => {
   if (Result.isSuccess(r))
     throw new Error(`Expected refusal, admitted ${r.success.id}`);
-  return r.failure.finding;
+  return r.failure.findings![0]!;
 };
 
 const servedReading = (
@@ -769,7 +769,7 @@ describe("Event admission contracts", () => {
               "worker-1",
             ]);
 
-            const server = yield* startPageServer({ mode: "live", pageDir: canonDir });
+            const server = yield* startPageServer({ pageDir: canonDir });
             const cookie = `${server.cookieName}=${server.token}`;
             const post = (body: Record<string, unknown>) =>
               Effect.promise(async () => {
@@ -914,7 +914,7 @@ describe("Event admission contracts", () => {
                     emoji: bad,
                   }),
                 ).pipe(Effect.flip);
-                expect(err._tag).toBe("EventRefusedError");
+                expect(err._tag).toBe("RefusedError");
               }
             }
             for (const bad of [

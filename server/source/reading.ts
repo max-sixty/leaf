@@ -1,5 +1,5 @@
 /**
- * Pure document-under-vocabulary readings, and data-binding extraction.
+ * Pure document-under-vocabulary readings.
  *
  * Zero global caches and zero filesystem I/O: each `SourceReading` memoizes
  * derived passages, spoken spans, and asking widgets only for its own
@@ -15,14 +15,11 @@ import {
 import { type Passages, type Spoken, elementName, pagePassages } from "./passages";
 import {
   type ComposedRegistry,
-  DATA_SOURCE_NAME,
   type ElementDeclaration,
   composedElements,
   elementDeclaration,
   matchesWhen,
 } from "./registry";
-
-const DATA_SOURCE_RE = new RegExp(`^${DATA_SOURCE_NAME}$`);
 
 interface QuestionPrompt {
   readonly text: string;
@@ -130,38 +127,6 @@ export const askingIds = (
     }
   }
   return out;
-};
-
-/**
- * Source -> contract map for one document and its `<template data-sample>`
- * children, parent bindings overriding samples.
- */
-export const dataDocumentBindings = (
-  document: SourceDocument,
-  registry: ComposedRegistry,
-): Map<string, string> => {
-  const bindings = new Map<string, string>();
-  for (const sample of document.samples) {
-    for (const [source, contract] of dataDocumentBindings(sample.document, registry)) {
-      bindings.set(source, contract);
-    }
-  }
-  const own = new Map<string, string>();
-  for (const rec of document.lfElements) {
-    const inputs = elementDeclaration(registry, rec.tag)?.inputs;
-    if (inputs === undefined) continue;
-    for (const spec of Object.values(inputs)) {
-      if (spec.source === undefined) continue;
-      const source = rec.attrs[spec.source];
-      if (source !== undefined && DATA_SOURCE_RE.test(source) && !own.has(source)) {
-        own.set(source, spec.contract);
-      }
-    }
-  }
-  for (const [source, contract] of own) {
-    bindings.set(source, contract);
-  }
-  return bindings;
 };
 
 const spokenOfPassages = (p: Passages): ReadonlyMap<string, Spoken> => {

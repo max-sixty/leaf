@@ -6,7 +6,7 @@
  * - `matchingAttempt` idempotency & `attempt-conflict`
  * - `onThisPage` (including explicit `revision: null`), `voiced`, `attributeSlotErrors`
  * - `Object.prototype` safety (`kind: "constructor"`, `thread: "toString"`, `id="constructor"`)
- * - Bound files (`files@50.json` + host grants) and exact Python 16-hex `valueRevision`
+ * - Bound files (`files@50.json` + host grants) and 16-hex `valueRevision`
  * - `writeRefusal` (`foreign-layer`, `newer-layer`) & `loadPageSnapshotView`
  */
 import { BunServices } from "@effect/platform-bun";
@@ -24,7 +24,7 @@ import {
 } from "../source/registry";
 import { RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
-import { pageKeyOfCanonical } from "../storage/state-home";
+import { pageKeyOfCanonical, sha256Hex } from "../storage/state-home";
 import {
   admitEvent,
   admitEvents,
@@ -39,7 +39,8 @@ import {
 } from "./admission";
 import { composeDefaultLayer } from "./contract-test-helpers";
 import { type EventRecord, toEventRecord } from "./events";
-import { type EventRefusedError, personWords } from "./findings";
+import { type RefusedError, toStructuredFinding } from "../platform/refusals";
+import { personWords } from "./findings";
 import { attributeSlotErrors } from "./markup-checks";
 import { pageReading } from "./projection";
 import { buildThreads, unansweredUpdates } from "./threads";
@@ -273,12 +274,12 @@ const makeView = (overrides?: Parameters<typeof createMemoryPageView>[0]) =>
   });
 
 const expectRefused = (
-  result: Result.Result<EventRecord, EventRefusedError>,
+  result: Result.Result<EventRecord, RefusedError>,
   expectedCode: string,
 ): void => {
   expect(Result.isFailure(result)).toBe(true);
   if (Result.isFailure(result)) {
-    expect(result.failure.finding.code).toBe(expectedCode);
+    expect(result.failure.findings![0]!.code).toBe(expectedCode);
   }
 };
 
@@ -472,7 +473,7 @@ describe("Event admission refusal classes & enrichment", () => {
     });
     expectRefused(badDetail, "invalid-detail");
     if (Result.isFailure(badDetail)) {
-      expect(badDetail.failure.finding.text).toContain(" at /value:");
+      expect(badDetail.failure.findings![0]!.text).toContain(" at /value:");
     }
     expectRefused(
       admit(view, [], {
@@ -1390,12 +1391,12 @@ describe("Event admission refusal classes & enrichment", () => {
     });
     expect(Result.isFailure(conflict)).toBe(true);
     if (Result.isFailure(conflict)) {
-      expect(conflict.failure.finding.code).toBe("attempt-conflict");
+      expect(conflict.failure.findings![0]!.code).toBe("attempt-conflict");
       expect(conflict.failure.message).toContain("attempt-000000000002");
     }
   });
 
-  test("writeRefusal, bound files (files@50.json + host grants), and Python-exact data-source valueRevision", async () => {
+  test("writeRefusal, bound files (files@50.json + host grants), and data-source valueRevision", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1530,14 +1531,16 @@ describe("Event admission refusal classes & enrichment", () => {
             ),
           );
 
-          // Exact 16-hex Python `value_revision` (no `sha256:` prefix)
+          // 16-hex `valueRevision` (no `sha256:` prefix)
           expect(snap.source("sales", TEST_REGISTRY)?.revision).toBe(
             valueRevision({ count: 9 }),
           );
           expect(snap.source("sales", TEST_REGISTRY)?.revision).toMatch(
             /^[0-9a-f]{16}$/,
           );
-          expect(valueRevision({ count: 42 })).toBe("5a98d4a2d42ec90a");
+          expect(valueRevision({ count: 42 })).toBe(
+            sha256Hex(JSON.stringify({ count: 42 })).slice(0, 16),
+          );
 
           // Commenting on broken data source with its exact `valueRevision` is refused as `datum-undrawn-source`
           const brokenReading = snap.source("broken", TEST_REGISTRY);
@@ -1796,9 +1799,10 @@ describe("an undo of an action the agent wasn't told of", () => {
     });
     const stale = admit(view, log, edit("East.", west));
     expectRefused(stale, "stale-edit");
-    expect(Result.isFailure(stale) && personWords(stale.failure.finding)).toBe(
-      "The message changed while I edited it; edit it again",
-    );
+    expect(
+      Result.isFailure(stale) &&
+        personWords(toStructuredFinding(stale.failure.findings![0]!)),
+    ).toBe("The message changed while I edited it; edit it again");
 
     // Answered or not, a rewrite taken back leaves nothing owed, and the agent hears.
     const answer = (turn: EventRecord, text: string) =>

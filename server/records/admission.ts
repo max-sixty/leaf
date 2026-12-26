@@ -21,8 +21,8 @@ import {
   DATA_SOURCE_RECORD,
   dataBindings,
   judgeDataReading,
-  readDataPublication,
   sourceReading,
+  valueRevision,
 } from "../source/data";
 import { boundPaths } from "../source/file-bindings";
 import {
@@ -80,7 +80,6 @@ import {
 import { described, elementNames, rewrite, widgetFacts } from "./facts";
 import {
   type AdmissionFinding,
-  EventRefusedError,
   eventRefused,
   makeFinding,
   withFindingValues,
@@ -355,14 +354,13 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     for (const logicalPath of publicationPaths) {
       const sourceName = pathService.parse(logicalPath).name;
       if (!read.has(sourceName)) continue;
-      const loaded = yield* readDataPublication(logicalPath).pipe(
+      const pub = yield* DATA_SOURCE_RECORD.read(logicalPath).pipe(
         Effect.catchTag("RecordCorruptError", () => Effect.undefined),
       );
-      if (loaded === undefined) continue;
-      const { publication: pub, revision } = loaded;
+      if (pub === undefined) continue;
       rawSources.set(sourceName, {
         contract: pub.contract,
-        revision,
+        revision: valueRevision(pub.value),
         updated: pub.updated,
         value: pub.value,
       });
@@ -644,7 +642,7 @@ const attemptPayload = (
 export const matchingAttempt = (
   events: ReadonlyArray<EventRecord>,
   event: Readonly<Record<string, unknown>>,
-): Result.Result<EventRecord | null, EventRefusedError> => {
+): Result.Result<EventRecord | null, RefusedError> => {
   const attempt = event["attempt"];
   if (!Predicate.isString(attempt) || attempt.length === 0) {
     return Result.succeed(null);
@@ -1766,14 +1764,14 @@ export interface AdmitEventOptions {
  * Pure event admission: validates and narrows one command against `view` and
  * `events`, returning `Result` with an `EventRecord` carrying uniform `id`,
  * `ts`, `seq`, `attention`, and any derived `meaning`/`facts`, or
- * `EventRefusedError`.
+ * `RefusedError`.
  */
 export const admitEvent = (
   view: PageView,
   events: ReadonlyArray<EventRecord>,
   rawEvent: Readonly<Record<string, unknown>>,
   options: AdmitEventOptions,
-): Result.Result<EventRecord, EventRefusedError> => {
+): Result.Result<EventRecord, RefusedError> => {
   const { through_seq: through, ...input } = voiced(rawEvent, options.voice);
   const allocateId = options.allocateId ?? newEventId;
   const nextSeq = events.length > 0 ? events[events.length - 1]!.seq + 1 : 1;
@@ -1856,7 +1854,7 @@ export const admitEvents = (
   log: ReadonlyArray<EventRecord>,
   events: ReadonlyArray<Readonly<Record<string, unknown>>>,
   options: AdmitEventOptions,
-): Result.Result<ReadonlyArray<EventRecord>, EventRefusedError> => {
+): Result.Result<ReadonlyArray<EventRecord>, RefusedError> => {
   const trial: Array<EventRecord> = [...log];
   const admitted: Array<EventRecord> = [];
   for (const event of events) {

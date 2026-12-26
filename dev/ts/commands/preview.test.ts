@@ -66,6 +66,12 @@ import {
   servePreview,
   sourceRoots,
 } from "./_preview/service.ts";
+import {
+  diffSnapshots,
+  reconcileSnapshot,
+  snapshotWatched,
+  type Watched,
+} from "./_preview/watch.ts";
 
 const LAUNCHER = path.join(REPO_ROOT, "dev", "leaf-dev");
 const LEAF_BIN = path.join(REPO_ROOT, "bin", "leaf");
@@ -325,6 +331,26 @@ describe("preview fixtures, media, data, and export", () => {
       }),
     );
     expect(storedAfterBool.sources["flag"]?.value).toBe(true);
+  });
+
+  it("takes a source's seeded log in, and marks it as read by the agent", async () => {
+    const tmp = makeTemp();
+    const source = write(
+      path.join(tmp, "note.html"),
+      doc('<main><p id="p1">Due Monday.</p></main>'),
+    );
+    write(path.join(tmp, "layer.json"), '["default"]\n');
+    write(
+      path.join(tmp, "note.jsonl"),
+      `${JSON.stringify({ kind: "comment", author: "user", id: "c1", revision: 1, text: "Friday?", anchor: { element: "p1" } })}\n`,
+    );
+    const pageDir = path.join(tmp, "page");
+    const fixture = await runLive(readFixture(source, { runtime: REPO_ROOT }));
+    await runLive(preparePage(pageDir, fixture, leafRunner));
+
+    const [comment, ack] = (await runLive(readEvents(pageDir))).slice(-2);
+    expect(comment).toMatchObject({ kind: "comment", id: "c1" });
+    expect(ack).toMatchObject({ kind: "ack", through: comment!.seq });
   });
 });
 
@@ -615,5 +641,41 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     } finally {
       await runLive(svc.stop());
     }
+  });
+
+  it("reconcileSnapshot keeps in-flight creations and deletions inside watched trees while seeding newly added roots", () => {
+    const tmp = makeTemp();
+    const mediaDir = path.join(tmp, "media");
+    const first = write(path.join(mediaDir, "first.png"), "v1");
+    const addedCapture = write(path.join(tmp, "extra.txt"), "capture-v1");
+    const oldRoot = write(path.join(tmp, "old-pkg", "a.css"), "a {}");
+
+    const previous: Watched = {
+      paths: new Set([first, oldRoot]),
+      trees: new Set([mediaDir, path.dirname(oldRoot)]),
+    };
+    const snapshot = snapshotWatched(previous);
+
+    // Simulate edits that arrive while refreshPreview is still running:
+    // `first` is removed and `second` is created inside the already-watched `media/` tree.
+    rmSync(first);
+    const second = write(path.join(mediaDir, "second.png"), "v2");
+
+    const rebuilt: Watched = {
+      paths: new Set([second, addedCapture]),
+      trees: new Set([mediaDir]),
+    };
+    reconcileSnapshot(snapshot, previous, rebuilt);
+
+    // Newly added capture outside previously watched roots is seeded so it does not re-trigger.
+    expect(snapshot.has(addedCapture)).toBe(true);
+    // Removed root is dropped from the snapshot.
+    expect(snapshot.has(oldRoot)).toBe(false);
+    // In-flight creation and deletion inside the already-watched `media/` tree remain visible on the next diff.
+    const next = snapshotWatched(rebuilt);
+    const reported = diffSnapshots(snapshot, next);
+    expect(reported.has(first)).toBe(true);
+    expect(reported.has(second)).toBe(true);
+    expect(reported.has(addedCapture)).toBe(false);
   });
 });

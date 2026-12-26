@@ -18,10 +18,11 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { renderedParent } from "../lib/shadow-tree.js";
 
+type PressEnd = (end: Event, completed: boolean) => (() => void) | void | null;
 type Press = {
   start: PointerEvent;
   path: EventTarget[];
-  ends: ((event: Event, completed: boolean) => (() => void) | void | null)[];
+  ends: PressEnd[];
   overs: (() => void)[];
   // What waits for the click a finger's tap owes (`onPressAway`).
   atClick: (() => void)[];
@@ -29,10 +30,7 @@ type Press = {
   clickClaimed: boolean;
 };
 
-type PressReader = (
-  start: PointerEvent,
-  from: EventTarget[],
-) => ((end: Event, completed: boolean) => (() => void) | void | null) | null | void;
+type PressReader = (start: PointerEvent, from: EventTarget[]) => PressEnd | null | void;
 
 // The primary pointer's press, from its `pointerdown` until it is over: its pointer and
 // the nodes under its start, read after the event has gone, when the platform no longer
@@ -166,29 +164,41 @@ const pressedAt = (path: EventTarget[]): EventTarget[] => {
 };
 const pressable = (path: EventTarget[]) =>
   path.some((node) => node instanceof Element && node.matches(PRESSES));
-export const onPressAway = (
-  away: (path: EventTarget[]) => boolean,
-  dismiss: (path: EventTarget[], from: EventTarget[]) => void,
+type Away = (path: EventTarget[]) => boolean;
+type Dismiss = (path: EventTarget[], from: EventTarget[]) => void;
+/** `onPressAway` for a surface that is a menu while `menu` says so. A touch that puts a
+ *  menu away presses nothing else, since the finger hides what is under it. A mouse or a
+ *  pen points at what it presses, so its press goes through. The browser or the kit
+ *  closes a menu with no `dismiss`. */
+export const onMenuPressAway = (
+  away: Away,
+  dismiss: Dismiss | null,
+  menu: () => boolean = () => true,
 ) =>
   onPress((start, begun) => {
     const from = pressedAt(begun);
-    return start.button === 0 && away(from)
-      ? (end, completed) => {
-          const at = end.composedPath();
-          const path = pressedAt(at);
-          if (!completed || !away(path)) return;
-          const now = pressing();
-          if (
-            now &&
-            end.type === "pointerup" &&
-            start.pointerType !== "mouse" &&
-            pressable(at)
-          )
-            now.atClick.push(() => dismiss(path, from));
-          else dismiss(path, from);
-        }
-      : null;
+    if (start.button !== 0 || !away(from)) return null;
+    const claims = start.pointerType === "touch" && menu();
+    if (claims) claimReleaseClick();
+    if (!dismiss) return null;
+    return (end, completed) => {
+      const at = end.composedPath();
+      const path = pressedAt(at);
+      const released = end.type === "pointerup" || end.type === "click";
+      if (!(claims ? released : completed) || !away(path)) return;
+      const now = pressing();
+      if (
+        now &&
+        end.type === "pointerup" &&
+        start.pointerType !== "mouse" &&
+        pressable(at)
+      )
+        now.atClick.push(() => dismiss(path, from));
+      else dismiss(path, from);
+    };
   });
+export const onPressAway = (away: Away, dismiss: Dismiss) =>
+  onMenuPressAway(away, dismiss, () => false);
 
 /** Hears the user's presses for as long as the root stands. */
 export const pressLayer = Layer.effectDiscard(
@@ -258,6 +268,15 @@ export const pressLayer = Layer.effectDiscard(
       event.preventDefault();
       event.stopImmediatePropagation();
     };
+    document.addEventListener(
+      "mousedown",
+      (event) => {
+        if (!event.isTrusted || !underWay()?.clickClaimed) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      },
+      { capture: true, signal },
+    );
     document.addEventListener("click", judgeClick, { capture: true, signal });
     document.addEventListener("dblclick", judgeClick, { capture: true, signal });
     hearInputs(

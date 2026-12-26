@@ -13,9 +13,10 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path, PlatformError } from "effect";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { jsonlLine } from "../platform/command-result";
 import { FileLock, LockTimeoutError } from "../platform/file-lock";
+import * as fsOps from "../platform/fs-ops";
 import { appendFdAtomic, fsyncDirectories } from "../platform/fs-ops";
 import { canonicalJsonBytes, sha256Digest } from "../source/html";
 import { KERNEL_PROTOCOL } from "../source/registry";
@@ -304,6 +305,49 @@ describe("withPageTransaction", () => {
 
         const rawAfter = yield* fs.readFileString(path.join(pageDir, EVENTS_FILE));
         expect(rawAfter).toBe(`${line1}\n`);
+      }),
+    );
+  });
+
+  test("opens a log whose torn line can't be ended for want of room, and appends once it can", async () => {
+    const line1 = jsonlLine(
+      ev({ kind: "comment", id: "c1", revision: 1, text: "First", seq: 0 }),
+    );
+    const torn = '{"kind":"comment","id":"broken';
+    await withTempPage(`${line1}\n${torn}`, (pageDir) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const append = withPageTransaction(pageDir, {}, (tx) =>
+          tx.appendRecords([
+            ev({ kind: "comment", id: "c2", revision: 1, text: "Second", seq: 0 }),
+          ]),
+        );
+
+        const full = vi.spyOn(fsOps, "appendFdAtomic").mockImplementation((fd) =>
+          Effect.fail(
+            PlatformError.systemError({
+              _tag: "Unknown",
+              module: "FileSystem",
+              method: "append",
+              pathOrDescriptor: fd,
+            }),
+          ),
+        );
+        try {
+          const opened = yield* withPageTransaction(pageDir, {}, (tx) =>
+            Effect.succeed(tx.events),
+          );
+          expect(opened.map((e) => e.id)).toEqual(["c1"]);
+          expect((yield* Effect.exit(append))._tag).toBe("Failure");
+        } finally {
+          full.mockRestore();
+        }
+
+        expect((yield* append).map((e) => e.seq)).toEqual([3]);
+        expect(yield* fs.readFileString(path.join(pageDir, EVENTS_FILE))).toContain(
+          `${line1}\n${torn}\n{`,
+        );
       }),
     );
   });

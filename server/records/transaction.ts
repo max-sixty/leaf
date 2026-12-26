@@ -35,6 +35,7 @@ import {
   type EventRecord,
   type PageLog,
   acknowledged,
+  endLastLine,
   loggedIds,
   readEvents,
   readLockedLog,
@@ -157,7 +158,10 @@ export const withPageTransaction = <A, E, R>(
       eventsPath,
       (lock) =>
         Effect.gen(function* () {
-          let log = yield* readLockedLog(resolvedPageDir, lock.fd);
+          // Ending a line needs room, and a page has to open on the full disk that tore
+          // its log, so only an append fails where the line can't be ended.
+          yield* endLastLine(resolvedPageDir, lock.fd).pipe(Effect.ignore);
+          let log = yield* readLockedLog(resolvedPageDir);
 
           const appendRecords: PageTransactionHandle["appendRecords"] = Effect.fn(
             "PageTransaction.appendRecords",
@@ -190,8 +194,9 @@ export const withPageTransaction = <A, E, R>(
             }
 
             const payload = utf8Encoder.encode(lines.join(""));
-            yield* appendFdAtomic(lock.fd, payload, log.tail.offset);
-            log = yield* readLockedLog(resolvedPageDir, lock.fd);
+            const end = yield* endLastLine(resolvedPageDir, lock.fd);
+            yield* appendFdAtomic(lock.fd, payload, end);
+            log = yield* readLockedLog(resolvedPageDir);
             return log.events.slice(-records.length);
           });
 

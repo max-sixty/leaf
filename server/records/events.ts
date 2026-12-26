@@ -16,7 +16,7 @@ import {
   Schema,
   Semaphore,
 } from "effect";
-import { appendFdAtomic } from "../platform/fs-ops";
+import { appendFdAtomic, fstatFd } from "../platform/fs-ops";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import type {
   Event as ContractEvent,
@@ -594,35 +594,42 @@ export const admittedAttempts = Effect.fn("events.admittedAttempts")(function* (
   return found;
 });
 
-/**
- * The log for the holder of its lock, whose descriptor is `fd`. Only a writer that died
- * leaves a last line without its newline, so the line is ended here: it counts where it
- * holds a whole event, and is skipped like any other torn line where it doesn't.
- */
-export const readLockedLog = Effect.fn("events.readLockedLog")(function* (
+/** The log for the holder of its lock, which found the page there. */
+export const readLockedLog = (
   pageDir: string,
-  fd: number,
-): Effect.fn.Return<
+): Effect.Effect<
   EventLogSnapshot,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const logPath = pathService.join(pageDir, EVENTS_FILE);
-  const size = Number((yield* fs.stat(logPath)).size);
-  const read = readCachedLog(pageDir).pipe(
+> =>
+  readCachedLog(pageDir).pipe(
     Effect.filterOrFail(Predicate.isNotUndefined, () =>
       PlatformError.systemError({
         _tag: "NotFound",
         module: "FileSystem",
         method: "open",
-        pathOrDescriptor: logPath,
+        pathOrDescriptor: pageDir,
       }),
     ),
   );
-  const log = yield* read;
-  if (log.tail.offset === size) return log;
-  yield* appendFdAtomic(fd, Uint8Array.of(0x0a), size);
-  return yield* read;
+
+/**
+ * End the locked log's last line where it lacks its newline, which only a writer that
+ * died leaves, and give the offset the next line starts at. The line then counts where
+ * it holds a whole event, and is skipped where it doesn't.
+ */
+export const endLastLine = Effect.fn("events.endLastLine")(function* (
+  pageDir: string,
+  fd: number,
+): Effect.fn.Return<
+  number,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const { tail } = yield* readLockedLog(pageDir);
+  const { size } = yield* fstatFd(fd);
+  const end = Number(size);
+  if (tail.offset === end) return end;
+  yield* appendFdAtomic(fd, Uint8Array.of(0x0a), end);
+  return end + 1;
 });

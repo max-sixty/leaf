@@ -527,6 +527,7 @@ test("a card kept as the agent resolves its thread goes once the user leaves it"
   resolveByAgent(served, roots[0]!);
   await told(page);
   await expect(card.locator(".lf-page-thread")).toHaveAttribute("data-lf-resolved", "");
+  await expect(box).toBeFocused();
   expect(await draftsReplySessions.call("replyEditing", page, roots[0]!)).toBe(false);
   await page.keyboard.press("Escape");
   await expect(box).not.toBeFocused();

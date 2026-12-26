@@ -22,7 +22,7 @@ import {
 } from "../platform/file-lock";
 import { retryDelaySeconds } from "../platform/util";
 import { Leases } from "../platform/leases";
-import type { RefusedError } from "../platform/refusals";
+import { type RefusedError, errorMessage } from "../platform/refusals";
 import {
   type ServedAnswer,
   dueOwnTasks,
@@ -655,7 +655,15 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           for (const resolved of held) {
             yield* wakePendingPage(resolved.claim.page).pipe(
               Effect.catchIf(isAbsentError, () => Effect.void),
-              Effect.catchTag("RefusedError", () => Effect.void),
+              Effect.catch((err) =>
+                withFsPath(
+                  noteObservation(
+                    resolved.claim.page,
+                    { type: "wake_failed", detail: errorMessage(err) },
+                    { source: "server" },
+                  ),
+                ),
+              ),
             );
           }
         },

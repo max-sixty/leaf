@@ -340,7 +340,9 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
           isActive(resolved).pipe(
             Effect.flatMap((live) =>
               live
-                ? withFsPath(initialized(resolved.claim.page))
+                ? withFsPath(initialized(resolved.claim.page)).pipe(
+                    Effect.orElseSucceed(() => true),
+                  )
                 : Effect.succeed(false),
             ),
           ),

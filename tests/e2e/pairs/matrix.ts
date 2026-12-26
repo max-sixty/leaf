@@ -213,6 +213,8 @@ const READING = "above-9";
 export const blocksOf = (place: Place, brought: readonly Block[] = []): Block[] => [
   { id: "title", html: '<h1 id="title">The week</h1>', reworded: "" },
   ...brought,
+  // What an arrival brings stands out of view, and the browser anchors no scroll at the top.
+  ...Array.from({ length: 10 }, (_, n) => filler(`early-${n}`, `At the start, ${n}.`)),
   ...Array.from({ length: 10 }, (_, n) => filler(`above-${n}`, `Before it, ${n}.`)),
   place.block,
   ...Array.from({ length: 34 }, (_, n) => filler(`below-${n}`, `After it, ${n}.`)),

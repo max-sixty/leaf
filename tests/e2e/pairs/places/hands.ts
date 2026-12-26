@@ -16,7 +16,7 @@ import {
   scrollSettled,
   wordBox,
 } from "../../harness/waits.ts";
-import type { Place, Rig, Subject } from "../matrix.ts";
+import type { Act, Place, Rig, Subject } from "../matrix.ts";
 
 /** What each play aimed at, as its `enter` read it and its `then` compares it. */
 const aims = new WeakMap<Rig, unknown>();
@@ -47,6 +47,16 @@ const question = block(
 const WHEN = {
   question: { group: "when-ask", widget: "when", option: "when-b" },
 } as const;
+const SAME: Act = {
+  event: {
+    kind: "action",
+    widget: "when",
+    verb: "choose",
+    detail: { value: ["when-a"] },
+    answered: true,
+  },
+  sets: ["when"],
+};
 const questions = block(
   "asks",
   `<section id="asks">${choice("where", "Where do we stop?", "Hills", "Coast")}` +
@@ -71,6 +81,7 @@ async function threads(served: ServedPage): Promise<Subject> {
     });
     return {
       thread: root,
+      message: root,
       said: appendAgentReply(served, root, `Yes, ${n} is.`, { responds: root }).id,
     };
   });
@@ -78,8 +89,8 @@ async function threads(served: ServedPage): Promise<Subject> {
 }
 
 const board = block(
-  "jobs",
-  '<lf-board id="jobs"><lf-column id="todo" label="To do">' +
+  "chores",
+  '<lf-board id="chores"><lf-column id="todo" label="To do">' +
     ["heater", "baffle", "camera"]
       .map(
         (id) =>
@@ -90,6 +101,18 @@ const board = block(
     '<lf-column id="done" label="Done"></lf-column></lf-board>',
   [["<strong>camera</strong>", "<strong>camera</strong> on its mount"]],
 );
+const move = (unit: string, value: string): Act => ({
+  event: {
+    kind: "action",
+    widget: "chores",
+    verb: "move",
+    detail: { unit, value, rank: "i" },
+  },
+  sets: ["chores"],
+});
+const MOVES = {
+  acts: { answer: move("baffle", "done"), part: move("camera", "done") },
+};
 const columnOf = (page: Page, card: string) =>
   page
     .locator(`#${card}`)
@@ -104,7 +127,7 @@ async function moved({ page }: Rig, to: string): Promise<string[]> {
 }
 const moves = (to: string) => (event: Readonly<Record<string, unknown>>) =>
   event["kind"] === "action" &&
-  event["widget"] === "jobs" &&
+  event["widget"] === "chores" &&
   JSON.stringify(event["detail"]).includes('"baffle"') &&
   JSON.stringify(event["detail"]).includes(`"${to}"`);
 
@@ -117,6 +140,19 @@ const playground = block(
     "<button>Use these</button></form><p>A tent.</p></lf-playground>",
   [["A tent.", "A tent, or two."]],
 );
+const tune = (values: Readonly<Record<string, number>>): Act => ({
+  event: {
+    kind: "action",
+    widget: "tent",
+    verb: "tune",
+    detail: { values },
+    answered: false,
+  },
+  sets: ["people"],
+});
+const TUNES = {
+  acts: { part: tune({ nights: 4, people: 9 }) },
+};
 const settings = (page: Page) =>
   page
     .locator("#tent input")
@@ -317,6 +353,7 @@ export const HANDS: readonly Place[] = [
     pressed: true,
     packages: ["default"],
     block: board,
+    subject: MOVES,
     async enter({ page }) {
       await page.locator("#baffle").hover();
       const [x, y] = await centre(page.locator("#baffle .lf-grip"));
@@ -343,6 +380,7 @@ export const HANDS: readonly Place[] = [
     types: false,
     packages: ["default"],
     block: board,
+    subject: MOVES,
     async enter({ page }) {
       await page.locator("#baffle .lf-grip").focus();
       await page.keyboard.press("Enter");
@@ -363,6 +401,7 @@ export const HANDS: readonly Place[] = [
     pressed: true,
     packages: ["playground"],
     block: playground,
+    subject: TUNES,
     async enter(rig) {
       const { page } = rig;
       await page.locator("#tent [name=people]").focus();
@@ -373,19 +412,19 @@ export const HANDS: readonly Place[] = [
       await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2, {
         steps: 6,
       });
-      aims.set(rig, await settings(page));
+      aims.set(rig, (await settings(page))["nights"]);
     },
     async then(rig) {
       const { page } = rig;
       const wrong = (await page.locator("#tent").count())
-        ? same("the form", aimed(rig), await settings(page))
+        ? same("the slider", aimed(rig), (await settings(page))["nights"])
         : [];
       await page.mouse.up();
       await rendered(page);
       return [
         ...wrong,
         ...((await page.locator("#tent").count())
-          ? same("the form let go of", aimed(rig), await settings(page))
+          ? same("the slider let go of", aimed(rig), (await settings(page))["nights"])
           : []),
       ];
     },
@@ -623,7 +662,7 @@ export const HANDS: readonly Place[] = [
     pressed: true,
     packages: ["default"],
     block: question,
-    subject: WHEN,
+    subject: { ...WHEN, acts: { same: SAME } },
     async enter({ page }) {
       await page.mouse.move(...(await centre(page.locator("#when-a"))));
       await page.mouse.down();
@@ -640,7 +679,7 @@ export const HANDS: readonly Place[] = [
     types: false,
     packages: ["default"],
     block: question,
-    subject: WHEN,
+    subject: { ...WHEN, acts: { same: SAME } },
     enter: async ({ page }) =>
       page.mouse.move(...(await centre(page.locator("#when-a")))),
     async then({ page }) {

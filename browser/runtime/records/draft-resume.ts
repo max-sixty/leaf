@@ -16,12 +16,11 @@ import { readCaret } from "../dom/focus-targets.js";
 import { agentHas, namedIn, type TypedWords } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import type { PageModesService } from "../dom/page-modes.js";
-import { Errors, errorsAtom } from "../transport/errors.js";
+import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
   PAGE_DRAFT,
-  RESUME_WRITING,
   atEnd,
   currentWritingPlace,
   draftHoldsWork,
@@ -162,22 +161,15 @@ export function createWritingResume({
   // shows. A place outlives its words where another tab sent or discarded them, or the
   // browser quit before the server had them; it goes once a press finds none.
   const refuse = (ctx: string) => {
-    if (draftHoldsWork(ctx)) {
-      getService(Errors).raiseError(
-        `Draft kept; can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
-      );
-      return;
-    }
-    dropWritingPlace(ctx);
-    getService(Errors).raiseError("No draft here");
+    const kept = draftHoldsWork(ctx);
+    if (!kept) dropWritingPlace(ctx);
+    getService(Errors).raiseError(
+      kept
+        ? `Draft kept; can't be edited ${runtime.showsActive ? "here" : "on this version"}`
+        : "No draft here",
+    );
   };
   const resume = () => {
-    // Coming back to the words deals with each error that offers to (transport/errors.js).
-    getService(Errors).passErrors(
-      readAtom(errorsAtom)
-        .filter(({ press }) => press === RESUME_WRITING)
-        .map(({ id }) => id),
-    );
     const place = currentWritingPlace();
     return place ? resumeDraft(place.context) : Promise.resolve();
   };

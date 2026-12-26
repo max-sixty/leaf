@@ -23,6 +23,7 @@
    says where the user is and hears each press as a view does. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -40,7 +41,7 @@ import { fingerLed, focusDestination, focused } from "../../dom/focus.js";
 import { typesText } from "../../dom/focus-targets.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
 import { heldThread } from "../../records/thread/focus.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import { heldQuestion } from "../../records/current-target.js";
 import { MAC } from "../../lib/keys.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
@@ -178,38 +179,35 @@ const PageScopes = UiAtom.share(pageScopes, {
 
 // What a press of one of the page's commands does, as Escape's step and the disclosure's
 // arrow do it at the moment of the press.
-const PressPage = Command.make(
-  "PageKeys.press",
-  { args: { command: Schema.String } },
-  ({ command }) =>
-    Effect.sync(() => {
+class PressPage extends Command.Service<PressPage>()("PageKeys.press", {
+  args: { command: Schema.String },
+}) {}
+const pressPage = PressPage.toLayer(
+  Effect.map(AtomRegistry.AtomRegistry, (registry) => {
+    const get: AtomRead = (atom) => registry.get(atom);
+    const press = (command: string) => {
       switch (command) {
         case LET_GO:
-          release();
-          break;
+          return release();
         case BACK_TO_PAGE:
-          letGo();
-          break;
+          return letGo();
         case BACK_TO_QUESTION: {
-          const question = heldQuestion(readAtom);
-          if (question) focusDestination(question, "return");
-          break;
+          const question = heldQuestion(get);
+          return question && focusDestination(question, "return");
         }
         case HOST_RETURN:
-          notifyParent({ type: "leaf-embed", kind: "return" });
-          break;
+          return notifyParent({ type: "leaf-embed", kind: "return" });
         case "disclosure.toggle":
           // The disclosure the location reported, which holds focus until the press.
-          nativePress(focused(readAtom))?.();
-          break;
+          return nativePress(focused(get))?.();
       }
-      return Component.noop;
-    }),
+    };
+    return ({ command }) => Effect.sync(() => void press(command));
+  }),
 );
 
 const PageKeysMessage = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
-/** The page's own keys, reported while the chrome draws them. */
-export const PageKeys = Html.component({
+const PageKeysNoDeps = Html.component({
   name: "PageKeys",
   model: Schema.Null,
   message: PageKeysMessage,
@@ -238,3 +236,5 @@ export const PageKeys = Html.component({
       ),
     ),
 });
+/** The page's own keys, reported while the chrome draws them. */
+export const PageKeys = Component.provide(PageKeysNoDeps, [pressPage]);
